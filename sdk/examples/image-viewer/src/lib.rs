@@ -3,8 +3,10 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod controls;
+
 use nieuw_os_graphics::text::labels::UI;
-use nieuw_os_graphics::theme::ORBITAAL_CONTRAST;
+use nieuw_os_graphics::theme::{OrbitalTheme as Theme, Palette, ORBITAAL_CONTRAST};
 use nieuw_os_graphics::{Canvas, Font, Rect, Size, Weight};
 use nieuw_os_image_codec::{decode, Cancellation, Image, Limits, Orientation, Pixels};
 use nieuw_os_input_core::Event;
@@ -43,16 +45,16 @@ pub enum Failure {
 impl Failure {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Denied => UI.photos_denied,
-            Self::Revoked => UI.photos_revoked,
-            Self::Stale => UI.photos_changed,
-            Self::Io => UI.photos_read_failed,
-            Self::TooLarge => UI.photos_too_large,
-            Self::Corrupt => UI.photos_damaged,
-            Self::Unsupported => UI.photos_unsupported,
-            Self::OutOfMemory => UI.photos_memory,
-            Self::Cancelled => UI.photos_cancelled,
-            Self::Decoder(_) => UI.photos_failed,
+            Self::Denied => UI.photos_denied(),
+            Self::Revoked => UI.photos_revoked(),
+            Self::Stale => UI.photos_changed(),
+            Self::Io => UI.photos_read_failed(),
+            Self::TooLarge => UI.photos_too_large(),
+            Self::Corrupt => UI.photos_damaged(),
+            Self::Unsupported => UI.photos_unsupported(),
+            Self::OutOfMemory => UI.photos_memory(),
+            Self::Cancelled => UI.photos_cancelled(),
+            Self::Decoder(_) => UI.photos_failed(),
         }
     }
 }
@@ -184,6 +186,7 @@ fn mirrored_left_right(orientation: Orientation) -> Orientation {
 pub struct Viewer<'a> {
     geometry: Geometry,
     scale: u32,
+    text_percent: u16,
     state: State,
     selection: Option<Selection>,
     image: Option<Image<'a>>,
@@ -198,7 +201,11 @@ pub struct Viewer<'a> {
     next_ack: u64,
     presented: bool,
     attached: bool,
-    high_contrast: Option<bool>,
+    theme: Option<Theme>,
+    /// The button that Enter and Space press, after Tab.
+    control: Option<usize>,
+    /// A mark hidden by the compositor. Never an Enter or Space target.
+    suspended_control: Option<usize>,
 }
 
 impl<'a> Viewer<'a> {
@@ -211,6 +218,7 @@ impl<'a> Viewer<'a> {
         Ok(Self {
             geometry,
             scale,
+            text_percent: 100,
             state: State::Empty,
             selection: None,
             image: None,
@@ -224,7 +232,9 @@ impl<'a> Viewer<'a> {
             next_ack: 0,
             presented: false,
             attached: true,
-            high_contrast: None,
+            theme: None,
+            control: None,
+            suspended_control: None,
         })
     }
 
@@ -252,10 +262,11 @@ impl<'a> Viewer<'a> {
         if self.attached {
             self.changed()?;
             self.attached = false;
-            self.high_contrast = None;
+            self.theme = None;
         }
         self.drag = None;
         self.focused = false;
+        self.clear_controls();
         Ok(())
     }
 
@@ -310,6 +321,7 @@ impl<'a> Viewer<'a> {
             return Err(Error::Configuration);
         }
         self.changed()?;
+        self.clear_controls();
         self.image = None;
         self.selection = Some(selection);
         self.state = State::Loading;
@@ -427,6 +439,7 @@ impl<'a> Viewer<'a> {
     pub fn revoke(&mut self) -> Result<(), Error> {
         self.live()?;
         self.changed()?;
+        self.clear_controls();
         self.image = None;
         self.selection = None;
         self.drag = None;
@@ -439,6 +452,7 @@ impl<'a> Viewer<'a> {
             return Ok(());
         }
         self.changed()?;
+        self.clear_controls();
         self.image = None;
         self.selection = None;
         self.drag = None;
@@ -451,11 +465,11 @@ impl<'a> Viewer<'a> {
         Semantics {
             state: self.state,
             status: match self.state {
-                State::Empty => UI.photos_empty,
-                State::Loading => UI.photos_opening,
-                State::Ready => UI.photos_opened,
+                State::Empty => UI.photos_empty(),
+                State::Loading => UI.photos_opening(),
+                State::Ready => UI.photos_opened(),
                 State::Failed(failure) => failure.label(),
-                State::Closed => UI.photos_closed,
+                State::Closed => UI.photos_closed(),
             },
             image_size: self.image_size(),
             zoom: self.zoom,
@@ -479,10 +493,8 @@ impl<'a> Viewer<'a> {
     fn dimensions(&self) -> Result<(u32, u32), Error> {
         let (w, h) = self.image_size().ok_or(Error::NoImage)?;
         let (w, h) = (w as u64, h as u64);
-        let (vw, vh) = (
-            u64::from(self.geometry.assigned.width),
-            u64::from(self.geometry.assigned.height),
-        );
+        let (vw, vh) = self.viewport();
+        let (vw, vh) = (u64::from(vw), u64::from(vh));
         let (width, height) = match self.zoom {
             Zoom::Fit if vw * h <= vh * w => (vw, (h * vw / w).max(1)),
             Zoom::Fit => ((w * vh / h).max(1), vh),
@@ -499,10 +511,32 @@ impl<'a> Viewer<'a> {
 
     fn pan_limits(&self) -> Result<(u32, u32), Error> {
         let (w, h) = self.dimensions()?;
-        Ok((
-            w.saturating_sub(u32::from(self.geometry.assigned.width)),
-            h.saturating_sub(u32::from(self.geometry.assigned.height)),
-        ))
+        let (vw, vh) = self.viewport();
+        Ok((w.saturating_sub(vw), h.saturating_sub(vh)))
+    }
+
+    /// The next step in this direction, or none at the end of the steps.
+    fn next_zoom(&self, larger: bool) -> Result<Option<u16>, Error> {
+        let (numerator, denominator) = match self.zoom {
+            Zoom::Percent(percent) => (u64::from(percent), 1),
+            Zoom::Fit => {
+                let (w, h) = self.image_size().ok_or(Error::NoImage)?;
+                let (w, h) = (w as u64, h as u64);
+                let (vw, vh) = self.viewport();
+                let (vw, vh) = (u64::from(vw), u64::from(vh));
+                if vw * h <= vh * w {
+                    (vw * 100, w * u64::from(self.scale))
+                } else {
+                    (vh * 100, h * u64::from(self.scale))
+                }
+            }
+        };
+        let mut steps = [25u16, 50, 100, 200, 400, 800].into_iter();
+        Ok(if larger {
+            steps.find(|p| u64::from(*p) * denominator > numerator)
+        } else {
+            steps.rfind(|p| u64::from(*p) * denominator < numerator)
+        })
     }
 
     pub fn command(&mut self, command: Command) -> Result<(), Error> {
@@ -512,6 +546,7 @@ impl<'a> Viewer<'a> {
         }
         if command == Command::Cancel {
             self.changed()?;
+            self.clear_controls();
             self.image = None;
             self.selection = None;
             self.drag = None;
@@ -536,34 +571,7 @@ impl<'a> Viewer<'a> {
             Command::Fit => Zoom::Fit,
             Command::Actual => Zoom::Percent(100),
             Command::ZoomIn | Command::ZoomOut => {
-                let (numerator, denominator) = match self.zoom {
-                    Zoom::Percent(percent) => (u64::from(percent), 1),
-                    Zoom::Fit => {
-                        let (w, h) = self.image_size().ok_or(Error::NoImage)?;
-                        let (w, h) = (w as u64, h as u64);
-                        let (vw, vh) = (
-                            u64::from(self.geometry.assigned.width),
-                            u64::from(self.geometry.assigned.height),
-                        );
-                        if vw * h <= vh * w {
-                            (vw * 100, w * u64::from(self.scale))
-                        } else {
-                            (vh * 100, h * u64::from(self.scale))
-                        }
-                    }
-                };
-                let steps = [25u16, 50, 100, 200, 400, 800];
-                let next = if command == Command::ZoomIn {
-                    steps
-                        .into_iter()
-                        .find(|p| u64::from(*p) * denominator > numerator)
-                } else {
-                    steps
-                        .into_iter()
-                        .rev()
-                        .find(|p| u64::from(*p) * denominator < numerator)
-                };
-                match next {
+                match self.next_zoom(command == Command::ZoomIn)? {
                     Some(percent) => Zoom::Percent(percent),
                     None => return Ok(()),
                 }
@@ -581,11 +589,38 @@ impl<'a> Viewer<'a> {
         Ok(())
     }
 
+    /// Only a confirmed appearance changes the controls, never the zoom of the image.
+    pub fn set_text_percent(&mut self, percent: u16) -> Result<(), Error> {
+        self.live()?;
+        if !nieuw_os_input_core::wire::TEXT_STEPS.contains(&percent) {
+            return Err(Error::Configuration);
+        }
+        if self.text_percent != percent {
+            self.text_percent = percent;
+            self.language_changed()?;
+        }
+        Ok(())
+    }
+
+    fn text_steps(&self) -> impl Iterator<Item = u16> {
+        let percent = self.text_percent;
+        nieuw_os_input_core::wire::TEXT_STEPS
+            .into_iter()
+            .rev()
+            .filter(move |step| *step <= percent)
+    }
+
     /// The words changed: draw all of it again and keep everything else.
     pub fn language_changed(&mut self) -> Result<(), Error> {
         // As for the contrast: a pending load carries the generation.
-        if self.state == State::Ready {
+        if self.drawable() {
             self.changed()?;
+        }
+        if self.state == State::Ready {
+            // Longer words can take another row from the picture.
+            let (x, y) = self.pan_limits()?;
+            self.pan_x = self.pan_x.min(x);
+            self.pan_y = self.pan_y.min(y);
         }
         Ok(())
     }
@@ -635,6 +670,11 @@ impl<'a> Viewer<'a> {
     /// Only call with a real, validated INP1 offer. The adapter owns epoch,
     /// sequence, ACK and superseded-offer handling; this function grants none.
     pub fn input(&mut self, event: Event) -> Result<(), Error> {
+        self.input_with_theme(event, false)
+    }
+
+    /// The base colour comes from the same acknowledged offer as the appearance.
+    pub fn input_with_theme(&mut self, event: Event, light: bool) -> Result<(), Error> {
         self.live()?;
         if !self.attached {
             return Err(Error::Detached);
@@ -642,17 +682,19 @@ impl<'a> Viewer<'a> {
         match event {
             Event::PointerLeave => self.drag = None,
             Event::Appearance { high_contrast } => {
-                if self.high_contrast != Some(high_contrast) {
+                let theme = Theme::from_appearance(high_contrast, light);
+                if self.theme != Some(theme) {
                     // A pending load also carries the generation and must remain valid.
                     if self.drawable() {
                         self.changed()?;
                     }
-                    self.high_contrast = Some(high_contrast);
+                    self.theme = Some(theme);
                 }
             }
             Event::Cancel(_) => {
                 self.drag = None;
                 self.focused = false;
+                self.visual_focus(false)?;
             }
             Event::Key(key) => {
                 self.focused = true;
@@ -665,6 +707,18 @@ impl<'a> Viewer<'a> {
                 }
                 let step = (32 * self.scale) as i32;
                 let command = match key.key {
+                    // A held Tab must not skip the chosen button. Shift belongs
+                    // to reverse traversal, not to button activation.
+                    PhysicalKey::Tab if key.action == KeyAction::Press => {
+                        return self.focus_control(self.next_control(key.modifiers.shift()));
+                    }
+                    PhysicalKey::Enter | PhysicalKey::KeypadEnter | PhysicalKey::Space
+                        if key.action == KeyAction::Press && !key.modifiers.shift() =>
+                    {
+                        self.control
+                            .filter(|at| self.available(*at))
+                            .map(|at| controls::COMMANDS[at])
+                    }
                     PhysicalKey::Escape => Some(Command::Close),
                     PhysicalKey::Equal | PhysicalKey::KeypadAdd => Some(Command::ZoomIn),
                     PhysicalKey::Minus | PhysicalKey::KeypadSubtract => Some(Command::ZoomOut),
@@ -708,7 +762,15 @@ impl<'a> Viewer<'a> {
                 if self.state != State::Ready || !input.buttons.left() {
                     self.drag = None;
                 } else if input.changed.left() {
-                    self.drag = Some((x, y));
+                    let (x_in, y_in) = (x - r.x, y - r.y);
+                    if y_in < self.viewport().1 {
+                        self.drag = Some((x, y));
+                    } else {
+                        self.drag = None;
+                        if let Some(command) = self.control_at(x_in, y_in) {
+                            self.command(command)?;
+                        }
+                    }
                 } else if let Some((old_x, old_y)) = self.drag {
                     self.command(Command::Pan {
                         x: old_x as i32 - x as i32,
@@ -724,16 +786,17 @@ impl<'a> Viewer<'a> {
     /// The window session can present before its first confirmed INP1
     /// appearance. Keep the contrast matte until normal mode is confirmed.
     pub fn window_matte(&self) -> u32 {
-        if self.high_contrast == Some(false) {
-            nieuw_os_graphics::theme::ORBITAAL_DARK.background
-        } else {
-            ORBITAAL_CONTRAST.background
-        }
+        self.palette().background
+    }
+
+    fn palette(&self) -> Palette {
+        self.theme.unwrap_or(Theme::Contrast).palette()
     }
 
     /// Render oriented source samples into one caller-owned BGRX tile. No
     /// whole-image conversion allocation; original 16-bit samples are retained.
-    /// Without an image the tile holds the background and the status text.
+    /// The caller supplies the matte for transparent samples. An empty window
+    /// uses the theme for both the status text and its background.
     pub fn render_tile(&self, index: u64, background: u32, out: &mut [u32]) -> Result<Tile, Error> {
         if !self.drawable() {
             return Err(Error::NoImage);
@@ -744,7 +807,7 @@ impl<'a> Viewer<'a> {
         if background & 0xff00_0000 != 0 {
             return Err(Error::Configuration);
         }
-        let background = if self.high_contrast == Some(true) {
+        let background = if self.theme == Some(Theme::Contrast) {
             ORBITAAL_CONTRAST.background
         } else {
             background
@@ -755,7 +818,7 @@ impl<'a> Viewer<'a> {
             return Err(Error::Capacity);
         }
         if self.state == State::Empty {
-            self.render_empty(rectangle, background, &mut out[..count])?;
+            self.render_empty(rectangle, &mut out[..count])?;
             return Ok(Tile {
                 generation: self.generation,
                 epoch: self.geometry.epoch,
@@ -766,10 +829,7 @@ impl<'a> Viewer<'a> {
         let image = self.image.as_ref().ok_or(Error::NoImage)?;
         let (image_w, image_h) = self.image_size().ok_or(Error::NoImage)?;
         let (w, h) = self.dimensions()?;
-        let (vw, vh) = (
-            u32::from(self.geometry.assigned.width),
-            u32::from(self.geometry.assigned.height),
-        );
+        let (vw, vh) = self.viewport();
         let left = i64::from(vw.saturating_sub(w) / 2) - i64::from(self.pan_x);
         let top = i64::from(vh.saturating_sub(h) / 2) - i64::from(self.pan_y);
         for row in 0..u32::from(rectangle.height) {
@@ -804,6 +864,7 @@ impl<'a> Viewer<'a> {
                 out[(row * u32::from(rectangle.width) + col) as usize] = pixel;
             }
         }
+        self.render_controls(rectangle, &mut out[..count])?;
         Ok(Tile {
             generation: self.generation,
             epoch: self.geometry.epoch,
@@ -817,7 +878,7 @@ impl<'a> Viewer<'a> {
         matches!(self.state, State::Empty | State::Ready)
     }
 
-    fn render_empty(&self, tile: Rectangle, back: u32, out: &mut [u32]) -> Result<(), Error> {
+    fn render_empty(&self, tile: Rectangle, out: &mut [u32]) -> Result<(), Error> {
         let bounds = Rect::new(
             tile.x as i32,
             tile.y as i32,
@@ -825,13 +886,21 @@ impl<'a> Viewer<'a> {
             u32::from(tile.height),
         );
         let mut canvas = Canvas::new(bounds, out).map_err(|_| Error::Tile)?;
-        canvas.clear(back);
+        let palette = self.palette();
+        canvas.clear(palette.background);
         let font = Font::new(Size::Body, Weight::Regular, self.scale == 2);
         let text = self.semantics().status;
+        let font = self
+            .text_steps()
+            .map(|step| font.percent(step))
+            .find(|f| {
+                f.measure(text) <= u32::from(self.geometry.assigned.width)
+                    && f.height() <= u32::from(self.geometry.assigned.height)
+            })
+            .unwrap_or(font);
         let left = u32::from(self.geometry.assigned.width).saturating_sub(font.measure(text)) / 2;
         let top = u32::from(self.geometry.assigned.height).saturating_sub(font.height()) / 2;
-        // Both dark themes have a background on which this white text is readable.
-        canvas.text(left as i32, top as i32, text, font, ORBITAAL_CONTRAST.text);
+        canvas.text(left as i32, top as i32, text, font, palette.text);
         Ok(())
     }
 

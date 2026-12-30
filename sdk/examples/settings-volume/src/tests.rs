@@ -267,7 +267,7 @@ mod service {
     use super::{vec, Vec};
     use crate::proto::{Service as Svc, *};
     use nieuw_os_settings_core::Timers;
-    use nieuw_os_settings_core::{Language, PointerSize, Zone};
+    use nieuw_os_settings_core::{Language, Motion, PointerSize, Zone};
 
     const PEER: u64 = 42;
 
@@ -382,6 +382,23 @@ mod service {
             call(&mut service, OP_GET, 3, 0),
             (COMMITTED, encode(first(0)))
         );
+    }
+
+    #[test]
+    fn motion_and_zone_share_a_byte_without_accepting_partial_codes() {
+        let mut service = ready();
+        let base = first(0).with_zone(Zone::Eastern);
+        let off = base.with_motion(Motion::None);
+        let value = encode(base) | 0x81 << 8;
+        assert_eq!(encode(off), value);
+        assert_eq!(decode(value), Some(off));
+        assert_eq!(call(&mut service, OP_SET, 2, value), (COMMITTED, value));
+        let generation = service.generation();
+        for (id, bad) in [(3, value & !(1 << 8)), (4, value | 1 << 14)] {
+            assert_eq!(call(&mut service, OP_SET, id, bad), (REJECTED, value));
+            assert_eq!(service.generation(), generation);
+        }
+        assert_eq!(call(&mut service, OP_GET, 5, 0), (COMMITTED, value));
     }
 
     #[test]
@@ -550,6 +567,91 @@ fn incident(name: u8) -> system_journal::Incident {
 
 /// The settings alone fill the pool of the system domain with their versions.
 #[test]
+fn an_incident_without_an_answer_is_looked_up_and_not_counted_twice() {
+    for landed in [true, false] {
+        let mut media = media(volume_core::SYSTEM_DOMAIN);
+        assert_eq!(media.append(incident(1), 5), Ok(()));
+        assert_eq!(media.log_write, None);
+        // The service ends before its answer.
+        media.client.transport.lost = vec![(wire::COMMIT, landed, Status::Unknown)];
+        assert!(media.append(incident(2), 6).is_err());
+        let before = media.log_write.unwrap();
+        media.client.transport.lost.clear();
+        media.client.transport.fail_read = true;
+        assert_eq!(media.log_landed(before), Err(Status::Io));
+        media.client.transport.fail_read = false;
+        assert_eq!(media.log_landed(before), Ok(landed));
+        assert_eq!(media.load().unwrap().0.len(), 1 + usize::from(landed));
+    }
+}
+
+#[test]
+fn an_unanswered_incident_is_checked_before_the_next_write() {
+    let mut media = media(volume_core::SYSTEM_DOMAIN);
+    let mut reports = incidents::Reports::default();
+    media.client.transport.lost = vec![(wire::COMMIT, true, Status::Unknown)];
+    reports.append(&mut media, 0, Some(incident(1)), 1);
+    assert_eq!(reports.next(2), None);
+    media.client.transport.fail_read = true;
+    reports.check(&mut media);
+    assert_eq!(reports.next(2), None);
+    media.client.transport.fail_read = false;
+    reports.check(&mut media);
+    assert_eq!(reports.counts(), (1, 0));
+    assert_eq!(reports.next(2), Some(1));
+
+    media.client.transport.lost = vec![(wire::COMMIT, false, Status::Unknown)];
+    reports.append(&mut media, 1, Some(incident(2)), 2);
+    reports.reconnect(&mut media);
+    assert_eq!(reports.next(2), None);
+    media.client.transport.lost.clear();
+    reports.check(&mut media);
+    assert_eq!(reports.next(2), Some(1));
+    reports.append(&mut media, 1, Some(incident(2)), 2);
+    assert_eq!(reports.counts(), (2, 0));
+    assert_eq!(reports.next(2), None);
+    let (log, revision) = media.load().unwrap();
+    assert_eq!((log.len(), revision), (2, 2));
+}
+
+#[test]
+fn making_room_before_reconciliation_cannot_confirm_a_lost_incident() {
+    let mut media = media(volume_core::SYSTEM_DOMAIN);
+    let mut reports = incidents::Reports::default();
+    let object = media.object(incidents::SLOT) as usize;
+    reports.append(&mut media, 0, Some(incident(0)), 0);
+    let earlier = media.client.transport.service.table().entries[object].current;
+    reports.append(&mut media, 1, Some(incident(1)), 1);
+    media.client.transport.lost = vec![(wire::COMMIT, false, Status::Unknown)];
+    reports.append(&mut media, 2, Some(incident(2)), 2);
+    media.client.transport.lost.clear();
+    let mut local = media.client.transport;
+    // Before #1598 the system domain retained earlier versions.
+    let mut table = *local.service.table();
+    table.entries[object].history[0] = earlier;
+    table.entries[object].history_count = 1;
+    let slot = Table::slot(table.generation);
+    for index in 0..volume_core::table::copy_sectors(table.format) {
+        let sector = volume_core::table::address(slot, index);
+        local.disk.sectors[sector as usize] = table.encode_sector(index);
+    }
+    local.service = Service::recover(EPOCH, false, &mut local.disk).unwrap();
+    let mut media = VolumeMedia::new(
+        Client::new(local, EPOCH, 50_000),
+        volume_core::SYSTEM_DOMAIN,
+    );
+    reports.reconnect(&mut media);
+    media.client.transport.fail_read = true;
+    reports.check(&mut media);
+    media.client.transport.fail_read = false;
+    let _ = media.make_room();
+    reports.check(&mut media);
+    assert_eq!(reports.next(3), Some(2));
+    assert_eq!(reports.counts(), (2, 0));
+    assert!(media.make_room());
+}
+
+#[test]
 fn the_settings_and_the_incident_log_both_always_find_room() {
     let mut media = media(volume_core::SYSTEM_DOMAIN);
     let mut store = SettingsStore::new();
@@ -618,6 +720,8 @@ fn a_failed_append_keeps_the_log_and_a_damaged_log_is_named() {
         .write(object, revision, incidents::NAME, 8, |_, part| part.fill(1))
         .unwrap();
     assert_eq!(media.load(), Err((Status::Corrupt, revision + 1)));
+    assert_eq!(media.log_landed(revision), Ok(true));
+    assert_eq!(media.log_landed(revision + 1), Ok(false));
     assert_eq!(media.append(incident(b'C'), 7), Ok(()));
     let (log, _) = media.load().unwrap();
     let codes: Vec<_> = log.entries().map(|entry| entry.incident.code).collect();

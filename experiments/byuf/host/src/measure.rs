@@ -103,7 +103,7 @@ fn whole(path: &Path) -> Result<u64> {
     }
 }
 /// The usual safe way to save one plain file: write all of it anew, then rename.
-fn rewrite(path: &Path) -> Result<()> {
+fn rewrite(path: &Path, offset: u64, replacement: &[u8]) -> Result<()> {
     let pending = path.with_extension("pending");
     let mut out = new_file(&pending)?;
     let mut input = io(File::open(path))?;
@@ -114,12 +114,91 @@ fn rewrite(path: &Path) -> Result<()> {
             n => io(out.write_all(&buf[..n]))?,
         }
     }
+    io(out.write_all_at(replacement, offset))?;
     io(out.sync_all())?;
     io(fs::rename(&pending, path))?;
     sync_parent(path)
 }
+/// Check the previous edit before the clock starts. The warm-up also changes the file.
+fn time_rewrites(
+    bench: &Bench,
+    name: &str,
+    form: &str,
+    path: &Path,
+    offset: u64,
+    versions: [&[u8]; 2],
+) -> Result<()> {
+    if versions[0] == versions[1] || versions[0].len() != versions[1].len() {
+        return Err(Error::Bounds);
+    }
+    let mut actual = vec![0; versions[0].len()];
+    let mut current = 0;
+    let mut check_and_advance = || {
+        io(io(File::open(path))?.read_exact_at(&mut actual, offset))?;
+        if actual != versions[current] {
+            return Err(Error::Integrity);
+        }
+        current ^= 1;
+        Ok(versions[current])
+    };
+    bench.time(name, form, &mut check_and_advance, |data| {
+        rewrite(path, offset, data)
+    })?;
+    check_and_advance()?;
+    Ok(())
+}
+
+#[test]
+fn rewrites_change_only_the_selected_range_and_reject_no_ops() {
+    let dir = std::env::temp_dir().join(format!("byuf-edit-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("plain");
+    fs::write(&path, b"indexTEXToldimage").unwrap();
+    let bench = Bench {
+        trials: 2,
+        cold: false,
+    };
+    let run = |versions| time_rewrites(&bench, "table", "plain", &path, 9, versions);
+    assert!(run([b"old", b"old"]).is_err());
+    assert!(run([b"old", b"long"]).is_err());
+    assert!(run([b"bad", b"new"]).is_err());
+    run([b"old", b"new"]).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"indexTEXTnewimage");
+    fs::remove_file(path).unwrap();
+    fs::remove_dir(dir).unwrap();
+}
+
 fn vault(root: &Path, name: &str) -> Result<Keys> {
     Keys::open(&root.join(name), true, false)
+}
+
+fn check_part(mut expected: impl Read, blocks: impl Iterator<Item = Result<Bytes>>) -> Result<()> {
+    let mut buffer = vec![0; BLOCK];
+    for block in blocks {
+        let actual = block?;
+        let chunk = buffer.get_mut(..actual.len()).ok_or(Error::Bounds)?;
+        io(expected.read_exact(chunk))?;
+        if *actual != *chunk {
+            return Err(Error::Integrity);
+        }
+    }
+    if io(expected.read(&mut buffer[..1]))? != 0 {
+        return Err(Error::Integrity);
+    }
+    Ok(())
+}
+
+#[test]
+fn recovered_part_must_match_every_byte_and_end_at_the_same_position() {
+    let blocks = || {
+        [b"ab", b"cd"]
+            .into_iter()
+            .map(|b| Ok(Bytes::new(b.to_vec())))
+    };
+    check_part(&b"abcd"[..], blocks()).unwrap();
+    for wrong in [&b"abce"[..], b"abc", b"abcde"] {
+        assert!(check_part(wrong, blocks()).is_err());
+    }
 }
 
 /// Recovery after an interrupted save, step by step.
@@ -139,7 +218,14 @@ fn recovery(b: &Bench, dir: &Path, keys: &Path, src: &Path, edit: &[u8]) -> Resu
             },
         )?;
         let before = s.writes;
-        s.cut = Some(before + 12 * PAGE as u64 + 100);
+        // The small fixture completes before the original interruption point.
+        let offset = if src.ends_with("small") {
+            100
+        } else {
+            12 * PAGE as u64 + 100
+        };
+        let stop = before + offset;
+        s.cut = Some(stop);
         let old = io(fs::read(src.join("table.cbor")))?;
         let cut = p.replace(
             &mut s,
@@ -149,7 +235,7 @@ fn recovery(b: &Bench, dir: &Path, keys: &Path, src: &Path, edit: &[u8]) -> Resu
                 data: &old,
             },
         );
-        if cut.err() != Some(Error::Io) {
+        if cut.err() != Some(Error::Io) || s.writes != stop {
             return Err(Error::Integrity);
         }
     }
@@ -198,6 +284,19 @@ fn recovery(b: &Bench, dir: &Path, keys: &Path, src: &Path, edit: &[u8]) -> Resu
             || again(bulk),
             |mut s| Project::last_complete(&mut s, &mut k)?.check(&mut s, &mut k),
         )?;
+        let mut store = again(bulk)?;
+        let confirmed = Project::recover(&mut store, &mut k)?;
+        // Only the table changed in the last confirmed save. Compare every
+        // part outside the timed interval, including the final partial block.
+        for (name, kind) in ITEMS {
+            let blocks = (0..confirmed.blocks(kind))
+                .map(|seq| confirmed.read(&mut store, &mut k, kind, seq as u32));
+            if kind == TABLE {
+                check_part(edit, blocks)?;
+            } else {
+                check_part(io(File::open(src.join(name)))?, blocks)?;
+            }
+        }
     }
     Ok(())
 }
@@ -217,10 +316,16 @@ fn everyday(b: &Bench, dir: &Path, keys: &Path, src: &Path, edits: [&Path; 2]) -
     };
     let mut k = vault(keys, "everyday")?;
     let none = Path::new("-");
+    let original = table(edits[0])?;
+    let changed = table(edits[1])?;
     let mut table_at = 0;
+    let mut text_at = 0;
     {
         let mut out = new_file(&f.plain)?;
         for (name, _) in ITEMS {
+            if name == "report.md" {
+                text_at = io(out.metadata())?.len();
+            }
             if name == "table.cbor" {
                 table_at = io(out.metadata())?.len();
             }
@@ -253,7 +358,7 @@ fn everyday(b: &Bench, dir: &Path, keys: &Path, src: &Path, edits: [&Path; 2]) -
     })?;
 
     b.time("read one part", "plain", ready, |()| {
-        let mut buf = vec![0; 5123];
+        let mut buf = vec![0; original.len()];
         io(io(File::open(&f.plain))?.read_exact_at(&mut buf, table_at))?;
         Ok(buf)
     })?;
@@ -358,7 +463,14 @@ fn everyday(b: &Bench, dir: &Path, keys: &Path, src: &Path, edits: [&Path; 2]) -
     clean()?;
 
     // Edits last: these change the files.
-    b.time("change one part", "plain", ready, |()| rewrite(&f.plain))?;
+    time_rewrites(
+        b,
+        "change one part",
+        "plain",
+        &f.plain,
+        table_at,
+        [&original, &changed],
+    )?;
     let mut n = 0;
     let mut next = || {
         n += 1;
@@ -391,14 +503,19 @@ fn everyday(b: &Bench, dir: &Path, keys: &Path, src: &Path, edits: [&Path; 2]) -
     }
     // One letter in the middle of the long text. Today all blocks of a kind are replaced.
     let long = f.folder.join("report.md");
-    b.time("change one letter in a long text", "plain", ready, |()| {
-        rewrite(&f.plain)
-    })?;
-    b.time("change one letter in a long text", "folder", ready, |()| {
-        rewrite(&long)
-    })?;
     let mut text = io(fs::read(&long))?;
     let middle = text.len() / 2;
+    let letter = *text.get(middle).ok_or(Error::Bounds)?;
+    for (form, file, base) in [("plain", &f.plain, text_at), ("folder", &long, 0)] {
+        time_rewrites(
+            b,
+            "change one letter in a long text",
+            form,
+            file,
+            base + middle as u64,
+            [&[letter], &[letter ^ 1]],
+        )?;
+    }
     let start = weight(&f.byuf)?;
     b.time("change one letter in a long text", "byuf", ready, |()| {
         let mut s = open(&f.byuf, true)?;
@@ -775,7 +892,11 @@ pub fn run(dir: &Path, keys: &Path, what: &str) -> Result<()> {
     let b = Bench { trials: 15, cold };
     let (what, size) = what.split_once('-').unwrap_or((what, "large"));
     let src = &Path::new("inputs").join(size);
-    let edit = Path::new("inputs/large-edit.cbor");
+    let edit = Path::new(if size == "small" {
+        "inputs/small-edit.cbor"
+    } else {
+        "inputs/large-edit.cbor"
+    });
     let text = io(fs::read(src.join("report.md")))?;
     match what {
         "recovery" => recovery(&b, dir, keys, src, &table(edit)?),

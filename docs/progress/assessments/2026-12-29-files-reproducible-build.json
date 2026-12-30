@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "f4d3fce0ec982f4e5353676710ad13441b4fbc9f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-files-build-root",
+  "task": "Make the native Files build independent of the checkout path.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Matching native Files binaries across build roots and cache states do not establish reproducibility of the complete release image."
+}

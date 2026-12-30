@@ -231,10 +231,10 @@ fn panel_controls_labels_and_modifier_scope_are_bounded_on_every_display() {
         );
         let small = Font::new(Size::Small, Weight::Regular, s == 2);
         use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
-        assert_eq!(ENGLISH.no_notifications, "No notifications");
-        assert_eq!(DUTCH.no_notifications, "Geen meldingen");
+        assert_eq!(ENGLISH.no_notifications(), "No notifications");
+        assert_eq!(DUTCH.no_notifications(), "Geen meldingen");
         for labels in [ENGLISH, DUTCH] {
-            assert!(small.measure(labels.notice_hint) <= 392 * s);
+            assert!(small.measure(labels.notice_hint()) <= 392 * s);
         }
         for shift in [false, true] {
             let key = KeyboardEvent {
@@ -452,4 +452,83 @@ fn a_new_message_with_the_same_words_appears_too() {
         words.push(header(&scene));
     }
     assert_eq!(words[0], words[1]);
+}
+
+#[test]
+fn next_reaches_each_message_and_keeps_the_selected_source_visible() {
+    use nieuw_os_graphics::{probe, text::labels::UI};
+    use nieuw_os_settings_core::{Settings, Theme};
+    use nieuw_os_settings_volume_example::{encode, proto};
+    use nieuw_os_window_session::scene::sem1::MAX_SHELL_NODES;
+    use ui_core::semantics::{Node, States};
+
+    let selected = |scene: &Scene| {
+        let mut out = [Node::default(); MAX_SHELL_NODES];
+        let count = scene.sem1_nodes(&mut out).unwrap();
+        let mut selected = out[..count]
+            .iter()
+            .filter(|n| n.states.contains(States::SELECTED));
+        let id = selected.next().unwrap().id;
+        assert!(selected.next().is_none());
+        id
+    };
+    for (s, percent) in [(1, 100), (1, 200), (2, 200)] {
+        let (w, h) = (800 * s, 500 * s);
+        let mut scene = Scene::with_apps(w, h, s, &[1, 2, 3]).unwrap();
+        if percent != 100 {
+            scene.shell.connect_settings(31, 1, 100, 0);
+            let mut reply = scene.shell.take_settings_request().unwrap();
+            let value = encode(Settings::new(Theme::Dark, percent, false).unwrap());
+            reply[6..8].copy_from_slice(&(proto::OP_GET | proto::REPLY).to_le_bytes());
+            reply[24..32].copy_from_slice(&proto::COMMITTED.to_le_bytes());
+            reply[32..40].copy_from_slice(&value.to_le_bytes());
+            assert!(scene.shell.settings_reply(31, 0, proto::TAG, &reply));
+            assert_eq!(scene.shell.text_percent(), percent);
+        }
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.set_clipboard_notice(Notice::Copied);
+        tap(&mut scene, &mut damage, PhysicalKey::N, true);
+        let oldest = selected(&scene);
+        for index in 0..3 {
+            scene.retire_leaf(index, &mut damage).unwrap();
+            assert_eq!(selected(&scene), oldest);
+        }
+        let full = Rect::new(0, 0, w, h);
+        let panel = scene.notifications_bounds();
+        let backing = vec![0xabcdef; MAX_PIXELS];
+        let mut screen = vec![0; (w * h) as usize];
+        let labels = probe::record(|| scene.render(full, &mut screen, &backing).unwrap());
+        let next = labels.iter().find(|t| t.text == UI.setup_next()).unwrap();
+        assert_eq!(next.lost, 0);
+        let dismiss = scene.notification_dismiss_button();
+        assert!(next.ink.x + (next.ink.width as i32) < dismiss.x);
+        assert!(
+            next.ink.y >= dismiss.y
+                && next.ink.y + next.ink.height as i32 <= dismiss.y + dismiss.height as i32
+        );
+        damage.mark(full);
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            click(&mut scene, &mut damage, next.ink);
+            assert_eq!(scene.notifications_bounds(), panel);
+            let id = selected(&scene);
+            assert!(!seen.contains(&id));
+            seen.push(id);
+        }
+        assert_eq!(seen.last(), Some(&oldest));
+        // A click in the scrolled range selects the visible source, not rank zero.
+        let row = scene.notification_row(0);
+        click(&mut scene, &mut damage, row);
+        let chosen = selected(&scene);
+        assert_ne!(chosen, seen[0]);
+        repaint(&scene, &mut damage, &mut screen, &backing);
+        click(&mut scene, &mut damage, dismiss);
+        repaint(&scene, &mut damage, &mut screen, &backing);
+        tap(&mut scene, &mut damage, PhysicalKey::Escape, false);
+        tap(&mut scene, &mut damage, PhysicalKey::N, true);
+        for id in seen.into_iter().filter(|id| *id != chosen) {
+            assert_eq!(selected(&scene), id);
+            tap(&mut scene, &mut damage, PhysicalKey::Tab, false);
+        }
+    }
 }

@@ -170,6 +170,64 @@ fn super_tab_persists_until_commit_and_handles_one_or_no_windows() {
 }
 
 #[test]
+fn vertical_arrows_follow_visible_cards_and_stop_at_grid_edges() {
+    use KeyAction::{Press, Release, Repeat};
+    use PhysicalKey::{Down, Escape, LeftSuper, Right, Tab, Up};
+
+    // The full grid is [0, 1, 2] [3, 4]. Closing slot 1 leaves [0, 2, 3] [4].
+    for (gap, middle, right, below, above_last) in [(false, 1, 2, 3, 1), (true, 2, 3, 4, 0)] {
+        let mut scene = Scene::with_apps(1280, 720, 1, &[1, 2, 3, 4, 5]).unwrap();
+        let mut damage = Damage::new(1280, 720).unwrap();
+        if gap {
+            scene.close_leaf(1, &mut damage).unwrap();
+            scene.shell.open(Page::Desktop);
+        }
+        let mut open = key(Tab, Press, false);
+        open.modifiers.left_super = true;
+        assert!(scene.switcher_key(open, &mut damage).unwrap());
+        for (physical, action, selected) in [
+            (Tab, Release, 0),
+            (LeftSuper, Release, 0),
+            (Down, Press, below),
+            (Down, Repeat, below),
+            // A held Down can move again after a tap of Up.
+            (Up, Press, 0),
+            (Up, Release, 0),
+            (Down, Repeat, below),
+            (Down, Release, below),
+            (Up, Press, 0),
+            (Up, Repeat, 0),
+            (Up, Release, 0),
+            (Right, Press, middle),
+            (Right, Repeat, right),
+            (Right, Release, right),
+            // There is no third card in the second row.
+            (Down, Press, 4),
+            (Down, Release, 4),
+            (Up, Press, above_last),
+            (Up, Release, above_last),
+            (Down, Press, 4),
+            (Down, Release, 4),
+        ] {
+            assert!(scene
+                .switcher_key(key(physical, action, false), &mut damage)
+                .unwrap());
+            assert_eq!(
+                scene.switcher_selected(),
+                Some(selected),
+                "{physical:?} {action:?} gap={gap}"
+            );
+            assert_eq!(scene.focused, 0);
+        }
+        assert!(scene
+            .switcher_key(key(Escape, Press, false), &mut damage)
+            .unwrap());
+        assert!(!scene.switcher_is_open());
+        assert_eq!(scene.focused, 0);
+    }
+}
+
+#[test]
 fn keyboard_preview_cycle_cancel_commit_and_tail_releases_repaint_every_pixel() {
     let backing: Vec<_> = (0..MAX_PIXELS)
         .map(|i| (i as u32 * 13) & 0x00ff_ffff)
@@ -649,4 +707,203 @@ fn switcher_outside_dock_click_captures_the_entire_mouse_gesture() {
         assert_eq!(scene.focused, 0);
         assert_eq!(scene.switches, 0);
     }
+}
+
+#[test]
+fn alt_tab_offers_the_only_live_window_only_when_hidden() {
+    use KeyAction::{Press, Release};
+    use PhysicalKey::{Escape, LeftAlt, Tab, D};
+
+    let open = key(Tab, Press, true);
+    let release = key(LeftAlt, Release, false);
+    for desktop in [false, true] {
+        for quick in [false, true] {
+            let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+            let mut damage = Damage::new(1280, 720).unwrap();
+            scene.close_leaf(0, &mut damage).unwrap();
+            scene.shell.open(Page::Desktop);
+            assert!(scene.visible(1));
+            assert!(!scene.switcher_key(open, &mut damage).unwrap());
+            assert!(!scene.switcher_is_open());
+            if desktop {
+                let mut show = key(D, Press, false);
+                show.modifiers.left_super = true;
+                assert!(scene.shell.key(show, 1280, 720, 1).changed);
+            } else {
+                scene.minimize(1, &mut damage).unwrap();
+            }
+            assert!(!scene.visible(1));
+            scene
+                .lock_if_idle(
+                    100,
+                    &mut damage,
+                    [&mut None, &mut None],
+                    &mut [],
+                    &mut Default::default(),
+                )
+                .unwrap();
+            assert!(scene.switcher_key(open, &mut damage).unwrap());
+            assert_eq!(scene.switcher_selected(), Some(1));
+            assert!(scene
+                .switcher_key(key(Tab, Release, true), &mut damage)
+                .unwrap());
+            if !quick {
+                scene.appear(120, &mut damage);
+                assert!(scene
+                    .switcher_key(key(Escape, Press, true), &mut damage)
+                    .unwrap());
+                assert!(scene.switcher_key(release, &mut damage).unwrap());
+                assert!(!scene.switcher_is_open());
+                assert!(!scene.visible(1));
+                assert!(scene.switcher_key(open, &mut damage).unwrap());
+                assert!(scene
+                    .switcher_key(key(Tab, Release, true), &mut damage)
+                    .unwrap());
+                scene.appear(140, &mut damage);
+                assert_eq!(scene.switcher_selected(), Some(1));
+            }
+            assert!(!scene.visible(1));
+            assert!(scene.switcher_key(release, &mut damage).unwrap());
+            assert!(!scene.switcher_is_open());
+            assert!(scene.visible(1));
+            assert_eq!(scene.focused, 1);
+            assert!(!scene.visible(0));
+            scene.minimize(1, &mut damage).unwrap();
+            if quick {
+                scene.shell.lock();
+            } else {
+                scene.retire_leaf(1, &mut damage).unwrap();
+                assert!(!scene.switcher_key(open, &mut damage).unwrap());
+                assert!(!scene.switcher_is_open());
+                scene.close_leaf(1, &mut damage).unwrap();
+                scene.shell.open(Page::Desktop);
+            }
+            assert!(!scene.switcher_key(open, &mut damage).unwrap());
+            assert!(!scene.switcher_is_open());
+        }
+    }
+}
+
+#[test]
+fn a_quick_alt_tab_switches_without_flashing_the_preview() {
+    for held in [false, true] {
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        let mut damage = Damage::new(1280, 720).unwrap();
+        scene
+            .lock_if_idle(
+                100,
+                &mut damage,
+                [&mut None, &mut None],
+                &mut [],
+                &mut Default::default(),
+            )
+            .unwrap();
+        let backing = vec![0x1a3245; MAX_PIXELS];
+        let bounds = scene.switcher_bounds();
+        let picture = |scene: &Scene| {
+            let mut pixels = vec![0; (bounds.width * bounds.height) as usize];
+            scene
+                .render_reference(bounds, &mut pixels, &backing)
+                .unwrap();
+            pixels
+        };
+        let before = picture(&scene);
+        assert!(scene
+            .switcher_key(key(PhysicalKey::Tab, KeyAction::Press, true), &mut damage)
+            .unwrap());
+        scene.appear(103, &mut damage);
+        assert!(picture(&scene) == before);
+        if held {
+            scene.appear(120, &mut damage);
+            assert!(picture(&scene) != before);
+        }
+        assert!(scene
+            .switcher_key(
+                key(PhysicalKey::LeftAlt, KeyAction::Release, false),
+                &mut damage
+            )
+            .unwrap());
+        assert_eq!(scene.focused, 1);
+        assert!(!scene.switcher_is_open());
+    }
+}
+
+#[test]
+fn close_overview_cancels_selection_and_captures_release() {
+    for (width, height, scale) in DISPLAYS {
+        let mut scene = Scene::new(width, height, scale, [1, 2]).unwrap();
+        let mut damage = Damage::new(width, height).unwrap();
+        let focus = scene.focused;
+        scene.show_windows(&mut damage);
+        scene
+            .switcher_key(
+                key(PhysicalKey::Right, KeyAction::Press, false),
+                &mut damage,
+            )
+            .unwrap();
+        assert_ne!(scene.switcher_selected(), Some(focus));
+        let panel = scene.switcher_bounds();
+        let x = panel.x as u32 + panel.width - 28 * scale;
+        let y = panel.y as u32 + 28 * scale;
+        assert_eq!(
+            scene.mouse_with_damage(x, y, true, true, &mut damage),
+            Ok(None)
+        );
+        assert!(!scene.switcher_is_open());
+        assert_eq!(scene.focused, focus);
+        assert!(scene.switcher_owns_pointer());
+        let body = scene.windows[focus].body;
+        assert_eq!(
+            scene.mouse_with_damage(
+                body.x as u32 + 5,
+                body.y as u32 + 5,
+                false,
+                false,
+                &mut damage
+            ),
+            Ok(None)
+        );
+        assert!(!scene.switcher_owns_pointer());
+    }
+}
+
+#[test]
+fn multi_row_previews_grow_with_logical_desktop_space() {
+    let grid =
+        |width, height, scale| Scene::with_apps(width, height, scale, &[1, 2, 3, 4, 5]).unwrap();
+    let compact = grid(1280, 720, 1);
+    let large = grid(1920, 1080, 1);
+    let scaled = Scene::new(1920, 1080, 2, [1, 2]).unwrap();
+    for index in 0..5 {
+        let before = compact.switcher_preview(index).unwrap();
+        let after = large.switcher_preview(index).unwrap();
+        assert!(after.width > before.width && after.height > before.height);
+        let card = large.switcher_card(index);
+        assert!(card.contains(after.x, after.y));
+        assert!(card.contains(
+            after.x + after.width as i32 - 1,
+            after.y + after.height as i32 - 1
+        ));
+    }
+    assert_eq!(
+        scaled.switcher_bounds().width,
+        2 * Scene::new(1280, 720, 1, [1, 2])
+            .unwrap()
+            .switcher_bounds()
+            .width
+    );
+}
+
+#[test]
+fn multi_row_bounds_use_logical_height_at_double_scale() {
+    let epochs = [1, 2, 3, 4];
+    let bounds = |s| {
+        Scene::with_apps(800 * s, 500 * s, s, &epochs)
+            .unwrap()
+            .switcher_bounds()
+    };
+    let normal = bounds(1);
+    let scaled = bounds(2);
+    assert_eq!(scaled.width, normal.width * 2);
+    assert_eq!(scaled.height, normal.height * 2);
 }

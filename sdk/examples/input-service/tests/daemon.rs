@@ -60,14 +60,14 @@ impl Ipc for Port {
                 endpoint.handle().raw(),
                 &Message::decode(message.as_bytes()).unwrap(),
             )
-            .map_err(|e| Error::Kernel(e.code()))
+            .map_err(|e| Error::Kernel(e.code() as i16))
     }
     fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, Error> {
         let message = self
             .engine
             .borrow_mut()
             .receive(self.pid, endpoint.handle().raw())
-            .map_err(|e| Error::Kernel(e.code()))?;
+            .map_err(|e| Error::Kernel(e.code() as i16))?;
         Received::from_bytes(message.encode(), u64::from(message.len))
     }
     fn close(&mut self, handle: Handle) -> Result<(), Error> {
@@ -75,7 +75,7 @@ impl Ipc for Port {
         self.engine
             .borrow_mut()
             .close(self.pid, handle.raw())
-            .map_err(|e| Error::Kernel(e.code()))
+            .map_err(|e| Error::Kernel(e.code() as i16))
     }
 }
 struct Model {
@@ -216,6 +216,12 @@ struct Raw {
     reads: u64,
     samples: VecDeque<Result<Option<Sample>, RawError>>,
     changes: VecDeque<[u8; 4]>,
+    waiting: bool,
+    absent: bool,
+    old_ticket: bool,
+    old_epoch: bool,
+    without_usb: bool,
+    polls: u64,
 }
 impl RawInput for Raw {
     fn begin_reset(&mut self) -> Result<u64, RawError> {
@@ -223,12 +229,16 @@ impl RawInput for Raw {
         Ok(self.resets)
     }
     fn poll_reset(&mut self) -> Result<ResetProgress, RawError> {
+        self.polls += 1;
+        if self.waiting {
+            return Ok(ResetProgress::Pending);
+        }
         Ok(ResetProgress::Ready(Reset {
-            ticket: self.resets,
-            epoch: self.resets,
+            ticket: self.resets - u64::from(self.old_ticket),
+            epoch: self.resets - u64::from(self.old_epoch),
             discarded: 0,
             operations: 30,
-            absent: false,
+            absent: self.absent,
         }))
     }
     fn read(&mut self) -> Result<Option<Sample>, RawError> {
@@ -236,6 +246,9 @@ impl RawInput for Raw {
         self.samples.pop_front().unwrap_or(Ok(None))
     }
     fn read_change(&mut self) -> Result<Option<[u8; 4]>, RawError> {
+        if self.without_usb && (self.waiting || self.absent) {
+            return Err(RawError::Runtime(Error::Kernel(-14)));
+        }
         Ok(self.changes.pop_front())
     }
 }
@@ -248,24 +261,125 @@ fn source(model: &Model) -> Source {
     })
     .unwrap()
 }
+/// A whole start or recovery, with one answer of the policy for each SYNC.
+fn synced(model: &mut Model, source: &mut Source, raw: &mut Raw, now: u64, epoch: u64) {
+    for wanted in [
+        // The reset ended at once, so there was no time in which only USB worked.
+        Progress::Pending,
+        Progress::Ready { raw_epoch: epoch },
+    ] {
+        for _ in 0..2 {
+            assert_eq!(
+                source.step(now, raw, &mut model.ports[0]),
+                Ok(Progress::Pending)
+            );
+        }
+        model.step();
+        assert_eq!(source.step(now, raw, &mut model.ports[0]), Ok(wanted));
+    }
+}
 fn ready(model: &mut Model, source: &mut Source, raw: &mut Raw) {
+    synced(model, source, raw, 3, 1);
+}
+/// One exchange with a policy that answers late.
+fn late(
+    m: &mut Model,
+    s: &mut Source,
+    raw: &mut Raw,
+    now: &mut u64,
+) -> Result<Progress, source::Fatal> {
+    *now += 1;
+    assert_eq!(s.step(*now, raw, &mut m.ports[0]), Ok(Progress::Pending));
+    for _ in 0..150 {
+        *now += 1;
+        let polls = raw.polls;
+        assert_eq!(s.step(*now, raw, &mut m.ports[0]), Ok(Progress::Pending));
+        if raw.waiting {
+            // The driver gives a device 64 ticks for a step, so this goes on.
+            assert_eq!(raw.polls, polls + 1);
+            assert_eq!(s.wait_plan(*now + 1).unwrap(), source::wait::Action::Run);
+        }
+    }
+    m.step();
+    s.step(*now, raw, &mut m.ports[0])
+}
+fn usb_works_during_a_ps2_reset_impl() {
+    let mut m = Model::new();
+    let mut s = source(&m);
+    let mut raw = Raw {
+        waiting: true,
+        without_usb: true,
+        ..Raw::default()
+    };
+    let mut now = 0;
+    let pending = Ok(Progress::Pending);
+    assert_eq!(late(&mut m, &mut s, &mut raw, &mut now), pending);
+    // Nothing gives input yet, and the service does not say that something does.
+    assert_eq!(s.step(now, &mut raw, &mut m.ports[0]), pending);
     assert_eq!(
-        source.step(0, raw, &mut model.ports[0]),
-        Ok(Progress::Pending)
+        s.wait_plan(now).unwrap(),
+        source::wait::Action::Park(source::wait::Plan::until(now + 1).unwrap())
     );
+    assert_eq!(s.wait_plan(now + 1).unwrap(), source::wait::Action::Run);
+    raw.without_usb = false;
+    let open = |ticket| Ok(Progress::Open { ticket });
+    assert_eq!(s.step(now, &mut raw, &mut m.ports[0]), open(1));
+    assert_eq!(s.step(now, &mut raw, &mut m.ports[0]), pending);
     assert_eq!(
-        source.step(1, raw, &mut model.ports[0]),
-        Ok(Progress::Pending)
+        s.wait_plan(now).unwrap(),
+        source::wait::Action::Park(source::wait::Plan::until(now + 1).unwrap())
     );
-    assert_eq!(
-        source.step(2, raw, &mut model.ports[0]),
-        Ok(Progress::Pending)
-    );
-    model.step();
-    assert_eq!(
-        source.step(3, raw, &mut model.ports[0]),
-        Ok(Progress::Ready { raw_epoch: 1 })
-    );
+    assert_eq!(s.wait_plan(now + 1).unwrap(), source::wait::Action::Run);
+    let accepted = Ok(Progress::SampleAccepted);
+    raw.changes.push_back([1, 4, 1, 0]);
+    assert_eq!(late(&mut m, &mut s, &mut raw, &mut now), accepted);
+    // No sample of PS/2 is read or accepted before its own reset is done.
+    assert_eq!(raw.reads, 0);
+    assert!(!m.policy.core().is_online());
+    // The reset can end during an exchange, and is asked for no more after that.
+    raw.changes.push_back([1, 4, 0, 0]);
+    s.step(now, &mut raw, &mut m.ports[0]).unwrap();
+    raw.waiting = false;
+    s.step(now, &mut raw, &mut m.ports[0]).unwrap();
+    let polls = raw.polls;
+    m.step();
+    assert_eq!(s.step(now, &mut raw, &mut m.ports[0]), accepted);
+    let ready = Ok(Progress::Ready { raw_epoch: 1 });
+    assert_eq!(late(&mut m, &mut s, &mut raw, &mut now), ready);
+    assert_eq!(raw.polls, polls);
+    assert!(m.policy.core().is_online());
+    // The controller fails later: USB goes on while it is reset again.
+    raw.samples.push_back(Ok(Some(Sample {
+        epoch: 1,
+        sequence: 1,
+        status: 0x81,
+        byte: 0x1e,
+    })));
+    let failed = Ok(Progress::Recovering { reason: 13 });
+    assert_eq!(late(&mut m, &mut s, &mut raw, &mut now), failed);
+    raw.waiting = true;
+    assert_eq!(late(&mut m, &mut s, &mut raw, &mut now), pending);
+    let second = now;
+    // Loss is not a working device. A movement counts even if the queue never empties.
+    for release in [[1, 4, 0, 0], [2, 0, 0, 0], [4, 0, 0, 0]] {
+        raw.changes.push_back(release);
+        assert_eq!(late(&mut m, &mut s, &mut raw, &mut now), accepted);
+    }
+    raw.changes.push_back([3, 1, 0, 0]);
+    assert_eq!(s.step(now, &mut raw, &mut m.ports[0]), open(2));
+    // USB input without end does not take the end of the reset away.
+    let mut accepted = 0;
+    let end = loop {
+        raw.changes.push_back([3, 1, 0, 0]);
+        now += 1;
+        match s.step(now, &mut raw, &mut m.ports[0]) {
+            Ok(Progress::SampleAccepted) => accepted += 1,
+            Ok(_) => m.step(),
+            Err(error) => break error,
+        }
+    };
+    assert_eq!(end, source::Fatal::Deadline);
+    assert!(accepted > 100 && now - second <= source::RESET_TICKS);
 }
 fn usb_changes_go_through_after_waiting_samples_impl() {
     let mut m = Model::new();
@@ -323,7 +437,7 @@ fn no_request_replay_while_real_reply_waits_impl() {
         s.step(40, &mut raw, &mut m.ports[0]),
         Ok(Progress::SampleAccepted)
     );
-    assert_eq!(m.policy.counts().handled, 2);
+    assert_eq!(m.policy.counts().handled, 3);
     assert_eq!(s.counts().samples_acked, 1);
 }
 fn real_send_again_retains_same_source_request_without_reading_samples_impl() {
@@ -339,7 +453,6 @@ fn real_send_again_retains_same_source_request_without_reading_samples_impl() {
         .unwrap_err()
         .is_again());
     s.step(0, &mut raw, &mut m.ports[0]).unwrap();
-    s.step(1, &mut raw, &mut m.ports[0]).unwrap();
     assert_eq!(s.step(2, &mut raw, &mut m.ports[0]), Ok(Progress::Pending));
     assert_eq!(s.counts().send_again, 1);
     assert_eq!(raw.reads, 0);
@@ -348,12 +461,9 @@ fn real_send_again_retains_same_source_request_without_reading_samples_impl() {
     }
     s.step(3, &mut raw, &mut m.ports[0]).unwrap();
     m.step();
-    assert_eq!(
-        s.step(4, &mut raw, &mut m.ports[0]),
-        Ok(Progress::Ready { raw_epoch: 1 })
-    );
+    assert_eq!(s.step(4, &mut raw, &mut m.ports[0]), Ok(Progress::Pending));
     assert_eq!(m.policy.counts().handled, 1);
-    assert_eq!(s.counts().sync_acked, 1);
+    assert_eq!(s.counts().sync_acked, 0);
 }
 fn physical_error_ack_requires_real_reset_and_monotone_inp1_ids_impl() {
     let mut m = Model::new();
@@ -374,16 +484,9 @@ fn physical_error_ack_requires_real_reset_and_monotone_inp1_ids_impl() {
         Ok(Progress::Recovering { reason: 13 })
     );
     assert!(!m.policy.core().is_online());
-    s.step(7, &mut raw, &mut m.ports[0]).unwrap();
-    s.step(8, &mut raw, &mut m.ports[0]).unwrap();
-    s.step(9, &mut raw, &mut m.ports[0]).unwrap();
-    m.step();
-    assert_eq!(
-        s.step(10, &mut raw, &mut m.ports[0]),
-        Ok(Progress::Ready { raw_epoch: 2 })
-    );
+    synced(&mut m, &mut s, &mut raw, 10, 2);
     assert_eq!(s.counts().sync_acked, 2);
-    assert_eq!(m.policy.counts().handled, 2); // Error sample was not a successful handle.
+    assert_eq!(m.policy.counts().handled, 4); // Error sample was not a successful handle.
     assert_eq!(m.policy.counts().rejected, 1);
 }
 fn raw_loss_and_native_clock_deadline_are_terminal_without_fake_sync_impl() {
@@ -403,7 +506,6 @@ fn raw_loss_and_native_clock_deadline_are_terminal_without_fake_sync_impl() {
     let mut s = source(&m);
     let mut raw = Raw::default();
     s.step(0, &mut raw, &mut m.ports[0]).unwrap();
-    s.step(1, &mut raw, &mut m.ports[0]).unwrap();
     assert_eq!(
         s.step(202, &mut raw, &mut m.ports[0]),
         Err(source::Fatal::Deadline)
@@ -604,4 +706,264 @@ scenario!(
 scenario!(
     usb_changes_go_through_after_waiting_samples,
     usb_changes_go_through_after_waiting_samples_impl
+);
+scenario!(
+    usb_works_during_a_ps2_reset,
+    usb_works_during_a_ps2_reset_impl
+);
+
+// One fixed-time pump includes real capability IPC and never advances the clock for us.
+fn pump(m: &mut Model, s: &mut Source, raw: &mut Raw, now: u64) {
+    for _ in 0..8 {
+        s.step(now, raw, &mut m.ports[0]).unwrap();
+        m.step();
+    }
+}
+fn absent_ps2_retries_in_the_same_session_without_cancelling_usb_impl() {
+    for without_usb in [true, false] {
+        let mut m = Model::new();
+        let mut s = source(&m);
+        let mut raw = Raw {
+            absent: true,
+            without_usb,
+            ..Raw::default()
+        };
+        pump(&mut m, &mut s, &mut raw, 0);
+        assert_eq!(raw.resets, 1);
+        assert_eq!(s.counts().sync_acked, 0);
+        assert!(!m.policy.core().is_online());
+        // Focus exists throughout the same source session, including no-keyboard intervals.
+        assert_eq!(
+            number(m.call(1, request(Operation::Focus, 1, 101)).payload(), 24),
+            0
+        );
+        if !without_usb {
+            raw.changes.push_back([1, 4, 1, 0]); // Hold USB A across all attempts.
+            pump(&mut m, &mut s, &mut raw, 0);
+        }
+        for attempt in 1..=3 {
+            let due = attempt * source::RESET_TICKS;
+            let polls = raw.polls;
+            for tick in [due - 1, due - 1, due - 1] {
+                pump(&mut m, &mut s, &mut raw, tick);
+                assert_eq!(raw.resets, attempt);
+                assert_eq!(raw.polls, polls, "quiet interval does not poll ports");
+                assert_eq!(
+                    s.wait_plan(tick).unwrap(),
+                    source::wait::Action::Park(source::wait::Plan::until(tick + 1).unwrap())
+                );
+                assert_eq!(raw.reads, 0, "absent PS/2 has no sample stream");
+            }
+            // Every absent attempt has a full quiet interval; it is not just one third try.
+            raw.waiting = true;
+            pump(&mut m, &mut s, &mut raw, due);
+            assert_eq!(raw.resets, attempt + 1);
+            if !without_usb {
+                let accepted = s.counts().samples_acked;
+                raw.changes.push_back([1, 4, 1, 0]); // Real USB IPC continues during reset.
+                pump(&mut m, &mut s, &mut raw, due);
+                assert_eq!(s.counts().samples_acked, accepted + 1);
+            }
+            raw.waiting = false;
+            pump(&mut m, &mut s, &mut raw, due);
+            assert_eq!(s.counts().sync_acked, 0);
+            assert!(!m.policy.core().is_online());
+            assert_eq!(m.policy.core().focus().unwrap().owner().identity(), 101);
+        }
+        // A later actual reset succeeds, with a new ticket/epoch, without a new service.
+        raw.absent = false;
+        let now = 4 * source::RESET_TICKS;
+        pump(&mut m, &mut s, &mut raw, now);
+        assert_eq!(raw.resets, 5);
+        assert_eq!((s.counts().reset_ready, s.counts().sync_acked), (1, 1));
+        assert!(m.policy.core().is_online());
+        if !without_usb {
+            // First USB press must still be held: recovery must not inject a Cancel or
+            // turn this second make into a fresh press.
+            raw.changes.push_back([1, 4, 1, 0]);
+            pump(&mut m, &mut s, &mut raw, now);
+            let first = m.call(3, request(Operation::Peek, 1, 0));
+            assert_eq!((first.payload()[40], first.payload()[41]), (1, 1));
+            m.call(3, request(Operation::Ack, 2, number(first.payload(), 48)));
+            let next = m.call(3, request(Operation::Peek, 3, 0));
+            assert_eq!(number(next.payload(), 24), 1); // Duplicate USB make is suppressed.
+            assert_eq!(next.payload()[40], 0);
+            raw.changes.push_back([1, 4, 0, 0]);
+            pump(&mut m, &mut s, &mut raw, now);
+            let release = m.call(3, request(Operation::Peek, 5, 0));
+            assert_eq!((release.payload()[40], release.payload()[41]), (1, 3));
+            m.call(3, request(Operation::Ack, 6, number(release.payload(), 48)));
+        }
+        raw.samples.push_back(Ok(Some(Sample {
+            epoch: 5,
+            sequence: 1,
+            status: 1,
+            byte: 0x30,
+        })));
+        pump(&mut m, &mut s, &mut raw, now);
+        let key = m.call(
+            3,
+            request(Operation::Peek, if without_usb { 1 } else { 7 }, 0),
+        );
+        assert_eq!((key.payload()[40], key.payload()[41]), (1, 1));
+        assert_eq!(s.counts().samples_read, 1);
+        // Clock rollback is terminal and cannot start another hardware attempt.
+        assert_eq!(
+            s.step(now - 1, &mut raw, &mut m.ports[0]),
+            Err(source::Fatal::Clock)
+        );
+        assert_eq!(raw.resets, 5);
+    }
+}
+fn absent_ps2_refuses_old_ticket_or_epoch_impl() {
+    for old_ticket in [true, false] {
+        let mut m = Model::new();
+        let mut s = source(&m);
+        let mut raw = Raw {
+            absent: true,
+            ..Raw::default()
+        };
+        pump(&mut m, &mut s, &mut raw, 0);
+        raw.old_ticket = old_ticket;
+        raw.old_epoch = !old_ticket;
+        assert_eq!(
+            s.step(source::RESET_TICKS, &mut raw, &mut m.ports[0]),
+            Err(source::Fatal::Protocol)
+        );
+        assert_eq!(s.counts().reset_ready, 0);
+        assert!(!m.policy.core().is_online());
+        assert_eq!(raw.reads, 0);
+    }
+    for (status, byte) in [(1, 0xfa), (1, 0xaa), (0x21, 0x09), (1, 0x1e)] {
+        let mut m = Model::new();
+        let mut s = source(&m);
+        let mut raw = Raw {
+            absent: true,
+            ..Raw::default()
+        };
+        pump(&mut m, &mut s, &mut raw, 0);
+        raw.samples.push_back(Ok(Some(Sample {
+            epoch: 1,
+            sequence: 1,
+            status,
+            byte,
+        })));
+        pump(&mut m, &mut s, &mut raw, source::RESET_TICKS - 1);
+        assert_eq!(raw.reads, 0);
+        assert_eq!(raw.samples.len(), 1);
+        raw.absent = false;
+        // Even a faulty adapter returning an old sample cannot inject it into the new stream.
+        let mut failed = false;
+        for _ in 0..8 {
+            match s.step(source::RESET_TICKS, &mut raw, &mut m.ports[0]) {
+                Err(source::Fatal::Protocol) => {
+                    failed = true;
+                    break;
+                }
+                Ok(_) => m.step(),
+                other => panic!("unexpected result: {other:?}"),
+            }
+        }
+        assert!(failed);
+        assert_eq!(s.counts().samples_read, 0);
+    }
+}
+scenario!(
+    absent_ps2_retries_in_the_same_session_without_cancelling_usb,
+    absent_ps2_retries_in_the_same_session_without_cancelling_usb_impl
+);
+scenario!(
+    absent_ps2_refuses_old_ticket_or_epoch,
+    absent_ps2_refuses_old_ticket_or_epoch_impl
+);
+
+fn absent_broker_registers_once_without_claiming_keyboard_impl() {
+    for late_usb in [false, true] {
+        let mut m = Model::new();
+        let mut s = source(&m);
+        let mut raw = Raw {
+            waiting: true,
+            absent: true,
+            without_usb: true,
+            ..Raw::default()
+        };
+        let mut degraded = 0;
+        let mut open = 0;
+        let mut registered_at = None;
+        for _ in 0..8 {
+            let progress = s.step(0, &mut raw, &mut m.ports[0]).unwrap();
+            assert!(!matches!(
+                progress,
+                Progress::Degraded { .. } | Progress::Ready { .. } | Progress::Open { .. }
+            ));
+            m.step();
+        }
+        raw.waiting = false;
+        for cycle in 0..=16 {
+            let now = 1 + cycle * source::RESET_TICKS;
+            if cycle == 1 && late_usb {
+                raw.without_usb = false;
+            }
+            for _ in 0..8 {
+                let progress = s.step(now, &mut raw, &mut m.ports[0]).unwrap();
+                match progress {
+                    Progress::Degraded { ticket } => {
+                        assert_eq!(ticket, 1);
+                        degraded += 1;
+                        registered_at.get_or_insert(now);
+                    }
+                    Progress::Open { .. } => {
+                        assert!(late_usb && cycle >= 1);
+                        open += 1;
+                        registered_at.get_or_insert(now);
+                    }
+                    Progress::Ready { .. } => panic!("absent keyboard was reported ready"),
+                    _ => {}
+                }
+                m.step();
+            }
+            if cycle == 0 {
+                assert_eq!(
+                    degraded, 1,
+                    "completed absence must end initial registry waiting"
+                );
+                assert_eq!(registered_at, Some(1));
+                assert!(registered_at.unwrap() <= source::EXCHANGE_TICKS);
+                assert_eq!(
+                    number(m.call(1, request(Operation::Focus, 1, 101)).payload(), 24),
+                    0
+                );
+            }
+            if late_usb && cycle >= 1 {
+                raw.changes.push_back([1, 4, 1, 0]); // held USB A, duplicates stay suppressed
+                pump(&mut m, &mut s, &mut raw, now);
+            }
+            assert_eq!(degraded, 1);
+            assert_eq!(raw.resets, cycle + 1);
+            assert_eq!(
+                (
+                    s.counts().reset_ready,
+                    s.counts().sync_acked,
+                    s.counts().samples_read
+                ),
+                (0, 0, 0)
+            );
+            assert!(!m.policy.core().is_online());
+            assert_eq!(m.policy.core().focus().unwrap().owner().identity(), 101);
+        }
+        assert_eq!(open, u64::from(late_usb));
+        if late_usb {
+            let event = m.call(3, request(Operation::Peek, 1, 0));
+            assert_eq!((event.payload()[40], event.payload()[41]), (1, 1));
+            m.call(3, request(Operation::Ack, 2, number(event.payload(), 48)));
+            raw.changes.push_back([1, 4, 0, 0]);
+            pump(&mut m, &mut s, &mut raw, 1 + 16 * source::RESET_TICKS);
+            let release = m.call(3, request(Operation::Peek, 3, 0));
+            assert_eq!((release.payload()[40], release.payload()[41]), (1, 3));
+        }
+    }
+}
+scenario!(
+    absent_broker_registers_once_without_claiming_keyboard,
+    absent_broker_registers_once_without_claiming_keyboard_impl
 );

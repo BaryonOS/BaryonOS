@@ -1,22 +1,57 @@
-<!-- source: 9dce1474 status: ai-verified -->
-<h2>Betekent ‘lokaal eerst’ offline?</h2>
-<p>Nee. Het is de bedoeling dat kerntaken lokaal werken, terwijl internettoegang een producteis blijft. Volgens het bindende privacycontract staat netwerktoestemming los van toestemming om een document te lezen of een NAS te bereiken, en mag een externe dienst geen stille terugvaloptie voor persoonlijke opslag worden. Dit zijn eisen; de acceptatie ervan in het native systeem staat nog open.</p>
-
-<h2>Wie heeft de controle over gedeelde opslag?</h2>
-<p>Het ontwerp staat expliciet gekoppelde opslag op een persoonlijke NAS of familie-NAS toe, en een expliciet gekozen externe provider voor objecten die door de client zijn versleuteld. De NAS-beheerder mag ruimte beheren en gehoste kopieën verwijderen, maar krijgt geen inhoudssleutel en geen recht om lokale kopieën te wissen. Versleuteling garandeert geen beschikbaarheid en verbergt niet alle metadata over grootte, tijdstippen en verbindingen. Native koppelen, synchronisatie en integratie met providers zijn nog openstaand werk.</p>
-
-<h2>Waar kan een app of assistent bij?</h2>
-<p>Het installeren van een app mag geen algemene toegang tot bestanden, apparaten of het netwerk geven. Rechten horen beperkt te zijn tot de resource, bewerking en duur die voor de taak nodig zijn. Vereist is dat de inferentie van systeem-AI op het apparaat van de gebruiker blijft, zonder netwerktoestemming of terugval op de cloud; een bruikbare native AI-assistent heeft de acceptatie nog niet doorstaan. Zie <a href="/docs/research/">onderzoekslijnen</a> voor de bewijsgrens.</p>
-
-<h2>Kan een privacyvoorkeur kernbescherming uitschakelen?</h2>
-<p>Nee. De Security Floor vereist procesisolatie, handhaving van capabilities, isolatie van sleutels, geheugenbescherming en authentieke pakketten en updates, ongeacht privacyvoorkeuren. Dit is een bindende ontwerpeis, geen claim dat is bewezen dat het hele besturingssysteem veilig is. De pagina <a href="/docs/progress/">Roadmap en bewijs</a> verwijst naar geaccepteerd bewijs en resterend werk.</p>
-
-<h2>Wat bewaart deze website?</h2>
-<p>De website plaatst geen cookies en laadt geen advertentie- of analysescripts. Wanneer je een taal kiest of het taalvoorstel sluit, noteert je browser op je apparaat dat het voorstel is beantwoord, zodat het niet terugkomt. De notitie bevat geen identificatiekenmerk en wordt niet naar het project gestuurd. De website wordt gehost op GitHub Pages; <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub vermeldt</a> dat het om veiligheidsredenen het IP-adres van bezoekers vastlegt.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Bindend privacycontract <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Ontwerp voor NAS en internet <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md">Acceptatie en bewijs <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Privacy-and-Local-first.md">Leeswijzer over ‘lokaal eerst’ <span aria-hidden="true">↗</span></a>
+<!-- source: 936203f1 status: ai-verified -->
+<section class="head" aria-labelledby="h1">
+<div class="wrap">
+<h1 id="h1">Wie je werk kan zien</h1>
+<p class="lead">Je opent je begroting vanuit Bestanden in Spreadsheets, past een bedrag aan en slaat de tabel op. In de virtuele proef stond het nieuwe bedrag er na een herstart nog.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/docs/progress/assessments/2026-12-23-open-in-sheets.json">Testresultaat van de tabelbewerking <span aria-hidden="true">↗</span></a><br><a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/sdk/examples/volume-docs/src/document_probe.rs#L179-L187">Code van de toegangsproef <span aria-hidden="true">↗</span></a></p>
+<!-- table access -->
 </div>
+</section>
+<!-- privacy routes -->
+<section id="look" class="chap wide" data-p aria-labelledby="h-look">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-look">Wat elke partij kan zien</h2>
+<p>De eerste drie voorbeelden laten zien hoe de toegang volgens het ontwerp zou werken. Het vierde gaat over je bezoek aan deze website vandaag.</p></header>
+<ul class="viewers" role="list">
+<li><h3>Een fotobewerker</h3><p>Je deelt één foto. De app kan die foto bewerken en heeft geen toegang tot je andere bestanden.</p></li>
+<li><h3>De Assistent</h3><p>Je kiest welke informatie je met je vraag meestuurt. De assistent heeft geen toegang tot je overige documenten.</p></li>
+<li><h3>Wie je opslag beheert</h3><p>De beheerder ziet de bestandsgrootte, het tijdstip van de overdracht en je IP-adres. De inhoud blijft versleuteld.</p></li>
+<li><h3>Deze website</h3><p><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub Pages</a> legt je IP-adres vast voor de beveiliging. Je bezoek geeft de website geen toegang tot de documenten op je computer.</p></li>
+</ul>
+<div class="under">
+<p class="res">Je kunt deze website zonder account lezen. De site gebruikt geen volgcookies.</p>
+<details class="fold">
+<summary>Wat zichtbaar blijft[[i-plus]]</summary>
+<div>
+<p>Je antwoord op het taalvoorstel blijft staan tot je de gegevens in je browser wist.</p>
+<p>Een slot verbergt niet alles: bij gedeelde opslag blijven grootte en tijd te zien. Wie de ruimte beheert, kan de kopie daar weghalen.</p></div></details>
+<details id="assistant-control" class="fold">
+<summary>Zeggenschap over het geheugen van de Assistent in het ontwerp[[i-plus]]</summary>
+<div>
+<p>Het ontwerp vereist voor elk gebruik aparte toestemming. De assistent mag alleen informatie analyseren waarvoor je toestemming geeft en alleen wat nodig is. Een bericht of document kan nooit toestemming geven om iets te doen.</p>
+<p>Werk en privé blijven gescheiden. Je moet kunnen bekijken, corrigeren of wissen wat de assistent leert en hem helemaal kunnen uitschakelen.</p></div></details></div></div></section>
+<section id="ask" class="chap wide" data-p aria-labelledby="h-ask">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-ask">Drie regels in het ontwerp</h2></header>
+<ul class="plates">
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="18" width="50" height="54" rx="5"/><path class="k" d="M23 34h32M23 45h32M23 56h20"/><path class="l" d="M84 45h16M116 45h30"/><path class="g" d="M100 36v18M100 40h8M100 50h8"/></svg><b>Het moet werken zonder internet</b><span>Dit geldt voor de belangrijkste taken. Nog niet bewezen</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="b" d="M80 8l34 12v24c0 20-16 32-34 40-18-8-34-20-34-40V20z"/><path class="cut" d="M66 45l10 10 19-20"/></svg><b>De basisbeveiliging moet aan blijven</b><span>Het mag niet mogelijk zijn die per ongeluk uit te zetten. Dit is een eis voor elke uitgave</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M16 76V40l24-20 24 20v36z"/><rect class="a" x="32" y="48" width="16" height="16" rx="2"/><path class="l" d="M94 76V40l24-20 24 20v36z"/><rect class="p" x="110" y="48" width="16" height="16" rx="2"/></svg><b>Je moet je eigen kopieën kunnen houden</b><span>Ook als een opslagdienst stopt. Gedeelde opslag moet nog worden gebouwd</span></li></ul>
+<div class="under">
+<details class="fold">
+<summary>Wat de basisbeveiliging omvat[[i-plus]]</summary>
+<div>
+<p>Apps blijven gescheiden, toestemmingen worden gecontroleerd en updates moeten echt zijn. Een privacykeuze verandert dat niet. Het is een eis, geen bewijs dat alles veilig is.</p>
+<p>Toestemming voor internet staat los van toestemming om een document te lezen.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Hierna</p><a class="go1" href="/docs/architecture/">
+<h2 id="h-next">Systeemarchitectuur</h2><span>Volg één aanvraag van de app en zie waar de kernel, de kern van Baryon OS, de toegang moet controleren.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>Meer hierover</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">De bindende privacyregels</a></li>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Ontwerp voor gedeelde opslag en internet</a></li>
+<li><a href="/docs/organisations/">Privacy op het werk</a></li></ul></div></div></section>

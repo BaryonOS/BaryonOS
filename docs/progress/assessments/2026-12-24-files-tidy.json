@@ -1,0 +1,9 @@
+{
+ "date": "2026-12-24",
+ "source_commit": "d3097a9f4cc5c9209df38f1696699b7ee428a852",
+ "assessment_basis": "parent_commit",
+ "branch": "claude/files-tidy",
+ "task": "Empty Recently deleted, duplicate a file and show its size in Files (#1875)",
+ "previous_score": 49,
+ "summary": "49/100 unchanged. Files can remove all deleted files after a question, copy a stored file and show the stored size. No criterion is accepted by it."
+}

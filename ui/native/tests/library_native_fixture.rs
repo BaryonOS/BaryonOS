@@ -23,6 +23,20 @@ const RENAMED: &str = "Reisverslag";
 const BODY_WORD: &str = "duinen";
 const EDITED: &str = "een week aan de kust\n\nwe vertrekken op zaterdag en nemen de fiets mee\nhet huisje ligt vlak bij zee";
 
+// From the newest retained revision, Tab moves focus without changing the selection.
+fn restore(ui: &mut Controller<'_, Port>, seq: &mut u64) {
+    for expected in [
+        Focus::HistoryVersion(3),
+        Focus::FormCancel,
+        Focus::RestoreHistory,
+    ] {
+        plain(ui, seq, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, expected);
+        assert_eq!(ui.view().proposed, Some(ORIGINAL));
+    }
+    plain(ui, seq, PhysicalKey::Enter);
+}
+
 fn key(
     ui: &mut Controller<'_, Port>,
     sequence: &mut u64,
@@ -141,12 +155,24 @@ fn save(ui: &mut Controller<'_, Port>, sequence: &mut u64) {
     assert!(complete);
     assert!(!ui.document().is_dirty());
 }
+/// Shift+F10, and the fourth item of the document menu.
+fn duplicate(ui: &mut Controller<'_, Port>, sequence: &mut u64) {
+    key(ui, sequence, PhysicalKey::F10, false, true, false);
+    for _ in 0..3 {
+        plain(ui, sequence, PhysicalKey::Down);
+    }
+    plain(ui, sequence, PhysicalKey::Enter);
+    while ui.document().is_saving() {
+        ui.advance_save().unwrap();
+    }
+    assert!(matches!(ui.view().status, Status::Saved { .. }));
+}
 fn snapshot(ui: &Controller<'_, Port>, name: &str, directory: Option<&Path>) {
     let view = ui.view();
     assert!(view.desktop.is_none());
     assert!(!view.draw_pointer);
     let (width, height) = (view.viewport.width(), view.viewport.height());
-    let frame = Frame::new(view);
+    let frame = Frame::for_files(view);
     let mut pixels = vec![0; (width * height * 3) as usize];
     let mut tile = [0; TILE_PIXELS];
     for y in (0..height).step_by(TILE_HEIGHT as usize) {
@@ -225,11 +251,7 @@ fn native_library_walkthrough_and_cold_controller_oracles() {
                 snapshot(&ui, "library-revision-saved", directory.as_deref());
                 key(&mut ui, &mut seq, PhysicalKey::H, false, false, true);
                 snapshot(&ui, "library-history", directory.as_deref());
-                // One earlier version: Version, Cancel, Restore (reading order, #447).
-                plain(&mut ui, &mut seq, PhysicalKey::Tab);
-                plain(&mut ui, &mut seq, PhysicalKey::Tab);
-                assert_eq!(ui.view().focus, Focus::RestoreHistory);
-                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                restore(&mut ui, &mut seq);
                 assert_eq!(ui.view().contents, Some(ORIGINAL));
                 assert!(!ui.document().is_dirty());
                 snapshot(&ui, "library-restored", directory.as_deref());
@@ -254,6 +276,9 @@ fn native_library_walkthrough_and_cold_controller_oracles() {
                 assert_eq!(ui.view().contents, Some(ORIGINAL));
                 assert_eq!(host.borrow_mut().service.counters.commits, commits + 1);
                 snapshot(&ui, "library-renamed-saved", directory.as_deref());
+                duplicate(&mut ui, &mut seq);
+                assert_eq!(host.borrow_mut().bytes(1), ORIGINAL.as_bytes());
+                snapshot(&ui, "library-duplicated", directory.as_deref());
                 drop(ui);
                 // Fresh controller state over the SAME real service/table, not a
                 // seeded UI list. Actual cold VM/disk proof is the runner's job.
@@ -294,7 +319,7 @@ fn native_library_walkthrough_and_cold_controller_oracles() {
                 assert!(
                     !RENAMED.to_lowercase().contains(BODY_WORD) && ORIGINAL.contains(BODY_WORD)
                 );
-                assert_eq!(ui.view().objects.len(), 1);
+                assert_eq!(ui.view().objects.len(), 2);
                 snapshot(&ui, "library-cold-content-search", directory.as_deref());
                 plain(&mut ui, &mut seq, PhysicalKey::Enter);
                 assert_eq!(ui.view().contents, Some(ORIGINAL));
@@ -350,9 +375,7 @@ fn native_readonly_refusal_oracles() {
                 text(&mut ui, &mut seq, EDITED);
                 save(&mut ui, &mut seq);
                 key(&mut ui, &mut seq, PhysicalKey::H, false, false, true);
-                plain(&mut ui, &mut seq, PhysicalKey::Tab);
-                plain(&mut ui, &mut seq, PhysicalKey::Tab);
-                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                restore(&mut ui, &mut seq);
                 assert_eq!(ui.view().contents, Some(ORIGINAL));
                 plain(&mut ui, &mut seq, PhysicalKey::Escape);
                 ctrl(&mut ui, &mut seq, PhysicalKey::F);
@@ -363,6 +386,7 @@ fn native_readonly_refusal_oracles() {
                 plain(&mut ui, &mut seq, PhysicalKey::Enter);
                 save(&mut ui, &mut seq);
                 assert_eq!(ui.view().title, RENAMED.as_bytes());
+                duplicate(&mut ui, &mut seq);
             }
             let disk_before = {
                 let mut h = host.borrow_mut();
@@ -504,9 +528,7 @@ fn native_readonly_mode_oracles() {
                 text(&mut ui, &mut seq, EDITED);
                 save(&mut ui, &mut seq);
                 key(&mut ui, &mut seq, PhysicalKey::H, false, false, true);
-                plain(&mut ui, &mut seq, PhysicalKey::Tab);
-                plain(&mut ui, &mut seq, PhysicalKey::Tab);
-                plain(&mut ui, &mut seq, PhysicalKey::Enter);
+                restore(&mut ui, &mut seq);
                 assert_eq!(ui.view().contents, Some(ORIGINAL));
                 plain(&mut ui, &mut seq, PhysicalKey::Escape);
                 ctrl(&mut ui, &mut seq, PhysicalKey::F);
@@ -517,6 +539,7 @@ fn native_readonly_mode_oracles() {
                 plain(&mut ui, &mut seq, PhysicalKey::Enter);
                 save(&mut ui, &mut seq);
                 assert_eq!(ui.view().title, RENAMED.as_bytes());
+                duplicate(&mut ui, &mut seq);
             }
             {
                 let mut h = host.borrow_mut();

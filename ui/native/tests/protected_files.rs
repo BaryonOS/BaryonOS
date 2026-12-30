@@ -179,7 +179,10 @@ fn a_new_protected_file_is_made_renamed_and_deleted() {
                 ui.confirm_form(),
                 Err(Error::Storage(StorageError::NameTooLong))
             );
-            assert_eq!(label(ui, SemanticId::Status).unwrap(), UI.fs_name_too_long);
+            assert_eq!(
+                label(ui, SemanticId::Status).unwrap(),
+                UI.fs_name_too_long()
+            );
         }
         ui.set_form_value("Plums").unwrap();
         ui.confirm_form().unwrap();
@@ -233,7 +236,7 @@ fn a_service_that_ended_leaves_the_documents_usable() {
         assert!(names(ui).is_empty() && !ui.view().list_loaded);
         assert_eq!(
             label(ui, SemanticId::Status).unwrap(),
-            UI.fs_protected_unavailable
+            UI.fs_protected_unavailable()
         );
 
         act(ui, SemanticId::CollectionFilter);
@@ -270,7 +273,7 @@ fn without_a_service_there_is_no_choice_of_protected_files() {
     with(true, |ui, _| {
         act(ui, SemanticId::CollectionFilter);
         let slot = SemanticId::FilterSlot(PROTECTED);
-        assert_eq!(label(ui, slot).unwrap(), UI.fs_protected);
+        assert_eq!(label(ui, slot).unwrap(), UI.fs_protected());
         // The keyboard reaches it, and it lies inside the panel.
         let mut reached = false;
         ui.workspace_controls(|focus, rect, enabled| {
@@ -288,11 +291,11 @@ fn without_a_service_there_is_no_choice_of_protected_files() {
 #[test]
 fn a_refusal_names_its_reason_and_keeps_the_text() {
     for (refusal, message) in [
-        (Refusal::NotDurable, UI.fs_protected_read_only),
-        (Refusal::Damaged, UI.fs_protected_damaged),
-        (Refusal::TooLarge, UI.fs_content_too_large),
-        (Refusal::Stale, UI.fs_conflict),
-        (Refusal::Full, UI.fs_full),
+        (Refusal::NotDurable, UI.fs_protected_read_only()),
+        (Refusal::Damaged, UI.fs_protected_damaged()),
+        (Refusal::TooLarge, UI.fs_content_too_large()),
+        (Refusal::Stale, UI.fs_conflict()),
+        (Refusal::Full, UI.fs_full()),
     ] {
         shown(move |ui, host| {
             act(ui, SemanticId::Object(24));
@@ -341,6 +344,60 @@ fn a_text_without_a_service_says_so_until_a_new_one_starts() {
             assert_eq!(ui.view().status, status);
         });
     }
+}
+
+#[test]
+fn a_project_save_defers_the_replacement_grant_to_sheets() {
+    with(true, |ui, host| {
+        host.borrow_mut().seed_named(1, b"table.csv", b"a;b\n1;2\n");
+        ui.offer_sheets();
+        ui.refresh().unwrap();
+        ui.open(1).unwrap();
+        act(ui, SemanticId::DocumentMenu);
+        act(ui, SemanticId::OpenInSheets);
+        let first = ui.take_handover().unwrap();
+        ui.handed_over(first, true).unwrap();
+        act(ui, SemanticId::CollectionFilter);
+        ui.choose_filter(PROTECTED).unwrap();
+        host.borrow_mut().projects.delay = 5;
+        act(ui, SemanticId::Object(24));
+        ui.insert("more ").unwrap();
+        ui.save().unwrap();
+        assert!(!ui.advance_save().unwrap());
+        let next = replacement(host);
+        ui.replace_volume(volume(&next)).unwrap();
+        assert!(ui.take_handover().is_none());
+        finish(ui);
+        assert_eq!(ui.view().status, Status::Saved { revision: 2 });
+        let renewed = ui.take_handover().unwrap();
+        assert!(renewed.again);
+        assert_eq!(renewed.object, first.object);
+        ui.handed_over(renewed, true).unwrap();
+        assert!(ui.take_handover().is_none());
+        let next = next.borrow();
+        let mut grants = next.requests.iter().filter(|h| h.operation == wire::GRANT);
+        assert_eq!(grants.next().unwrap().object, first.object);
+        assert!(grants.next().is_none());
+    });
+}
+
+#[test]
+fn losing_the_volume_does_not_drop_a_pending_project_reply() {
+    shown(|ui, host| {
+        host.borrow_mut().projects.delay = 5;
+        act(ui, SemanticId::Object(24));
+        ui.insert("more ").unwrap();
+        ui.save().unwrap();
+        assert!(!ui.advance_save().unwrap());
+        assert_eq!(host.borrow().projects.stored[&24].revision, 2);
+        let requests = host.borrow().requests.len();
+        ui.volume_ended();
+        finish(ui);
+        assert_eq!(ui.view().status, Status::Saved { revision: 2 });
+        assert!(!ui.view().document_dirty);
+        assert_eq!(host.borrow().projects.stored[&24].revision, 2);
+        assert_eq!(host.borrow().requests.len(), requests);
+    });
 }
 
 #[test]
@@ -551,12 +608,12 @@ fn the_list_says_where_a_new_file_goes() {
     shown(|ui, _| {
         assert_eq!(ui.view().status, Status::Ready);
         for id in [SemanticId::Heading, SemanticId::MaterialList] {
-            assert_eq!(label(ui, id).as_deref(), Some(UI.fs_protected));
+            assert_eq!(label(ui, id).as_deref(), Some(UI.fs_protected()));
         }
         act(ui, SemanticId::CollectionFilter);
         ui.choose_filter(0).unwrap();
         for id in [SemanticId::Heading, SemanticId::MaterialList] {
-            assert_eq!(label(ui, id).as_deref(), Some(UI.files));
+            assert_eq!(label(ui, id).as_deref(), Some(UI.files()));
             assert_eq!(ui.view().status, Status::Ready);
         }
     });
@@ -851,7 +908,7 @@ fn an_export_is_an_ordinary_copy_after_the_user_allowed_it() {
         act(ui, SemanticId::Object(24));
         assert_eq!(
             label(ui, SemanticId::Organize).as_deref(),
-            Some(UI.editor_export_hint)
+            Some(UI.editor_export_hint())
         );
         let before = host.borrow().projects.stored[&24].clone();
         let from = host.borrow().requests.len();
@@ -892,5 +949,70 @@ fn an_export_is_an_ordinary_copy_after_the_user_allowed_it() {
         act(ui, SemanticId::CollectionFilter);
         ui.choose_filter(0).unwrap();
         assert_eq!(names(ui), ["Journey", "Orchard"]);
+    });
+}
+
+#[test]
+fn emptying_the_protected_list_leaves_documents_and_later_files_alone() {
+    shown(|ui, host| {
+        for (object, name) in [(25, "Pears.byuf"), (26, "Plums.byuf"), (27, "Figs.byuf")] {
+            host.borrow_mut().projects.add(object, name, b"secret");
+        }
+        let trash = |object: u64, trash| {
+            let mut host = host.borrow_mut();
+            let file = host.projects.stored.get_mut(&object).unwrap();
+            file.trash = trash;
+            file.revision += 1;
+        };
+        let left = || -> Vec<u64> {
+            let mut left: Vec<_> = host.borrow().projects.stored.keys().copied().collect();
+            left.sort();
+            left
+        };
+        host.borrow_mut().delete(0);
+        trash(24, true);
+        trash(25, true);
+        let from = host.borrow().requests.len();
+        ui.open_deleted().unwrap();
+        act(ui, SemanticId::PurgeAll);
+        assert_eq!(ui.view().screen, Screen::ConfirmPurge);
+        // Deleted while the question is open.
+        trash(26, true);
+        act(ui, SemanticId::FormConfirm);
+        assert_eq!(ui.view().status, Status::Purged);
+        assert_eq!(left(), [26, 27]);
+
+        // Back in use while the question is open: it stays.
+        act(ui, SemanticId::PurgeAll);
+        trash(26, false);
+        let generation = ui.view().generation;
+        assert!(ui
+            .activate_semantic(SemanticId::FormConfirm, generation)
+            .is_err());
+        assert_eq!(left(), [26, 27]);
+        // The deleted document has its own list.
+        no_document_writes(host, from);
+    });
+}
+
+#[test]
+fn a_protected_file_shows_no_size() {
+    shown(|ui, _| {
+        let value = |ui: &Ui, object| {
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+            let node = nodes[..count]
+                .iter()
+                .find(|n| n.id == SemanticId::Object(object));
+            node.unwrap().value.unwrap().to_owned()
+        };
+        ui.resize(Viewport::new(1280, 720, Scale::Percent100, 2).unwrap())
+            .unwrap();
+        let bare = format!("{}  ·  {} 1", UI.device(), UI.editor_revision());
+        // The list knows only how long the container is.
+        assert_eq!(value(ui, 24), bare);
+        act(ui, SemanticId::CollectionFilter);
+        ui.choose_filter(0).unwrap();
+        assert_eq!(value(ui, 0), format!("{bare}  ·  5 {}", UI.fs_bytes()));
     });
 }

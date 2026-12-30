@@ -75,6 +75,25 @@ class KvmReportTest(TestCase):
 
 
 class QueueReportTest(TestCase):
+    def test_first_entry_must_fall_within_the_pr_lifetime(self):
+        prs = [{"created_at": "2026-12-10T09:00:00Z", "merged_at": "2026-12-10T10:00:00Z",
+                "queue_entries": [f"2026-12-10T{at}Z"]} for at in ("08:59:59", "09:00:00", "10:00:00", "10:00:01")]
+        report = ct.queue_report(prs, [], {}, SINCE, UNTIL, False)
+        self.assertEqual(report["created_to_first_entry_min"], ct.summary([0, 60]))
+        self.assertEqual(report["created_to_merge_min"]["n"], 4)
+
+    def test_wait_requires_a_runner_and_duration_requires_completion(self):
+        jobs = {1: [job("skipped", "skipped"), dict(job("queued", None), status="queued"),
+                    dict(job("not assigned", "cancelled"), runner_id=None),
+                    job("unknown assignment", "cancelled"), dict(job("interrupted", "cancelled"), runner_id=9),
+                    dict(job("waiting", None), status="waiting"), job("failed", "failure"),
+                    dict(job("active", None, completed=None), status="in_progress")]}
+        report = ct.queue_report([], [run(1, "g1")], jobs, SINCE, UNTIL, runs_capped=False)
+        self.assertEqual(report["runner_wait_min"]["n"], 3)
+        self.assertEqual(report["job_duration_min"]["n"], 2)
+        self.assertEqual(report["job_duration_min"]["p90"], 10.0)
+        self.assertEqual(ct.summary(list(range(1, 21)))["p90"], 18.0)
+
     def test_baseline_fields(self):
         prs = [
             {"merged_at": "2026-12-10T09:30:00Z", "queue_entries": ["2026-12-10T09:00:00Z"]},
@@ -90,7 +109,8 @@ class QueueReportTest(TestCase):
         self.assertEqual(report["merges_per_hour"], 0.5)
         self.assertEqual(report["merges_per_busy_hour"], 2.0)
         self.assertEqual(report["requeued_prs"], 1)
-        self.assertEqual(report["last_entry_to_merge_min"], {"n": 2, "p50": 30.0, "p95": 40.0})
+        self.assertEqual(report["last_entry_to_merge_min"], {"n": 2, "p50": 30.0, "p90": 40.0, "p95": 40.0})
+        self.assertEqual(report["first_entry_to_merge_min"]["p90"], 80.0)
         self.assertEqual(report["merge_groups"], 2)
         self.assertEqual(report["merge_groups_with_failure"], 1)
         # Two sampled runs of 10 job-minutes each, four runs in all, two merged pull requests.
@@ -173,6 +193,58 @@ class CliTest(TestCase):
         with contextlib.redirect_stdout(out):
             ct.main(["queue", "--since", "2026-12-10T08:00:00Z", "--until", "2026-12-10T12:00:00Z"], fetch=fetch)
         self.assertTrue(json.loads(out.getvalue())["prs_capped"])
+
+    def test_queue_gaps_across_pages_without_job_requests(self):
+        def fetch(path):
+            if "/pulls?" in path:
+                return [{"number": 1, "created_at": "2026-12-10T08:00:00Z",
+                         "merged_at": "2026-12-10T11:00:00Z"}]
+            if "runs?event=merge_group" in path:
+                return {"workflow_runs": [run(7, "g")]}
+            if "/timeline?" in path:
+                events = [{"event": action + "_merge_queue", "created_at": f"2026-12-10T{clock}:00Z"}
+                          for action, clock in zip(["added_to", "removed_from"] * 3,
+                                                   ["08:20", "09:00", "09:15", "09:30", "10:00", "11:00"])]
+                return [{}] * 98 + events[:2] if path.endswith("page=1") else events[2:]
+            raise AssertionError(path)
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ct.main(["queue", "--since", SINCE.isoformat(), "--until", UNTIL.isoformat(),
+                     "--max-job-runs", "0"], fetch=fetch)
+        report = json.loads(out.getvalue())
+        self.assertEqual(report["job_runs_sampled"], 0)
+        self.assertIsNone(report["merge_group_job_minutes_per_merged_pr"])
+        self.assertEqual(report["created_to_merge_min"]["p50"], 180)
+        self.assertEqual(report["created_to_first_entry_min"]["p50"], 20)
+        self.assertEqual(report["first_entry_to_merge_min"]["p50"], 160)
+        self.assertEqual(report["outside_queue_after_first_entry_min"]["p50"], 45)
+        self.assertEqual(report["in_queue_min"]["p50"], 115)
+        self.assertEqual(report["last_entry_to_merge_min"]["p50"], 60)
+
+    def test_incomplete_queue_timelines_never_supply_false_zeroes(self):
+        entered = {"event": "added_to_merge_queue", "created_at": "2026-12-10T09:00:00Z"}
+        removed = {"event": "removed_from_merge_queue", "created_at": "2026-12-10T09:10:00Z"}
+        timelines = {1: [entered], 2: [entered, entered], 3: [entered, removed, entered],
+                     4: [entered, removed], 5: [entered] + [{}] * 99, 6: []}
+
+        def fetch(path):
+            if "/pulls?" in path:
+                return [{"number": n, "merged_at": "2026-12-10T09:30:00Z"} for n in timelines]
+            return timelines[int(path.split("/issues/")[1].split("/")[0])]
+
+        prs, capped = ct.fetch_merged_prs(fetch, SINCE, UNTIL)
+        self.assertFalse(capped)
+        report = ct.queue_report(prs, [], {}, SINCE, UNTIL, False)
+        self.assertEqual(report["merged_prs"], 6)
+        self.assertEqual(report["timelines_capped"], 1)
+        self.assertEqual(report["last_entry_to_merge_min"]["n"], 4)
+        self.assertEqual(report["in_queue_min"]["n"], 2)
+        self.assertEqual(report["in_queue_min"]["p50"], 10)
+        self.assertEqual(report["in_queue_min"]["p90"], 30)
+        self.assertEqual(report["outside_queue_after_first_entry_min"]["n"], 2)
+        self.assertEqual(report["outside_queue_after_first_entry_min"]["p50"], 0)
+        self.assertEqual(report["outside_queue_after_first_entry_min"]["p90"], 20)
 
     def test_queue_job_minutes_include_earlier_attempts(self):
         calls = []

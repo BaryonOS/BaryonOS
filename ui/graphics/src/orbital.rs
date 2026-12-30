@@ -98,12 +98,14 @@ struct Row {
     left: u8,
     len: u8,
 }
-const ROWS: [Row; N * 48] = {
+const PACKED: ([Row; N * 48], usize) = {
     let mut rows = [Row {
         start: 0,
         left: 0,
         len: 0,
     }; N * 48];
+    // Compile-time hint only. Share a span only after comparing every sample.
+    let mut recent = [0usize; 8192];
     let mut pos = 0;
     let mut n = 0;
     while n < rows.len() {
@@ -116,19 +118,42 @@ const ROWS: [Row; N * 48] = {
             right -= 1;
         }
         let len = right - left;
-        assert!(pos + len <= u16::MAX as usize);
+        let source = n * 48 + left;
+        let mut key = 0;
+        let mut x = 0;
+        while x < len {
+            key = (key * 31 + SOURCE[source + x] as usize) % recent.len();
+            x += 1;
+        }
+        let previous = recent[key];
+        let candidate = rows[previous];
+        let mut start = pos;
+        if len != 0 && candidate.len as usize == len {
+            let other = previous * 48 + candidate.left as usize;
+            let mut same = 0;
+            while same < len && SOURCE[other + same] == SOURCE[source + same] {
+                same += 1;
+            }
+            if same == len {
+                start = candidate.start as usize;
+            }
+        }
+        if start == pos {
+            pos += len;
+            assert!(pos <= u16::MAX as usize);
+            recent[key] = n;
+        }
         rows[n] = Row {
-            start: pos as u16,
+            start: start as u16,
             left: left as u8,
             len: len as u8,
         };
-        pos += len;
         n += 1;
     }
-    rows
+    (rows, pos)
 };
-const LAST: Row = ROWS[ROWS.len() - 1];
-const SIZE: usize = LAST.start as usize + LAST.len as usize;
+const ROWS: [Row; N * 48] = PACKED.0;
+const SIZE: usize = PACKED.1;
 static COVERAGE: [u8; SIZE] = {
     let mut data = [0; SIZE];
     let mut n = 0;
@@ -363,7 +388,10 @@ mod tests {
                 assert_eq!(at(p % 48, p / 48), a, "symbol {i}, pixel {p}");
             }
         }
-        assert!(SIZE + core::mem::size_of_val(&ROWS) < SOURCE.len() / 2);
+        let bytes = SIZE + core::mem::size_of_val(&ROWS);
+        assert!(bytes < SOURCE.len() / 2);
+        // Keep the mask and its index within eleven compositor pages.
+        assert!(bytes <= 11 * 4096, "{bytes} bytes");
     }
 
     #[test]

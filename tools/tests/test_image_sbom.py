@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import struct
 import subprocess
 import sys
 import tempfile
@@ -155,6 +156,38 @@ class ImageSbomTests(unittest.TestCase):
             with self.subTest(field=field), unittest.mock.patch.object(crate_notices, "NOTICES", inventory):
                 with self.assertRaisesRegex(image_sbom.ImageSbomError, "incomplete licence record"):
                     self.run_build()
+
+    def test_signed_desktop_records_are_private_and_bound_to_the_loader(self):
+        crate = {"name": "extra", "version": "1.0", "sha256": "1" * 64,
+                 "upstream_licence": "MIT", "elected": "MIT"}
+        inventory = self.dir / "test.json"
+        self.enterContext(unittest.mock.patch.object(image_sbom, "TEST_INVENTORY", inventory))
+        lock = b'[[package]]\nname="extra"\nversion="1.0"\nchecksum="' + b"1" * 64 + b'"\n'
+        lock += f'source="{image_sbom.sbom.CRATES_IO}"\n'.encode()
+        (self.dir / "Cargo.lock").write_bytes(lock + lock.replace(b'extra', b'unused'))
+        self.linked.add(("extra", "1.0"))
+        self.manifest["loader_feature"] = "signed-desktop-test"
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "absent from the notice inventory"):
+            image_sbom.third_party(self.manifest, [], {}, ROOT)
+        profile = self.manifest["loader_feature"]
+        for rows, reason in (([], "differs from linked"), ([crate, crate], "duplicate"),
+                             ([dict(crate, sha256="2" * 64)], "differs from Cargo.lock"),
+                             ([crate, dict(crate, name="unused")], "differs from linked")):
+            inventory.write_text(json.dumps({"profile": profile, "crates": rows}))
+            with self.subTest(reason=reason), self.assertRaisesRegex(image_sbom.ImageSbomError, reason):
+                image_sbom.signed_test_entries(self.dir, KNOWN)
+        inventory.write_text(json.dumps({"profile": profile, "crates": [crate]}))
+        with (unittest.mock.patch.object(crate_notices, "NOTICES", ROOT / crate_notices.NOTICES),
+              unittest.mock.patch.object(image_sbom, "fonts", return_value=[])):
+            components = image_sbom.third_party(self.manifest, [], {}, self.dir, private_image=True)
+            self.assertIn("extra", {item["name"] for item in components})
+            self.manifest["loader_feature"] = "signed-boot"
+            with self.assertRaisesRegex(image_sbom.ImageSbomError, "absent from the notice inventory"):
+                image_sbom.third_party(self.manifest, [], {}, self.dir, private_image=True)
+        extra = image_sbom.signed_test_entries(self.dir, KNOWN)
+        self.assertEqual(extra[("extra", "1.0")]["profile"], profile)
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "duplicate"):
+            image_sbom.signed_test_entries(self.dir, self.linked)
 
     def test_only_this_image_link_set_is_scanned(self):
         self.run_build()
@@ -381,6 +414,156 @@ class ImageSbomTests(unittest.TestCase):
 
     def test_every_service_package_is_one_the_notice_check_scans(self):
         self.assertLessEqual(set(image_sbom.SERVICE_PACKAGES.values()), set(crate_notices.service_packages()))
+
+    @staticmethod
+    def account_elf(label):
+        # Only the ELF64 identification and section table bounds are relevant here.
+        header = bytearray(64)
+        header[:7] = b"\x7fELF\x02\x01\x01"
+        struct.pack_into("<Q", header, 40, 64 + len(label))
+        struct.pack_into("<HH", header, 58, 64, 1)
+        return bytes(header) + label + bytes(64)
+
+    def account_fixture(self):
+        import run_installer_service as service
+
+        patch = unittest.mock.patch.object
+        m = service.medium
+        for module, attribute, value in ((m, "BUILD", self.dir), (m, "OUT", self.dir),
+                                         (service.rpb, "OUT", self.dir)):
+            self.enterContext(patch(module, attribute, value))
+        self.enterContext(patch(image_sbom, "source_hash", return_value=SOURCE))
+        self.enterContext(patch(image_sbom, "third_party", return_value=[]))
+        self.enterContext(patch(service.install_disk, "check_medium"))
+        check = self.enterContext(patch(service, "check_account_inputs"))
+        (self.dir / "medium.img").write_bytes(b"synthetic medium")
+        (self.dir / "build.json").write_text(json.dumps(dict(
+            source_sha256=SOURCE, kernel_feature=service.FEATURE, release_feature=m.RELEASE_FEATURE)))
+        self.esp.rename(self.dir / "esp-installer")
+        (self.dir / "logs").mkdir()
+        for role, name, feature in [("installer", "s2", service.FEATURE), ("release", "i2", m.RELEASE_FEATURE)]:
+            section = json.loads(json.dumps(self.manifest["materiaal"]))
+            data = self.account_elf(role.encode())
+            for index, item in enumerate([*section["apps"], section["network_service"], section["settings_service"]]):
+                child = self.account_elf(role.encode() + bytes([index]))
+                item["sha256"] = hashlib.sha256(child).hexdigest()
+                data += child
+            (self.dir / (name + ".elf")).write_bytes(data)
+            manifest = dict(self.manifest, profile="signed-" + role, materiaal=section, loader_feature="signed-desktop-test",
+                            kernel_feature=feature, kernel={"sha256": hashlib.sha256(data).hexdigest()})
+            (self.dir / "logs" / f"build-signed-{role}-manifest.json").write_text(json.dumps(manifest))
+        (self.dir / "a2.elf").write_bytes((self.dir / "i2.elf").read_bytes())
+        for name in ("s2", "i2", "a2"):
+            (self.dir / f"{name}.bin").write_bytes(b"role")
+        (self.dir / "copy-account.bin").write_bytes(b"copy proof")
+        return check
+
+    def test_account_inventory_binds_three_roles_and_the_medium(self):
+        check = self.account_fixture()
+        report = image_sbom.account_medium()
+        check.assert_called_once_with(self.dir / "medium.img", product=unittest.mock.ANY)
+        self.assertEqual(report["medium_sha256"], hashlib.sha256(b"synthetic medium").hexdigest())
+        self.assertEqual(set(report["images"]), {"installer", "release", "recovery"})
+        for role, doc in report["images"].items():
+            kernel, = [c for c in doc["components"] if c["bom-ref"] == "esp:kernel.elf"]
+            data = (self.dir / ("s2.elf" if role == "installer" else "i2.elf")).read_bytes()
+            self.assertEqual(kernel["hashes"][0]["content"], hashlib.sha256(data).hexdigest())
+
+    def test_account_checks_embedded_table_bounds_and_multiplicity(self):
+        outer = self.account_elf(b"outer")
+        app = self.account_elf(b"app")
+        entry = {"bom-ref": "elf:app", "hashes": [{"content": hashlib.sha256(app).hexdigest()}]}
+        image_sbom.check_account_elfs(outer + app, [entry])
+        invalid = bytearray(app)
+        struct.pack_into("<Q", invalid, 40, 2**64 - 1)
+        for extra in (app[:7], app[:-1], invalid, app):
+            with self.subTest(length=len(extra)), self.assertRaises(image_sbom.ImageSbomError):
+                image_sbom.check_account_elfs(outer + app + extra, [entry])
+
+    def test_account_checks_embedded_files_even_when_the_kernel_hash_matches(self):
+        self.account_fixture()
+        path = self.dir / "logs/build-signed-release-manifest.json"
+        original = path.read_text()
+        installer = json.loads((self.dir / "logs/build-signed-installer-manifest.json").read_text())
+        for change in ("other profile", "missing app", "duplicate digest", "missing service"):
+            with self.subTest(change=change):
+                doc = json.loads(original)
+                apps = doc["materiaal"]["apps"]
+                if change == "other profile":
+                    apps[0] = installer["materiaal"]["apps"][0]
+                elif change == "missing app":
+                    apps.pop()
+                elif change == "duplicate digest":
+                    apps[1]["sha256"] = apps[0]["sha256"]
+                else:
+                    del doc["materiaal"]["network_service"]
+                path.write_text(json.dumps(doc))
+                with self.assertRaisesRegex(image_sbom.ImageSbomError, "embedded"):
+                    image_sbom.account_medium()
+
+    def test_account_rejects_missing_copy_proof_without_stale_output(self):
+        check = self.account_fixture()
+        (self.dir / "copy-account.bin").unlink()
+        out = self.dir / "old.json"
+        out.write_text("stale")
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(image_sbom.main(["--account-medium", "--output", str(out)]), 1)
+        check.assert_not_called()
+        self.assertFalse(out.exists())
+
+    def test_account_rejects_a_different_recovery_without_stale_output(self):
+        self.account_fixture()
+        (self.dir / "a2.elf").write_bytes((self.dir / "s2.elf").read_bytes())
+        out = self.dir / "old.json"
+        out.write_text("stale")
+        with redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(image_sbom.main(["--account-medium", "--output", str(out)]), 1)
+        self.assertIn("kernel SHA-256", errors.getvalue())
+        self.assertFalse(out.exists())
+
+    def test_account_rejects_non_object_build_metadata_without_stale_output(self):
+        self.account_fixture()
+        (self.dir / "build.json").write_text("[]")
+        out = self.dir / "old.json"
+        out.write_text("stale")
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(image_sbom.main(["--account-medium", "--output", str(out)]), 1)
+        self.assertFalse(out.exists())
+
+    def test_account_inventory_does_not_mask_internal_build_errors(self):
+        import run_installer_service as service
+
+        self.account_fixture()
+        with unittest.mock.patch.object(service.medium, "require_build", side_effect=AttributeError("internal")):
+            with self.assertRaisesRegex(AttributeError, "internal"):
+                image_sbom.account_medium()
+
+    def test_account_inventory_uses_only_the_checked_payloads(self):
+        check = self.account_fixture()
+
+        def replace(path, *, product):
+            self.assertEqual((product / "copy-account.bin").read_bytes(), b"copy proof")
+            (self.dir / "i2.elf").write_bytes(b"later build")
+            (self.dir / "esp-installer/EFI/BOOT/BOOTX64.EFI").write_bytes(b"later loader")
+
+        check.side_effect = replace
+        images = image_sbom.account_medium()["images"]
+        self.assertEqual(images["release"], images["recovery"])
+
+    def test_account_requires_the_signed_loader_in_every_manifest(self):
+        self.account_fixture()
+        path = self.dir / "logs/build-signed-release-manifest.json"
+        doc = json.loads(path.read_text())
+        doc["loader_feature"] = "desktop-mode"
+        path.write_text(json.dumps(doc))
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "unexpected release"):
+            image_sbom.account_medium()
+
+    def test_account_rejects_medium_change_during_inventory(self):
+        check = self.account_fixture()
+        check.side_effect = lambda path, **kwargs: path.write_bytes(b"changed")
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "medium changed"):
+            image_sbom.account_medium()
 
 
 class BindingTests(unittest.TestCase):

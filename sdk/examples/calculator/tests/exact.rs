@@ -246,7 +246,7 @@ fn an_exact_value_out_of_range_is_an_error_and_not_a_small_wrong_answer() {
     calculate(&mut model, "1/3");
     let answer = model.answer();
     calculate(&mut model, "0.0000000004*9999999999*9999999999");
-    assert_eq!(model.status(), UI.calc_digits);
+    assert_eq!(model.status(), UI.calc_digits());
     assert_eq!(model.answer(), answer);
     assert!(!model.current());
 }
@@ -357,6 +357,7 @@ fn drawn(
     let title = Font::new(Size::Title, Weight::Semibold, double);
     let parts = match fraction.split_once('/') {
         Some((n, d)) => vec!["= ", n, "/", d, " ~ "],
+        None if fraction == "~" => vec!["~ "],
         None => vec![],
     };
     let width = Layout::new(view).width * view.scale();
@@ -425,7 +426,8 @@ fn the_fraction_stands_beside_the_whole_answer_in_every_window_and_theme() {
                 calculate(&mut model, text);
                 let (value, rounded, fraction) = shown(model.answer().unwrap());
                 let beside = |size| drawn(view, size, &fraction, &value, colors);
-                let alone = |size| drawn(view, size, "", &value, colors);
+                let alone =
+                    |size| drawn(view, size, if rounded { "~" } else { "" }, &value, colors);
                 let expected = if fraction.is_empty() {
                     *if rounded { &mut hidden } else { &mut exact } += 1;
                     None
@@ -446,7 +448,7 @@ fn the_fraction_stands_beside_the_whole_answer_in_every_window_and_theme() {
                     ink(line(&image(&model, view), view)) == ink(expected.unwrap()),
                     "{text} at {width}x{height}"
                 );
-                assert_eq!(model.status() == UI.rounded, rounded, "{text}");
+                assert_eq!(model.status() == UI.rounded(), rounded, "{text}");
             }
         }
     }

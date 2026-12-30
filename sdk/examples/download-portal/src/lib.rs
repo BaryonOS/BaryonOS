@@ -18,7 +18,7 @@
 #![forbid(unsafe_code)]
 
 use nieuw_os_graphics::text::labels::UI;
-use nieuw_os_graphics::theme::{self, Palette};
+use nieuw_os_graphics::theme::{OrbitalTheme, Palette};
 use nieuw_os_graphics::{Canvas, Font, Rect, Size, Weight};
 use nieuw_os_input_core::Event;
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
@@ -173,34 +173,33 @@ pub struct App {
     next_ack: u64,
     presented: bool,
     focused: bool,
-    /// System high contrast from the compositor's Appearance event.
-    high_contrast: bool,
+    theme: OrbitalTheme,
 }
 
 /// Localized phase status. It never includes fetched text.
 pub fn status(phase: Phase) -> &'static str {
     match phase {
-        Phase::Editing => UI.downloads_enter_address,
-        Phase::Fetching => UI.downloads_fetching,
-        Phase::Fetched { .. } => UI.downloads_fetched,
-        Phase::Saving { .. } => UI.downloads_saving,
-        Phase::Saved { .. } => UI.downloads_saved,
+        Phase::Editing => UI.downloads_enter_address(),
+        Phase::Fetching => UI.downloads_fetching(),
+        Phase::Fetched { .. } => UI.downloads_fetched(),
+        Phase::Saving { .. } => UI.downloads_saving(),
+        Phase::Saved { .. } => UI.downloads_saved(),
         Phase::Failed(failure) => match failure {
-            Failure::Url => UI.downloads_url,
-            Failure::Https => UI.downloads_https,
-            Failure::NotFound => UI.downloads_not_found,
-            Failure::Denied => UI.downloads_denied,
-            Failure::Timeout => UI.downloads_timeout,
-            Failure::Malformed => UI.downloads_malformed,
-            Failure::TooLarge => UI.downloads_too_large,
-            Failure::Quota => UI.downloads_quota,
-            Failure::Truncated => UI.downloads_truncated,
-            Failure::Redirect(_) => UI.downloads_redirect,
-            Failure::Status(_) => UI.downloads_refused,
-            Failure::Network => UI.downloads_network,
-            Failure::Cancelled => UI.downloads_cancelled,
-            Failure::SaveUnavailable => UI.downloads_save_unavailable,
-            Failure::SaveFailed => UI.downloads_save_failed,
+            Failure::Url => UI.downloads_url(),
+            Failure::Https => UI.downloads_https(),
+            Failure::NotFound => UI.downloads_not_found(),
+            Failure::Denied => UI.downloads_denied(),
+            Failure::Timeout => UI.downloads_timeout(),
+            Failure::Malformed => UI.downloads_malformed(),
+            Failure::TooLarge => UI.downloads_too_large(),
+            Failure::Quota => UI.downloads_quota(),
+            Failure::Truncated => UI.downloads_truncated(),
+            Failure::Redirect(_) => UI.downloads_redirect(),
+            Failure::Status(_) => UI.downloads_refused(),
+            Failure::Network => UI.downloads_network(),
+            Failure::Cancelled => UI.downloads_cancelled(),
+            Failure::SaveUnavailable => UI.downloads_save_unavailable(),
+            Failure::SaveFailed => UI.downloads_save_failed(),
         },
     }
 }
@@ -230,7 +229,7 @@ impl App {
             next_ack: 0,
             presented: false,
             focused: false,
-            high_contrast: false,
+            theme: OrbitalTheme::Dark,
         };
         app.update_address_view();
         Ok(app)
@@ -251,7 +250,7 @@ impl App {
 
     pub fn semantics(&self) -> Semantics<'_> {
         Semantics {
-            label: UI.downloads_label,
+            label: UI.downloads_label(),
             url: self.url(),
             phase: self.phase,
             status: status(self.phase),
@@ -263,10 +262,10 @@ impl App {
 
     fn action_label(&self) -> &'static str {
         match self.phase {
-            Phase::Editing | Phase::Failed(_) | Phase::Saved { .. } => UI.downloads_fetch,
-            Phase::Fetching => UI.downloads_cancel,
+            Phase::Editing | Phase::Failed(_) | Phase::Saved { .. } => UI.downloads_fetch(),
+            Phase::Fetching => UI.editor_cancel(),
             Phase::Saving { .. } => "",
-            Phase::Fetched { .. } => UI.downloads_save,
+            Phase::Fetched { .. } => UI.downloads_save(),
         }
     }
 
@@ -377,11 +376,18 @@ impl App {
     /// The native adapter owns sequence/ACK and must never commit a rejected
     /// or superseded offer; this function grants no authority.
     pub fn input(&mut self, event: Event) -> Result<Action, Error> {
-        let before = (self.phase, self.length, self.high_contrast);
+        self.input_with_theme(event, false)
+    }
+
+    /// The base colour belongs to the same acknowledged offer as the event.
+    pub fn input_with_theme(&mut self, event: Event, light: bool) -> Result<Action, Error> {
+        let before = (self.phase, self.length, self.theme);
         let mut action = Action::None;
         match event {
             Event::PointerLeave => {}
-            Event::Appearance { high_contrast } => self.high_contrast = high_contrast,
+            Event::Appearance { high_contrast } => {
+                self.theme = OrbitalTheme::from_appearance(high_contrast, light)
+            }
             Event::Cancel(_) => self.focused = false,
             Event::Key(key) => {
                 self.focused = true;
@@ -429,7 +435,7 @@ impl App {
             }
         }
         // Focus changes nothing visible, so only content and palette changes start a frame.
-        if (self.phase, self.length, self.high_contrast) != before {
+        if (self.phase, self.length, self.theme) != before {
             self.changed()?;
         }
         Ok(action)
@@ -475,11 +481,7 @@ impl App {
         let mut paint = Paint {
             canvas,
             scale: self.scale,
-            palette: if self.high_contrast {
-                theme::ORBITAAL_CONTRAST
-            } else {
-                theme::ORBITAAL_DARK
-            },
+            palette: self.theme.palette(),
         };
         self.paint(&mut paint);
         Ok(Tile {
@@ -513,7 +515,7 @@ impl App {
         p.text(
             PAD,
             16,
-            UI.downloads_title,
+            UI.downloads_title(),
             Size::Title,
             Weight::Semibold,
             palette.text,
@@ -524,7 +526,7 @@ impl App {
         p.text(
             PAD,
             HEADER + 8,
-            UI.downloads_not_browser,
+            UI.downloads_not_browser(),
             Size::Body,
             Weight::Semibold,
             palette.text,
@@ -532,7 +534,7 @@ impl App {
         p.text(
             PAD,
             HEADER + 32,
-            UI.downloads_saves_only,
+            UI.downloads_saves_only(),
             Size::Small,
             Weight::Regular,
             palette.muted,
@@ -540,7 +542,7 @@ impl App {
         p.text(
             PAD,
             FIELD_LABEL,
-            UI.downloads_address,
+            UI.downloads_address(),
             Size::Small,
             Weight::Regular,
             palette.muted,
@@ -596,10 +598,10 @@ impl App {
         });
         let count = match self.phase {
             Phase::Fetched { bytes } | Phase::Saving { bytes } | Phase::Saved { bytes } => {
-                Some((UI.downloads_bytes, bytes))
+                Some((UI.downloads_bytes(), bytes))
             }
             Phase::Failed(Failure::Redirect(code) | Failure::Status(code)) => {
-                Some((UI.downloads_status, u64::from(code)))
+                Some((UI.downloads_status(), u64::from(code)))
             }
             _ => None,
         };
@@ -618,9 +620,9 @@ impl App {
             PAD,
             footer + 8,
             if action.is_empty() {
-                UI.downloads_waiting
+                UI.downloads_waiting()
             } else {
-                UI.downloads_keys
+                UI.downloads_keys()
             },
             Size::Small,
             Weight::Regular,

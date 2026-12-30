@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "8d559aa76f7131fd25d83809291b81c107d0ba54",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/init-service-identity-1741",
+  "task": "Keep each init process handle at the same offset across service configurations (#1741).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel and init identify process handles by service. The ordinary network and storage offsets remain stable. Separate native tests exercise sign-in, service replacement, key access checks and the signed desktop. Combined account and key activation remains open."
+}

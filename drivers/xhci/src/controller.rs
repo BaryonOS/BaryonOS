@@ -123,7 +123,8 @@ pub trait Access {
     fn write32(&mut self, offset: u64, value: u32);
     /// Number of DMA pages, each of [`PAGE_BYTES`].
     fn pages(&self) -> usize;
-    /// Address of a page, as the controller sees it.
+    /// Stable address of a page, as the controller sees it. The caller must
+    /// keep the backing pages distinct even under address translation.
     fn address(&self, page: usize) -> u64;
     /// Reads from a page.
     fn load32(&self, page: usize, offset: usize) -> u32;
@@ -209,15 +210,17 @@ enum Phase {
 #[derive(Clone, Copy, Debug)]
 struct Ring {
     page: usize,
-    offset: usize,
-    next: usize,
+    offset: u16,
+    next: u16,
     cycle: u32,
 }
 impl Ring {
     const fn new(page: usize, offset: usize) -> Self {
+        assert!(offset + RING_BYTES <= PAGE_BYTES);
+        assert!(RING_ENTRIES <= u16::MAX as usize);
         Self {
             page,
-            offset,
+            offset: offset as u16,
             next: 0,
             cycle: 1,
         }
@@ -233,7 +236,7 @@ impl Ring {
         status: u32,
         control: u32,
     ) -> u64 {
-        let at = self.offset + index * 16;
+        let at = usize::from(self.offset) + index * 16;
         access.store32(self.page, at, parameter as u32);
         access.store32(self.page, at + 4, (parameter >> 32) as u32);
         access.store32(self.page, at + 8, status);
@@ -255,11 +258,11 @@ impl Ring {
     /// The ring cannot overflow: at most three entries are in progress, because the
     /// caller waits for the result of each command and each transfer.
     fn push<A: Access>(&mut self, access: &mut A, parameter: u64, status: u32, kind: u32) -> u64 {
-        let address = self.put(access, self.next, parameter, status, kind);
+        let address = self.put(access, usize::from(self.next), parameter, status, kind);
         self.next += 1;
-        if self.next == RING_ENTRIES - 1 {
+        if usize::from(self.next) == RING_ENTRIES - 1 {
             let start = self.start(access);
-            self.put(access, self.next, start, 0, LINK | 1 << 1);
+            self.put(access, usize::from(self.next), start, 0, LINK | 1 << 1);
             self.next = 0;
             self.cycle ^= 1;
         }
@@ -307,7 +310,7 @@ enum Step {
     Head,
     Packet,
     Header,
-    Configuration,
+    Configuration([u8; 9]),
     Endpoints,
     Configured,
     Protocol(usize),
@@ -380,7 +383,7 @@ pub struct Controller<A: Access> {
     /// Failed attempts of each port.
     failures: [u8; 256],
     /// Of the USB 2 ports. Kept, because a search for each port takes too long in a tick.
-    slot_types: [Option<u8>; 256],
+    ports: Usb2Ports,
     name: u64,
     generation: u64,
     job: Option<Job>,
@@ -412,47 +415,178 @@ pub fn pages_needed<A: Access>(access: &A) -> Result<usize, Error> {
     Ok(FIRST_SCRATCHPAD + scratchpads(access)?)
 }
 
-/// Calls `visit` with the offset and the first value of each extended capability (7),
-/// until it returns something. A list that does not end in the registers is an error.
-fn extended<A: Access, T>(
+/// Check the complete list before allowing the caller to write any register.
+/// Pass the validated Supported Protocol port word to the visitor (7.2).
+fn extended<A: Access>(
     access: &A,
     caps: &ControllerCapabilities,
-    mut visit: impl FnMut(u64, u32) -> Option<T>,
-) -> Result<Option<T>, Error> {
+    mut visit: impl FnMut(u64, u32, Option<u32>) -> Result<(), Error>,
+) -> Result<(), Error> {
     let Some(mut offset) = caps.extended_capability_offset else {
-        return Ok(None);
+        return Ok(());
     };
+    let bytes = access.register_bytes();
     for _ in 0..MAX_EXTENDED {
-        // The longest part that the driver reads has 16 bytes.
-        if offset + 16 > access.register_bytes() {
-            return Err(Error::Unsupported);
-        }
+        caps.validate_extended(bytes, offset, 4)
+            .map_err(|_| Error::Unsupported)?;
         let value = access.read32(offset);
-        if let Some(found) = visit(offset, value) {
-            return Ok(Some(found));
-        }
         let next = u64::from(value >> 8 & 0xff) * 4;
+        let check_extent = |size| {
+            if next != 0 && next < size {
+                return Err(Error::Unsupported);
+            }
+            caps.validate_extended(bytes, offset, size)
+                .map_err(|_| Error::Unsupported)
+        };
+        let ports = match value & 0xff {
+            1 => {
+                check_extent(8)?; // Legacy Support and Control/Status
+                None
+            }
+            2 => {
+                check_extent(16)?;
+                let ports = access.read32(offset + 8);
+                // PSIC counts speed dwords following the fixed protocol header.
+                let count = ports >> 28;
+                if count != 0 {
+                    check_extent(16 + 4 * u64::from(count))?;
+                }
+                Some(ports)
+            }
+            _ => None,
+        };
+        visit(offset, value, ports)?;
         if next == 0 {
-            return Ok(None);
+            return Ok(());
         }
         offset += next;
     }
     Err(Error::Unsupported)
 }
 
-/// Slot type of a USB 2 port (7.2), or nothing for another port.
-fn usb2_slot_type<A: Access>(access: &A, caps: &ControllerCapabilities, port: u8) -> Option<u8> {
-    extended(access, caps, |offset, value| {
-        if value & 0xff != 2 || value >> 24 != 2 || access.read32(offset + 4) != 0x2042_5355 {
-            return None;
+#[derive(Clone, Copy, Debug, Default)]
+struct Usb2Protocol {
+    slot_and_flags: u8,
+    full: u8,
+    low: u8,
+    high: u8,
+}
+
+impl Usb2Protocol {
+    const SLOT_TYPE: u8 = 0x1f;
+    const HIGH_ONLY: u8 = 1 << 5;
+
+    fn read(access: &impl Access, offset: u64, ports: u32) -> Result<Self, Error> {
+        let mut slot_and_flags = access.read32(offset + 12) as u8 & Self::SLOT_TYPE;
+        if ports & (1 << 17) != 0 {
+            slot_and_flags |= Self::HIGH_ONLY;
         }
-        let ports = access.read32(offset + 8);
-        let (first, count) = (ports & 0xff, ports >> 8 & 0xff);
-        (first..first + count)
-            .contains(&u32::from(port))
-            .then(|| (access.read32(offset + 12) & 31) as u8)
-    })
-    .ok()?
+        let count = ports >> 28;
+        if count == 0 {
+            return Ok(Self {
+                slot_and_flags,
+                full: 1,
+                low: 2,
+                high: 3,
+            });
+        }
+        let mut protocol = Self {
+            slot_and_flags,
+            ..Self::default()
+        };
+        for index in 0..count {
+            let psi = access.read32(offset + 16 + 4 * u64::from(index));
+            let id = (psi & 15) as u8;
+            // USB 2 speeds are symmetric, half duplex and have link protocol zero.
+            if id == 0 || protocol.speed(id).is_some() || psi & (3 << 6 | 1 << 8 | 3 << 14) != 0 {
+                return Err(Error::Unsupported);
+            }
+            // All exact (exponent, mantissa) encodings possible with a 16-bit mantissa.
+            let field = match (psi >> 4 & 3, psi >> 16) {
+                (1, 1500) => &mut protocol.low,
+                (1, 12000) | (2, 12) => &mut protocol.full,
+                (2, 480) => &mut protocol.high,
+                _ => return Err(Error::Unsupported),
+            };
+            if *field != 0 {
+                return Err(Error::Unsupported);
+            }
+            *field = id;
+        }
+        Ok(protocol)
+    }
+
+    // HSO restricts the root link, not devices behind a high-speed hub (Table 7-15).
+    fn root_speed(&self, id: u8) -> Option<Speed> {
+        self.speed(id)
+            .filter(|speed| self.slot_and_flags & Self::HIGH_ONLY == 0 || *speed == Speed::High)
+    }
+
+    fn speed(&self, id: u8) -> Option<Speed> {
+        match id {
+            0 => None,
+            _ if id == self.full => Some(Speed::Full),
+            _ if id == self.low => Some(Speed::Low),
+            _ if id == self.high => Some(Speed::High),
+            _ => None,
+        }
+    }
+
+    fn id(&self, speed: Speed) -> u8 {
+        match speed {
+            Speed::Full => self.full,
+            Speed::Low => self.low,
+            Speed::High => self.high,
+        }
+    }
+}
+
+// Store one mapping per capability to keep the original 512-byte stack bound.
+#[derive(Debug)]
+struct Usb2Ports {
+    indices: [u8; 256],
+    protocols: [Usb2Protocol; MAX_EXTENDED],
+}
+
+const _: () = assert!(core::mem::size_of::<Usb2Ports>() <= 512);
+
+impl Usb2Ports {
+    fn get(&self, port: u8) -> Option<&Usb2Protocol> {
+        self.protocols
+            .get(usize::from(self.indices[usize::from(port)]))
+    }
+}
+
+/// Read the USB 2 protocols once (7.2). A later entry may invalidate the map.
+fn usb2_protocols<A: Access>(
+    access: &A,
+    caps: &ControllerCapabilities,
+    map: &mut Usb2Ports,
+) -> Result<(), Error> {
+    let mut used = 0;
+    extended(access, caps, |offset, value, ports| {
+        let Some(ports) = ports else { return Ok(()) };
+        if value >> 24 != 2 || access.read32(offset + 4) != 0x2042_5355 {
+            return Ok(());
+        }
+        let first = usize::from(ports as u8);
+        let count = usize::from((ports >> 8) as u8);
+        if first == 0 || count == 0 || first + count > usize::from(caps.max_ports) + 1 {
+            return Err(Error::Unsupported);
+        }
+        let range = &mut map.indices[first..first + count];
+        if range.iter().any(|&index| index != u8::MAX) {
+            return Err(Error::Unsupported);
+        }
+        map.protocols[used] = Usb2Protocol::read(access, offset, ports)?;
+        range.fill(used as u8);
+        used += 1;
+        Ok(())
+    })?;
+    if used == 0 {
+        return Err(Error::Unsupported);
+    }
+    Ok(())
 }
 
 impl<A: Access> Controller<A> {
@@ -468,13 +602,13 @@ impl<A: Access> Controller<A> {
             .map_err(Error::Layout)?;
         let parameters = access.read32(0x10);
         let scratchpads = scratchpads(&access)?;
-        let mut slot_types = [None; 256];
-        for port in 1..=caps.max_ports {
-            slot_types[usize::from(port)] = usb2_slot_type(&access, &caps, port);
-        }
-        if access.read32(caps.operational_offset + PAGESIZE) & 1 == 0
-            || slot_types.iter().all(Option::is_none)
-        {
+        // Fill in place so the kernel stack never needs a second port table.
+        let mut ports = Usb2Ports {
+            indices: [u8::MAX; 256],
+            protocols: [Usb2Protocol::default(); MAX_EXTENDED],
+        };
+        usb2_protocols(&access, &caps, &mut ports)?;
+        if access.read32(caps.operational_offset + PAGESIZE) & 1 == 0 {
             return Err(Error::Unsupported);
         }
         let limit = if parameters & 1 == 0 {
@@ -483,13 +617,27 @@ impl<A: Access> Controller<A> {
             1 << 52
         };
         let pages = FIRST_SCRATCHPAD + scratchpads;
-        if access.pages() < pages
-            || (0..pages).any(|page| {
-                let address = access.address(page);
-                address == 0 || address % PAGE_BYTES as u64 != 0 || address >= limit
-            })
-        {
+        if access.pages() < pages {
             return Err(Error::Pages);
+        }
+        // Only pages handed to the controller need distinct DMA addresses.
+        // Without scratchpads, run_on_pages never publishes the pointer array.
+        let active = |page| page != SCRATCHPADS || scratchpads != 0;
+        let mut highest = 0;
+        for page in 0..pages {
+            let address = access.address(page);
+            if address == 0 || address % PAGE_BYTES as u64 != 0 || address >= limit {
+                return Err(Error::Pages);
+            }
+            if active(page) {
+                // Ordered ranges need no rescan or additional kernel stack space.
+                if address <= highest
+                    && (0..page).any(|prior| active(prior) && access.address(prior) == address)
+                {
+                    return Err(Error::Pages);
+                }
+                highest = highest.max(address);
+            }
         }
         Ok(Self {
             access,
@@ -507,7 +655,7 @@ impl<A: Access> Controller<A> {
             attention: [u32::MAX; 8],
             last_port: 0,
             failures: [0; 256],
-            slot_types,
+            ports,
             name,
             generation: 0,
             job: None,
@@ -954,7 +1102,7 @@ impl<A: Access> Controller<A> {
             if connected
                 && self.failures[usize::from(port)] < ATTEMPTS
                 && !self.devices.iter().flatten().any(|d| d.place == place)
-                && self.slot_types[usize::from(port)].is_some()
+                && self.ports.get(port).is_some()
             {
                 self.job = Some(Job::new(place, now));
                 return Ok(());
@@ -1036,12 +1184,13 @@ impl<A: Access> Controller<A> {
         );
     }
     fn speed_bits(&self, index: usize) -> u32 {
-        let speed = self.devices[index].as_ref().map(|device| device.speed);
-        match speed {
-            Some(Speed::Full) | None => 1 << 20,
-            Some(Speed::Low) => 2 << 20,
-            Some(Speed::High) => 3 << 20,
-        }
+        let Some(device) = &self.devices[index] else {
+            return 0;
+        };
+        // Leave the deprecated field zero for hub speeds absent from the root table.
+        self.ports
+            .get(device.way.root)
+            .map_or(0, |p| u32::from(p.id(device.speed)) << 20)
     }
     /// An input context that adds the parts in `added` to the device.
     fn new_context(&mut self, index: usize, added: u32, last: u32) {
@@ -1075,8 +1224,14 @@ impl<A: Access> Controller<A> {
         let elapsed = now.saturating_sub(job.since);
         let removing = matches!(
             job.step,
-            Step::Stop(_) | Step::Disable | Step::Hub(HubStep::Close)
+            Step::Stop(_)
+                | Step::Disable
+                | Step::Hub(HubStep::Close | HubStep::StopTt { .. } | HubStep::ClearTt { .. })
         );
+        let control_pending = matches!(job.wait, Wait::Control { .. });
+        let control_failed = control_pending
+            && (job.done.is_some_and(|done| done.code != SUCCESS)
+                || (job.done.is_none() && elapsed > TRANSFER_LIMIT));
         let done = match (job.wait, job.done.take()) {
             (Wait::Command(_), None) => {
                 // This command waits for the device, so a silent device can block it.
@@ -1108,7 +1263,14 @@ impl<A: Access> Controller<A> {
             (_, done) => done.unwrap_or(Done { code: 0, value: 0 }),
         };
         job.wait = Wait::Nothing;
+        if control_failed && self.clear_failed_control(&mut job, now) {
+            self.job = Some(job);
+            return Ok(None);
+        }
         if job.lost && !removing && job.step != Step::Slot {
+            if control_pending {
+                self.abandon_child_control(&job);
+            }
             return Ok(self.fail(job, Reason::Transfer, now));
         }
         let next = self.step(&mut job, done, elapsed, now)?;
@@ -1148,10 +1310,16 @@ impl<A: Access> Controller<A> {
             Step::Recover => {
                 if elapsed >= RECOVERY {
                     let root = self.way(job.place, Speed::High).root;
-                    let Some(kind) = self.slot_types[usize::from(root)] else {
+                    let Some(protocol) = self.ports.get(root) else {
                         return Err(Error::Protocol);
                     };
-                    self.command(job, now, ENABLE_SLOT, 0, u32::from(kind) << 16);
+                    self.command(
+                        job,
+                        now,
+                        ENABLE_SLOT,
+                        0,
+                        u32::from(protocol.slot_and_flags & Usb2Protocol::SLOT_TYPE) << 16,
+                    );
                     job.step = Step::Slot;
                 }
             }
@@ -1170,12 +1338,17 @@ impl<A: Access> Controller<A> {
                 job.slot = slot as u8;
                 let speed = match job.speed {
                     Some(speed) => speed,
-                    None => match self.read(port) >> 10 & 15 {
-                        1 => Speed::Full,
-                        2 => Speed::Low,
-                        3 => Speed::High,
-                        _ => return self.unaddressed(job, now),
-                    },
+                    None => {
+                        let id = (self.read(port) >> 10 & 15) as u8;
+                        let Some(speed) = self
+                            .ports
+                            .get(job.place.port)
+                            .and_then(|p| p.root_speed(id))
+                        else {
+                            return self.unaddressed(job, now);
+                        };
+                        speed
+                    }
                 };
                 self.address(job, speed, now);
             }
@@ -1206,17 +1379,21 @@ impl<A: Access> Controller<A> {
                 let mut header = [0; 12];
                 load(&self.access, DATA, 0, &mut header);
                 let total = usize::from(u16::from_le_bytes([header[2], header[3]]));
-                if done.value != 9 || header[1] != 2 || !(9..=MAX_CONFIGURATION).contains(&total) {
+                if done.value != 9
+                    || header[..2] != [9, 2]
+                    || !(9..=MAX_CONFIGURATION).contains(&total)
+                {
                     return Ok(Next::Fail(Reason::Descriptor));
                 }
                 self.descriptor(job, now, 2, total);
-                job.step = Step::Configuration;
+                // Only nine bytes came from the device. Ignore the word padding.
+                job.step = Step::Configuration(core::array::from_fn(|i| header[i]));
             }
-            Step::Configuration => {
+            Step::Configuration(header) => {
                 if !good {
                     return Ok(Next::Fail(Reason::Transfer));
                 }
-                return Ok(self.configure(job, done.value, now));
+                return Ok(self.configure(job, header, done.value, now));
             }
             Step::Endpoints => {
                 if !good {
@@ -1325,13 +1502,13 @@ impl<A: Access> Controller<A> {
             return Next::Fail(Reason::Transfer);
         };
         let packet = u16::from(head[7]);
-        // USB 2.0, table 9-8 and 5.5.3.
+        // USB 2.0 §§5.5.3, 9.5 and table 9-8. The eight-byte prefix describes at least 18 bytes.
         let allowed = match device.speed {
             Speed::Low => packet == 8,
             Speed::Full => matches!(packet, 8 | 16 | 32 | 64),
             Speed::High => packet == 64,
         };
-        if done.value != 8 || head[1] != 1 || !allowed {
+        if done.value != 8 || head[0] < 18 || head[1] != 1 || !allowed {
             return Next::Fail(Reason::Descriptor);
         }
         let (known, ring) = (device.packet, device.control);
@@ -1353,13 +1530,15 @@ impl<A: Access> Controller<A> {
     }
 
     /// Selects the first boot keyboard and the first boot mouse and adds their endpoints.
-    fn configure(&mut self, job: &mut Job, length: usize, now: u64) -> Next {
+    fn configure(&mut self, job: &mut Job, header: [u8; 9], length: usize, now: u64) -> Next {
         let mut bytes = [0; MAX_CONFIGURATION];
         load(&self.access, DATA, 0, &mut bytes);
-        let bytes = &bytes[..length];
-        if length < 9 || usize::from(u16::from_le_bytes([bytes[2], bytes[3]])) != length {
+        if length != usize::from(u16::from_le_bytes([header[2], header[3]]))
+            || !bytes.starts_with(&header)
+        {
             return Next::Fail(Reason::Descriptor);
         }
+        let bytes = &bytes[..length];
         let index = usize::from(job.slot) - 1;
         let Some(device) = &mut self.devices[index] else {
             return Next::Fail(Reason::Transfer);
@@ -1561,6 +1740,9 @@ impl Job {
     /// The device that gets the control transfers: its hub before it has a slot, and for
     /// the work with its port.
     fn target(&self) -> u8 {
+        if let Step::Hub(HubStep::ClearTt { hub, .. }) = self.step {
+            return hub;
+        }
         if self.slot == 0 || self.step == Step::Hub(HubStep::Close) {
             self.place.hub
         } else {

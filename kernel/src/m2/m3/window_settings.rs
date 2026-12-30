@@ -80,6 +80,10 @@ pub(super) fn manifest(s: &State) {
         put(s, SLOT, at, value);
     }
     least_privilege(e, settings, &[receive, request]);
+}
+
+/// What ended the previous session.
+pub(super) fn report_previous(s: &State) {
     if let Some(incident) = crate::m2::session::previous() {
         report(s, &incident);
     }
@@ -149,27 +153,35 @@ pub(super) fn unlink(s: &State) {
     }
 }
 
+/// The tick of the last look at every report word.
+static LOOKED: AtomicU64 = AtomicU64::new(u64::MAX);
+/// This runs at every kernel entry, and reading a page of a process is slow. Only the process
+/// that just ran can have changed its own words; once per tick all of them are read.
+///
 /// Prints the service's report words when they change: 40 = 1 once serving,
 /// 480 requests answered, 488 requests dropped; and the compositor's SHOWN.
 pub(super) fn poll(s: &State) {
     if !alive(s) {
         return;
     }
-    let now = [40, 480, 488].map(|at| word(s, SLOT, at));
-    if now != state().1 {
-        state().1 = now;
-        print_number(b"WINDOW:SETTINGS:SERVING:", now[0]);
-        print_number(b"WINDOW:SETTINGS:SERVED:", now[1]);
-        print_number(b"WINDOW:SETTINGS:DROPPED:", now[2]);
-    }
-    let incidents = [264, 272].map(|at| word(s, SLOT, at));
-    if incidents != state().3 {
-        state().3 = incidents;
-        print_number(b"WINDOW:INCIDENTS:STORED:", incidents[0]);
-        print_number(b"WINDOW:INCIDENTS:LOST:", incidents[1]);
+    let all = LOOKED.swap(s.ticks, Relaxed) != s.ticks;
+    if all || s.current == SLOT {
+        let now = [40, 480, 488].map(|at| word(s, SLOT, at));
+        if now != state().1 {
+            state().1 = now;
+            print_number(b"WINDOW:SETTINGS:SERVING:", now[0]);
+            print_number(b"WINDOW:SETTINGS:SERVED:", now[1]);
+            print_number(b"WINDOW:SETTINGS:DROPPED:", now[2]);
+        }
+        let incidents = [264, 272].map(|at| word(s, SLOT, at));
+        if incidents != state().3 {
+            state().3 = incidents;
+            print_number(b"WINDOW:INCIDENTS:STORED:", incidents[0]);
+            print_number(b"WINDOW:INCIDENTS:LOST:", incidents[1]);
+        }
     }
     // A dead compositor slot has no mappings; its successor starts at 0.
-    if s.processes[COMP].status != Status::Dead {
+    if (all || s.current == COMP) && s.processes[COMP].status != Status::Dead {
         let shown = word(s, COMP, SHOWN);
         if shown != state().2 {
             state().2 = shown;

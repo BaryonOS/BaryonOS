@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "dd5d66a2aab4bc29e7fa02e72d55b6c3fb946e65",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/launcher-cleanup-patience",
+  "task": "Give the launcher in one cleanup test time to end its session",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The test killed the launcher after two seconds. On a slow host the launcher was then gone before it passed on SIGTERM, and its session stayed. The test now waits up to 20 seconds. No criterion changes. No criterion gained formal acceptance."
+}

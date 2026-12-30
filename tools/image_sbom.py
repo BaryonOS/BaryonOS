@@ -11,9 +11,10 @@ The third-party crates are the per-image link set: `cargo tree -e normal` (as
 tools/crate_notices.py runs it) of the loader with the manifest's loader feature, the kernel
 with its kernel feature, and each embedded SDK package with the features its build passes.
 Each linked library needs a unique registry or vendored source at the image commit.
-Licences come only from docs/legal/j20-crate-notices.json (Specialist J), matched on exact
-name and version; a linked crate it does not list stops the SBOM. Font data compiled into the
-image is listed. The private bundle inventory adds the packaged OVMF files and
+The package inventory uses docs/legal/j20-crate-notices.json. Private signed-desktop-test
+images also require the exact additional loader inventory in signed-desktop-test-crates.json.
+A missing crate name or version stops the SBOM. Compiled font data is listed.
+The private bundle inventory adds the packaged OVMF files and
 notices after the cold runner validates the ZIP. It does not enumerate firmware internals.
 
 Per A-R6 the output is kept in private local storage: this tool writes a file or stdout,
@@ -22,12 +23,17 @@ never uploads, and CI does not publish it.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import shutil
+import struct
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -200,11 +206,41 @@ def link_set(manifest: dict, packages: set[str], root: Path) -> set[tuple[str, s
     return linked
 
 
-def third_party(manifest: dict, elves: list[tuple[str, str, str]], blobs: dict[str, bytes], root: Path) -> list[dict]:
+TEST_INVENTORY = "docs/legal/signed-desktop-test-crates.json"
+
+
+def signed_test_entries(root: Path, packaged: set[tuple[str, str]]) -> dict:
+    """Bind the additional TEST-only records to the loader tree and the locked archives."""
+    data = json.loads((root / TEST_INVENTORY).read_text(encoding="utf-8"))
+    profile = "signed-desktop-test"
+    if data["profile"] != profile:
+        raise ImageSbomError("wrong TEST loader inventory profile")
+    loader = crate_notices.tree(["-p", "os-loader", "--target", crate_notices.LOADER_TARGET,
+                                 "--features", profile], root)
+    lock = tomllib.loads((root / "Cargo.lock").read_text(encoding="utf-8"))
+    checksums = {(p["name"], p["version"]): p["checksum"] for p in lock["package"]
+                 if p.get("source") == sbom.CRATES_IO}
+    extra = {}
+    for entry in data["crates"]:
+        key = entry["name"], entry["version"]
+        if key in extra or key in packaged:
+            raise ImageSbomError("duplicate TEST loader licence record")
+        if not HEX64.fullmatch(entry["sha256"]) or checksums.get(key) != entry["sha256"]:
+            raise ImageSbomError("TEST loader archive differs from Cargo.lock")
+        extra[key] = dict(entry, profile=profile)
+    if extra.keys() != loader - packaged:
+        raise ImageSbomError("TEST loader inventory differs from linked dependencies")
+    return extra
+
+
+def third_party(manifest: dict, elves: list[tuple[str, str, str]], blobs: dict[str, bytes], root: Path,
+                *, private_image: bool = False) -> list[dict]:
     """The licence-bearing image components shared by the private SBOM and public package."""
     font_data = fonts(blobs, root)
     notices = json.loads((root / crate_notices.NOTICES).read_text(encoding="utf-8"))
     licences = {(c["name"], c["version"]): c for c in notices["crates"]}
+    if private_image and manifest["loader_feature"] == "signed-desktop-test":
+        licences.update(signed_test_entries(root, set(licences)))
     linked = link_set(manifest, {package for _, _, package in elves}, root)
     missing = sorted(linked - set(licences))
     if missing:
@@ -295,7 +331,7 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
                                    {"name": "baryonos:embedded-in", "value": "kernel.elf"}]}
                    for name, value, package in elves]
     blobs = {path: read(esp / path) for path in sorted(ESP_FILES)}
-    components += third_party(manifest, elves, blobs, root)
+    components += third_party(manifest, elves, blobs, root, private_image=True)
     bind_sources(components, root, commit, {package for _, _, package in elves})
     return {
         "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
@@ -371,15 +407,91 @@ def bundle(manifest: dict, archive_sha256: str, manifest_sha256: str, image_sha2
     }
 
 
+def check_account_elfs(kernel: bytes, components: list[dict]) -> None:
+    """Compare the multiset of embedded bytes with the private TEST inventory.
+
+    In this profile each included ELF64 file ends with its section header table.
+    The outer kernel starts at zero. Never use a later build's loose app files.
+    This checks contents, not which process ran or how app names were assigned.
+    """
+    magic = b"\x7fELF\x02\x01\x01"
+    expected = [c["hashes"][0]["content"] for c in components if c["bom-ref"].startswith("elf:")]
+    if not kernel.startswith(magic) or not expected:
+        raise ImageSbomError("missing account kernel or embedded ELF inventory")
+    pos = 1
+    actual = []
+    while (start := kernel.find(magic, pos)) != -1:
+        if len(kernel) - start < 64:
+            raise ImageSbomError("truncated embedded ELF header")
+        offset, = struct.unpack_from("<Q", kernel, start + 40)
+        size, count = struct.unpack_from("<HH", kernel, start + 58)
+        pos = start + offset + size * count
+        if offset < 64 or size != 64 or not count or pos > len(kernel):
+            raise ImageSbomError("invalid embedded ELF section table")
+        actual.append(hashlib.sha256(memoryview(kernel)[start:pos]).hexdigest())
+    if sorted(actual) != sorted(expected):
+        raise ImageSbomError("embedded ELF contents do not match the account inventory")
+
+
+def account_medium() -> dict:
+    """Inventory the three TEST payloads produced by run_installer_service.py --account --build.
+
+    This private report describes the build inputs checked against the USB image.
+    It does not attest a successful boot or verify the production signing chain.
+    """
+    import run_installer_service as service
+
+    medium = service.medium
+    frozen = source_hash()
+    medium.require_build(frozen, service.FEATURE, account=True)
+    usb = medium.OUT / "medium.img"
+    digest_before = sha256(usb)
+    service.install_disk.check_medium(usb, medium.MEDIUM)
+    images = {}
+    with TemporaryDirectory() as directory:
+        # Validate and inventory the same snapshot even if a later build replaces the inputs.
+        product = Path(directory)
+        esp = product / "esp-installer"
+        (esp / "EFI/BOOT").mkdir(parents=True)
+        for name in ("esp-installer/EFI/BOOT/BOOTX64.EFI", "s2.elf", "s2.bin", "i2.elf", "i2.bin",
+                     "a2.elf", "a2.bin", "copy-account.bin"):
+            shutil.copyfile(service.rpb.OUT / name, product / name)
+        service.check_account_inputs(usb, product=product)
+        # Recovery has its own role manifest but must carry the same account kernel.
+        for role, name in (("installer", "s2"), ("release", "i2"), ("recovery", "a2")):
+            profile = "signed-installer" if role == "installer" else "signed-release"
+            feature = service.FEATURE if role == "installer" else medium.RELEASE_FEATURE
+            shutil.copyfile(product / f"{name}.elf", esp / "kernel.elf")
+            doc = build(medium.BUILD / "logs" / f"build-{profile}-manifest.json", esp)
+            props = {p["name"]: p["value"] for p in doc["metadata"]["properties"]}
+            if (props["baryonos:loader-feature"] != "signed-desktop-test"
+                    or props["baryonos:kernel-feature"] != feature or props["baryonos:profile"] != profile
+                    or props["baryonos:source-sha256"] != frozen):
+                raise ImageSbomError(f"unexpected {role} build profile or source")
+            check_account_elfs((esp / "kernel.elf").read_bytes(), doc["components"])
+            images[role] = doc
+    if sha256(usb) != digest_before:
+        raise ImageSbomError("account medium changed during inventory")
+    return {"schema_version": 1, "medium_sha256": digest_before, "images": images}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--manifest", type=Path, required=True, help="the build manifest.json of the image")
-    parser.add_argument("--esp", type=Path, required=True, help="the ESP directory the manifest describes")
+    parser.add_argument("--account-medium", action="store_true",
+                        help="inventory the TEST --account build under NOS_BUILD_DIR instead of one ESP")
+    parser.add_argument("--manifest", type=Path, help="the build manifest.json of the image")
+    parser.add_argument("--esp", type=Path, help="the ESP directory the manifest describes")
     parser.add_argument("--output", type=Path, help="write the SBOM here (private local storage) instead of stdout")
     args = parser.parse_args(argv)
+    if args.account_medium:
+        if args.manifest or args.esp:
+            parser.error("--account-medium cannot be combined with --manifest or --esp")
+    elif not (args.manifest and args.esp):
+        parser.error("supply --manifest and --esp, or --account-medium")
     try:
-        text = json.dumps(build(args.manifest, args.esp), indent=2, sort_keys=True) + "\n"
-    except (ValueError, subprocess.CalledProcessError, OSError) as error:
+        report = account_medium() if args.account_medium else build(args.manifest, args.esp)
+        text = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    except (ValueError, RuntimeError, subprocess.CalledProcessError, OSError) as error:
         print(f"image-sbom: {error}", file=sys.stderr)
         if args.output:  # never leave an earlier SBOM where this image's was asked for
             args.output.unlink(missing_ok=True)

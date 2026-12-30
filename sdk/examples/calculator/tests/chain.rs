@@ -16,7 +16,10 @@ use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
 };
 use nieuw_os_surface_protocol::{self as surface, client::Session as Surface, Geometry, Rectangle};
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 const APP: u64 = 11;
 const COMP: u64 = 12;
 const SOURCE: u64 = 13;
@@ -103,6 +106,7 @@ struct Host {
     surface_epoch: u64,
     now: u64,
     blits: usize,
+    geometry: Geometry,
     framebuffer: Vec<u32>,
     closed: Vec<u64>,
     drop_input: bool,
@@ -122,6 +126,9 @@ struct Host {
 }
 impl Host {
     fn new() -> Rc<RefCell<Self>> {
+        Self::with_geometry(geometry())
+    }
+    fn with_geometry(g: Geometry) -> Rc<RefCell<Self>> {
         let mut e = Box::new(Engine::new());
         for pid in [APP, COMP, SOURCE, POLICY, INIT] {
             e.register(pid).unwrap();
@@ -151,8 +158,8 @@ impl Host {
                     pid: INIT,
                 },
                 applications: recv(roots[3]),
-                width: 800,
-                height: 600,
+                width: g.width,
+                height: g.height,
             },
             &[input::ClientBinding { id: 101, pid: APP }],
         )
@@ -161,7 +168,7 @@ impl Host {
             engine: e,
             pairs,
             input,
-            surface: surface::Receiver::new(APP, geometry(), 100).unwrap(),
+            surface: surface::Receiver::new(APP, g, 100).unwrap(),
             roots,
             source_send,
             control_send,
@@ -172,7 +179,8 @@ impl Host {
             surface_epoch: SE,
             now: 0,
             blits: 0,
-            framebuffer: vec![0; 800 * 600],
+            geometry: g,
+            framebuffer: vec![0; (g.width * g.height) as usize],
             closed: vec![],
             drop_input: false,
             drop_cursor: false,
@@ -343,7 +351,8 @@ impl Host {
                             for (i, chunk) in bytes.as_chunks::<4>().0.iter().enumerate() {
                                 let x = rect.x + i as u32 % u32::from(rect.width);
                                 let y = rect.y + i as u32 / u32::from(rect.width);
-                                framebuffer[(y * 800 + x) as usize] = u32::from_le_bytes(*chunk);
+                                framebuffer[(y * self.geometry.width + x) as usize] =
+                                    u32::from_le_bytes(*chunk);
                             }
                             Ok(())
                         })
@@ -498,7 +507,7 @@ impl Transport for Port {
         }
         h.engine
             .send(APP, to.handle().raw(), &message)
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         h.pump(self.1);
         Ok(())
     }
@@ -516,7 +525,7 @@ impl Transport for Port {
         let m = h
             .engine
             .receive(APP, from.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         let received = Received::from_bytes(m.encode(), m.len as u64)?;
         if m.tag == clip::TAG {
             assert_eq!(m.sender_pid, h.actors[2]);
@@ -530,7 +539,7 @@ impl Transport for Port {
         h.closed.push(handle.raw());
         h.engine
             .close(APP, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         if h.fail_close && h.closed.len() == 1 {
             Err(RuntimeError::InvalidReturn)
         } else {
@@ -549,14 +558,21 @@ fn app(h: &Rc<RefCell<Host>>, scale: u32) -> App<Port, Port> {
             epoch: IE,
             service_pid: POLICY,
             client_id: 101,
-            width: 800,
-            height: 600,
+            width: h.borrow().geometry.width,
+            height: h.borrow().geometry.height,
             send: send(p.send),
             receive: recv(p.receive),
         },
         8,
     )
     .unwrap();
+    app_with_input(h, scale, input)
+}
+fn app_with_input<I: Transport>(
+    h: &Rc<RefCell<Host>>,
+    scale: u32,
+    input: Input<I>,
+) -> App<I, Port> {
     let p = h.borrow().pairs[1];
     let mut surface = Surface::new(
         Port(h.clone(), 1),
@@ -570,8 +586,21 @@ fn app(h: &Rc<RefCell<Host>>, scale: u32) -> App<Port, Port> {
     let geometry = surface.geometry().unwrap();
     App::new(input, surface, geometry, scale).unwrap()
 }
-fn finish(a: &mut App<Port, Port>) {
-    for _ in 0..geometry().tiles() + 1 {
+fn finish(a: &mut App<impl Transport, Port>) {
+    let viewport = a.viewport();
+    let frame = Geometry {
+        width: viewport.width(),
+        height: viewport.height(),
+        assigned: Rectangle {
+            x: 0,
+            y: 0,
+            width: viewport.width().try_into().unwrap(),
+            height: viewport.height().try_into().unwrap(),
+        },
+        epoch: SE,
+    };
+    // A turn paints up to eight tiles. Allow a final turn for input acknowledgement.
+    for _ in 0..frame.tiles().div_ceil(8) + 1 {
         a.step().unwrap();
         if a.evidence().ready {
             return;
@@ -710,6 +739,28 @@ fn the_expression_field_requests_the_text_pointer_only_with_the_cursor_opt_in() 
     keys(&h, &mut a, &[0x2a, 0xaa]);
     assert_eq!(h.borrow().cursors, [1, 0, 1, 0]);
     assert!(h.borrow().engine.check_invariants());
+}
+
+#[test]
+fn keyboard_panels_cover_and_uncover_the_expression_under_the_pointer() {
+    let h = Host::new();
+    h.borrow_mut().surface.enable_cursor();
+    let mut a = app(&h, 1);
+    a.enable_cursor().unwrap();
+    finish(&mut a);
+    let r = nieuw_os_calculator::render::Layout::new(a.viewport()).expression;
+    let x = geometry().assigned.x + r.x + 8;
+    let y = geometry().assigned.y + r.y + 4;
+    h.borrow_mut().mouse(x, y, 0);
+    finish(&mut a);
+    keys(&h, &mut a, &[0x23, 0xa3]); // H opens History without a mouse event.
+    assert_eq!(h.borrow().cursors, [1, 0]);
+    keys(&h, &mut a, &[0x32, 0xb2]); // M switches to Memory.
+    h.borrow_mut().mouse(x + 4, y, 0);
+    finish(&mut a);
+    assert_eq!(h.borrow().cursors, [1, 0]);
+    keys(&h, &mut a, &[0x01, 0x81]); // Escape uncovers the field.
+    assert_eq!(h.borrow().cursors, [1, 0, 1]);
 }
 
 #[test]
@@ -931,7 +982,7 @@ fn current_result_can_be_selected_by_pointer_or_shortcut_and_copied_over_existin
                     scale,
                 )
                 .unwrap();
-                let bounds = Layout::new(view).result_bounds(scale);
+                let bounds = Layout::new(view).result_bounds(view.scale());
                 let (x, y) = (
                     g.assigned.x + (bounds.x + 8) * scale,
                     g.assigned.y + (bounds.y + 8) * scale,
@@ -1187,9 +1238,8 @@ fn replacement_sessions(
     input_epoch: u64,
 ) -> (Input<Port>, Surface<Port>, Geometry) {
     let host = h.borrow();
-    let [p, s] = host.pairs;
-    let [comp, _, policy] = host.actors;
-    let surface_epoch = host.surface_epoch;
+    let p = host.pairs[0];
+    let policy = host.actors[2];
     drop(host);
     let input = Input::new(
         Port(h.clone(), 0),
@@ -1205,6 +1255,15 @@ fn replacement_sessions(
         8,
     )
     .unwrap();
+    let (surface, geometry) = replacement_surface(h);
+    (input, surface, geometry)
+}
+fn replacement_surface(h: &Rc<RefCell<Host>>) -> (Surface<Port>, Geometry) {
+    let host = h.borrow();
+    let s = host.pairs[1];
+    let comp = host.actors[0];
+    let surface_epoch = host.surface_epoch;
+    drop(host);
     let mut surface = Surface::new(
         Port(h.clone(), 1),
         comp,
@@ -1215,7 +1274,7 @@ fn replacement_sessions(
     )
     .unwrap();
     let geometry = surface.geometry().unwrap();
-    (input, surface, geometry)
+    (surface, geometry)
 }
 fn computed_work(h: &Rc<RefCell<Host>>, a: &mut App<Port, Port>) {
     finish(a);
@@ -1940,5 +1999,488 @@ fn history_requires_a_complete_click_and_reuses_the_answer_without_recalculating
         assert_eq!(a.model().expression(), "4");
         assert_eq!(a.model().evaluations(), 1);
         assert!(h.borrow().engine.check_invariants());
+    }
+}
+
+#[test]
+fn the_stacked_memory_button_accepts_presses_and_repaints() {
+    use nieuw_os_calculator::{
+        model::Model,
+        render::{Layout, Viewport},
+    };
+    for percent in [100, 125, 150, 200] {
+        let view = Viewport::with_text(320 * percent / 100, 184 * percent / 100, 1, percent as u16)
+            .unwrap();
+        assert_eq!(u32::from(view.text_scale().percent()), percent);
+        let layout = Layout::new(view);
+        let memory = layout.memory_button();
+        let (x, y) = (memory.x + memory.width / 2, memory.y + memory.height / 2);
+        let mut model = Model::new();
+        model.focus_gained();
+        assert!(model.presented(model.generation()));
+        let target = layout.bar_hit(x, y);
+        model.pointer(target, true, false);
+        assert!(model.paint_damage(view).intersects(
+            x * view.text_scale(),
+            y * view.text_scale(),
+            1,
+            1
+        ));
+        assert!(layout.history.contains(x, y));
+        model.pointer(target, false, true);
+        assert!(model.memory_open());
+    }
+}
+
+#[test]
+fn short_windows_keep_the_result_clear_of_the_keys_and_notice() {
+    use nieuw_os_calculator::render::{Layout, Viewport};
+    for display in [1, 2] {
+        for percent in [100, 125, 150, 200] {
+            for height in [183, 184, 239, 240, 268, 360] {
+                let pixels = |n: u32| (n * display * percent).div_ceil(100);
+                let Some(view) =
+                    Viewport::with_text(pixels(320), pixels(height), display, percent as u16)
+                else {
+                    continue;
+                };
+                let layout = Layout::new(view);
+                let result = layout.result_bounds(view.text_scale());
+                let status = layout.status_bounds(view.text_scale());
+                assert!(result.y + result.height <= status.y);
+                for index in 0..20 {
+                    let key = layout.button(index);
+                    assert!(result.y + result.height <= key.y);
+                    assert!(
+                        !status.contains(key.x, key.y),
+                        "{display} {percent} {height} {status:?} {key:?}"
+                    );
+                    assert_eq!(layout.hit(key.x, key.y), Some(index));
+                }
+            }
+        }
+    }
+}
+
+// The standalone input service has no PeekLook. Supply one window event per
+// step while exercising the normal input client, acknowledgement and SUR1.
+fn window_input(
+    h: &Rc<RefCell<Host>>,
+    next: Rc<RefCell<Option<(input::Event, u16)>>>,
+    focus: Option<Rc<Cell<bool>>>,
+) -> Input<impl Transport> {
+    use input::Event;
+    struct LookPort {
+        next: Rc<RefCell<Option<(Event, u16)>>>,
+        request: Option<Request>,
+        seq: u64,
+        focus: Option<Rc<Cell<bool>>>,
+        epoch: u64,
+    }
+    impl Transport for LookPort {
+        fn send(&mut self, _: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
+            let m = Message::decode(message.as_bytes()).unwrap();
+            let request = Request::decode_window(&m.data[..m.len as usize], self.epoch).unwrap();
+            if request.operation == Operation::Wait {
+                let shown = self.focus.as_ref().unwrap().get();
+                assert_eq!(request.arg0, u64::from(shown));
+                return Ok(());
+            }
+            self.request = Some(request);
+            Ok(())
+        }
+        fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
+            let request = self.request.take().unwrap();
+            let offer = self.next.borrow();
+            let peek = if self.focus.is_some() {
+                Operation::PeekLookFocus
+            } else {
+                Operation::PeekLook
+            };
+            let mut payload = match (request.operation, *offer) {
+                (op, Some((event, _))) if op == peek => {
+                    iw::response(request, 101, Some((self.seq, 1, event)))
+                }
+                (op, None) if op == peek => {
+                    let mut empty = iw::response(request, 101, None);
+                    if let Some(focus) = &self.focus {
+                        empty[40] = u8::from(focus.get());
+                    }
+                    empty
+                }
+                (Operation::Ack, Some(_)) => {
+                    assert_eq!(request.arg0, self.seq);
+                    drop(offer);
+                    self.next.take();
+                    self.seq += 1;
+                    iw::response(request, 101, None)
+                }
+                _ => panic!(),
+            };
+            if let Some((Event::Appearance { .. }, percent)) = *self.next.borrow() {
+                payload[iw::Look::AT].copy_from_slice(
+                    &iw::Look {
+                        text_percent: percent,
+                        ..Default::default()
+                    }
+                    .encode(),
+                );
+            }
+            let mut m = Message::new();
+            m.sender_pid = POLICY;
+            m.tag = iw::TAG;
+            m.len = iw::SIZE as u32;
+            m.data[..iw::SIZE].copy_from_slice(&payload);
+            Received::from_bytes(m.encode(), m.len as u64)
+        }
+        fn close(&mut self, _: Handle) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn yield_now(&mut self) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+    }
+    let epoch = h.borrow().input_epoch;
+    let reports_focus = focus.is_some();
+    let p = h.borrow().pairs[0];
+    let input = Input::new(
+        LookPort {
+            next,
+            focus,
+            epoch,
+            request: None,
+            seq: 1,
+        },
+        Binding {
+            epoch,
+            service_pid: POLICY,
+            client_id: 101,
+            width: 800,
+            height: 600,
+            send: send(p.send),
+            receive: recv(p.receive),
+        },
+        8,
+    )
+    .unwrap();
+    if reports_focus {
+        input.with_window_look_focus()
+    } else {
+        input.with_window_look()
+    }
+}
+
+#[test]
+fn only_a_window_compositor_is_asked_to_wake_the_calculator() {
+    let h = Host::new();
+    assert_eq!(app(&h, 1).wake_me(), None);
+
+    let h = Host::new();
+    let focus = Rc::new(Cell::new(true));
+    let input = window_input(&h, Rc::new(RefCell::new(None)), Some(focus.clone()));
+    let receive = input.binding().receive;
+    let mut a = app_with_input(&h, 1, input);
+    finish(&mut a);
+    assert!(a.can_idle());
+    assert_eq!(a.wake_me(), Some(receive));
+    // It asks for input as before, and names the focus that it shows now.
+    focus.set(false);
+    finish(&mut a);
+    assert!(a.can_idle());
+    assert_eq!(a.wake_me(), Some(receive));
+}
+
+#[test]
+fn stationary_pointer_tracks_the_scaled_field_only_while_owned() {
+    use input::Event;
+    let h = Host::new();
+    h.borrow_mut().surface.enable_cursor();
+    let next = Rc::new(RefCell::new(None));
+    let input = window_input(&h, next.clone(), None);
+    let mut a = app_with_input(&h, 1, input);
+    a.enable_cursor().unwrap();
+    let mut step = |event, percent| {
+        next.replace(Some((event, percent)));
+        a.step().unwrap();
+        assert!(next.borrow().is_none());
+    };
+    let mouse = |x| Event::Mouse {
+        input: ui_core::MouseEvent {
+            dx: 0,
+            dy: 0,
+            buttons: ui_core::MouseButtons::checked(0).unwrap(),
+            changed: ui_core::MouseButtons::checked(0).unwrap(),
+            x_overflow: false,
+            y_overflow: false,
+        },
+        x: geometry().assigned.x + x,
+        y: geometry().assigned.y + 30,
+    };
+    let scale = Event::Appearance {
+        high_contrast: false,
+    };
+    step(mouse(380), 100);
+    step(scale, 200);
+    assert_eq!(h.borrow().cursors, [1]);
+    step(mouse(100), 200);
+    step(scale, 100);
+    assert_eq!(h.borrow().cursors, [1, 0]);
+    step(scale, 200);
+    assert_eq!(h.borrow().cursors, [1, 0, 1]);
+    step(Event::PointerLeave, 200);
+    step(scale, 100);
+    step(scale, 200);
+    assert_eq!(h.borrow().cursors, [1, 0, 1, 0]);
+}
+
+#[test]
+fn finish_presents_a_frame_larger_than_the_default_window() {
+    let mut g = geometry();
+    g.width = 960;
+    g.assigned.width = 928;
+    let h = Host::with_geometry(g);
+    let mut a = app(&h, 1);
+    finish(&mut a);
+    assert_eq!(a.surface_counts().committed_tiles, g.tiles());
+}
+
+fn wide_calculator() -> (Rc<RefCell<Host>>, App<Port, Port>) {
+    let mut g = geometry();
+    g.width = 960;
+    g.assigned.width = 928;
+    g.assigned.height = 384;
+    let h = Host::with_geometry(g);
+    let a = app(&h, 1);
+    (h, a)
+}
+
+fn wide_click(
+    h: &Rc<RefCell<Host>>,
+    a: &mut App<Port, Port>,
+    r: nieuw_os_calculator::render::Rect,
+) {
+    let g = h.borrow().geometry;
+    for buttons in [0, 1, 0] {
+        h.borrow_mut().mouse(
+            g.assigned.x + r.x + r.width / 2,
+            g.assigned.y + r.y + r.height / 2,
+            buttons,
+        );
+        finish(a);
+    }
+}
+
+#[test]
+fn wide_panel_only_the_digit_transferring_focus_can_repeat() {
+    for opener in [0x23, 0x32] {
+        let (h, mut a) = wide_calculator();
+        keys(&h, &mut a, &[0x02, opener, opener | 0x80]); // Hold 1, then H or M.
+        assert_eq!(a.model().history_focus(), Some(0));
+        keys(&h, &mut a, &[0x03, 0x03, 0x02, 0x83, 0x82]);
+        assert_eq!(a.model().history_focus(), None);
+        assert_eq!(a.model().expression(), "122");
+    }
+}
+
+#[test]
+fn wide_panel_clicking_the_focused_opener_hides_its_actions() {
+    use nieuw_os_calculator::render::Layout;
+    for opener in [0x23, 0x32] {
+        let (h, mut a) = wide_calculator();
+        keys(&h, &mut a, &[0x02, 0x82, 0x0d, 0x8d, opener, opener | 0x80]);
+        finish(&mut a);
+        assert_eq!(a.model().history_focus(), Some(0));
+        let layout = Layout::new(a.viewport());
+        let memory = opener == 0x32;
+        let button = if memory {
+            layout.memory_button()
+        } else {
+            layout.history_button()
+        };
+        let action = layout.history_action(a.model(), usize::from(!memory));
+        wide_click(&h, &mut a, button);
+        assert_eq!(a.model().history_focus(), None);
+        // A visible but unfocused panel still handles Clear or Store here.
+        wide_click(&h, &mut a, action);
+        assert!(!a.model().clearing_history());
+        assert_eq!(a.model().memory_count(), 0);
+    }
+}
+
+#[test]
+fn wide_panel_shares_input_with_the_keypad_but_confirmation_is_modal() {
+    use nieuw_os_calculator::render::{Layout, Rect};
+    let (h, mut a) = wide_calculator();
+    let layout = Layout::new(a.viewport());
+    let click = |a: &mut App<Port, Port>, r: Rect| wide_click(&h, a, r);
+    keys(&h, &mut a, &[0x02, 0x82, 0x0d, 0x8d, 0x23, 0xa3]); // 1 = H
+    finish(&mut a);
+    assert_eq!(a.model().history_focus(), Some(0));
+    let margins = [0, layout.expression.x + layout.expression.width + 1, 927];
+    let blank = |x| Rect {
+        x,
+        y: 120,
+        width: 1,
+        height: 1,
+    };
+    for x in margins {
+        click(&mut a, blank(x));
+        assert_eq!(a.model().history_focus(), Some(0), "margin {x}");
+    }
+    let clear = layout.history_action(a.model(), 1);
+    click(&mut a, layout.expression);
+    assert_eq!(a.model().history_focus(), None);
+    for x in margins {
+        click(&mut a, blank(x));
+        assert_eq!(a.model().history_focus(), None, "margin {x}");
+    }
+    click(&mut a, clear);
+    assert!(a.model().clearing_history());
+    keys(&h, &mut a, &[0x03, 0x83]);
+    click(&mut a, layout.button(17));
+    assert_eq!(a.model().recent_count(), 1);
+    assert_eq!(a.model().expression(), "1");
+    assert!(a.model().clearing_history());
+    keys(&h, &mut a, &[0x01, 0x81, 0x32, 0xb2]); // Esc M
+    let store = layout.history_action(a.model(), 0);
+    click(&mut a, store);
+    assert_eq!(a.model().memory_count(), 1);
+    keys(&h, &mut a, &[0x03, 0x83]);
+    assert_eq!(a.model().expression(), "21");
+    click(&mut a, layout.button(17));
+    assert_eq!(a.model().recent_count(), 2);
+    let value = layout.history_action(a.model(), 0);
+    click(&mut a, value);
+    assert_eq!(a.model().expression(), "211");
+}
+
+#[test]
+fn settings_returns_visual_focus_without_a_key_or_repeated_frame() {
+    use input::{CancelReason, Event};
+    use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+    let h = Host::new();
+    let next = Rc::new(RefCell::new(None));
+    let focus = Rc::new(Cell::new(true));
+    let bind = || window_input(&h, next.clone(), Some(focus.clone()));
+    let mut a = app_with_input(&h, 1, bind());
+    let press = |key, left_shift| {
+        Event::Key(KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers {
+                left_shift,
+                ..Default::default()
+            },
+        })
+    };
+    for event in [
+        press(PhysicalKey::Digit1, false),
+        press(PhysicalKey::Digit2, false),
+        press(PhysicalKey::Left, true),
+    ] {
+        next.replace(Some((event, 100)));
+        finish(&mut a);
+    }
+    assert_eq!(a.model().clipboard_selection(), "2");
+    focus.set(false);
+    finish(&mut a);
+    assert!(!a.model().active());
+    focus.set(true);
+    finish(&mut a);
+    assert!(a.model().active());
+    assert_eq!(a.model().selection(), 1..2);
+    assert_eq!(
+        a.model().clipboard_selection(),
+        "",
+        "visual focus alone cannot authorize a copy"
+    );
+    for _ in 0..2 {
+        next.replace(Some((press(PhysicalKey::Tab, true), 100)));
+        finish(&mut a);
+    }
+    assert_eq!(a.model().focus(), 21); // History
+    assert_eq!(a.model().selection(), 1..2);
+    let highlighted = h.borrow().framebuffer.clone();
+    focus.set(false);
+    next.replace(Some((Event::Cancel(CancelReason::FocusLost), 100)));
+    finish(&mut a);
+    assert!(!a.model().active());
+    assert!(h.borrow().framebuffer != highlighted);
+    let hidden = a.evidence();
+    finish(&mut a);
+    assert_eq!(a.evidence(), hidden);
+    focus.set(true);
+    finish(&mut a);
+    assert!(a.model().active());
+    assert_eq!(a.model().focus(), 21);
+    assert_eq!(a.model().selection(), 1..2);
+    assert_eq!(a.model().expression(), "12");
+    assert_eq!(a.evidence().input_acks, hidden.input_acks);
+    assert_eq!(a.evidence().keys, hidden.keys);
+    assert!(h.borrow().framebuffer == highlighted);
+    let restored = a.evidence();
+    finish(&mut a);
+    assert_eq!(a.evidence(), restored);
+
+    assert!(a.release_presentation());
+    h.borrow_mut().resize(480, 400);
+    let (surface, geometry) = replacement_surface(&h);
+    a.rebind_presentation(bind(), surface, geometry).unwrap();
+    focus.set(false);
+    finish(&mut a);
+    assert!(!a.model().active());
+    focus.set(true);
+    finish(&mut a);
+    assert!(a.model().active());
+    assert_eq!(a.model().focus(), 21);
+    assert_eq!(a.model().selection(), 1..2);
+    assert_eq!(a.evidence().input_acks, hidden.input_acks);
+}
+
+#[test]
+fn cancel_dismisses_pending_clear_before_tab_with_or_without_a_focus_poll() {
+    use input::{CancelReason, Event};
+    use ui_core::{KeyAction, KeyboardEvent, PhysicalKey::*};
+    for poll_first in [false, true] {
+        let h = Host::new();
+        let next = Rc::new(RefCell::new(None));
+        let focus = Rc::new(Cell::new(true));
+        let input = window_input(&h, next.clone(), Some(focus.clone()));
+        let mut a = app_with_input(&h, 1, input);
+        let press = |key| {
+            Event::Key(KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers: Default::default(),
+            })
+        };
+        // Open History, choose Clear, then move from Close to the destructive row.
+        for key in [Digit1, Equal, H, Tab, Enter, Tab] {
+            next.replace(Some((press(key), 100)));
+            finish(&mut a);
+        }
+        assert!(a.model().clearing_history());
+        assert_eq!(a.model().history_focus(), Some(0));
+        focus.set(false);
+        next.replace(Some((Event::Cancel(CancelReason::FocusLost), 100)));
+        finish(&mut a);
+        assert!(!a.model().clearing_history());
+        assert_eq!(a.model().history_focus(), None);
+        assert!(!a.model().active());
+        let lost = a.evidence();
+        focus.set(true);
+        if poll_first {
+            finish(&mut a);
+            assert!(a.model().active());
+            assert_eq!(a.evidence().input_acks, lost.input_acks);
+        }
+        next.replace(Some((press(Tab), 100)));
+        finish(&mut a);
+        assert!(a.model().active());
+        assert_eq!(a.model().focus(), 5);
+        assert_eq!(a.model().history_focus(), None);
+        assert_eq!(a.model().recent_count(), 1);
+        assert_eq!(a.model().expression(), "1");
+        assert_eq!(a.evidence().input_acks, lost.input_acks + 1);
     }
 }

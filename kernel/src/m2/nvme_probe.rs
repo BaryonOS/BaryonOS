@@ -1,8 +1,8 @@
 //! Issue 1755: kernel-only trial of `nvme` with an emulated disk (QEMU, IF=0, one CPU).
 //!
-//! The loader does not record the disk yet, so the records are constants here. The host
-//! makes the image, gives one disk at one of the recorded places, and compares the image
-//! afterwards. This is no evidence for a physical disk.
+//! The probe boots separately from its disposable disks. It requires a unique controller
+//! at a known fixture path before checking the synthetic disk and writing the test pattern.
+//! The host compares every image afterwards. This is no evidence for a physical disk.
 use super::clock::Clock;
 use super::nvme::{self, NvmeDisk, Pages, Refused};
 use super::paging::{Paging, NVME_MMIO};
@@ -12,7 +12,7 @@ use boot_protocol::boot_disk::{Drive, Guid, Identity, Kind, Path};
 use boot_protocol::MemoryMap;
 use core::hint::spin_loop;
 use kernel_core::Frames;
-use nvme_driver::{Completion, Error, Operation};
+use nvme_driver::{Completion, Error, Operation, IDENTITY_BYTES};
 
 /// The machine of the fixture has one root bus.
 const LAST_BUS: u8 = 0xff;
@@ -53,7 +53,23 @@ impl Trial {
         while !self.disk.poll(self.now())? {
             spin_loop();
         }
-        Ok(())
+        // A copy can have the same GPT. Ask the live controller again before writing.
+        const NAME: &[u8] = b"synthetic";
+        let mut expected = [0; IDENTITY_BYTES];
+        expected[..NAME.len()].copy_from_slice(NAME);
+        let mut reply = [0xff; IDENTITY_BYTES];
+        let result = self.request(Operation::Identity, None, &mut reply);
+        if result == Ok(Completion::Success) && reply == expected {
+            serial::write(b"NVME:IDENTITY:OK\n");
+            return Ok(());
+        }
+        let now = self.now();
+        self.disk.close(now);
+        if result? == Completion::Success {
+            serial::write(b"NVME:IDENTITY:MISMATCH\n");
+            return Err(Error::Invalid);
+        }
+        Err(Error::Io)
     }
 
     fn request(
@@ -106,6 +122,26 @@ impl Trial {
         }
     }
 
+    fn holds_pair(&mut self, sector: u64, round: impl Fn(u64) -> u8) {
+        let mut bytes = [0xa5; 8194];
+        let operation = Operation::Read {
+            sector,
+            offset: 0,
+            length: 8192,
+        };
+        if self.request(operation, None, &mut bytes[1..8193]) != Ok(Completion::Success) {
+            stop(b"READ_PAIR");
+        }
+        if bytes[0] != 0xa5 || bytes[8193] != 0xa5 {
+            stop(b"READ_PAIR_BOUNDS");
+        }
+        for (part, at) in bytes[1..8193].chunks_exact(512).zip(sector..) {
+            if part != pattern(at, round(at)) {
+                stop(b"READ_PAIR_COMPARE");
+            }
+        }
+    }
+
     fn flush(&mut self) -> bool {
         match self.request(Operation::Flush, None, &mut []) {
             Ok(Completion::Success) => true,
@@ -150,8 +186,21 @@ pub fn run(
     memory: &MemoryMap,
 ) {
     serial::write(b"NVME:BEGIN\n");
-    let clock = Clock::calibrate().unwrap_or_else(|| stop(b"PIT"));
+    let clock = Clock::calibrate().unwrap_or_else(|| stop(b"NO_TSC_RATE_FROM_PIT_OR_CPUID"));
+    let path = match nvme::only_path(LAST_BUS) {
+        Ok(path) => path,
+        Err(Refused::Absent) => return serial::write(b"NVME:ABSENT\n"),
+        Err(Refused::Multiple { skipped }) => {
+            serial::hex(b"NVME:SCAN:LIMIT:", pci_core::bridge::MAX_PATH as u64);
+            serial::hex(b"NVME:SCAN:SKIPPED:", u64::from(skipped));
+            return serial::write(b"NVME:REFUSED:MULTIPLE\n");
+        }
+        Err(_) => stop(b"SCAN"),
+    };
     for (index, (steps, sector_bytes)) in PLACES.into_iter().enumerate() {
+        if steps != path.steps() {
+            continue;
+        }
         let drive = Drive {
             path: Path::new(steps).unwrap_or_else(|| stop(b"PATH")),
             kind: Kind::Nvme { namespace: 1 },
@@ -163,7 +212,7 @@ pub fn run(
         };
         let found = match nvme::find(LAST_BUS, drive) {
             Ok(found) => found,
-            Err(Refused::Absent) => continue,
+            Err(Refused::Absent) => stop(b"ROUTE"),
             Err(_) => stop(b"KIND"),
         };
         serial::write(b"NVME:PLACE:");
@@ -188,7 +237,7 @@ pub fn run(
         }
         return;
     }
-    serial::write(b"NVME:ABSENT\n");
+    stop(b"UNEXPECTED_PATH");
 }
 
 fn with_disk(mut trial: Trial) {
@@ -211,6 +260,7 @@ fn with_disk(mut trial: Trial) {
         trial.write(sector, 4, 1);
     }
     trial.holds(FIRST, 16, 1);
+    trial.holds_pair(FIRST, |_| 1);
     // Parts of a larger sector, and a request over the edge between two of them.
     trial.write(FIRST + 3, 1, 2);
     trial.write(FIRST + 6, 4, 3);
@@ -238,6 +288,25 @@ fn with_disk(mut trial: Trial) {
     }
     trial.restart();
     trial.holds(FIRST + 6, 4, 3);
+    trial.holds_pair(FIRST, |sector| match sector - FIRST {
+        3 => 2,
+        6..=9 => 3,
+        _ => 1,
+    });
+    // A synthetic inbox on the same disk, after identity was checked again.
+    let erased = super::install_token::erase(2048, |operation, input| {
+        let mut data = [0; 512];
+        match trial.request(operation, input, &mut data) {
+            Ok(Completion::Success) => Some(data),
+            _ => None,
+        }
+    });
+    if erased != Ok(true) {
+        let now = trial.now();
+        trial.disk.close(now);
+        stop(erased.err().unwrap_or(b"TOKEN_ABSENT"));
+    }
+    serial::write(b"NVME:TOKEN:ERASED\n");
     trial.write(FIRST + 16, 1, 4);
     if !trial.flush() {
         stop(b"SECOND_FLUSH");

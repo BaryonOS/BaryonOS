@@ -643,6 +643,17 @@ fn product_marker_strings() {
     for (m, s) in cases {
         assert_eq!(m.to_string(), s);
     }
+    for (halt, marker) in [
+        (Halt::NoValidSlot, Marker::FailNoValidSlot),
+        (Halt::TpmExtend, Marker::FailTpmExtend),
+        (Halt::TpmIdentity, Marker::FailTpmIdentity),
+        (Halt::TpmUnenrolled, Marker::FailTpmUnenrolled),
+        (Halt::UefiFloorMissing, Marker::FailUefiFloorMissing),
+        (Halt::UefiFloorWrite, Marker::FailUefiFloorWrite),
+        (Halt::TpmAnchor, Marker::FailTpmAnchor),
+    ] {
+        assert_eq!(marker.to_string(), format!("BOOT:FAIL:{}", halt.reason()));
+    }
 }
 
 // ---------------------------------------------------------------------------

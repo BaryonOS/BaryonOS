@@ -66,6 +66,20 @@ jobs:
           persist-credentials: false
           # The selector needs the merge base of the base tip and the head.
           fetch-depth: 0
+          # Keep the full graph and the same inputs as the merge-group selectors.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/
+            /.github/workflows/
+            /.github/ci-impact.toml
+            /tools/ci_impact.py
+            /tools/merge_hold.py
+            /tools/main_repeat.py
+            /tools/merge_hold_recheck.py
+            Cargo.toml
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Load merge-hold and the selector from the base commit
         id: base
         # One shared copy of the trusted-base derivation (T on merge_group), also used by

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "7bdc69aba85c28f08b7873a3ffac533b2eeef3f3",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/bootable-delivery-example-20261226",
+  "task": "Illustrate a shared planning checkpoint and an installable desktop journey in the client workflow.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. This workflow example provides no new runtime, physical hardware or release evidence. R01 and R02 remain open."
+}

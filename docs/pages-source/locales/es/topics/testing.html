@@ -1,4 +1,18 @@
-<!-- source: 7e540087 status: ai-verified -->
+<!-- source: 132334b1 status: ai-verified -->
+<section class="visitor-example">
+<h2 id="example-2">¿Qué demuestra una captura de pantalla?</h2>
+<p>La versión de prueba mostraba las aplicaciones Archivos y Calculadora una junto a la otra. La captura se tomó antes de la primera interacción. No indica cuánto tardaron las aplicaciones en responder ni qué pasaría con tu trabajo si se cortara la luz.</p>
+<!-- test capture -->
+<h3>¿Qué pasó al abrir el menú?</h3>
+<p>En la versión <code>74c5c8d66</code> se ejecutó la prueba <code>native-window-session-net</code> en QEMU 11.2.0 con el tema claro. Al abrir el menú, el número de destellos superó el límite. La prueba terminó con el código de salida <code>1</code>.</p>
+</section>
+<section class="visitor-example">
+<h2 id="example-1">¿Qué mostró la prueba posterior?</h2>
+<p>En otra prueba de la versión <a href="https://github.com/BaryonOS/BaryonOS/commit/d9351e63237906462ad1f0e4aae37147db192851">d9351e6323</a>, las 24 escenas superaron la comprobación en QEMU con KVM. Al cambiar al tema claro se alcanzó justo el límite de tres destellos en un segundo. Los <a href="https://github.com/BaryonOS/BaryonOS/pull/2221">resultados de la prueba</a> muestran el número de destellos por escena y tema. Los resultados pueden variar en otros equipos.</p>
+<h3>Repite la operación</h3>
+<p>Anota la versión, el entorno, los datos de entrada y el resultado esperado. Prueba también un caso en el que la operación deba detenerse. Repite la prueba en el equipo previsto antes de sacar conclusiones sobre él.</p>
+</section>
+
 <h2>¿Por qué están separados los niveles de evidencia?</h2>
 <p>Cada resultado responde a una pregunta acotada para una versión del código fuente, una configuración y un entorno. Reunir resultados de distinta naturaleza bajo una vaga etiqueta de «probado» exageraría lo que se sabe.</p>
 <ul class="status-facts">

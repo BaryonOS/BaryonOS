@@ -1,5 +1,6 @@
 """Host tests for the AArch64 portability check; they start no compiler."""
 import unittest
+from unittest.mock import patch
 
 from tools import check_arm64_portable as check
 
@@ -23,13 +24,15 @@ class PortabilityTests(unittest.TestCase):
         self.assertIn("crates/kernel-core: does not compile", message)
         self.assertIn("error in crates/kernel-core", message)
 
+    @patch.object(check, "X86_ONLY", frozenset({"drivers/example"}))
     def test_a_listed_library_that_compiles_must_leave_the_list(self):
-        message, = self.problems(check.X86_ONLY - {"drivers/xhci"})
-        self.assertIn("drivers/xhci: compiles", message)
+        message, = self.problems(set(), ["drivers/example"])
+        self.assertIn("drivers/example: compiles", message)
 
+    @patch.object(check, "X86_ONLY", frozenset({"drivers/example"}))
     def test_a_listed_library_that_is_gone_must_leave_the_list(self):
-        message, = self.problems(check.X86_ONLY, [name for name in self.found if name != "drivers/xhci"])
-        self.assertIn("drivers/xhci: listed", message)
+        message, = self.problems(set(), ["crates/kernel-core"])
+        self.assertIn("drivers/example: listed", message)
 
     def test_every_listed_library_has_a_tracked_manifest_and_vendored_code_is_left_out(self):
         tracked = check.manifests()

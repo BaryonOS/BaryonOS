@@ -633,3 +633,18 @@ fn deterministic_state_sequence_preserves_ring_order_and_accounting() {
         );
     }
 }
+
+#[test]
+fn init_handles_do_not_shift_when_sign_in_and_keys_join_storage() {
+    use ServiceIdentity::*;
+    let mut page = [None; 4];
+    // Publish in a different order than the ordinary network + storage profile.
+    for service in [Keyring, Authentication, ObjectStore, Network] {
+        let offset = service.init_process_word().unwrap();
+        assert_eq!(offset % 8, 0);
+        let cell = &mut page[(offset as usize - 672) / 8];
+        assert!(cell.replace(service).is_none());
+    }
+    assert_eq!(page[..2], [Some(Network), Some(ObjectStore)]);
+    assert_eq!(Compositor.init_process_word(), None);
+}

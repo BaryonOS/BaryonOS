@@ -21,6 +21,7 @@ struct Usb {
     speed: u32,
     device: [u8; 8],
     configuration: Vec<u8>,
+    short_header: Option<[u8; 9]>,
     /// Request and completion code: that request fails once for each entry. With code
     /// `SILENT` it is never answered.
     faults: Vec<(u8, u8)>,
@@ -41,6 +42,7 @@ fn usb(speed: u32, packet: u8, interfaces: &[Vec<u8>]) -> Usb {
         speed,
         device: [18, 1, 0, 2, 0, 0, 0, packet],
         configuration,
+        short_header: None,
         faults: Vec::new(),
     }
 }
@@ -65,6 +67,7 @@ fn hub(speed: u32) -> Usb {
         speed,
         device: [18, 1, 0, 2, 9, 0, 0, 64],
         configuration,
+        short_header: None,
         faults: Vec::new(),
     }
 }
@@ -108,7 +111,9 @@ struct Slot {
 }
 
 struct World {
+    forbid_writes: bool,
     registers: Vec<u32>,
+    dma_pages: Vec<usize>,
     memory: Vec<[u32; PAGE_BYTES / 4]>,
     usb: BTreeMap<usize, Usb>,
     /// State and changes of the hub ports that have power.
@@ -118,10 +123,16 @@ struct World {
     race: usize,
     /// What a hub says about its number of ports.
     hub_count: u8,
+    /// wHubStatus and wHubChange, independent of the individual port flags.
+    hub_status: BTreeMap<usize, u32>,
+    /// Change the enabled port reply without changing the simulated wire.
+    reset_reply_xor: u32,
+    reset_reply_seen: bool,
     /// Bytes of a port status that arrive.
     status_bytes: usize,
     /// When a hub turned its last port on.
     hub_power: BTreeMap<usize, u64>,
+    power_requests: Vec<usize>,
     /// The reset of this hub port never ends.
     endless: usize,
     slots: Vec<Option<Slot>>,
@@ -154,6 +165,20 @@ struct World {
     noise: u64,
     seed: u64,
     commands: usize,
+    /// A failed split control occupies the nearest high-speed hub's shared TT.
+    tt_dirty: BTreeMap<usize, (u8, u8)>,
+    tt_clears: Vec<(usize, [u8; 8])>,
+    control_log: Vec<(usize, [u8; 8])>,
+    tt_resets: Vec<(usize, (u8, u8))>,
+    tt_assert_clean: bool,
+    clear_fault: Option<(u8, u8)>,
+    clear_wrong_slot: bool,
+    slot_context_override: Option<u32>,
+    stop_delay: u64,
+    stop_missing: bool,
+    stop_wrong_slot: bool,
+    stop_reply: Option<(u8, u32)>,
+    tt_stops: Vec<(usize, u32, u32, u64)>,
 }
 #[derive(Clone)]
 struct Model(Rc<RefCell<World>>);
@@ -205,6 +230,15 @@ impl World {
             let old = &mut self.memory[page][word];
             *old = *old & !(0xff << shift) | u32::from(*byte) << shift;
         }
+    }
+    fn endpoint_state_address(&self, slot: usize) -> u64 {
+        self.long(self.register64(OPERATIONAL + 0x30) + slot as u64 * 8) + 64
+    }
+    fn ep0_state(&self, slot: usize) -> u32 {
+        self.word(self.endpoint_state_address(slot)) & 7
+    }
+    fn ep0_set_state(&mut self, slot: usize, state: u32) {
+        self.bytes(self.endpoint_state_address(slot), &state.to_le_bytes());
     }
     fn register64(&self, offset: usize) -> u64 {
         u64::from(self.registers[offset / 4]) | u64::from(self.registers[offset / 4 + 1]) << 32
@@ -266,23 +300,83 @@ impl World {
     }
     /// The answer of a hub to a request of its own kind.
     fn hub_answer(&mut self, hub: usize, setup: [u8; 8]) -> Vec<u8> {
+        if setup[1] == 8 {
+            let active = self
+                .slots
+                .iter()
+                .flatten()
+                .any(|slot| slot.waiting[1].is_some() && is_behind(slot.port, hub));
+            // A live non-periodic TD can issue another split immediately after a clear.
+            if active {
+                if let Some((_, directions)) = self.tt_dirty.get_mut(&hub) {
+                    *directions = 0;
+                }
+            }
+            assert!(!active, "CLEAR_TT_BUFFER before active child EP0 stopped");
+            if self.tt_assert_clean {
+                let address = self.tt_dirty.get(&hub).map(|(address, _)| *address);
+                assert!(
+                    self.tt_stops.iter().any(|(slot, code, state, _)| {
+                        address == Some((36 + slot) as u8)
+                            && ((*code == 1 && *state == 3)
+                                || (*code == 19 && matches!(*state, 2..=4)))
+                    }),
+                    "CLEAR_TT_BUFFER before validated child STOP acknowledgement"
+                );
+            }
+            if let Some((address, directions)) = self.tt_dirty.get_mut(&hub) {
+                let [lo, hi] = (u16::from(*address) << 4).to_le_bytes();
+                assert!(
+                    setup == [0x23, 8, lo, hi, 1, 0, 0, 0]
+                        || setup == [0x23, 8, lo, hi | 0x80, 1, 0, 0, 0],
+                    "wrong TT request: {setup:?}"
+                );
+                *directions |= 1 << (setup[3] >> 7);
+                if *directions == 3 {
+                    self.tt_dirty.remove(&hub);
+                }
+            }
+            return Vec::new();
+        }
         let place = behind(hub, setup[4].into());
         let state = self.hub_ports.get_mut(&place);
         let bit = 1 << (setup[2] % 32);
         match (setup[0], setup[1], setup[2]) {
             (0xa0, 6, _) => return vec![9, 0x29, self.hub_count, 0x60, 0, 75, 0, 0, 0xff],
-            (0xa0, 0, _) => return vec![0; 4],
+            (0xa0, 0, _) => {
+                return self
+                    .hub_status
+                    .get(&hub)
+                    .copied()
+                    .unwrap_or(0)
+                    .to_le_bytes()
+                    .to_vec()
+            }
+            (0x20, 1, 1) => {
+                assert_eq!(setup[4], 0);
+                *self.hub_status.get_mut(&hub).unwrap() &= !(1 << 17);
+            }
             (0xa3, 0, _) => {
                 let ready = self.hub_power[&hub] + 150;
                 assert!(self.clock >= ready, "the power is not good yet");
-                let state = state.map_or(0, |state| *state).to_le_bytes();
+                let mut status = state.map_or(0, |state| *state);
+                if status & 2 != 0 {
+                    self.reset_reply_seen = true;
+                    status ^= self.reset_reply_xor;
+                }
+                let state = status.to_le_bytes();
                 return state[..self.status_bytes].to_vec();
             }
             (0x23, 3, 8) => {
                 self.hub_power.insert(hub, self.clock);
-                let connected = self.usb.contains_key(&place);
-                let state = if connected { 0x1_0101 } else { 0x100 };
-                self.hub_ports.entry(place).or_insert(state);
+                self.power_requests.push(place);
+                let status = self.hub_ports.entry(place).or_default();
+                if *status & PORT_POWER == 0 {
+                    *status |= PORT_POWER;
+                    if self.usb.contains_key(&place) {
+                        *status |= 0x1_0001;
+                    }
+                }
             }
             (0x23, 3, 4) => {
                 self.check_alone(hub);
@@ -319,6 +413,11 @@ impl World {
         // A hub reports its changes at its interval.
         if clock.is_multiple_of(8) {
             let mut reports = BTreeMap::new();
+            for (&hub, &status) in &self.hub_status {
+                if status >> 16 != 0 {
+                    reports.insert(hub, 1);
+                }
+            }
             for (place, _) in self.hub_ports.iter().filter(|port| *port.1 >> 16 != 0) {
                 let (hub, port) = parent(*place).unwrap();
                 *reports.entry(hub).or_insert(0) |= 1 << port;
@@ -330,6 +429,9 @@ impl World {
     }
     /// A hub that is reset or gone gives no power.
     fn unpower(&mut self, hub: usize) {
+        if let Some(dirty) = self.tt_dirty.remove(&hub) {
+            self.tt_resets.push((hub, dirty));
+        }
         self.hub_ports.retain(|place, _| !is_behind(*place, hub));
     }
     fn reset_done(&mut self, port: usize) {
@@ -387,8 +489,17 @@ impl World {
                 self.busy = self.clock + 3;
                 return self.event([at as u32, 24 << 24, 33 << 10]);
             }
+            let tt_stop =
+                entry[3] >> 10 & 63 == 15 && entry[3] >> 16 & 31 == 1 && !self.tt_dirty.is_empty();
+            if tt_stop && self.stop_delay != 0 {
+                self.busy = self.clock + std::mem::take(&mut self.stop_delay);
+                return;
+            }
             self.command = ring;
             self.commands += 1;
+            if tt_stop && std::mem::take(&mut self.stop_missing) {
+                continue;
+            }
             if self.dead_commands {
                 continue;
             }
@@ -401,6 +512,11 @@ impl World {
                 }
             }
             let (code, slot) = self.execute(entry);
+            let slot = if tt_stop && std::mem::take(&mut self.stop_wrong_slot) {
+                slot + 1
+            } else {
+                slot
+            };
             let slot = self.wrong_slot.unwrap_or(slot as u32);
             self.event([at as u32, code << 24, 33 << 10 | slot << 24]);
         }
@@ -412,7 +528,7 @@ impl World {
         let endpoint = |index: u64| input + (index + 1) * 64;
         let kind = entry[3] >> 10 & 63;
         if kind == 9 {
-            let slot_type = entry[3] >> 16 & 31;
+            let slot_type = entry[3] >> 16; // Reserved bits must stay zero.
             assert!(!strict || slot_type == 5, "slot type of the USB 2 ports");
             let limit = self.registers[(OPERATIONAL + 0x38) / 4] as usize;
             let Some(free) = (1..=limit).find(|slot| self.slots[*slot].is_none()) else {
@@ -443,10 +559,16 @@ impl World {
                 state.port = (root | route << 8) as usize;
                 let speed = self.word(input + 64) >> 20 & 15;
                 match self.usb.get(&state.port) {
-                    Some(device) => assert!(!strict || speed == device.speed),
+                    Some(device) => {
+                        assert!(!strict || speed == device.speed);
+                        if strict && device.speed == 7 {
+                            assert_eq!(self.word(endpoint(1) + 4) >> 16, 64);
+                        }
+                    }
                     None => code = 4,
                 }
                 if let Some((hub, _)) = parent(state.port) {
+                    assert_eq!(self.reset_reply_xor & 1, 0, "address after disconnect");
                     let enabled = |port: &u32| port & 0x13 == 3;
                     if !self.hub_ports.get(&state.port).is_some_and(enabled) {
                         code = 4;
@@ -459,11 +581,30 @@ impl World {
                 // Nothing is known here about a device that was just pulled.
                 let gone = !self.usb.contains_key(&state.port);
                 assert!(!strict || gone || translator == self.translator(state.port, speed));
+                if self.tt_assert_clean && translator & 0xff != 0 {
+                    let hub = self.slots[translator as usize & 0xff]
+                        .as_ref()
+                        .unwrap()
+                        .port;
+                    assert!(
+                        !self.tt_dirty.contains_key(&hub),
+                        "dirty TT reused before reset"
+                    );
+                }
                 if self.resetting.is_some() {
                     code = 4;
                 }
                 let dequeue = self.long(endpoint(1) + 8);
                 state.rings[1] = Some((dequeue & !1, dequeue as u32 & 1));
+                if code == 1 {
+                    let output = self.long(self.register64(OPERATIONAL + 0x30) + slot as u64 * 8);
+                    // Controller-assigned addresses deliberately differ from slot IDs.
+                    let context = self
+                        .slot_context_override
+                        .unwrap_or(2u32 << 27 | (36 + slot) as u32);
+                    self.bytes(output + 12, &context.to_le_bytes());
+                    self.ep0_set_state(slot, 1);
+                }
             }
             12 => {
                 let added = self.word(input + 4);
@@ -480,14 +621,42 @@ impl World {
                     let dequeue = self.long(endpoint(index) + 8);
                     assert_eq!(self.word(endpoint(index) + 4) >> 3 & 7, 7);
                     let interval = self.word(endpoint(index)) >> 16;
-                    assert!(!strict || is_hub || interval == 6, "10 ms becomes 8 ms");
+                    if strict && !is_hub {
+                        // bInterval 10 is an exponent at high speed, milliseconds otherwise.
+                        let high = matches!(self.usb[&state.port].speed, 3 | 7);
+                        assert_eq!(interval, if high { 9 } else { 6 });
+                    }
                     state.rings[index as usize] = Some((dequeue & !1, dequeue as u32 & 1));
                 }
             }
             13 => assert!(!strict || self.word(endpoint(1) + 4) >> 16 == 64),
             15 => {
                 let index = (entry[3] >> 16 & 31) as usize;
-                if let Some((at, _, length)) = state.waiting[index].take() {
+                if index == 1 {
+                    let recovery = !self.tt_dirty.is_empty();
+                    let (reply, endpoint_state) = if recovery {
+                        self.stop_reply.take().unwrap_or_else(|| {
+                            let state = self.ep0_state(slot);
+                            if state == 1 {
+                                (1, 3)
+                            } else {
+                                (19, state)
+                            }
+                        })
+                    } else {
+                        (1, 3)
+                    };
+                    code = u32::from(reply);
+                    self.ep0_set_state(slot, endpoint_state);
+                    if recovery {
+                        self.tt_stops.push((slot, code, endpoint_state, self.clock));
+                    }
+                    if matches!(endpoint_state, 2..=4) {
+                        if let Some((at, _, length)) = state.waiting[index].take() {
+                            self.event([at as u32, 26 << 24 | length, transfer_event(slot, index)]);
+                        }
+                    }
+                } else if let Some((at, _, length)) = state.waiting[index].take() {
                     self.event([at as u32, 26 << 24 | length, transfer_event(slot, index)]);
                 }
             }
@@ -517,19 +686,48 @@ impl World {
             return;
         };
         let mut ring = state.rings[target].expect("a ring");
-        let event = transfer_event(slot, target);
+        let mut event = transfer_event(slot, target);
         let (mut length, mut fault, mut setup) = (0, None, [0; 8]);
         while let Some((at, entry)) = self.entry(&mut ring) {
             let buffer = u64::from(entry[0]) | u64::from(entry[1]) << 32;
+            let kind = entry[3] >> 10 & 63;
+            if kind == 2 {
+                self.ep0_set_state(slot, 1);
+            }
             let device = self.usb.get_mut(&state.port);
-            match entry[3] >> 10 & 63 {
+            match kind {
                 1 => state.waiting[target] = Some((at, buffer, entry[2] & 0x1_ffff)),
                 2 => {
                     setup = buffer.to_le_bytes();
+                    self.control_log.push((state.port, setup));
+                    if setup[1] == 8 {
+                        self.tt_clears.push((state.port, setup));
+                        if std::mem::take(&mut self.clear_wrong_slot) {
+                            event = transfer_event(slot + 1, target);
+                        }
+                    }
                     fault = Some(4);
                     if let Some(device) = device {
                         let found = device.faults.iter().position(|fault| fault.0 == setup[1]);
                         fault = found.map(|index| device.faults.remove(index).1);
+                        if self.clear_fault.is_some_and(|(direction, _)| {
+                            setup[1] == 8 && setup[3] >> 7 == direction
+                        }) {
+                            fault = self.clear_fault.take().map(|(_, code)| code);
+                        }
+                        let speed = device.speed;
+                        let translator = self.translator(state.port, speed) as usize & 0xff;
+                        if translator != 0 {
+                            let hub = self.slots[translator].as_ref().unwrap().port;
+                            match self.tt_dirty.entry(hub) {
+                                std::collections::btree_map::Entry::Occupied(_) => fault = Some(6),
+                                std::collections::btree_map::Entry::Vacant(entry) => {
+                                    if fault.is_some() {
+                                        entry.insert(((36 + slot) as u8, 0));
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 3 => {
@@ -540,6 +738,9 @@ impl World {
                     let bytes = match setup[3] {
                         _ if setup[0] & 0x60 != 0 => self.hub_answer(state.port, setup),
                         1 => device.device.to_vec(),
+                        2 if length == 9 => device
+                            .short_header
+                            .map_or_else(|| device.configuration.clone(), |header| header.to_vec()),
                         _ => device.configuration.clone(),
                     };
                     let sent = bytes.len().min(length);
@@ -549,8 +750,9 @@ impl World {
                     }
                 }
                 4 => match fault {
-                    Some(SILENT) => {}
+                    Some(SILENT) => state.waiting[1] = Some((at, 0, length as u32)),
                     Some(code) => {
+                        self.ep0_set_state(slot, 2);
                         self.event([at as u32, u32::from(code) << 24 | length as u32, event]);
                     }
                     None => {
@@ -666,15 +868,21 @@ impl Model {
             set(port_register(port) * 4, &[1 << 9]);
         }
         Self(Rc::new(RefCell::new(World {
+            forbid_writes: false,
             registers,
+            dma_pages: (0..40).collect(),
             memory: vec![[0xaaaa_aaaa; PAGE_BYTES / 4]; 40],
             usb: BTreeMap::new(),
             hub_ports: BTreeMap::new(),
             hub_resets: Vec::new(),
             race: 0,
             hub_count: HUB_PORTS as u8,
+            hub_status: BTreeMap::new(),
+            reset_reply_xor: 0,
+            reset_reply_seen: false,
             status_bytes: 4,
             hub_power: BTreeMap::new(),
+            power_requests: Vec::new(),
             endless: 0,
             slots: vec![None; 33],
             command: (0, 0),
@@ -696,6 +904,19 @@ impl Model {
             noise: 0,
             seed: 1,
             commands: 0,
+            tt_dirty: BTreeMap::new(),
+            tt_clears: Vec::new(),
+            control_log: Vec::new(),
+            tt_resets: Vec::new(),
+            tt_assert_clean: false,
+            clear_fault: None,
+            clear_wrong_slot: false,
+            slot_context_override: None,
+            stop_delay: 0,
+            stop_missing: false,
+            stop_wrong_slot: false,
+            stop_reply: None,
+            tt_stops: Vec::new(),
         })))
     }
     fn set<T>(&self, change: impl FnOnce(&mut World) -> T) -> T {
@@ -711,6 +932,7 @@ impl Access for Model {
         self.set(|world| world.disturb(world.registers[offset as usize / 4]))
     }
     fn write32(&mut self, offset: u64, value: u32) {
+        assert!(!self.0.borrow().forbid_writes);
         assert!(offset.is_multiple_of(4) && offset < REGISTERS as u64);
         self.set(|world| world.write(offset as usize, value));
     }
@@ -719,13 +941,14 @@ impl Access for Model {
     }
     fn address(&self, page: usize) -> u64 {
         assert!(page < self.pages());
-        (page as u64 + 1) << 13
+        (self.0.borrow().dma_pages[page] as u64 + 1) << 13
     }
     fn load32(&self, page: usize, offset: usize) -> u32 {
         assert!(offset.is_multiple_of(4));
         self.set(|world| world.disturb(world.memory[page][offset / 4]))
     }
     fn store32(&mut self, page: usize, offset: usize, value: u32) {
+        assert!(!self.0.borrow().forbid_writes);
         assert!(offset.is_multiple_of(4));
         self.set(|world| world.memory[page][offset / 4] = value);
     }
@@ -916,6 +1139,272 @@ fn a_takeover_without_proof_is_an_error() {
     model.set(|world| assert_eq!(world.registers, before));
 }
 
+fn takeover_refused_before_writes(change: impl FnOnce(&mut World)) {
+    let model = Model::new();
+    model.set(change);
+    let before = model.set(|world| world.registers.clone());
+    let result = Takeover::start(&mut model.clone(), 0);
+    model.set(|world| {
+        assert!(world.registers == before, "takeover changed registers");
+        assert_eq!(world.memory[0][0], 0xaaaa_aaaa);
+    });
+    assert!(matches!(result, Err(Error::Unsupported | Error::Layout(_))));
+}
+
+#[test]
+fn malformed_tail_after_legacy_prevents_takeover() {
+    takeover_refused_before_writes(|w| w.registers[LEGACY / 4 + 8..].fill(0xffff_ff03));
+}
+
+#[test]
+fn a_later_header_cannot_start_inside_runtime_or_doorbell_registers() {
+    for next in [RUNTIME, DOORBELLS] {
+        takeover_refused_before_writes(|w| {
+            let distance = ((next - LEGACY) / 4) as u32;
+            w.registers[LEGACY / 4] = 1 << 16 | distance << 8 | 1;
+        });
+    }
+}
+
+#[test]
+fn the_legacy_control_word_cannot_overlap_the_operational_registers() {
+    takeover_refused_before_writes(|w| {
+        let header = OPERATIONAL / 4 - 1;
+        w.registers[0x10 / 4] = (header as u32) << 16 | 5;
+        w.registers[header] = 1 << 16 | 1;
+    });
+}
+
+#[test]
+fn duplicate_legacy_capabilities_prevent_takeover() {
+    takeover_refused_before_writes(|w| {
+        w.registers[LEGACY / 4 + 8] = 1 << 16 | 1;
+    });
+}
+
+#[test]
+fn both_legacy_words_fit_exactly_before_the_operational_registers() {
+    let model = Model::new();
+    let header = OPERATIONAL / 4 - 2;
+    model.set(|w| {
+        w.registers[0x10 / 4] = (header as u32) << 16 | 5;
+        w.registers[header] = 1;
+        w.registers[header + 1] = 0xe000_e011;
+    });
+    assert_eq!(take_over(&model).0, Ok(true));
+    model.set(|w| {
+        assert_ne!(w.registers[header] & (1 << 24), 0);
+        assert_eq!(w.registers[header + 1] & 0xe011, 0);
+    });
+}
+
+const USB2: usize = (LEGACY + 64) / 4;
+
+fn append_usb2(world: &mut World, first: u8, count: u8) {
+    let registers = &mut world.registers;
+    registers.copy_within(USB2..USB2 + 4, USB2 + 8);
+    registers[USB2] |= 8 << 8;
+    registers[USB2 + 8 + 2] = u32::from(count) << 8 | u32::from(first);
+}
+
+fn high_speed_only_model(device: Usb) -> Model {
+    let model = Model::new();
+    model.set(|w| {
+        append_usb2(w, 4, 1);
+        w.registers[USB2 + 2] = 1 << 17 | 1 << 8 | 3;
+        w.plug(3, device);
+    });
+    model
+}
+
+#[test]
+fn high_speed_only_rejects_direct_low_and_full_speed() {
+    for device in [keyboard(), receiver()] {
+        let mut run = Run::new(high_speed_only_model(device));
+        let events = run.events(1200);
+        assert!(
+            matches!(events[..], [Event::Refused { port: 3, .. }]),
+            "{events:?}"
+        );
+        run.model
+            .set(|w| assert!(w.slots.iter().all(Option::is_none)));
+    }
+}
+
+#[test]
+fn high_speed_only_allows_slower_hub_children_and_other_root_ports() {
+    let model = high_speed_only_model(hub(3));
+    model.set(|w| {
+        w.plug(behind(3, 1), keyboard());
+        w.plug(behind(3, 2), receiver());
+        w.plug(4, keyboard());
+    });
+    let events = Run::new(model).events(3000);
+    assert_eq!(ready(&events), 3, "{events:?}");
+    assert_eq!(events.len(), 3);
+}
+
+fn usb2_with_speed(world: &mut World, count: u32) {
+    let r = &mut world.registers;
+    r.copy_within(USB2..USB2 + 4, USB2 + 5);
+    r[USB2 + 7] = 1 << 8 | 4;
+    r[USB2] |= 5 << 8;
+    r[USB2 + 2] = count << 28 | 1 << 8 | 3;
+    r[USB2 + 4] = 480 << 16 | 2 << 4 | 3;
+}
+
+fn explicit_speed_run(port: usize, speed: u32, packet: u8) -> Run {
+    let model = Model::new();
+    model.set(|w| {
+        usb2_with_speed(w, 1);
+        w.registers[USB2 + 4] = 480 << 16 | 2 << 4 | 7;
+        w.plug(port, usb(speed, packet, &[interface(0, 1, 1, 8)]));
+    });
+    Run::new(model)
+}
+
+#[test]
+fn explicit_speed_high_id_is_local_to_its_root_port() {
+    explicit_speed_run(3, 7, 64).ready();
+}
+
+#[test]
+fn explicit_speed_other_port_keeps_default_full_speed() {
+    explicit_speed_run(4, 1, 8).ready();
+}
+
+#[test]
+fn explicit_speed_table_excludes_undeclared_default_ids() {
+    let mut run = explicit_speed_run(3, 1, 8);
+    let events = run.events(1200);
+    assert!(
+        matches!(events[..], [Event::Refused { port: 3, .. }]),
+        "{events:?}"
+    );
+    run.model
+        .set(|w| assert!(w.slots.iter().all(Option::is_none)));
+}
+
+fn invalid_speed_id(change: impl FnOnce(&mut World)) {
+    let model = Model::new();
+    model.set(|w| {
+        change(w);
+        w.forbid_writes = true;
+    });
+    assert!(matches!(
+        Controller::start(model, 7, 0),
+        Err(Error::Unsupported)
+    ));
+}
+
+#[test]
+fn explicit_speed_id_zero_is_invalid() {
+    invalid_speed_id(|w| {
+        usb2_with_speed(w, 1);
+        w.registers[USB2 + 4] &= !15;
+    });
+}
+
+#[test]
+fn explicit_speed_id_duplicate_is_invalid() {
+    invalid_speed_id(|w| {
+        w.registers[USB2 + 2] |= 2 << 28;
+        w.registers[USB2 + 4] = 480 << 16 | 2 << 4 | 7;
+        w.registers[USB2 + 5] = 12 << 16 | 2 << 4 | 7;
+    });
+}
+
+#[test]
+fn explicit_speed_accepts_both_full_speed_units_and_low_speed() {
+    for rate in [12 << 16 | 2 << 4, 12000 << 16 | 1 << 4, 1500 << 16 | 1 << 4] {
+        let model = Model::new();
+        model.set(|w| {
+            usb2_with_speed(w, 1);
+            w.registers[USB2 + 4] = rate | 9;
+            w.plug(3, usb(9, 8, &[interface(0, 1, 1, 8)]));
+        });
+        Run::new(model).ready();
+    }
+}
+
+#[test]
+fn explicit_speed_rejects_ambiguous_rates_and_invalid_link_fields() {
+    for extra in [1 << 6, 1 << 8, 1 << 14, 1 << 16] {
+        invalid_speed_id(|w| {
+            usb2_with_speed(w, 1);
+            w.registers[USB2 + 4] |= extra;
+        });
+    }
+    invalid_speed_id(|w| {
+        w.registers[USB2 + 2] |= 2 << 28;
+        w.registers[USB2 + 4] = 12 << 16 | 2 << 4 | 7;
+        w.registers[USB2 + 5] = 12000 << 16 | 1 << 4 | 8;
+    });
+}
+
+#[test]
+fn protocol_speed_table_fits_exactly_before_next_header() {
+    let model = Model::new();
+    model.set(|w| usb2_with_speed(w, 1));
+    assert!(Takeover::start(&mut model.clone(), 0).is_ok());
+    assert!(Controller::start(model, 7, 0).is_ok());
+}
+
+fn speed_table_refused(change: fn(&mut World)) {
+    let model = Model::new();
+    model.set(|w| {
+        change(w);
+        w.forbid_writes = true;
+    });
+    let controller = Controller::start(model.clone(), 7, 0);
+    let takeover = Takeover::start(&mut model.clone(), 0);
+    assert!(matches!(controller, Err(Error::Unsupported)));
+    assert!(matches!(takeover, Err(Error::Unsupported)));
+}
+
+#[test]
+fn protocol_speed_table_cannot_cover_next_header() {
+    speed_table_refused(|w| usb2_with_speed(w, 2));
+}
+
+#[test]
+fn protocol_speed_table_cannot_cross_mapping_end() {
+    speed_table_refused(|w| {
+        // Legacy support followed by exactly the four fixed protocol words.
+        let legacy = REGISTERS / 4 - 6;
+        let r = &mut w.registers;
+        r[0x10 / 4] = (legacy as u32) << 16 | 5;
+        r[legacy] = 1 << 16 | 2 << 8 | 1;
+        r.copy_within(USB2..USB2 + 4, legacy + 2);
+        r[legacy + 4] |= 1 << 28;
+    });
+}
+
+#[test]
+fn disjoint_usb2_ranges_each_admit_a_keyboard() {
+    for port in [3, 4] {
+        let model = Model::new();
+        model.set(|world| {
+            world.registers[USB2 + 2] = 1 << 8 | 3;
+            append_usb2(world, 4, 1);
+            world.plug(port, keyboard());
+        });
+        Run::new(model).ready();
+    }
+}
+
+#[test]
+fn distinct_dma_pages_need_no_order_and_spare_pages_do_not_count() {
+    let model = Model::new();
+    model.set(|w| {
+        w.registers[2] = 2 << 27; // Only two scratchpads, so page 39 is spare.
+        w.dma_pages.swap(0, 38);
+        w.dma_pages[39] = w.dma_pages[0];
+    });
+    assert_eq!(pages_needed(&model), Ok(39));
+    assert!(Controller::start(model, 7, 0).is_ok());
+}
+
 #[test]
 fn a_controller_that_cannot_be_used_is_left_alone() {
     let refused = |change: fn(&mut World)| {
@@ -930,6 +1419,9 @@ fn a_controller_that_cannot_be_used_is_left_alone() {
         error
     };
     assert_eq!(refused(|w| w.memory.truncate(23)), Error::Pages);
+    assert_eq!(refused(|w| w.dma_pages[1] = 0), Error::Pages);
+    assert_eq!(refused(|w| w.dma_pages[4] = 2), Error::Pages);
+    assert_eq!(refused(|w| w.dma_pages[39] = 2), Error::Pages);
     assert_eq!(refused(|w| w.registers[2] = u32::MAX), Error::Unsupported);
     let no_small_pages = |w: &mut World| w.registers[(OPERATIONAL + 8) / 4] = 2;
     assert_eq!(refused(no_small_pages), Error::Unsupported);
@@ -940,6 +1432,21 @@ fn a_controller_that_cannot_be_used_is_left_alone() {
     // A list of capabilities that goes on behind the registers.
     let endless = |w: &mut World| w.registers[LEGACY / 4 + 16..].fill(0xffff_ff03);
     assert_eq!(refused(endless), Error::Unsupported);
+    // Finding usable ports does not excuse a malformed tail.
+    let broken_tail = |w: &mut World| {
+        w.registers[USB2] |= 8 << 8;
+        w.registers[USB2 + 8..].fill(0xffff_ff03);
+    };
+    assert_eq!(refused(broken_tail), Error::Unsupported);
+    let short_header = |w: &mut World| w.registers[USB2] |= 3 << 8;
+    assert_eq!(refused(short_header), Error::Unsupported);
+    assert_eq!(refused(|w| append_usb2(w, 0, 1)), Error::Unsupported);
+    assert_eq!(refused(|w| append_usb2(w, 3, 0)), Error::Unsupported);
+    assert_eq!(refused(|w| append_usb2(w, 5, 1)), Error::Unsupported);
+    assert_eq!(refused(|w| append_usb2(w, 3, 2)), Error::Unsupported);
+    assert_eq!(refused(|w| append_usb2(w, 4, 1)), Error::Unsupported);
+    let past_last_port = |w: &mut World| w.registers[USB2 + 2] = 3 << 8 | 3;
+    assert_eq!(refused(past_last_port), Error::Unsupported);
     let gone = refused(|w| w.registers.fill(u32::MAX));
     assert!(matches!(gone, Error::Layout(_)));
 }
@@ -1060,6 +1567,48 @@ fn a_device_gets_three_attempts_and_a_new_chance_when_it_is_plugged_in_again() {
     run.events(1);
     run.model.set(|world| world.plug(3, keyboard()));
     run.ready();
+}
+
+fn reject_changed_configuration_header(index: usize) {
+    let mut device = keyboard();
+    let mut header: [u8; 9] = device.configuration[..9].try_into().unwrap();
+    header[index] += 1;
+    device.short_header = Some(header);
+    let events = Run::with(3, device).events(5_000);
+    let reason = Reason::Descriptor;
+    assert_eq!(events, [Event::Refused { port: 3, reason }]);
+}
+
+#[test]
+fn configuration_header_must_keep_its_configuration_value() {
+    reject_changed_configuration_header(5);
+}
+
+#[test]
+fn configuration_header_cannot_shrink_a_valid_second_reply() {
+    reject_changed_configuration_header(2);
+}
+
+#[test]
+fn device_descriptor_length_must_cover_the_standard_fields() {
+    for length in [8, 17] {
+        let mut device = keyboard();
+        device.device[0] = length;
+        let events = Run::with(3, device).events(5_000);
+        let reason = Reason::Descriptor;
+        assert_eq!(
+            events,
+            [Event::Refused { port: 3, reason }],
+            "bLength={length}"
+        );
+    }
+}
+
+#[test]
+fn device_descriptor_length_may_include_extensions() {
+    let mut device = keyboard();
+    device.device[0] = 19;
+    Run::with(3, device).ready();
 }
 
 #[test]
@@ -1289,6 +1838,313 @@ fn removed(events: &[Event]) -> usize {
 fn ready(events: &[Event]) -> usize {
     let ready = |event: &&Event| matches!(event, Event::Ready(_));
     events.iter().filter(ready).count()
+}
+
+fn hub_reset_keyboard(mask: u32) -> Run {
+    let model = Model::new();
+    model.set(|w| {
+        w.reset_reply_xor = mask;
+        w.plug(3, hub(3));
+        w.plug(behind(3, 1), keyboard());
+    });
+    Run::new(model)
+}
+
+#[test]
+fn hub_reset_low_speed_takes_priority_over_high_speed() {
+    let mut run = hub_reset_keyboard(1 << 10);
+    assert_eq!(ready(&run.events(3000)), 1);
+    assert!(run.model.set(|w| w.report(behind(3, 1), 1, &KEY_A, 1, 0)));
+    assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+}
+
+#[test]
+fn hub_reset_enabled_without_connection_never_addresses_the_child() {
+    let mut run = hub_reset_keyboard(1);
+    assert_eq!(ready(&run.events(3000)), 0);
+    assert!(run.model.set(|w| w.reset_reply_seen));
+}
+
+const PORT_POWER: u32 = 1 << 8;
+const OVER_CURRENT: u32 = 1 << 3;
+
+#[test]
+fn hub_power_fault_after_reset_prevents_activation() {
+    for fault in [PORT_POWER, OVER_CURRENT] {
+        let mut run = hub_reset_keyboard(fault);
+        assert_eq!(ready(&run.events(3_000)), 0, "fault={fault:#x}");
+        assert!(run.model.set(|w| w.reset_reply_seen));
+    }
+}
+
+#[test]
+fn hub_power_fault_releases_only_the_affected_keyboard() {
+    let child = behind(3, 1);
+    let sibling = behind(3, 2);
+    for fault in [PORT_POWER, OVER_CURRENT] {
+        let mut run = hub_reset_keyboard(0);
+        run.model.set(|w| w.plug(sibling, keyboard()));
+        assert_eq!(ready(&run.events(3_000)), 2);
+        assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+        let pressed = run.events(1);
+        assert_eq!(keys(&pressed[0]), (&[4][..], &[][..]));
+        let Event::Input { device, .. } = pressed[0] else {
+            unreachable!()
+        };
+        run.model.set(|w| {
+            let status = w.hub_ports.get_mut(&child).unwrap();
+            assert_eq!(*status & (PORT_POWER | OVER_CURRENT), PORT_POWER);
+            // Keep connection and enable set. Signal the over-current change.
+            *status ^= fault;
+            *status |= 1 << 19;
+        });
+        let events = run.events(3_000);
+        let [release, Event::Removed(old)] = &events[..] else {
+            panic!("fault={fault:#x}: {events:?}");
+        };
+        assert_eq!(keys(release), (&[][..], &[4][..]));
+        assert_eq!(*old, device);
+        assert!(run.model.set(|w| w.report(sibling, 1, &KEY_A, 1, 0)));
+        assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+
+        // The hub reports recovery without unplugging the keyboard.
+        run.model.set(|w| {
+            let status = w.hub_ports.get_mut(&child).unwrap();
+            *status ^= fault;
+            *status |= 1 << 19;
+        });
+        let recovered = run.events(3_000);
+        assert!(matches!(recovered[..], [Event::Ready(new)] if new != device));
+        assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+        assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+    }
+}
+
+#[test]
+fn hub_overcurrent_releases_input_and_blocks_children_until_recovery() {
+    let child = behind(3, 1);
+    let sibling = behind(3, 2);
+    let mut run = hub_reset_keyboard(0);
+    let [Event::Ready(first)] = run.events(3_000)[..] else {
+        panic!("keyboard missing");
+    };
+    assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+    assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+
+    run.model.set(|w| {
+        w.hub_status.insert(3, 1 << 1 | 1 << 17);
+    });
+    let events = run.events(3_000);
+    let [release, Event::Removed(old)] = &events[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!(keys(release), (&[][..], &[4][..]));
+    assert_eq!(*old, first);
+    run.model.set(|w| {
+        assert_eq!(w.hub_status[&3], 1 << 1);
+        w.plug(sibling, keyboard());
+    });
+    assert_eq!(ready(&run.events(3_000)), 0);
+
+    // Only the hub change bit signals recovery. Both ports still have power.
+    run.model.set(|w| {
+        for port in [child, sibling] {
+            assert_eq!(w.hub_ports[&port] & (PORT_POWER | OVER_CURRENT), PORT_POWER);
+        }
+        w.hub_status.insert(3, 1 << 17);
+    });
+    let recovered = run.events(3_000);
+    assert_eq!(ready(&recovered), 2, "{recovered:?}");
+    assert!(!recovered.contains(&Event::Ready(first)));
+    run.model.set(|w| {
+        assert_eq!(w.hub_status[&3], 0);
+        assert!(w.report(child, 1, &KEY_A, 1, 0));
+        assert!(w.report(sibling, 1, &KEY_A, 1, 0));
+    });
+    assert_eq!(run.events(1).len(), 2);
+}
+
+#[test]
+fn hub_overcurrent_releases_a_held_key_below_a_nested_hub() {
+    let nested = behind(3, 1);
+    let child = behind(nested, 2);
+    let model = Model::new();
+    model.set(|w| {
+        w.plug(3, hub(3));
+        w.plug(nested, hub(3));
+        w.plug(child, keyboard());
+    });
+    let mut run = Run::new(model);
+    let [Event::Ready(first)] = run.events(3_000)[..] else {
+        panic!("nested keyboard missing");
+    };
+    assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+    assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+
+    run.model.set(|w| w.hub_status.insert(3, 1 << 1 | 1 << 17));
+    let events = run.events(3_000);
+    let [release @ Event::Input { device, .. }, Event::Removed(old)] = &events[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!((*device, *old), (first, first));
+    assert_eq!(keys(release), (&[][..], &[4][..]));
+    run.model.set(|w| {
+        assert_eq!(w.hub_status[&3], 1 << 1);
+        assert!(w
+            .slots
+            .iter()
+            .flatten()
+            .all(|slot| slot.port != nested && slot.port != child));
+    });
+}
+
+#[test]
+fn simultaneous_hub_and_port_overcurrent_changes_repower_once() {
+    let child = behind(3, 1);
+    let mut run = hub_reset_keyboard(0);
+    assert_eq!(ready(&run.events(3_000)), 1);
+    run.model.set(|w| {
+        w.power_requests.clear();
+        w.hub_status.insert(3, 1 << 1 | 1 << 17);
+        w.hub_ports.insert(child, OVER_CURRENT | 1 << 19);
+        assert!(w.report(3, 1, &[0b11], 1, 0));
+    });
+    assert!(matches!(run.events(3_000)[..], [Event::Removed(_)]));
+
+    run.model.set(|w| {
+        assert!(w.power_requests.is_empty());
+        assert_eq!(w.hub_status[&3], 1 << 1);
+        assert_eq!(w.hub_ports[&child], OVER_CURRENT);
+        w.hub_status.insert(3, 1 << 17);
+        w.hub_ports.insert(child, 1 << 19);
+        assert!(w.report(3, 1, &[0b11], 1, 0));
+    });
+    let events = run.events(3_000);
+    assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+    run.model.set(|w| {
+        assert_eq!(w.hub_status[&3], 0);
+        assert_eq!(w.hub_ports[&child] >> 16, 0);
+        assert_eq!(w.power_requests, [child]);
+        assert!(w.report(child, 1, &KEY_A, 1, 0));
+    });
+    assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+}
+
+#[test]
+fn replacement_during_hub_overcurrent_gets_its_own_attempts() {
+    let child = behind(3, 1);
+    let mut run = hub_reset_keyboard(0);
+    run.model
+        .set(|w| w.usb.get_mut(&child).unwrap().faults = vec![(6, 6); 3]);
+    let events = run.events(5_000);
+    assert!(matches!(events[..], [Event::Refused { .. }]), "{events:?}");
+
+    run.model.set(|w| w.hub_status.insert(3, 1 << 1 | 1 << 17));
+    assert!(run.events(2_000).is_empty());
+    run.model.set(|w| w.plug(child, keyboard()));
+    assert!(run.events(2_000).is_empty());
+    run.model.set(|w| {
+        assert_eq!(w.hub_ports[&child] & (1 << 16), 0);
+        w.hub_status.insert(3, 1 << 17);
+    });
+    assert_eq!(ready(&run.events(3_000)), 1);
+}
+
+fn check_repower(hub_wide: bool) {
+    let child = behind(3, 1);
+    let mut run = hub_reset_keyboard(0);
+    assert_eq!(ready(&run.events(3_000)), 1);
+
+    // Loss of port power hides the physical connection until power returns.
+    run.model.set(|w| {
+        w.power_requests.clear();
+        if hub_wide {
+            w.hub_ports.insert(child, 0);
+            w.hub_status.insert(3, 1 << 1 | 1 << 17);
+        } else {
+            w.hub_ports.insert(child, OVER_CURRENT | 1 << 19);
+            w.hub_ports.insert(behind(3, 2), 0);
+        }
+    });
+    let events = run.events(3_000);
+    assert!(matches!(events[..], [Event::Removed(_)]), "{events:?}");
+
+    run.model.set(|w| {
+        assert!(w.power_requests.is_empty());
+        assert_eq!(w.hub_ports[&child] & PORT_POWER, 0);
+        if hub_wide {
+            assert_eq!(w.hub_status[&3], 1 << 1);
+            w.hub_status.insert(3, 1 << 17);
+        } else {
+            assert_eq!(w.hub_ports[&child], OVER_CURRENT);
+            w.hub_ports.insert(child, 1 << 19);
+        }
+    });
+    let recovered = run.events(3_000);
+    run.model.set(|w| assert_eq!(w.power_requests, [child]));
+    assert!(matches!(recovered[..], [Event::Ready(_)]), "{recovered:?}");
+    assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+    assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+}
+
+#[test]
+fn repower_after_hub_overcurrent_clears() {
+    check_repower(true);
+}
+
+#[test]
+fn repower_only_the_port_whose_overcurrent_cleared() {
+    check_repower(false);
+}
+
+fn hub_configuration(speed: u32, packet: u16, value: u8, tail: &[u8], accepted: bool) {
+    let model = Model::new();
+    let child = behind(3, 1);
+    model.set(|w| {
+        let mut device = hub(speed);
+        let config = &mut device.configuration;
+        config[22..24].copy_from_slice(&packet.to_le_bytes());
+        config[5] = value;
+        config.extend_from_slice(tail);
+        config[2] = u8::try_from(config.len()).unwrap();
+        w.plug(3, device);
+        w.plug(child, keyboard());
+    });
+    let mut run = Run::new(model);
+    let events = run.events(3000);
+    if accepted {
+        assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+        assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 1, 0)));
+        assert_eq!(keys(&run.events(1)[0]), (&[4][..], &[][..]));
+    } else {
+        let reason = Reason::Descriptor;
+        assert_eq!(events, [Event::Refused { port: 3, reason }]);
+    }
+}
+
+#[test]
+fn hub_configuration_limits_packets_by_speed() {
+    hub_configuration(1, 64, 1, &[], true);
+    hub_configuration(3, 1024, 1, &[], true);
+    hub_configuration(3, 1025, 1, &[], false);
+    hub_configuration(1, 65, 1, &[], false);
+}
+
+#[test]
+fn hub_configuration_zero_cannot_enable_a_hub() {
+    hub_configuration(3, 1, 0, &[], false);
+}
+
+#[test]
+fn hub_configuration_checks_the_tail_but_keeps_alternate_zero() {
+    let alternate = [9, 4, 0, 1, 1, 9, 0, 0, 0, 7, 5, 0x82, 3, 1, 0, 12];
+    hub_configuration(3, 1, 1, &alternate, true);
+    hub_configuration(3, 1, 1, &[9, 4], false);
+    hub_configuration(3, 1, 1, &alternate[..9], false);
+    hub_configuration(3, 1, 1, &alternate[9..], false);
+    let mut duplicate = alternate;
+    duplicate[3] = 0;
+    hub_configuration(3, 1, 1, &duplicate, false);
 }
 
 #[test]
@@ -1639,6 +2495,28 @@ fn a_refusal_is_not_repeated_when_the_hub_goes() {
 }
 
 #[test]
+fn hub_bitmap_limits_power_to_ports_that_can_report_changes() {
+    // Bit zero belongs to the hub, so port eight needs a second byte.
+    for (packet, powered) in [(2, 8), (1, 7)] {
+        let model = Model::new();
+        model.set(|world| {
+            world.hub_count = 8;
+            let mut device = hub(3);
+            device.configuration[22] = packet;
+            world.plug(3, device);
+        });
+        let mut run = Run::new(model);
+        assert!(run.events(3_000).is_empty());
+        run.model.set(|world| {
+            assert_eq!(world.hub_ports.len(), powered, "packet={packet}");
+            for port in 1..=powered {
+                assert_ne!(world.hub_ports[&behind(3, port)] & 0x100, 0);
+            }
+        });
+    }
+}
+
+#[test]
 fn a_hub_with_a_strange_number_of_ports_is_harmless() {
     for count in [0, 1, 16, 255] {
         let model = Model::new();
@@ -1685,4 +2563,388 @@ fn the_controller_runs_only_after_the_kernel_can_turn_on_bus_mastering() {
     assert_eq!(addresses, [0; 4], "it knows its memory already");
     run.controller.poll(run.now + 1).unwrap();
     assert!(!run.model.set(halted));
+}
+
+/// The TT's port is 3, not the single-TT request's index 1. Its child is two hubs deep.
+fn tt_recovery(speed: u32, request: u8, code: u8) -> (Run, usize, usize) {
+    let nested = behind(3, 3);
+    let child = behind(nested, 2);
+    let sibling = behind(3, 2);
+    let model = Model::new();
+    model.set(|w| {
+        w.tt_assert_clean = true;
+        w.plug(3, hub(3));
+        w.plug(sibling, keyboard());
+    });
+    let mut run = Run::new(model);
+    assert_eq!(ready(&run.events(3_000)), 1);
+    run.model.set(|w| {
+        let mut device = keyboard();
+        device.speed = speed;
+        device.faults.push((request, code));
+        w.plug(nested, hub(1));
+        w.plug(child, device);
+    });
+    (run, child, sibling)
+}
+
+#[test]
+fn split_enumeration_clears_both_ep0_directions_at_nearest_single_tt() {
+    for speed in [1, 2] {
+        for (request, completion) in [(6, 4), (6, 6), (6, SILENT), (9, 6), (11, 6)] {
+            let (mut run, child, sibling) = tt_recovery(speed, request, completion);
+            assert!(run.model.set(|w| w.report(sibling, 1, &KEY_A, 1, 0)));
+            let Event::Input { device: old, .. } = run.events(1)[0] else {
+                panic!("working input missing")
+            };
+            let events = run.events(5_000);
+            assert_eq!(ready(&events), 1, "{events:?}");
+            assert_eq!(
+                removed(&events),
+                0,
+                "working sibling was removed: {events:?}"
+            );
+            run.model.set(|w| {
+                assert_eq!(w.tt_clears.len(), 2);
+                assert!(w.tt_resets.is_empty(), "successful cleanup reset a hub");
+                assert!(w.tt_dirty.is_empty());
+                let [(first_hub, out), (second_hub, input)] = w.tt_clears[..] else {
+                    unreachable!()
+                };
+                assert_eq!((first_hub, second_hub), (3, 3));
+                assert_eq!(input[3], out[3] | 0x80);
+                let address = u16::from_le_bytes([out[2], out[3]]) >> 4;
+                assert!((37..=68).contains(&address), "slot ID used as USB address");
+                assert!(w.report(child, 1, &KEY_A, 1, 0));
+                assert!(w.report(sibling, 1, &[0; 8], 1, 0));
+            });
+            let events = run.events(1);
+            assert!(events
+                .iter()
+                .any(|e| matches!(e, Event::Input { device, .. } if *device == old)));
+        }
+    }
+}
+
+#[test]
+fn failed_or_missing_tt_cleanup_retires_the_hub_before_reusing_its_tt() {
+    for direction in [0, 1] {
+        for code in [6, SILENT] {
+            let (mut run, _, _) = tt_recovery(2, 6, 6);
+            run.model.set(|w| w.clear_fault = Some((direction, code)));
+            let events = run.events(8_000);
+            assert!(
+                removed(&events) >= 1,
+                "uncertain hub was reused: {events:?}"
+            );
+            run.model.set(|w| {
+                assert!(w
+                    .tt_resets
+                    .iter()
+                    .any(|(hub, (_, mask))| *hub == 3 && *mask == direction));
+                assert!(w.tt_dirty.is_empty());
+            });
+        }
+    }
+}
+
+#[test]
+fn wrong_slot_cleanup_completion_is_not_accepted() {
+    let (mut run, _, _) = tt_recovery(2, 6, 6);
+    run.model.set(|w| w.clear_wrong_slot = true);
+    let events = run.events(8_000);
+    assert!(removed(&events) >= 1);
+    assert!(run.model.set(|w| w
+        .tt_resets
+        .iter()
+        .any(|(hub, (_, mask))| *hub == 3 && *mask == 1)));
+}
+
+#[test]
+fn invalid_controller_assigned_address_or_slot_state_never_clears_another_buffer() {
+    for context in [2 << 27, 2 << 27 | 128, 2 << 27 | 255, 1 << 27 | 37] {
+        let (mut run, _, _) = tt_recovery(2, 6, 6);
+        run.model.set(|w| w.slot_context_override = Some(context));
+        run.events(5_000);
+        run.model.set(|w| {
+            assert!(w.tt_clears.is_empty());
+            assert!(!w.tt_resets.is_empty(), "uncertain translator was reused");
+        });
+    }
+}
+
+#[test]
+fn losing_the_tt_hub_during_cleanup_or_original_control_never_reuses_it() {
+    for during_cleanup in [false, true] {
+        let (mut run, child, _) = tt_recovery(2, 6, if during_cleanup { 6 } else { SILENT });
+        if during_cleanup {
+            run.model.set(|w| w.clear_fault = Some((0, SILENT)));
+        }
+        for _ in 0..3_000 {
+            run.events(1);
+            let pending = run.model.set(|w| {
+                if during_cleanup {
+                    !w.tt_clears.is_empty()
+                } else {
+                    !w.tt_dirty.is_empty()
+                }
+            });
+            if pending {
+                break;
+            }
+        }
+        run.model.set(|w| {
+            assert!(!w.tt_dirty.is_empty());
+            if !during_cleanup {
+                assert!(w.tt_clears.is_empty());
+            }
+            w.pull(3);
+        });
+        let events = run.events(5_000);
+        assert_eq!(ready(&events), 0, "{events:?}");
+        assert_eq!(
+            removed(&events),
+            1,
+            "working sibling was not removed: {events:?}"
+        );
+        run.model.set(|w| {
+            assert!(!w.tt_resets.is_empty());
+            assert!(!w.slots.iter().flatten().any(|s| s.port == child));
+        });
+    }
+}
+
+#[test]
+fn direct_full_speed_and_high_speed_failures_do_not_request_tt_cleanup() {
+    for (parent_speed, child_speed) in [(0, 2), (1, 2), (3, 3)] {
+        let model = Model::new();
+        model.set(|w| {
+            let mut device = keyboard();
+            device.speed = child_speed;
+            if child_speed == 3 {
+                device.device[7] = 64;
+            }
+            device.faults.push((6, 6));
+            if parent_speed == 0 {
+                w.plug(3, device);
+            } else {
+                w.plug(3, hub(parent_speed));
+                w.plug(behind(3, 2), device);
+            }
+        });
+        let mut run = Run::new(model);
+        assert_eq!(ready(&run.events(5_000)), 1);
+        assert!(run.model.set(|w| w.tt_clears.is_empty()));
+    }
+}
+
+#[test]
+fn descriptor_validation_and_periodic_interrupt_failure_do_not_clear_tt() {
+    let (mut run, child, _) = tt_recovery(2, 6, 6);
+    run.model.set(|w| {
+        let device = w.usb.get_mut(&child).unwrap();
+        device.faults.clear();
+        device.device[0] = 0;
+    });
+    assert_eq!(ready(&run.events(5_000)), 0);
+    assert!(run.model.set(|w| w.tt_clears.is_empty()));
+
+    let (mut run, child, _) = tt_recovery(2, 6, 6);
+    run.model
+        .set(|w| w.usb.get_mut(&child).unwrap().faults.clear());
+    assert_eq!(ready(&run.events(5_000)), 1);
+    assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 6, 0)));
+    run.events(5_000);
+    assert!(run.model.set(|w| w.tt_clears.is_empty()));
+}
+
+#[test]
+fn alternate_zero_must_prove_single_tt_mode() {
+    for (speed, protocol, accepted) in [(3, 0, true), (3, 1, true), (3, 2, false), (1, 1, false)] {
+        let model = Model::new();
+        model.set(|w| {
+            let mut device = hub(speed);
+            device.configuration[16] = protocol;
+            w.plug(3, device);
+            w.plug(behind(3, 2), keyboard());
+        });
+        let mut run = Run::new(model);
+        assert_eq!(ready(&run.events(5_000)), usize::from(accepted));
+    }
+}
+
+#[test]
+fn a_completed_control_observed_after_the_deadline_is_not_a_transfer_timeout() {
+    let (mut run, child, _) = tt_recovery(2, 6, 6);
+    run.model
+        .set(|w| w.usb.get_mut(&child).unwrap().faults.clear());
+    let mut submitted = false;
+    for _ in 0..3_000 {
+        run.events(1);
+        submitted = run.model.set(|w| {
+            w.control_log
+                .last()
+                .is_some_and(|(place, setup)| *place == child && setup[1] == 6)
+        });
+        if submitted {
+            break;
+        }
+    }
+    assert!(submitted, "no child descriptor transfer was submitted");
+    run.now += 2_000; // Its successful status event is already in the controller's ring.
+    assert_eq!(ready(&run.events(3_000)), 1);
+    assert!(run.model.set(|w| w.tt_clears.is_empty()));
+}
+
+#[test]
+fn hidden_child_disconnect_can_finish_cleanup_without_claiming_ready() {
+    let (mut run, child, _) = tt_recovery(2, 6, SILENT);
+    for _ in 0..3_000 {
+        run.events(1);
+        if run.model.set(|w| !w.tt_dirty.is_empty()) {
+            break;
+        }
+    }
+    run.model.set(|w| {
+        assert!(!w.tt_dirty.is_empty());
+        w.pull(child);
+    });
+    assert_eq!(ready(&run.events(5_000)), 0);
+    run.model.set(|w| {
+        assert_eq!(w.tt_clears.len(), 2);
+        assert!(w.tt_dirty.is_empty());
+        assert!(w.tt_resets.is_empty());
+        assert!(!w.slots.iter().flatten().any(|s| s.port == child));
+    });
+}
+
+#[test]
+fn a_timed_out_td_stays_active_until_stop_executes_before_any_clear() {
+    let (mut run, child, sibling) = tt_recovery(2, 6, SILENT);
+    run.model.set(|w| w.stop_delay = 250);
+    let mut delayed = false;
+    for _ in 0..4_000 {
+        run.events(1);
+        delayed = run.model.set(|w| w.stop_delay == 0 && w.busy > w.clock);
+        if delayed {
+            break;
+        }
+    }
+    assert!(
+        delayed,
+        "the recovery Stop Endpoint command was never submitted"
+    );
+    run.model.set(|w| {
+        let slot = w.slots.iter().flatten().find(|s| s.port == child).unwrap();
+        assert!(
+            slot.waiting[1].is_some(),
+            "silent EP0 TD was prematurely consumed"
+        );
+        assert!(w.tt_stops.is_empty());
+        assert!(w.tt_clears.is_empty());
+        assert!(w.report(sibling, 1, &KEY_A, 1, 0));
+    });
+    let events = run.events(100);
+    assert!(events.iter().any(|e| matches!(e, Event::Input { .. })));
+    run.model.set(|w| {
+        assert!(
+            w.tt_clears.is_empty(),
+            "cleanup raced the delayed Stop Endpoint"
+        );
+        assert!(w
+            .slots
+            .iter()
+            .flatten()
+            .find(|s| s.port == child)
+            .unwrap()
+            .waiting[1]
+            .is_some());
+    });
+    assert_eq!(ready(&run.events(5_000)), 1);
+    run.model.set(|w| {
+        assert_eq!(w.tt_clears.len(), 2);
+        assert_eq!((w.tt_stops[0].1, w.tt_stops[0].2), (1, 3));
+        assert!(w.tt_resets.is_empty());
+        assert!(w.tt_dirty.is_empty());
+    });
+}
+
+#[test]
+fn context_state_error_requires_a_proven_quiescent_output_endpoint() {
+    for state in [2, 3, 4] {
+        let (mut run, _, _) = tt_recovery(2, 6, SILENT);
+        run.model.set(|w| w.stop_reply = Some((19, state)));
+        assert_eq!(ready(&run.events(5_000)), 1);
+        run.model.set(|w| {
+            assert_eq!(w.tt_clears.len(), 2);
+            assert!(w.tt_resets.is_empty());
+            assert!(w.tt_dirty.is_empty());
+            assert_eq!((w.tt_stops[0].1, w.tt_stops[0].2), (19, state));
+        });
+    }
+}
+
+#[test]
+fn failed_stop_or_inconsistent_endpoint_state_never_clears_the_tt() {
+    for (code, state) in [
+        (6, 1),
+        (6, 3),
+        (1, 2),
+        (1, 4),
+        (19, 0),
+        (19, 1),
+        (19, 5),
+        (19, 6),
+        (19, 7),
+    ] {
+        let (mut run, _, _) = tt_recovery(2, 6, SILENT);
+        run.model.set(|w| w.stop_reply = Some((code, state)));
+        let events = run.events(8_000);
+        assert!(
+            removed(&events) >= 1,
+            "unproven stop reused its TT: {code}/{state}: {events:?}"
+        );
+        run.model.set(|w| {
+            assert!(
+                w.tt_clears.is_empty(),
+                "invalid stop result caused cleanup: {code}/{state}"
+            );
+            assert!(!w.tt_resets.is_empty());
+            assert!(w.tt_dirty.is_empty());
+        });
+    }
+}
+
+#[test]
+fn wrong_slot_stop_acknowledgement_never_authorizes_tt_cleanup() {
+    let (mut run, _, _) = tt_recovery(2, 6, SILENT);
+    run.model.set(|w| w.stop_wrong_slot = true);
+    let events = run.events(8_000);
+    assert!(removed(&events) >= 1);
+    run.model.set(|w| {
+        assert!(w.tt_clears.is_empty());
+        assert!(!w.tt_resets.is_empty());
+    });
+}
+
+#[test]
+fn a_missing_stop_acknowledgement_retains_the_active_td_and_fails_the_controller() {
+    let (mut run, child, _) = tt_recovery(2, 6, SILENT);
+    run.model.set(|w| w.stop_missing = true);
+    // Enumeration's transfer timeout precedes the separate existing 5-second command bound.
+    assert_eq!(run.poll(10_000), Err(Error::Timeout));
+    assert_eq!(run.controller.poll(run.now), Err(Error::Stopped));
+    run.model.set(|w| {
+        assert!(w.tt_clears.is_empty());
+        assert!(w.tt_stops.is_empty());
+        assert!(w
+            .slots
+            .iter()
+            .flatten()
+            .find(|s| s.port == child)
+            .unwrap()
+            .waiting[1]
+            .is_some());
+        assert!(!w.tt_dirty.is_empty());
+    });
 }

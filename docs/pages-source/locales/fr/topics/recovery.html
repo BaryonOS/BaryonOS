@@ -1,9 +1,25 @@
-<!-- source: 6f59605a status: ai-verified -->
-<h2>Que devrait-il se passer lorsqu’un service système est défaillant ?</h2>
-<p>Dans la conception, un service système défaillant est remplacé individuellement pendant que le reste du système continue de fonctionner. Un redémarrage complet est le dernier recours. Le propriétaire du projet a accepté ce principe comme propriété fondamentale de l’architecture le 22 décembre 2026.</p>
-<p><strong class="status-mark" data-status="planned">État : prévu dans son ensemble.</strong> Les règles ci-dessous sont contraignantes pour la conception. Une première partie du mécanisme commun existe. Elle couvre le service réseau, ainsi que le service d’affichage avec les deux services qui gèrent la saisie. Les autres services système n’en disposent pas encore.</p>
+<!-- source: 85989cf2 status: ai-verified -->
+<section class="visitor-example">
+<h2 id="example-1">Travaillez sur une copie</h2>
+<p>Travaillez sur une copie. Vérifiez la version récupérée avant de l’utiliser. Si les dommages sont irréparables, il vous faudra une autre copie.</p>
+<p><a href="/docs/byuf/">Fichiers et le format .byuf</a></p>
+</section>
+<section class="visitor-example">
+<h2 id="system-recovery">Un ordinateur qui ne démarre pas</h2>
+<p>Le test a volontairement endommagé le système installé sur une copie du disque virtuel. Baryon OS a démarré à partir de son image de secours sans écrire sur ce disque. Cet essai ne portait pas sur la récupération de documents perdus.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Essai de récupération du système · 103fecbbef · 2026-12-28</a></p>
+</section>
+<section class="visitor-example">
+<h2 id="example-2">Une installation interrompue</h2>
+<p>Voici la maquette pour une coupure de courant pendant l’installation. L’écran indique que l’installation a été interrompue et que votre plan existe toujours. Avant de continuer, l’ordinateur doit vérifier ce qui se trouve déjà sur le disque.</p>
+<!-- interrupted installation -->
+</section>
 
-<h2>Quelles règles sont fixées ?</h2>
+<h2>Un service système en panne</h2>
+<p>Dans la conception, un service système défaillant est remplacé individuellement pendant que le reste du système continue de fonctionner. Un redémarrage complet est le dernier recours. Le propriétaire du projet a accepté ce principe comme propriété fondamentale de l’architecture le 22 décembre 2026.</p>
+<p><strong class="status-mark" data-status="planned">État : prévu.</strong> Les règles ci-dessous sont contraignantes pour la conception. Une première partie du mécanisme commun existe. Elle couvre le service réseau, le service de stockage, ainsi que le service d’affichage avec les deux services qui gèrent la saisie. Les autres services système n’en disposent pas encore.</p>
+
+<h2>Les règles fixées</h2>
 <ul>
   <li><strong>Un seul mécanisme de récupération.</strong> Les services partagent un même contrat et un même parcours à travers le noyau. Aucun service n’apporte son propre code de redémarrage.</li>
   <li><strong>De nouveaux droits pour un remplaçant.</strong> Les droits et les connexions du service défaillant prennent fin. Son remplaçant ne reçoit que les droits énumérés dans son propre manifeste.</li>
@@ -13,13 +29,12 @@
   <li><strong>Aucune dépendance à l’IA générative.</strong> La détection, le confinement, les contrôles d’intégrité et la récupération fonctionnent sans elle. L’IA peut expliquer ou proposer, mais elle n’a aucune autorité sur ces opérations.</li>
 </ul>
 
-<h2>Et si le bureau ne démarre pas ?</h2>
+<h2>Un bureau qui ne démarre pas</h2>
 <p>L’environnement de récupération prévu est séparé du bureau, de ses services, de ses paramètres et du volume de stockage de l’utilisateur. Il est conçu pour ouvrir ce volume en lecture seule et pour demander une confirmation avant d’écrire, de restaurer ou d’effacer quoi que ce soit. L’installation et une récupération accessible sur du matériel pris en charge restent des points ouverts.</p>
 
-<h2>Qu’est-ce qui est en cours de test ?</h2>
+<h2>Ce qui est en cours de test</h2>
 <p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> Ces parties ont réussi des tests avec des défaillances provoquées délibérément dans une machine virtuelle. Elles ne comptent pas encore comme des résultats acceptés de la feuille de route.</p>
 <ul>
-  <li><strong>Service réseau.</strong> Un service réseau qui avait pris fin en raison d’une panne a été remplacé pendant que la session de bureau continuait. Une fois la limite du nombre de tentatives atteinte, le réseau est resté désactivé et la session a continué hors ligne.</li>
   <li><strong>Affichage et saisie.</strong> Lorsque l’un des deux services de saisie a pris fin, il a été remplacé en même temps que le service d’affichage. Les applications en cours d’exécution ont continué.</li>
   <li><strong>Redémarrage automatique.</strong> Après une défaillance fatale ou lorsque le système ne répondait plus, la machine a redémarré d’elle-même. Lorsque la même image système continuait d’échouer, le chargeur a démarré une seconde image de test, signée séparément, depuis l’emplacement de récupération. Sans une telle image, la machine est restée arrêtée après la défaillance suivante. L’image de test était un bureau ordinaire, et non l’environnement de récupération prévu.</li>
   <li><strong>Journal des défaillances.</strong> Le système tient un journal des défaillances de services et de sessions, qui est conservé après un redémarrage. Le journal compte au plus 40 entrées. Une entrée consigne des horodatages et la durée de la session. Elle ne contient ni contenu, ni nom de fichier, ni adresse, ni identité de l’appareil ou de l’utilisateur, et rien n’est envoyé depuis l’appareil.</li>
@@ -27,7 +42,11 @@
 </ul>
 <p>Il existe des limites connues. Un service système qui continue de s’exécuter mais ne répond plus n’est pas encore remplacé. Aucun écran n’affiche, n’exporte ni n’efface encore le journal. Les défaillances des applications et des mises à jour ne sont pas consignées. Si le service des paramètres lui-même tombe en panne, les défaillances ultérieures de cette session ne sont pas consignées. Une défaillance qui arrête la machine peut manquer dans le journal si l’alimentation est ensuite coupée. Le système n’indique pas encore à l’utilisateur qu’une application ne répond plus. La limite de redémarrages et la détection d’un système qui ne répond plus n’ont pas été testées sur du matériel physique, où il est possible qu’elles ne fonctionnent pas.</p>
 
-<h2>Qu’est-ce qui a été démontré ?</h2>
+<h3>Le service réseau s’arrête pendant un envoi</h3>
+<p>Dans la machine virtuelle, la session est restée ouverte. Après une panne isolée, le service de remplacement a obtenu une adresse réseau. Après plusieurs pannes, le système a cessé les tentatives, indiqué quel service était arrêté et continué à fonctionner hors ligne.</p>
+<p>Retrouver une adresse ne dit rien sur la réception de la dernière partie du fichier. Le test n’a envoyé aucun fichier et n’a pas vérifié ce que le destinataire avait reçu. <a href="https://github.com/BaryonOS/BaryonOS/blob/6916c85d021c38b7072661252eb32207e6ec78f4/tools/run_window_session_net.py#L635-L682">Comment le test vérifie la reprise</a></p>
+
+<h2>Ce qui a été démontré</h2>
 <p>Des parties distinctes ont satisfait à leurs contrôles d’acceptation dans une machine virtuelle :</p>
 <ul>
   <li><strong>Services.</strong> Dans un profil de test du noyau, un superviseur a redémarré un service après son arrêt et après une faute du processeur, et les ressources que ce service avait utilisées ont été libérées.</li>

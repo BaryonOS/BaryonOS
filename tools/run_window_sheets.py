@@ -4,7 +4,7 @@
 Everything is done with the keyboard. One disk goes through four starts:
 
 * a table is typed in Files, gets a name that ends in .csv and is opened in Sheets from the menu.
-  A cell is changed there and saved: the disk holds the new table and still has the older version;
+  A cell is changed there and saved after resizing: the disk holds the new table and still has the older version;
 * after a cold start the same table is opened again and Sheets shows the same cells. With a changed
   cell the window does not close before the person answers, and a shutdown is refused without ending
   Files; after a save the window closes. Files then says
@@ -13,7 +13,10 @@ Everything is done with the keyboard. One disk goes through four starts:
   the first is saved without a key in Sheets, and then the second is on the screen.
 
 With kernel feature test-window-session-net-recovery the input source faults while a changed cell is
-not saved. The new display shows the same cells, and they are saved from there.
+not saved. The new display shows the same cells, and they are saved from there. In three more starts the
+storage service faults: with unsaved text in Files, with an unsaved cell in Sheets, and during the first
+disk write of a save. The text and the cell are saved as if nothing happened. After the broken save the
+disk holds the old version or the whole new one, and Files says which.
 
 The status line of Files is compared with stored fingerprints (1280x720, English). Sheets is compared
 with its own screen from before. A protected file, pointer input and other languages and sizes are outside this gate."""
@@ -34,16 +37,18 @@ import volume_disk as v
 
 FEATURE = "native-window-session-net"
 FAULT = "test-window-session-net-recovery"
-# Process 5, the input source, faults once at tick 5000 (50 s).
-FAULTS = ("-fw_cfg", "name=opt/baryonos/fault,string=5 1 5000 1")
+# Process 5, the input source, faults once at tick 7000 (70 s).
+# Process 2 is the storage service.
+FAULTS = {"fault": "5 1 7000 1", "storage-files": "2 1 5000 1", "storage-sheets": "2 1 7000 1",
+          "storage-save": "2 5 5000 1", "closed": "2 1 4000 1", "reopened": "2 1 7000 1"}
 CELLS = (104, 218, 424, 430)  # the cells of Sheets, without its title
 FIRST_FILE = (70, 244, 96, 266)  # the symbol of the first file; empty while Files loads its list
 SAYS = {
     "opened in sheets": "4b1ce860bfcecd6f",  # Opened in Spreadsheets.
-    "sheets closed": "6aaf95acd20c4249",  # Spreadsheets is closed. Restart to use it.
+    "sheets closed": "17066aecd94fca8f",  # Spreadsheets is closed. Restart to use it.
 }
 files.SAYS.update(SAYS)
-FIRST, SECOND, THIRD = b"a,b\n1,2", b"a,b\n7,2", b"a,b\n8,2"
+FIRST, SECOND, THIRD, FOURTH = (b"a,b\n%d,2" % n for n in (1, 7, 8, 9))
 OTHER = 1, b"meer.csv", b"c,d\n3,4"
 
 
@@ -67,8 +72,18 @@ class Desktop(files.Desktop):
             self.edge("tab", False)
         self.edge("alt", False)
 
+    def open(self, name: str, starts: int) -> None:
+        """Search finds the app that ended and starts it, as the start with this number."""
+        for keys in (("f3",), name, ("ret",)):
+            self.keys(*keys)
+            time.sleep(1)
+        self.until(f"a new {name}", lambda: self.serial().count(b"WINDOW:APP_START_PID:") == starts)
+        time.sleep(2)  # it comes to the front
+
     def cells(self) -> bytes:
-        return files.lit(self.frame(), CELLS)
+        # Use one capture for the cells, title buttons and Files heading.
+        self.last = self.frame()
+        return files.lit(self.last, CELLS)
 
     def settled(self, what: str, test) -> bytes:
         """The cells once they stay the same for a tenth of the time of a start and `test`
@@ -120,8 +135,8 @@ class Desktop(files.Desktop):
         return private_path(self.directory / "volume.img", regular=True).read_bytes()
 
 
-def make(d: Desktop) -> bytes:
-    """Type a table in Files and open it in Sheets; returns its cells."""
+def write(d: Desktop) -> None:
+    """Type a table in Files and save it."""
     d.up()
     d.keys("ret")
     d.says("unsaved")
@@ -130,44 +145,82 @@ def make(d: Desktop) -> bytes:
     d.keys("ctrl+a", *"cijfers", "dot", *"csv", "ret", "ctrl+s")
     d.says("saved")
     d.saved(FIRST)
+
+
+def make(d: Desktop) -> bytes:
+    """The same, and open it in Sheets; returns its cells."""
+    write(d)
     d.open_in_sheets("opened in sheets")  # Sheets comes to the front by itself
     return d.settled("the table in Sheets", lambda _: True)
 
 
-def works(start) -> None:
+def works(start, *, reopen: bool = False) -> None:
     with start("make", None) as d:
         opened = make(d)
-        d.keys("down", "7", "ret", "ctrl+s")
+        d.keys("down", "7", "ret")
+        edited = d.settled("the unsaved edit", lambda now: now != opened)
+        # The right-hand title buttons move with the edge. Require both the
+        # resize and the same unsaved cells before sending Save on the new binding.
+        buttons = (316, 126, 450, 168)
+        original = files.fingerprint(d.last, buttons)
+        d.keys("alt+f8", "right", "ret")
+        d.settled("wider with the edit", lambda now: now == edited
+                  and files.fingerprint(d.last, buttons) != original)
+        d.keys("alt+f8", "left", "ret")
+        d.settled("restored with the edit", lambda now: now == edited
+                  and files.fingerprint(d.last, buttons) == original)
+        d.keys("ctrl+s")
         d.saved(SECOND, FIRST)
         d.keys("up", "up")
-        changed = d.settled("the changed table", lambda now: now != opened)
+        # A saved disk can precede the next frame. The old A2 selection already
+        # differs from the original table, but a cold open starts at A1.
+        changed = d.settled("the changed table", lambda now: now not in (opened, edited))
         image = d.stop()
     with start("again", image) as d:
         d.up()
         d.until("the file in the list", lambda: any(files.lit(d.frame(), FIRST_FILE)))
-        d.keys("tab", "tab", "tab", "tab", "ret")
+        # Enter in the empty search opens the first file without walking the toolbar.
+        d.keys("ctrl+f", "ret")
         d.says("opened")
         d.open_in_sheets("opened in sheets")
         d.settled("the same cells after a cold start", lambda now: now == changed)
         d.keys("down", "8", "ret")
         unsaved = d.settled("an unsaved cell", lambda now: now != changed)
         d.keys("alt+f4")
-        d.settled("a question before closing", lambda now: now != unsaved)
+        question = d.settled("a question before closing", lambda now: now not in (unsaved, changed))
         d.keys("esc")
         d.settled("the unsaved cell again", lambda now: now == unsaved)
         d.keys("f10")  # shut down: Files comes to the front, and Sheets when it refuses
-        time.sleep(3)
-        d.settled("the same question after a refused shutdown", lambda now: now not in (unsaved, changed))
+        d.settled("the same question after a refused shutdown", lambda now: now == question)
         d.keys("esc")
         d.settled("the unsaved cell after it", lambda now: now == unsaved)
         d.keys("ctrl+s")
         d.saved(THIRD, SECOND, FIRST)
         d.keys("alt+f4")
-        d.settled("Sheets is closed", lambda now: now != unsaved)
-        d.keys("tab", "tab", "tab", "tab", "ret")
+        d.settled("Sheets is closed", lambda now: now != unsaved
+                  and files.fingerprint(d.last, files.HEADING) == files.DOCUMENTS)
+        d.keys("ctrl+f", "ret")
         d.says("opened")
         d.open_in_sheets("sheets closed")
         d.saved(THIRD, SECOND, FIRST)
+        if reopen:
+            d.open("sheets", 1)  # without a table
+            d.window(2)  # back to Files
+            d.open_in_sheets("opened in sheets")
+            d.settled("the table in the new process", lambda _: True)
+            d.keys("down", "9", "ret", "ctrl+s")
+            d.saved(FOURTH, THIRD, SECOND, newest=4)
+            d.keys("alt+f4")
+            time.sleep(1)
+            d.keys("alt+f4")
+            d.open("files", 2)
+            d.until("the file in the new list", lambda: any(files.lit(d.frame(), FIRST_FILE)))
+            d.keys("tab", "tab", "tab", "tab", "ret")
+            d.says("opened")
+            d.keys("5", "ctrl+s")
+            d.saved(b"5" + FOURTH, FOURTH, THIRD, newest=5)
+            d.stop()
+            return
         image = d.stop()
     with start("a second table", image) as d:
         d.up()
@@ -200,6 +253,36 @@ def works(start) -> None:
         d.stop()
 
 
+NEW_SERVICE = b"SERVICE:RESTART_EPOCH:%020d" % 2
+
+
+def next_service(d: Desktop) -> None:
+    if NEW_SERVICE in d.serial():
+        raise ValueError("the storage service failed before the expected change")
+    d.until("a new storage service", lambda: NEW_SERVICE in d.serial())
+
+
+def files_recovery(start, case: str) -> None:
+    with start(case, None) as d:
+        if case in ("closed", "reopened"):
+            d.up()
+            d.keys("alt+f4")
+            d.until("Files leaves the screen", lambda: files.fingerprint(d.frame(), files.HEADING) != files.DOCUMENTS)
+            if case == "closed":
+                next_service(d)
+            d.open("files", 1)
+        write(d)
+        d.keys("3")
+        d.says("unsaved")
+        if case != "closed":
+            next_service(d)
+        d.saved(FIRST)
+        d.keys("ctrl+s")
+        d.says("saved")
+        d.saved(FIRST + b"3", FIRST)
+        d.stop()
+
+
 def faults(start) -> None:
     with start("fault", None) as d:
         opened = make(d)
@@ -214,6 +297,42 @@ def faults(start) -> None:
         d.keys("ctrl+s")
         d.saved(SECOND, FIRST)
         d.stop()
+    files_recovery(start, "storage-files")
+    with start("storage-sheets", None) as d:
+        opened = make(d)
+        d.keys("down", "7", "ret")
+        changed = d.settled("an unsaved cell", lambda now: now != opened)
+        next_service(d)
+        d.settled("the same cells after it", lambda now: now == changed)
+        # Files gives the right again by itself, and Sheets is still in front.
+        time.sleep(2)
+        d.keys("ctrl+s")
+        d.saved(SECOND, FIRST)
+        d.stop()
+    with start("storage-save", None) as d:
+        write(d)
+        d.keys("3")
+        d.says("unsaved")
+        d.until("the time of the failure", lambda: b"RES:5000:" in d.serial())
+        if NEW_SERVICE in d.serial():
+            raise ValueError("the storage service failed before the save")
+        d.keys("ctrl+s")  # its first write to the disk ends the service
+        d.until("a new storage service", lambda: NEW_SERVICE in d.serial())
+        draft = FIRST + b"3"
+        old, whole = [(1, b"cijfers.csv", FIRST)], [(2, b"cijfers.csv", draft), (1, b"cijfers.csv", FIRST)]
+
+        def look():
+            shown = files.fingerprint(d.frame(), files.STATUS)
+            return next((says for says in ("unsaved", "opened", "saved") if shown == files.SAYS[says]), None)
+        time.sleep(2)
+        says = d.until("an answer about the save", look)
+        found = d.disk()  # refuses a table or a text that is not whole
+        files.expect("the disk, when Files says " + says, found, old if says == "unsaved" else whole)
+        d.record_step("Files says " + says)
+        if says == "unsaved":
+            d.keys("ctrl+s")
+        d.saved(draft, FIRST)
+        d.stop()
 
 
 CASES = {FEATURE: works, FAULT: faults}
@@ -224,6 +343,8 @@ def main() -> int:
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=120, help="seconds per start")
+    parser.add_argument("--reopen", action="store_true",
+                        help="Check saves after restarting apps, or Files across storage replacement on the recovery image.")
     args = parser.parse_args()
     manifest = json.loads(private_path(BUILD / "manifest.json", regular=True).read_text())
     feature = manifest.get("kernel_feature")
@@ -232,31 +353,41 @@ def main() -> int:
     net.check_esp(BUILD / "esp", manifest)
     env = environment()
     qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
-    path = BUILD / f"window-sheets-{feature}-report.json"
+    variant = "-reopen" if args.reopen else ""
+    path = BUILD / f"window-sheets-{feature}{variant}-report.json"
     path.unlink(missing_ok=True)  # a failed run must not leave an older pass behind
     root = private_path(BUILD / "run" / ("window-sheets-" + uuid.uuid4().hex))
     root.mkdir(parents=True)
     blank = root / "blank.img"
     v.create_image(blank, "empty", v.VOLUME_SECTORS_V5)
     report = dict(schema_version=1, passed=False, feature=feature, source_sha256=manifest["source_sha256"],
-                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], starts={}, error=None)
+                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], starts={}, remaining_s={}, error=None)
     started = time.monotonic()
     running = None
 
     def start(name: str, image: bytes | None) -> Desktop:
         nonlocal running
         running = Desktop(root / name, image if image is not None else blank.read_bytes(), args, qemu, env,
-                          FAULTS if feature == FAULT else ())
+                          ("-fw_cfg", "name=opt/baryonos/fault,string=" + FAULTS[name])
+                          if feature == FAULT else ())
         report["starts"][name] = running.steps
+        report["remaining_s"][name] = running.remaining_s
         return running
 
     try:
-        CASES[feature](start)
+        if args.reopen and feature == FAULT:
+            report["scope"] = "Replace storage while Files is closed and while its new process edits a table."
+            for case in ("closed", "reopened"):
+                files_recovery(start, case)
+        elif args.reopen:
+            report["scope"] = "Cold reopen, then save from new Sheets and Files processes."
+            works(start, reopen=True)
+        else:
+            CASES[feature](start)
         report["passed"] = True
     except (OSError, RuntimeError, ValueError) as error:
         report["error"] = f"{error}"
-        if running and getattr(running, "last", None):
-            report["status_line"] = files.fingerprint(running.last, files.STATUS)
+        files.failure_evidence(report, running, root)
         report["run_directory"] = str(root.relative_to(BUILD))
     report["duration_s"] = round(time.monotonic() - started, 1)
     publish_json(path, report)

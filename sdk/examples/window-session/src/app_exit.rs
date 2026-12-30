@@ -39,6 +39,16 @@ impl Refusal {
 /// Init to compositor only: the session is open. Without it a new display stays locked.
 /// The last eight bytes are the number of the session; it is 0 without sign-in.
 pub const SESSION_OPEN: [u8; 9] = [18, 0, 0, 0, 0, 0, 0, 0, 0];
+/// The lock epoch in which init opened the session, from a [`SESSION_OPEN`] with sign-in.
+pub fn session_opened(payload: &[u8]) -> Option<u64> {
+    let (&[18], epoch) = payload.split_first_chunk::<1>()? else {
+        return None;
+    };
+    let epoch = u64::from_le_bytes(epoch.try_into().ok()?);
+    (epoch != 0).then_some(epoch)
+}
+/// Init to compositor only: a lock is complete, whoever asked for it.
+pub const SESSION_LOCKED: [u8; 1] = [19];
 /// `[25, slot]` from the compositor: a person wants this ended app again.
 pub const OPEN_REQUEST: u8 = 25;
 /// `[23, slot, outcome]` from init: 0 it runs, 1 it did not work, 2 too many starts.
@@ -46,7 +56,7 @@ pub const OPEN_ANSWER: u8 = 23;
 /// Init to compositor only, `[SHOW_APP, slot]`: this app has something for the person, such
 /// as a document from Files or a question before the end of the session.
 pub const SHOW_APP: u8 = 24;
-pub const CONTROL_TICKS: u64 = 200;
+pub use nieuw_os_sdk_runtime::app_control::{stop_request, CONTROL_TICKS};
 
 /// Decode only the current compositor's bounded request in an ordinary session.
 /// The caller rejects transferred capabilities before dispatching any control.
@@ -157,7 +167,7 @@ pub fn kind(status: ProcessStatus) -> Option<u8> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
-    /// Send stop request `[5]` to this app.
+    /// Send a timed stop request to this app.
     Ask(usize),
     /// The requested app is still running within the response budget.
     Wait,
@@ -168,7 +178,7 @@ pub enum Stop {
 }
 
 /// A late [3] cannot be distinguished from a fresh acknowledgement.
-/// Only observed exits advance a stop. Each sent [5] has its own deadline.
+/// Only observed exits advance a stop. Each stop request has its own deadline.
 /// The apps in `first` go before the others: such an app can refuse for unsaved
 /// work and may still need Files, the first of the others, which can refuse too.
 pub fn next_stop(gone: u8, asked: u8, apps: usize, first: u8, elapsed: u64) -> Stop {

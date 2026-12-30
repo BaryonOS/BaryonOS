@@ -20,6 +20,10 @@ pub mod graphics;
 pub mod install;
 #[cfg(feature = "smp-legacy-wire")]
 mod legacy;
+#[cfg(not(feature = "smp-legacy-wire"))]
+pub mod medium;
+#[cfg(not(feature = "smp-legacy-wire"))]
+pub mod pci_bar;
 #[cfg(feature = "smp-legacy-wire")]
 pub mod smp;
 #[cfg(not(feature = "smp-legacy-wire"))]
@@ -29,6 +33,7 @@ pub use legacy::*;
 #[cfg(not(feature = "smp-legacy-wire"))]
 pub use stable::*;
 pub mod ivrs;
+pub mod registers;
 pub mod session;
 pub mod trial;
 pub mod wdat;

@@ -2,10 +2,11 @@
 
 Status: **architecture contract** under
 [ADR-SERVICE-RECOVERY-20261222](../decisions/ADR-SERVICE-RECOVERY-20261222.md),
-22 December 2026. Three parts are implemented: the automatic reset
+22 December 2026. Four parts are implemented: the automatic reset
 ([ADR-AUTOMATIC-RESET-20261222](../decisions/ADR-AUTOMATIC-RESET-20261222.md)), the
 replacement of the network service
-([ADR-SERVICE-TABLE-20261222](../decisions/ADR-SERVICE-TABLE-20261222.md)) and the
+([ADR-SERVICE-TABLE-20261222](../decisions/ADR-SERVICE-TABLE-20261222.md)), the
+replacement of the volume service ([Volume](#volume)) and the
 log of failures without a screen
 ([ADR-INCIDENT-LOG-20261222](../decisions/ADR-INCIDENT-LOG-20261222.md)). The rest is
 not implemented, except where the text says so.
@@ -238,6 +239,23 @@ old reply, but a new endpoint removes the case.
   `ADR-BYUF-PROJECT-SERVICE-20261222` (pull request 1552) require.
 - **Limited state:** applications stay open with their drafts, saving is refused
   with the reason, and no local copy is made silently.
+
+**Implemented** for the profile `native-window-session-net`, for a service that faults
+or exits. The kernel side is `kernel/src/m2/m3/window_volume.rs`; clients learn of the
+new service from `peer::Storage` in the SDK runtime. Not implemented: a service that
+hangs, and the profiles with protected projects, where its end still ends the session.
+
+- A disk that was blank when the service mounted it, and to which no write completed,
+  may still be blank for the replacement.
+- Whether a damaged table copy held a later state (issue 1862) is read again by the
+  replacement. A save that was cut off inside its last sector then counts as lost, and a
+  loss that the ended service had found is no longer reported once a save wrote over it.
+- A right on an open document ends with the old service. Files, which got that choice
+  from the person, gives the app the right on the same document again. The app takes it
+  only for the document that it still has open. When Files has ended or the document
+  is changed there, the app keeps its unsaved work and says how to go on.
+- After the last attempt the kernel closes the links at once, so no app waits for an
+  answer that cannot come.
 
 ## Keyring
 

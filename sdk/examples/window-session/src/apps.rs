@@ -36,9 +36,15 @@ impl AppSlot {
 }
 
 /// Whether the kernel starts this app again after it ended (`window_reopen.rs`).
-/// shortcut: Files and Sheets stay out until the volume service accepts a new process.
-pub const fn opens_again(index: usize) -> bool {
-    matches!(index, 1 | 2 | 4)
+/// Files also needs fresh links to the project service in images that include it.
+pub const fn opens_again(index: usize, active_count: usize) -> bool {
+    // Only the manifest with Sheets (slot 3) links init to the volume
+    // service for process replacement. The two-app image has no such link.
+    match index {
+        0 => active_count > 3 && !cfg!(feature = "project-keys"),
+        1..=4 => index < active_count,
+        _ => false,
+    }
 }
 
 /// Maximum app records in WINCOMP1. Capacity does not mean installed apps.
@@ -50,37 +56,37 @@ pub const MAX_APPS: usize = 8;
 pub const APP_SLOTS: [AppSlot; 6] = [
     AppSlot {
         id: "materiaal",
-        name: |l| l.files,
+        name: |l| l.files(),
         icon: Icon::Material,
         launch: Launch::Window(0),
     },
     AppSlot {
         id: "rekenmachine",
-        name: |l| l.calculator,
+        name: |l| l.calculator(),
         icon: Icon::Apps,
         launch: Launch::Window(1),
     },
     AppSlot {
         id: "afbeeldingen",
-        name: |l| l.photos,
+        name: |l| l.photos(),
         icon: Icon::Apps,
         launch: Launch::Window(2),
     },
     AppSlot {
         id: "tabellen",
-        name: |l| l.sheets,
+        name: |l| l.sheets(),
         icon: Icon::Apps,
         launch: Launch::Window(3),
     },
     AppSlot {
         id: "diagnostiek",
-        name: |l| l.diagnostics,
+        name: |l| l.diagnostics(),
         icon: Icon::Apps,
         launch: Launch::Window(4),
     },
     AppSlot {
         id: "downloads",
-        name: |l| l.downloads,
+        name: |l| l.downloads(),
         icon: Icon::Apps,
         launch: Launch::Window(5),
     },

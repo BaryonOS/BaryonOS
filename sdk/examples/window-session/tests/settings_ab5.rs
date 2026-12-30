@@ -149,44 +149,89 @@ fn keyboard_focus_distinguishes_controls_from_rows() {
 #[test]
 fn settings_use_orbital_symbols() {
     use nieuw_os_graphics::icon::orbital::Symbol;
-    let state = Settings::new();
+    let mut state = Settings::new();
+    state.select(8);
     let k = colors(state.theme());
     for scale in [1, 2] {
         let s = scale as i32;
         let width = 960 * scale;
-        let pixels = render(&state, scale);
+        let selected = render(&state, scale);
+        let initial = render(&Settings::new(), scale);
         let area = Rect::new(0, 0, width, 690 * scale);
-        let entry = state
-            .controls(
-                area,
-                scale,
-                View {
-                    query: "",
-                    focus: 0,
-                    reduced_motion: true,
-                    pointer: (settings::PointerSize::Standard, false),
-                    app_count: 2,
-                    network_detail: "",
-                    persistent: false,
-                },
-            )
-            .into_iter()
-            .flatten()
-            .find(|e| e.target == Target::Category(8))
-            .unwrap();
-        let b = entry.bounds;
-        let header = Rect::new(16 * s, 12 * s, 20 * scale, 20 * scale);
-        let row = Rect::new(
-            b.x + 10 * s,
-            b.y + (b.height as i32 - 18 * s) / 2,
-            18 * scale,
-            18 * scale,
+        let entries = state.controls(
+            area,
+            scale,
+            View {
+                query: "",
+                focus: 0,
+                reduced_motion: true,
+                pointer: (settings::PointerSize::Standard, false),
+                app_count: 2,
+                network_detail: "",
+                persistent: false,
+            },
         );
-        for (r, symbol, color) in [
-            (header, Symbol::Settings, k.text),
-            (row, Symbol::Accessibility, k.muted),
+        let row = |target| {
+            let b = entries
+                .iter()
+                .flatten()
+                .find(|e| e.target == target)
+                .unwrap()
+                .bounds;
+            Rect::new(
+                b.x + 10 * s,
+                b.y + (b.height as i32 - 18 * s) / 2,
+                18 * scale,
+                18 * scale,
+            )
+        };
+        let header = Rect::new(16 * s, 12 * s, 20 * scale, 20 * scale);
+        for (pixels, r, symbol, color, background) in [
+            (&initial, header, Symbol::Settings, k.text, k.panel),
+            (
+                &initial,
+                row(Target::Category(8)),
+                Symbol::Accessibility,
+                k.muted,
+                k.panel,
+            ),
+            (
+                &selected,
+                row(Target::Category(8)),
+                Symbol::Accessibility,
+                k.muted,
+                k.selection,
+            ),
+            (
+                &selected,
+                row(Target::Motion),
+                Symbol::Check,
+                k.muted,
+                k.inset,
+            ),
+            (
+                &selected,
+                row(Target::StickyKeys),
+                Symbol::Keyboard,
+                k.muted,
+                k.inset,
+            ),
+            (
+                &selected,
+                row(Target::KeepPointer),
+                Symbol::Visible,
+                k.muted,
+                k.inset,
+            ),
+            (
+                &selected,
+                row(Target::TextSize),
+                Symbol::Accessibility,
+                k.muted,
+                k.inset,
+            ),
         ] {
-            let mut expected = vec![k.panel; (r.width * r.height) as usize];
+            let mut expected = vec![background; (r.width * r.height) as usize];
             Canvas::new(r, &mut expected)
                 .unwrap()
                 .symbol(r, symbol, color);
@@ -195,7 +240,7 @@ fn settings_use_orbital_symbols() {
                     let got =
                         pixels[((r.y as u32 + y) * width + r.x as u32 + x) as usize] & 0xff_ffff;
                     let want = expected[(y * r.width + x) as usize] & 0xff_ffff;
-                    assert_eq!(got, want, "{scale}x at {x},{y}");
+                    assert_eq!(got, want, "{symbol:?} {scale}x at {x},{y}");
                 }
             }
         }
@@ -320,20 +365,16 @@ fn settings_search_keeps_the_same_action_for_both_languages() {
 
     let state = Settings::new();
     for (index, aliases) in [
-        (0, [ENGLISH.system, DUTCH.system]),
-        (1, [ENGLISH.devices, DUTCH.devices]),
+        (0, [ENGLISH.system(), DUTCH.system()]),
+        (1, [ENGLISH.devices(), DUTCH.devices()]),
         (2, ["network", "NETWERK"]),
-        (3, [ENGLISH.display, DUTCH.display]),
+        (3, [ENGLISH.display(), DUTCH.display()]),
         (4, ["Apps", "apps"]),
-        (5, [ENGLISH.users, DUTCH.users]),
+        (5, [ENGLISH.users(), DUTCH.users()]),
         (6, ["storage", "opslag"]),
         (7, ["language", "taal"]),
-        (8, [ENGLISH.accessibility, DUTCH.accessibility]),
+        (8, [ENGLISH.accessibility(), DUTCH.accessibility()]),
         (9, ["security", "beveiliging"]),
-        (9, [ENGLISH.permissions, DUTCH.permissions]),
-        (9, [ENGLISH.recovery, DUTCH.recovery]),
-        (9, ["PERMISSIONS", "rechten"]),
-        (9, ["recovery", "HERSTEL"]),
         (10, ["Updates", "updates"]),
     ] {
         for query in aliases {
@@ -367,19 +408,19 @@ fn about_aliases_keep_the_active_label_and_open_on_enter() {
 
     let state = Settings::new();
     for labels in [&ENGLISH, &DUTCH] {
-        assert_eq!(labels.product, "Baryon OS");
+        assert_eq!(labels.product(), "Baryon OS");
         for text in [
-            labels.about,
-            labels.welcome,
-            labels.identity,
-            labels.desktop_title,
+            labels.about(),
+            labels.welcome(),
+            labels.identity(),
+            labels.desktop_title(),
         ] {
-            assert!(text.contains(labels.product), "{text}");
+            assert!(text.contains(labels.product()), "{text}");
         }
     }
     for query in [
-        ENGLISH.about,
-        DUTCH.about,
+        ENGLISH.about(),
+        DUTCH.about(),
         "About BaryonOS",
         "Over BaryonOS",
         "Over Baryon OS",
@@ -402,7 +443,7 @@ fn about_aliases_keep_the_active_label_and_open_on_enter() {
         )[1]
         .unwrap();
         assert_eq!(result.target, Target::About, "{query}");
-        assert_eq!(result.label, UI.about);
+        assert_eq!(result.label, UI.about());
     }
 
     let mut shell = Shell::new(false);
@@ -430,7 +471,7 @@ fn about_aliases_keep_the_active_label_and_open_on_enter() {
         );
     }
     assert_eq!(shell.page(), Page::Settings);
-    assert_eq!(shell.heading(), UI.about);
+    assert_eq!(shell.heading(), UI.about());
     assert!(shell.query().is_empty());
 }
 
@@ -440,7 +481,7 @@ fn privacy_search_opens_the_category_without_activating_a_control() {
     use nieuw_os_window_session::shell::{Command, Page, Shell};
     use ui_core::{KeyAction, KeyboardEvent, PhysicalKey::*};
 
-    for query in [[R, E, C, O], [R, E, C, H], [P, E, R, M], [H, E, R, S]] {
+    for query in [[P, R, I, V]] {
         let mut shell = Shell::new(false);
         shell.open(Page::Settings);
         for key in query.into_iter().chain([Enter]) {
@@ -458,14 +499,14 @@ fn privacy_search_opens_the_category_without_activating_a_control() {
         }
         assert_eq!(shell.page(), Page::Settings);
         assert!(shell.query().is_empty());
-        assert_eq!(shell.heading(), UI.privacy);
+        assert_eq!(shell.heading(), UI.privacy());
         assert!(shell.notice().is_empty());
         let controls = shell.controls(1280, 720, 1);
-        assert_eq!(controls[shell.focus()].unwrap().label, UI.privacy);
+        assert_eq!(controls[shell.focus()].unwrap().label, UI.privacy());
         let labels: Vec<_> = controls.into_iter().flatten().map(|c| c.label).collect();
         assert_eq!(
             &labels[1 + settings::CATEGORIES..],
-            &[UI.about, UI.permissions, UI.lock, UI.recovery, UI.close]
+            &[UI.about(), UI.lock(), UI.close()]
         );
     }
 }
@@ -474,10 +515,8 @@ fn privacy_search_opens_the_category_without_activating_a_control() {
 fn action_aliases_follow_existing_matches_without_duplicate_categories() {
     let state = Settings::new();
     for (query, first) in [
-        ("ss", Target::Category(8)), // Accessibility, permissions
-        ("over", Target::About),     // Over Baryon OS, recovery
-        ("rechten", Target::Category(9)),
-        ("i", Target::Category(1)), // Both privacy and its actions
+        ("i", Target::Category(1)), // Devices, and privacy by its name
+        ("privacy", Target::Category(9)),
     ] {
         let entries = state.controls(
             Rect::new(0, 0, 960, 690),
@@ -606,7 +645,7 @@ fn rows_start_below_the_whole_explanation_and_close_keeps_its_text() {
 }
 
 /// A setting that fits is one text, so its value stays on the same pixels. In a
-/// narrow window the name is cut and the value stays whole.
+/// narrow window the whole value goes below the name.
 #[test]
 fn a_row_shows_the_whole_value_of_its_setting() {
     let (mut whole, mut cut) = (0, 0);
@@ -634,7 +673,11 @@ fn a_row_shows_the_whole_value_of_its_setting() {
                     continue;
                 };
                 let fits = font.measure(label) + 44 <= b.width;
-                let text = if fits { label } else { &label[at..] };
+                let text = if fits {
+                    label
+                } else {
+                    &label[at + " · ".len()..]
+                };
                 let on_row = drawn.iter().any(|d| {
                     d.text == text
                         && d.ink.y >= b.y
@@ -647,4 +690,107 @@ fn a_row_shows_the_whole_value_of_its_setting() {
         }
     }
     assert!(whole > 0 && cut > 0, "{whole} {cut}");
+}
+
+/// Every page at every text size: no text is cut or covered, and every control comes
+/// into view when it gets the focus.
+#[test]
+fn every_page_can_be_read_and_reached_at_every_text_size() {
+    use nieuw_os_graphics::probe;
+    let mut wrong = std::collections::BTreeSet::new();
+    for (width, height, scale) in [(800, 456, 1), (960, 676, 1), (1600, 912, 2)] {
+        let area = Rect::new(0, 0, width, height);
+        let mut pixels = vec![0; (width * height) as usize];
+        for percent in nieuw_os_graphics::scale::TEXT_STEPS {
+            for category in 0..=settings::CATEGORIES {
+                let mut state = Settings::default();
+                state.text_percent = percent;
+                state.select(category);
+                let mut view = View {
+                    query: "",
+                    focus: 0,
+                    reduced_motion: true,
+                    pointer: (settings::PointerSize::Standard, false),
+                    app_count: 5,
+                    network_detail: "",
+                    persistent: true,
+                };
+                let count = state.controls(area, scale, view).iter().flatten().count();
+                for focus in 0..count {
+                    view.focus = focus;
+                    state.settle(area, scale, view);
+                    let control = state.controls(area, scale, view)[focus].unwrap();
+                    if state.skips(control.target) {
+                        continue;
+                    }
+                    let what = format!("{width}@{scale} {percent}% page {category}");
+                    let b = control.bounds;
+                    if b.width == 0 || b.y + b.height as i32 > height as i32 {
+                        wrong.insert(format!("{what}: {} at {b:?}", control.label));
+                    }
+                    let mut c = Canvas::new(area, &mut pixels).unwrap();
+                    let drawn = probe::record(|| state.draw(&mut c, area, scale, view));
+                    for text in probe::overlaps(&drawn) {
+                        wrong.insert(format!("{what}: {text}"));
+                    }
+                    for text in drawn.iter().filter(|t| t.lost > 0 || t.text.ends_with('…')) {
+                        wrong.insert(format!("{what}: lost {:?}", text.text));
+                    }
+                }
+            }
+        }
+    }
+    for line in wrong.iter().take(30) {
+        println!("{line}");
+    }
+    assert!(wrong.is_empty(), "{}", wrong.len());
+}
+
+#[test]
+fn settings_page_keys_move_only_when_another_page_is_available() {
+    let mut state = Settings::new();
+    state.select(8);
+    state.text_percent = 200;
+    let mut view = View {
+        query: "",
+        focus: 0,
+        reduced_motion: false,
+        pointer: (settings::PointerSize::Standard, false),
+        app_count: 5,
+        network_detail: "",
+        persistent: true,
+    };
+    let area = Rect::new(0, 0, 800, 456);
+    view.focus = state
+        .controls(area, 1, view)
+        .iter()
+        .flatten()
+        .position(|c| c.target == Target::Category(8))
+        .unwrap();
+    state.settle(area, 1, view);
+    assert_eq!(state.turn(false, area, 1, view), view.focus);
+    let next = state.turn(true, area, 1, view);
+    assert_ne!(next, view.focus);
+    view.focus = next;
+    let current = state.controls(area, 1, view)[next].unwrap();
+    assert!(current.bounds.width > 0);
+    assert_ne!(state.turn(false, area, 1, view), next);
+}
+
+#[test]
+fn compact_empty_search_on_a_small_panel_has_no_page() {
+    let mut state = Settings::new();
+    state.text_percent = 200;
+    let view = View {
+        query: "no-such-category",
+        focus: 0,
+        reduced_motion: false,
+        pointer: (settings::PointerSize::Standard, false),
+        app_count: 5,
+        network_detail: "",
+        persistent: true,
+    };
+    for width in [800, 200] {
+        assert!(state.turns(Rect::new(0, 0, width, 112), 1, view).is_none());
+    }
 }

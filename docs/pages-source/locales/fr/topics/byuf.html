@@ -1,31 +1,50 @@
-<!-- source: 0dc481d9 status: ai-verified -->
-<h2>Quelles applications sont prévues ?</h2>
-<p>Il est prévu que la première version publiée fournisse l’ensemble d’applications propre au projet, au moyen d’une distribution signée gérée par le projet. L’installation générale d’applications d’autres développeurs est une étape ultérieure.</p>
-<p>Les exigences de publication comprennent un éditeur de texte, une visionneuse d’images, un lecteur de PDF, un navigateur, des lecteurs audio et vidéo, une calculatrice, un outil de capture d’écran, un outil de tableaux et un outil de présentation. Le périmètre de la version publiée exige également le courrier électronique, le calendrier et les contacts, ainsi qu’une application de création dotée d’une ligne de temps vidéo et audio.</p>
-<p><strong class="status-mark" data-status="planned">État : prévu en tant qu’ensemble complet.</strong> La modification d’un document et l’utilisation d’une calculatrice ont été démontrées dans une machine virtuelle. Les exigences de publication relatives à l’ensemble complet restent des points ouverts.</p>
-<p>La calculatrice recalcule désormais un résultat arrondi avec des fractions exactes lorsque les nombres sont assez petits, de sorte que 1 ÷ 3 × 3 donne 1. Lorsqu’une réponse comporte plus de neuf décimales, elle affiche aussi la fraction exacte si la place le permet. Elle ne fournit pas encore de texte à un lecteur d’écran.</p>
-
-<h2>Qu’est-ce que le format .byuf ?</h2>
-<p>Baryon Universal Format, avec l’extension de fichier <code>.byuf</code>, est le format de fichier propre au projet pour les documents et les projets. Un projet est un fichier unique qui contient plusieurs parties, telles que du texte, une image et un index de recherche. Le contenu des parties est chiffré. L’en-tête qui identifie le format peut être lu sans clé.</p>
-<p>Le lecteur traite un fichier uniquement comme des données. Il n’exécute ni macros, ni code intégré, ni décodeur fourni par le fichier, et il authentifie une partie avant de la restituer.</p>
-<p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> Le format ne fait pas encore partie d’une image de publication. Les affirmations faites ici reposent sur des tests sur l’hôte, qui s’exécutent sur un ordinateur de développement.</p>
-
-<h2>Qu’advient-il des fichiers existants ?</h2>
-<p><strong class="status-mark" data-status="planned">État : prévu.</strong> Les exigences de publication fixent les règles suivantes :</p>
-<ul>
-  <li>Les nouveaux documents et projets utilisent <code>.byuf</code> par défaut dès le premier enregistrement.</li>
-  <li>Les fichiers existants conservent leur propre format. Ouvrir un fichier ne le convertit jamais.</li>
-  <li>La conversion écrit une copie distincte et conserve l’original.</li>
-  <li>L’exportation vers un format ordinaire, tel que Markdown ou PNG, est une action distincte et explicite.</li>
-  <li>Si un enregistrement protégé échoue, le brouillon reste disponible et n’est jamais enregistré sans chiffrement à la place.</li>
-</ul>
-
-<h2>Quelle est l’orientation à plus long terme ?</h2>
-<p>La conception vise un fichier de projet unique qui puisse aussi réunir des tableaux, des diapositives, des images à calques, des dessins vectoriels, des lignes de temps, de l’audio, de la vidéo et des éléments 3D. Ce sont des objectifs, et non des fonctions. Chacun nécessite un profil documenté, une voie de migration et un bénéfice mesuré avant d’être utilisé.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-RELEASE-SCOPE-20261203.md">Décision sur le périmètre de la version publiée <span aria-hidden="true">↗</span></a>
-  <a href="/docs/apps/">Applications et autorisations <span aria-hidden="true">→</span></a>
-  <a href="/docs/capabilities/">Fonctionnalités <span aria-hidden="true">→</span></a>
-  <a href="/docs/storage/">Stockage, synchronisation et NAS <span aria-hidden="true">→</span></a>
-</div>
+<!-- source: ee9e9c6a status: ai-verified -->
+<header class="byuf-intro wrap">
+<h1 id="h1">Le format de fichier .byuf</h1>
+<p class="lead">Un fichier .byuf garde ensemble les parties d’un document, les chiffre et vérifie chaque partie que vous ouvrez. Le format est en cours de développement.</p>
+</header>
+<section id="parts" class="chap" aria-labelledby="check-parts">
+<div class="wrap"><div class="say">
+<h2 id="check-parts">Comment les dommages sont détectés</h2>
+<p>Chaque partie est comparée aux informations enregistrées lors de la sauvegarde. On voit ainsi quelle partie est endommagée. Pour la réparer, il faut une copie lisible ou assez de données de récupération.</p>
+<p>Le test de restauration compare le contenu restauré à l’original, octet par octet.</p>
+<div class="row"><a href="/docs/recovery/">Récupération après une panne [[i-fwd]]</a>
+<a href="/docs/testing/">Résultats d’un test [[i-fwd]]</a></div>
+</div></div></section>
+<section id="who" class="chap" aria-labelledby="h-who">
+<div class="wrap"><div class="say">
+<h2 id="h-who">Ce que les autres peuvent voir</h2>
+<p>Le projet distingue les droits d’accès aux termes de recherche, aux informations du fichier et au contenu. Une recherche pourrait ainsi retrouver votre rapport sans ouvrir le texte.</p>
+<p>Quelqu’un d’autre ne voit que le type de fichier, sa taille et la date de sa modification. Cela reste toujours visible.</p>
+<p>Le test actuel ne cherche pas encore de cette façon.</p>
+<p>Ce que vous demandez est vérifié avant d’être montré. Si quelqu’un l’a altéré, cela reste fermé.</p>
+<p>Le texte que vous copiez hors du fichier n’est plus sous clé. Quand vous supprimez un fichier, des restes chiffrés demeurent sur le disque jusqu’à ce que l’espace soit réutilisé.</p>
+<p>Un fichier .byuf n’est jamais un programme : ni macros, ni code.</p>
+<p class="label plan">Personne en dehors du projet n’a encore vérifié la sécurité</p>
+</div></div></section>
+<section id="why" class="chap wide" aria-labelledby="h-why">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-why">Pourquoi Baryon OS a son propre format de fichier</h2>
+<p>Un fichier pour une chose. Ses parties voyagent avec lui, et ses serrures aussi. Le système garde les versions antérieures à côté.</p>
+<p>Un format peut réunir les éléments. Les modifications possibles dépendent du logiciel. Si vous exportez le graphique sous forme d’image, le destinataire voit le résultat, mais cette image seule ne lui permet pas de modifier les chiffres. Gardez le projet d’origine pour vos prochaines modifications.</p>
+<p>Les autres systèmes ne connaissent pas un nouveau format de fichier : l’exportation vers un format ordinaire en fait donc partie. Un fichier ordinaire convient mieux pour un texte que tout le monde doit pouvoir ouvrir, ou une photo destinée à un autre programme.</p></header></div></section>
+<section id="old" class="chap wide" aria-labelledby="h-old">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-old">Vos anciens fichiers restent tels quels</h2></header>
+<ul class="plates">
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="28" y="16" width="42" height="56" rx="5"/><path class="k" d="M36 32h26M36 42h26M36 52h16"/><path class="g" d="M76 44h10"/><rect class="w" x="92" y="16" width="42" height="56" rx="5"/><path class="k" d="M100 32h26M100 42h26M100 52h16"/></svg><b>Ouvrir un ancien fichier</b><span>Il garde son propre format</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="g" x="46" y="8" width="68" height="74" rx="9"/><rect class="w" x="56" y="18" width="30" height="34" rx="3"/><rect class="w" x="74" y="38" width="30" height="34" rx="3"/></svg><b>Créer du nouveau</b><span>Cela devient .byuf</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="g" x="12" y="14" width="52" height="60" rx="8"/><rect class="w" x="22" y="26" width="32" height="36" rx="3"/><path class="g d" d="M70 44h26"/><rect class="w" x="104" y="22" width="40" height="46" rx="4"/><path class="k" d="M112 36h24M112 46h16"/></svg><b>Vers un autre programme</b><span>En texte ordinaire ou en photo. Vous voyez à l’avance ce qui sera perdu</span></li></ul>
+<div class="under">
+<p class="label plan">Prévu. Sans ces trois points, la première version n’est pas terminée</p>
+<details class="fold">
+<summary>Ce qui fonctionne aujourd’hui[[i-plus]]</summary>
+<div>
+<p>De petits fichiers jusqu’à environ 65 Ko, serrures comprises : du texte et au plus une image PNG. On peut les créer, les lire, les vérifier et les restaurer, surtout sur un ordinateur de développement, et dans Fichiers aussi dans un ordinateur de test.</p>
+<p>Ensuite, .byuf devrait devenir le format de fichier standard dans chaque application de Baryon OS. Les tableaux, diapositives, dessins, sons et vidéos ne s’ajoutent qu’une fois leur utilité prouvée.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Ensuite</p><a class="go1" href="/docs/mobile/">
+<h2 id="h-next">La même chose, pour une seule main</h2>[[i-fwd]]</a></div></section>

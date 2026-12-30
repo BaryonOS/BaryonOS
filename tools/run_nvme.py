@@ -3,11 +3,12 @@
 
 One case per disposable guest, all with the kernel feature native-nvme-probe. The disk sits
 on bus 0 or behind a root port and has sectors of 512 or 4096 bytes. The firmware starts the
-controller first, and the kernel reports that it found the controller running.
+controller first, and the kernel reports that it found the controller running. With two
+controllers the kernel must refuse both before selecting either one.
 
 Oracles independent of the kernel's own report:
 - the exact serial lines after the single EBS handoff and raw exit 33;
-- the image after the run, byte for byte: the pattern in the sectors that the kernel wrote and
+- the image after the run, byte for byte: the test pattern, the cleared synthetic token and
   nothing else changed. A refused disk is unchanged as a whole.
 
 Scope: QEMU emulator and synthetic images only, never a physical disk. A flush is accepted by
@@ -26,6 +27,7 @@ import uuid
 import zlib
 
 from common import BUILD, ROOT, environment, firmware, save_json, sha256, source_hash
+from install_disk import INBOX_MANIFEST, TOKEN_MAGIC
 from evidence_paths import qemu_report_command, report_error
 from run_virtio_snd import (BOOT, END, FAILURES, QEMU_SERIES, bounded, check_firmware_unchanged,
                             check_output_bound, fixture_machine, qemu_path, run_bounded, stage_firmware)
@@ -34,11 +36,14 @@ FEATURE = "native-nvme-probe"
 DISK_BYTES = 64 << 20
 GUID = b"synthetic-disk-1"
 FIRST = 4096
+# Only an inbox sector, not an installed system. Last 512 bytes of a 4096-byte sector.
+TOKEN = (2048 + INBOX_MANIFEST) * 512
+BRIDGE_DEPTH = 8
 # Place number of the kernel's table: device on bus 0, behind a root port, bytes per sector.
 PLACES = ((4, False, 512), (5, False, 4096), (6, True, 512), (7, True, 4096))
 PASSING = {"bus-512": 0, "bus-4096": 1, "port-512": 2, "port-4096": 3, "flush-error": 2}
-REFUSED = ("other-disk", "other-size", "other-sectors", "damaged-table", "no-table")
-CASES = (*PASSING, *REFUSED, "no-device")
+REFUSED = ("other-controller", "other-disk", "other-size", "other-sectors", "damaged-table", "no-table")
+CASES = (*PASSING, *REFUSED, "no-device", "two-disks")
 
 
 def crc(data: bytes) -> int:
@@ -81,6 +86,7 @@ def image(case: str) -> bytes:
             data[header + 40] ^= 1
         elif case == "no-table":
             data[header:header + 8] = bytes(8)
+    data[TOKEN:TOKEN + 512] = TOKEN_MAGIC + bytes(range(32)) + bytes(464)
     return bytes(data)
 
 
@@ -95,6 +101,7 @@ def expected_image(case: str, before: bytes) -> bytes:
     for first, count, round_ in ((FIRST, 16, 1), (FIRST + 3, 1, 2), (FIRST + 6, 4, 3), (FIRST + 16, 1, 4)):
         for sector in range(first, first + count):
             after[sector * 512:(sector + 1) * 512] = pattern(sector, round_)
+    after[TOKEN:TOKEN + 512] = bytes(512)
     return bytes(after)
 
 
@@ -103,11 +110,17 @@ def expected_lines(case: str) -> list[str]:
         raise ValueError("unknown NVMe case")
     if case == "no-device":
         return ["NVME:BEGIN", "NVME:ABSENT"]
+    if case == "two-disks":
+        return ["NVME:BEGIN", f"NVME:SCAN:LIMIT:{BRIDGE_DEPTH:016x}",
+                "NVME:SCAN:SKIPPED:0000000000000001", "NVME:REFUSED:MULTIPLE"]
     lines = ["NVME:BEGIN", f"NVME:PLACE:{place(case)}", "NVME:FOUND:RUNNING"]
+    if case == "other-controller":
+        return lines + ["NVME:IDENTITY:MISMATCH", "NVME:REFUSED:OTHER_DISK"]
     if case in REFUSED:
         return lines + ["NVME:REFUSED:OTHER_DISK"]
     flush = "UNKNOWN" if case == "flush-error" else "OK"
-    return lines + ["NVME:READY", "NVME:TRANSFER:OK", f"NVME:FLUSH:{flush}", "NVME:RESTART:SAME_DISK", "NVME:CLOSED"]
+    return lines + ["NVME:IDENTITY:OK", "NVME:READY", "NVME:TRANSFER:OK", f"NVME:FLUSH:{flush}",
+                    "NVME:IDENTITY:OK", "NVME:RESTART:SAME_DISK", "NVME:TOKEN:ERASED", "NVME:CLOSED"]
 
 
 def check_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> None:
@@ -151,7 +164,18 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
     if port:
         args += ["-device", f"pcie-root-port,id=above,chassis=1,addr={device:#x}"]
         where = "bus=above"
-    return args + ["-device", f"nvme,serial=synthetic,drive=disk,bootindex=1,{where},"
+    if case == "two-disks":
+        args += ["-drive", f"if=none,id=other,format=raw,file={rel}/other.img",
+                 "-device", "nvme,serial=synthetic2,drive=other,bootindex=2,addr=0x4"]
+        # A root port, a PCIe bridge and BRIDGE_DEPTH - 2 PCI bridges leave
+        # no room for an endpoint within MAX_PATH. Skipping the last bus must
+        # not mask the two controllers already found on the shorter paths.
+        args += ["-device", "pcie-root-port,id=extra,chassis=2,addr=0xa",
+                 "-device", "pcie-pci-bridge,id=p0,bus=extra"]
+        for i in range(1, BRIDGE_DEPTH - 1):
+            args += ["-device", f"pci-bridge,id=p{i},bus=p{i - 1},chassis_nr={10 + i}"]
+    name = "synthetic2" if case == "other-controller" else "synthetic"
+    return args + ["-device", f"nvme,serial={name},drive=disk,bootindex=1,{where},"
                               f"logical_block_size={sector},physical_block_size={sector}"]
 
 
@@ -189,6 +213,9 @@ def run_case(case: str, timeout: int) -> dict:
     if case != "no-device":
         before = image(case)
         disk.write_bytes(before)
+    other = run_dir / "other.img"
+    if case == "two-disks":
+        other.write_bytes(before)
     rel = run_dir.relative_to(ROOT).as_posix()
     args = qemu_arguments(case, qemu, rel, machine)
     started, start = datetime.now(timezone.utc).isoformat(), time.monotonic()
@@ -211,6 +238,10 @@ def run_case(case: str, timeout: int) -> dict:
         check_firmware_unchanged(run_dir, firmware_hashes)
         if case != "no-device":
             report["disk_sha256"] = sha256(disk)
+        if case == "two-disks":
+            report["other_sha256"] = sha256(other)
+            if other.read_bytes() != before:
+                raise ValueError("the second disk changed without a unique target")
         check_serial(case, stdout, rc, timed_out)
         if case != "no-device" and disk.read_bytes() != expected_image(case, before):
             raise ValueError("the image does not hold exactly the expected sectors")
@@ -218,6 +249,8 @@ def run_case(case: str, timeout: int) -> dict:
             raise ValueError("source or manifest changed during the run")
         report["passed"] = True
         disk.unlink(missing_ok=True)
+        if case == "two-disks":
+            other.unlink()
     except Exception as error:
         report["error"] = report_error(error, root=ROOT, build=BUILD)
     save_json(run_dir / "result.json", report)

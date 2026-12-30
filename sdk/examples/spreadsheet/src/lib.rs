@@ -5,6 +5,7 @@
 extern crate alloc;
 
 mod locale;
+pub mod target;
 use locale::localized;
 
 use alloc::{collections::TryReserveError, string::String, vec::Vec};
@@ -108,14 +109,14 @@ impl fmt::Display for Address {
 impl fmt::Display for CellError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match *self {
-            Self::Cycle => UI.sheets_cycle,
-            Self::UnknownName => UI.sheets_unknown_name,
-            Self::InvalidReference => UI.sheets_bad_reference,
-            Self::Gone => UI.sheets_gone_reference,
-            Self::AmbiguousComma => UI.sheets_unclear_comma,
-            Self::Text => UI.sheets_text_in_sum,
-            Self::NoNumbers => UI.sheets_no_numbers,
-            Self::TooMuchWork => UI.sheets_too_much_work,
+            Self::Cycle => UI.sheets_cycle(),
+            Self::UnknownName => UI.sheets_unknown_name(),
+            Self::InvalidReference => UI.sheets_bad_reference(),
+            Self::Gone => UI.sheets_gone_reference(),
+            Self::AmbiguousComma => UI.sheets_unclear_comma(),
+            Self::Text => UI.sheets_text_in_sum(),
+            Self::NoNumbers => UI.sheets_no_numbers(),
+            Self::TooMuchWork => UI.sheets_too_much_work(),
             Self::Arithmetic(kind) => {
                 Notice::Arithmetic(decimal::Error { kind, position: 0 }).label()
             }
@@ -204,18 +205,16 @@ impl Shift {
     }
 }
 
-/// Writes `formula` to `out` with its references moved along with `shift`, and
-/// says whether that changed anything; if not, `out` is empty and `formula` still
-/// holds. All other bytes stay as typed. This goes by
-/// the words of a formula, so it also works in one with a spelling mistake.
-/// `out` allocates nothing if it held the result for this formula before.
-pub fn move_references(formula: &str, shift: Shift, out: &mut String) -> Result<bool, Error> {
-    out.clear();
-    // The two bytes of `A1` can become the five of `#REF!`; nothing grows more.
-    out.try_reserve(3 * formula.len())?;
-    let rows = matches!(shift, Shift::InsertRow(_) | Shift::DeleteRow(_));
-    let place = |at: Address| if rows { at.row() - 1 } else { at.column() };
-    let mut copied = 0;
+/// Direct local references as written, including both ends of each range.
+/// This is syntax, not the set of cells read by a particular evaluation.
+pub fn reference_ranges(formula: &str, mut visit: impl FnMut(Address, Address)) {
+    scan_references(formula, |_, a, _, b, _| visit(a, b));
+}
+
+fn scan_references(
+    formula: &str,
+    mut visit: impl FnMut((usize, &str), Address, (usize, &str), Address, usize),
+) {
     let mut at = formula.find('=').map_or(0, |at| at + 1);
     while let Some(next) = formula[at..].chars().next() {
         let rest = &formula[at..];
@@ -253,12 +252,29 @@ pub fn move_references(formula: &str, shift: Shift, out: &mut String) -> Result<
         if formula[..first.0].ends_with('!') || formula[at..].starts_with('!') {
             continue;
         }
+        visit(first, a, last, b, at);
+    }
+}
+
+/// Writes `formula` to `out` with its references moved along with `shift`, and
+/// says whether that changed anything; if not, `out` is empty and `formula` still
+/// holds. All other bytes stay as typed. This goes by
+/// the words of a formula, so it also works in one with a spelling mistake.
+/// `out` allocates nothing if it held the result for this formula before.
+pub fn move_references(formula: &str, shift: Shift, out: &mut String) -> Result<bool, Error> {
+    out.clear();
+    // The two bytes of `A1` can become the five of `#REF!`; nothing grows more.
+    out.try_reserve(3 * formula.len())?;
+    let rows = matches!(shift, Shift::InsertRow(_) | Shift::DeleteRow(_));
+    let place = |at: Address| if rows { at.row() - 1 } else { at.column() };
+    let mut copied = 0;
+    scan_references(formula, |first, a, last, b, at| {
         let (p, q) = (place(a), place(b));
         let Some((low, high)) = shift.ends(p.min(q), p.max(q)) else {
             out.push_str(&formula[copied..first.0]);
             out.push_str(GONE);
             copied = at;
-            continue;
+            return;
         };
         let (new_p, new_q) = if p <= q { (low, high) } else { (high, low) };
         for ((start, name), old, new) in [(first, p, new_p), (last, q, new_q)] {
@@ -281,7 +297,7 @@ pub fn move_references(formula: &str, shift: Shift, out: &mut String) -> Result<
                 out.write_char(char::from(first + new as u8))
             };
         }
-    }
+    });
     if copied == 0 {
         return Ok(false);
     }
@@ -383,6 +399,81 @@ pub fn typed_number(input: &str) -> Option<Result<Evaluation, decimal::Error>> {
     let digit = |b: u8| b.is_ascii_digit();
     let typed = number.bytes().any(digit) && number.bytes().all(|b| digit(b) || mark(b));
     typed.then(|| decimal::evaluate(trimmed))
+}
+
+/// A pair of local references to this row, with the row numbers removed.
+/// Keep column anchors, but never reinterpret an absolute row as relative.
+fn row_pattern(formula: &str, at: Address) -> Option<(&str, char, &str)> {
+    let expression = formula.trim_start().strip_prefix('=')?;
+    let (a, rest) = expression.split_at(expression.find(['+', '-', '*', '/'])?);
+    fn column(operand: &str, at: Address) -> Option<&str> {
+        let name = operand.trim();
+        let source = reference(name).ok()?;
+        let prefix = name.trim_end_matches(|c: char| c.is_ascii_digit());
+        (source.row() == at.row() && source.column() != at.column() && !prefix.ends_with('$'))
+            .then_some(prefix)
+    }
+    let b = &rest[1..];
+    Some((
+        column(a, at)?,
+        char::from(rest.as_bytes()[0]),
+        column(b, at)?,
+    ))
+}
+
+/// Suggest a calculation for a typed number between two matching formulas.
+/// Require another matching row on at least one side and reject conflicting
+/// formulas within the five-row window. Read at most five cells, never write.
+/// A suggestion is not evidence that the number is a mistake. Check its
+/// inputs and result again before acting on an explicit user choice.
+/// On false or error, no previous proposal remains in `out`.
+pub fn formula_gap<'a>(
+    at: Address,
+    input: impl Fn(Address) -> Cell<'a>,
+    out: &mut String,
+) -> Result<bool, Error> {
+    out.clear();
+    let Cell::Input(number) = input(at) else {
+        return Ok(false);
+    };
+    if number.len() > MAX_INPUT || !matches!(typed_number(number), Some(Ok(_))) {
+        return Ok(false);
+    }
+    let row = at.row();
+    let mut pattern = None;
+    let mut count = 0;
+    for offset in [-1, 1, -2, 2] {
+        let neighbor = row
+            .checked_add_signed(offset)
+            .and_then(|r| Address::new(at.column(), r));
+        let text = neighbor.map(&input);
+        let (Some(cell), Some(Cell::Input(text))) = (neighbor, text) else {
+            if offset.abs() == 1 {
+                return Ok(false);
+            }
+            continue;
+        };
+        if text.len() > MAX_INPUT {
+            return Ok(false);
+        }
+        if offset.abs() == 2 && !text.trim_start().starts_with('=') {
+            continue;
+        }
+        let Some(pair) = row_pattern(text, cell) else {
+            return Ok(false);
+        };
+        if *pattern.get_or_insert(pair) != pair {
+            return Ok(false);
+        }
+        count += 1;
+    }
+    if let Some((a, op, b)) = pattern.filter(|_| count >= 3) {
+        // At most =$A256+$B256, using only the verified ASCII references.
+        out.try_reserve(12)?;
+        let _ = write!(out, "={a}{row}{op}{b}{row}");
+        return Ok(true);
+    }
+    Ok(false)
 }
 
 /// A formula cell in calculation, and the cells to calculate before it resumes.

@@ -19,7 +19,7 @@ native = ["dep:nieuw-os-surface-protocol", "dep:nieuw-os-sdk-runtime",
 
 [dependencies]
 ui-core = { path = "../../../crates/ui-core" }
-nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas"] }
+nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas", "text-scale"] }
 nieuw-os-spreadsheet = { path = "../spreadsheet" }
 nieuw-os-document-session = { path = "../../document-session" }
 nieuw-os-catalog-client = { path = "../../catalog-client" }

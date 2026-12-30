@@ -7,9 +7,14 @@ use crate::{
     reserve, Error, Limits, Row, Table,
 };
 use alloc::{string::String, vec::Vec};
+use core::sync::atomic::{AtomicU64, Ordering};
 use core::{cell::RefCell, fmt::Write};
 use nieuw_os_spreadsheet::{
-    move_references, typed_number, Address, Cell, Error as FormulaError, Shift, MAX_INPUT,
+    decimal::{self, Evaluation},
+    formula_gap, move_references,
+    target::{self, Proposal},
+    typed_number, Address, Calculation, Cell, Error as FormulaError, Shift, Value as Calculated,
+    MAX_INPUT,
 };
 use ui_core::{accented, us_accent, us_character, KeyAction, KeyboardEvent, PhysicalKey};
 
@@ -99,19 +104,67 @@ fn is_formula(text: &str) -> bool {
     text.trim_start().starts_with('=')
 }
 
+/// A preview tied to one editor and one selection. It grants no write rights.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FormulaGap {
+    editor: u64,
+    generation: u64,
+    at: Address,
+    formula: String,
+    current: Evaluation,
+    proposed: Evaluation,
+}
+
+impl FormulaGap {
+    pub fn at(&self) -> Address {
+        self.at
+    }
+    pub fn formula(&self) -> &str {
+        &self.formula
+    }
+    pub fn current(&self) -> Evaluation {
+        self.current
+    }
+    pub fn proposed(&self) -> Evaluation {
+        self.proposed
+    }
+}
+
+/// A single input change tied to the preview the user saw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TargetChange {
+    editor: u64,
+    generation: u64,
+    at: Address,
+    want: decimal::Value,
+    proposal: Proposal,
+}
+
+impl TargetChange {
+    pub fn proposal(&self) -> &Proposal {
+        &self.proposal
+    }
+}
+
 pub struct Editor {
+    instance: u64,
+    // Dismissals never leave this editor, and expire on the next content edit.
+    left_at: u64,
+    left: Vec<u16>,
     table: Table,
     kinds: Vec<Kind>,
     /// An opened file: every cell below the header row can hold a formula.
     document: bool,
     /// Of this table only: another file comes with another `Editor`.
     pub(crate) results: RefCell<Results>,
+    target_available: core::cell::Cell<Option<(u64, Address, bool)>>,
     row: usize,
     column: usize,
     draft: Option<String>,
     caret: usize,
-    /// First row and column in view at the last click; see `render::first`.
+    /// First row and column in view at the last click or page movement; see `render::first`.
     view: (usize, usize),
+    viewport: Option<(u32, nieuw_os_graphics::Scale)>,
     /// Held for the next character, as in the text editor of Files.
     accent: Option<u8>,
     /// Repeats of a key that held or dropped an accent do nothing.
@@ -146,7 +199,11 @@ impl Editor {
                 }
             }
         }
+        static NEXT: AtomicU64 = AtomicU64::new(1);
         Ok(Self {
+            instance: NEXT.fetch_add(1, Ordering::Relaxed),
+            left_at: 0,
+            left: Vec::new(),
             table,
             kinds,
             document: false,
@@ -156,12 +213,14 @@ impl Editor {
             draft: None,
             caret: 0,
             view: (0, 0),
+            viewport: None,
             accent: None,
             spent: None,
             refusal: None,
             history: History::default(),
             unrecorded: false,
             generation: 1,
+            target_available: core::cell::Cell::new(None),
             edits: 0,
             refusals: 0,
         })
@@ -424,6 +483,167 @@ impl Editor {
         })
     }
 
+    /// Compute once for the selection, outside tile painting. Errors in the
+    /// proposed calculation (including cycles) suppress the offer.
+    pub fn formula_gap(&self) -> Result<Option<FormulaGap>, Refusal> {
+        if self.draft.is_some() || self.refusal.is_some() || self.unrecorded {
+            return Ok(None);
+        }
+        let Some(at) = Address::new(self.column, self.row + 1) else {
+            return Ok(None);
+        };
+        if self.left_at == self.edits
+            && self
+                .left
+                .get(self.row)
+                .is_some_and(|bits| bits & (1 << self.column) != 0)
+        {
+            return Ok(None);
+        }
+        let oom = Refusal::Table(Error::OutOfMemory);
+        let mut formula = String::new();
+        if !formula_gap(at, |cell| self.input(cell), &mut formula).map_err(|_| oom)? {
+            return Ok(None);
+        }
+        let Some(Ok(current)) = self
+            .table
+            .cell(self.row, self.column)
+            .and_then(typed_number)
+        else {
+            return Ok(None);
+        };
+        let mut preview = Calculation::new(|cell| {
+            if cell == at {
+                Cell::Input(&formula)
+            } else {
+                self.input(cell)
+            }
+        })
+        .map_err(|_| oom)?;
+        let proposed = match preview.value(at) {
+            Ok(Calculated::Number(value)) => value,
+            Err(FormulaError::OutOfMemory) => return Err(oom),
+            _ => return Ok(None),
+        };
+        Ok(Some(FormulaGap {
+            editor: self.instance,
+            generation: self.generation,
+            at,
+            formula,
+            current,
+            proposed,
+        }))
+    }
+
+    /// Reuse a preview only within the selection and editor that produced it.
+    pub fn gap_is_current(&self, gap: &FormulaGap) -> bool {
+        gap.editor == self.instance && gap.generation == self.generation
+    }
+
+    /// The caller checks document access just as for set. A changed selection
+    /// or document invalidates a previous choice, even after undo.
+    pub fn use_gap(&mut self, shown: &FormulaGap) -> Result<bool, Refusal> {
+        if self.formula_gap()?.as_ref() != Some(shown) {
+            return Ok(false);
+        }
+        self.history
+            .prepare()
+            .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
+        self.set(self.row, self.column, shown.formula())?;
+        Ok(true)
+    }
+
+    pub fn leave_gap(&mut self, shown: &FormulaGap) -> Result<bool, Refusal> {
+        if self.formula_gap()?.as_ref() != Some(shown) {
+            return Ok(false);
+        }
+        if self.left_at != self.edits {
+            self.left.clear();
+            self.left_at = self.edits;
+        }
+        if self.left.len() <= self.row {
+            let count = self.row + 1;
+            self.left
+                .try_reserve_exact(count - self.left.len())
+                .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
+            self.left.resize(count, 0);
+        }
+        self.left[self.row] |= 1 << self.column;
+        self.generation += 1;
+        Ok(true)
+    }
+
+    fn target_cell(&self) -> Option<Address> {
+        if self.draft.is_some() || self.refusal.is_some() || self.unrecorded {
+            return None;
+        }
+        Address::new(self.column, self.row + 1)
+    }
+
+    pub fn can_target(&self) -> bool {
+        let Some(at) = self.target_cell() else {
+            return false;
+        };
+        if let Some((edits, selected, available)) = self.target_available.get() {
+            if edits == self.edits && selected == at {
+                return available;
+            }
+        }
+        let available = target::supported(at, |cell| self.input(cell));
+        self.target_available.set(Some((self.edits, at, available)));
+        available
+    }
+
+    pub fn target(&self, want: decimal::Value) -> Result<[Option<TargetChange>; 2], Refusal> {
+        let Some(at) = self.target_cell() else {
+            return Ok([None; 2]);
+        };
+        let step = |cell| match self.input(cell) {
+            Cell::Input(text)
+                if typed_number(text)
+                    .is_some_and(|v| v.is_ok_and(|n| n.value.raw() % decimal::SCALE == 0)) =>
+            {
+                target::Step::Whole
+            }
+            _ => target::Step::Cents,
+        };
+        let proposals = target::solve(at, want, |cell| self.input(cell), step)
+            .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
+        Ok(proposals.map(|choice| {
+            choice.map(|proposal| TargetChange {
+                editor: self.instance,
+                generation: self.generation,
+                at,
+                want,
+                proposal,
+            })
+        }))
+    }
+
+    /// Recalculate against the current selection before recording one undoable edit.
+    pub fn apply_target(&mut self, shown: &TargetChange) -> Result<bool, Refusal> {
+        if !self
+            .target(shown.want)?
+            .iter()
+            .flatten()
+            .any(|change| change == shown)
+        {
+            return Ok(false);
+        }
+        let cell = shown.proposal.cell;
+        let formatted = shown.proposal.to.format();
+        let mut text = String::new();
+        let oom = Refusal::Table(Error::OutOfMemory);
+        text.try_reserve_exact(formatted.as_str().len())
+            .map_err(|_| oom)?;
+        for ch in formatted.as_str().chars() {
+            text.push(if ch == ',' { '.' } else { ch });
+        }
+        self.history.prepare().map_err(|_| oom)?;
+        self.set(cell.row() - 1, cell.column(), &text)?;
+        Ok(true)
+    }
+
     /// Commit `text` to a cell through its column type. A refusal changes nothing.
     pub fn set(&mut self, row: usize, column: usize, text: &str) -> Result<(), Refusal> {
         if matches!(self.commit_cell(row, column, text)?, Change::Content) {
@@ -466,7 +686,12 @@ impl Editor {
         Ok(Change::Content)
     }
 
-    /// One key from the focused-app input stream. Releases are ignored;
+    /// Current grid height in physical pixels and fitted text scale.
+    pub fn set_viewport(&mut self, height: u32, scale: impl Into<nieuw_os_graphics::Scale>) {
+        self.viewport = Some((height, scale.into()));
+    }
+
+    /// One key from the focused-app input stream. Releases are ignored.
     /// Ctrl/Alt/Super combinations other than the documented ones are left alone.
     pub fn key(&mut self, event: KeyboardEvent) {
         if !matches!(event.action, KeyAction::Press | KeyAction::Repeat)
@@ -515,11 +740,14 @@ impl Editor {
                 self.refusal = None;
                 self.edits += 1;
             }
-            Err(refusal) => {
-                self.refusal = Some(refusal);
-                self.refusals += 1;
-            }
+            Err(refusal) => return self.report_refusal(refusal),
         }
+        self.generation += 1;
+    }
+
+    pub(crate) fn report_refusal(&mut self, refusal: Refusal) {
+        self.refusal = Some(refusal);
+        self.refusals += 1;
         self.generation += 1;
     }
 
@@ -659,8 +887,26 @@ impl Editor {
     ) -> Result<Change, Refusal> {
         use PhysicalKey::*;
         let (rows, columns) = (self.table.rows(), self.table.columns());
-        let (row, column) = (self.row, self.column);
+        let (row, column, view) = (self.row, self.column, self.view);
         match (key, shift, control, alt) {
+            (PageUp | PageDown, false, false, false) => {
+                // Scroll the grid with the cursor, retaining its slot away from the edges.
+                let Some((height, scale)) = self.viewport else {
+                    return Ok(Change::None);
+                };
+                let (_, _, _, visible) = crate::render::row_layout(height, scale);
+                let page_rows = visible.saturating_sub(1).max(1);
+                let first = crate::render::first(self.view.0, row, rows, visible);
+                let shift = |at: usize| {
+                    if key == PageUp {
+                        at.saturating_sub(page_rows)
+                    } else {
+                        at.saturating_add(page_rows)
+                    }
+                };
+                self.row = shift(row).min(rows.saturating_sub(1));
+                self.view.0 = crate::render::first(shift(first), self.row, rows, visible);
+            }
             (Up, false, false, false) => self.row = row.saturating_sub(1),
             (Down, false, false, false) => self.row = (row + 1).min(rows.saturating_sub(1)),
             (Left, false, false, false) => self.column = column.saturating_sub(1),
@@ -672,6 +918,8 @@ impl Editor {
             // Ctrl+Home/End select opposite corners. Ctrl+arrows
             // change a single coordinate, including on an empty sheet.
             (Home, false, true, false) => {
+                // Both headers remain visible even after scrolling to the last page.
+                self.view = (0, 0);
                 self.row = 0;
                 self.column = 0;
             }
@@ -679,9 +927,15 @@ impl Editor {
                 self.row = rows.saturating_sub(1);
                 self.column = columns.saturating_sub(1);
             }
-            (Up, false, true, false) => self.row = 0,
+            (Up, false, true, false) => {
+                self.view.0 = 0;
+                self.row = 0;
+            }
             (Down, false, true, false) => self.row = rows.saturating_sub(1),
-            (Left, false, true, false) => self.column = 0,
+            (Left, false, true, false) => {
+                self.view.1 = 0;
+                self.column = 0;
+            }
             (Right, false, true, false) => self.column = columns.saturating_sub(1),
             (Enter | KeypadEnter | F2, false, false, false) if rows > 0 => {
                 let current = self.table.cell(row, column).unwrap_or("");
@@ -733,11 +987,13 @@ impl Editor {
             }
             _ => return Ok(Change::None),
         }
-        Ok(if (self.row, self.column) == (row, column) {
-            Change::None
-        } else {
-            Change::View
-        })
+        Ok(
+            if (self.row, self.column, self.view) == (row, column, view) {
+                Change::None
+            } else {
+                Change::View
+            },
+        )
     }
 }
 

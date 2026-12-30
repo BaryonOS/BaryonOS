@@ -47,8 +47,10 @@ pub type Secret = Zeroizing<[u8; KEY_BYTES]>;
 pub enum Fault {
     /// The TPM refused with this response code; nothing is left loaded.
     Refused(u32),
-    /// No TPM, or no answer that can be trusted.
+    /// No answer that can be trusted.
     Unavailable,
+    /// This computer has no TPM. Nothing was sent.
+    Absent,
 }
 
 /// The kernel's O2 capability. `reply` has exactly [`Op::reply_len`] bytes.
@@ -193,6 +195,19 @@ impl<T: Tpm> EpochCounter for Epoch<'_, T> {
 fn pcrs(tpm: &mut impl Tpm) -> Result<([u8; 32], [u8; 32]), Fault> {
     let reply = run(tpm, Op::Pcrs, &Request::new())?;
     Ok((array(&reply[..]), array(&reply[32..])))
+}
+
+/// Whether this start can make an account. A TPM that is locked out also says yes: only
+/// the first use of a secret shows that.
+pub fn admits(tpm: &mut impl Tpm) -> Result<(), Error> {
+    let (_, phase) = pcrs(tpm)?;
+    let ordinary = phase == Branch::Closed.pcr13();
+    ordinary.then_some(()).ok_or(Error::NotApproved)
+}
+
+/// Whether the TPM answers, and with a start for which an account can have an approval.
+pub fn answers(tpm: &mut impl Tpm) -> bool {
+    pcrs(tpm).is_ok_and(|(_, phase)| PHASES.contains(&phase))
 }
 
 /// A new account.
@@ -408,7 +423,9 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
         Ok(now) if (first.1, now.1) == (Branch::Open.pcr13(), Branch::Sealed.pcr13()) => {
             attempt(tpm, &state, &seal, &approvals, &auth, now)
         }
-        _ => Err(error),
+        // Without that reading nobody knows whether the start is approved.
+        Err(fault) => Err(fault.into()),
+        Ok(_) => Err(error),
     }
 }
 

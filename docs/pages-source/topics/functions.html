@@ -1,0 +1,107 @@
+<header class="wrap app-intro">
+<h1 id="h1">The apps in Baryon OS</h1>
+<p class="lead">The test build has five apps of its own. They run in a virtual machine and work without the internet.</p>
+<p class="label plan">Not ready for daily use yet</p>
+<div class="row"><a href="/docs/fit/">Is Baryon OS for me?</a><a href="/docs/apps/">Apps and permissions</a><a href="/docs/organisations/">For organisations</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="eager" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Enlarge image</a>
+<span class="description">The graphing calculator shows two formulas alongside their graphs. The dot marks the point you’re looking at.</span></figcaption></figure></header>
+<section id="apps" class="chap wide" data-p aria-labelledby="h-apps">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-apps">Five apps in the test build</h2>
+<p>What each app can do now.</p></header>
+<ul class="plates five">
+<li class="is">[[i-bestanden]]<b>Files</b><span>Write, arrange and search text documents, and restore earlier versions. Text only</span></li>
+<li class="is">[[v-calc]]<b>Calculator</b><span>Exact calculation with fractions, history and memory</span></li>
+<li class="is">[[i-list]]<b>Spreadsheets</b><span>One table (CSV) with formulas, undo and saving</span></li>
+<li class="is">[[i-image]]<b>Photos</b><span>Opens, but cannot load a photo yet. Loading photos has to be made safe first</span></li>
+<li class="is">[[v-mb-help]]<b>Diagnostics</b><span>Help without the internet. It receives no information about faults yet</span></li></ul>
+<div class="under">
+<details class="fold">
+<summary>Why each app works this way[[i-plus]]</summary>
+<div>
+<p><b>Files.</b> One place to search, go back and see who has access. You see two versions side by side before one is put back.</p>
+<p><b>Calculator.</b> One third stays one third, so 1 ÷ 3 × 3 is exactly 1. That holds as long as the numbers are not too large.</p>
+<p><b>Spreadsheets.</b> Open a CSV table from Files, edit a cell and save the change.</p>
+<p><b>Photos.</b> A damaged image must not harm the system. Only a test version has shown an image, and that one was built in.</p>
+<p><b>Diagnostics.</b> You need help most when something does not work. And “I do not know” is better than something made up.</p></div></details>
+<details class="fold">
+<summary>What stays familiar[[i-plus]]</summary>
+<div>
+<p>The taskbar, menu, windows and shortcuts.</p>
+<p>You can change languages offline. Sheets uses the selected language for its controls. <a href="/docs/profiles/#interface-language">How does language switching work?</a></p>
+<p>You can reduce motion or stop animations in Accessibility. An on-screen keyboard is available. Touch controls and a screen reader are still missing.</p>
+<p>An important message always has words, never colour alone.</p></div></details></div></div></section>
+<section id="all" class="chap wide" data-p aria-labelledby="h-all">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-all">An app sees copied text only when you paste it</h2>
+</header>
+<div class="under">
+<p class="label is">Works between Files and Calculator in a virtual machine</p>
+<details class="fold">
+<summary>What is the same in every app[[i-plus]]</summary>
+<div>
+<p><b>Copying and pasting.</b> This already works between Files and Calculator in a test computer.</p>
+<p><b>Nothing is lost silently.</b> Was a document changed in the meantime? Then the system says so, and leaves the newer version alone.</p>
+<p><b>One file at a time.</b> Another app gets the document you open with it. Files itself can reach all documents.</p>
+<p><b>Ordinary internet.</b> The internet is simply part of it. Every app should need its own permission. Seeing and changing that for each app has not been built yet.</p></div></details></div></div></section>
+<section class="wrap story-grid" id="graph">
+<div><p>Graphing calculator · design</p><h2>Every formula next to its graph</h2><p>The Calculator design shows each formula next to its graph and a table of values. Each pair of numbers in the table is one point on the graph. The calculator in the test build has no graphs yet.</p>
+</div><figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-data-390-licht.webp"><img width="1366" height="768" src="/assets/h16-data-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <a class="study-zoom" href="/assets/h16-data-1366-licht.webp">Enlarge image</a>
+<span class="description">Each pair of numbers in the table gives one point on the graph.</span></figcaption></figure></section>
+<section class="wrap story-grid" id="budget"><div><h2>See how a total is made up</h2><p>The spreadsheet design shows which items count. The extra €172.90 is the ten per cent reserve.</p>
+<table><caption>Budget</caption><tbody><tr><th scope="row">Glass studies</th><td>€ 504</td></tr><tr><th scope="row">Aerial prints</th><td>€ 520</td></tr><tr><th scope="row">Field notes</th><td>€ 225</td></tr><tr><th scope="row">Programmes</th><td>€ 240</td></tr><tr><th scope="row">Postcards</th><td>€ 240</td></tr></tbody></table>
+<p>Total <output>€ 1 901,90</output></p><a href="/docs/apps/">Files and privacy [[i-fwd]]</a></div><figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-sheets390.webp"><img width="1366" height="768" src="/assets/h16-sheets1366.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Enlarge image</a>
+<span class="description">Example budget for five items. €1,729 + €172.90 = €1,901.90.</span></figcaption></figure></section>
+<section id="planned" class="chap wide" data-p aria-labelledby="h-planned">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-planned">These will be added</h2></header>
+<ul class="plates small">
+<li class="plan">[[i-web]]<b>Browser</b></li>
+<li class="plan">[[v-mb-mail]]<b>Mail</b></li>
+<li class="plan">[[i-klok]]<b>Calendar</b></li>
+<li class="plan">[[i-doc]]<b>Documents</b></li>
+<li class="plan">[[try-play]]<b>Video</b></li>
+<li class="plan">[[v-volume]]<b>Music</b></li>
+<li class="plan">[[i-draw]]<b>Create</b></li>
+<li class="plan">[[v-camera]]<b>Screenshots</b></li>
+<li class="plan">[[i-lock]]<b>VPN</b></li>
+<li class="plan">[[try-play]]<b>Games</b></li>
+<li class="plan">[[i-device]]<b>Your PC, from a distance</b></li></ul>
+<div class="under">
+<p class="label plan">Planned</p>
+<details class="fold">
+<summary>What this will include[[i-plus]]</summary>
+<div>
+<p><b>Browser.</b> With an engine that is kept up to date. A download asks first. The engine has not been chosen.</p>
+<p><b>Mail and calendar.</b> No connection? Then your message waits safely.</p>
+<p><b>Documents, video and music.</b> If something cannot be opened, the system says so. The original stays as it was.</p>
+<p><b>Screenshots.</b> The lock screen and anything you refused stay out of the picture.</p>
+<p><b>Games.</b> Tested for each game and each computer. Compatibility varies by game.</p>
+<p>Installing apps from other makers comes later. So do functions for a home server (NAS). The PC comes first.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">Next</p><a class="go1" href="/docs/testing/">
+<h2 id="h-next">Testing and evidence</h2><span>How these results were obtained, and what they do not show.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>More about this</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-TASKS.md">All planned tasks and tests</a></li>
+<li><a href="/docs/profiles/">Profiles and accessibility</a></li></ul></div></div></section>
+<script type="application/json" id="say">{
+"got": "Got your address",
+"nothing": "Saw nothing",
+"pasted": [
+"{app} got your address. The other two know nothing.",
+"Two apps now have your address. The third knows nothing.",
+"All three now have your address. Each time that was your choice."
+]
+}</script>

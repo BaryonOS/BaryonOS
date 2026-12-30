@@ -276,3 +276,162 @@ fn a_held_key_or_button_never_reaches_another_value() {
     assert_eq!(model.expression(), "3");
     assert_eq!(model.history_focus(), Some(1));
 }
+
+#[test]
+fn memory_and_formula_steps_share_one_branch_without_restoring_calculations() {
+    let mut m = Model::new();
+    write(&mut m, "5");
+    press(&mut m, PhysicalKey::M, true);
+    m.command(Command::Insert(b'0'));
+    press(&mut m, PhysicalKey::P, true);
+    assert_eq!(values(&m), ["55"]);
+    press(&mut m, PhysicalKey::Z, true);
+    assert_eq!(values(&m), ["5"]);
+    assert_eq!(m.expression(), "50");
+    press(&mut m, PhysicalKey::M, false);
+    press(&mut m, PhysicalKey::Z, true);
+    assert_eq!(m.expression(), "50", "a panel never edits hidden text");
+    press(&mut m, PhysicalKey::Escape, false);
+    m.command(Command::Undo);
+    assert_eq!(m.expression(), "5");
+    m.command(Command::Undo);
+    assert_eq!(m.memory_count(), 0);
+    for _ in 0..3 {
+        m.command(Command::Redo);
+    }
+    assert_eq!(m.expression(), "50");
+    assert_eq!(values(&m), ["55"]);
+    m.command(Command::Undo);
+    m.command(Command::MemorySubtract);
+    assert_eq!(values(&m), ["-45"]);
+    assert!(!m.can_redo());
+    assert_eq!(m.recent_count(), 0);
+}
+
+#[test]
+fn a_panel_can_restore_exact_values_after_delete_and_clear() {
+    let mut m = Model::new();
+    for formula in ["1/3", "2", "3", "4", "5", "6", "7", "8"] {
+        write(&mut m, formula);
+        m.command(Command::MemoryStore);
+    }
+    let before = values(&m);
+    press(&mut m, PhysicalKey::M, false);
+    press(&mut m, PhysicalKey::Tab, false);
+    press(&mut m, PhysicalKey::Delete, false);
+    assert_eq!(m.memory_count(), 7);
+    press(&mut m, PhysicalKey::L, true);
+    assert!(values(&m).is_empty());
+    press(&mut m, PhysicalKey::Z, true);
+    assert_eq!(m.memory_count(), 7);
+    press(&mut m, PhysicalKey::Z, true);
+    assert_eq!(values(&m), before);
+    assert!(m.memory_value(7).unwrap().fraction.is_some());
+    m.command(Command::MemoryStore); // full: must not truncate redo
+    press(&mut m, PhysicalKey::Y, true);
+    assert_eq!(m.memory_count(), 7);
+    press(&mut m, PhysicalKey::Y, true);
+    assert!(values(&m).is_empty());
+}
+
+#[test]
+fn eviction_never_splits_a_memory_step() {
+    let mut m = Model::new();
+    write(&mut m, "1");
+    for i in 0..80 {
+        m.command(Command::MemoryAdd);
+        if i % 3 == 0 {
+            m.command(Command::Insert(b' '));
+        }
+    }
+    for _ in 0..3 {
+        let mut count = 0;
+        while m.can_undo() {
+            let before = values(&m);
+            let expression = m.expression().to_owned();
+            m.command(Command::Undo);
+            assert_ne!(before == values(&m), expression == m.expression());
+            count += 1;
+        }
+        assert!(count >= 10);
+        for _ in 0..count {
+            m.command(Command::Redo);
+        }
+        assert_eq!(values(&m), ["80"]);
+        assert!(!m.can_redo());
+    }
+}
+
+#[test]
+fn held_panel_keys_cannot_edit_the_formula_after_close() {
+    use PhysicalKey::*;
+    for panel in [M, H] {
+        let mut model = Model::new();
+        write(&mut model, "123");
+        model.command(Command::Evaluate);
+        press(&mut model, M, true);
+        press(&mut model, Home, false);
+        press(&mut model, panel, false);
+        // Panel navigation takes one step per press, even when held.
+        for (key, row) in [(Down, 1), (Up, 0)] {
+            press(&mut model, key, false);
+            model.keyboard(KeyboardEvent {
+                key,
+                action: KeyAction::Repeat,
+                modifiers: KeyboardModifiers::default(),
+            });
+            assert_eq!(model.history_focus(), Some(row));
+        }
+        press(&mut model, Delete, false);
+        press(&mut model, Digit4, false);
+        press(&mut model, Escape, false);
+        assert!(model.history_focus().is_none());
+        for key in [Delete, Digit4] {
+            model.keyboard(KeyboardEvent {
+                key,
+                action: KeyAction::Repeat,
+                modifiers: KeyboardModifiers::default(),
+            });
+            assert_eq!(model.expression(), "123");
+        }
+        if panel == M {
+            assert!(values(&model).is_empty());
+            press(&mut model, Z, true);
+            assert_eq!(values(&model), ["123"]);
+        }
+        model.keyboard(KeyboardEvent {
+            key: Digit4,
+            action: KeyAction::Release,
+            modifiers: KeyboardModifiers::default(),
+        });
+        press(&mut model, Digit4, false);
+        model.keyboard(KeyboardEvent {
+            key: Digit4,
+            action: KeyAction::Repeat,
+            modifiers: KeyboardModifiers::default(),
+        });
+        assert_eq!(model.expression(), "44123");
+    }
+}
+
+#[test]
+fn opening_a_panel_ends_formula_repeats_until_a_fresh_press() {
+    use PhysicalKey::*;
+    for panel in [M, H] {
+        let mut model = Model::new();
+        press(&mut model, Digit5, false);
+        press(&mut model, panel, false);
+        assert!(model.history_focus().is_some());
+        press(&mut model, Escape, false);
+        let repeat = KeyboardEvent {
+            key: Digit5,
+            action: KeyAction::Repeat,
+            modifiers: KeyboardModifiers::default(),
+        };
+        model.keyboard(repeat);
+        assert_eq!(model.expression(), "5");
+        press(&mut model, Digit5, false);
+        model.keyboard(repeat);
+        assert_eq!(model.expression(), "555");
+    }
+}

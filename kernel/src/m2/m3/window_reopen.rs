@@ -16,21 +16,20 @@ use super::{
 const STARTED: u64 = 752;
 
 /// What one start needs at most while it runs.
-const ENDPOINTS: usize = 3;
-const NODES: usize = 16;
+const ENDPOINTS: usize = 4;
+const NODES: usize = 20;
 
-/// Files (place 0) and the document apps, now Sheets, hold a link with the volume service, and that service knows only the
-/// process of the start. They cannot open a document again yet, so they do not start. The
-/// test image with the assist broker uses `STARTED` on the page of the compositor itself.
+/// shortcut: with the project service, Files (place 0) does not start again until that service
+/// accepts its new process too. The test image with the assist broker uses `STARTED` on the
+/// page of the compositor itself.
 fn reopens(place: usize) -> bool {
-    #[cfg(all(
-        feature = "native-window-session-net",
-        not(feature = "test-window-session-net-resolve")
-    ))]
-    if documents::linked(place) {
-        return false;
-    }
-    place != 0 && !cfg!(feature = "test-window-session-assist")
+    (!matches!(place, 0 | 3)
+        || cfg!(all(
+            feature = "native-window-session-net",
+            not(feature = "test-window-session-net-resolve")
+        )))
+        && (place != 0 || !cfg!(feature = "test-window-session-projects"))
+        && !cfg!(feature = "test-window-session-assist")
 }
 
 /// TEST only: the time that each part of a start takes.
@@ -49,8 +48,14 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     let slot = APPS[place];
     // From the first LOCK call on, also while it waits. Without the gates nothing ends a
     // lock before the next start of the machine; with them only Gate 2 does.
-    #[cfg(feature = "keyring-lock-core")]
+    #[cfg(all(feature = "keyring-lock-core", not(feature = "native-sign-in")))]
     if system::lock_asked(KEY) {
+        return Err(-28);
+    }
+    // Behind a sign-in the Key Service does not start again, so its lock says nothing about
+    // the next session. The kernel takes the answer from the session that it opened itself.
+    #[cfg(feature = "native-sign-in")]
+    if !sign_in::signed_in(s) {
         return Err(-28);
     }
     #[cfg(feature = "native-key-gates")]
@@ -88,6 +93,16 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
         || word(s, COMP, 472) != 1
         || s.processes[slot].status != Status::Dead
         || word(s, COMP, STARTED + 56) != 0
+    {
+        return Err(-8);
+    }
+    // The volume service still has the old process of a document app, or cannot take one.
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    if documents::linked(place)
+        && (volume::receiving_pid(s) == 0 || !documents::vacant(s, e, place))
     {
         return Err(-8);
     }
@@ -152,6 +167,14 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     app_page(s, place, registry, control);
     app_picture(s, place);
     app_authority(place);
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(feature = "test-window-session-net-resolve")
+    ))]
+    if documents::linked(place) {
+        documents::connect(s, place);
+        volume::reopened(s, slot);
+    }
     let (control_at, pid_at) = init_words(place);
     for (at, value) in [
         (control_at, init_control),

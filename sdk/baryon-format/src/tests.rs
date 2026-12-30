@@ -89,6 +89,23 @@ fn sample() -> (Ram, Ring, Project) {
     (s, k, p)
 }
 #[test]
+fn borrowed_plaintext_requires_valid_padding_and_tag() {
+    let key = Zeroizing::new([7; 32]);
+    let payload = b"private directory";
+    let n = payload.len() + 28;
+    let sealed = encrypt(&key, &mut Ring::default(), b"aad", payload, true).unwrap();
+    for (offset, error) in [(n - 1, Error::Integrity), (n, Error::Bounds)] {
+        let mut damaged = Zeroizing::new(sealed.clone());
+        damaged[offset] ^= 1;
+        assert_eq!(decrypt_in_place(&key, b"aad", &mut damaged, n), Err(error));
+    }
+    let mut buffer = Zeroizing::new(sealed);
+    let start = buffer[12..].as_ptr();
+    let plain = decrypt_in_place(&key, b"aad", &mut buffer, n).unwrap();
+    assert_eq!(plain, payload);
+    assert_eq!(plain.as_ptr(), start);
+}
+#[test]
 fn failed_nonce_generation_preserves_the_committed_project() {
     let (mut s, mut k, p) = sample();
     let before = s.0.clone();
@@ -239,6 +256,44 @@ fn a_range_outside_the_part_writes_nothing() {
         assert_eq!(got.err(), Some(Error::Bounds));
         assert_eq!((&s.0, k.head), (&before, head));
     }
+}
+#[test]
+fn selected_blocks_require_the_entire_current_project() {
+    let (mut s, mut k, p) = sample();
+    let [table, missing, index] = p
+        .verify_and_read(&mut s, &mut k, [(TABLE, 0), (TABLE, 1), (INDEX, 0)])
+        .unwrap();
+    assert_eq!(table.unwrap().as_slice(), b"a");
+    assert!(missing.is_none());
+    assert_eq!(index.unwrap().as_slice(), b"dune\tfield notes\n");
+    assert_eq!(
+        k.domains,
+        [Domain::Search, Domain::Content, Domain::Content]
+    );
+    assert_eq!(
+        p.verify_and_read(&mut s, &mut k, [(INDEX, 0); 2]),
+        Err(Error::Bounds)
+    );
+    // The requested first block authenticates, but a later content key is wrong.
+    k.wrong = true;
+    assert_eq!(
+        p.verify_and_read(&mut s, &mut k, [(INDEX, 0)]),
+        Err(Error::Integrity)
+    );
+    k.wrong = false;
+    let last = s.0.len() - 1;
+    s.0[last] ^= 1;
+    // The footer no longer matches the trusted head.
+    assert_eq!(
+        p.verify_and_read(&mut s, &mut k, [(INDEX, 0)]),
+        Err(Error::Rollback)
+    );
+    s.0[last] ^= 1;
+    k.head = None;
+    assert_eq!(
+        p.verify_and_read(&mut s, &mut k, [(INDEX, 0)]),
+        Err(Error::Stale)
+    );
 }
 #[test]
 fn search_excludes_content_and_wrong_domain_fails() {

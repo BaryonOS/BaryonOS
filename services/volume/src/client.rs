@@ -59,6 +59,7 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
     let ok = match h.operation {
         wire::STAT => {
             let data = &body[64..64 + wire::STAT_LENGTH as usize];
+            let limit = wire::stream_limit(h.object);
             let history = usize::from(data[71]);
             let (created, modified) = (get64(data, 48), get64(data, 56));
             let version = get64(data, 72);
@@ -68,14 +69,14 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
                 let at = 80 + index * wire::STAT_HISTORY;
                 let revision = get64(data, at);
                 let fits =
-                    revision != 0 && revision < newer && get32(data, at + 8) as usize <= MAX_LENGTH;
+                    revision != 0 && revision < newer && u64::from(get32(data, at + 8)) <= limit;
                 newer = revision;
                 fits
             });
             h.length == wire::STAT_LENGTH
                 && h.revision != 0
                 && h.count == 0
-                && h.aux <= MAX_LENGTH as u64
+                && h.aux <= limit
                 && named(body, h.name_length as usize)
                 && usize::from(data[70]) <= COLLECTIONS
                 && history <= HISTORY
@@ -129,6 +130,7 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
         }
         // Own clock in `aux`, own generation in `revision`; no commit, no sum.
         wire::DOMAIN_STAT => bare && h.count <= 1 && (h.aux != 0 || h.revision == 0),
+        wire::SPACE => Space::valid(&h),
         wire::VERSION_STAT if request.name_length == 0 => {
             let (created, modified) = (get64(body, 64), get64(body, 72));
             h.revision == request.revision
@@ -147,7 +149,7 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
                 && h.aux != 0
                 && h.aux < h.revision
         }
-        wire::ABORT | wire::SHUTDOWN | wire::GRANT | wire::END_GRANT => {
+        wire::ABORT | wire::SHUTDOWN | wire::GRANT | wire::END_GRANT | wire::STARTED => {
             h.revision == request.revision && bare && h.count == 0 && h.aux == 0
         }
         wire::READ => {
@@ -246,6 +248,47 @@ pub struct HistoryInfo {
     pub revision: u64,
     pub length: usize,
     pub content_sum: u64,
+}
+
+/// Personal allocation, including history and map blocks. Uncommitted
+/// uploads and space reserved for the next save can limit new writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Space {
+    pub used_bytes: u64,
+    pub capacity_bytes: u64,
+    /// True for a legacy quota on a shared pool.
+    pub quota: bool,
+}
+
+impl Space {
+    fn valid(h: &Header) -> bool {
+        let capacity_ok = match h.count {
+            0 => h.aux == crate::quota(0) as u64,
+            1 => (1..=u64::from(crate::page::PAGES) * u64::from(crate::page::BLOCKS_PER_PAGE))
+                .contains(&h.aux),
+            _ => false,
+        };
+        capacity_ok && h.object == 0 && h.revision <= h.aux && h.length == 0 && h.name_length == 0
+    }
+
+    /// Decode a SPACE reply after the transport has checked its envelope and epoch.
+    pub fn from_reply(h: &Header) -> Result<Self, Status> {
+        if h.operation != wire::SPACE {
+            return Err(Status::Protocol);
+        }
+        let status = Status::from_code(i64::from(h.status));
+        if status != Status::Ok {
+            return Err(status);
+        }
+        if !Self::valid(h) {
+            return Err(Status::Protocol);
+        }
+        Ok(Self {
+            used_bytes: h.revision * CHUNK as u64,
+            capacity_bytes: h.aux * CHUNK as u64,
+            quota: h.count == 0,
+        })
+    }
 }
 
 /// Metadata returned by STAT.
@@ -623,8 +666,18 @@ impl<T: Transport> Client<T> {
     /// End the right of document app `app`; `object` is the first object of the
     /// caller's domain. Also right when the app has none.
     pub fn end_grant(&mut self, object: u64, app: usize) -> Result<(), Status> {
-        let mut header = Header::new(wire::END_GRANT, self.fresh(), self.epoch, object);
-        header.aux = app as u64;
+        self.place(wire::END_GRANT, object, app)
+    }
+
+    /// The kernel started a new process in `place`, a document app or `wire::FILES`. Only
+    /// for init, after `end_grant` for the last one; right again when that was done.
+    pub fn started(&mut self, object: u64, place: usize) -> Result<(), Status> {
+        self.place(wire::STARTED, object, place)
+    }
+
+    fn place(&mut self, operation: u16, object: u64, place: usize) -> Result<(), Status> {
+        let mut header = Header::new(operation, self.fresh(), self.epoch, object);
+        header.aux = place as u64;
         self.simple(&header, &[])
             .map(|_| ())
             .map_err(|(status, _)| status)
@@ -774,6 +827,13 @@ impl<T: Transport> Client<T> {
             name_length: length,
             name,
         })
+    }
+
+    /// Committed personal usage. An older service answers `NoSys`.
+    pub fn personal_space(&mut self) -> Result<Space, Status> {
+        let header = Header::new(wire::SPACE, self.fresh(), self.epoch, 0);
+        let (reply, _) = self.exchange(&header, &[])?;
+        Space::from_reply(&reply)
     }
 
     /// The caller's own `(generation, clock)`; allowed on a read-only mount.

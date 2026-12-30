@@ -246,7 +246,9 @@ On 23 December 2026 the limits became **192 KiB RX** from `0x40130000` and 512 K
 data/BSS, for the reader of the language file. The product with this reader and its
 five apps leaves 45,120 of 65,536 frames free ten seconds after the start (QEMU, 256 MiB). The tables of
 the reader take 200 KB in each of five processes: Files, Calculator, Photos,
-Diagnostics and the compositor. The data limit returns to 256 KiB with issue #1733.
+Diagnostics and the compositor. Since 30 December 2026 a text is read from the language
+file each time and the tables are gone (issue #1733). The data limit is 256 KiB again,
+the RX code starts at `0x400f0000`, and Files uses 211,592 bytes of data/BSS.
 How the kernel gives the file to the apps is in
 [ADR-LANGUAGE-FILE-20261223](../decisions/ADR-LANGUAGE-FILE-20261223.md).
 

@@ -245,18 +245,16 @@ fn inflate(d: &[u8], n: usize) -> Result<Bytes> {
     }
     Ok(out)
 }
-fn decrypt(key: &Secret, aad: &[u8], mut d: Bytes, n: usize) -> Result<Bytes> {
+// Borrow only from zeroizing storage, including on authentication failure.
+fn decrypt_in_place<'a>(key: &Secret, aad: &[u8], d: &'a mut [u8], n: usize) -> Result<&'a [u8]> {
     // Unused bytes in the final sector must be zero, so nothing can be hidden there.
     check(d[n..d.len().min(span(n, false))].iter().all(|&b| b == 0))?;
-    let nonce = Nonce::from(bytes::<12>(&d, 0));
-    let tag = Tag::from(bytes::<16>(&d, n - 16));
+    let nonce = Nonce::from(bytes::<12>(d, 0));
+    let tag = Tag::from(bytes::<16>(d, n - 16));
     ChaCha20Poly1305::new((&**key).into())
         .decrypt_inout_detached(&nonce, aad, (&mut d[12..n - 16]).into(), &tag)
         .map_err(|_| Error::Integrity)?;
-    // In place: a second copy of the plaintext would have to be wiped as well.
-    d.copy_within(12..n - 16, 0);
-    d.truncate(n - 28);
-    Ok(d)
+    Ok(&d[12..n - 16])
 }
 
 #[derive(Clone)]
@@ -507,8 +505,9 @@ impl Project {
             repair(&mut d, digest, n)?;
             s.write(at, &d)?;
         }
-        let m = decrypt(&k.key(&id, &env, Domain::Metadata)?, &f[..104], d, n)?;
-        let rows = decode_manifest(&m)?;
+        let m = decrypt_in_place(&k.key(&id, &env, Domain::Metadata)?, &f[..104], &mut d, n)?;
+        let rows = decode_manifest(m)?;
+        drop(d);
         validate(&rows, rs, trusted.revision, at)?;
         Ok(Self {
             head: trusted,
@@ -592,29 +591,20 @@ impl Project {
         }
         Ok(h == old)
     }
-    /// The bytes of one record, exactly as the directory names them.
-    fn record(&self, s: &mut impl Storage, r: &Row) -> Result<Bytes> {
-        let mut d = Zeroizing::new(vec![0; span(r.stored(), self.rs)]);
-        s.read(r.at(), &mut d)?;
-        if hash(&d) != r.digest() {
-            return Err(Error::Integrity);
-        }
-        Ok(d)
-    }
     /// The authenticated payload of one record, still compressed if the row says so.
-    fn payload(&self, k: &mut impl Keyring, r: &Row, data: Bytes) -> Result<Bytes> {
+    fn payload<'a>(&self, k: &mut impl Keyring, r: &Row, data: &'a mut [u8]) -> Result<&'a [u8]> {
         let key = k.key(&self.id, &self.env, domain(r.kind()))?;
         let mut aad = [0; 64];
         aad[..32].copy_from_slice(&self.header);
         aad[32..].copy_from_slice(&r.0[..32]);
-        decrypt(&key, &aad, data, r.stored())
+        decrypt_in_place(&key, &aad, data, r.stored())
     }
-    fn decode(&self, k: &mut impl Keyring, r: &Row, data: Bytes) -> Result<Bytes> {
-        let d = self.payload(k, r, data)?;
+    fn decode(&self, k: &mut impl Keyring, r: &Row, mut data: Bytes) -> Result<Bytes> {
+        let payload = self.payload(k, r, &mut data)?;
         let out = if r.0[2] == 1 {
-            inflate(&d, r.plain())?
+            inflate(payload, r.plain())?
         } else {
-            d
+            Zeroizing::new(payload.to_vec())
         };
         check(out.len() == r.plain())?;
         Ok(out)
@@ -628,6 +618,18 @@ impl Project {
     ) -> Result<Bytes> {
         self.live(k)?;
         let r = self.find(kind, seq)?;
+        self.read_row(s, k, r)
+    }
+    /// The bytes of one record, exactly as the directory names them.
+    fn record(&self, s: &mut impl Storage, r: &Row) -> Result<Bytes> {
+        let mut d = Zeroizing::new(vec![0; span(r.stored(), self.rs)]);
+        s.read(r.at(), &mut d)?;
+        if hash(&d) != r.digest() {
+            return Err(Error::Integrity);
+        }
+        Ok(d)
+    }
+    fn read_row(&self, s: &mut impl Storage, k: &mut impl Keyring, r: &Row) -> Result<Bytes> {
         let d = self.record(s, r)?;
         self.decode(k, r, d)
     }
@@ -712,9 +714,9 @@ impl Project {
             seq += 1;
         }
         for old in after {
-            let d = self.record(s, &old)?;
-            let d = self.payload(k, &old, d)?;
-            tx.put(&mut self, s, k, old, &d, seq)?;
+            let mut d = self.record(s, &old)?;
+            let payload = self.payload(k, &old, &mut d)?;
+            tx.put(&mut self, s, k, old, payload, seq)?;
             seq += 1;
         }
         check(seq > 0)?;
@@ -723,13 +725,33 @@ impl Project {
     }
     /// Verify every historical byte plus every active AEAD tag. No plaintext leaves this call.
     pub fn verify(&self, s: &mut impl Storage, k: &mut impl Keyring) -> Result<()> {
+        self.verify_and_read(s, k, []).map(|_| ())
+    }
+    /// Verify the entire project and retain a small selection of blocks from this pass.
+    /// Coordinates must be distinct. Missing blocks return None in request order.
+    /// No selected bytes leave the call if any check fails, even on an unselected block.
+    pub fn verify_and_read<const N: usize>(
+        &self,
+        s: &mut impl Storage,
+        k: &mut impl Keyring,
+        wanted: [(u16, u32); N],
+    ) -> Result<[Option<Bytes>; N]> {
         self.live(k)?;
+        for (i, key) in wanted.iter().enumerate() {
+            check(!wanted[..i].contains(key))?;
+        }
         check(s.extent()? == self.head.end)?;
         Check::new(self).run(s, usize::MAX)?;
+        let mut selected = core::array::from_fn(|_| None);
         for r in &self.rows {
-            self.read(s, k, r.kind(), r.seq())?;
+            self.live(k)?;
+            let bytes = self.read_row(s, k, r)?;
+            if let Some(i) = wanted.iter().position(|&key| key == (r.kind(), r.seq())) {
+                selected[i] = Some(bytes);
+            }
         }
-        Ok(())
+        self.live(k)?;
+        Ok(selected)
     }
     /// Call on a private copy. Repair only after the trusted directory, digest and AEAD agree.
     pub fn repair_copy(s: &mut impl Storage, k: &mut impl Keyring) -> Result<Self> {

@@ -47,6 +47,17 @@ jobs:
           persist-credentials: false
           # Full history in the queue: T is the merge base of the queue commit and main.
           fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
+          # Keep the commit graph. Only this selector job needs a sparse worktree.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/
+            /.github/workflows/
+            /.github/ci-impact.toml
+            /tools/ci_impact.py
+            /tools/merge_hold.py
+            /tools/main_repeat.py
+            /tools/merge_hold_recheck.py
+            Cargo.toml
       - name: Decide whether these jobs may skip
         id: gate
         uses: ./.github/actions/merge-group-gate
@@ -70,6 +81,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Pinned Rust toolchain
@@ -128,6 +142,17 @@ jobs:
             python3 -B tools/tokenguard.py run -- python3 -B tools/build.py --kernel-feature "$feature"
             python3 -B tools/tokenguard.py run -- python3 -B tools/run_virtio_snd.py --case "$case_name"
           done
+      - name: Sound service and the right to use it (#1853)
+        run: |
+          set -euo pipefail
+          # Each H03 profile builds the catalog example from the SDK workspace offline.
+          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml
+          for name in bootstrap ipc full right pcm; do
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/xhci-native/audio-$name"
+            python3 -B tools/tokenguard.py run -- python3 -B tools/build.py --kernel-feature "test-h03-audio-$name"
+            python3 -B tools/tokenguard.py run -- python3 -B tools/run_h03_audio.py --case "$name"
+          done
+          python3 -B tools/tokenguard.py run -- python3 -B tools/run_h03_audio.py --case pcm-absent
       - name: Kernel-only NVMe disk on bus 0 and behind a root port (issue 1755)
         run: |
           set -euo pipefail
@@ -155,6 +180,12 @@ jobs:
             build/xhci-native/usb/usb-hid-hub-report.json
             build/xhci-native/usb/usb-hid-refuse-tablet-report.json
             build/xhci-native/usb/usb-hid-refuse-storage-report.json
+            build/xhci-native/audio-bootstrap/h03-audio-bootstrap.json
+            build/xhci-native/audio-full/h03-audio-full.json
+            build/xhci-native/audio-ipc/h03-audio-ipc.json
+            build/xhci-native/audio-pcm/h03-audio-pcm-absent.json
+            build/xhci-native/audio-pcm/h03-audio-pcm.json
+            build/xhci-native/audio-right/h03-audio-right.json
             build/xhci-native/usb/usb-hid-neighbour-report.json
             build/xhci-native/snd/virtio-snd-normal-report.json
             build/xhci-native/snd/virtio-snd-no-device-report.json

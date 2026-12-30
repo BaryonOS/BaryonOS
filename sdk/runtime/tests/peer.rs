@@ -1,4 +1,4 @@
-use nieuw_os_sdk_runtime::peer::Peer;
+use nieuw_os_sdk_runtime::peer::{Peer, Storage};
 use std::cell::Cell;
 
 const A: u64 = 21 | (1 << 32);
@@ -48,4 +48,38 @@ fn half_a_place_is_empty() {
     for page in [[2, 9, 0], [2, 0, B], [2, 9, 21]] {
         is(read(page), 0, None);
     }
+}
+
+#[test]
+fn a_storage_service_counts_only_with_all_its_words() {
+    let read = |page: [u64; 4]| Storage::read(|at| page[(at as usize - 960) / 8]);
+    assert_eq!((read([0; 4]).there, read([0; 4]).epoch()), (None, 1));
+    let (pid, send, receive) = read([4, 9, A, B]).there.unwrap();
+    assert_eq!(
+        (pid, send.handle().raw(), receive.handle().raw()),
+        (9, A, B)
+    );
+    assert_eq!(read([4, 9, A, B]).epoch(), 3);
+    for page in [
+        [3, 9, A, B],
+        [4, 0, A, B],
+        [4, 9, 0, B],
+        [4, 9, A, 0],
+        [4, 9, A, A],
+    ] {
+        assert_eq!(read(page).there, None);
+    }
+    // The kernel writes in between.
+    let count = Cell::new(0);
+    let torn = Storage::read(|at| {
+        count.set(count.get() + 1);
+        let page = if count.get() < 5 {
+            [2, 8, A, B]
+        } else {
+            [4, 9, B, A]
+        };
+        page[(at as usize - 960) / 8]
+    });
+    assert_eq!(torn.there, None);
+    assert_ne!(torn, read([4, 9, B, A]), "the next look finds the new one");
 }

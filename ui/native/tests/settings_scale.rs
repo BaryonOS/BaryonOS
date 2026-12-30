@@ -81,24 +81,24 @@ fn drawn_label<'a>(
     match node.id {
         SemanticId::Back => None,
         SemanticId::Refresh if wide => None,
-        SemanticId::NewDocument => Some(if wide { UI.new_document } else { UI.new }),
-        SemanticId::CollectionFilter => Some(UI.projects),
+        SemanticId::NewDocument => Some(if wide { UI.new_document() } else { UI.new() }),
+        SemanticId::CollectionFilter => Some(UI.projects()),
         SemanticId::DocumentMenu => Some("···"),
         SemanticId::RecentlyDeleted => {
             // Every caller renders at 200 %.
             let font = Font::new(Size::Body, Weight::Semibold, true);
-            let width = font.measure(UI.fs_recent).div_ceil(2);
+            let width = font.measure(UI.fs_recent()).div_ceil(2);
             Some(if width + 16 <= layout.recently_deleted.width {
-                UI.fs_recent
+                UI.fs_recent()
             } else {
-                UI.fs_recent_short
+                UI.fs_recent_short()
             })
         }
-        SemanticId::Rename => Some(UI.editor_rename),
-        SemanticId::Organize => Some(UI.editor_organize),
-        SemanticId::History => Some(UI.editor_history),
+        SemanticId::Rename => Some(UI.editor_rename()),
+        SemanticId::Organize => Some(UI.editor_organize()),
+        SemanticId::History => Some(UI.editor_history()),
         // Check the wider action on the narrow tool button.
-        SemanticId::DocumentTool if layout.tool.width < 156 => Some(UI.editor_write),
+        SemanticId::DocumentTool if layout.tool.width < 156 => Some(UI.editor_write()),
         _ => Some(node.label),
     }
 }
@@ -203,5 +203,66 @@ fn persisted_200_percent_renders_workspace_screens_without_clipped_labels() {
                 assert_eq!(ui.view().screen, Screen::Editor);
             }
         }
+    });
+}
+
+#[test]
+fn open_history_reflows_both_versions_when_system_text_size_changes() {
+    run(|| {
+        let host = Host::new();
+        let earlier = format!("{}\nOLD", "earlier ".repeat(48));
+        let current = format!("{}\nNEW", "current ".repeat(48));
+        for text in [&earlier, &current] {
+            host.borrow_mut().seed_named(0, b"Trip", text.as_bytes());
+        }
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.resize(Viewport::new(800, 500, Scale::Percent100, 2).unwrap())
+            .unwrap();
+        ui.open(0).unwrap();
+        ui.begin_history().unwrap();
+        let original = *ui.view().workspace.comparison();
+        ui.system_look(false, false, 200).unwrap();
+        let enlarged = *ui.view().workspace.comparison();
+        assert!(enlarged.total > original.total);
+        assert!(enlarged.more());
+
+        let mut seen = [false; 2];
+        loop {
+            let view = ui.view();
+            assert_eq!(view.screen, Screen::History);
+            assert_eq!(view.contents, Some(current.as_str()));
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+            for node in &nodes[..count] {
+                if matches!(node.id, SemanticId::Comparison(_)) {
+                    seen[0] |= node.value == Some("OLD");
+                    seen[1] |= node.value == Some("NEW");
+                }
+            }
+            let page = view.workspace.comparison();
+            if !page.more() {
+                break;
+            }
+            let top = page.top;
+            let generation = view.generation;
+            ui.activate_semantic(SemanticId::NextPage, generation)
+                .unwrap();
+            assert!(ui.view().workspace.comparison().top > top);
+        }
+        assert_eq!(seen, [true, true]);
+        ui.system_look(false, false, 100).unwrap();
+        let view = ui.view();
+        assert_eq!(view.screen, Screen::History);
+        assert_eq!(view.workspace.comparison().total, original.total);
+        assert_eq!(view.contents, Some(current.as_str()));
     });
 }

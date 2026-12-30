@@ -1,0 +1,108 @@
+<!-- source: 046f743f status: ai-verified -->
+<header class="wrap app-intro">
+<h1 id="h1">Las aplicaciones de Baryon OS</h1>
+<p class="lead">La versión de prueba tiene cinco aplicaciones propias. Se ejecutan en una máquina virtual y funcionan sin Internet.</p>
+<p class="label plan">Aún no están listas para el uso diario</p>
+<div class="row"><a href="/docs/fit/">¿Es Baryon OS para mí?</a><a href="/docs/apps/">Aplicaciones y permisos</a><a href="/docs/organisations/">Para organizaciones</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="eager" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Estudio de diseño</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Ampliar imagen</a>
+<span class="description">La calculadora gráfica muestra dos fórmulas junto a sus gráficas. El punto indica la posición que estás consultando.</span></figcaption></figure></header>
+<section id="apps" class="chap wide" data-p aria-labelledby="h-apps">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-apps">Cinco aplicaciones en la versión de prueba</h2>
+<p>Lo que puede hacer hoy cada aplicación.</p></header>
+<ul class="plates five">
+<li class="is">[[i-bestanden]]<b>Archivos</b><span>Escribir, organizar documentos de texto, buscar en ellos, y restaurar versiones anteriores. Solo texto</span></li>
+<li class="is">[[v-calc]]<b>Calculadora</b><span>Cálculo exacto con fracciones, historial y memoria</span></li>
+<li class="is">[[i-list]]<b>Hojas de cálculo</b><span>Una tabla (CSV) con fórmulas, deshacer y guardar</span></li>
+<li class="is">[[i-image]]<b>Fotos</b><span>Se abre, pero todavía no puede cargar ninguna foto. Antes tiene que ser seguro</span></li>
+<li class="is">[[v-mb-help]]<b>Diagnóstico</b><span>Ayuda sin Internet. Todavía no recibe información sobre fallos</span></li></ul>
+<div class="under">
+<details class="fold">
+<summary>Por qué cada aplicación funciona así[[i-plus]]</summary>
+<div>
+<p><b>Archivos.</b> Un solo lugar para buscar, volver atrás y ver quién tiene acceso. Ves dos versiones una junto a otra antes de recuperar una.</p>
+<p><b>Calculadora.</b> Un tercio sigue siendo un tercio, así que 1 ÷ 3 × 3 es exactamente 1. Vale siempre que los números no sean demasiado grandes.</p>
+<p><b>Hojas de cálculo.</b> Abre una tabla CSV desde Archivos, modifica una celda y guarda el cambio.</p>
+<p><b>Fotos.</b> Una imagen dañada no debe perjudicar al sistema. Solo una versión de prueba ha mostrado una imagen, y esa venía integrada.</p>
+<p><b>Diagnóstico.</b> La ayuda hace más falta cuando algo no funciona. Y «No lo sé» es mejor que algo inventado.</p></div></details>
+<details class="fold">
+<summary>Lo que sigue siendo familiar[[i-plus]]</summary>
+<div>
+<p>La barra de tareas, el menú, las ventanas y los atajos.</p>
+<p>Puedes cambiar de idioma sin conexión. Los controles de la hoja de cálculo se muestran en el idioma elegido. <a href="/docs/profiles/#interface-language">¿Cómo cambias de idioma?</a></p>
+<p>En Accesibilidad puedes reducir el movimiento o detener las animaciones. Hay un teclado en pantalla. El control táctil y el lector de pantalla aún no están disponibles.</p>
+<p>Un mensaje importante siempre lleva palabras, nunca solo color.</p></div></details></div></div></section>
+<section id="all" class="chap wide" data-p aria-labelledby="h-all">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-all">Una aplicación solo ve el texto copiado cuando lo pegas</h2>
+</header>
+<div class="under">
+<p class="label is">Funciona entre Archivos y Calculadora en una máquina virtual</p>
+<details class="fold">
+<summary>Lo que es igual en todas las aplicaciones[[i-plus]]</summary>
+<div>
+<p><b>Copiar y pegar.</b> Esto ya funciona entre Archivos y Calculadora en un ordenador de pruebas.</p>
+<p><b>Nada se pierde sin avisar.</b> ¿Ha cambiado un documento entretanto? Entonces el sistema lo dice y no toca la versión más reciente.</p>
+<p><b>Un archivo cada vez.</b> Otra aplicación recibe el documento que abres con ella. Archivos, por su parte, puede acceder a todos los documentos.</p>
+<p><b>Internet corriente.</b> Internet simplemente forma parte del sistema. Cada aplicación debería necesitar su propio permiso. Ver y cambiar eso para cada aplicación aún no se ha construido.</p></div></details></div></div></section>
+<section class="wrap story-grid" id="graph">
+<div><p>Calculadora gráfica · diseño</p><h2>Cada fórmula junto a su gráfica</h2><p>El diseño de la calculadora muestra cada fórmula junto a su gráfica y una tabla de valores. Cada par de números de la tabla es un punto de la gráfica. La calculadora de la versión de prueba todavía no tiene gráficas.</p>
+</div><figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-data-390-licht.webp"><img width="1366" height="768" src="/assets/h16-data-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Estudio de diseño</strong> <a class="study-zoom" href="/assets/h16-data-1366-licht.webp">Ampliar imagen</a>
+<span class="description">Cada par de números de la tabla representa un punto en la gráfica.</span></figcaption></figure></section>
+<section class="wrap story-grid" id="budget"><div><h2>Ver cómo se compone un total</h2><p>El diseño de la hoja de cálculo muestra qué partidas se suman. Los 172,90 € adicionales son la reserva del diez por ciento.</p>
+<table><caption>Presupuesto</caption><tbody><tr><th scope="row">Estudios de vidrio</th><td>€ 504</td></tr><tr><th scope="row">Fotos aéreas</th><td>€ 520</td></tr><tr><th scope="row">Notas de campo</th><td>€ 225</td></tr><tr><th scope="row">Programas</th><td>€ 240</td></tr><tr><th scope="row">Postales</th><td>€ 240</td></tr></tbody></table>
+<p>Total <output>€ 1 901,90</output></p><a href="/docs/apps/">Archivos y privacidad [[i-fwd]]</a></div><figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-sheets390.webp"><img width="1366" height="768" src="/assets/h16-sheets1366.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Estudio de diseño</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Ampliar imagen</a>
+<span class="description">Ejemplo con cinco partidas. 1729 € + 172,90 € = 1901,90 €.</span></figcaption></figure></section>
+<section id="planned" class="chap wide" data-p aria-labelledby="h-planned">
+<div class="wrap">
+<header class="say mid">
+<h2 id="h-planned">Estas se añadirán</h2></header>
+<ul class="plates small">
+<li class="plan">[[i-web]]<b>Navegador</b></li>
+<li class="plan">[[v-mb-mail]]<b>Correo</b></li>
+<li class="plan">[[i-klok]]<b>Calendario</b></li>
+<li class="plan">[[i-doc]]<b>Documentos</b></li>
+<li class="plan">[[try-play]]<b>Vídeo</b></li>
+<li class="plan">[[v-volume]]<b>Música</b></li>
+<li class="plan">[[i-draw]]<b>Crear</b></li>
+<li class="plan">[[v-camera]]<b>Capturas de pantalla</b></li>
+<li class="plan">[[i-lock]]<b>VPN</b></li>
+<li class="plan">[[try-play]]<b>Juegos</b></li>
+<li class="plan">[[i-device]]<b>Tu PC, a distancia</b></li></ul>
+<div class="under">
+<p class="label plan">Previsto</p>
+<details class="fold">
+<summary>Lo que incluirá[[i-plus]]</summary>
+<div>
+<p><b>Navegador.</b> Con un motor que se mantiene actualizado. Antes de descargar algo, se te pregunta. El motor aún no se ha elegido.</p>
+<p><b>Correo y calendario.</b> ¿Sin conexión? Entonces tu mensaje espera a salvo.</p>
+<p><b>Documentos, vídeo y música.</b> Si algo no se puede abrir, el sistema lo dice. El original se queda como estaba.</p>
+<p><b>Capturas de pantalla.</b> La pantalla de bloqueo y todo lo que hayas denegado quedan fuera de la imagen.</p>
+<p><b>Juegos.</b> Probados para cada juego y cada ordenador. No hay garantía de que todos los juegos funcionen.</p>
+<p>Instalar aplicaciones de otros desarrolladores vendrá más adelante. También las funciones para un servidor doméstico (NAS). El PC va primero.</p></div></details></div></div></section>
+<section class="chap next" aria-labelledby="h-next">
+<div class="wrap">
+<p class="year">A continuación</p><a class="go1" href="/docs/testing/">
+<h2 id="h-next">Pruebas y evidencia</h2><span>Cómo se probaron los resultados y qué no demuestran.</span>[[i-fwd]]</a>
+<div class="onward">
+<h3>Más sobre esto</h3>
+<ul>
+<li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-TASKS.md">Todas las tareas y pruebas previstas</a></li>
+<li><a href="/docs/profiles/">Perfiles y accesibilidad</a></li></ul></div></div></section>
+<script type="application/json" id="say">{
+"got": "Ha recibido tu dirección",
+"nothing": "No ha visto nada",
+"pasted": [
+"{app} ha recibido tu dirección. Las otras dos no saben nada.",
+"Ahora dos aplicaciones tienen tu dirección. La tercera no sabe nada.",
+"Ahora las tres tienen tu dirección. Cada vez lo has decidido tú."
+]
+}</script>

@@ -104,6 +104,7 @@ fn reads(operation: u16) -> bool {
             | wire::LIST
             | wire::COLLECTION_STAT
             | wire::DOMAIN_STAT
+            | wire::SPACE
             | wire::VERSION_STAT
             | wire::PROVENANCE_STAT
             | wire::SEARCH
@@ -123,6 +124,7 @@ pub struct VolumeSession<T> {
     budget: usize,
     next_id: u64,
     closed: bool,
+    pending: bool,
 }
 
 impl<T: Transport> VolumeSession<T> {
@@ -154,7 +156,43 @@ impl<T: Transport> VolumeSession<T> {
             budget,
             next_id: 1,
             closed: false,
+            pending: false,
         })
+    }
+
+    /// Hold the initial binding before any request; callers may start their local UI.
+    pub fn defer_initial(&mut self) -> Result<(), Error> {
+        if self.closed {
+            return Err(Error::Closed);
+        }
+        if self.next_id != 1 || self.pending {
+            return Err(Error::InvalidRequest);
+        }
+        self.pending = true;
+        Ok(())
+    }
+
+    /// Activate only the held initial binding; replacement still needs fresh grants.
+    pub fn activate_initial(
+        &mut self,
+        epoch: u64,
+        service: u64,
+        send: SendEndpoint,
+        receive: ReceiveEndpoint,
+    ) -> Result<(), Error> {
+        if self.closed {
+            return Err(Error::Closed);
+        }
+        if !self.pending
+            || epoch != self.epoch
+            || service != self.service
+            || send != self.send
+            || receive != self.receive
+        {
+            return Err(Error::InvalidConfiguration);
+        }
+        self.pending = false;
+        Ok(())
     }
 
     pub fn is_closed(&self) -> bool {
@@ -178,6 +216,9 @@ impl<T: Transport> VolumeSession<T> {
     fn fresh(&mut self) -> Result<u64, Error> {
         if self.closed {
             return Err(Error::Closed);
+        }
+        if self.pending {
+            return Err(Error::Busy);
         }
         let id = self.next_id;
         self.next_id = id.checked_add(1).ok_or(Error::RequestIdsExhausted)?;
@@ -228,6 +269,9 @@ impl<T: Transport> VolumeSession<T> {
     ) -> Result<(wire::Header, [u8; wire::SIZE]), Error> {
         if self.closed {
             return Err(Error::Closed);
+        }
+        if self.pending {
+            return Err(Error::Busy);
         }
         self.attempt(h, data, token)
     }
@@ -376,9 +420,19 @@ impl<T: Transport> VolumeSession<T> {
         Ok(self.exchange(&h, name)?.0.revision)
     }
 
+    #[inline(never)]
+    // Share header-only requests within the native Files code budget.
+    fn query(
+        &mut self,
+        operation: u16,
+        object: u64,
+    ) -> Result<(wire::Header, [u8; wire::SIZE]), Error> {
+        let h = self.header(operation, object)?;
+        self.exchange(&h, &[])
+    }
+
     pub fn stat(&mut self, object: u64) -> Result<Stat, Error> {
-        let h = self.header(wire::STAT, object)?;
-        let (reply, body) = self.exchange(&h, &[])?;
+        let (reply, body) = self.query(wire::STAT, object)?;
         let data = wire::data(&body, wire::STAT_LENGTH as usize);
         let mut name = [0; NAME];
         name.copy_from_slice(&data[..NAME]);
@@ -496,18 +550,6 @@ impl<T: Transport> VolumeSession<T> {
         })
     }
 
-    /// One "Recently deleted" entry for own `object`, or `None` when the slot
-    /// is present, never used or purged. Stamps first (S09-OWN-DOMAIN-READS
-    /// 2.2), then the name of the version its DELETE pushed (selector 1).
-    fn deleted_entry(&mut self, object: u64) -> Result<Option<Deleted>, Error> {
-        let revision = match self.stat(object) {
-            Ok(_) | Err(Error::NotFound { revision: 0, .. }) => return Ok(None),
-            Err(Error::NotFound { revision, .. }) => revision,
-            Err(error) => return Err(error),
-        };
-        self.deleted_at_revision(object, revision)
-    }
-
     fn deleted_at_revision(
         &mut self,
         object: u64,
@@ -562,14 +604,15 @@ impl<T: Transport> VolumeSession<T> {
     }
 
     fn domain_clock(&mut self, base: u64) -> Result<(u64, u64), Error> {
-        let h = self.header(wire::DOMAIN_STAT, base)?;
-        let (reply, _) = self.exchange(&h, &[]).map_err(stale_is_conflict)?;
+        let (reply, _) = self
+            .query(wire::DOMAIN_STAT, base)
+            .map_err(stale_is_conflict)?;
         Ok((reply.revision, reply.aux))
     }
 
     fn change_lost(&mut self) -> Result<bool, Error> {
-        let h = self.header(wire::DOMAIN_STAT, (self.domain * PER_DOMAIN) as u64)?;
-        Ok(self.exchange(&h, &[])?.0.count != 0)
+        let (reply, _) = self.query(wire::DOMAIN_STAT, (self.domain * PER_DOMAIN) as u64)?;
+        Ok(reply.count != 0)
     }
 
     fn read(&mut self, object: u64, revision: u64, out: &mut [u8]) -> Result<(), Error> {
@@ -583,9 +626,15 @@ impl<T: Transport> VolumeSession<T> {
         selector: usize,
         out: &mut [u8],
     ) -> Result<(), Error> {
-        self.read_chunks(object, revision, selector, 0..out.len(), |offset, bytes| {
-            out[offset..offset + bytes.len()].copy_from_slice(bytes);
-        })
+        self.read_chunks(
+            object,
+            revision,
+            selector,
+            0..out.len(),
+            &mut |offset, bytes| {
+                out[offset..offset + bytes.len()].copy_from_slice(bytes);
+            },
+        )
     }
 
     /// Refuse a version that carries the project signature. Read-only.
@@ -611,7 +660,7 @@ impl<T: Transport> VolumeSession<T> {
         revision: u64,
         selector: usize,
         range: Range<usize>,
-        mut consume: impl FnMut(usize, &[u8]),
+        consume: &mut dyn FnMut(usize, &[u8]),
     ) -> Result<(), Error> {
         let mut offset = range.start;
         while offset < range.end {
@@ -727,6 +776,15 @@ struct Upload {
     offset: usize,
 }
 
+/// The commit whose reply was lost.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Sent {
+    id: u64,
+    revision: u64,
+    length: usize,
+    content_sum: u64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SaveProgress {
     Writing { completed: usize, total: usize },
@@ -752,8 +810,11 @@ pub struct DocumentSession<'a, T> {
     viewed: Option<(u64, u64, usize)>,
     /// The version of another writer that `viewed` shows instead.
     stored: Option<Stat>,
+    /// The unchanged document of which the unsaved draft is a copy.
+    copied: Option<Loaded>,
     conflict: bool,
     uncertain: bool,
+    sent: Option<Sent>,
     /// The next commit leaves the history as it is.
     replace: bool,
 }
@@ -786,8 +847,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             replace: false,
             viewed: None,
             stored: None,
+            copied: None,
             conflict: false,
             uncertain: false,
+            sent: None,
         })
     }
 
@@ -818,6 +881,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     pub fn is_closed(&self) -> bool {
         self.session.is_closed()
     }
+    pub fn volume_epoch(&self) -> u64 {
+        self.session.epoch
+    }
     pub fn is_conflicted(&self) -> bool {
         self.conflict
     }
@@ -831,8 +897,25 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     pub fn is_saving(&self) -> bool {
         self.upload.is_some()
     }
+    /// The next `save_next` waits for the disk, which can take a minute. The caller shows
+    /// first that the save runs.
+    pub fn commits_next(&self) -> bool {
+        matches!((self.upload, self.loaded), (Some(upload), Some(loaded))
+            if upload.offset == loaded.length)
+    }
     pub fn volume(&self) -> &VolumeSession<T> {
         &self.session
+    }
+
+    /// The held volume is now available; keep local edits and independent project state.
+    pub fn activate_volume(
+        &mut self,
+        epoch: u64,
+        service: u64,
+        send: SendEndpoint,
+        receive: ReceiveEndpoint,
+    ) -> Result<(), Error> {
+        self.session.activate_initial(epoch, service, send, receive)
     }
 
     fn available(&self) -> Result<(), Error> {
@@ -1102,11 +1185,14 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// version stays in the history. A name that the draft did not change
     /// follows the stored one. A still newer version refuses the save again.
     pub fn keep_draft(&mut self) -> Result<(), Error> {
+        self.rebase_draft(self.renamed())
+    }
+
+    fn rebase_draft(&mut self, keep_name: bool) -> Result<(), Error> {
         self.editable()?;
         let stat = self.stored.take().ok_or(Error::InvalidRequest)?;
-        let renamed = self.renamed();
         let loaded = self.loaded.as_mut().ok_or(Error::NotLoaded)?;
-        if !renamed {
+        if !keep_name {
             loaded.name = stat.name;
             loaded.name_length = stat.name_length;
         }
@@ -1115,6 +1201,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         loaded.revision = stat.revision;
         loaded.original_length = stat.length;
         loaded.created = false;
+        self.copied = None;
         self.buffers.original.copy_from_slice(self.buffers.staging);
         self.conflict = false;
         self.forget_history();
@@ -1135,20 +1222,90 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// The decision for both: the draft becomes a new, unsaved document in the
     /// free slot `object`, and the stored version is left alone.
     pub fn keep_both(&mut self, object: u64, name: &[u8]) -> Result<(), Error> {
+        self.copy_to(object, name, false)
+    }
+
+    /// Start an unsaved personal copy of the complete verified text shown in
+    /// history, even if the caller requested only a short preview. The target
+    /// uses the usual free-slot and deletion checks and is not reserved.
+    pub fn copy_viewed_history(&mut self, object: u64, name: &[u8]) -> Result<(), Error> {
+        self.copy_to(object, name, true)
+    }
+
+    fn copy_to(&mut self, object: u64, name: &[u8], history: bool) -> Result<(), Error> {
         let loaded = self.loaded.ok_or(Error::NotLoaded)?;
         #[cfg(feature = "projects")]
         if self.routes(loaded.object) {
             return Err(Error::InvalidRequest);
         }
         self.writable()?;
+        let unchanged = !self.conflict && !self.is_dirty();
+        let length = if history {
+            if self.session.domain != 0
+                || object >= PER_DOMAIN as u64
+                || object == loaded.object
+                || self.stored.is_some()
+            {
+                return Err(Error::InvalidRequest);
+            }
+            if !unchanged {
+                return Err(Error::UnsavedChanges);
+            }
+            let text = self.viewed_history().ok_or(Error::InvalidRequest)?;
+            if crate::byuf::is_project(text.as_bytes())
+                || crate::byuf::is_project(&self.buffers.draft[..loaded.length])
+            {
+                return Err(Error::ProtectedProject);
+            }
+            let length = text.len();
+            if self.metadata()?.revision != loaded.revision {
+                return Err(Error::Conflict);
+            }
+            length
+        } else {
+            loaded.length
+        };
+        // Preserve the complete current draft until all fallible checks finish.
         self.start_draft(object, name, true, loaded.length)?;
+        if unchanged {
+            // What `discard_copy` puts back.
+            self.buffers.original.copy_from_slice(self.buffers.draft);
+            self.copied = Some(loaded);
+        }
+        if history {
+            self.buffers.draft[..length].copy_from_slice(&self.buffers.staging[..length]);
+            self.buffers.draft[length..].fill(0);
+            self.loaded.as_mut().unwrap().length = length;
+        }
         self.forget_history();
         Ok(())
+    }
+
+    /// The unsaved draft is a copy made from a clean document or its history.
+    pub fn is_copy(&self) -> bool {
+        self.copied.is_some()
+    }
+
+    /// Give up that copy: the document is open again as it was. Nothing is read
+    /// or written. False when there is no copy, while it is being saved, and
+    /// when it may be stored: then it stays an unsaved draft.
+    pub fn discard_copy(&mut self) -> bool {
+        if self.is_saving() || self.uncertain {
+            return false;
+        }
+        let Some(loaded) = self.copied.take() else {
+            return false;
+        };
+        self.buffers.draft.copy_from_slice(self.buffers.original);
+        self.loaded = Some(loaded);
+        self.conflict = false;
+        true
     }
 
     #[inline(never)]
     fn unload(&mut self) {
         self.loaded = None;
+        self.copied = None;
         self.buffers.draft.fill(0);
         self.buffers.original.fill(0);
     }
@@ -1166,6 +1323,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             created: false,
         });
         self.conflict = false;
+        self.copied = None;
     }
 
     /// Start a local draft only after STAT proves absence and supplies the
@@ -1222,6 +1380,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.leave_project();
         let mut title = [0; NAME];
         title[..name.len()].copy_from_slice(name);
+        self.copied = None;
         self.buffers.draft[keep..].fill(0);
         self.buffers.original.fill(0);
         self.loaded = Some(Loaded {
@@ -1294,8 +1453,11 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     pub fn discard_changes(&mut self) -> Result<(), Error> {
         self.idle()?;
         let loaded = self.loaded.as_mut().ok_or(Error::NotLoaded)?;
+        // Only an explicit discard gives up a draft restored to its old contents.
+        self.sent = None;
         if loaded.created {
             self.loaded = None;
+            self.copied = None;
             return Ok(());
         }
         self.buffers.draft.copy_from_slice(self.buffers.original);
@@ -1303,6 +1465,21 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         loaded.name = loaded.original_name;
         loaded.name_length = loaded.original_name_length;
         Ok(())
+    }
+
+    /// After the volume service was replaced: give `app` its right again, on the document
+    /// as it is now. Returns that revision.
+    pub fn open_in_app_again(
+        &mut self,
+        app: usize,
+        object: u64,
+        write: bool,
+    ) -> Result<u64, Error> {
+        self.available()?;
+        self.idle()?;
+        let revision = self.session.stat(object)?.revision;
+        self.open_in_app(app, object, revision, write)?;
+        Ok(revision)
     }
 
     pub fn metadata(&mut self) -> Result<Stat, Error> {
@@ -1639,7 +1816,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                 entry.revision,
                 0,
                 0..stat.length,
-                |_, bytes| {
+                &mut |_, bytes| {
                     sum = volume_core::checksum_update(sum, bytes);
                 },
             )
@@ -1678,6 +1855,17 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         Ok(())
     }
 
+    /// Committed personal storage, including previous versions. This reserves no space.
+    pub fn personal_space(&mut self) -> Result<client::Space, Error> {
+        self.available()?;
+        self.idle()?;
+        if self.session.domain != 0 {
+            return Err(Error::InvalidRequest);
+        }
+        let (reply, _) = self.session.query(wire::SPACE, 0)?;
+        client::Space::from_reply(&reply).map_err(Error::Service)
+    }
+
     /// The volume may show an older state than the last saved one (#1862).
     pub fn change_lost(&mut self) -> Result<bool, Error> {
         self.available()?;
@@ -1689,24 +1877,60 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// lists present, never-used or purged slots. All-or-nothing: `out` is
     /// unchanged on any error, and a concurrent change reports Conflict.
     pub fn deleted(&mut self, out: &mut [Deleted; PER_DOMAIN]) -> Result<usize, Error> {
+        let mut staged = [Deleted::EMPTY; PER_DOMAIN];
+        let (count, _) = self.scan_slots(Some(&mut staged))?;
+        *out = staged;
+        Ok(count)
+    }
+
+    /// Find a personal slot without probing past the first gap. Creation
+    /// rechecks the revision and retained history before using it.
+    pub fn first_free_object(&mut self) -> Result<Option<u64>, Error> {
+        if self.session.domain != 0 {
+            return Err(Error::InvalidRequest);
+        }
+        Ok(self.scan_slots(None)?.1)
+    }
+
+    /// With a recovery buffer, collect every tombstone. Otherwise stop at
+    /// the first unused or purged slot. Neither result reserves the slot.
+    #[inline(never)]
+    fn scan_slots(
+        &mut self,
+        mut recovery: Option<&mut [Deleted; PER_DOMAIN]>,
+    ) -> Result<(usize, Option<u64>), Error> {
         self.available()?;
         self.idle()?;
-        let mut staged = [Deleted::EMPTY; PER_DOMAIN];
         let mut count = 0;
+        let mut free = None;
         let base = (self.session.domain * PER_DOMAIN) as u64;
         let before = self.session.domain_clock(base)?;
         for object in base..base + PER_DOMAIN as u64 {
-            if let Some(entry) = self.session.deleted_entry(object)? {
-                staged[count] = entry;
-                count += 1;
+            let deleted = match self.session.stat(object) {
+                Ok(_) => continue,
+                Err(Error::NotFound { revision: 0, .. }) => None,
+                Err(Error::NotFound { revision, .. }) => {
+                    self.session.deleted_at_revision(object, revision)?
+                }
+                Err(error) => return Err(error),
+            };
+            match (recovery.as_mut(), deleted) {
+                (Some(rows), Some(entry)) => {
+                    rows[count] = entry;
+                    count += 1;
+                }
+                (None, None) => {
+                    free = Some(object);
+                    break;
+                }
+                _ => {}
             }
         }
         // A delete or purge can change even a slot omitted from the result.
         if self.session.domain_clock(base)? != before {
             return Err(Error::Conflict);
         }
-        *out = staged;
-        Ok(count)
+        Ok((count, free))
     }
 
     // RESTORE and PURGE also operate on live documents. Require a tombstone first.
@@ -1758,6 +1982,11 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.change_closed(wire::DELETE, object, revision, &[])
     }
 
+    /// Whether a grant for this object must wait for the local draft.
+    pub fn has_unsaved_changes(&self, object: u64) -> bool {
+        self.loaded.is_some_and(|l| l.object == object) && self.is_dirty()
+    }
+
     /// Let document app `app` read, and with `write` also save, a stored
     /// document as it is at `revision`. Only the session of Files may do this. The
     /// app keeps its right on one other document; with two of those the service
@@ -1773,7 +2002,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     ) -> Result<(), Error> {
         self.available()?;
         self.idle()?;
-        if self.loaded.is_some_and(|l| l.object == object) && self.is_dirty() {
+        if self.has_unsaved_changes(object) {
             return Err(Error::UnsavedChanges);
         }
         let mut h = self.session.header(wire::GRANT, object)?;
@@ -1862,7 +2091,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.idle()?;
         let end = offset.checked_add(out.len()).ok_or(Error::InvalidRequest)?;
         self.session
-            .read_chunks(object, revision, 0, offset..end, |at, bytes| {
+            .read_chunks(object, revision, 0, offset..end, &mut |at, bytes| {
                 out[at - offset..][..bytes.len()].copy_from_slice(bytes)
             })
             .map_err(stale_is_conflict)
@@ -1987,16 +2216,17 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// At most one APPEND or COMMIT per call. The caller may service input and
     /// cancel between calls. Draft edits are refused while an upload is live.
     pub fn save_next(&mut self) -> Result<SaveProgress, Error> {
-        // Another request, `end_in_app`, can have closed the session. The COMMIT of a plain
-        // file waits for its answer, so none is on its way and the old version stands.
-        // Files makes no such request while it saves a protected file.
-        self.available().inspect_err(|_| self.upload = None)?;
         let loaded = self.loaded.ok_or(Error::NotLoaded)?;
         let upload = self.upload.ok_or(Error::InvalidRequest)?;
+        // A project save has its own channel. Its reply may be pending
+        // even after the plain volume has gone away.
         #[cfg(feature = "projects")]
         if self.routes(loaded.object) {
             return self.save_project_next(loaded, upload);
         }
+        // Another request can have closed the plain volume. COMMIT waits
+        // for its answer, so there is no plain commit in flight here.
+        self.available().inspect_err(|_| self.upload = None)?;
         let committing = upload.offset == loaded.length;
         let mut h = wire::Header::new(
             if committing {
@@ -2028,6 +2258,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                 loaded.original_name = loaded.name;
                 loaded.original_name_length = loaded.name_length;
                 loaded.created = false;
+                self.copied = None;
                 self.buffers.original.copy_from_slice(self.buffers.draft);
                 self.upload = None;
                 Ok(SaveProgress::Saved {
@@ -2041,7 +2272,19 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                     total: loaded.length,
                 })
             }
-            Err(e) => Err(self.failed(e, committing)),
+            Err(e) => {
+                let error = self.failed(e, committing);
+                self.sent = (committing && self.uncertain).then(|| Sent {
+                    id: upload.id,
+                    revision: loaded.revision + 1,
+                    length: loaded.length,
+                    content_sum: volume_core::checksum_update(
+                        volume_core::FNV_OFFSET,
+                        &self.buffers.draft[..loaded.length],
+                    ),
+                });
+                Err(error)
+            }
         }
     }
 
@@ -2088,6 +2331,93 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                 return Ok(SaveOutcome::Saved { revision });
             }
         }
+    }
+
+    /// Drop only the volume connection and its unfinished upload. Keep the
+    /// draft and any unknown result for reconciliation with the next service.
+    pub fn disconnect_volume(&mut self) {
+        let _ = self.session.close();
+        #[cfg(feature = "projects")]
+        let project = self.is_project();
+        #[cfg(not(feature = "projects"))]
+        let project = false;
+        // The save of a project runs in the project service.
+        if !project {
+            // A retained preview belongs to this volume connection. A conflict
+            // has a separate stored decision and must keep its comparison.
+            if self.stored.is_none() && self.viewed.is_some() {
+                self.forget_history();
+            }
+            // The interrupted copy survives as an editable draft. A later
+            // save failure must never roll those edits back to the source.
+            self.copied = None;
+            self.upload = None;
+        }
+    }
+
+    /// Reconcile with the replacement without sending any mutation again.
+    pub fn replace_volume(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        self.disconnect_volume();
+        self.session = session;
+        self.settle_volume()
+    }
+
+    /// Retry the read after a service replacement without resending the mutation.
+    pub fn settle_volume(&mut self) -> Result<(), Error> {
+        if self.uncertain {
+            self.uncertain = false;
+            if let Err(error) = self.read_result() {
+                self.uncertain = true;
+                return Err(error);
+            }
+        }
+        self.sent = None;
+        Ok(())
+    }
+
+    fn read_result(&mut self) -> Result<(), Error> {
+        let Some(loaded) = self.loaded else {
+            return Ok(());
+        };
+        #[cfg(feature = "projects")]
+        if self.is_project() {
+            return Ok(());
+        }
+        // An undo can match the old bytes while a newer version is on disk.
+        let keep = self.sent.is_some() || self.is_dirty();
+        let stat = match self.stage(loaded.object, None) {
+            Ok(stat) => stat,
+            Err(Error::NotFound { revision, .. }) => {
+                if !keep {
+                    self.unload();
+                } else if !loaded.created || revision != loaded.revision {
+                    self.conflict = true;
+                }
+                return Ok(());
+            }
+            Err(Error::ContentTooLarge) => {
+                self.conflict = true;
+                return Ok(());
+            }
+            Err(error) => return Err(error),
+        };
+        if self.sent
+            == Some(Sent {
+                id: stat.request_id,
+                revision: stat.revision,
+                length: stat.length,
+                content_sum: stat.content_sum,
+            })
+        {
+            // The draft may have changed since. It is now a change of what was saved.
+            self.stored = Some(stat);
+            self.rebase_draft(true)?;
+        } else if !keep {
+            self.place_staged(loaded.object, &stat);
+        } else if stat.revision != loaded.revision {
+            self.conflict = true;
+        }
+        Ok(())
     }
 
     /// Explicit endpoint cleanup, retaining draft bytes. Closing an active
@@ -2139,5 +2469,24 @@ mod tests {
         assert_eq!(session.stat(0), Err(Error::RequestIdsExhausted));
         assert_eq!(session.stat(0), Err(Error::RequestIdsExhausted));
         assert_eq!(session.next_id, u64::MAX);
+    }
+
+    #[test]
+    fn pending_upload_never_attempts_transport_or_consumes_an_id() {
+        let mut session = VolumeSession::new(
+            NoSend,
+            7,
+            2,
+            0,
+            SendEndpoint::from_handle(Handle::from_raw((1 << 32) | 1).unwrap()),
+            ReceiveEndpoint::from_handle(Handle::from_raw((1 << 32) | 2).unwrap()),
+            1,
+        )
+        .unwrap();
+        session.defer_initial().unwrap();
+        let header = wire::Header::new(wire::BEGIN, 1, 7, 0);
+        assert_eq!(session.exchange_upload(&header, &[], 0), Err(Error::Busy));
+        assert_eq!(session.next_id, 1);
+        assert!(!session.is_closed());
     }
 }

@@ -450,8 +450,10 @@ fn reading_order_guard(ui: &mut Controller<'_, Port>, seq: &mut u64, name: &str)
             // complete ordered list before checking either direction of Tab.
             if screen == Screen::Deleted {
                 order.retain(|id| !matches!(id, SemanticId::DeletedItem(_)));
+                // After the button beside the title.
+                let rows = usize::from(order[0] == SemanticId::PurgeAll);
                 order.splice(
-                    0..0,
+                    rows..rows,
                     ui.view()
                         .workspace
                         .deleted()
@@ -621,7 +623,7 @@ fn guard_state_in(w: u32, h: u32, scale: Scale, state: State, mode: EditMode) {
                     } else {
                         2
                     };
-                    assert_eq!(versions, expected, "seeded history depth");
+                    assert_eq!(versions, expected + 1, "retained versions and current text");
                 }
                 State::ConfirmClose => {
                     ui.insert("Mine ").unwrap();

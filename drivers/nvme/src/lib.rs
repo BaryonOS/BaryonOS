@@ -37,6 +37,20 @@ const SHUTDOWN_MS: core::ops::RangeInclusive<u64> = 5_000..=60_000;
 /// Bytes of a sector at the interface, whatever the disk uses.
 const SECTOR_BYTES: usize = 512;
 
+// Identify Controller byte 77: MDTS zero imposes no limit. With CAP.MPSMIN
+// zero (required at start), the smallest nonzero MDTS is 2^1 * 4096 bytes.
+// Namespace metadata is excluded at identification.
+fn two_pages(operation: Operation) -> bool {
+    matches!(
+        operation,
+        Operation::Read {
+            offset: 0,
+            length: 8192,
+            ..
+        }
+    )
+}
+
 /// The volatile write cache of the controller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WriteCache {
@@ -308,6 +322,9 @@ impl<A: Access> Device<A> {
         }
         // A controller that transfers too little must not reveal an earlier request.
         self.access.clear(Page::Data);
+        if two_pages(operation) {
+            self.access.clear(Page::ReadTail);
+        }
         if let Some(bytes) = input {
             let page = if self.whole(operation) {
                 Page::Data
@@ -337,7 +354,7 @@ impl<A: Access> Device<A> {
         self.request = Request::Published(operation);
         self.since = now_ms;
         let blocks = self.blocks();
-        let command = match operation {
+        let mut command = match operation {
             Operation::Identity => {
                 self.ask_again(Step::Controller, now_ms);
                 return Ok(());
@@ -358,6 +375,9 @@ impl<A: Access> Device<A> {
                 self.access.physical(Page::Data),
             ),
         };
+        if two_pages(operation) {
+            command.second = self.access.physical(Page::ReadTail);
+        }
         self.issue(IO, command);
         Ok(())
     }
@@ -401,6 +421,7 @@ impl<A: Access> Device<A> {
             };
         };
         let length = match operation {
+            _ if two_pages(operation) => 2 * PAGE_BYTES,
             Operation::Read { .. } | Operation::Identity => operation.transfer() as usize,
             _ => 0,
         };
@@ -422,6 +443,11 @@ impl<A: Access> Device<A> {
                 let used = end.map_or(0, |last| last + 1);
                 data.fill(0);
                 data[..used].copy_from_slice(&reported[..used]);
+            }
+            Ok(Some(Completion::Success)) if two_pages(operation) => {
+                let (first, second) = data.split_at_mut(PAGE_BYTES);
+                self.access.load(Page::Data, 0, first);
+                self.access.load(Page::ReadTail, 0, second);
             }
             Ok(Some(Completion::Success)) if self.whole(operation) => {
                 self.access.load(Page::Data, 0, data);
@@ -808,14 +834,15 @@ impl<A: Access> Device<A> {
         if operation.is_mutating() && self.disk.write_protected {
             return Err(Error::Unsupported);
         }
+        let large = two_pages(operation) && self.access.has_read_page() && self.whole(operation);
         if let Operation::Read { offset, length, .. } = operation {
             let slice = length != 0 && offset.checked_add(length).is_some_and(|end| end <= 512);
-            if !slice && !(offset == 0 && virtio_core::whole_sectors(length)) {
+            if !large && !slice && !(offset == 0 && virtio_core::whole_sectors(length)) {
                 return Err(Error::Range);
             }
         }
         let (sector, sectors) = (operation.sector(), operation.sectors());
-        if !(1..=MAX_SECTORS).contains(&sectors)
+        if (!large && !(1..=MAX_SECTORS).contains(&sectors))
             || sector
                 .checked_add(sectors)
                 .is_none_or(|end| end > self.disk.capacity)
@@ -1048,5 +1075,134 @@ fn refusal(status: u32) -> Option<Completion> {
         0 => None,
         1 | 2 => Some(Completion::Unsupported),
         _ => Some(Completion::Io),
+    }
+}
+
+#[cfg(all(test, target_arch = "x86_64"))]
+mod read_pages {
+    use super::*;
+    use virtio_core::PHYSICAL_LIMIT;
+
+    #[repr(align(4096))]
+    struct Memory([[u8; PAGE_BYTES]; 9]);
+
+    impl Memory {
+        fn mapped(&mut self, data: u64) -> (Mapped, *mut u8) {
+            let base = (&raw mut self.0).cast::<u8>();
+            let at = |i| base.wrapping_add(i * PAGE_BYTES);
+            let mut pages = core::array::from_fn(|i| (at(2 + i), (1 + i as u64) * 4096));
+            pages[Page::Data as usize].1 = data;
+            // SAFETY: private aligned backing for two register pages and six
+            // distinct frames. The test stops using the mappings before reuse.
+            let mapped = unsafe { Mapped::new(base, 8192, pages) }.ok().unwrap();
+            (mapped, at(8))
+        }
+    }
+
+    #[test]
+    fn rejects_displaced_overlapping_or_out_of_range_pages() {
+        let mut ram = Memory([[0; PAGE_BYTES]; 9]);
+        for (first, second, index, offset) in [
+            (0x9000, 0xb000, 8, 0),
+            (0x9000, 0xa000, 8, 1),
+            (0x9000, 0xa000, 7, 0),
+            (0x9000, 0xa000, 1, 0),
+            (0x5000, 0x6000, 8, 0), // Kept
+            (PHYSICAL_LIMIT - 4096, PHYSICAL_LIMIT, 8, 0),
+            (0x9000, u64::MAX, 8, 0),
+        ] {
+            let addr = (&raw mut ram.0)
+                .cast::<u8>()
+                .wrapping_add(index * PAGE_BYTES + offset);
+            let (mapped, _) = ram.mapped(first);
+            // SAFETY: invalid descriptors are only checked, never dereferenced.
+            let result = unsafe { mapped.with_read_page((addr, second)) };
+            assert!(matches!(result, Err(Error::Range)));
+        }
+    }
+
+    #[test]
+    fn two_pages_read_only_with_a_second_frame() {
+        for sector_bytes in [512, 4096] {
+            for extra in [false, true] {
+                let mut ram = Memory([[0; PAGE_BYTES]; 9]);
+                let (mut access, tail) = ram.mapped(0x9000);
+                if extra {
+                    // SAFETY: final disjoint aligned frame in the same live
+                    // backing store. No hardware runs in this test.
+                    access = unsafe { access.with_read_page((tail, 0xa000)) }
+                        .ok()
+                        .unwrap();
+                }
+                access.write32(wire::CAP_LOW, 63);
+                access.write32(wire::CAP_HIGH, 1 << 5);
+                access.write32(wire::CSTS, wire::CSTS_READY);
+                let mut d = Device::start(access, 0).unwrap();
+                // Isolate submission and completion from controller discovery.
+                d.state = State::Ready;
+                d.disk = Disk {
+                    capacity: 32,
+                    sector_bytes,
+                    write_cache: WriteCache::On,
+                    write_protected: false,
+                };
+                d.namespace = 1;
+                let read = |sector, offset, length| Operation::Read {
+                    sector,
+                    offset,
+                    length,
+                };
+                let write = Operation::Write {
+                    sector: 0,
+                    count: 16,
+                };
+                assert_eq!(d.submit(write, Some(&[1; 8192]), 0), Err(Error::Range));
+                for bad in [
+                    read(0, 1, 8192),
+                    read(0, 0, 8704),
+                    read(0, 0, 4608),
+                    read(24, 0, 8192),
+                    read(u64::MAX, 0, 8192),
+                ] {
+                    assert_eq!(d.submit(bad, None, 0), Err(Error::Range));
+                }
+                let op = read(16, 0, 8192);
+                if !extra {
+                    assert_eq!(d.submit(op, None, 0), Err(Error::Range));
+                    d.submit(read(0, 0, 4096), None, 0).unwrap();
+                    assert_eq!(d.access.load32(Page::Submission, 32), 0);
+                    continue;
+                }
+                if sector_bytes == 4096 {
+                    assert_eq!(d.submit(read(1, 0, 8192), None, 0), Err(Error::Range));
+                }
+                d.access.store(Page::ReadTail, 0, &[1; PAGE_BYTES]);
+                d.submit(op, None, 0).unwrap();
+                let mut command = [0; 64];
+                d.access.load(Page::Submission, 0, &mut command);
+                assert_eq!(command[0], 2);
+                assert_eq!(command[24..32], 0x9000u64.to_le_bytes());
+                assert_eq!(command[32..40], 0xa000u64.to_le_bytes());
+                assert_eq!(
+                    command[40..48],
+                    u64::from(8192 / sector_bytes).to_le_bytes()
+                );
+                assert_eq!(command[48..52], (8192 / sector_bytes - 1).to_le_bytes());
+                assert_eq!(d.access.load32(Page::ReadTail, PAGE_BYTES - 4), 0);
+                d.access.store(Page::Data, 0, &[3; PAGE_BYTES]);
+                d.access.store(Page::ReadTail, 0, &[4; PAGE_BYTES]);
+                d.access
+                    .store(Page::Completion, 8, &0x10001u32.to_le_bytes());
+                d.access
+                    .store(Page::Completion, 12, &0x10001u32.to_le_bytes());
+                let mut out = [9; 8194];
+                assert_eq!(d.poll_into(1, &mut out[..8191]), Err(Error::Invalid));
+                assert_eq!(out, [9; 8194]);
+                assert_eq!(d.poll_into(1, &mut out[1..]), Ok(Some(Completion::Success)));
+                assert_eq!(out[1..4097], [3; PAGE_BYTES]);
+                assert_eq!(out[4097..8193], [4; PAGE_BYTES]);
+                assert_eq!((out[0], out[8193]), (9, 9));
+            }
+        }
     }
 }

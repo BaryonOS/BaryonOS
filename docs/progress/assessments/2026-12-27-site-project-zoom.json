@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "c4ac49e040b306508ce60827978308794f00e7d9",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-assist-lang",
+  "task": "Show editable local examples and readable choices at twice the text size.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Offline interactions do not constitute native delivery."
+}

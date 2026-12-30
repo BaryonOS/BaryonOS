@@ -139,10 +139,24 @@ pub enum Availability {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct McfgRegion {
+    /// Firmware address of bus zero, even when the first bus is nonzero.
     pub base: u64,
     pub segment: u16,
     pub start_bus: u8,
     pub end_bus: u8,
+}
+
+impl McfgRegion {
+    /// Physical ECAM bytes occupied by the advertised buses. This is inventory
+    /// only. It does not grant mapping rights or narrow device exclusions.
+    pub fn ecam_range(&self) -> Option<core::ops::Range<u64>> {
+        if self.base == 0 || !self.base.is_multiple_of(1 << 20) || self.start_bus > self.end_bus {
+            return None;
+        }
+        let start = self.base.checked_add(u64::from(self.start_bus) << 20)?;
+        let end = self.base.checked_add((u64::from(self.end_bus) + 1) << 20)?;
+        (end <= 1 << 52).then_some(start..end)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -279,17 +293,23 @@ impl Discovery {
     pub fn claims(&self, page: u64) -> bool {
         let known = &self.mcfg[..usize::from(self.mcfg_count)];
         let amd = match &self.ivrs {
-            None if !self.has_ivrs => &[][..],
-            Some(table) if !table.has_other_blocks && !table.units().is_empty() => table.units(),
-            _ => return true,
+            None => !self.has_ivrs,
+            Some(table) => !table.has_other_blocks && !table.units().is_empty(),
         };
-        if known.is_empty() || known.iter().any(|region| region.segment != 0) {
-            return true;
-        }
-        let overlaps = |base: u64, bytes: u64| {
-            page < base.saturating_add(bytes) && base < page.saturating_add(4096)
+        !amd || known.is_empty()
+            || known.iter().any(|region| region.segment != 0)
+            || self.names(page, PAGE_SIZE)
+    }
+
+    /// Whether these `bytes` from `start` touch an IOMMU or the PCI configuration space of
+    /// any segment that the tables name. An AMD unit counts with the most registers that it
+    /// can have.
+    pub fn names(&self, start: u64, bytes: u64) -> bool {
+        let amd = self.ivrs.as_ref().map_or(&[][..], |table| table.units());
+        let overlaps = |base: u64, size: u64| {
+            start < base.saturating_add(size) && base < start.saturating_add(bytes)
         };
-        known
+        self.mcfg[..usize::from(self.mcfg_count)]
             .iter()
             .any(|region| overlaps(region.base, (u64::from(region.end_bus) + 1) << 20))
             || self.dmar[..usize::from(self.dmar_count)]
@@ -643,47 +663,29 @@ fn parse_mcfg(table: &[u8], result: &mut Discovery) -> Result<(), Error> {
         if result.mcfg_count as usize == MAX_MCFG_REGIONS {
             return Err(Error::Capacity);
         }
-        let base = read_u64(entry, 0)?;
-        let segment = read_u16(entry, 8)?;
-        let start_bus = entry[10];
-        let end_bus = entry[11];
-        if base == 0
-            || !base.is_multiple_of(1 << 20)
-            || start_bus > end_bus
-            || read_u32(entry, 12)? != 0
-        {
+        let region = McfgRegion {
+            base: read_u64(entry, 0)?,
+            segment: read_u16(entry, 8)?,
+            start_bus: entry[10],
+            end_bus: entry[11],
+        };
+        if read_u32(entry, 12)? != 0 {
             return Err(Error::Mcfg);
         }
-        let span = (u64::from(end_bus) - u64::from(start_bus) + 1)
-            .checked_mul(1 << 20)
-            .ok_or(Error::Mcfg)?;
-        let end = base.checked_add(span).ok_or(Error::Mcfg)?;
-        if end > (1 << 52) {
-            return Err(Error::Mcfg);
-        }
+        let range = region.ecam_range().ok_or(Error::Mcfg)?;
         for existing in &result.mcfg[..result.mcfg_count as usize] {
-            if existing.segment == segment
-                && u16::from(start_bus) <= u16::from(existing.end_bus)
-                && u16::from(existing.start_bus) <= u16::from(end_bus)
+            if existing.segment == region.segment
+                && region.start_bus <= existing.end_bus
+                && existing.start_bus <= region.end_bus
             {
                 return Err(Error::Mcfg);
             }
-            let existing_span =
-                (u64::from(existing.end_bus) - u64::from(existing.start_bus) + 1) << 20;
-            let existing_end = existing
-                .base
-                .checked_add(existing_span)
-                .ok_or(Error::Mcfg)?;
-            if base < existing_end && existing.base < end {
+            let other = existing.ecam_range().ok_or(Error::Mcfg)?;
+            if range.start < other.end && other.start < range.end {
                 return Err(Error::Mcfg);
             }
         }
-        result.mcfg[result.mcfg_count as usize] = McfgRegion {
-            base,
-            segment,
-            start_bus,
-            end_bus,
-        };
+        result.mcfg[result.mcfg_count as usize] = region;
         result.mcfg_count += 1;
     }
     Ok(())
@@ -1044,6 +1046,9 @@ mod tests {
             let mut found = discovered;
             change(&mut found);
             assert!(found.claims(0));
+            // What the tables do name is still compared, in every segment.
+            assert!(!found.names(0, 0x1000) && found.names(0, 0x1001));
+            assert_eq!(found.names(0x8000_0000, 1), found.mcfg_count == 1);
         }
         // A whole table of AMD IOMMUs names the only pages that they take.
         const BASE: u64 = 0xfed8_0000;
@@ -1211,6 +1216,52 @@ mod tests {
         let discovered = discover(&handoff, &mut fixture);
         assert_eq!(discovered.availability, Availability::MissingDmar);
         assert!(!discovered.dma_execution_allowed());
+    }
+
+    fn with_mcfg(entries: &[(u64, u16, u8, u8)]) -> Discovery {
+        let (handoff, mut fixture) = valid_fixture(true);
+        let mut body = vec![0; 8];
+        for &(base, segment, first, last) in entries {
+            body.extend_from_slice(&base.to_le_bytes());
+            body.extend_from_slice(&segment.to_le_bytes());
+            body.extend_from_slice(&[first, last, 0, 0, 0, 0]);
+        }
+        fixture.tables[1].1 = table(b"MCFG", &body);
+        discover(&handoff, &mut fixture)
+    }
+
+    #[test]
+    fn mcfg_counts_from_bus_zero_at_the_physical_limit() {
+        let limit = 1u64 << 52;
+        let highest = limit - (256 << 20);
+        let valid = with_mcfg(&[(highest, 0, 255, 255)]);
+        assert_eq!(valid.availability, Availability::DiscoveryComplete);
+        assert_eq!(valid.mcfg[0].ecam_range(), Some(limit - (1 << 20)..limit));
+        assert!(valid.claims(limit - 4096));
+        for base in [highest + (1 << 20), u64::MAX - ((1 << 20) - 1)] {
+            let bad = with_mcfg(&[(base, 0, 255, 255)]);
+            assert_eq!(bad.availability, Availability::InvalidTables);
+            assert_eq!(bad.mcfg_count, 0);
+        }
+    }
+
+    #[test]
+    fn mcfg_compares_shifted_bus_windows_across_segments() {
+        let first = (0x8000_0000, 0, 16, 31);
+        let alias = (0x8100_0000, 1, 0, 0);
+        for entries in [[first, alias], [alias, first]] {
+            let bad = with_mcfg(&entries);
+            assert_eq!(bad.availability, Availability::InvalidTables);
+            assert_eq!(bad.mcfg_count, 0);
+        }
+        let same_bus = with_mcfg(&[first, (0x9000_0000, 0, 31, 32)]);
+        assert_eq!(same_bus.availability, Availability::InvalidTables);
+        let adjacent = with_mcfg(&[first, (first.0, 0, 32, 47)]);
+        assert_eq!(adjacent.availability, Availability::DiscoveryComplete);
+        assert_eq!(adjacent.mcfg_count, 2);
+        // Keep the conservative exclusion before the first enumerated bus.
+        assert!(adjacent.claims(first.0));
+        assert!(!adjacent.dma_execution_allowed());
     }
 
     #[test]

@@ -89,6 +89,9 @@ struct LockState {
     /// Ticks that a scrub waits because no process is ready to run, and the most so far.
     #[cfg(feature = "native-key-gates")]
     idle: (u64, u64),
+    /// The scrubs that had run when one still waited at the last event.
+    #[cfg(feature = "native-key-gates")]
+    waited: Option<u64>,
     log: [i64; 8],
     logged: usize,
     dropped: u64,
@@ -128,6 +131,8 @@ static mut LOCK_STATE: LockState = LockState {
     revoked: false,
     #[cfg(feature = "native-key-gates")]
     idle: (0, 0),
+    #[cfg(feature = "native-key-gates")]
+    waited: None,
     log: [0; 8],
     logged: 0,
     dropped: 0,
@@ -339,6 +344,33 @@ pub(crate) fn wipe_stack() {
     };
 }
 
+/// Whether a wipe was asked for and has not run yet.
+#[cfg(feature = "native-window-session-auth")]
+pub(crate) fn wipe_waits() -> bool {
+    scrub_result().2 != 0
+}
+
+/// TEST: a number at the far end of the service stack, which only `wipe_stack` erases.
+#[cfg(feature = "test-window-session-sign-in")]
+fn stack_mark() -> *mut u64 {
+    (arch::service_stack() - STACK_BYTES) as *mut u64
+}
+#[cfg(feature = "test-window-session-sign-in")]
+pub(crate) fn mark_stack(number: u64) {
+    // SAFETY: One CPU, IF=0; mapped service stack, far below the frames in use.
+    unsafe { stack_mark().write_volatile(number) };
+}
+/// TEST: the mark that is still there although no erase waits for the next return to ring 3.
+/// Asked at every event, so before a later lock can erase it.
+#[cfg(feature = "test-window-session-sign-in")]
+pub(crate) fn mark_left() -> u64 {
+    if scrub_result().2 != 0 {
+        return 0;
+    }
+    // SAFETY: as in `mark_stack`. Read and taken away, so each one is told once.
+    unsafe { stack_mark().replace(0) }
+}
+
 /// The boot manifest starts one process in every slot. Those of `ERASED` end here,
 /// before they run: each start of one belongs to an unlock.
 #[cfg(feature = "native-key-gates")]
@@ -357,14 +389,17 @@ pub(crate) fn revoke() {
 #[cfg(feature = "native-key-gates")]
 pub(crate) fn settle(s: &mut State) {
     // An idle kernel keeps the scrub for the next return to ring 3, because its own
-    // loop is on that stack. Init waits one tick at a time, so it soon comes. A scrub
-    // that an earlier call asked for is only still there after an idle tick.
+    // loop is on that stack. Init waits one tick at a time, so it soon comes. The scrub
+    // that waited at the last event is only still there after an idle tick.
     let st = state();
-    st.idle.0 = if scrub_result().2 != 0 {
+    let (scrubs, _, pending) = scrub_result();
+    let waits = (pending != 0).then_some(scrubs);
+    st.idle.0 = if waits.is_some() && waits == st.waited {
         st.idle.0 + 1
     } else {
         0
     };
+    st.waited = waits;
     st.idle.1 = st.idle.1.max(st.idle.0);
     require(st.idle.0 <= SCRUB_TICKS, b"LOCK_SCRUB_LATE");
     if st.revoked && quiet() {

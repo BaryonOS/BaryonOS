@@ -3,10 +3,10 @@
 use crate::decimal::{self, MAX_INPUT};
 use crate::exact::{self, Answer};
 use crate::render::{Layout, Rect, Viewport};
-use nieuw_os_graphics::text::labels::UI;
+use nieuw_os_graphics::{text::labels::UI, Scale};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
-/// The word of key 9 depends on the language: `UI.delete`.
+/// The word of key 9 depends on the language: `UI.delete()`.
 pub const LABELS: [&str; 20] = [
     "7", "8", "9", "/", "C", "4", "5", "6", "*", "", "1", "2", "3", "-", "(", "0", ",", "=", "+",
     ")",
@@ -68,13 +68,13 @@ impl decimal::Error {
     pub fn label(self) -> &'static str {
         use decimal::Kind;
         match self.kind {
-            Kind::Empty => UI.calc_empty,
-            Kind::Syntax => UI.calc_syntax,
-            Kind::DivideByZero => UI.calc_zero,
-            Kind::Range => UI.calc_range,
-            Kind::TooLong => UI.calc_too_long,
-            Kind::Nesting => UI.calc_nesting,
-            Kind::Unsupported => UI.calc_invalid,
+            Kind::Empty => UI.calc_empty(),
+            Kind::Syntax => UI.calc_syntax(),
+            Kind::DivideByZero => UI.calc_zero(),
+            Kind::Range => UI.calc_range(),
+            Kind::TooLong => UI.calc_too_long(),
+            Kind::Nesting => UI.calc_nesting(),
+            Kind::Unsupported => UI.calc_invalid(),
         }
     }
 }
@@ -84,20 +84,20 @@ impl Notice {
         use decimal::Kind;
         match self {
             Self::None => "",
-            Self::TooLong => UI.calc_limit,
-            Self::InputLost => UI.calc_lost,
-            Self::ClipboardCopied => UI.clipboard_copied,
-            Self::ClipboardEmpty => UI.clipboard_empty,
-            Self::ClipboardSelection => UI.clipboard_selection,
-            Self::ClipboardTooLong => UI.clipboard_too_long,
-            Self::ClipboardUnavailable => UI.clipboard_unavailable,
-            Self::ClipboardUnsupported => UI.calc_paste,
-            Self::MemoryFull => UI.calculator_memory_full,
+            Self::TooLong => UI.calc_limit(),
+            Self::InputLost => UI.calc_lost(),
+            Self::ClipboardCopied => UI.clipboard_copied(),
+            Self::ClipboardEmpty => UI.clipboard_empty(),
+            Self::ClipboardSelection => UI.clipboard_selection(),
+            Self::ClipboardTooLong => UI.clipboard_too_long(),
+            Self::ClipboardUnavailable => UI.clipboard_unavailable(),
+            Self::ClipboardUnsupported => UI.calc_paste(),
+            Self::MemoryFull => UI.calculator_memory_full(),
             Self::Arithmetic(error) => match error.kind {
-                Kind::Range => UI.calc_digits,
-                Kind::Nesting => UI.calc_depth,
-                Kind::Unsupported => UI.calc_character,
-                Kind::TooLong => UI.calc_limit,
+                Kind::Range => UI.calc_digits(),
+                Kind::Nesting => UI.calc_depth(),
+                Kind::Unsupported => UI.calc_character(),
+                Kind::TooLong => UI.calc_limit(),
                 _ => error.label(),
             },
         }
@@ -121,6 +121,7 @@ pub struct Model {
     notice: Notice,
     focus: usize,
     active: bool,
+    input_active: bool,
     hover: Option<usize>,
     pressed: Option<usize>,
     generation: u64,
@@ -128,9 +129,11 @@ pub struct Model {
     failures: u64,
     exhausted: bool,
     selecting: bool,
-    space_activated: bool,
+    formula_repeats: [u8; 32],
     recent: Recent,
     history_focus: Option<usize>,
+    panel_visible: bool,
+    clearing_history: bool,
     /// The open panel shows Memory instead of History.
     memory_open: bool,
     /// Oldest first; only the first `memory_length` count. Never written to disk.
@@ -219,45 +222,75 @@ impl EditState {
         anchor: 0,
     };
 }
+// Keep the window stack bounded: one formula or three exact answers fit a
+// slot. A memory change always moves or leaves the history as a whole.
+const PER_SLOT: usize = 3;
+const MEMORY_SLOTS: usize = MEMORY_CAPACITY.div_ceil(PER_SLOT);
+#[derive(Clone, Copy, Debug)]
+enum Edit {
+    Formula(EditState),
+    Memory([Option<Answer>; PER_SLOT]),
+}
+impl Edit {
+    fn slots(&self) -> usize {
+        match self {
+            Self::Formula(_) => 1,
+            Self::Memory(_) => MEMORY_SLOTS,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct History {
-    entries: [EditState; UNDO_CAPACITY],
+    entries: [Edit; UNDO_CAPACITY],
     length: usize,
     cursor: usize,
 }
 impl History {
     const fn new() -> Self {
         Self {
-            entries: [EditState::EMPTY; UNDO_CAPACITY],
+            entries: [Edit::Formula(EditState::EMPTY); UNDO_CAPACITY],
             length: 0,
             cursor: 0,
         }
     }
-    fn record(&mut self, before: EditState) {
-        self.entries[self.cursor..].fill(EditState::EMPTY);
-        if self.cursor == UNDO_CAPACITY {
-            self.entries.copy_within(1..UNDO_CAPACITY, 0);
-            self.cursor -= 1;
+    fn reserve(&mut self, slots: usize) -> &mut [Edit] {
+        while self.cursor + slots > UNDO_CAPACITY {
+            let oldest = self.entries[0].slots();
+            self.entries.copy_within(oldest..self.cursor, 0);
+            self.cursor -= oldest;
         }
-        self.entries[self.cursor] = before;
-        self.cursor += 1;
+        let start = self.cursor;
+        self.cursor += slots;
         self.length = self.cursor;
+        self.entries[self.cursor..].fill(Edit::Formula(EditState::EMPTY));
+        &mut self.entries[start..self.cursor]
     }
-    fn restore(&mut self, mut current: EditState, redo: bool) -> Option<EditState> {
-        if redo {
-            if self.cursor == self.length {
-                return None;
-            }
-            core::mem::swap(&mut current, &mut self.entries[self.cursor]);
-            self.cursor += 1;
-        } else {
-            if self.cursor == 0 {
-                return None;
-            }
-            self.cursor -= 1;
-            core::mem::swap(&mut current, &mut self.entries[self.cursor]);
+    fn record_memory(&mut self, memory: &[Option<Answer>; MEMORY_CAPACITY]) {
+        for (entry, chunk) in self
+            .reserve(MEMORY_SLOTS)
+            .iter_mut()
+            .zip(memory.chunks(PER_SLOT))
+        {
+            let mut values = [None; PER_SLOT];
+            values[..chunk.len()].copy_from_slice(chunk);
+            *entry = Edit::Memory(values);
         }
-        Some(current)
+    }
+    fn step(&mut self, redo: bool, memory_only: bool) -> Option<&mut [Edit]> {
+        let index = if redo {
+            self.cursor
+        } else {
+            self.cursor.checked_sub(1)?
+        };
+        let entry = self.entries[..self.length].get(index)?;
+        if memory_only && matches!(entry, Edit::Formula(_)) {
+            return None;
+        }
+        let slots = entry.slots();
+        let start = if redo { index } else { self.cursor - slots };
+        self.cursor = if redo { start + slots } else { start };
+        Some(&mut self.entries[start..start + slots])
     }
 }
 
@@ -314,13 +347,13 @@ impl PaintDamage {
                     && u64::from(r.y) < u64::from(y) + u64::from(height)
             })
     }
-    fn push(&mut self, rect: Rect, scale: u32) {
+    fn push(&mut self, rect: Rect, scale: Scale) {
         if rect.width != 0 && rect.height != 0 {
             self.rects[self.length] = Rect {
                 x: rect.x * scale,
                 y: rect.y * scale,
-                width: rect.width * scale,
-                height: rect.height * scale,
+                width: scale.span(rect.x, rect.width),
+                height: scale.span(rect.y, rect.height),
             };
             self.length += 1;
         }
@@ -352,6 +385,7 @@ impl Model {
             notice: Notice::None,
             focus: 0,
             active,
+            input_active: active,
             hover: None,
             pressed: None,
             generation: 1,
@@ -359,9 +393,11 @@ impl Model {
             failures: 0,
             exhausted: false,
             selecting: false,
-            space_activated: false,
+            formula_repeats: [0; 32],
             recent: Recent::new(),
             history_focus: None,
+            panel_visible: true,
+            clearing_history: false,
             memory_open: false,
             memory: [None; MEMORY_CAPACITY],
             memory_length: 0,
@@ -399,7 +435,7 @@ impl Model {
         if self.history_focus.is_some() {
             return "";
         }
-        if self.active && self.result_selected && self.current && self.answer.is_some() {
+        if self.input_active && self.result_selected && self.current && self.answer.is_some() {
             core::str::from_utf8(&self.result_bytes[..self.result_length])
                 .expect("formatted calculator result is ASCII")
         } else {
@@ -408,7 +444,7 @@ impl Model {
     }
     fn clipboard_editable(&self) -> bool {
         !self.exhausted
-            && self.active
+            && self.input_active
             && self.focus == 0
             && !self.result_selected
             && self.history_focus.is_none()
@@ -555,6 +591,9 @@ impl Model {
     pub const fn history_focus(&self) -> Option<usize> {
         self.history_focus
     }
+    pub const fn clearing_history(&self) -> bool {
+        self.clearing_history
+    }
     pub const fn memory_open(&self) -> bool {
         self.memory_open
     }
@@ -580,6 +619,9 @@ impl Model {
     // Newest result first, then Clear history (if nonempty), then Close.
     // Memory: newest value first, Store, M+, M-, MC (if nonempty), Close.
     pub(crate) fn history_actions(&self) -> usize {
+        if self.clearing_history {
+            return 2;
+        }
         if self.memory_open {
             return self.memory_length + 3 + usize::from(self.memory_length != 0) + 1;
         }
@@ -599,20 +641,20 @@ impl Model {
         if self.notice != Notice::None {
             self.notice.label()
         } else if self.result_selected {
-            UI.copy_hint
+            UI.copy_hint()
         } else if self.answer.is_some_and(|answer| answer.rounded) && self.current {
-            UI.rounded
+            UI.rounded()
         } else if self.current {
-            UI.select_hint
+            UI.select_hint()
         } else if self.recalling() && self.focus == 0 {
-            UI.next
+            UI.next()
         } else if self.recent_count() != 0 && self.length == 0 {
-            UI.previous
+            UI.previous()
         } else {
             match (self.can_undo(), self.can_redo()) {
-                (true, true) => UI.undo_redo,
-                (true, false) => UI.undo,
-                (false, true) => UI.redo,
+                (true, true) => UI.undo_redo(),
+                (true, false) => UI.undo(),
+                (false, true) => UI.redo(),
                 (false, false) => "",
             }
         }
@@ -627,7 +669,8 @@ impl Model {
             }; 24],
             length: 0,
         };
-        if self.damage.full {
+        let layout = Layout::new(viewport);
+        if self.damage.full || (self.damage.history && self.panel_visible && layout.split(self)) {
             out.push(
                 Rect {
                     x: 0,
@@ -635,12 +678,11 @@ impl Model {
                     width: viewport.width(),
                     height: viewport.height(),
                 },
-                1,
+                Scale::from(1),
             );
             return out;
         }
-        let layout = Layout::new(viewport);
-        let scale = viewport.scale();
+        let scale = viewport.text_scale();
         // Proportional glyphs and intermediate scrolls share the whole field.
         if self.damage.expression_full
             || self.damage.caret_min != self.damage.caret_max
@@ -683,10 +725,11 @@ impl Model {
     }
     fn changed(&mut self) {
         let old = &self.paint;
-        // History replaces the keypad. Its rows share the same button damage bits.
+        // Only the focused column owns the shared button damage bits.
         let focus = self.history_focus.map_or(self.focus, |index| index + 1);
         self.damage.history |= [HISTORY_BUTTON, MEMORY_BUTTON].into_iter().any(|button| {
-            (old.hover == Some(button)) != (self.hover == Some(button))
+            (old.focus == button + 1 && old.active) != (focus == button + 1 && self.active)
+                || (old.hover == Some(button)) != (self.hover == Some(button))
                 || (old.pressed == Some(button)) != (self.pressed == Some(button))
         });
         let length = old.length.max(self.length);
@@ -758,7 +801,7 @@ impl Model {
     }
     fn remember(&mut self, before: EditState) {
         if before != self.edit_state() {
-            self.history.record(before);
+            self.history.reserve(1)[0] = Edit::Formula(before);
         }
     }
     /// Leaving recall with a recalled formula in place turns that replacement
@@ -844,12 +887,41 @@ impl Model {
         self.changed();
     }
     /// Opens History or Memory, or closes it when it is the open one.
+    pub(crate) fn panel_visible(&self) -> bool {
+        self.panel_visible
+    }
+
+    /// The two columns have independent button numbers. Cancel a pending press
+    /// before transferring focus so a release cannot activate the other column.
+    pub(crate) fn focus_column(&mut self, panel: bool) {
+        if self.exhausted
+            || !self.panel_visible
+            || self.clearing_history
+            || panel == self.history_focus.is_some()
+        {
+            return;
+        }
+        self.history_focus = panel.then_some(0);
+        self.formula_repeats.fill(0);
+        self.selecting = false;
+        self.pressed = None;
+        self.hover = None;
+        self.force_full_repaint();
+    }
+
     fn toggle_panel(&mut self, memory: bool) {
-        self.history_focus = if self.history_focus.is_none() || self.memory_open != memory {
-            Some(0)
-        } else {
-            None
-        };
+        self.set_panel(
+            memory,
+            self.history_focus.is_none() || self.memory_open != memory,
+        );
+    }
+
+    fn set_panel(&mut self, memory: bool, show: bool) {
+        // A held key must not resume editing after a keyboard or pointer transition.
+        self.formula_repeats.fill(0);
+        self.clearing_history = false;
+        self.history_focus = show.then_some(0);
+        self.panel_visible = show;
         self.memory_open = memory;
         self.selecting = false;
         self.pressed = None;
@@ -858,10 +930,48 @@ impl Model {
         self.changed();
     }
 
+    fn restore_edit(&mut self, redo: bool) -> bool {
+        let current = self.edit_state();
+        let Some(entries) = self.history.step(redo, self.history_focus.is_some()) else {
+            return false;
+        };
+        match &mut entries[0] {
+            Edit::Formula(state) => {
+                let state = core::mem::replace(state, current);
+                self.bytes = state.bytes;
+                self.length = state.length;
+                self.caret = state.caret;
+                self.anchor = state.anchor;
+                self.focus = 0;
+                // Restore formula edits, never a cached calculation.
+                self.current = false;
+            }
+            Edit::Memory(_) => {
+                for (entry, chunk) in entries.iter_mut().zip(self.memory.chunks_mut(PER_SLOT)) {
+                    let Edit::Memory(values) = entry else {
+                        unreachable!()
+                    };
+                    values[..chunk.len()].swap_with_slice(chunk);
+                }
+                self.memory_length = self.memory.iter().take_while(|v| v.is_some()).count();
+                if self.history_focus.is_some() {
+                    self.memory_moved(0);
+                }
+                self.damage.full = true;
+            }
+        }
+        self.pressed = None;
+        self.notice = Notice::None;
+        self.changed();
+        true
+    }
+
     /// An expression without an answer leaves the memory as it is and says why.
     fn memory_command(&mut self, command: Command) {
+        let before = self.memory;
         let result = match command {
             Command::MemoryClear => {
+                self.memory.fill(None);
                 self.memory_length = 0;
                 Ok(())
             }
@@ -893,6 +1003,10 @@ impl Model {
             }
             self.notice = notice;
         } else {
+            if self.memory != before {
+                self.leave_recall();
+                self.history.record_memory(&before);
+            }
             self.notice = Notice::None;
             if self.history_focus.is_some() && self.memory_open {
                 self.memory_moved(0);
@@ -947,27 +1061,48 @@ impl Model {
         let step = match command {
             Command::Tab(true) | Command::RecallOlder => actions - 1,
             Command::Tab(false) | Command::RecallNewer => 1,
+            Command::Activate if self.clearing_history => {
+                self.toggle_panel(false);
+                if row == 0 {
+                    self.leave_recall();
+                    self.recent = Recent::new();
+                    self.changed();
+                }
+                return;
+            }
+            Command::Undo | Command::Redo if self.memory_open => {
+                self.restore_edit(command == Command::Redo);
+                return;
+            }
             Command::Activate if self.memory_open => return self.memory_activate(row),
             Command::Delete | Command::Backspace
                 if self.memory_open && row < self.memory_length =>
             {
                 let index = self.memory_length - 1 - row;
+                self.leave_recall();
+                self.history.record_memory(&self.memory);
                 self.memory.copy_within(index + 1.., index);
                 self.memory_length -= 1;
+                self.memory[self.memory_length] = None;
                 self.memory_moved(row);
                 self.damage.full = true;
                 return self.changed();
             }
             Command::Activate => {
+                if count != 0 && row == count {
+                    // Start on Close. A second Enter cannot erase the list.
+                    self.clearing_history = true;
+                    self.history_focus = Some(1);
+                    self.pressed = None;
+                    self.hover = None;
+                    self.damage.full = true;
+                    return self.changed();
+                }
                 self.toggle_panel(false);
                 if let Some((_, answer)) = self.calculation(row) {
                     let formatted = answer.value.format();
                     self.focus = 0;
                     self.replace(0..self.length, formatted.as_str());
-                } else if count != 0 && row == count {
-                    self.leave_recall();
-                    self.recent = Recent::new();
-                    self.changed();
                 }
                 return;
             }
@@ -984,6 +1119,9 @@ impl Model {
             return;
         }
         self.focus_gained();
+        if self.clearing_history {
+            return self.history_command(self.history_focus.unwrap_or(1), command);
+        }
         if matches!(
             command,
             Command::MemoryStore
@@ -1125,21 +1263,7 @@ impl Model {
                 } else {
                     self.leave_recall();
                 }
-                if let Some(state) = self
-                    .history
-                    .restore(self.edit_state(), command == Command::Redo)
-                {
-                    self.bytes = state.bytes;
-                    self.length = state.length;
-                    self.caret = state.caret;
-                    self.anchor = state.anchor;
-                    self.focus = 0;
-                    self.pressed = None;
-                    // History restores formula edits, never a cached calculation.
-                    self.current = false;
-                    self.notice = Notice::None;
-                    self.changed();
-                } else if recalling {
+                if !self.restore_edit(command == Command::Redo) && recalling {
                     self.changed();
                 }
             }
@@ -1206,6 +1330,7 @@ impl Model {
     }
     fn button(&mut self, index: usize) {
         let command = match index {
+            HISTORY_BUTTON | MEMORY_BUTTON => return self.toggle_panel(index == MEMORY_BUTTON),
             4 => Command::Reset,
             9 => Command::Backspace,
             17 => Command::Evaluate,
@@ -1222,6 +1347,16 @@ impl Model {
         }
     }
     pub fn pointer(&mut self, button: Option<usize>, down: bool, up: bool) {
+        self.pointer_in_view(button, down, up, false);
+    }
+
+    pub(crate) fn pointer_in_view(
+        &mut self,
+        button: Option<usize>,
+        down: bool,
+        up: bool,
+        split: bool,
+    ) {
         if self.exhausted {
             return;
         }
@@ -1259,8 +1394,10 @@ impl Model {
             if let Some(index) = activate.filter(|_| activate == button) {
                 if self.history_focus.is_some() {
                     self.history_command(index, Command::Activate);
-                } else if index >= HISTORY_BUTTON {
-                    self.toggle_panel(index == MEMORY_BUTTON);
+                } else if split && matches!(index, HISTORY_BUTTON | MEMORY_BUTTON) {
+                    // The press moved focus to the keypad without hiding the side panel.
+                    let memory = index == MEMORY_BUTTON;
+                    self.set_panel(memory, !self.panel_visible || self.memory_open != memory);
                 } else {
                     self.button(index);
                 }
@@ -1303,22 +1440,27 @@ impl Model {
     }
     pub fn cancel_focus(&mut self) {
         self.cancel_pointer();
+        if self.clearing_history {
+            self.toggle_panel(false);
+        }
         if self.result_selected {
             self.result_selected = false;
             self.changed();
         }
-        if self.active {
-            self.active = false;
+        self.show_focus(false);
+    }
+    /// An empty poll only updates the focus ring and caret. It cannot grant
+    /// clipboard access, acknowledge input, cancel a gesture or move a selection.
+    pub(crate) fn show_focus(&mut self, visible: bool) {
+        self.input_active &= visible;
+        if self.active != visible {
+            self.active = visible;
             self.changed();
         }
     }
-    /// Called only after the typed client authenticates a fresh non-cancel
-    /// offer. Empty PEEK is not evidence that this window has input focus.
     pub fn focus_gained(&mut self) {
-        if !self.active {
-            self.active = true;
-            self.changed();
-        }
+        self.input_active = true;
+        self.show_focus(true);
     }
     pub fn input_lost(&mut self) {
         self.cancel_focus();
@@ -1326,15 +1468,27 @@ impl Model {
         self.changed();
     }
     pub fn keyboard(&mut self, event: KeyboardEvent) {
+        self.keyboard_in_view(event, false);
+    }
+
+    pub(crate) fn keyboard_in_view(&mut self, event: KeyboardEvent, split: bool) {
         let space_activates = self.focus != 0 || self.history_focus.is_some();
-        if event.key == PhysicalKey::Space {
-            // Closing History returns focus to text before the held key is released.
-            match event.action {
-                KeyAction::Press => self.space_activated = space_activates,
-                KeyAction::Release => self.space_activated = false,
-                KeyAction::Repeat if self.space_activated => return,
-                _ => {}
+        // A panel can close while several keys are still down. Their repeats
+        // must never reach the formula. PhysicalKey has an eight-bit representation.
+        let key = event.key as u8;
+        let slot = usize::from(key / 8);
+        let byte = &mut self.formula_repeats[slot];
+        let bit = 1 << (key % 8);
+        match event.action {
+            KeyAction::Press
+                if self.history_focus.is_none()
+                    && !(event.key == PhysicalKey::Space && space_activates) =>
+            {
+                *byte |= bit;
             }
+            KeyAction::Press | KeyAction::Release => *byte &= !bit,
+            KeyAction::Repeat if self.history_focus.is_none() && *byte & bit == 0 => return,
+            KeyAction::Repeat | KeyAction::Pulse => {}
         }
         let m = event.modifiers;
         if event.key == PhysicalKey::H && m.control() && m.alt() && !m.shift() && !m.super_key() {
@@ -1380,6 +1534,8 @@ impl Model {
             Escape => Command::Cancel,
             C => Command::Reset,
             Tab => Command::Tab(m.shift()),
+            // Shift may still be held after navigating from Close to Clear.
+            Enter | KeypadEnter | Space if self.clearing_history && m.shift() => return,
             Enter | KeypadEnter => Command::Activate,
             Space if space_activates => Command::Activate,
             Backspace => Command::Backspace,
@@ -1454,7 +1610,18 @@ impl Model {
                 Command::Insert(byte)
             }
         };
-        // One press removes one value of the memory: that has no undo.
+        if split
+            && self.history_focus.is_some()
+            && matches!(command, Command::Insert(_) | Command::Evaluate)
+        {
+            if event.action != KeyAction::Press {
+                return;
+            }
+            self.focus_column(false);
+            // Only the fresh press that crossed columns may repeat.
+            self.formula_repeats[slot] |= bit;
+        }
+        // One press removes one value from memory.
         if event.action == KeyAction::Repeat
             && self.history_focus.is_some()
             && self.memory_open

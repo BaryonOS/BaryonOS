@@ -6,7 +6,8 @@
 //! existing ELF path. The store header is a hint for slot order, never an
 //! authority; a failing slot falls back to the other; two failing slots stop
 //! the boot with `BOOT:FAIL:NO_VALID_SLOT`; no store at all stops it with
-//! `BOOT:FAIL:NO_STORE`. A `signed-boot` loader never falls back to the
+//! `BOOT:FAIL:NO_STORE`, and one on sectors of another size than 512 bytes with
+//! `BOOT:FAIL:SECTOR_SIZE`. A `signed-boot` loader never falls back to the
 //! unsigned ESP kernel of the other profiles.
 //! With `policy-ingress-test` (B04, TEST only) the signer table comes from a
 //! root-signed `\policy.bin` on the ESP instead of the compiled-in TEST table.
@@ -21,7 +22,9 @@
 use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZE};
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
-use boot_protocol::{disk::Disk, install::Install, session::image_name, trial::TrialHandoff};
+#[cfg(not(feature = "smp-handoff"))]
+use boot_protocol::medium::Medium;
+use boot_protocol::{boot_disk::BootDisk, install::Install, session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 use core::{
@@ -149,10 +152,14 @@ impl Store {
 }
 
 /// A firmware that starts quickly connects only the disk that it boots from, so
-/// the search is repeated once after every driver was offered every device.
+/// the search is repeated once after every driver was offered every device. The
+/// product loader did that before it recorded the display, and does not repeat it.
 fn locate(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store>> {
     if let Some(store) = search(fw, boot, scratch)? {
         return Ok(Some(store));
+    }
+    if cfg!(feature = "product-boot-test") {
+        return Ok(None);
     }
     connect_all(fw)?;
     search(fw, boot, scratch)
@@ -277,6 +284,10 @@ fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store
         let Ok(media) = media(fw, handle) else {
             continue;
         };
+        // The store counts sectors of 512 bytes, and its parts share larger ones.
+        if own && media.media_present && media.block_size != SECTOR as u32 && is_store(fw, handle) {
+            fail(b"SECTOR_SIZE");
+        }
         if !media.media_present
             || media.block_size != SECTOR as u32
             || media.last_block < u64::from(STORE_SECTORS) - 1
@@ -416,12 +427,17 @@ fn image(
     // SAFETY: The file buffer is a dedicated MAX_FILE_SIZE allocation (at least
     // MAX_IMAGE_LEN, asserted below); the firmware wrote sectors * 512 >= length bytes; no other view exists.
     let bytes = unsafe { core::slice::from_raw_parts(file_address as *const u8, length) };
+    loadable(manifest, bytes)?;
+    Ok(length)
+}
+
+fn loadable(manifest: &Manifest, bytes: &[u8]) -> core::result::Result<(), Reject> {
     verify_image(manifest, bytes)?;
     // A correctly signed image the loader cannot load is still not a valid
     // slot: reject it here so the other slot is tried and the floor is only
     // raised for an image that will actually run.
     elf_loader_core::parse(bytes).map_err(|_| Reject::Format)?;
-    Ok(length)
+    Ok(())
 }
 
 const _: () = assert!(update_core::MAX_IMAGE_LEN as usize <= elf_loader_core::MAX_FILE_SIZE);
@@ -462,6 +478,8 @@ fn report(slot: u8, reject: Reject, printed: &mut [bool; 2]) {
 }
 
 fn fail(code: &[u8]) -> ! {
+    #[cfg(feature = "product-boot-test")]
+    super::screen::stopped(code);
     serial::write(b"BOOT:FAIL:");
     serial::write(code);
     serial::write(b"\n");
@@ -493,9 +511,13 @@ pub struct Loaded {
     /// Its name in the session record.
     pub image: u64,
     /// Only from the product path.
-    pub disk: Option<Disk>,
+    pub disk: Option<BootDisk>,
     /// Only from an installation medium.
     pub install: Option<Install>,
+    #[cfg(not(feature = "smp-handoff"))]
+    pub medium: Option<Medium>,
+    #[cfg(all(feature = "product-boot-test", feature = "framebuffer"))]
+    pub framebuffer: boot_protocol::graphics::FramebufferInfo,
 }
 
 extern "efiapi" fn trampoline(context: *mut Context) {
@@ -512,6 +534,8 @@ extern "efiapi" fn trampoline(context: *mut Context) {
             image,
             disk: None,
             install: None,
+            #[cfg(not(feature = "smp-handoff"))]
+            medium: None,
         });
     #[cfg(feature = "product-boot-test")]
     // SAFETY: Like the firmware handle, it outlives `load` and is not written.
@@ -720,16 +744,18 @@ fn product(
     let Some(mut store) = locate(fw, device, scratch)? else {
         fail(b"NO_STORE");
     };
-    let disk = super::disk::find(fw, store.handle, device);
+    let (disk, storage) = super::disk::find(fw, store.handle, device, scratch).unwrap_or_else(|reason| fail(reason));
     // Never an installation medium, also not to retire a recovery image on it.
-    store.writable = matches!(disk, Disk::Unavailable | Disk::Captured { .. });
+    store.writable = matches!(disk, BootDisk::Unavailable | BootDisk::Captured { .. });
     if cfg!(feature = "product-cut-test") {
         plan_cut(fw, device, file_address)?;
     }
     // By its type alone, so a medium with a wrong layout starts nothing.
     if super::disk::is_medium(fw, store.handle) {
-        return installer::start(fw, &store, disk, scratch, file_address);
+        return installer::start(fw, &store, device, disk, storage, scratch, file_address);
     }
+    #[cfg(feature = "framebuffer")]
+    let framebuffer = super::graphics::prepare(fw)?;
     let header = header(&store, scratch);
     // `SlotView` means manifest and image verified, so verify both images.
     let mut manifests = [None; 2];
@@ -743,7 +769,7 @@ fn product(
     // Only the registration of an installation; a test build also takes a signed
     // `ENROLL` when there is none.
     let releases = manifests.map(|m| m.map(|m| m.version));
-    let enrollment = match first_start::registered(fw, &store, releases, scratch)? {
+    let enrollment = match first_start::registered(fw, &store, releases, scratch, file_address)? {
         Some(record) => Some(Ok(record)),
         #[cfg(feature = "enroll-file-test")]
         None => enrollment(fw, device, file_address)?,
@@ -938,6 +964,9 @@ fn product(
                 plan.extend_failed();
             }
         }
+        if let Outcome::Halt(halt) = plan.outcome {
+            super::screen::stopped(halt.reason().as_bytes());
+        }
         for marker in plan.markers.iter() {
             let _ = writeln!(Serial, "{marker}");
         }
@@ -951,6 +980,9 @@ fn product(
             image: id,
             disk: Some(disk),
             install: None,
+            medium: None,
+            #[cfg(feature = "framebuffer")]
+            framebuffer,
         });
     }
 }
@@ -963,6 +995,35 @@ const MIN_RECOVERY_VERSION: u64 = 2;
 #[cfg(feature = "product-boot-test")]
 fn views(slots: &[Option<Manifest>; 2]) -> [Option<update_core::trial::SlotView>; 2] {
     slots.map(|m| m.as_ref().map(update_core::trial::SlotView::of))
+}
+
+/// A pending first registration cannot complete without a recovery image at its
+/// floor. A cut leaves PENDING intact, so the verified copy is reused on retry.
+#[cfg(feature = "product-boot-test")]
+fn first_recovery(
+    store: &Store,
+    minimum: u64,
+    scratch: u64,
+    file_address: u64,
+) -> core::result::Result<(), &'static [u8]> {
+    let minimum = minimum.max(MIN_RECOVERY_VERSION);
+    let mut slots = [None; 2];
+    for slot in 0..2u8 {
+        match verified(store, slot, true, scratch, file_address) {
+            Ok(manifest) => slots[usize::from(slot)] = Some(manifest),
+            Err(Reject::Read) => return Err(b"READ"),
+            Err(_) => {}
+        }
+    }
+    if update_core::trial::select_recovery(&views(&slots), Some(minimum), MIN_RECOVERY_VERSION)
+        .is_none()
+    {
+        let slot = install(store, &mut slots, minimum, minimum, scratch, file_address)?;
+        serial::write(b"BOOT:RECOVERY:");
+        serial::decimal(slot.into());
+        serial::write(b":INSTALLED\n");
+    }
+    Ok(())
 }
 
 /// Install (ADR-B03-PRODUCT-TPM-20261217 item 2): copy the signed recovery image

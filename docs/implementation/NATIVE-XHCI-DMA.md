@@ -21,6 +21,10 @@ would stop it; a card with its own memory is not. The discovery remains inventor
 `dma_execution_allowed()` still returns `false`. The ordinary `DeviceLease` bus-master
 model remains test-only.
 
+An IOMMU refuses every device without an entry, and an NVMe disk does not have one yet.
+When the kernel is about to use such a disk and it can be behind the same unit, USB stays
+off. Behind an AMD unit that is always so.
+
 The native adapter holds the real lease and its opaque DMA grants. Its private
 domain constructor derives the requester from that lease, checks live pinned
 ownership, installs actual translation tables, waits for hardware completion
@@ -101,9 +105,16 @@ its own and shared with no other source (`crates/boot-protocol/src/ivrs.rs`).
   lie beyond the size of the table, which the hardware refuses by its specification. QEMU
   11.2 does not check that size, and no case has a device on another bus. Interrupts of a
   function end at its entry, except those of the interrupt controllers and timers that the
-  firmware lists.
+  firmware lists. A request for system management mode (SMI) also passes, because an entry
+  cannot stop it. Only the SMI filter of the IOMMU can; it stays on when the firmware
+  turned it on, and this driver does not set it up itself.
 - An IOMMU that already runs, that lets a range of memory through untranslated, or whose
   control register has a bit this driver does not know, is refused; nothing is taken over.
+  Bit 41 is known: newer hardware sets it at reset, and it only drops messages of a
+  function that stays off. Bits 18 to 21 are read-only and ignored. The driver turns the
+  log of the SMI filter off, because its events would count as faults of the device.
+- Traffic through a HyperTransport tunnel is translated too when the firmware asks for it.
+  When it does not ask, the driver does not check whether there is such a tunnel.
 - The registers may lie only where the memory map lists reserved or device memory, or
   nothing, and outside every configuration space of PCI. An address in memory, and so in
   the kernel, is refused before anything is mapped (`Discovery::place_units`).
@@ -117,14 +128,13 @@ its own and shared with no other source (`crates/boot-protocol/src/ivrs.rs`).
   or a write, and QEMU never says it. `amd-fault` therefore shows a refused access at the
   right address and an unchanged guard page, not that the access was a write.
 
-The encodings come from the specification as remembered and from the QEMU sources; the
-current text could not be downloaded. No case covers the blocked interrupts, a full event
+Every constant in `amd.rs` and `ivrs.rs` was compared with revision 3.11 (April 2026) of
+document 48882; the result is in #886. No case covers the blocked interrupts, a full event
 log, the exclusion range or the direction of a fault.
 
 Not covered: several IOMMUs, a table for more than bus 0, interrupt remapping, use of
-memory that the firmware reserves for a device, and a physical AMD computer. Before the
-first start on one, someone compares every constant in `amd.rs` and `ivrs.rs` with the
-current AMD specification and records its revision in #886.
+memory that the firmware reserves for a device, and a physical AMD computer. QEMU has no SMI
+filter and never sets bit 41, so only checks at build time cover those two.
 
 ## Acceptance and evidence limits
 
@@ -144,6 +154,10 @@ The working path behind both kinds of IOMMU is `reports` and `amd-reports` in
 `tools/run_usb_hid.py`. In `neighbour`, another device behind the same Intel unit writes
 to memory while USB works. The same write arrives before translation is on.
 `native-xhci.yml` runs all cases, with one image for each kernel feature.
+
+Every case with an IOMMU first gives the controller registers over the interrupt controller,
+over PCI configuration space and over another device. The driver must refuse all three before
+it maps or writes them; then the case goes on with the real address.
 
 Each case must pass its own native serial/exit oracle. Host parser tests and
 cross-compilation do not substitute for these runs. The default smoke oracle

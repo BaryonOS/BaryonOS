@@ -41,6 +41,15 @@ impl Scene {
     /// Advance the message in the header to `now`. The main loop calls this in every pass
     /// before it paints, so a message is never there before it appears.
     pub fn appear(&mut self, now: u64, damage: &mut Damage) {
+        // A brief Alt+Tab commits on release without flashing the window chooser.
+        if let Some(switcher) = &mut self.switcher {
+            if switcher.pending_since.is_some_and(|start| {
+                now.saturating_sub(start) >= u64::from(tokens::MOTION_DURATION_FAST_MS / TICK_MS)
+            }) {
+                switcher.pending_since = None;
+                damage.mark(self.switcher_bounds());
+            }
+        }
         let label = self.header_status();
         let covered = self.shell.blocks_apps();
         let message = self.notices.last;
@@ -48,13 +57,17 @@ impl Scene {
         // a dismissal or the lock, nor the resting title.
         let newer = self.appearing.message != message;
         let new = self.app_is_busy || newer;
+        let still = self.shell.motion() == nieuw_os_settings_core::Motion::None;
         self.appearing.message = message;
         // A second app that stops says the same as the first, and is new all the same.
         if self.appearing.label != label || (newer && !self.app_is_busy) {
             self.appearing = Appearing {
                 label,
                 message,
-                running: !covered && new && (self.app_is_busy || self.notification(0).is_some()),
+                running: !still
+                    && !covered
+                    && new
+                    && (self.app_is_busy || self.notification(0).is_some()),
                 since: now,
                 last: now,
                 frames: 0,
@@ -62,14 +75,16 @@ impl Scene {
             damage.mark(self.clipboard_notice_bounds());
             return;
         }
-        if !self.appearing.running || (now == self.appearing.last && !covered) {
+        if !self.appearing.running || (now == self.appearing.last && !covered && !still) {
             return;
         }
         let duration = self.appear_ticks();
         let gap = now.saturating_sub(self.appearing.last);
         // A frame that takes a quarter of the time leaves fewer than four: show it all.
-        let done =
-            covered || gap * 4 > duration || now.saturating_sub(self.appearing.since) >= duration;
+        let done = still
+            || covered
+            || gap * 4 > duration
+            || now.saturating_sub(self.appearing.since) >= duration;
         if damage.has_pending() && !done {
             return;
         }
@@ -88,7 +103,7 @@ impl Scene {
     }
     /// Only the letters: the whole header takes more tiles than one pass paints.
     fn appearing_bounds(&self) -> Rect {
-        let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+        let font = self.shell.font(Size::Small, Weight::Regular, self.scale);
         let all = self.clipboard_notice_bounds();
         let letters = font.measure(self.appearing.label) + 8 * self.scale;
         Rect::new(all.x, 0, letters.min(all.width), 40 * self.scale)
@@ -96,7 +111,7 @@ impl Scene {
     /// The colour of the message and how far it still is above its place.
     pub(super) fn appearing_look(&self) -> (u32, i32) {
         let palette = self.shell.chrome().palette;
-        if !self.appearing.running {
+        if !self.appearing.running || self.shell.motion() == nieuw_os_settings_core::Motion::None {
             return (palette.muted, 0);
         }
         let duration = self.appear_ticks();

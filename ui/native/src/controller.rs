@@ -5,7 +5,7 @@ use crate::{
     compare, design,
     render::{
         is_workspace, Error as RenderError, Frame, Layout, SemanticActions, SemanticId,
-        SemanticNode, MAX_SEMANTIC_NODES,
+        MAX_SEMANTIC_NODES,
     },
     text::{self, VisualPosition},
     undo::{Direction, History, Journal, BYTES},
@@ -60,6 +60,7 @@ pub enum Focus {
     Object(usize),
     FileVersions(usize),
     FileOpen(usize),
+    FileRead(usize),
     Back,
     Document,
     Save,
@@ -68,6 +69,7 @@ pub enum Focus {
     SaveAndBack,
     Discard,
     Search,
+    Documents,
     Filter,
     Rename,
     Organize,
@@ -79,6 +81,7 @@ pub enum Focus {
     FilterSlot(usize),
     HistoryVersion(usize),
     RestoreHistory,
+    CopyHistory,
     /// Conflict: put the draft on top of the stored version.
     KeepMine,
     /// Conflict: the stored version replaces the draft.
@@ -89,6 +92,8 @@ pub enum Focus {
     DeletedItem(usize),
     /// Deleted footer "Terugzetten": undeletes the selected row.
     RestoreDeleted,
+    /// Deleted: ask to delete every listed file for good.
+    PurgeAll,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Status {
@@ -129,6 +134,8 @@ pub enum Status {
     /// The system asks the user about a protected file.
     Asking,
     CollectionSavedAssignmentFailed,
+    /// The copy is stored; its tags, kind and collection may not be.
+    CopySavedAssignmentFailed,
     InputLost,
     ClipboardCopied,
     ClipboardEmpty,
@@ -231,11 +238,45 @@ impl View<'_> {
             && name.len() > 4
             && name[name.len() - 4..].eq_ignore_ascii_case(b".csv")
     }
+    pub(crate) fn history_slots(&self) -> &'static [usize] {
+        let Some(stat) = &self.workspace.metadata else {
+            return &[];
+        };
+        let latest = self.screen == Screen::History
+            && self.can_inspect
+            && !self.protected
+            && !self.document_dirty
+            && !self.saving
+            && self.contents.is_some()
+            && self.revision == stat.revision;
+        let n = stat.history_count.min(volume_core::HISTORY);
+        if n == 0 {
+            return &[];
+        }
+        &[2, 1, crate::workspace::CURRENT][2 - n..2 + usize::from(latest)]
+    }
+
+    pub(crate) fn showing_current(&self) -> bool {
+        self.workspace.selected_history == crate::workspace::CURRENT
+            && self.history_slots().last() == Some(&crate::workspace::CURRENT)
+    }
+
     /// A version is shown to decide on. After a file changed, the person first
     /// chooses the version again: a second click must not replace unseen text.
     #[inline(never)]
     pub(crate) fn can_restore(&self) -> bool {
         self.proposed.is_some() && self.can_save && !self.workspace.choose_again
+    }
+    pub(crate) fn can_copy_history(&self) -> bool {
+        self.screen == Screen::History
+            && self.can_restore()
+            && !self
+                .proposed
+                .is_some_and(|text| is_project(text.as_bytes()))
+            && !self.protected
+            && !self.document_dirty
+            && !self.saving
+            && self.can_inspect
     }
     /// The button in the place of Save does something.
     pub(crate) fn save_works(&self) -> bool {
@@ -244,9 +285,9 @@ impl View<'_> {
     /// A save that is refused does not say Save (UX-SR06).
     pub(crate) fn save_label(&self) -> &'static str {
         if self.conflicted {
-            UI.conflict_choose
+            UI.conflict_choose()
         } else {
-            UI.editor_save
+            UI.editor_save()
         }
     }
     pub(crate) fn can_use_stored(&self) -> bool {
@@ -260,6 +301,7 @@ impl View<'_> {
         match index {
             2 => self.can_save,
             4 => self.can_save && !self.saving && self.revision != 0,
+            5 => self.menu_enabled(4) && !self.protected,
             1 => !self.opens_in_sheets() || self.revision != 0,
             0 | 3 => true,
             _ => false,
@@ -282,15 +324,22 @@ pub struct DocumentMenu {
     pub selected: usize,
 }
 impl DocumentMenu {
-    /// Rows 0-2 span the menu; the last row holds Verwijderen (4) left of
-    /// Annuleren (3), so five items fit the 208 px menu at 240 px heights.
+    /// Rows 0-1 span the menu; then Opslaan (2) left of Dupliceren (5) and
+    /// Verwijderen (4) left of Annuleren (3), so six items fit the 208 px menu
+    /// at 240 px heights.
     pub fn item(self, index: usize) -> Rect {
         let width = self.bounds.width - 20;
         let half = (width - design::BUTTON_GAP) / 2;
         Rect {
-            x: self.bounds.x + 10 + if index == 3 { width - half } else { 0 },
-            y: self.bounds.y + 10 + index.min(3) as u32 * design::ROW_PITCH,
-            width: if index >= 3 { half } else { width },
+            x: self.bounds.x
+                + 10
+                + if matches!(index, 3 | 5) {
+                    width - half
+                } else {
+                    0
+                },
+            y: self.bounds.y + 10 + [0, 1, 2, 3, 3, 2][index] * design::ROW_PITCH,
+            width: if index >= 2 { half } else { width },
             height: design::ROW_HEIGHT,
         }
     }
@@ -310,6 +359,35 @@ impl TabStops {
         }
     }
 }
+/// New lines follow the most frequent ending. Ties prefer LF, then CRLF.
+#[inline(never)]
+fn line_ending(contents: &str, range: Range<usize>) -> &'static str {
+    let (mut lf, mut crlf, mut cr) = (0, 0, 0);
+    let mut after_cr = false;
+    for byte in contents.bytes() {
+        match byte {
+            b'\r' => cr += 1,
+            b'\n' if after_cr => {
+                cr -= 1;
+                crlf += 1;
+            }
+            b'\n' => lf += 1,
+            _ => {}
+        }
+        after_cr = byte == b'\r';
+    }
+    // A new CR beside an existing LF (or vice versa) would add no line.
+    let bytes = contents.as_bytes();
+    if lf >= cr {
+        if lf >= crlf && bytes.get(range.start.wrapping_sub(1)) != Some(&b'\r') {
+            return "\n";
+        }
+    } else if cr > crlf && bytes.get(range.end) != Some(&b'\n') {
+        return "\r";
+    }
+    "\r\n"
+}
+
 /// The disk holds data that is not ours (#1209); the service refuses everything.
 const FOREIGN: Error = Error::Storage(StorageError::Service(volume_core::Status::Foreign));
 /// A list refused for these reasons means that there is no usable volume.
@@ -318,7 +396,13 @@ fn unusable(error: StorageError) -> bool {
     matches!(
         error,
         StorageError::Service(
-            V::Foreign | V::NoDevice | V::Io | V::Corrupt | V::RemountRefused | V::Quarantined
+            V::Foreign
+                | V::Newer
+                | V::NoDevice
+                | V::Io
+                | V::Corrupt
+                | V::RemountRefused
+                | V::Quarantined
         )
     )
 }
@@ -331,7 +415,42 @@ fn silent(error: StorageError) -> bool {
             | StorageError::Service(volume_core::Status::Unknown)
     )
 }
-const MENU_ORDER: [usize; 5] = [0, 1, 2, 4, 3];
+const MENU_ORDER: [usize; 6] = [0, 1, 2, 5, 4, 3];
+
+// Keyboard events carry physical US keys. Fold the non-ASCII initials
+// in the language pack to their unaccented or phonetic key.
+fn menu_initial(label: &str) -> char {
+    const KEYS: &[(char, char)] = &[
+        ('Å', 'A'),
+        ('Α', 'A'),
+        ('Ά', 'A'),
+        ('Č', 'C'),
+        ('Ч', 'C'),
+        ('Δ', 'D'),
+        ('Д', 'D'),
+        ('É', 'E'),
+        ('Ε', 'E'),
+        ('Ħ', 'H'),
+        ('Í', 'I'),
+        ('Į', 'I'),
+        ('И', 'I'),
+        ('Ö', 'O'),
+        ('О', 'O'),
+        ('П', 'P'),
+        ('Ș', 'S'),
+        ('Σ', 'S'),
+        ('З', 'Z'),
+    ];
+    let initial = label.chars().next().unwrap_or_default();
+    if !initial.is_ascii() {
+        for &(letter, key) in KEYS {
+            if letter == initial {
+                return key;
+            }
+        }
+    }
+    initial
+}
 /// The controls that need no index or state to find the one from the other.
 const CONTROLS: &[(SemanticId, Focus)] = &[
     (SemanticId::NewDocument, Focus::New),
@@ -344,6 +463,7 @@ const CONTROLS: &[(SemanticId, Focus)] = &[
     (SemanticId::KeepEditing, Focus::KeepEditing),
     (SemanticId::Discard, Focus::Discard),
     (SemanticId::LibrarySearch, Focus::Search),
+    (SemanticId::Documents, Focus::Documents),
     (SemanticId::CollectionFilter, Focus::Filter),
     (SemanticId::Rename, Focus::Rename),
     (SemanticId::Organize, Focus::Organize),
@@ -352,29 +472,34 @@ const CONTROLS: &[(SemanticId, Focus)] = &[
     (SemanticId::FormConfirm, Focus::FormConfirm),
     (SemanticId::FormCancel, Focus::FormCancel),
     (SemanticId::RestoreHistory, Focus::RestoreHistory),
+    (SemanticId::DuplicateDocument, Focus::CopyHistory),
     (SemanticId::KeepMine, Focus::KeepMine),
     (SemanticId::UseStored, Focus::UseStored),
     (SemanticId::DocumentTool, Focus::Tool),
     (SemanticId::DocumentMenu, Focus::ContextMenu),
     (SemanticId::RecentlyDeleted, Focus::RecentlyDeleted),
     (SemanticId::RestoreDeleted, Focus::RestoreDeleted),
+    (SemanticId::PurgeAll, Focus::PurgeAll),
 ];
 
 #[derive(Clone, Copy, Debug, Default)]
-pub struct PaintDamage(Option<Rect>);
+pub struct PaintDamage {
+    content: Option<Rect>,
+    status: Option<Rect>,
+}
 impl PaintDamage {
     pub fn intersects(self, x: u32, y: u32, width: u32, height: u32) -> bool {
-        self.0.is_some_and(|rect| {
-            rect.intersects(Rect {
-                x,
-                y,
-                width,
-                height,
-            })
-        })
+        let tile = Rect {
+            x,
+            y,
+            width,
+            height,
+        };
+        self.content.is_some_and(|rect| rect.intersects(tile))
+            || self.status.is_some_and(|rect| rect.intersects(tile))
     }
     fn include(&mut self, rect: Rect) {
-        self.0 = Some(match self.0 {
+        self.content = Some(match self.content {
             None => rect,
             Some(old) => {
                 let x = old.x.min(rect.x);
@@ -390,7 +515,16 @@ impl PaintDamage {
     }
 }
 
+enum LibraryChange {
+    Delete(usize),
+    DeleteLoaded,
+    Restore(usize),
+    Purge,
+}
+
 pub struct Controller<'a, T> {
+    defer_changes: bool,
+    change: Option<(u64, LibraryChange)>,
     draw_pointer: bool,
     high_contrast: bool,
     /// Last system high-contrast value from the compositor, if any.
@@ -416,6 +550,8 @@ pub struct Controller<'a, T> {
     object_count: usize,
     list_loaded: bool,
     list_scroll: usize,
+    // One clean Files visit, scoped to this volume connection. No content or rights.
+    place: Option<(u64, u64)>,
     caret: usize,
     caret_trailing: bool,
     anchor: usize,
@@ -437,10 +573,17 @@ pub struct Controller<'a, T> {
     question_at: Option<(u32, u32)>,
     back_after_save: bool,
     app_close: AppClose,
+    /// A copy is stored, and only the answer about its groups was lost.
+    copy_stored: bool,
     document_menu: Option<DocumentMenu>,
     sheets: bool,
     /// What init must pass on to an app.
     handover: Option<Notice>,
+    /// The open table and the offer that may still be waiting for a save.
+    in_sheets: Option<(u64, bool)>,
+    offered: Option<(u64, bool)>,
+    awaiting_table: bool,
+    renew_after_save: bool,
     menu_pressed: Option<usize>,
     /// A menu or accent command owns the key until release, including repeats.
     consumed_keys: [bool; 256],
@@ -499,16 +642,22 @@ impl<'a, T: Transport> Controller<'a, T> {
             object_count: 0,
             list_loaded: false,
             list_scroll: 0,
+            place: None,
             caret: 0,
             caret_trailing: false,
             anchor: 0,
             scroll: 0,
             generation: 1,
             dirty: true,
-            paint_damage: PaintDamage(Some(viewport.bounds())),
+            paint_damage: PaintDamage {
+                content: Some(viewport.bounds()),
+                status: None,
+            },
             render_exhausted: false,
             input_epoch,
             awaiting_input: false,
+            defer_changes: false,
+            change: None,
             last_input: 0,
             cancelled_through: 0,
             focus_generation: 0,
@@ -518,9 +667,14 @@ impl<'a, T: Transport> Controller<'a, T> {
             question_at: None,
             back_after_save: false,
             app_close: AppClose::None,
+            copy_stored: false,
             document_menu: None,
             sheets: false,
             handover: None,
+            in_sheets: None,
+            offered: None,
+            awaiting_table: false,
+            renew_after_save: false,
             menu_pressed: None,
             consumed_keys: [false; 256],
             pending_accent: None,
@@ -543,17 +697,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         let gone = client.is_gone();
         let settled = self.document.replace_projects(client);
         self.workspace.protected = true;
-        let ended = saving && !self.document.is_saving();
-        if ended {
-            self.back_after_save = false;
-            self.app_close = AppClose::None;
-        }
         let asked = self.asking.take().is_some();
-        if let Err(error) = settled {
-            return Err(self.failed(Error::Storage(error)));
-        }
-        if self.screen == Screen::Material && !self.document.is_saving() {
-            return self.refresh();
+        if self.replaced(saving, settled)? {
+            return Ok(());
         }
         if self.document.is_project() && !self.document.is_saving() {
             self.update_edit_status();
@@ -579,19 +725,45 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// The document that an app got the right to, once.
     pub fn take_handover(&mut self) -> Option<Notice> {
+        if self.renew_after_save && !self.renewal_blocked() {
+            self.renew_after_save = false;
+            self.give_again();
+        }
         self.handover.take()
     }
     /// The document belongs to an app from here on; `handed_over` takes it away.
     pub fn hands_over(&self) -> bool {
-        self.handover.is_some()
+        self.handover.is_some() || (self.renew_after_save && !self.renewal_blocked())
     }
     /// Whether init got the notice. Without it no app would use the right.
     pub fn handed_over(&mut self, notice: Notice, sent: bool) -> Result<(), Error> {
+        if notice.again {
+            // Nothing changes on the screen here; without the notice Sheets says it.
+            return if sent {
+                Ok(())
+            } else {
+                self.document
+                    .end_in_app(notice.app.into(), notice.object, notice.revision)
+                    .map_err(|e| self.storage_failed(e))
+            };
+        }
         if sent {
+            let grant = Some((notice.object, self.editable));
+            // The first table may have been deleted or offered again. Keep
+            // the other candidate until Sheets confirms which one it holds.
+            let other = self
+                .in_sheets
+                .filter(|(open, _)| *open != notice.object)
+                .or(self.offered.filter(|(open, _)| *open != notice.object));
+            self.in_sheets = other.or(grant);
+            self.offered = other.and(grant);
+            self.awaiting_table = false;
             // Not two editors of one file, and no old copy that stays here.
             self.document
                 .release()
-                .map_err(|e| self.failed(Error::Storage(e)))?;
+                .map_err(|e| self.storage_failed(e))?;
+            // Files no longer owns this draft or its return position.
+            self.place = None;
             self.workspace.metadata = None;
             self.history.clear();
             self.request_back()?;
@@ -599,8 +771,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         } else {
             self.document
                 .end_in_app(notice.app.into(), notice.object, notice.revision)
-                .map_err(|e| self.failed(Error::Storage(e)))?;
-            self.sheets = false;
+                .map_err(|e| self.storage_failed(e))?;
             self.status = Status::SheetsClosed;
         }
         self.invalidate()
@@ -624,6 +795,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     app: 0,
                     object,
                     revision,
+                    again: false,
                 });
             }
             // It has two files already: the one that it saves and the next one.
@@ -632,42 +804,218 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             // Here this says that the app ended, not that Files lost the volume.
             Err(StorageError::Service(volume_core::Status::Access)) => {
-                // Until the next start, so the menu does not offer it again.
-                self.sheets = false;
+                // The person can open it again, so the menu keeps the offer.
                 self.status = Status::SheetsClosed;
             }
-            Err(error) => return Err(self.failed(Error::Storage(error))),
+            Err(error) => return Err(self.storage_failed(error)),
         }
         self.invalidate()
     }
 
+    /// A confirmation can select a grant Files already gave, never create a new one.
+    pub fn sheets_holds(&mut self, object: u64, epoch: u64) {
+        if epoch != self.document.volume_epoch() {
+            return;
+        }
+        if self.offered.is_some_and(|(open, _)| open == object) {
+            self.in_sheets = self.offered.take();
+        }
+        if self.awaiting_table && self.in_sheets.is_some_and(|(open, _)| open == object) {
+            self.awaiting_table = false;
+            self.offered = None;
+            self.give_again();
+        }
+    }
+
+    // A project save keeps its channel. A local edit blocks only its own grant.
+    fn renewal_blocked(&self) -> bool {
+        self.document.is_saving()
+            || self
+                .in_sheets
+                .is_some_and(|(object, _)| self.document.has_unsaved_changes(object))
+    }
+
+    /// The new service knows no right. The person opened this document in Sheets, so
+    /// Sheets gets it again; when that fails, Sheets asks the person to open it.
+    fn give_again(&mut self) {
+        let Some((object, write)) = self.in_sheets else {
+            return;
+        };
+        if self.renewal_blocked() {
+            self.renew_after_save = true;
+            return;
+        }
+        match self.document.open_in_app_again(0, object, write) {
+            Ok(revision) => {
+                self.handover = Some(Notice {
+                    app: 0,
+                    object,
+                    revision,
+                    again: true,
+                });
+            }
+            Err(StorageError::Service(
+                volume_core::Status::Access | volume_core::Status::NotFound,
+            )) => self.in_sheets = None,
+            Err(_) => {}
+        }
+    }
+
+    /// A service was replaced. True when the list was read again.
+    fn replaced(&mut self, saving: bool, settled: Result<(), StorageError>) -> Result<bool, Error> {
+        if saving && !self.document.is_saving() {
+            self.back_after_save = false;
+            self.app_close = AppClose::None;
+        }
+        if let Err(error) = settled {
+            return Err(self.storage_failed(error));
+        }
+        let list = self.screen == Screen::Material && !self.document.is_saving();
+        if list {
+            self.refresh()?;
+        }
+        Ok(list)
+    }
+
+    /// Keep the draft and any unresolved save while storage is unavailable.
+    pub fn volume_ended(&mut self) {
+        self.place = None;
+        self.renew_after_save = false;
+        let saving = self.document.is_saving();
+        self.document.disconnect_volume();
+        if !self.document.is_project() {
+            let _ = self.replaced(saving, Err(StorageError::Closed));
+        }
+    }
+
+    /// Before the first frame, keep New unavailable while the volume mounts.
+    pub fn wait_for_initial_list(&mut self) {
+        self.editable = false;
+        self.focus = Focus::Refresh;
+    }
+
+    /// Activate the original link without replacing the open document or its grants.
+    pub fn activate_volume(
+        &mut self,
+        epoch: u64,
+        service: u64,
+        send: nieuw_os_sdk_runtime::SendEndpoint,
+        receive: nieuw_os_sdk_runtime::ReceiveEndpoint,
+    ) -> Result<(), StorageError> {
+        self.document.activate_volume(epoch, service, send, receive)
+    }
+
+    /// The storage service was started again. An open text stays, and the disk
+    /// decides whether a save without an answer was stored.
+    pub fn replace_volume(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        self.place = None;
+        self.renew_after_save = false;
+        self.awaiting_table = self.offered.is_some();
+        let saving = self.document.is_saving();
+        let settled = self.document.replace_volume(session);
+        self.volume_result(saving, settled)
+    }
+
+    /// Retry the read of an unconfirmed save on the replacement connection.
+    pub fn settle_volume(&mut self) -> Result<(), Error> {
+        if !self.document.is_uncertain() || self.document.is_project() {
+            return Ok(());
+        }
+        self.document.settle_volume().map_err(Error::Storage)?;
+        self.volume_result(false, Ok(()))
+    }
+
+    fn volume_result(
+        &mut self,
+        saving: bool,
+        settled: Result<(), StorageError>,
+    ) -> Result<(), Error> {
+        if settled.is_ok() && !self.awaiting_table {
+            self.give_again();
+        }
+        if self.replaced(saving, settled)? {
+            return Ok(());
+        }
+        if !self.document.is_saving() {
+            self.update_edit_status();
+        }
+        self.invalidate()
+    }
+
+    #[inline(never)]
+    fn opened_entry(&self, row: &ListEntry) -> bool {
+        self.place == Some((row.object, row.revision))
+    }
+
     fn invalidate(&mut self) -> Result<(), Error> {
+        // Restoring can leave gaps. Bind both paint and SEM1 to the stored numbers.
+        if self.screen == Screen::History {
+            if let Some(stat) = &self.workspace.metadata {
+                let latest = &mut self.workspace.history_labels[crate::workspace::CURRENT - 1];
+                *latest = crate::render::RevisionLabel::new();
+                latest.revision(stat.revision);
+                for (label, entry) in self
+                    .workspace
+                    .history_labels
+                    .iter_mut()
+                    .zip(&stat.history)
+                    .take(stat.history_count)
+                {
+                    *label = crate::render::RevisionLabel::new();
+                    label.revision(entry.revision);
+                }
+            }
+        }
         // SEM1 borrows its strings from the immutable view. Bind this one to
         // the current list snapshot without opening or reading a document.
+        self.workspace.uncertain = self.document.is_uncertain();
         self.workspace.file_detail = if self.screen == Screen::Material
             && self.list_loaded
             && !self.workspace.detail_needs_refresh
         {
             Layout::new(self.viewport)
-                .detail_index(self.focus, self.list_scroll)
+                .detail_index(
+                    self.focus,
+                    self.list_scroll,
+                    &self.workspace,
+                    &self.objects[..self.object_count],
+                )
                 .and_then(|i| self.objects[..self.object_count].get(i))
                 .map(|row| {
+                    // The row and the detail actions select the same list entry.
+                    let preview = (matches!(
+                        self.focus,
+                        Focus::Object(_)
+                            | Focus::FileVersions(_)
+                            | Focus::FileOpen(_)
+                            | Focus::FileRead(_)
+                    ) || (matches!(self.focus, Focus::Search)
+                        && self.workspace.returned_hit))
+                        && self.workspace.filter != ListFilter::Projects
+                        && self.opened_entry(row);
                     (
                         row.object,
                         row.revision,
-                        crate::render::file_metadata(row.revision),
+                        crate::render::file_metadata(row.revision, self.workspace.size(row)).0,
+                        preview,
                     )
                 })
         } else {
             None
         };
-        if matches!(self.focus, Focus::FileVersions(_) | Focus::FileOpen(_))
-            && self.workspace.file_detail.is_none()
+        if (matches!(
+            self.focus,
+            Focus::FileVersions(_) | Focus::FileOpen(_) | Focus::FileRead(_)
+        ) && self.workspace.file_detail.is_none())
+            || (self.focus == Focus::Documents && !self.workspace.can_return_to_documents())
         {
             self.focus = Focus::Refresh;
             self.pressed = None;
         }
-        self.paint_damage = PaintDamage(Some(self.viewport.bounds()));
+        self.paint_damage = PaintDamage {
+            content: Some(self.viewport.bounds()),
+            status: None,
+        };
         self.invalidate_generation()
     }
     fn invalidate_generation(&mut self) -> Result<(), Error> {
@@ -684,7 +1032,16 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.generation = next;
         Ok(())
     }
+    #[inline(never)]
+    fn storage_failed(&mut self, error: StorageError) -> Error {
+        // During the initial mount the library is still loading, not saving.
+        if error == StorageError::Busy && !self.list_loaded && !self.document.is_saving() {
+            return Error::Storage(error);
+        }
+        self.failed(Error::Storage(error))
+    }
     fn failed(&mut self, error: Error) -> Error {
+        self.place = None;
         if self.document.is_closed()
             || matches!(
                 error,
@@ -701,7 +1058,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                 || (!can_save && matches!(self.focus, Focus::Save | Focus::SaveAndBack))
             {
                 self.focus = Focus::Document;
-            } else if !can_save && matches!(self.focus, Focus::RestoreHistory) {
+            } else if !can_save && matches!(self.focus, Focus::RestoreHistory | Focus::CopyHistory)
+            {
                 self.focus = Focus::FormCancel;
             } else if matches!(self.focus, Focus::SaveAndBack)
                 && self.screen != Screen::ConfirmClose
@@ -723,9 +1081,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         let closed = Error::Storage(StorageError::Closed);
         self.status = match self.idle_status {
-            _ if self.document.is_uncertain() => {
-                Status::Failed(Error::Storage(StorageError::Uncertain))
-            }
+            _ if self.document.is_uncertain() => self.uncertain_status(),
             // A restart would lose this text.
             _ if self.document.is_dirty() && (restart || error == closed) => Status::Failed(closed),
             // The session closes after some of these answers: keep the reason.
@@ -766,7 +1122,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     #[inline(never)]
     fn contents(&self) -> Option<&str> {
-        self.view().contents
+        core::str::from_utf8(self.document.draft()?.contents).ok()
     }
     /// The document session works, and nothing about the stored file is unknown.
     #[inline(never)]
@@ -775,6 +1131,32 @@ impl<'a, T: Transport> Controller<'a, T> {
             && !self.document.is_conflicted()
             && !self.document.is_closed()
     }
+    /// The displayed generation, without inspecting the draft while the app is idle.
+    pub fn presented_generation(&self) -> Option<u64> {
+        (!self.dirty).then_some(self.generation)
+    }
+
+    pub fn viewport(&self) -> Viewport {
+        self.viewport
+    }
+
+    pub fn toggle_high_contrast(&mut self) -> Result<(), Error> {
+        self.set_high_contrast(!self.high_contrast)
+    }
+
+    pub fn editable(&self) -> bool {
+        self.editable
+            && (matches!(
+                self.screen,
+                Screen::Material | Screen::Deleted | Screen::ConfirmPurge
+            ) || self.tool == DocumentTool::Write)
+    }
+
+    #[inline(never)]
+    fn file_actions(&self, layout: &Layout) -> Option<[crate::render::FileAction; 3]> {
+        layout.file_actions(&self.view())
+    }
+
     pub fn view(&self) -> View<'_> {
         let draft = self.document.draft();
         let contents = draft.and_then(|d| core::str::from_utf8(d.contents).ok());
@@ -809,11 +1191,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             caret_trailing: self.caret_trailing,
             anchor: self.anchor,
             scroll: self.scroll,
-            editable: self.editable
-                && (matches!(
-                    self.screen,
-                    Screen::Material | Screen::Deleted | Screen::ConfirmPurge
-                ) || self.tool == DocumentTool::Write),
+            editable: self.editable(),
             conflicted: self.editable
                 && self.tool == DocumentTool::Write
                 && self.document.is_conflicted()
@@ -853,12 +1231,33 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// Apply a confirmed compositor theme as one presentation change. Keep a
     /// local contrast override until the system contrast setting itself changes.
     pub fn system_theme(&mut self, high_contrast: bool, light: bool) -> Result<(), Error> {
+        self.system_look(high_contrast, light, self.viewport.text_percent)
+    }
+
+    /// Reflow the open document without replacing its draft, selection or input binding.
+    pub fn system_look(
+        &mut self,
+        high_contrast: bool,
+        light: bool,
+        percent: u16,
+    ) -> Result<(), Error> {
+        let percent = percent.clamp(100, 200);
+        let resized = self.viewport.text_percent != percent;
+        if resized {
+            self.viewport.text_percent = percent;
+            if matches!(self.screen, Screen::History | Screen::Conflict) {
+                self.end_press();
+                self.compare(self.workspace.comparison.top);
+            }
+            self.ensure_caret();
+        }
         let previous = self.high_contrast;
         if self.system_contrast != Some(high_contrast) {
             self.system_contrast = Some(high_contrast);
             self.high_contrast = high_contrast;
         }
-        let repaint = previous != self.high_contrast
+        let repaint = resized
+            || previous != self.high_contrast
             || (!self.high_contrast && self.workspace.light != light);
         self.workspace.light = light;
         if repaint {
@@ -871,8 +1270,12 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// the selection and unsaved changes stay as they are.
     pub fn set_language(&mut self, tag: Option<&str>) -> Result<(), Error> {
         if nieuw_os_graphics::text::labels::set_language(tag) {
+            self.workspace.localize_space();
             if matches!(self.screen, Screen::History | Screen::Conflict) {
                 self.compare(self.workspace.comparison.top);
+            }
+            if self.workspace.purge_all.is_some() {
+                self.workspace.mark_purge_all();
             }
             self.invalidate()?;
         }
@@ -937,7 +1340,10 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     pub fn resize(&mut self, viewport: Viewport) -> Result<(), Error> {
         self.dismiss_document_menu();
-        self.viewport = viewport;
+        self.viewport = Viewport {
+            text_percent: self.viewport.text_percent,
+            ..viewport
+        };
         #[cfg(not(target_os = "none"))]
         if let Some(desktop) = &mut self.desktop {
             desktop.cancel_pointer();
@@ -1036,8 +1442,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         active
     }
     pub fn refresh(&mut self) -> Result<(), Error> {
+        self.workspace.clear_space();
         self.pressed = None;
-        if matches!(self.focus, Focus::FileVersions(_) | Focus::FileOpen(_)) {
+        if matches!(
+            self.focus,
+            Focus::FileVersions(_) | Focus::FileOpen(_) | Focus::FileRead(_)
+        ) {
             // A refreshed slot may refer to a different object or revision.
             self.focus = Focus::Refresh;
         }
@@ -1073,6 +1483,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.unfiltered = objects;
                 self.unfiltered_count = count;
                 self.filter_query()?;
+                if !self.editable && !self.read_only {
+                    self.editable = true;
+                    if self.focus == Focus::Refresh {
+                        self.focus = Focus::New;
+                    }
+                }
                 self.list_loaded = true;
                 self.workspace.detail_needs_refresh = false;
                 self.list_scroll = self.list_scroll.min(count.saturating_sub(1));
@@ -1087,7 +1503,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.forget_rows();
                 let silent = silent(error);
                 let unusable = !self.document.is_dirty() && (silent || unusable(error));
-                let error = self.failed(Error::Storage(error));
+                let error = self.storage_failed(error);
                 if unusable {
                     // Offer nothing that writes, and keep saying why.
                     self.editable = false;
@@ -1111,8 +1527,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.dismiss_document_menu();
         match self.document.open(object) {
             Err(StorageError::ProjectDamaged) => self.recover(object, 1),
-            Err(error) => Err(self.failed(Error::Storage(error))),
-            Ok(()) => self.finish_open(None),
+            Err(error) => Err(self.storage_failed(error)),
+            Ok(()) => self.finish_open(None, DocumentTool::Write),
         }
     }
     /// Have the user decide if an older version replaces a damaged file.
@@ -1120,7 +1536,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn recover(&mut self, object: u64, selector: usize) -> Result<(), Error> {
         match self.document.ask_recover(object, selector) {
             Ok(number) => self.ask(number, Question::Recover(object, selector)),
-            Err(error @ StorageError::ProjectNewer) => Err(self.failed(Error::Storage(error))),
+            Err(error @ StorageError::ProjectNewer) => Err(self.storage_failed(error)),
             Err(_) => Err(self.failed(Error::Storage(StorageError::ProjectDamaged))),
         }
     }
@@ -1130,42 +1546,49 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate()
     }
 
-    fn finish_open(&mut self, expected: Option<u64>) -> Result<(), Error> {
+    fn finish_open(&mut self, expected: Option<u64>, tool: DocumentTool) -> Result<(), Error> {
         self.pending_accent = None;
         self.history.clear();
-        // The text is another one, also when its details cannot be read below.
+        let previous = self.place;
+        let caret = self.caret;
+        let trailing = self.caret_trailing;
         self.text_start();
+        let draft = self.document.draft();
+        let ordinary = !self.document.is_project();
         // Project bytes between the documents belong to no key of this device.
-        if !self.document.is_project()
-            && self
-                .document
-                .draft()
-                .is_some_and(|d| is_project(d.contents))
-        {
+        if ordinary && draft.as_ref().is_some_and(|d| is_project(d.contents)) {
             self.document
                 .release()
-                .map_err(|e| self.failed(Error::Storage(e)))?;
+                .map_err(|e| self.storage_failed(e))?;
             self.workspace.metadata = None;
             self.screen = Screen::Material;
             self.focus = Focus::Refresh;
             return Err(self.failed(Error::Storage(StorageError::ProtectedProject)));
         }
+        let opened = draft.map(|d| (d.object, d.loaded_revision));
         let metadata = self
             .document
             .metadata()
-            .map_err(|e| self.failed(Error::Storage(e)))?;
+            .map_err(|e| self.storage_failed(e))?;
         if expected.is_some_and(|revision| metadata.revision != revision) {
             return Err(self.failed(Error::Storage(StorageError::Conflict)));
         }
         self.workspace.metadata = Some(metadata);
         self.show_draft();
-        self.tool = DocumentTool::Write;
+        self.tool = tool;
         self.back_after_save = false;
         self.app_close = AppClose::None;
         if self.contents().is_none() {
             return Err(self.failed(Error::InvalidUtf8));
         }
         self.status = Status::Opened;
+        if ordinary && opened.is_some_and(|(_, rev)| rev == metadata.revision) {
+            self.place = opened;
+            if previous == opened {
+                self.caret_trailing = trailing;
+                return self.move_caret(caret, false);
+            }
+        }
         self.invalidate()
     }
     /// Show the start of the text that was just loaded.
@@ -1175,7 +1598,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.focus = Focus::Document;
         self.text_start();
     }
+    #[inline(never)]
     fn text_start(&mut self) {
+        self.place = None;
         self.caret = 0;
         self.caret_trailing = false;
         self.anchor = 0;
@@ -1185,45 +1610,41 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.dismiss_document_menu();
         if self.workspace.filter == ListFilter::Projects {
             self.document
-                .create_project(UI.new_document.as_bytes())
-                .map_err(|e| self.failed(Error::Storage(e)))?;
+                .create_project(UI.new_document().as_bytes())
+                .map_err(|e| self.storage_failed(e))?;
             return self.created();
         }
         let object = self.free_object()?;
-        if let Err(error) = self
-            .document
-            .create_available(object, UI.new_document.as_bytes())
-        {
-            return Err(self.failed(Error::Storage(error)));
+        // A free identifier does not imply room for even the first text block.
+        // This is a refusal check only. Save still checks actual allocation.
+        match self.document.personal_space() {
+            Ok(space) if space.used_bytes == space.capacity_bytes => {
+                return Err(self.failed(Error::NoFreeObject));
+            }
+            Ok(_) | Err(StorageError::Service(volume_core::Status::NoSys)) => {}
+            Err(error) => return Err(self.storage_failed(error)),
         }
-        self.created()
+        // A suggestion within the loaded scope, including rows hidden by search.
+        let mut name = [0; volume_core::NAME];
+        let name = crate::workspace::suggested_name(
+            None,
+            &self.unfiltered[..self.unfiltered_count],
+            &mut name,
+        );
+        if let Err(error) = self.document.create_available(object, name) {
+            return Err(self.storage_failed(error));
+        }
+        self.created()?;
+        // No stored revision can match until the first confirmed save.
+        self.place = Some((object, 0));
+        Ok(())
     }
     /// A place for a new ordinary document.
     fn free_object(&mut self) -> Result<u64, Error> {
-        // Allocation considers the complete granted domain, never a filtered view.
-        let mut all = [ListEntry::EMPTY; PER_DOMAIN];
-        let count = self
-            .document
-            .list(&mut all)
-            .map_err(|e| self.failed(Error::Storage(e)))?;
-        // A Recently deleted slot stays reserved until an explicit purge.
-        let mut deleted = [nieuw_os_document_session::volume::Deleted::EMPTY; PER_DOMAIN];
-        let removed = self
-            .document
-            .deleted(&mut deleted)
-            .map_err(|e| self.failed(Error::Storage(e)))?;
-        let free = (0..PER_DOMAIN).find(|index| {
-            !all[..count]
-                .iter()
-                .any(|entry| entry.object as usize == *index)
-                && !deleted[..removed]
-                    .iter()
-                    .any(|entry| entry.object as usize == *index)
-        });
-        match free {
-            Some(object) => Ok(object as u64),
-            None => Err(self.failed(Error::NoFreeObject)),
-        }
+        self.document
+            .first_free_object()
+            .map_err(|e| self.storage_failed(e))?
+            .ok_or_else(|| self.failed(Error::NoFreeObject))
     }
     fn created(&mut self) -> Result<(), Error> {
         self.pending_accent = None;
@@ -1239,7 +1660,13 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// Forget both visible hits and the source of a later name-only filter.
     /// Clearing a query must not restore entries after authority/session loss.
     fn forget_library(&mut self) {
+        self.place = None;
+        self.workspace.clear_space();
         self.workspace.file_detail = None;
+        self.workspace.history_heading = crate::render::Label::new();
+        self.workspace
+            .history_labels
+            .fill(crate::render::RevisionLabel::new());
         self.workspace
             .deleted
             .fill(nieuw_os_document_session::volume::Deleted::EMPTY);
@@ -1262,6 +1689,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.list_scroll = 0;
     }
     fn filter_query(&mut self) -> Result<(), Error> {
+        self.workspace.returned_hit = false;
         self.objects.fill(ListEntry::EMPTY);
         self.object_count = 0;
         if self.document.is_closed() {
@@ -1299,7 +1727,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 }
                 Err(error) => {
                     self.forget_library();
-                    return Err(self.failed(Error::Storage(error)));
+                    return Err(self.storage_failed(error));
                 }
             }
             self.objects.fill(ListEntry::EMPTY);
@@ -1318,7 +1746,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     }
                     Err(error) => {
                         self.forget_library();
-                        return Err(self.failed(Error::Storage(error)));
+                        return Err(self.storage_failed(error));
                     }
                 }
             }
@@ -1334,13 +1762,14 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.close_menu();
         if self.screen != Screen::Material
             || value.len() > crate::workspace::QUERY
-            || value.chars().any(char::is_control)
+            || crate::workspace::has_control(value)
         {
             return Err(Error::InvalidInput);
         }
         self.workspace.query.fill(0);
         self.workspace.query[..value.len()].copy_from_slice(value.as_bytes());
         self.workspace.query_len = value.len();
+        self.list_scroll = 0;
         self.focus = Focus::Search;
         // An older failure must not hide a protected file that is not searched.
         if self.workspace.filter == ListFilter::Projects
@@ -1356,7 +1785,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.workspace.collections[i] = self
                 .document
                 .collection_stat(i + 1)
-                .map_err(|e| self.failed(Error::Storage(e)))?;
+                .map_err(|e| self.storage_failed(e))?;
         }
         Ok(())
     }
@@ -1394,9 +1823,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         Ok(())
     }
     fn clean_operation(&mut self, write: bool) -> Result<bool, Error> {
+        let view = self.view();
         if self.screen != Screen::Editor
-            || !self.view().can_inspect
-            || (write && !self.view().editable)
+            || !view.can_inspect
+            || (write && !view.editable)
             || self.document.is_saving()
         {
             return Err(Error::InvalidInput);
@@ -1409,7 +1839,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.metadata = Some(
             self.document
                 .metadata()
-                .map_err(|e| self.failed(Error::Storage(e)))?,
+                .map_err(|e| self.storage_failed(e))?,
         );
         Ok(true)
     }
@@ -1427,7 +1857,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.free_object()?;
             return match self.document.ask_export() {
                 Ok(number) => self.ask(number, Question::Export),
-                Err(e) => Err(self.failed(Error::Storage(e))),
+                Err(e) => Err(self.storage_failed(e)),
             };
         }
         self.load_collections()?;
@@ -1454,7 +1884,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.end_press();
         match self.screen {
             Screen::Deleted => return self.begin_purge(self.workspace.selected_deleted),
-            Screen::ConfirmPurge => return self.purge(),
+            Screen::ConfirmPurge => return self.change_library(LibraryChange::Purge),
             Screen::Conflict => return self.keep_both(),
             Screen::Rename => {
                 if let Some(direction) = self.workspace.name_replay {
@@ -1462,7 +1892,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 }
                 let name = &self.workspace.form[..self.workspace.form_len];
                 if Self::rename_recorded(&mut self.document, &mut self.history.undo, name)
-                    .map_err(|e| self.failed(Error::Storage(e)))?
+                    .map_err(|e| self.storage_failed(e))?
                 {
                     self.history.redo.clear();
                 }
@@ -1482,7 +1912,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     let result =
                         self.document
                             .update_collection(index + 1, collection.revision, name);
-                    let revision = result.map_err(|e| self.failed(Error::Storage(e)))?;
+                    let revision = result.map_err(|e| self.storage_failed(e))?;
                     let entry = &mut self.workspace.collections[index];
                     entry.revision = revision;
                     entry.present = true;
@@ -1499,7 +1929,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 ) {
                     Ok(revision) => revision,
                     Err(e) => {
-                        let error = self.failed(Error::Storage(e));
+                        let error = self.storage_failed(e);
                         if collection_changed {
                             self.status = Status::CollectionSavedAssignmentFailed;
                         }
@@ -1559,7 +1989,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.workspace.history_name = self
                     .document
                     .history_name(stat.revision, selector, &mut name)
-                    .map(|length| (name, length));
+                    .map(|length| (name, length as u8));
                 // The error of another version is no longer about this one.
                 if matches!(self.status, Status::Failed(_) | Status::PreviewUnavailable) {
                     self.status = Status::Opened;
@@ -1574,7 +2004,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.invalidate()
             }
             Err(StorageError::Conflict) if again => self.compare_again(),
-            Err(e) => Err(self.failed(Error::Storage(e))),
+            Err(e) => Err(self.storage_failed(e)),
         }
     }
     /// The file is no longer the one that was compared. Load what it is now and
@@ -1614,14 +2044,10 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// Lay out the comparison from visual line `top`.
     fn compare(&mut self, top: usize) {
-        let (stacked, rows, width) =
-            Layout::for_screen(self.viewport, Screen::History).comparison();
+        let layout = Layout::for_screen(self.viewport, self.screen);
+        let (stacked, rows, width) = layout.comparison();
         let scale = self.viewport.scale();
-        let font = nieuw_os_graphics::Font::new(
-            nieuw_os_graphics::Size::Body,
-            nieuw_os_graphics::Weight::Regular,
-            scale == crate::Scale::Percent200,
-        );
+        let font = layout.comparison_font();
         let current = self
             .document
             .draft()
@@ -1637,6 +2063,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                 ),
                 text::Proportional::new(font, width * scale.factor()),
                 stacked,
+                top,
+                rows,
+            ),
+            None if self.view().showing_current() => self.workspace.comparison.current(
+                current.unwrap_or(""),
+                text::Proportional::new(font, (layout.preview.width - 24) * scale.factor()),
                 top,
                 rows,
             ),
@@ -1693,7 +2125,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             if self.asking.is_none() {
                 return match self.document.ask_restore(stat.revision, selector) {
                     Ok(number) => self.ask(number, Question::Restore),
-                    Err(e) => Err(self.failed(Error::Storage(e))),
+                    Err(e) => Err(self.storage_failed(e)),
                 };
             }
             return Ok(());
@@ -1727,7 +2159,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Question::Recover(object, selector) = question {
             return match allowed.and_then(|_| self.document.recover(object, selector)) {
                 Ok(revision) => {
-                    self.finish_open(None)?;
+                    self.finish_open(None, DocumentTool::Write)?;
                     self.status = Status::Restored { revision };
                     Ok(())
                 }
@@ -1743,15 +2175,15 @@ impl<'a, T: Transport> Controller<'a, T> {
                     self.status = Status::RestoreRefreshFailed { revision };
                     self.invalidate()
                 }
-                Err(e) => Err(self.failed(Error::Storage(e))),
+                Err(e) => Err(self.storage_failed(e)),
             };
         }
-        allowed.map_err(|e| self.failed(Error::Storage(e)))?;
+        allowed.map_err(|e| self.storage_failed(e))?;
         if let Question::Export = question {
             let object = self.free_object()?;
             self.document
                 .export_project(object)
-                .map_err(|e| self.failed(Error::Storage(e)))?;
+                .map_err(|e| self.storage_failed(e))?;
             self.created()?;
             return self.save();
         }
@@ -1777,7 +2209,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 return self.invalidate();
             }
             Err(StorageError::Conflict) => return self.compare_again(),
-            Err(e) => return Err(self.failed(Error::Storage(e))),
+            Err(e) => return Err(self.storage_failed(e)),
         }
         self.workspace.metadata = None;
         if let Some(draft) = self.document.draft() {
@@ -1792,26 +2224,89 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.show_draft();
         self.invalidate()
     }
-    /// Move a Material row to "Recent verwijderd" (FR-O03). The row's listed
-    /// revision is the CAS token: a document changed since listing is a
-    /// Conflict, never a silent delete of newer content.
     #[inline(never)]
-    fn delete_object(&mut self, index: usize) -> Result<(), Error> {
-        if self.document.is_dirty() {
+    fn finish_delete(
+        &mut self,
+        object: u64,
+        result: Result<u64, StorageError>,
+    ) -> Result<(), Error> {
+        // A refusal leaves the table open. After a deletion or a lost answer,
+        // another document could occupy the slot by the time storage returns.
+        if result.is_ok()
+            || (self.document.is_uncertain() && !matches!(result, Err(StorageError::Uncertain)))
+            || matches!(result, Err(StorageError::NotFound { .. }))
+        {
+            self.in_sheets = self.in_sheets.filter(|(open, _)| *open != object);
+            self.offered = self.offered.filter(|(open, _)| *open != object);
+        }
+        result.map_err(|error| self.storage_failed(error))?;
+        self.history.clear();
+        self.workspace.metadata = None;
+        self.status = Status::Deleted;
+        Ok(())
+    }
+    /// Interactive input paints the busy status before a synchronous disk request.
+    pub fn defer_library_changes(&mut self, enabled: bool) {
+        self.defer_changes = enabled;
+    }
+
+    pub fn library_change_pending(&self) -> bool {
+        self.change.is_some()
+    }
+
+    fn change_library(&mut self, change: LibraryChange) -> Result<(), Error> {
+        if self.change.is_some() || self.document.is_saving() {
+            return Err(Error::InvalidInput);
+        }
+        if matches!(
+            change,
+            LibraryChange::Delete(_) | LibraryChange::DeleteLoaded
+        ) && self.document.is_dirty()
+        {
             self.status = Status::NeedsSave;
             return self.invalidate();
         }
-        let entry = *self
+        if !self.defer_changes {
+            return self.apply_change(change);
+        }
+        self.status = Status::Saving {
+            completed: 0,
+            total: 0,
+        };
+        self.invalidate()?;
+        self.change = Some((self.generation, change));
+        Ok(())
+    }
+
+    pub fn finish_library_change(&mut self) -> Result<(), Error> {
+        let (generation, change) = self.change.take().ok_or(Error::InvalidInput)?;
+        // A replaced list must never redirect an accepted action to another row.
+        if generation != self.generation {
+            return Err(self.failed(Error::StaleInput));
+        }
+        self.apply_change(change)
+    }
+
+    fn apply_change(&mut self, change: LibraryChange) -> Result<(), Error> {
+        match change {
+            LibraryChange::Delete(index) => self.delete_object(index),
+            LibraryChange::DeleteLoaded => self.delete_loaded(),
+            LibraryChange::Restore(index) => self.undelete(index),
+            LibraryChange::Purge => self.purge(),
+        }
+    }
+
+    /// Move a Material row to "Recent verwijderd" (FR-O03). The row's listed
+    /// revision is the CAS token: a document changed since listing is a
+    /// Conflict, never a silent delete of newer content.
+    fn delete_object(&mut self, index: usize) -> Result<(), Error> {
+        let entry = self
             .objects
             .get(index)
             .filter(|_| index < self.object_count)
             .ok_or(Error::InvalidInput)?;
-        self.document
-            .delete_listed(&entry)
-            .map_err(|error| self.failed(Error::Storage(error)))?;
-        self.history.clear();
-        self.workspace.metadata = None;
-        self.status = Status::Deleted;
+        let result = self.document.delete_listed(entry);
+        self.finish_delete(entry.object, result)?;
         // The row is gone even if relisting fails. Keep keyboard focus on
         // a real control until a fresh list supplies a valid row.
         self.focus = Focus::Refresh;
@@ -1828,23 +2323,15 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.screen != Screen::Editor || self.document.is_saving() {
             return Err(Error::InvalidInput);
         }
-        if self.document.is_dirty() {
-            self.status = Status::NeedsSave;
-            return self.invalidate();
-        }
-        let revision = self
+        let (object, revision) = self
             .document
             .draft()
-            .map(|d| d.loaded_revision)
+            .map(|d| (d.object, d.loaded_revision))
             .ok_or(Error::InvalidInput)?;
-        if let Err(error) = self.document.delete(revision) {
-            return Err(self.failed(Error::Storage(error)));
-        }
-        self.history.clear();
-        self.workspace.metadata = None;
+        let result = self.document.delete(revision);
+        self.finish_delete(object, result)?;
         self.screen = Screen::Material;
         self.focus = self.first_focus();
-        self.status = Status::Deleted;
         self.refresh_after_library_change()
     }
     /// Same initial focus as the constructor: New is disabled read-only.
@@ -1875,7 +2362,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.workspace.set_deleted_count(count);
                 Ok(())
             }
-            Err(error) => Err(self.failed(Error::Storage(error))),
+            Err(error) => Err(self.storage_failed(error)),
         }
     }
     /// Focus a Deleted row (clamped), or Terug when the list is empty.
@@ -1913,7 +2400,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// Never retry after loss of authority or replace the original failure.
     fn deleted_failure(&mut self, index: usize, error: StorageError) -> Error {
-        let failure = self.failed(Error::Storage(error));
+        let failure = self.storage_failed(error);
         if self.screen == Screen::Deleted {
             match self.read_deleted() {
                 Ok(count) => self.workspace.set_deleted_count(count),
@@ -1935,8 +2422,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         {
             return Err(Error::InvalidInput);
         }
-        let entry = self.workspace.deleted[index];
-        match self.document.undelete(&entry) {
+        let entry = &self.workspace.deleted[index];
+        match self.document.undelete(entry) {
             Ok(_) => self.status = Status::Undeleted,
             Err(StorageError::CommittedRefreshFailed { revision }) => {
                 self.forget_library();
@@ -1960,9 +2447,15 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Err(Error::InvalidInput);
         }
         self.workspace.selected_deleted = index;
+        self.workspace.purge_all = None;
         self.screen = Screen::ConfirmPurge;
         self.focus = Focus::FormCancel;
         self.invalidate()
+    }
+    fn begin_purge_all(&mut self) -> Result<(), Error> {
+        self.begin_purge(self.workspace.selected_deleted)?;
+        self.workspace.mark_purge_all();
+        Ok(())
     }
     fn purge(&mut self) -> Result<(), Error> {
         let index = self.workspace.selected_deleted;
@@ -1972,10 +2465,21 @@ impl<'a, T: Transport> Controller<'a, T> {
         {
             return Err(Error::InvalidInput);
         }
-        let entry = self.workspace.deleted[index];
+        let count = self.workspace.deleted_count;
+        let (index, end) = match self.workspace.purge_all {
+            Some(_) => (0, count),
+            None => (index, index + 1),
+        };
         self.screen = Screen::Deleted;
-        if let Err(error) = self.document.purge(&entry) {
-            return Err(self.deleted_failure(index, error));
+        // Exactly the listed revisions: what was deleted or changed since stays.
+        for at in index..end {
+            let entry = &self.workspace.deleted[at];
+            if let Err(error) = self.document.purge(entry) {
+                // The list may not be readable again, and these are gone.
+                self.workspace.deleted.copy_within(at..count, index);
+                self.workspace.set_deleted_count(count - (at - index));
+                return Err(self.deleted_failure(index, error));
+            }
         }
         if self.load_deleted().is_err() {
             // The mutation was acknowledged. A stale list must never offer
@@ -2011,7 +2515,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.screen != Screen::Filter {
             return Err(Error::InvalidInput);
         }
-        self.workspace.filter = match slot {
+        let filter = match slot {
             0 => ListFilter::All,
             1 => ListFilter::Uncollected,
             crate::workspace::PROTECTED_SLOT if self.workspace.protected => ListFilter::Projects,
@@ -2022,8 +2526,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             _ => return Err(Error::InvalidInput),
         };
+        self.apply_filter(filter, Focus::Filter)
+    }
+    fn apply_filter(&mut self, filter: ListFilter, focus: Focus) -> Result<(), Error> {
+        self.workspace.filter = filter;
         self.screen = Screen::Material;
-        self.focus = Focus::Filter;
+        self.focus = focus;
         self.refresh()
     }
     pub fn workspace_controls(&self, mut visit: impl FnMut(Focus, crate::Rect, bool)) {
@@ -2058,10 +2566,13 @@ impl<'a, T: Transport> Controller<'a, T> {
                     visit(Focus::UseStored, l.history_slot(2), view.can_use_stored());
                     confirm = Some((Focus::FormConfirm, true));
                 } else {
-                    // history_count is a decoded reply byte; never exceed the two slots.
-                    let stat = self.workspace.metadata.as_ref();
-                    for i in 1..=stat.map_or(0, |s| s.history_count.min(volume_core::HISTORY)) {
-                        visit(Focus::HistoryVersion(i), l.history_slot(i), true);
+                    let slots = view.history_slots();
+                    for (at, &i) in slots.iter().enumerate() {
+                        visit(
+                            Focus::HistoryVersion(i),
+                            l.history_target(at, slots.len()),
+                            true,
+                        );
                     }
                     confirm = Some((Focus::RestoreHistory, view.can_restore()));
                 }
@@ -2076,10 +2587,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             Screen::Deleted => {
                 let scroll = self.workspace.deleted_scroll;
                 let count = self.workspace.deleted_count;
+                let any = self.editable && count > 0;
+                visit(Focus::PurgeAll, l.purge_all, any);
                 for i in scroll..count.min(scroll + l.deleted_rows()) {
                     visit(Focus::DeletedItem(i), l.deleted_slot(i - scroll), true);
                 }
-                let any = self.editable && count > 0;
                 visit(Focus::RestoreDeleted, l.form_restore, any);
                 visit(Focus::FormConfirm, l.form_confirm, any);
                 if count > l.deleted_rows() {
@@ -2093,9 +2605,16 @@ impl<'a, T: Transport> Controller<'a, T> {
         visit(Focus::FormCancel, l.form_cancel, true);
         if let Some((focus, enabled)) = confirm {
             visit(focus, l.form_confirm, enabled);
+            if focus == Focus::RestoreHistory && !self.document.is_project() {
+                visit(
+                    Focus::CopyHistory,
+                    l.form_restore,
+                    self.view().can_copy_history(),
+                );
+            }
         }
     }
-    // Its nodes take 6 KB of stack, which must be free again before the action.
+    // Inspect the same tree once without copying every node onto the input stack.
     #[inline(never)]
     fn semantic_actions(
         &self,
@@ -2105,15 +2624,18 @@ impl<'a, T: Transport> Controller<'a, T> {
         if expected_generation != self.generation {
             return Err(Error::StaleInput);
         }
-        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
-        let count = Frame::new(self.view())
-            .semantics(&mut nodes)
-            .map_err(Error::Accessibility)?;
-        nodes[..count]
-            .iter()
-            .find(|node| node.id == id)
-            .map(|node| (node.enabled, node.actions))
-            .ok_or(Error::InvalidInput)
+        let mut found = None;
+        let mut count = 0;
+        Frame::new(self.view()).visit_semantics(&mut |node| {
+            count += 1;
+            if found.is_none() && node.id == id {
+                found = Some((node.enabled, node.actions));
+            }
+        });
+        if count > MAX_SEMANTIC_NODES {
+            return Err(Error::Accessibility(RenderError::Buffer));
+        }
+        found.ok_or(Error::InvalidInput)
     }
 
     /// Activate an action advertised by this controller's current semantic
@@ -2134,6 +2656,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 SemanticId::Save => 2,
                 SemanticId::CancelDocumentMenu => 3,
                 SemanticId::DeleteDocument => 4,
+                SemanticId::DuplicateDocument => 5,
                 _ => return Err(Error::InvalidInput),
             };
             return self.activate_menu_item(index);
@@ -2152,11 +2675,15 @@ impl<'a, T: Transport> Controller<'a, T> {
                     .ok_or(Error::InvalidInput)?,
             ),
             SemanticId::Save if self.document.is_saving() => Focus::CancelSave,
-            SemanticId::History | SemanticId::OpenDocument if self.screen == Screen::Material => {
-                let [versions, open] = Layout::new(self.viewport)
-                    .file_actions(self.view())
+            SemanticId::History | SemanticId::OpenDocument | SemanticId::DocumentTool
+                if self.screen == Screen::Material =>
+            {
+                let [versions, open, read] = self
+                    .file_actions(&Layout::new(self.viewport))
                     .ok_or(Error::InvalidInput)?;
-                if id == SemanticId::OpenDocument {
+                if id == SemanticId::DocumentTool {
+                    read.focus
+                } else if id == SemanticId::OpenDocument {
                     open.focus
                 } else {
                     versions.focus
@@ -2199,6 +2726,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::CancelSave => SemanticId::Save,
             Focus::FileVersions(_) => SemanticId::History,
             Focus::FileOpen(_) => SemanticId::OpenDocument,
+            Focus::FileRead(_) => SemanticId::DocumentTool,
             Focus::CollectionSlot(i) => SemanticId::CollectionSlot(i),
             Focus::FilterSlot(i) => SemanticId::FilterSlot(i),
             Focus::HistoryVersion(i) => SemanticId::HistoryVersion(i),
@@ -2260,7 +2788,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.end_press();
         let current_length = self.contents().ok_or(Error::InvalidUtf8)?.len();
         self.replace_text(0..current_length, value)
-            .map_err(|error| self.failed(Error::Storage(error)))?;
+            .map_err(|error| self.storage_failed(error))?;
         self.focus = Focus::Document;
         self.caret = value.len();
         self.caret_trailing = false;
@@ -2317,6 +2845,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// Performs at most one real APPEND/COMMIT exchange. The adapter can
     /// service input/render and invoke cancel between successive calls.
     pub fn advance_save(&mut self) -> Result<bool, Error> {
+        let copying = self.document.is_copy();
         match self.document.save_next() {
             Ok(SaveProgress::Writing { completed, total }) => {
                 // Waiting for the project service is no progress to paint.
@@ -2328,8 +2857,15 @@ impl<'a, T: Transport> Controller<'a, T> {
                 Ok(false)
             }
             Ok(SaveProgress::Saved { revision }) => {
-                self.status = Status::Saved { revision };
                 self.focus = Focus::Document;
+                self.status = if copying {
+                    self.finish_copy(revision)
+                } else {
+                    if let Some((_, loaded)) = &mut self.place {
+                        *loaded = revision;
+                    }
+                    Status::Saved { revision }
+                };
                 if self.app_close == AppClose::Saving {
                     // This is the validated COMMIT result, not a local dirty flag
                     // or a request to save. Closing does not need a list refresh.
@@ -2353,9 +2889,10 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// A save that met another stored version asks which one stays. Nothing was
     /// written, so the caller still gets the error and closes nothing.
     fn save_failed(&mut self, error: StorageError) -> Error {
-        let shown = self.failed(Error::Storage(error));
+        let copying = self.document.discard_copy();
+        let shown = self.storage_failed(error);
         // Protected files have no decision yet; the draft stays open.
-        if error == StorageError::Conflict && !self.document.is_project() {
+        if error == StorageError::Conflict && !copying && !self.document.is_project() {
             // A failed read has already replaced the status.
             let _ = self.show_conflict();
         }
@@ -2372,7 +2909,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         let own = |name: &[u8]| {
             let mut own = [0; volume_core::NAME];
             own[..name.len()].copy_from_slice(name);
-            (own, name.len())
+            (own, name.len() as u8)
         };
         // An earlier version that was shown is not the stored one of now.
         self.forget_comparison();
@@ -2402,7 +2939,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             Err(error) => {
                 self.screen = Screen::Editor;
                 self.focus = Focus::Document;
-                return Err(self.failed(Error::Storage(error)));
+                return Err(self.storage_failed(error));
             }
         }
         self.screen = Screen::Conflict;
@@ -2424,7 +2961,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         self.document
             .keep_draft()
-            .map_err(|e| self.failed(Error::Storage(e)))?;
+            .map_err(|e| self.storage_failed(e))?;
         self.workspace.metadata = None;
         self.decided();
         self.save()
@@ -2436,34 +2973,80 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         self.document
             .use_stored()
-            .map_err(|e| self.failed(Error::Storage(e)))?;
+            .map_err(|e| self.storage_failed(e))?;
         self.decided();
-        self.finish_open(None)
+        self.finish_open(None, DocumentTool::Write)
     }
     /// The draft becomes a new file; the stored version is left alone.
     pub fn keep_both(&mut self) -> Result<(), Error> {
         if self.screen != Screen::Conflict {
             return Err(Error::InvalidInput);
         }
-        let object = self.free_object()?;
-        let mut name = [0; volume_core::NAME];
-        let length = match self.document.draft() {
-            Some(draft) => crate::workspace::copy_name(draft.name, &mut name),
-            None => return Err(Error::InvalidInput),
-        };
-        self.document
-            .keep_both(object, &name[..length])
-            .map_err(|e| self.failed(Error::Storage(e)))?;
+        self.copy_draft(false)?;
         self.history.clear();
         self.workspace.metadata = None;
         self.decided();
         self.save()
     }
+    /// A second file with the text, name and groups of the open one, which
+    /// stays open when the copy cannot be stored.
+    fn duplicate(&mut self) -> Result<(), Error> {
+        if !self.clean_operation(true)? {
+            return Ok(());
+        }
+        self.copy_draft(false)?;
+        self.save()
+    }
+    /// The stored copy gets the groups of the file it was made of.
+    fn finish_copy(&mut self, revision: u64) -> Status {
+        self.place = None;
+        self.history.clear();
+        let grouped = match self.workspace.metadata.take() {
+            Some(stat) if (stat.tags, stat.kind, stat.collection) != (0, 0, 0) => self
+                .document
+                .set_metadata(revision, stat.tags, stat.kind, stat.collection),
+            _ => Ok(revision),
+        };
+        match grouped {
+            Ok(revision) => {
+                self.place = self.document.draft().map(|d| (d.object, revision));
+                Status::Saved { revision }
+            }
+            Err(error) => {
+                self.storage_failed(error);
+                self.copy_stored = self.document.is_uncertain();
+                Status::CopySavedAssignmentFailed
+            }
+        }
+    }
+    fn copy_draft(&mut self, history: bool) -> Result<(), Error> {
+        let mut all = [ListEntry::EMPTY; PER_DOMAIN];
+        let count = self
+            .document
+            .list(&mut all)
+            .map_err(|e| self.storage_failed(e))?;
+        let object = self.free_object()?;
+        let mut name = [0; volume_core::NAME];
+        let draft = self.document.draft().ok_or(Error::InvalidInput)?;
+        let source = match &self.workspace.history_name {
+            Some((bytes, len)) if history => &bytes[..*len as usize],
+            _ => draft.name,
+        };
+        let name = crate::workspace::suggested_name(Some(source), &all[..count], &mut name);
+        if history {
+            self.document.copy_viewed_history(object, name)
+        } else {
+            self.document.keep_both(object, name)
+        }
+        .map_err(|e| self.storage_failed(e))
+    }
     pub fn cancel_save(&mut self) -> Result<(), Error> {
         // Even a refused/failed ABORT must not leave an automatic app close armed.
         self.app_close = AppClose::None;
-        if let Err(error) = self.document.cancel_save() {
-            return Err(self.failed(Error::Storage(error)));
+        let cancelled = self.document.cancel_save();
+        self.document.discard_copy();
+        if let Err(error) = cancelled {
+            return Err(self.storage_failed(error));
         }
         self.back_after_save = false;
         self.status = Status::Cancelled;
@@ -2485,12 +3068,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             // route. Do not silently abort it or arm a close after it finishes.
             return Err(Error::Storage(StorageError::Busy));
         }
-        if !self.document.is_dirty() {
-            // Restoring local bytes after an unknown COMMIT or conflict is not
-            // proof that the stored revision is safe to leave behind.
-            if self.document.is_uncertain() {
-                return Err(self.failed(Error::Storage(StorageError::Uncertain)));
-            }
+        // Restoring local bytes after an unknown COMMIT or conflict is not
+        // proof that the stored revision is safe to leave behind: the question
+        // says that the last answer is unknown.
+        if self.document.is_uncertain() {
+            self.status = self.uncertain_status();
+        } else if !self.document.is_dirty() {
             if self.document.is_conflicted() {
                 return Err(self.failed(Error::Storage(StorageError::Conflict)));
             }
@@ -2524,21 +3107,58 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         self.app_close = AppClose::None;
         if self.document.is_dirty() {
+            self.place = None;
             self.screen = Screen::ConfirmClose;
             self.focus = Focus::KeepEditing;
         } else {
             self.screen = Screen::Material;
             self.focus = self.first_focus();
+            // Preserve an explicit choice among matches even if it is now the only one.
+            let was_multiple = self.object_count > 1;
             self.refresh()?;
+            // A refresh can move a document even without a search. Match its revision.
+            // A copy may have added the second row. Keep row focus off a search
+            // that became ambiguous while the document was open.
+            let select_row =
+                was_multiple || (self.workspace.query_len == 0 && self.object_count > 1);
+            if self.editable && (select_row || self.workspace.query_len != 0) {
+                for (index, entry) in self.objects[..self.object_count].iter().enumerate() {
+                    if self.opened_entry(entry) {
+                        if select_row {
+                            self.focus = Focus::Object(index);
+                        } else if self.object_count == 1 {
+                            // Keep typing focus without losing the explicitly opened result.
+                            self.workspace.returned_hit = true;
+                            self.focus = Focus::Search;
+                        }
+                        break;
+                    }
+                }
+            }
         }
         self.end_press();
-        self.invalidate()
+        self.reveal_focus()
     }
     fn activate(&mut self, focus: Focus) -> Result<(), Error> {
         match focus {
             Focus::Search => {
                 self.focus = Focus::Search;
+                // Sheets can save a new revision without updating the Files list.
+                if self.in_sheets.is_some() {
+                    return self.refresh();
+                }
                 self.invalidate()
+            }
+            Focus::Documents => {
+                let focus = if self.workspace.query_len != 0 {
+                    Focus::Search
+                } else {
+                    Focus::Filter
+                };
+                self.workspace.query.fill(0);
+                self.workspace.query_len = 0;
+                self.list_scroll = 0;
+                self.apply_filter(ListFilter::All, focus)
             }
             Focus::Filter => {
                 self.load_collections()?;
@@ -2552,15 +3172,28 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Rename => self.begin_rename(),
             Focus::Organize => self.begin_organize(),
             Focus::History => self.begin_history(),
-            Focus::FileVersions(index) | Focus::FileOpen(index) => {
+            Focus::Object(index)
+            | Focus::FileVersions(index)
+            | Focus::FileOpen(index)
+            | Focus::FileRead(index) => {
                 let entry = *self.objects[..self.object_count]
                     .get(index)
                     .ok_or(Error::InvalidInput)?;
+                let reading = matches!(focus, Focus::FileRead(_));
                 match self.document.open_listed(&entry) {
-                    Err(StorageError::ProjectDamaged) => return self.recover(entry.object, 1),
-                    opened => opened.map_err(|e| self.failed(Error::Storage(e)))?,
+                    Err(StorageError::ProjectDamaged) if !reading => {
+                        return self.recover(entry.object, 1)
+                    }
+                    opened => opened.map_err(|e| self.storage_failed(e))?,
                 }
-                self.finish_open(Some(entry.revision))?;
+                self.finish_open(
+                    Some(entry.revision),
+                    if reading {
+                        DocumentTool::Read
+                    } else {
+                        DocumentTool::Write
+                    },
+                )?;
                 if matches!(focus, Focus::FileVersions(_)) {
                     self.show_history()?;
                 }
@@ -2574,12 +3207,70 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::FormCancel => self.cancel_workspace(),
             Focus::CollectionSlot(i) => self.select_collection(i),
             Focus::FilterSlot(i) => self.choose_filter(i),
+            Focus::HistoryVersion(crate::workspace::CURRENT) => {
+                if !self
+                    .view()
+                    .history_slots()
+                    .contains(&crate::workspace::CURRENT)
+                {
+                    return Err(Error::InvalidInput);
+                }
+                self.end_press();
+                self.workspace.selected_history = crate::workspace::CURRENT;
+                self.forget_comparison();
+                self.focus = focus;
+                self.status = Status::Opened;
+                self.compare(0);
+                self.invalidate()
+            }
             Focus::HistoryVersion(i) => self.select_history(i),
             Focus::RestoreHistory => self.restore_selected_history(),
+            Focus::CopyHistory => {
+                if !self.view().can_copy_history() {
+                    return Err(Error::InvalidInput);
+                }
+                self.copy_draft(true)?;
+                self.forget_comparison();
+                self.workspace.metadata = None;
+                self.history.clear();
+                self.show_draft();
+                self.save()
+            }
             Focus::KeepMine => self.keep_mine(),
             Focus::UseStored => self.use_stored(),
             Focus::New => self.create(),
-            Focus::Refresh => self.refresh(),
+            Focus::Refresh => {
+                self.refresh()?;
+                // Only an explicit refresh displays usage. A warning takes precedence.
+                if self.workspace.filter != ListFilter::Projects
+                    && matches!(self.idle_status, Status::Ready)
+                    && matches!(
+                        self.status,
+                        Status::Ready
+                            | Status::Opened
+                            | Status::Saved { .. }
+                            | Status::Renamed
+                            | Status::Organized { .. }
+                            | Status::Restored { .. }
+                            | Status::Deleted
+                            | Status::Undeleted
+                            | Status::Purged
+                            | Status::Failed(Error::Storage(StorageError::Service(
+                                volume_core::Status::Busy
+                            )))
+                    )
+                {
+                    let space = match self.document.personal_space() {
+                        Ok(space) => space,
+                        Err(StorageError::Service(volume_core::Status::NoSys)) => return Ok(()),
+                        Err(error) => return Err(self.storage_failed(error)),
+                    };
+                    self.workspace.allocation = Some(space);
+                    self.workspace.localize_space();
+                    self.status = Status::Ready;
+                }
+                Ok(())
+            }
             Focus::Previous | Focus::Next if self.screen == Screen::Deleted => {
                 let rows = Layout::for_screen(self.viewport, self.screen).deleted_rows();
                 let top = self.workspace.deleted_scroll;
@@ -2614,21 +3305,17 @@ impl<'a, T: Transport> Controller<'a, T> {
                 };
                 self.invalidate()
             }
-            Focus::Object(index) => self
-                .objects
-                .get(index)
-                .filter(|_| index < self.object_count)
-                .map(|e| e.object)
-                .ok_or(Error::InvalidInput)
-                .and_then(|id| self.open(id)),
             Focus::Back => self.request_back(),
             Focus::Document => Ok(()),
             Focus::Save => self.save(),
             Focus::CancelSave => self.cancel_save(),
             Focus::KeepEditing => {
                 self.app_close = AppClose::None;
-                self.screen = Screen::Editor;
-                self.focus = Focus::Document;
+                (self.screen, self.focus) = if self.document.draft().is_some() {
+                    (Screen::Editor, Focus::Document)
+                } else {
+                    (Screen::Material, self.first_focus())
+                };
                 self.invalidate()
             }
             Focus::SaveAndBack => {
@@ -2655,9 +3342,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             Focus::Discard => {
                 let close_app = self.app_close == AppClose::Confirm;
-                self.document
-                    .discard_changes()
-                    .map_err(|e| self.failed(Error::Storage(e)))?;
+                // The question about an unknown answer can come without a document.
+                if self.document.draft().is_some() {
+                    self.document
+                        .discard_changes()
+                        .map_err(|e| self.storage_failed(e))?;
+                }
                 self.history.clear();
                 self.screen = Screen::Material;
                 self.focus = Focus::New;
@@ -2677,12 +3367,17 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.open_document_menu(Some((button.x, button.y + button.height)))
             }
             Focus::RecentlyDeleted => self.open_deleted(),
-            Focus::DeletedItem(index) if self.editable => self.undelete(index),
+            Focus::DeletedItem(index) if self.editable => {
+                self.change_library(LibraryChange::Restore(index))
+            }
             Focus::DeletedItem(index) => {
                 self.focus_deleted(index);
                 self.invalidate()
             }
-            Focus::RestoreDeleted => self.undelete(self.workspace.selected_deleted),
+            Focus::RestoreDeleted => {
+                self.change_library(LibraryChange::Restore(self.workspace.selected_deleted))
+            }
+            Focus::PurgeAll => self.begin_purge_all(),
         }
     }
     #[inline(never)]
@@ -2721,8 +3416,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                 layout.text_left() + (at.x_64 / 64) as u32 / self.viewport.scale().factor(),
                 layout.text_top()
                     + at.row.saturating_sub(self.scroll).min(layout.rows()) as u32
-                        * design::LINE_HEIGHT
-                    + design::LINE_HEIGHT,
+                        * layout.line_height()
+                    + layout.line_height(),
             )
         });
         self.document_menu = Some(DocumentMenu {
@@ -2753,48 +3448,94 @@ impl<'a, T: Transport> Controller<'a, T> {
             1 if self.view().opens_in_sheets() => self.open_in_sheets(),
             1 => self.switch_tool(),
             2 => self.save(),
-            4 => self.delete_loaded(),
+            4 => self.change_library(LibraryChange::DeleteLoaded),
+            5 => self.duplicate(),
             _ => Ok(()),
         }
     }
     fn menu_key(&mut self, event: KeyboardEvent) -> Result<(), Error> {
         self.menu_pressed = None;
-        match event.key {
-            PhysicalKey::Escape if event.action == KeyAction::Press => {
+        use PhysicalKey::*;
+        let mods = event.modifiers;
+        let press = event.action == KeyAction::Press;
+        let mut initial = None;
+        let reverse = match event.key {
+            Escape if press => {
                 self.dismiss_document_menu();
-                self.invalidate()
+                return self.invalidate();
             }
-            PhysicalKey::Enter | PhysicalKey::KeypadEnter if event.action == KeyAction::Press => {
-                self.activate_menu_item(self.document_menu.unwrap().selected)
+            Up | Left => true,
+            Down | Right => false,
+            Tab => mods.shift(),
+            _ if !press || mods.control() || mods.alt() || mods.super_key() => return Ok(()),
+            Enter | KeypadEnter if !mods.shift() => {
+                return self.activate_menu_item(self.document_menu.unwrap().selected);
             }
-            PhysicalKey::Up
-            | PhysicalKey::Down
-            | PhysicalKey::Left
-            | PhysicalKey::Right
-            | PhysicalKey::Tab => {
-                let reverse = matches!(event.key, PhysicalKey::Up | PhysicalKey::Left)
-                    || (event.key == PhysicalKey::Tab && event.modifiers.shift());
-                let view = self.view();
-                let menu = self.document_menu.unwrap();
-                let at = MENU_ORDER
-                    .iter()
-                    .position(|i| *i == menu.selected)
-                    .unwrap_or(0);
-                for step in 1..MENU_ORDER.len() {
-                    let next = MENU_ORDER[if reverse {
-                        (at + MENU_ORDER.len() - step) % MENU_ORDER.len()
-                    } else {
-                        (at + step) % MENU_ORDER.len()
-                    }];
-                    if view.menu_enabled(next) {
-                        self.document_menu.as_mut().unwrap().selected = next;
-                        break;
-                    }
-                }
-                self.invalidate()
+            Home | End => event.key == End,
+            key => {
+                let Some(byte) = us_character(key, true, false) else {
+                    return Ok(());
+                };
+                initial = Some(byte);
+                false
             }
-            _ => Ok(()),
+        };
+        let view = self.view();
+        let selected = self.document_menu.unwrap().selected;
+        let mut at = match event.key {
+            Home => MENU_ORDER.len() - 1,
+            End => 0,
+            _ => MENU_ORDER.iter().position(|i| *i == selected).unwrap_or(0),
+        };
+        for _ in MENU_ORDER {
+            at = (at + if reverse { MENU_ORDER.len() - 1 } else { 1 }) % MENU_ORDER.len();
+            let next = MENU_ORDER[at];
+            if view.menu_enabled(next)
+                && initial.is_none_or(|ch| {
+                    menu_initial(crate::render::menu_label(next, &view)) == char::from(ch)
+                })
+            {
+                self.document_menu.as_mut().unwrap().selected = next;
+                return self.invalidate();
+            }
         }
+        Ok(())
+    }
+    /// Reuse only the explicit selection, never a query from another document.
+    fn find_selection(&mut self, reverse: bool) -> Result<(), Error> {
+        let Some(term) = self.clipboard_selection() else {
+            return Ok(());
+        };
+        // Match the Files query bound without ever taking a prefix. This
+        // limits each search to QUERY byte comparisons per input byte.
+        let len = term.len();
+        if len > crate::workspace::QUERY {
+            return Ok(());
+        }
+        let text = self.contents().ok_or(Error::InvalidUtf8)?.as_bytes();
+        let selection = text::selection(self.anchor, self.caret);
+        let mut matches = text.windows(len).enumerate();
+        let mut wrap = None;
+        while let Some((at, candidate)) = if reverse {
+            matches.next_back()
+        } else {
+            matches.next()
+        } {
+            if candidate != term.as_bytes() || (at < selection.end && at + len > selection.start) {
+                continue;
+            }
+            if (at < selection.start) == reverse {
+                wrap = Some(at);
+                break;
+            }
+            wrap.get_or_insert(at);
+        }
+        if let Some(at) = wrap {
+            self.caret_trailing = false;
+            self.anchor = at;
+            return self.move_caret(at + len, true);
+        }
+        Ok(())
     }
     fn select_all(&mut self) {
         self.anchor = 0;
@@ -2840,7 +3581,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         let last_row = metrics.position(contents, contents.len()).row;
         let previous = (old.status, old.can_save, old.document_dirty, old.scroll);
         self.replace_text(range, replacement)
-            .map_err(|e| self.failed(Error::Storage(e)))?;
+            .map_err(|e| self.storage_failed(e))?;
         self.caret = start + replacement.len();
         self.caret_trailing = false;
         self.anchor = self.caret;
@@ -2860,15 +3601,27 @@ impl<'a, T: Transport> Controller<'a, T> {
             .saturating_add(1)
             .saturating_sub(self.scroll)
             .min(layout.rows());
+        // Edits can change the counts below the status even without a new message.
+        if layout.status.height >= 48 {
+            // Keep the intervening unchanged rows reusable.
+            self.paint_damage.status = Some(
+                Rect {
+                    x: layout.editor.x,
+                    width: layout.editor.width,
+                    ..layout.status
+                }
+                .physical(self.viewport.scale()),
+            );
+        }
         // Keep the union until the whole current frame has been acknowledged.
         // Superseding a partially painted frame must not retain its stale rows.
         if bottom > top {
             self.paint_damage.include(
                 Rect {
                     x: layout.editor.x,
-                    y: layout.text_top() + top as u32 * design::LINE_HEIGHT,
+                    y: layout.text_top() + top as u32 * layout.line_height(),
                     width: layout.editor.width,
-                    height: (bottom - top) as u32 * design::LINE_HEIGHT,
+                    height: (bottom - top) as u32 * layout.line_height(),
                 }
                 .physical(self.viewport.scale()),
             );
@@ -2893,7 +3646,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         let mut entries = [ListEntry::EMPTY; PER_DOMAIN];
         let count = match self.document.list(&mut entries) {
             Ok(count) => count,
-            Err(e) => return Err(self.failed(Error::Storage(e))),
+            Err(e) => return Err(self.storage_failed(e)),
         };
         if entries[..count]
             .iter()
@@ -2911,7 +3664,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         match Self::rename_recorded(&mut self.document, target, name) {
             Ok(true) => source.pop(),
             Ok(false) => return self.cancel_workspace(),
-            Err(e) => return Err(self.failed(Error::Storage(e))),
+            Err(e) => return Err(self.storage_failed(e)),
         }
         self.rename_status();
         self.cancel_workspace()
@@ -3032,7 +3785,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Err(error) =
             Self::replace_recorded(&mut self.document, target, range.clone(), removed)
         {
-            return Err(self.failed(Error::Storage(error)));
+            return Err(self.storage_failed(error));
         }
         source.pop();
         self.end_press();
@@ -3044,7 +3797,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.ensure_caret();
         self.invalidate()
     }
-    fn document_input_context(&self) -> bool {
+    pub fn document_input_context(&self) -> bool {
         self.screen == Screen::Editor
             && self.document_menu.is_none()
             && matches!(self.focus, Focus::Document)
@@ -3067,7 +3820,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// Called only after clipboard delivery and the original input ACK.
     /// DocumentSession performs its existing atomic size/rights validation.
     pub fn paste_clipboard(&mut self, value: &str) -> Result<(), Error> {
-        if !self.document_input_context() || !self.view().editable || value.is_empty() {
+        if !self.document_input_context() || !self.editable() || value.is_empty() {
             return Ok(());
         }
         self.insert(value)
@@ -3089,9 +3842,18 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.status = status;
         self.invalidate()
     }
+    /// What an unknown answer leaves behind.
+    fn uncertain_status(&self) -> Status {
+        match (self.copy_stored, self.document.is_dirty()) {
+            (false, _) => Status::Failed(Error::Storage(StorageError::Uncertain)),
+            (true, false) => Status::CopySavedAssignmentFailed,
+            // Text typed since then is not in the stored copy.
+            (true, true) => Status::Failed(Error::Storage(StorageError::Closed)),
+        }
+    }
     fn update_edit_status(&mut self) {
         self.status = if self.document.is_uncertain() {
-            Status::Failed(Error::Storage(StorageError::Uncertain))
+            self.uncertain_status()
         } else if self.document.is_conflicted() {
             Status::Failed(Error::Storage(StorageError::Conflict))
         } else if self.document.is_closed() {
@@ -3126,6 +3888,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         match self.screen {
             Screen::Material => {
                 let layout = Layout::new(self.viewport);
+                stops.add(Focus::Documents, self.workspace.can_return_to_documents());
                 stops.add(Focus::Previous, self.list_scroll > 0);
                 stops.add(
                     Focus::Next,
@@ -3135,10 +3898,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                 stops.add(Focus::Refresh, true);
                 stops.add(Focus::Search, true);
                 stops.add(Focus::Filter, true);
-                let actions = layout.file_actions(self.view());
+                let actions = self.file_actions(&layout);
                 for i in 0..self.object_count {
                     stops.add(Focus::Object(i), true);
-                    for action in actions.iter().flatten() {
+                    for action in actions.as_slice().as_flattened() {
                         stops.add(action.focus, action.after == i);
                     }
                 }
@@ -3150,14 +3913,19 @@ impl<'a, T: Transport> Controller<'a, T> {
                 let view = self.view();
                 let wide = self.viewport.logical_width() >= 700;
                 stops.add(Focus::Back, true);
-                stops.add(Focus::Tool, !saving);
-                stops.add(Focus::CancelSave, saving);
-                stops.add(Focus::Save, !saving && view.save_works());
-                stops.add(Focus::Rename, wide && !saving && view.can_save);
-                stops.add(Focus::Organize, wide && !saving && view.can_save);
-                stops.add(Focus::History, wide && !saving && view.can_inspect);
-                stops.add(Focus::ContextMenu, !saving);
-                stops.add(Focus::Document, !saving);
+                if saving {
+                    stops.add(Focus::CancelSave, true);
+                } else {
+                    stops.add(Focus::Tool, true);
+                    stops.add(Focus::Save, view.save_works());
+                    if wide {
+                        stops.add(Focus::Rename, view.can_save);
+                        stops.add(Focus::Organize, view.can_save);
+                        stops.add(Focus::History, view.can_inspect);
+                    }
+                    stops.add(Focus::ContextMenu, true);
+                    stops.add(Focus::Document, true);
+                }
             }
             Screen::ConfirmClose => {
                 stops.add(Focus::SaveAndBack, self.can_save());
@@ -3167,6 +3935,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             _ => {
                 // All deleted rows, also those of the other pages.
                 if self.screen == Screen::Deleted {
+                    stops.add(
+                        Focus::PurgeAll,
+                        self.editable && self.workspace.deleted_count > 0,
+                    );
                     for i in 0..self.workspace.deleted_count {
                         stops.add(Focus::DeletedItem(i), true);
                     }
@@ -3175,7 +3947,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     && self.workspace.form().is_empty();
                 self.workspace_controls(|focus, _, enabled| {
                     let skip = match focus {
-                        Focus::DeletedItem(_) => true,
+                        Focus::DeletedItem(_) | Focus::PurgeAll => true,
                         Focus::FormConfirm => unnamed,
                         _ => false,
                     };
@@ -3196,17 +3968,18 @@ impl<'a, T: Transport> Controller<'a, T> {
         } else {
             (at + 1) % count
         }];
+        self.reveal_focus()
+    }
+    fn reveal_focus(&mut self) -> Result<(), Error> {
         if let Focus::DeletedItem(index) = self.focus {
             self.focus_deleted(index);
         }
         if let Focus::Object(index) = self.focus {
             let rows = Layout::new(self.viewport).list_rows();
-            if index < self.list_scroll {
-                self.list_scroll = index;
-            }
-            if index >= self.list_scroll + rows {
-                self.list_scroll = index + 1 - rows;
-            }
+            self.list_scroll = self
+                .list_scroll
+                .min(index)
+                .max((index + 1).saturating_sub(rows));
         }
         self.invalidate()
     }
@@ -3260,6 +4033,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.set_form_value(value)
         }
     }
+    #[inline(never)]
     fn key(&mut self, event: KeyboardEvent) -> Result<(), Error> {
         let slot = event.key as usize;
         if !matches!(event.action, KeyAction::Press | KeyAction::Repeat) {
@@ -3302,6 +4076,19 @@ impl<'a, T: Transport> Controller<'a, T> {
             };
         }
         if self.screen == Screen::Material {
+            if !(shift || control || alt || logo) && self.list_loaded {
+                let next = match (self.focus, event.key) {
+                    (Focus::Search, PhysicalKey::Down) => self.list_scroll,
+                    (Focus::Object(i), PhysicalKey::Down) => i + 1,
+                    (Focus::Object(i), PhysicalKey::Up) if i > 0 => i - 1,
+                    _ => self.object_count,
+                };
+                if next < self.object_count {
+                    self.end_press();
+                    self.focus = Focus::Object(next);
+                    return self.reveal_focus();
+                }
+            }
             if event.key == PhysicalKey::PageDown
                 && self.list_scroll + Layout::new(self.viewport).list_rows() < self.object_count
             {
@@ -3311,23 +4098,25 @@ impl<'a, T: Transport> Controller<'a, T> {
                 return self.activate_focus_semantically(Focus::Previous);
             }
         }
-        if press && control && event.key == PhysicalKey::F && self.screen == Screen::Material {
-            self.pressed = None;
-            self.focus = Focus::Search;
-            return self.invalidate();
-        }
         if press && self.screen == Screen::Material {
+            if control && event.key == PhysicalKey::F {
+                self.pressed = None;
+                return self.activate(Focus::Search);
+            }
+            if event.key == PhysicalKey::F5 && !(shift || control || alt || logo) {
+                return self.activate_focus_semantically(Focus::Refresh);
+            }
             if event.key == PhysicalKey::R && alt && !control && !logo {
                 return self.activate_focus_semantically(Focus::RecentlyDeleted);
             }
             if event.key == PhysicalKey::H && alt && !control && !logo {
-                if let Some([versions, _]) = Layout::new(self.viewport).file_actions(self.view()) {
+                if let Some([versions, ..]) = self.file_actions(&Layout::new(self.viewport)) {
                     return self.activate_focus_semantically(versions.focus);
                 }
             }
             if let Focus::Object(index) = self.focus {
                 if event.key == PhysicalKey::Delete && !shift && !control && !alt {
-                    return self.delete_object(index);
+                    return self.change_library(LibraryChange::Delete(index));
                 }
             }
         }
@@ -3357,6 +4146,21 @@ impl<'a, T: Transport> Controller<'a, T> {
         if event.key == PhysicalKey::Escape && press && is_workspace(self.screen) {
             return self.cancel_workspace();
         }
+        if press && self.screen == Screen::History && !(shift || control || alt || logo) {
+            if let Focus::HistoryVersion(i) = self.focus {
+                let slots = self.view().history_slots();
+                if let Some(at) = slots.iter().position(|&slot| slot == i) {
+                    let next = match event.key {
+                        PhysicalKey::Left => at.checked_sub(1),
+                        PhysicalKey::Right => Some(at + 1),
+                        _ => None,
+                    };
+                    if let Some(&slot) = next.and_then(|j| slots.get(j)) {
+                        return self.activate_focus_semantically(Focus::HistoryVersion(slot));
+                    }
+                }
+            }
+        }
         if matches!(self.screen, Screen::History | Screen::Conflict)
             && matches!(event.key, PhysicalKey::PageUp | PhysicalKey::PageDown)
         {
@@ -3367,6 +4171,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         if event.key == PhysicalKey::Escape && press {
             return match self.screen {
+                // Leave the query intact without arming a result for Delete.
+                Screen::Material if self.focus == Focus::Search => self.tab(false),
                 Screen::ConfirmClose => self.activate_focus_semantically(Focus::KeepEditing),
                 Screen::Editor => self.activate_focus_semantically(Focus::Back),
                 _ => Ok(()),
@@ -3385,6 +4191,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                     Ok(())
                 };
             }
+            if event.key == PhysicalKey::F && !alt && !logo {
+                return self.find_selection(shift);
+            }
             if event.key == PhysicalKey::A && matches!(self.focus, Focus::Document) {
                 self.select_all();
                 return self.invalidate();
@@ -3392,8 +4201,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         if self.screen == Screen::Material && matches!(self.focus, Focus::Search) {
             if matches!(event.key, PhysicalKey::Enter | PhysicalKey::KeypadEnter) {
-                if let Some(entry) = self.objects.first().filter(|_| self.object_count > 0) {
-                    return self.open(entry.object);
+                if self.list_scroll < self.object_count {
+                    return self.activate(Focus::Object(self.list_scroll));
                 }
                 return self.invalidate();
             }
@@ -3542,7 +4351,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                 }
                 self.insert("")
             }
-            PhysicalKey::Enter | PhysicalKey::KeypadEnter => self.insert("\n"),
+            PhysicalKey::Enter | PhysicalKey::KeypadEnter => {
+                self.insert(line_ending(contents, selected))
+            }
             key => {
                 let Some(byte) = us_character(key, shift, mods.caps_lock) else {
                     return Ok(());
@@ -3562,7 +4373,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             });
             return hit;
         }
-        let first = |controls: &[(Rect, Focus, bool)]| {
+        let first = |controls: &[(&Rect, Focus, bool)]| {
             controls
                 .iter()
                 .find(|(bounds, _, enabled)| *enabled && bounds.contains(x, y))
@@ -3571,22 +4382,32 @@ impl<'a, T: Transport> Controller<'a, T> {
         match self.screen {
             Screen::Material => {
                 let more = self.list_scroll + layout.list_rows() < self.object_count;
-                let [versions, open] = layout
-                    .file_actions(self.view())
-                    .map_or([(Rect::default(), Focus::New, false); 2], |actions| {
-                        actions.map(|action| (action.bounds, action.focus, true))
-                    });
                 first(&[
-                    (layout.search, Focus::Search, true),
-                    (layout.filter, Focus::Filter, true),
-                    (layout.recently_deleted, Focus::RecentlyDeleted, true),
-                    versions,
-                    open,
-                    (layout.new, Focus::New, self.editable),
-                    (layout.refresh, Focus::Refresh, true),
-                    (layout.list_previous, Focus::Previous, self.list_scroll > 0),
-                    (layout.list_next, Focus::Next, more),
+                    (
+                        &layout.documents,
+                        Focus::Documents,
+                        self.workspace.can_return_to_documents(),
+                    ),
+                    (&layout.search, Focus::Search, true),
+                    (&layout.filter, Focus::Filter, true),
+                    (&layout.recently_deleted, Focus::RecentlyDeleted, true),
                 ])
+                .or_else(|| {
+                    for action in self.file_actions(&layout).as_slice().as_flattened() {
+                        if action.bounds.contains(x, y) {
+                            return Some(action.focus);
+                        }
+                    }
+                    None
+                })
+                .or_else(|| {
+                    first(&[
+                        (&layout.new, Focus::New, self.editable),
+                        (&layout.refresh, Focus::Refresh, true),
+                        (&layout.list_previous, Focus::Previous, self.list_scroll > 0),
+                        (&layout.list_next, Focus::Next, more),
+                    ])
+                })
                 .or_else(|| {
                     (self.list_scroll..self.object_count)
                         .find(|index| {
@@ -3605,20 +4426,20 @@ impl<'a, T: Transport> Controller<'a, T> {
                     Focus::Save
                 };
                 first(&[
-                    (layout.rename, Focus::Rename, wide),
-                    (layout.organize, Focus::Organize, wide),
-                    (layout.history, Focus::History, wide),
-                    (layout.back, Focus::Back, true),
-                    (layout.tool, Focus::Tool, !saving),
-                    (layout.context_menu, Focus::ContextMenu, !saving),
-                    (layout.save, save, saving || self.view().save_works()),
-                    (layout.editor, Focus::Document, true),
+                    (&layout.rename, Focus::Rename, wide),
+                    (&layout.organize, Focus::Organize, wide),
+                    (&layout.history, Focus::History, wide),
+                    (&layout.back, Focus::Back, true),
+                    (&layout.tool, Focus::Tool, !saving),
+                    (&layout.context_menu, Focus::ContextMenu, !saving),
+                    (&layout.save, save, saving || self.view().save_works()),
+                    (&layout.editor, Focus::Document, true),
                 ])
             }
             _ => first(&[
-                (layout.modal_save, Focus::SaveAndBack, self.can_save()),
-                (layout.modal_cancel, Focus::KeepEditing, true),
-                (layout.modal_discard, Focus::Discard, true),
+                (&layout.modal_save, Focus::SaveAndBack, self.can_save()),
+                (&layout.modal_cancel, Focus::KeepEditing, true),
+                (&layout.modal_discard, Focus::Discard, true),
             ]),
         }
     }
@@ -3628,7 +4449,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             let x_64 = u64::from(x.saturating_sub(layout.text_left()))
                 * u64::from(self.viewport.scale().factor())
                 * 64;
-            let row = y.saturating_sub(layout.text_top()) as usize / design::LINE_HEIGHT as usize
+            let row = y.saturating_sub(layout.text_top()) as usize / layout.line_height() as usize
                 + self.scroll;
             let next = layout
                 .text_metrics()
@@ -3671,13 +4492,21 @@ impl<'a, T: Transport> Controller<'a, T> {
                 if let Some(desktop) = &mut self.desktop {
                     desktop.cancel_input();
                 }
-                self.cursor = None;
-                self.close_menu();
+                let hovered = self.cursor.take().is_some();
+                let menu = self.close_menu();
                 // A window switch (FocusLost) or a compositor resync (shell overlay,
                 // window move, source Sync) is normal desktop behaviour, not an input
                 // failure (#541); like Calculator, only lost input shows the banner.
-                if !matches!(reason, CancelReason::FocusLost | CancelReason::Resync) && self.sound()
-                {
+                if matches!(reason, CancelReason::FocusLost | CancelReason::Resync) {
+                    // A clean surface can retain its pixels, never its input generation.
+                    if !self.dirty && !hovered && !menu {
+                        #[cfg(not(target_os = "none"))]
+                        if self.desktop.is_some() {
+                            return self.invalidate();
+                        }
+                        return self.invalidate_generation();
+                    }
+                } else if self.sound() {
                     self.status = Status::InputLost;
                 }
                 self.invalidate()?;
@@ -3745,7 +4574,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 let x = x / self.viewport.scale().factor();
                 let y = y / self.viewport.scale().factor();
                 if let Some(menu) = self.document_menu {
-                    let hit = (0..5).find(|i| menu.item(*i).contains(x, y));
+                    let hit = (0..6).find(|i| menu.item(*i).contains(x, y));
                     let left = input.changed.left() && input.buttons.left();
                     if left || (input.changed.right() && input.buttons.right()) {
                         self.menu_pressed = hit.filter(|i| left && self.view().menu_enabled(*i));
@@ -3759,6 +4588,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                     if input.changed.left() && !input.buttons.left() {
                         if let Some(index) = self.menu_pressed.take().filter(|i| Some(*i) == hit) {
                             self.activate_menu_item(index)?;
+                            if self.library_change_pending() {
+                                return Ok(());
+                            }
                         }
                     }
                     return self.invalidate();
@@ -3808,6 +4640,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                             // A row click only selects; the footer acts on the selection.
                             if !matches!(pressed, Focus::DeletedItem(_)) {
                                 self.activate(pressed)?;
+                                if self.library_change_pending() {
+                                    return Ok(());
+                                }
                             }
                         }
                     }

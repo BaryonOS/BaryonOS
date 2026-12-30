@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "dd5d66a2aab4bc29e7fa02e72d55b6c3fb946e65",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-codeql-queue-30",
+  "task": "Separate CodeQL scheduling for rebuilt groups and bound concurrent builds in the native packaging job.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Each scanner, build and native trial retains its original inputs, checks and evidence. Timing depends on runner conditions. A missed settings response remains unexplained."
+}

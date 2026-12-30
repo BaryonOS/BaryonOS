@@ -59,7 +59,7 @@ impl Scene {
     pub fn take_open_request(&mut self, damage: &mut Damage) -> Option<[u8; 2]> {
         let index = self.open_request.take()?;
         if index >= self.active_count
-            || !opens_again(index)
+            || !opens_again(index, self.active_count)
             || self.shell.signs_in()
             || matches!(self.shell.run[index], Run::Running | Run::Starting)
         {
@@ -142,10 +142,23 @@ impl Scene {
         damage.mark(Rect::new(0, 0, self.width, self.height));
         Ok(geometry)
     }
+    fn status_lines(&self, index: usize) -> impl Iterator<Item = &'static str> {
+        let text = self.shell.run_status(index).unwrap_or(UI.not_responding());
+        settings::wrap(
+            text,
+            self.open_font(),
+            self.windows[index].body.width - 32 * self.scale,
+        )
+    }
+    // Keep the warning, the button and its hit target below the complete reason.
+    fn status_extra(&self, index: usize) -> u32 {
+        let extra = self.status_lines(index).count().saturating_sub(1) as u32;
+        extra * settings::line_height(self.open_font(), self.scale)
+    }
     /// Only for an app whose process ended. One that still runs cannot start twice.
     pub(super) fn open_button(&self, index: usize) -> Option<Rect> {
         if self.shell.closed[index]
-            || !opens_again(index)
+            || !opens_again(index, self.active_count)
             || matches!(self.shell.run[index], Run::Running | Run::Starting)
             || !self.visible(index)
         {
@@ -153,43 +166,61 @@ impl Scene {
         }
         let s = self.scale;
         let body = self.windows[index].body;
-        let width = self.open_font().measure(UI.app_open_again) + 32 * s;
+        let width = self.open_font().measure(UI.app_open_again()) + 32 * s;
+        let extra = if self.shell.run[index] == Run::Ended {
+            let font = self.shell.font(Size::Small, Weight::Regular, s);
+            let rows = settings::wrap(UI.app_loss(), font, body.width - 32 * s).count();
+            rows.saturating_sub(1) as u32 * settings::line_height(font, s)
+        } else {
+            0
+        };
         Some(Rect::new(
             body.x + 16 * s as i32,
-            body.y + 80 * s as i32,
+            body.y
+                + ((80
+                    + extra
+                    + self.status_extra(index)
+                    + self.shell.taller(Size::Body, s)
+                    + self.shell.taller(Size::Small, s))
+                    * s) as i32,
             width.min(body.width.saturating_sub(32 * s)),
-            40 * s,
+            (self.shell.row(s) - 4) * s,
         ))
     }
     fn open_font(&self) -> Font {
-        Font::new(Size::Body, Weight::Semibold, self.scale == 2)
+        self.shell.font(Size::Body, Weight::Semibold, self.scale)
     }
-    pub(super) fn render_open_button(&self, c: &mut Canvas<'_>, index: usize) {
-        let Some(button) = self.open_button(index) else {
-            return;
-        };
+    pub(super) fn render_stopped(&self, c: &mut Canvas<'_>, index: usize) {
         let s = self.scale;
         let chrome = self.shell.chrome();
         let palette = chrome.palette;
         let body = self.windows[index].body;
+        let font = self.open_font();
+        let mut y = body.y + 20 * s as i32;
+        for line in self.status_lines(index) {
+            c.text(body.x + 16 * s as i32, y, line, font, palette.text);
+            y += (settings::line_height(font, s) * s) as i32;
+        }
+        let Some(button) = self.open_button(index) else {
+            return;
+        };
         if self.shell.run[index] == Run::Ended {
-            c.text(
-                body.x + 16 * s as i32,
-                body.y + 46 * s as i32,
-                UI.app_loss,
-                Font::new(Size::Small, Weight::Regular, s == 2),
-                palette.muted,
-            );
+            let font = self.shell.font(Size::Small, Weight::Regular, s);
+            let mut y = body.y
+                + ((46 + self.status_extra(index) + self.shell.taller(Size::Body, s)) * s) as i32;
+            for line in settings::wrap(UI.app_loss(), font, body.width - 32 * s) {
+                c.text(body.x + 16 * s as i32, y, line, font, palette.muted);
+                y += (settings::line_height(font, s) * s) as i32;
+            }
         }
         c.rounded_rect(button, 12 * s, chrome.raised);
         if self.focused == index {
             c.stroke_rounded_rect(button, 12 * s, 2 * s, palette.accent);
         }
-        let font = self.open_font();
         c.text(
             button.x + 16 * s as i32,
             button.y + (button.height as i32 - font.height() as i32) / 2,
-            UI.app_open_again,
+            UI.app_open_again(),
             font,
             palette.text,
         );

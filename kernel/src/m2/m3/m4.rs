@@ -163,6 +163,13 @@ pub(super) fn observe_authority() -> AuthorityObservation {
         _lease: lease,
     }
 }
+/// The planted fault of `test-ipc-wait-authority-change`: one process more in the state.
+#[cfg(feature = "test-ipc-wait-authority-change")]
+pub(super) fn plant_authority_change() {
+    engine()
+        .register(u64::MAX)
+        .expect("room for the planted process");
+}
 impl AuthorityObservation {
     pub(super) fn matches_current(&self) -> bool {
         require_snapshot_if0();
@@ -233,20 +240,38 @@ pub(super) fn read_plan_into(plan: &CopyPlan, bytes: &mut [u8]) {
         at += chunk.length;
     }
 }
-pub(super) fn write_plan(plan: &CopyPlan, bytes: &[u8]) {
+pub(super) fn write_plan<const N: usize>(plan: &user::ChunkPlan<N>, bytes: &[u8]) {
     let mut at = 0;
     for chunk in &plan.chunks[..plan.count] {
+        let source = &bytes[at..at + chunk.length];
         paging::physical(chunk.physical, |dest| {
-            for i in 0..chunk.length {
-                // SAFETY: All output pages were validated writable/owned before
-                // engine commit. IF=0, one thread, no unmap/shared memory/DMA API.
-                unsafe {
-                    dest.add(chunk.offset + i).write_volatile(bytes[at + i]);
-                }
+            // SAFETY: All output pages were validated writable/owned before engine
+            // commit; this chunk fits its RAM page. The checked source is separate
+            // kernel RAM, not a user/scratch or DMA/MMIO alias. IF=0, KERNEL held,
+            // one thread, no unmap/shared memory/DMA API; both spans stay live for
+            // this synchronous callback. memcpy handles exact unaligned byte tails.
+            unsafe {
+                crate::memory::memcpy(
+                    dest.add(chunk.offset).cast(),
+                    source.as_ptr().cast(),
+                    source.len(),
+                );
             }
         });
         at += chunk.length;
     }
+}
+/// Whether a message through this handle has the sign-in service on one side, whatever
+/// becomes of it. `true` when nobody can tell: that service ended, or closed the endpoint.
+#[cfg(feature = "native-window-session-auth")]
+fn beside_auth(state: &State, slot: usize, handle: u64) -> bool {
+    let pid = state.processes[slot].pid;
+    state.auth.holder().is_none_or(|auth| {
+        auth.pid == pid
+            || engine()
+                .endpoint_reaches(pid, handle, auth.pid)
+                .unwrap_or(true)
+    })
 }
 fn dispatch(
     state: &mut State,
@@ -266,7 +291,16 @@ fn dispatch(
     }
     let pid = state.processes[slot].pid;
     match number {
-        0x10 => engine().close(pid, args[0]).map(|_| 0),
+        0x10 => {
+            #[cfg(feature = "display-input")]
+            let display_key = engine().check_display(pid, args[0]).ok();
+            engine().close(pid, args[0])?;
+            #[cfg(feature = "display-input")]
+            if let Some(key) = display_key {
+                display::grant_closed(pid, key, state.frames);
+            }
+            Ok(0)
+        }
         0x11 => engine().derive(pid, args[0], args[1]),
         0x12 => engine().revoke(pid, args[0]).map(|_| 0),
         0x20 | 0x21 => {
@@ -406,6 +440,15 @@ pub fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> (
         || before
             .as_ref()
             .is_some_and(AuthorityObservation::matches_current);
+    // The copies of a message on this stack can hold a password, also when it was refused.
+    #[cfg(feature = "native-window-session-auth")]
+    if matches!(number, 0x20 | 0x21) && beside_auth(state, slot, args[0]) {
+        super::system::wipe_stack();
+    }
+    #[cfg(feature = "test-window-session-sign-in")]
+    if matches!(number, 0x20 | 0x21) {
+        super::window_session::sign_in::passed(state, slot, args[0]);
+    }
     // Do not retain snapshot contents/lease through evidence observers or the
     // scheduler. Drop observably wipes every Message before releasing storage.
     drop(before);

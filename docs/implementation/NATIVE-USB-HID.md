@@ -14,11 +14,15 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
   stands before it, and no other device behind that unit has reserved memory. AMD: exactly
   one unit and no memory definitions. Otherwise USB stays off and the computer starts as
   before.
+- USB stays off when the kernel uses an NVMe disk that can be behind the same unit. That
+  disk has no memory of its own in the IOMMU yet, so the computer would not start.
 - There are no interrupts. The 100 Hz timer polls the controller.
 - Keyboards and mice work only through the HID boot protocol.
 - USB storage and every other kind of device are refused.
-- On a computer with a PS/2 controller but without a working PS/2 keyboard and mouse
-  the input service does not start, so USB keys do not arrive either (#1851).
+- When the PS/2 keyboard fails, a PS/2 mouse or touchpad stays off as well.
+- A PS/2 keyboard that misses both attempts stays off until the input service or the
+  computer starts again, also when no USB keyboard is connected. The driver looks at
+  the USB controller only (#1899).
 - There is QEMU evidence only. No physical controller has been tried.
 
 ## From the device to the application
@@ -28,7 +32,8 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
 2. Each change goes into a queue of 128 records in the kernel. When the queue is full,
    all records go and the reader first gets "release everything".
 3. Call 0x85 gives one record to the process that owns the input, or says that there
-   is none. Another process gets a refusal. A record has 4 bytes:
+   is none. Another process gets a refusal, and so does the owner while neither PS/2
+   nor USB gives input. A record has 4 bytes:
 
    | Bytes | Meaning |
    |---|---|
@@ -41,13 +46,41 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
    samples. Its focus rules are the same for both.
 
 A device that leaves releases its own keys and buttons first. It may come back on the
-same port or on another one. A computer without a PS/2 controller works when USB runs;
-the serial line then shows `PS2:ABSENT`. The kernel turns bus mastering off before
+same port or on another one. A computer without a PS/2 controller, or without a working
+keyboard on it, works when USB runs; the serial line then shows `PS2:ABSENT`. The kernel turns bus mastering off before
 power-off and reset.
 
 Serial lines: `USB:STARTED`, or `USB:UNAVAILABLE:` with the reason (`Error` in
 `kernel/src/m2/xhci.rs`); `USB:READY` and `USB:REMOVED` for each device; `USB:REFUSED:`
 with the reason; `USB:STOPPED:` when the controller fails; `USB:OFF`.
+
+The window session also reports `USB:SUPPORT:U0` through `USB:SUPPORT:U11`
+after a startup refusal or a controller failure. These codes describe the
+controller, independently of any working PS/2 input. A refusal of a single
+device on a working controller does not produce a support code.
+
+| Code | Observation |
+|---|---|
+| U0 | The controller stopped or the cause cannot be narrowed down. |
+| U1 | ACPI discovery reached the missing DMAR state and found no IVRS entry. |
+| U2 | The kernel cannot use the protection tables or identify a suitable unit. |
+| U3 | The display may depend on the same unit. |
+| U4 | Reserved or protected memory prevents use of the unit. |
+| U5 | A required hardware function is unavailable. |
+| U6 | The protection is already in use. |
+| U7 | Firmware did not release the controller. |
+| U8 | The controller is behind a bridge. |
+| U9 | No supported controller was found. |
+| U10 | The NVMe disk of the system may depend on the same unit. |
+| U11 | The registers of the controller are too large, or lie over memory, the platform, an IOMMU or another PCI device. |
+
+U11 can also stop a correct address: some firmware lists a large part of the PCI address
+space as reserved memory. NVMe refuses the same. Nobody has checked this on a real computer.
+
+With the `session-xhci-hid` profile, `tools/run_window_session.py --smoke-only
+--xhci-session --no-input no-iommu` checks U1. Use `--no-input invalid-ivrs`
+for U2. Both retain numeric reason 9 and require the session to stop without
+an input source. These checks cover serial output only.
 
 ## Per-port refusal
 
@@ -78,6 +111,10 @@ application, a held key is released on unplug, and a second keyboard works. With
 
 `tools/run_signed_desktop.py --case usb` starts the signed product on a machine with an
 IOMMU, a USB keyboard and no PS/2 controller; a key must change the screen.
+
+Every installation test with an NVMe disk, on bus 0 or behind a root port, has an Intel
+IOMMU and a USB controller in the machine, also when it starts from the installed disk. USB
+must stay off with U10. The same refusal with an AMD IOMMU has no fixed test.
 
 `native-xhci.yml` runs the cases of `run_usb_hid.py` and `run_xhci.py`.
 `native-hid-input.yml` runs the host tests and four session runs: plain, `--av`,
@@ -113,9 +150,12 @@ kernel has no part in it.
 | `--no-input absent`: no PS/2 controller and no USB controller | the session fails, as it did before |
 | `--av --no-input stopped`: no PS/2 controller, and USB stops later | `USB:STOPPED`, the input service ends, and the session fails |
 
-The kernel gives the answer "absent" to a PS/2 reset only when the ports never gave
-anything but 0 or 0xff and the contained USB controller runs. A PS/2 controller or
-device that answers wrongly stays a failure.
+The kernel gives the answer "absent" to a PS/2 reset when that reset failed and the
+contained USB controller runs. Ports that never gave anything but 0 or 0xff have no
+controller. A controller that answered gets one more attempt first, two seconds later: many computers have
+the controller but no keyboard on it, while the built-in keyboard of a laptop must not
+stay off after one disturbance. Without USB every failure stays visible. USB input works
+during these attempts.
 
 ## References
 

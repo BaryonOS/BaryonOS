@@ -29,8 +29,11 @@ const _: () = assert!(
         && !enrols(Op::Unseal as u64)
         && !enrols(Op::Mark as u64)
 );
-/// Only the TEST profile launches AUTH with the enrolment right.
-const ENROL: bool = cfg!(feature = "test-window-session-auth-tpm");
+/// Only a profile that makes accounts launches AUTH with the enrolment right.
+const ENROL: bool = cfg!(any(
+    feature = "test-window-session-auth-tpm",
+    feature = "native-sign-in"
+));
 /// The size of one checked user copy, and how many the longest request takes.
 const BLOCK: usize = 320;
 const BLOCKS: usize = REQUEST_MAX.div_ceil(BLOCK);
@@ -182,7 +185,10 @@ pub(super) fn begin(r: &mut Runtime, now: u64, deadline: u64) -> Step {
     service.core.begin();
     service.unanswered = false;
     if !matches!(r.step, Step::Ready) {
-        service.finish(Outcome::Unavailable);
+        service.finish(match r.step {
+            Step::Absent => Outcome::Absent,
+            _ => Outcome::Unavailable,
+        });
         return r.step;
     }
     match r.transport.acquire(now, deadline) {

@@ -142,6 +142,71 @@ impl Blit {
         Ok(value)
     }
 }
+/// One grid-aligned dirty tile in an opt-in frame. No field grants authority.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameTile {
+    pub epoch: u64,
+    pub token: u64,
+    pub rectangle: Rectangle,
+}
+impl FrameTile {
+    fn byte_len(self) -> Result<usize, Invalid> {
+        if self.token == 0
+            || !self.rectangle.x.is_multiple_of(u32::from(TILE_WIDTH))
+            || !self.rectangle.y.is_multiple_of(u32::from(TILE_HEIGHT))
+        {
+            return Err(Invalid);
+        }
+        Blit {
+            epoch: self.epoch,
+            rectangle: self.rectangle,
+        }
+        .byte_len()
+    }
+    pub fn validate(self, g: Geometry, bytes: usize) -> Result<(), Invalid> {
+        self.byte_len()?;
+        Blit {
+            epoch: self.epoch,
+            rectangle: self.rectangle,
+        }
+        .validate(g, bytes)?;
+        let r = self.rectangle;
+        if u32::from(r.width) != (g.width - r.x).min(u32::from(TILE_WIDTH))
+            || u32::from(r.height) != (g.height - r.y).min(u32::from(TILE_HEIGHT))
+        {
+            return Err(Invalid);
+        }
+        Ok(())
+    }
+    pub fn encode(self) -> Result<[u8; SIZE], Invalid> {
+        let bytes = self.byte_len()?;
+        let mut b = [0; SIZE];
+        b[0..8].copy_from_slice(&self.epoch.to_le_bytes());
+        b[8..16].copy_from_slice(&self.token.to_le_bytes());
+        b[16..20].copy_from_slice(&self.rectangle.x.to_le_bytes());
+        b[20..24].copy_from_slice(&self.rectangle.y.to_le_bytes());
+        b[24..26].copy_from_slice(&self.rectangle.width.to_le_bytes());
+        b[26..28].copy_from_slice(&self.rectangle.height.to_le_bytes());
+        b[28..32].copy_from_slice(&(bytes as u32).to_le_bytes());
+        Ok(b)
+    }
+    pub fn decode(b: &[u8; SIZE]) -> Result<Self, Invalid> {
+        let tile = Self {
+            epoch: u64at(b, 0),
+            token: u64at(b, 8),
+            rectangle: Rectangle {
+                x: u32at(b, 16),
+                y: u32at(b, 20),
+                width: u16at(b, 24),
+                height: u16at(b, 26),
+            },
+        };
+        if tile.byte_len()? != u32at(b, 28) as usize {
+            return Err(Invalid);
+        }
+        Ok(tile)
+    }
+}
 pub fn validate_pixels(bytes: &[u8]) -> Result<(), Invalid> {
     if bytes.is_empty()
         || bytes.len() > MAX_BYTES
@@ -159,8 +224,8 @@ pub struct Reset {
     pub epoch: u64,
     pub discarded: u32,
     pub operations: u32,
-    /// The computer has no PS/2 controller: only [`crate::client::InputClient::read_change`]
-    /// gives input.
+    /// The computer has no PS/2 controller, or none with a working keyboard: only
+    /// [`crate::client::InputClient::read_change`] gives input.
     pub absent: bool,
 }
 impl Reset {

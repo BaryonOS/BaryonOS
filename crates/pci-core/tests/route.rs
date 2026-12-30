@@ -38,6 +38,7 @@ impl Function {
 /// Function n sits on bus n, at device 1, behind the bridge n - 1.
 struct Model {
     chain: Vec<Function>,
+    sibling: Option<u8>,
     /// Each write to a command register: function and value.
     commands: Vec<(usize, u32)>,
     accesses: u32,
@@ -68,6 +69,7 @@ impl Model {
         chain.push(disk);
         Self {
             chain,
+            sibling: None,
             commands: vec![],
             accesses: 0,
             fail_at: None,
@@ -101,6 +103,14 @@ impl PciConfigAccess for Model {
     fn read_u32(&mut self, address: PciAddress, offset: u8) -> Result<u32, ConfigError> {
         assert_eq!(offset % 4, 0);
         let at = self.at(address)?;
+        if self.sibling == Some(address.bus) && (address.device, address.function) == (2, 0) {
+            return Ok(match offset {
+                0 => 0x0001_1234,
+                4 => 2,
+                0x10 => BASE as u32,
+                _ => 0,
+            });
+        }
         Ok(at.map_or(u32::MAX, |at| {
             self.chain[at].registers[usize::from(offset / 4)]
         }))
@@ -400,31 +410,53 @@ fn a_failed_access_never_leaves_an_open_function() {
 }
 
 #[test]
-fn registers_that_touch_memory_are_seen() {
-    let registers = Registers {
-        base: 0x8000_0000,
-        size: 0x4000,
-    };
-    for apart in [
-        (0, 0x8000_0000),
-        (0x8000_4000, u64::MAX),
-        (0x8000_1000, 0x8000_1000),
-        (0x8000_2000, 0x8000_1000),
-    ] {
-        assert!(registers.apart_from([apart]));
+fn shared_bridges_are_refused_before_any_command() {
+    for bus in [1, 2] {
+        let mut model = Model::new(2);
+        model.sibling = Some(bus);
+        let path = PciPath::new(&[8, 8, 8]).unwrap();
+        assert_eq!(
+            Route::new(&mut model, 2, &path, DISK),
+            Err(RouteError::Shared)
+        );
+        assert!(model.commands.is_empty());
     }
-    for touching in [
-        (0, 0x8000_0001),
-        (0x8000_3fff, 0x9000_0000),
-        (0x8000_1000, 0x8000_2000),
-        (0, u64::MAX),
-    ] {
-        assert!(!registers.apart_from([(0, 0x1000), touching]));
+}
+
+#[test]
+fn a_forwarding_bridge_does_not_hide_an_overlapping_bar() {
+    for on_bridge in [false, true] {
+        let mut model = Model::new(1);
+        if on_bridge {
+            model.chain[0].registers[4] = BASE as u32;
+        } else {
+            model.sibling = Some(0);
+        }
+        let route = model.route();
+        assert_eq!(route.open(&mut model, |_| true), Err(RouteError::Place));
+        assert_eq!(model.disk().command(), 0x400);
     }
-    let highest = Registers {
-        base: 0u64.wrapping_sub(0x4000),
-        size: 0x4000,
-    };
-    assert!(highest.apart_from([(0, 0x1000)]));
-    assert!(!highest.apart_from([(0, u64::MAX)]));
+}
+
+#[test]
+fn an_initially_disabled_bar_is_checked_before_enabling_memory() {
+    for index in [0, 1] {
+        let mut model = Model::new(1);
+        model.chain[index].registers[COMMAND] &= !2;
+        model.chain[index].registers[if index == 0 { 4 } else { 6 }] = BASE as u32;
+        let route = model.route();
+        assert_eq!(route.open(&mut model, |_| true), Err(RouteError::Place));
+        assert_eq!(model.chain[index].command() & 2, 0);
+        model.chain[index].registers[if index == 0 { 4 } else { 6 }] = 0;
+        route.open(&mut model, |_| true).unwrap();
+        assert!(model.states().iter().all(|command| command & 2 != 0));
+    }
+}
+
+#[test]
+fn the_assigned_bar_bounds_the_previous_window() {
+    let mut model = Model::new(1);
+    model.chain[0].registers[4] = 0xfe00_0000;
+    let route = model.route();
+    route.open(&mut model, |_| true).unwrap();
 }

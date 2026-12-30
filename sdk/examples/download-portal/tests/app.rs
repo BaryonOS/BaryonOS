@@ -110,10 +110,10 @@ fn frame_sized(app: &mut App, w: usize, h: usize) -> Vec<u32> {
 fn starts_labelled_with_an_http_prefix() {
     let app = app();
     let s = app.semantics();
-    assert_eq!(s.label, UI.downloads_label);
+    assert_eq!(s.label, UI.downloads_label());
     assert_eq!(
         (s.url, s.phase, s.action),
-        ("http://", Phase::Editing, UI.downloads_fetch)
+        ("http://", Phase::Editing, UI.downloads_fetch())
     );
     assert!(!s.presented && !s.focused);
 }
@@ -248,16 +248,16 @@ fn fetch_then_explicit_save() {
     type_text(&mut app, "example.org/f");
     assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::Fetch);
     assert_eq!(app.phase(), Phase::Fetching);
-    assert_eq!(app.semantics().action, UI.downloads_cancel);
-    assert_eq!(app.semantics().status, UI.downloads_fetching);
+    assert_eq!(app.semantics().action, UI.editor_cancel());
+    assert_eq!(app.semantics().status, UI.downloads_fetching());
     // The address is fixed while fetching.
     key(&mut app, PhysicalKey::B, false);
     assert_eq!(app.url(), "http://example.org/f");
     assert_eq!(app.saved(), Err(Error::Unexpected));
     app.fetched(42).unwrap();
     assert_eq!(app.phase(), Phase::Fetched { bytes: 42 });
-    assert_eq!(app.semantics().action, UI.downloads_save);
-    assert_eq!(app.semantics().status, UI.downloads_fetched);
+    assert_eq!(app.semantics().action, UI.downloads_save());
+    assert_eq!(app.semantics().status, UI.downloads_fetched());
     key(&mut app, PhysicalKey::B, false);
     assert_eq!(app.url(), "http://example.org/f");
     assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::Save);
@@ -265,7 +265,7 @@ fn fetch_then_explicit_save() {
     assert_eq!(app.fetched(1), Err(Error::Unexpected));
     app.saved().unwrap();
     assert_eq!(app.phase(), Phase::Saved { bytes: 42 });
-    assert_eq!(app.semantics().status, UI.downloads_saved);
+    assert_eq!(app.semantics().status, UI.downloads_saved());
     assert_eq!(app.failed(Failure::Network), Err(Error::Unexpected));
 }
 
@@ -309,7 +309,7 @@ fn escape_cancels_and_then_returns_to_editing() {
     key(&mut app, PhysicalKey::Enter, false);
     assert_eq!(key(&mut app, PhysicalKey::Escape, false), Action::Discard);
     assert_eq!(app.phase(), Phase::Failed(Failure::Cancelled));
-    assert_eq!(app.semantics().status, UI.downloads_cancelled);
+    assert_eq!(app.semantics().status, UI.downloads_cancelled());
     assert_eq!(app.fetched(1), Err(Error::Unexpected));
     assert_eq!(key(&mut app, PhysicalKey::Escape, false), Action::None);
     assert_eq!(app.phase(), Phase::Editing);
@@ -491,4 +491,31 @@ fn system_contrast_switches_to_the_high_contrast_palette_and_back() {
     })
     .unwrap();
     assert_eq!(frame(&mut app), default);
+}
+
+#[test]
+fn light_is_a_separate_appearance_and_contrast_takes_priority() {
+    use nieuw_os_graphics::theme::{ORBITAAL_CONTRAST, ORBITAAL_LIGHT};
+    let mut app = app();
+    let dark = frame(&mut app);
+    let normal = Event::Appearance {
+        high_contrast: false,
+    };
+    app.input_with_theme(normal, true).unwrap();
+    let light = frame(&mut app);
+    assert_eq!(light[0], ORBITAAL_LIGHT.surface);
+    assert!(light.contains(&ORBITAAL_LIGHT.text));
+    let generation = app.generation();
+    app.input_with_theme(normal, true).unwrap();
+    assert_eq!(app.generation(), generation);
+    app.input_with_theme(
+        Event::Appearance {
+            high_contrast: true,
+        },
+        true,
+    )
+    .unwrap();
+    assert_eq!(frame(&mut app)[0], ORBITAAL_CONTRAST.surface);
+    app.input(normal).unwrap();
+    assert_eq!(frame(&mut app), dark);
 }

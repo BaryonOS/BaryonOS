@@ -2,6 +2,7 @@ use nieuw_os_diagnostics_help::{
     help::{Text, TOPICS},
     App, Entry, Error, Severity, Source, Subsystem, Tab, MAX_ENTRIES, PRODUCT,
 };
+use nieuw_os_graphics::cursor::Role;
 use nieuw_os_graphics::text::labels::{following, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{theme, Canvas, Font, Rect, Size, Weight};
 use nieuw_os_input_core::{CancelReason, Event};
@@ -112,11 +113,11 @@ fn without_a_granted_source_no_status_is_invented() {
     let semantics = app.semantics();
     assert_eq!(semantics.tab, Tab::Diagnostics);
     assert_eq!(semantics.source, Source::NotGranted);
-    assert_eq!(semantics.status, UI.help_no_source);
+    assert_eq!(semantics.status, UI.help_no_source());
     assert_eq!(app.entries().count(), 0);
     assert_eq!(
         export(&app),
-        format!("{PRODUCT}\n{}\n{}\n", UI.help_title, UI.help_no_source)
+        format!("{PRODUCT}\n{}\n{}\n", UI.help_title(), UI.help_no_source())
     );
 }
 
@@ -157,7 +158,7 @@ fn an_empty_source_exports_that_there_are_no_messages() {
     press(&mut app, PhysicalKey::Tab);
     assert_eq!(
         export(&app),
-        format!("{PRODUCT}\n{}\nNo messages\n", UI.help_title)
+        format!("{PRODUCT}\n{}\nNo messages\n", UI.help_title())
     );
 }
 
@@ -168,10 +169,10 @@ fn denial_drops_everything_that_was_shown() {
     app.deny().unwrap();
     assert_eq!(app.entries().count(), 0);
     press(&mut app, PhysicalKey::Tab);
-    assert_eq!(app.semantics().status, UI.help_denied);
+    assert_eq!(app.semantics().status, UI.help_denied());
     assert_eq!(
         export(&app),
-        format!("{PRODUCT}\n{}\n{}\n", UI.help_title, UI.help_denied)
+        format!("{PRODUCT}\n{}\n{}\n", UI.help_title(), UI.help_denied())
     );
 }
 
@@ -197,14 +198,14 @@ fn export_holds_only_redacted_fields_and_never_writes_partially() {
         text,
         format!(
             "{PRODUCT}\n{}\n{}\n3\t{}\t{}\t{}\n18446744073709551615\t{}\t{}\t{}\n",
-            UI.help_title,
-            UI.help_overwritten,
-            UI.help_severity_warning,
-            UI.help_area_storage,
-            UI.help_details_omitted,
-            UI.help_severity_critical,
-            UI.help_area_security,
-            UI.help_no_details,
+            UI.help_title(),
+            UI.help_overwritten(),
+            UI.help_severity_warning(),
+            UI.help_area_storage(),
+            UI.help_details_omitted(),
+            UI.help_severity_critical(),
+            UI.help_area_security(),
+            UI.help_no_details(),
         )
     );
     let mut short = vec![0xAAu8; text.len() - 1];
@@ -222,13 +223,63 @@ fn export_holds_only_redacted_fields_and_never_writes_partially() {
     assert_eq!(app.export(&mut [0u8; 4096]), Err(Error::NothingToExport));
     press(&mut app, PhysicalKey::Enter);
     let help = export(&app);
-    assert!(help.starts_with(&format!("{PRODUCT}\n{}\n\n", UI.help_welcome)));
-    assert!(help.ends_with(&format!("{}\n", UI.help_welcome_choose)));
+    assert!(help.starts_with(&format!("{PRODUCT}\n{}\n\n", UI.help_welcome())));
+    assert!(help.ends_with(&format!("{}\n", UI.help_welcome_choose())));
+}
+
+#[test]
+fn help_focus_outline_follows_the_selected_topic_and_survives_return() {
+    for (light, high_contrast, palette) in [
+        (false, false, theme::ORBITAAL_DARK),
+        (true, false, theme::ORBITAAL_LIGHT),
+        (true, true, theme::ORBITAAL_CONTRAST),
+    ] {
+        let mut app = app();
+        app.input_with_theme(Event::Appearance { high_contrast }, light)
+            .unwrap();
+        press(&mut app, PhysicalKey::End);
+        let selected = (TOPICS[TOPICS.len() - 1].title)(&UI);
+        assert_eq!(app.semantics().topic, selected);
+        let focused = present(&mut app);
+        // All topics fit at 640 × 400. Probe both edges clear of the text.
+        let top = (108 + (TOPICS.len() - 1) * 36) * 640;
+        for row in [0, 1, 30, 31] {
+            assert_eq!(focused[top + row * 640 + 320], palette.accent);
+        }
+        assert_eq!(focused[top + 2 * 640 + 320], palette.accent_soft);
+
+        press(&mut app, PhysicalKey::Enter);
+        assert!(app.semantics().open);
+        press(&mut app, PhysicalKey::Escape);
+        assert_eq!(present(&mut app), focused);
+
+        app.input(Event::Cancel(CancelReason::Resync)).unwrap();
+        assert!(!app.semantics().presented);
+        assert_eq!(app.semantics().topic, selected);
+        let inactive = present(&mut app);
+        assert_eq!(inactive[top + 320], palette.accent_soft);
+        assert_eq!(inactive[top + 16 * 640 + 17], palette.accent);
+        app.set_visual_focus(false).unwrap();
+        assert!(app.semantics().presented);
+        app.set_visual_focus(true).unwrap();
+        assert_eq!(app.semantics().topic, selected);
+        assert_eq!(present(&mut app), focused);
+        app.set_visual_focus(true).unwrap();
+        assert!(app.semantics().presented);
+        app.set_visual_focus(false).unwrap();
+        assert_eq!(present(&mut app), inactive);
+        press(&mut app, PhysicalKey::F1);
+        assert!(!app.semantics().presented);
+        assert_eq!(present(&mut app), focused);
+    }
 }
 
 #[test]
 fn keyboard_navigation_is_clamped_and_ignores_chords_and_releases() {
     let mut app = app();
+    press(&mut app, PhysicalKey::Up);
+    assert!(app.semantics().focused);
+    assert_eq!(app.semantics().topic, (TOPICS[0].title)(&UI));
     let start = app.generation();
     press(&mut app, PhysicalKey::Up);
     assert_eq!(app.generation(), start, "no change, no new frame");
@@ -306,6 +357,80 @@ fn scrolling_stops_at_the_last_page_of_entries() {
     assert_eq!(app.generation(), end);
     press(&mut app, PhysicalKey::PageUp);
     assert!(app.generation() > end);
+}
+
+fn motion(x: u32, y: u32, overflow: bool) -> Event {
+    Event::Mouse {
+        input: MouseEvent {
+            dx: 1,
+            dy: 0,
+            buttons: MouseButtons::default(),
+            changed: MouseButtons::default(),
+            x_overflow: overflow,
+            y_overflow: false,
+        },
+        x: 40 + x,
+        y: 20 + y,
+    }
+}
+
+#[test]
+fn help_cursor_tracks_targets_without_redrawing_or_clicking() {
+    let mut app = app();
+    assert_eq!(app.cursor_role(), Role::Default);
+    let first = app.generation();
+    app.input(motion(30, 112, false)).unwrap();
+    assert_eq!(app.cursor_role(), Role::Link);
+    assert!(!app.semantics().focused);
+    assert_eq!(app.generation(), first);
+    press(&mut app, PhysicalKey::Down);
+    let frame = app.generation();
+    for (x, y, role) in [
+        (30, 70, Role::Default), // Already on Help
+        (150, 70, Role::Link),   // Diagnostics tab
+        (400, 70, Role::Default),
+        (600, 380, Role::Link), // Language switch
+        (100, 380, Role::Default),
+        (100, 154, Role::Link), // Selected second topic
+    ] {
+        app.input(motion(x, y, false)).unwrap();
+        assert_eq!(app.cursor_role(), role);
+        assert_eq!(app.generation(), frame);
+    }
+    assert!(!app.semantics().open);
+    press(&mut app, PhysicalKey::Enter);
+    assert!(app.semantics().open);
+    assert_eq!(app.cursor_role(), Role::Default);
+    press(&mut app, PhysicalKey::Escape);
+    assert_eq!(app.cursor_role(), Role::Link);
+    press(&mut app, PhysicalKey::Enter);
+    app.input(motion(30, 112, false)).unwrap();
+    assert_eq!(app.cursor_role(), Role::Link);
+    assert!(app.semantics().open);
+    click(&mut app, 30, 112);
+    assert!(!app.semantics().open);
+}
+
+#[test]
+fn help_cursor_discards_stale_pointer_positions() {
+    let mut app = app();
+    for event in [
+        Event::PointerLeave,
+        Event::Cancel(CancelReason::Resync),
+        motion(150, 70, true),
+        motion(640, 70, false),
+    ] {
+        app.input(motion(150, 70, false)).unwrap();
+        assert_eq!(app.cursor_role(), Role::Link);
+        app.input(event).unwrap();
+        assert_eq!(app.cursor_role(), Role::Default);
+    }
+    app.input(motion(150, 70, false)).unwrap();
+    assert_eq!(app.cursor_role(), Role::Link);
+    let mut next = geometry(640, 400);
+    next.epoch += 1;
+    app.rebind(next).unwrap();
+    assert_eq!(app.cursor_role(), Role::Default);
 }
 
 #[test]
@@ -498,7 +623,7 @@ fn compact_help_shows_a_scroll_hint_clear_of_the_language_switch() {
     for scale in [1u16, 2] {
         let mut app = App::new(geometry(320 * scale, 176 * scale), scale.into()).unwrap();
         let scale = u32::from(scale);
-        let hint = UI.help_hint_scroll;
+        let hint = UI.help_hint_scroll();
         for key in [PhysicalKey::Enter, PhysicalKey::End] {
             press(&mut app, key);
             assert!(app.semantics().open);
@@ -520,14 +645,14 @@ fn compact_help_shows_a_scroll_hint_clear_of_the_language_switch() {
 #[test]
 fn every_topic_stays_visible_and_pointer_opens_the_scrolled_row() {
     for scale in [1, 2] {
-        for height in [176, 200, 248, 400] {
+        for height in [176, 200, 248, 262, 319, 320, 400] {
             let width = 320;
             let mut app = App::new(
                 geometry((width * scale) as u16, (height * scale) as u16),
                 scale,
             )
             .unwrap();
-            let top = if height < 248 { 68 } else { 108 };
+            let top = if height < 320 { 68 } else { 108 };
             let page = ((height - 32 - top) / 36) as usize;
             for (topic, item) in TOPICS.iter().enumerate() {
                 let title = (item.title)(&UI);
@@ -594,7 +719,7 @@ fn wrapped_test_lines(lines: &[Text], scale: u32) -> Vec<String> {
 #[test]
 fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
     for scale in [1, 2] {
-        for height in [176, 200] {
+        for height in [176, 200, 262, 319] {
             let mut app = App::new(
                 geometry((320 * scale) as u16, (height * scale) as u16),
                 scale,
@@ -605,7 +730,7 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
             press(&mut app, PhysicalKey::Enter);
             for (key, first) in [
                 (PhysicalKey::Home, 0),
-                (PhysicalKey::End, lines.len() - page),
+                (PhysicalKey::End, lines.len().saturating_sub(page)),
             ] {
                 press(&mut app, key);
                 for (row, line) in lines.iter().skip(first).take(page).enumerate() {
@@ -624,13 +749,17 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
             press(&mut app, PhysicalKey::End);
             let lines = wrapped_test_lines(
                 &[
-                    |l| l.help_no_source_log,
-                    |l| l.help_no_source_status,
-                    |l| l.help_no_source_help,
+                    |l| l.help_no_source_log(),
+                    |l| l.help_no_source_status(),
+                    |l| l.help_no_source_help(),
                 ],
                 scale,
             );
-            for (row, line) in lines.iter().skip(lines.len() - page).enumerate() {
+            for (row, line) in lines
+                .iter()
+                .skip(lines.len().saturating_sub(page))
+                .enumerate()
+            {
                 visible_text(
                     &app,
                     (320 * scale, height * scale),
@@ -774,11 +903,11 @@ fn compact_system_tab_is_reachable_in_both_directions_at_both_scales() {
                 );
             }
         };
-        check_page(&app, [UI.help_work_area, UI.help_window]);
+        check_page(&app, [UI.help_work_area(), UI.help_window()]);
         let start = app.generation();
         press(&mut app, PhysicalKey::End);
         assert!(app.generation() > start);
-        check_page(&app, [UI.help_scale, UI.help_kernel_abi]);
+        check_page(&app, [UI.help_scale(), UI.help_kernel_abi()]);
         let last = app.generation();
         press(&mut app, PhysicalKey::PageDown);
         assert_eq!(app.generation(), last);
@@ -819,7 +948,7 @@ fn language_change_preserves_topic_and_invalidates_only_once() {
         app.input(change(KeyAction::Repeat)).unwrap();
         assert_eq!(app.generation(), generation + 1);
         assert!(app.semantics().open);
-        assert_eq!(app.semantics().topic, following(&UI).help_keys);
+        assert_eq!(app.semantics().topic, following(&UI).help_keys());
         assert_ne!(before, export(&app));
         click(&mut app, 260 * u32::from(scale), 160 * u32::from(scale));
         assert_eq!(export(&app), before);
@@ -827,13 +956,13 @@ fn language_change_preserves_topic_and_invalidates_only_once() {
         // The other tabs keep the language of the desktop.
         app.input(change(KeyAction::Press)).unwrap();
         press(&mut app, PhysicalKey::Tab);
-        assert_eq!(app.semantics().status, UI.help_no_source);
+        assert_eq!(app.semantics().status, UI.help_no_source());
         visible_text(
             &app,
             (320 * u32::from(scale), 176 * u32::from(scale)),
             u32::from(scale),
             (24, 112),
-            &wrapped_test_lines(&[|l| l.help_no_source_log], u32::from(scale))[0],
+            &wrapped_test_lines(&[|l| l.help_no_source_log()], u32::from(scale))[0],
             theme::ORBITAAL_DARK.background,
             theme::ORBITAAL_DARK.text,
         );
@@ -891,4 +1020,70 @@ fn system_contrast_switches_to_the_high_contrast_palette_and_back() {
     })
     .unwrap();
     assert_eq!(present(&mut app), default);
+}
+
+#[test]
+fn light_is_a_separate_appearance_and_contrast_takes_priority() {
+    use nieuw_os_graphics::theme::{ORBITAAL_CONTRAST, ORBITAAL_LIGHT};
+    let mut app = app();
+    let dark = present(&mut app);
+    let normal = Event::Appearance {
+        high_contrast: false,
+    };
+    app.input_with_theme(normal, true).unwrap();
+    let light = present(&mut app);
+    assert_eq!(light[0], ORBITAAL_LIGHT.surface);
+    assert!(light.contains(&ORBITAAL_LIGHT.text));
+    let generation = app.generation();
+    app.input_with_theme(normal, true).unwrap();
+    assert_eq!(app.generation(), generation);
+    app.input_with_theme(
+        Event::Appearance {
+            high_contrast: true,
+        },
+        true,
+    )
+    .unwrap();
+    assert_eq!(present(&mut app)[0], ORBITAAL_CONTRAST.surface);
+    app.input(normal).unwrap();
+    assert_eq!(present(&mut app), dark);
+}
+
+#[test]
+fn the_open_topic_regains_its_text_size_when_the_window_grows_back() {
+    let mut app = app();
+    press(&mut app, PhysicalKey::Down);
+    press(&mut app, PhysicalKey::Enter);
+    let original = present(&mut app);
+    app.set_text_percent(200).unwrap();
+    let large = present(&mut app);
+    assert_ne!(original, large);
+    let generation = app.generation();
+    app.set_text_percent(200).unwrap();
+    assert_eq!(app.generation(), generation);
+    let mut small = geometry(320, 240);
+    small.epoch += 1;
+    app.rebind(small).unwrap();
+    assert!(app.semantics().open);
+    assert_eq!(app.system_info().scale_percent, 100);
+    let mut wide = geometry(640, 400);
+    wide.epoch += 2;
+    app.rebind(wide).unwrap();
+    assert_eq!(large, present(&mut app));
+}
+
+#[test]
+fn resize_minimum_is_in_logical_pixels_at_double_display_scale() {
+    let mut app = App::new(geometry(800, 600), 2).unwrap();
+    let mut small = geometry(320, 240);
+    small.epoch += 1;
+    assert_eq!(app.rebind(small), Err(Error::Configuration));
+    let mut minimum = geometry(640, 480);
+    minimum.epoch = small.epoch;
+    app.rebind(minimum).unwrap();
+    for index in 0..minimum.tiles() {
+        let tile = app.render_tile(index, &mut [0; 256]).unwrap();
+        app.acknowledge(tile).unwrap();
+    }
+    assert!(app.semantics().presented);
 }

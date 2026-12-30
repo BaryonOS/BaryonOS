@@ -1,27 +1,57 @@
 //! English is the default. Each supported locale supplies every key at compile time.
 //! Internal API names, search aliases, user content and stored file names are not translated.
-use crate::language::{message_list, MessageList, Resource};
+use crate::language::{message_list, MessageList, Resource, Words};
 use crate::letters::Fault;
 use core::sync::atomic::{AtomicUsize, Ordering};
-use fill_once::{Fields, FillOnce};
+use fill_once::FillOnce;
 macro_rules! catalog {
     ($($key:ident: $en:literal, $nl:literal;)*) => {
+        const NAMES: &[&str] = &[$(stringify!($key)),*];
+        /// The number of each message, in the order of the language file.
+        #[allow(non_camel_case_types)]
         #[derive(Clone, Copy)]
-        #[repr(C)] // In the order of the file: see `Fields`.
-        pub struct Labels { $(pub $key: &'static str,)* }
+        pub enum Key { $($key),* }
+        #[allow(clippy::new_ret_no_self)] // One text has the name `new`.
         impl Labels {
-            /// The names of the messages, in the order of the language file.
-            pub const LIST: MessageList = message_list(&[$(stringify!($key),)*]);
+            $(pub fn $key(&self) -> &'static str { self.text(Key::$key) })*
         }
-        const COUNT: usize = [$(stringify!($key)),*].len();
-        impl Fields<&'static str, COUNT> for Labels {
-            const EXAMPLE: &'static Self = &ENGLISH;
-            const FIELDS: [&'static &'static str; COUNT] = [$(&Self::EXAMPLE.$key),*];
+        /// The same in the language of now.
+        #[allow(clippy::new_ret_no_self)]
+        impl Current {
+            $(pub fn $key(&self) -> &'static str { current(Key::$key) })*
         }
-        pub const ENGLISH: Labels = Labels { $($key:$en,)* };
-        pub const DUTCH: Labels = Labels { $($key:$nl,)* };
+        static ENGLISH_TEXTS: Texts = [$($en),*];
+        static DUTCH_TEXTS: Texts = [$($nl),*];
     }
 }
+
+type Texts = [&'static str; NAMES.len()];
+/// The texts of one language: those of the image, or the checked words of the language
+/// file, which are read there each time.
+#[derive(Clone, Copy)]
+pub enum Labels {
+    BuiltIn(&'static Texts),
+    File(Words<'static>),
+}
+impl Labels {
+    /// The names of the messages, in the order of the language file.
+    pub const LIST: MessageList = message_list(NAMES);
+    /// Not inlined: that would repeat it at every text.
+    #[inline(never)]
+    pub fn text(&self, key: Key) -> &'static str {
+        let own = LANGUAGES[OWN];
+        match (self, own) {
+            (Self::BuiltIn(texts), _) => texts[key as usize],
+            // `Words` has every message of `LIST`.
+            (Self::File(words), Self::BuiltIn(own)) => {
+                words.get(key as usize).unwrap_or(own[key as usize])
+            }
+            (Self::File(_), Self::File(_)) => "",
+        }
+    }
+}
+pub static ENGLISH: Labels = Labels::BuiltIn(&ENGLISH_TEXTS);
+pub static DUTCH: Labels = Labels::BuiltIn(&DUTCH_TEXTS);
 
 catalog! {
     calc_empty: "Enter a calculation.", "Voer een berekening in.";
@@ -136,6 +166,11 @@ catalog! {
     documents: "Documents", "Documenten";
     new: "New", "Nieuw";
     new_document: "New document", "Nieuw document";
+    space_used: "Used", "Bezet";
+    space_free: "Free", "Vrij";
+    quota_left: "Quota left", "Quotum over";
+    editor_column: "Column", "Kolom";
+    editor_characters: "Characters", "Tekens";
     editor_back: "Back", "Terug";
     editor_read: "Read", "Lezen";
     editor_write: "Write", "Schrijven";
@@ -246,7 +281,6 @@ catalog! {
     minimized: "Minimized", "Geminimaliseerd";
     not_installed: "This app is not in this image.", "Deze app staat niet in deze opstartimage.";
     not_responding: "Window not responding", "Dit venster reageert niet";
-    window_unavailable: "Window unavailable", "Venster niet beschikbaar";
     switch_unavailable: "Unavailable", "Niet beschikbaar";
     switch_selected: "Selected", "Geselecteerd";
     switch_open: "Open window", "Open venster";
@@ -260,6 +294,8 @@ catalog! {
     arrange_windows: "Arrange windows", "Vensters schikken";
     windows_beside: "Side by side", "Naast elkaar";
     windows_above: "One above the other", "Boven elkaar";
+    windows_swap: "Swap places", "Plaats wisselen";
+    windows_choose: "Choose a window…", "Venster kiezen…";
     windows_beside_none: "No second window", "Geen tweede venster";
     windows_beside_fixed: "Fixed size", "Vaste grootte";
     windows_beside_room: "No room for both", "Geen plaats voor beide";
@@ -276,8 +312,6 @@ catalog! {
     internet_unverified: "Internet access has not been verified.", "Internettoegang is niet vastgesteld.";
     closed: "This app is closed.", "Deze app is gesloten.";
     theme_changed: "Appearance changed for this session.", "Weergave aangepast voor deze sessie.";
-    rights_error: "Cannot retrieve permissions right now.", "Toegangsrechten kunnen nu niet worden opgehaald.";
-    recovery_error: "Recovery settings are currently unavailable.", "Herstelinstellingen zijn nu niet beschikbaar.";
     lock_welcome: "Welcome", "Welkom";
     clock_utc: "System time · UTC", "Systeemtijd · UTC";
     clock_missing: "Date and time not available yet", "Datum en tijd nog niet beschikbaar";
@@ -327,6 +361,8 @@ catalog! {
     profile_created: "Profile created. Sign in.", "Profiel aangemaakt. Meld je aan.";
     setup_unavailable: "Profile creation is unavailable in this build.", "In deze versie kun je nog geen profiel aanmaken.";
     setup_failed: "Could not create the profile.", "Profiel aanmaken is niet gelukt.";
+    setup_slow: "Saving takes longer than usual. Leave the computer on.", "Opslaan duurt langer dan normaal. Laat de computer aan.";
+    setup_unknown: "It is not known whether the profile was saved.", "Het is niet bekend of het profiel is opgeslagen.";
     setup_next: "Next", "Volgende";
     confirm_password: "Confirm password", "Bevestig wachtwoord";
     create_profile: "Create profile", "Profiel aanmaken";
@@ -337,6 +373,7 @@ catalog! {
     settings_defaulted: "No saved settings found. Defaults are in use.", "Geen opgeslagen instellingen gevonden. Standaardwaarden worden gebruikt.";
     reset_settings: "Restore defaults", "Standaard herstellen";
     undo_reset: "Undo reset", "Herstel ongedaan maken";
+    undo_change: "Undo last change", "Laatste wijziging ongedaan maken";
     settings_already_default: "Defaults already in use.", "Standaardwaarden al actief.";
     settings_reset: "Defaults restored.", "Standaardwaarden hersteld.";
     settings_restored: "Previous settings restored.", "Vorige instellingen hersteld.";
@@ -355,9 +392,11 @@ catalog! {
     move_hint: "Move · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Verplaatsen · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
     move_hint_short: "Move · Enter to keep · Esc to cancel", "Verplaatsen · Enter bewaren · Esc terug";
     size_hint: "Size · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Grootte · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
+    divider_hint: "Divider · Arrows 5% · Shift for fine steps · Home/End limits · Enter to keep · Esc to cancel", "Verdeling · Pijlen 5% · Shift voor kleine stappen · Home/End grenzen · Enter bewaren · Esc terug";
+    divider_hint_short: "Split · Home/End · Enter · Esc", "Verdelen · Home/End · Enter · Esc";
     size_hint_short: "Size · Enter to keep · Esc to cancel", "Grootte · Enter bewaren · Esc terug";
     app_stopped: "This app stopped.", "Deze app is gestopt.";
-    app_loss: "Unsaved changes may be lost.", "Unsaved changes may be lost.";
+    app_loss: "Unsaved changes may be lost.", "Niet-opgeslagen wijzigingen kunnen weg zijn.";
     app_open_again: "Open again", "Opnieuw openen";
     app_starting: "Starting…", "Wordt gestart…";
     app_not_started: "This app did not start.", "Deze app is niet gestart.";
@@ -421,6 +460,8 @@ catalog! {
     dark: "Theme · Dark", "Thema · Donker";
     light: "Theme · Light", "Thema · Licht";
     contrast: "Theme · High contrast", "Thema · Hoog contrast";
+    motion_stop: "Stop animations", "Animaties stoppen";
+    motion_stopped: "Animations off", "Animaties uit";
     reduce_on: "Reduce motion · On", "Beweging verminderen · Aan";
     reduce: "Reduce motion · Off", "Beweging verminderen · Uit";
     pointer_standard: "Pointer size · Standard", "Aanwijzergrootte · Standaard";
@@ -444,14 +485,11 @@ catalog! {
     lock_15: "Automatic lock · After 15 minutes", "Automatisch vergrendelen · Na 15 minuten";
     lock_60: "Automatic lock · After 60 minutes", "Automatisch vergrendelen · Na 60 minuten";
     pointer_changed: "Pointer setting changed.", "Aanwijzerinstelling aangepast.";
-    permissions: "View permissions", "Toegangsrechten bekijken";
-    recovery: "Recovery settings", "Herstelinstellingen";
     lock: "Lock screen", "Scherm vergrendelen";
     switch_user: "Switch user", "Gebruiker wisselen";
     unavailable: "App unavailable", "App niet beschikbaar";
     shutdown: "Shut down", "Afsluiten";
     restart: "Restart", "Opnieuw opstarten";
-    storage_not_ready: "Storage not ready. Esc to return.", "Opslag niet gereed. Esc om terug te gaan.";
     app_stop_timeout: "App did not close. Esc to return.", "App bleef open. Esc om terug te gaan.";
     close: "Close", "Sluiten";
     choose_category: "Choose a category or change the search.", "Kies een categorie of pas je zoekopdracht aan.";
@@ -474,6 +512,7 @@ catalog! {
     zone_eastern: "Time zone · Athens, Helsinki", "Tijdzone · Athene, Helsinki";
     input: "Keyboard and mouse", "Toetsenbord en muis";
     guest_warning: "VM preview · Screen controls do not secure an account", "VM-preview · schermbediening is geen accountbeveiliging";
+    sign_in_warning: "Signing in does not encrypt your files yet", "Aanmelden versleutelt je bestanden nog niet";
     search_actions: "Search & actions", "Zoeken en acties";
     on_screen_keyboard: "On-screen keyboard", "Schermtoetsenbord";
     system_keyboard: "System keyboard", "Systeemtoetsenbord";
@@ -495,8 +534,8 @@ catalog! {
     fs_ask_later: "Asked too often. Try again in a few minutes.", "Te vaak gevraagd. Probeer het over een paar minuten opnieuw.";
     fs_damaged_not_searched_compact: "A damaged file was not searched.", "Beschadigd bestand niet doorzocht.";
     fs_ask_later_compact: "Asked too often. Try again later.", "Te vaak gevraagd. Probeer het later.";
-    fs_change_lost: "The last saved change may be missing. Check your latest files.", "The last saved change may be missing. Check your latest files.";
-    fs_change_lost_compact: "The last change may be missing.", "The last change may be missing.";
+    fs_change_lost: "The last saved change may be missing. Check your latest files.", "De laatst opgeslagen wijziging kan ontbreken. Controleer je nieuwste bestanden.";
+    fs_change_lost_compact: "The last change may be missing.", "De laatste wijziging kan ontbreken.";
     ask_restore: "Restore an older version?", "Oudere versie terugzetten?";
     ask_recover: "Recover a damaged file?", "Beschadigd bestand herstellen?";
     ask_export: "Export without protection?", "Exporteren zonder beveiliging?";
@@ -520,7 +559,7 @@ catalog! {
     not_signed_in: "Not signed in yet", "Nog niet aangemeld";
     keyboard_layout: "Keyboard: English (US)", "Toetsenbord: Engels (VS)";
     sign_in_failed: "Sign-in failed. Try again.", "Aanmelden is mislukt. Probeer het opnieuw.";
-    sign_in_no_chip: "Sign-in is unavailable. The security chip does not respond.", "Aanmelden kan niet. De beveiligingschip reageert niet.";
+    sign_in_no_chip: "The security chip does not respond. Try again or restart.", "De beveiligingschip reageert niet. Probeer het opnieuw of herstart.";
     sign_in_chip_removed: "Sign-in is unavailable. The security chip is missing.", "Aanmelden kan niet. De beveiligingschip ontbreekt.";
     password_length: "Use 8 to 128 characters.", "Gebruik 8 tot 128 tekens.";
     fs_compared_again: "The file changed. Check the differences and choose a version again.", "Het bestand is gewijzigd. Bekijk de verschillen en kies opnieuw een versie.";
@@ -592,7 +631,7 @@ catalog! {
     ins_unclear: "It is not certain what is on this drive now. Shut down, take the installation drive out and start the computer. If Baryon OS does not start, start again from the installation drive.", "Het is niet zeker wat er nu op deze schijf staat. Sluit de computer af, haal de installatieschijf eruit en zet de computer aan. Start Baryon OS niet, start de computer dan opnieuw vanaf de installatieschijf.";
     ins_complete: "Baryon OS is installed", "Baryon OS is geïnstalleerd";
     ins_take_out: "Shut down. Then take the installation drive out and start the computer.", "Sluit de computer af. Haal daarna de installatieschijf eruit en zet de computer aan.";
-    ins_why_medium: "Baryon OS starts from this drive now.", "Baryon OS start nu vanaf deze schijf.";
+    ins_why_medium: "This is an installation drive of Baryon OS.", "Dit is een installatieschijf van Baryon OS.";
     ins_why_not_empty: "This drive is not empty, or a part of it cannot be read. Nothing is written to it.", "Deze schijf is niet leeg, of een deel ervan is niet te lezen. Er wordt niets op geschreven.";
     ins_why_unreadable: "This drive does not answer. Nothing is written to it.", "Deze schijf reageert niet. Er wordt niets op geschreven.";
     ins_why_small: "This drive is too small. Needed:", "Deze schijf is te klein. Nodig:";
@@ -624,7 +663,7 @@ catalog! {
     ins_no_restart: "The restart did not begin. Try again.", "Opnieuw opstarten is niet begonnen. Probeer het opnieuw.";
     ins_try_again: "To try again, restart with the installation drive in.", "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.";
     recovery_key: "Your recovery key", "Je herstelsleutel";
-    recovery_key_why: "It opens your files when you forget your password. Write it on paper.", "Opent je bestanden als je je wachtwoord vergeet. Schrijf hem op papier.";
+    recovery_key_why: "Write it on paper.", "Schrijf hem op papier.";
     recovery_key_once: "Nobody can show this key to you again.", "Niemand kan je deze sleutel nog eens laten zien.";
     recovery_making: "Making your recovery key", "Je herstelsleutel wordt gemaakt";
     recovery_copy: "Type your recovery key", "Typ je herstelsleutel over";
@@ -634,9 +673,19 @@ catalog! {
     recovery_no_u: "The key has no letter U. It may be a V.", "In de sleutel staat geen letter U. Misschien is het een V.";
     accounts_unread: "The accounts on this computer could not be read.", "De accounts op deze computer konden niet worden gelezen.";
     read_again: "Read again", "Opnieuw lezen";
+    sheet_use: "Use", "Gebruik";
+    sheet_leave: "Leave it", "Behoud";
+    sheet_target: "Set a goal", "Kies doel";
+    sheet_target_hint: "Type the result you want.", "Typ het gewenste resultaat.";
+    sheet_no_target: "No closer value found.", "Geen betere waarde gevonden.";
     sheets_empty: "Open a .csv file from Files.", "Open een .csv-bestand vanuit Bestanden.";
     sheets_no_table: "Not a CSV table. Not opened.", "Geen CSV-tabel. Niet geopend.";
     sheets_reopen: "Open it again from Files.", "Open het opnieuw vanuit Bestanden.";
+    sheets_nothing_to_undo: "Nothing to undo", "Niets om ongedaan te maken";
+    sheets_nothing_to_redo: "Nothing to redo", "Niets om opnieuw te doen";
+    sheets_pin: "Pin", "Vastzetten";
+    sheets_unpin: "Unpin", "Losmaken";
+    sheets_pins_full: "3 pinned", "3 vast";
     sheets_keep: "Keep my text open", "Mijn tekst open houden";
     sheets_error: "#ERROR", "#FOUT";
     sheets_refused: "Refused", "Geweigerd";
@@ -665,7 +714,6 @@ catalog! {
     fs_protected_newer_compact: "Newer version. File not opened.", "Nieuwere versie. Niet geopend.";
     open_in_sheets: "Open in Spreadsheets", "Openen in Spreadsheets";
     opened_in_sheets: "Opened in Spreadsheets.", "Geopend in Spreadsheets.";
-    sheets_closed: "Spreadsheets is closed. Restart to use it.", "Spreadsheets is gesloten. Start opnieuw op om het te gebruiken.";
     sheets_closed_compact: "Spreadsheets is closed.", "Spreadsheets is gesloten.";
     calculator_expression: "Expression", "Berekening";
     calculator_history_empty: "No calculations yet", "Nog niets berekend";
@@ -692,7 +740,6 @@ catalog! {
     downloads_address: "Address (http:// only)", "Adres (alleen http://)";
     downloads_enter_address: "Enter an address and select Fetch.", "Voer een adres in en kies Ophalen.";
     downloads_fetch: "Fetch", "Ophalen";
-    downloads_cancel: "Cancel", "Annuleren";
     downloads_save: "Save to Files", "Opslaan in Bestanden";
     downloads_fetching: "Fetching...", "Bezig met ophalen...";
     downloads_fetched: "File fetched without opening it.", "Opgehaald. De inhoud wordt niet geopend.";
@@ -813,22 +860,101 @@ catalog! {
     sheets_cycle: "circular cell reference", "circulaire celverwijzing";
     sheets_unknown_name: "unknown name", "onbekende naam";
     sheets_bad_reference: "cell reference outside A1:P256", "celverwijzing buiten A1:P256";
-    sheets_gone_reference: "reference to a cell that is gone", "verwijzing naar een verwijderde cel";
+    sheets_gone_reference: "reference to a cell that is gone", "verwijzing naar verwijderde cel";
     sheets_unclear_comma: "ambiguous comma; use ;", "onduidelijke komma; gebruik ;";
     sheets_text_in_sum: "text where a number is needed", "tekst waar een getal nodig is";
     sheets_no_numbers: "no numbers", "geen getallen";
     sheets_too_much_work: "too much calculation", "te veel rekenwerk";
     editor_unsaved_compact: "Not saved", "Niet opgeslagen";
     app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
+    fs_byte: "byte", "byte";
+    fs_bytes: "bytes", "bytes";
+    fs_purge_all: "Delete all", "Alles wissen";
+    fs_purge_count: "Files to delete:", "Te verwijderen bestanden:";
+    fs_purge_all_warning: "This cannot be undone. Traces can stay on disk.", "Dit is onomkeerbaar. Sporen kunnen op de schijf blijven.";
+    fs_duplicate: "Duplicate", "Dupliceren";
+    fs_copy_ungrouped: "Copy saved, but it may not be in the same project.", "Kopie opgeslagen, maar misschien niet in hetzelfde project.";
+    fs_copy_ungrouped_compact: "Copy saved. Check its project.", "Kopie bewaard. Controleer project.";
+    fs_answer_unknown: "It is not known whether the last change was stored.", "Het is onbekend of de laatste wijziging is opgeslagen.";
     calculator_memory: "Memory", "Geheugen";
     calculator_memory_empty: "Nothing in memory", "Niets in het geheugen";
     calculator_memory_store: "Store", "Opslaan";
     calculator_memory_full: "Memory is full. Clear it first.", "Het geheugen is vol. Wis het eerst.";
     sheets_saving: "Spreadsheets cannot open another file now. Look there first.", "Spreadsheets kan nu geen ander bestand openen. Kijk eerst daar.";
     sheets_saving_compact: "Spreadsheets is busy with a file.", "Spreadsheets is nog bezig.";
+    photos_zoom_in: "Zoom in", "Inzoomen";
+    photos_zoom_out: "Zoom out", "Uitzoomen";
+    photos_rotate: "Rotate", "Draaien";
+    photos_fit: "Fit", "Passend";
+    ins_cannot: "Baryon OS cannot be installed now", "Baryon OS kan nu niet worden geïnstalleerd";
+    ins_do: "What you can do", "Wat je kunt doen";
+    ins_keep_code: "Keep the code", "Code bewaren";
+    ins_code: "Code for help:", "Code voor hulp:";
+    ins_photo: "Photograph the page, write down the code or read it aloud. This page contains no device identifiers.", "Maak een foto van de pagina, schrijf de code op of lees hem voor. Op deze pagina staan geen apparaatkenmerken.";
+    ins_off_and_on: "Turn the computer off completely, wait a moment and start it again.", "Zet de computer helemaal uit, wacht even en start hem opnieuw.";
+    ins_ask_help: "Keep the code and ask for help if you still cannot install Baryon OS.", "Bewaar de code en vraag om hulp als je Baryon OS nog steeds niet kunt installeren.";
+    ins_keep_chip: "Do not clear the security chip. It can hold the only key to files on this computer.", "Wis de beveiligingschip niet. Die kan de enige sleutel tot bestanden op deze computer bevatten.";
+    ins_chip_why: "Baryon OS keeps the key to your files in the security chip.", "Baryon OS bewaart de sleutel van je bestanden in de beveiligingschip.";
+    ins_c0_why: "The installation cannot start. The reason is not known.", "De installatie kan niet beginnen. De reden is niet bekend.";
+    ins_c1_do: "Turn on the security chip in the settings of the computer (firmware). It can be called TPM 2.0, PTT or fTPM. If it is not there, ask the maker of the computer.", "Zet de beveiligingschip aan in de instellingen van de computer (firmware). Hij kan TPM 2.0, PTT of fTPM heten. Staat hij er niet, vraag het dan aan de maker van de computer.";
+    ins_c1_why: "The firmware offers no security chip (TPM 2.0). It may be turned off, or it may be missing.", "De firmware biedt geen beveiligingschip (TPM 2.0) aan. Misschien staat hij uit, misschien ontbreekt hij.";
+    ins_c2_do: "To use the Baryon OS that is on this computer, take the installation drive out and start again.", "Wil je het Baryon OS gebruiken dat al op deze computer staat, haal dan de installatieschijf eruit en start opnieuw.";
+    ins_c2_why: "Baryon OS was installed on this computer before. Whether that drive is still there is not known.", "Baryon OS is al eerder op deze computer geïnstalleerd. Of die schijf er nog is, is niet bekend.";
+    ins_c3_do: "If you still have a drive with Baryon OS, start the computer from that drive.", "Heb je nog een schijf met Baryon OS, start de computer dan vanaf die schijf.";
+    ins_c3_why: "The security chip still holds records of an earlier installation. Which drive they belong to is not known.", "In de beveiligingschip staan nog gegevens van een eerdere installatie. Bij welke schijf ze horen, is niet bekend.";
+    ins_c4_why: "The security chip does not do what the installation needs. It can be a password, a setting or too little space. Which one is not known.", "De beveiligingschip doet niet wat de installatie nodig heeft. Dat kan komen door een wachtwoord, een instelling of te weinig ruimte. Welke van de drie is niet bekend.";
+    ins_c5_why: "The firmware did not carry out a step that the installation needs. Why is not known.", "De firmware heeft een stap niet uitgevoerd die de installatie nodig heeft. Waarom is niet bekend.";
+    ins_c6_do: "Make the installation drive again with the newest version. Use another computer for this.", "Maak de installatieschijf opnieuw met de nieuwste versie. Gebruik daarvoor een andere computer.";
+    ins_c6_why: "This installation drive has no version that can be installed here. It can be too old, damaged or changed.", "Op deze installatieschijf staat geen versie die hier kan worden geïnstalleerd. Hij kan te oud, beschadigd of veranderd zijn.";
+    ins_d1_do: "Check that the drive is connected. Shut down before opening the computer. Baryon OS may not support this drive yet.", "Controleer of de schijf is aangesloten. Zet de computer uit voordat je hem opent. Mogelijk ondersteunt Baryon OS deze schijf nog niet.";
+    ins_d1_why: "Baryon OS found no drive in this computer that it can use.", "Baryon OS heeft in deze computer geen schijf gevonden die het kan gebruiken.";
+    text_size_100: "Text size · 100%", "Tekstgrootte · 100%";
+    text_size_125: "Text size · 125%", "Tekstgrootte · 125%";
+    text_size_150: "Text size · 150%", "Tekstgrootte · 150%";
+    text_size_200: "Text size · 200%", "Tekstgrootte · 200%";
+    recovery_extend: "Time low. F3: +10 min", "Tijd bijna om. F3: +10 min";
+    recovery_extended: "10 minutes added.", "10 minuten extra.";
+    recovery_retry: "No extra time. Try again.", "Geen extra tijd. Probeer opnieuw.";
+    ins_d2_do: "Use another drive with 512-byte logical sectors. Do not format this drive.", "Gebruik een andere schijf met logische sectoren van 512 bytes. Formatteer deze schijf niet.";
+    ins_d2_why: "This drive uses 4096-byte logical sectors. Baryon OS cannot install on it yet.", "Deze schijf gebruikt logische sectoren van 4096 bytes. Baryon OS kan hier nog niet op worden geïnstalleerd.";
+    ins_d3_do: "Shut down and connect a different empty drive. Do not erase either drive.", "Zet de computer uit en sluit een andere lege schijf aan. Wis geen van beide schijven.";
+    ins_d3_why: "Another drive has the same ID as the installation drive. Copies share this ID.", "Een andere schijf heeft dezelfde ID als de installatieschijf. Kopieën delen deze ID.";
+    move_up: "Move up", "Naar boven";
+    move_down: "Move down", "Naar beneden";
+    tab_key: "Tab", "Tab";
+    escape_key: "Escape", "Escape";
+    quick_controls: "Quick controls", "Snelknoppen";
+    edit_pins: "Edit pins", "Knoppen kiezen";
+    finish_pins: "Done", "Klaar";
+    pins_scope: "Pins last until you lock or sign out.", "Vastgezet tot je het scherm vergrendelt of je afmeldt.";
+    choose_pins: "Choose settings to pin or unpin. Values stay unchanged.", "Kies welke instellingen je vastzet of losmaakt. De waarden blijven gelijk.";
+    review_blank: "Review screen timer", "Schermtimer bekijken";
+    blank_proposal: "Screen off", "Scherm uit";
+    keep_blank_never: "Keep · Never", "Behoud · Nooit";
+    keep_blank_1: "Keep · 1 min", "Behoud · 1 min";
+    keep_blank_5: "Keep · 5 min", "Behoud · 5 min";
+    keep_blank_15: "Keep · 15 min", "Behoud · 15 min";
+    keep_blank_60: "Keep · 60 min", "Behoud · 60 min";
+    apply_blank_1: "Apply · 1 min", "Kies · 1 min";
+    apply_blank_5: "Apply · 5 min", "Kies · 5 min";
+    apply_blank_15: "Apply · 15 min", "Kies · 15 min";
+    apply_blank_60: "Apply · 60 min", "Kies · 60 min";
+    pins_loading: "Loading your pins…", "Knoppen laden…";
+    pins_saved: "Pins are saved to your account.", "Je vastgezette knoppen zijn opgeslagen in je account.";
+    pins_error: "Could not confirm your pins. Reload to try again.", "Knoppen niet bevestigd. Probeer opnieuw te laden.";
+    pins_reload: "Reload pins", "Opnieuw laden";
+    motion_normal: "Use normal motion", "Normale beweging gebruiken";
+    show_desktop: "Show desktop", "Bureaublad tonen";
+    restore_windows: "Restore windows", "Vensters herstellen";
+    sign_in_chip_locked: "The security chip is locked. Try again in 10 minutes. Do not restart.", "Beveiligingschip geblokkeerd. Probeer het over 10 minuten. Niet herstarten.";
+    sign_in_start_changed: "This computer started in a way that is not approved.", "Deze computer is opgestart op een manier die niet is goedgekeurd.";
+    sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
+    setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
+    drive_silent: "The drive does not respond.", "De schijf reageert niet.";
 }
 
 /// The words of the current language. Read them again for every frame.
+#[derive(Clone, Copy)]
 pub struct Current;
 pub static UI: Current = Current;
 /// Every language of this image.
@@ -837,16 +963,14 @@ pub static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
 const OWN: usize = cfg!(feature = "locale-nl") as usize;
 static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);
 /// The language file, and the languages of it that have been used. Their numbers follow
-/// those of `LANGUAGES`.
-static FILE: FillOnce<(Resource<'static>, &'static Read)> = FillOnce::new();
-type Read = [FillOnce<Labels>; 22];
+/// those of `LANGUAGES`. A language is checked once; its texts stay in the file.
+static FILE: FillOnce<Resource<'static>> = FillOnce::new();
+static CHECKED: [FillOnce<Labels>; 22] = [const { FillOnce::new() }; 22];
 
 /// Offer the languages of the language file from now on. On a fault, and without a
 /// file, there are the languages of the image only.
 pub fn open_languages(file: &'static [u8]) -> Result<(), Fault> {
-    // Named only here, so that a program without the file has no room for its languages.
-    static READ: Read = [const { FillOnce::new() }; 22];
-    FILE.set((Resource::parse(file)?, &READ));
+    FILE.set(Resource::parse(file)?);
     Ok(())
 }
 
@@ -854,7 +978,7 @@ pub fn open_languages(file: &'static [u8]) -> Result<(), Fault> {
 /// with a language that is missing or damaged, that is the language of the image.
 /// True when the words are now other ones: then draw everything again.
 pub fn set_language(tag: Option<&str>) -> bool {
-    let own = |tag| LANGUAGES.iter().position(|l| l.language_tag == tag);
+    let own = |tag| LANGUAGES.iter().position(|l| l.language_tag() == tag);
     let index = match tag.map(|tag| own(tag).ok_or(tag)) {
         Some(Err(tag)) => from_file(tag),
         built_in => {
@@ -869,12 +993,13 @@ pub fn set_language(tag: Option<&str>) -> bool {
 /// The number of a language of the file, after its letters are in use.
 fn from_file(tag: &str) -> Option<usize> {
     let read = || {
-        let (file, languages) = FILE.get()?;
+        let file = FILE.get()?;
         let words = file.words(tag, Labels::LIST).ok()?;
-        let known = |place: &FillOnce<Labels>| place.get().is_some_and(|l| l.language_tag == tag);
-        let at = languages.iter().position(known).or_else(|| {
-            let text = |index| words.get(index);
-            languages.iter().position(|place| place.set_fields(text))
+        let known = |place: &FillOnce<Labels>| place.get().is_some_and(|l| l.language_tag() == tag);
+        let at = CHECKED.iter().position(known).or_else(|| {
+            CHECKED
+                .iter()
+                .position(|place| place.set(Labels::File(words)))
         })?;
         super::draw_letters(file, words.letters()).ok()?;
         Some(LANGUAGES.len() + at)
@@ -888,35 +1013,39 @@ fn from_file(tag: &str) -> Option<usize> {
 
 /// The tags that can be chosen: those of the image and then those of the file.
 pub fn languages() -> impl Iterator<Item = &'static str> {
-    let built_in = LANGUAGES.iter().map(|labels| labels.language_tag);
-    let file = FILE
-        .get()
-        .into_iter()
-        .flat_map(|(file, _)| file.languages());
-    built_in.chain(file.filter(|tag| LANGUAGES.iter().all(|l| l.language_tag != *tag)))
+    let built_in = LANGUAGES.iter().map(|labels| labels.language_tag());
+    let file = FILE.get().into_iter().flat_map(|file| file.languages());
+    built_in.chain(file.filter(|tag| LANGUAGES.iter().all(|l| l.language_tag() != *tag)))
 }
 
 /// The tag after the current one, for a control that steps through them.
 pub fn next_language() -> &'static str {
-    let later = languages().skip_while(|tag| *tag != UI.language_tag).nth(1);
-    later.unwrap_or(LANGUAGES[0].language_tag)
+    let later = languages()
+        .skip_while(|tag| *tag != UI.language_tag())
+        .nth(1);
+    later.unwrap_or(LANGUAGES[0].language_tag())
 }
 
 /// The words of the next language of the image. English follows a language of the file.
 pub fn following(labels: &Labels) -> &'static Labels {
     let at = LANGUAGES
         .iter()
-        .position(|l| l.language_tag == labels.language_tag);
+        .position(|l| l.language_tag() == labels.language_tag());
     LANGUAGES[at.map_or(0, |at| at + 1) % LANGUAGES.len()]
+}
+
+/// Not inlined: that would repeat it at every text.
+#[inline(never)]
+fn current(key: Key) -> &'static str {
+    UI.text(key)
 }
 
 impl core::ops::Deref for Current {
     type Target = Labels;
-    /// Not inlined: that would repeat it at every text.
     #[inline(never)]
     fn deref(&self) -> &Labels {
         let index = LANGUAGE.load(Ordering::Relaxed);
-        let read = || FILE.get()?.1.get(index - LANGUAGES.len())?.get();
+        let read = || CHECKED.get(index - LANGUAGES.len())?.get();
         match LANGUAGES.get(index) {
             Some(labels) => labels,
             None => read().unwrap_or(LANGUAGES[OWN]),

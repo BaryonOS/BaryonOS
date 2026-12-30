@@ -1,6 +1,6 @@
 //! Comparison of a current text with a proposed one: the differences first,
-//! then the whole text in reading order. It covers both texts completely and
-//! needs no allocation. It reads text only and gives no right to change it.
+//! then the whole text if the changes left out any lines. Both texts are
+//! covered without allocation. Reading grants no right to change them.
 use crate::text::Proportional;
 use ui_core::semantics::MAX_VALUE;
 
@@ -357,8 +357,12 @@ impl Page {
             current: Some((0, names.0.len())),
             proposed: names.1.map(|name| (0, name.len())),
         });
+        let mut omitted = false;
         for whole in [false, true] {
             if whole {
+                if !omitted {
+                    break;
+                }
                 page.push(Line::Whole, rows);
             }
             let name = name.filter(|_| !whole);
@@ -366,6 +370,7 @@ impl Page {
                 let (current, proposed) = row.texts((current, proposed), names);
                 let same = row.kind == Kind::Same;
                 if same && !whole {
+                    omitted = true;
                     continue;
                 }
                 if !same {
@@ -398,6 +403,38 @@ impl Page {
             }
         }
     }
+    /// One full-width column from the open text. There is no restore candidate.
+    pub(crate) fn current(
+        &mut self,
+        text: &str,
+        metrics: Proportional,
+        mut top: usize,
+        height: usize,
+    ) {
+        let height = height.clamp(1, LINES);
+        loop {
+            (self.count, self.top, self.total, self.differences) = (0, top, 0, 0);
+            self.push(Line::Differences, height);
+            for row in rows(text, text) {
+                for span in wrap(text, row.current, metrics) {
+                    self.push(
+                        Line::Text {
+                            row,
+                            current: Some(span),
+                            proposed: None,
+                        },
+                        height,
+                    );
+                }
+            }
+            let last = self.total.saturating_sub(height);
+            if top <= last {
+                break;
+            }
+            top = last;
+        }
+    }
+
     fn push(&mut self, line: Line, rows: usize) {
         if self.total >= self.top && self.count < rows {
             self.lines[self.count] = line;
