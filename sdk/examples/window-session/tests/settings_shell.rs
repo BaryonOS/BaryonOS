@@ -751,6 +751,7 @@ fn category_rows(query: &str) -> Vec<usize> {
         app_count: 2,
         network_detail: "",
         persistent: true,
+        saves: true,
     };
     let entries = Settings::new().controls(Rect::new(0, 0, 960, 690), 1, view);
     let rows: Vec<_> = entries

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "7f2c2e173dbe26abf6385f3cca41aa72692cba8b",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/quick-controls",
+  "task": "Open Quick controls from Orbit, filled by default",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Orbit has a Quick controls button beside the clock, also Super+S. A new person sees theme, text size, reduced motion and the screen timer; nothing is stored until they choose, and an emptied list stays empty. The clock still opens Notifications. Another click after a text size change stays on text size until the pointer moves. Windows stays in the bar longer because app buttons become signs first. An empty settings store no longer says that choices are lost after a restart. The desktop host suite passed 930 tests. No virtual machine or installed trial yet."
+}

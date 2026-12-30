@@ -240,6 +240,7 @@ fn text_size_in_every_language() {
                     app_count: 5,
                     network_detail: "",
                     persistent: true,
+                    saves: true,
                 };
                 view.focus = state
                     .controls(area, 1, view)

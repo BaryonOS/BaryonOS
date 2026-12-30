@@ -1404,6 +1404,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .service
                 .as_ref()
                 .is_some_and(settings::Client::persistent),
+            saves: self.service.as_ref().is_some_and(settings::Client::saves),
         }
     }
     /// Connection observations do not confer network or configuration rights.
@@ -1602,7 +1603,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Page::Settings => {
                 let view = self.settings_view();
-                [self.settings.note(view.query, view.persistent), "", "", ""]
+                [self.settings.note(view.query, view.saves), "", "", ""]
             }
             _ => ["", "", "", ""],
         }
@@ -1831,9 +1832,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Page::Settings => self.settings.detail(
                 self.query(),
-                self.service
-                    .as_ref()
-                    .is_some_and(settings::Client::persistent),
+                self.service.as_ref().is_some_and(settings::Client::saves),
             ),
             Page::Session if self.authenticated_session() => self.account_name(),
             Page::Session => UI.public_session(),
