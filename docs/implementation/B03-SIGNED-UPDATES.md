@@ -125,6 +125,8 @@ a write: a trial, a held trial or an unfinished raise of the floor. When the dis
 erase, the ordinary start goes on (`BOOT:RECOVERY:REQUEST:ERASE_FAILED`) and a later start may still answer
 the request. The digest finds a torn write; it proves no origin. Whoever can write the block gets one start
 of a signed recovery image, in which the TPM opens no password. No program writes the block yet.
+Where firmware reports a flush that it did not do (SATA and SCSI, issue #2285), an erased request can come
+back after a power cut and give one more recovery start. The installer does not copy the block.
 
 The header carries no signature; it is a hint. Fixed positions are
 checked by loader and service against this table (no trust in
