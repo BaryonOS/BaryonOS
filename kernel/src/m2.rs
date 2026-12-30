@@ -333,7 +333,13 @@ extern "C" fn run() -> ! {
         #[cfg(not(feature = "usb-input"))]
         xhci::run(_discovery, frames, &mut paging);
         #[cfg(feature = "usb-input")]
-        xhci::start_session(_discovery, frames, &mut paging);
+        {
+            #[cfg(feature = "native-window-session-net")]
+            let disk = installed_pages.is_some();
+            #[cfg(not(feature = "native-window-session-net"))]
+            let disk = false;
+            xhci::start_session(_discovery, disk, frames, &mut paging);
+        }
     }
     #[cfg(feature = "virtio-snd-transport")]
     {

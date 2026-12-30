@@ -42,6 +42,7 @@ import run_installer_kernel as medium
 import run_product_boot as rpb
 import run_signed_desktop as signed
 import run_tpm
+from run_hw_inventory import IOMMU
 from run_vm_fr import SYSTEM_DISK_BYTES
 import tpm_seed
 import run_window_session_net as net
@@ -267,13 +268,17 @@ def either(case, serial, evidence):
 
 
 def disk_ready(serial: bytes, erase: bool, *, nvme: bool = False) -> bool:
-    events = [line for line in serial.splitlines()
-              if line.startswith((b"DISK:", b"INSTALL_TOKEN:", b"WINDOW:MANIFEST:", b"NVME:"))]
+    names = b"DISK:", b"INSTALL_TOKEN:", b"WINDOW:MANIFEST:", b"NVME:"
+    if nvme:
+        names += b"USB:SUPPORT:", b"USB:STARTED"
+    events = [line for line in serial.splitlines() if line.startswith(names)]
     expected = [b"DISK:CAPTURED", b"WINDOW:MANIFEST:PASS"]
     if nvme:
         expected.insert(0, b"NVME:INSTALLED")
     if erase:
         expected.insert(0, b"INSTALL_TOKEN:ERASED")
+    if nvme:
+        expected.insert(0, b"USB:SUPPORT:U10")
     return events == expected
 
 
@@ -308,6 +313,8 @@ def target_device(target: str, with_medium: bool) -> list[str]:
         if target == "nvme-bridge":
             args += ["-device", "pcie-root-port,id=bridge,addr=0x5,chassis=1"]
             place = "bus=bridge"
+        # The kernel must leave this USB controller off: the IOMMU would then stop the disk.
+        args = ["-device", IOMMU, "-device", "qemu-xhci,id=beside,addr=0xb", *args]
         device = f"nvme,drive=target,{place}"
     else:
         raise ValueError("unknown installer target")

@@ -190,6 +190,10 @@ def said(case: str, lines: list[str]) -> list[str]:
     for line in lines:
         if line.startswith("WINDOW:FAIL:"):
             raise ValueError(f"installation session failed: {line}")
+    # The unit would stop the disk, so USB stays off; the disk has no pages of its own there yet.
+    if case == "usb-nvme" and [line for line in lines if line.startswith(("USB:SUPPORT:", "USB:STARTED"))] != [
+            "USB:SUPPORT:U10"]:
+        raise ValueError("USB did not stay off beside an NVMe target behind the same IOMMU")
     if case == "usb-nvme" and [line for line in lines if line.startswith("NVME:")] != ["NVME:TARGET"]:
         raise ValueError("the USB installation did not select the NVMe target exactly once")
     marks = [line for line in lines if line.startswith("INSTALLER:")]
