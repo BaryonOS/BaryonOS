@@ -342,15 +342,12 @@ impl Discovery {
     pub fn place_units(&mut self, map: &MemoryMap<'_>) {
         let pci = &self.mcfg[..usize::from(self.mcfg_count)];
         let free = |start: u64, end: u64| {
-            (0..map.len()).filter_map(|i| map.descriptor(i)).all(|d| {
-                // `MemoryMap::new` refuses a range that does not fit.
-                let after = d.physical_start + d.number_of_pages * PAGE_SIZE;
-                matches!(d.memory_type, 0 | 11) || end <= d.physical_start || after <= start
-            }) && pci.iter().all(|region| {
-                // The address counts from bus 0, whatever the first bus is.
-                let after = region.base + ((u64::from(region.end_bus) + 1) << 20);
-                end <= region.base || after <= start
-            })
+            outside_memory(map, start, end)
+                && pci.iter().all(|region| {
+                    // The address counts from bus 0, whatever the first bus is.
+                    let after = region.base + ((u64::from(region.end_bus) + 1) << 20);
+                    end <= region.base || after <= start
+                })
         };
         self.ivrs_placed = self.ivrs.as_ref().is_some_and(|table| {
             (table.units().iter())
@@ -365,6 +362,28 @@ impl Discovery {
                         || other.register_base + other.register_bytes <= start
                 })
         });
+    }
+
+    /// The page with the whole configuration space of a function of segment 0. `None` when the
+    /// firmware does not name its bus, or when the page is in memory. The table can still be
+    /// wrong: compare what is there with the usual access before a write.
+    pub fn config_page(
+        &self,
+        map: &MemoryMap<'_>,
+        bus: u8,
+        device: u8,
+        function: u8,
+    ) -> Option<u64> {
+        let region = self.mcfg[..usize::from(self.mcfg_count)]
+            .iter()
+            .find(|r| r.segment == 0 && (r.start_bus..=r.end_bus).contains(&bus))?;
+        if device > 31 || function > 7 {
+            return None;
+        }
+        // The address counts from bus 0, whatever the first bus is.
+        let step = u64::from(bus) << 20 | u64::from(device) << 15 | u64::from(function) << 12;
+        let page = region.base.checked_add(step)?;
+        outside_memory(map, page, page + PAGE_SIZE).then_some(page)
     }
 
     /// In-place equivalent of `empty`: every count gates its array, so no
@@ -446,6 +465,15 @@ pub fn discover_into(
         Ok(None) => result.reset(Availability::MissingHandoff),
         Err(_) => result.reset(Availability::RejectedHandoff),
     }
+}
+
+/// The map lists nothing here, or only reserved addresses (0) and device memory (11).
+fn outside_memory(map: &MemoryMap<'_>, start: u64, end: u64) -> bool {
+    (0..map.len()).filter_map(|i| map.descriptor(i)).all(|d| {
+        // `MemoryMap::new` refuses a range that does not fit.
+        let after = d.physical_start + d.number_of_pages * PAGE_SIZE;
+        matches!(d.memory_type, 0 | 11) || end <= d.physical_start || after <= start
+    })
 }
 
 fn discover_tables(
@@ -1243,6 +1271,35 @@ mod tests {
             assert_eq!(bad.availability, Availability::InvalidTables);
             assert_eq!(bad.mcfg_count, 0);
         }
+    }
+
+    #[test]
+    fn a_config_page_is_named_only_for_a_listed_bus_outside_memory() {
+        let found = with_mcfg(&[(0x8000_0000, 0, 16, 31), (0x9000_0000, 1, 0, 15)]);
+        let page = 0x8000_0000 + (17 << 20) + (3 << 15) + (2 << 12);
+        // One page of this kind of memory, at the page asked for or beside it.
+        let ask = |kind: u32, start: u64, bus, device, function| {
+            let mut bytes = [0; 40];
+            bytes[..4].copy_from_slice(&kind.to_le_bytes());
+            bytes[8..16].copy_from_slice(&start.to_le_bytes());
+            bytes[24] = 1;
+            let map = MemoryMap::new(&bytes, 40, 1).unwrap();
+            found.config_page(&map, bus, device, function)
+        };
+        for kind in [0, 11] {
+            assert_eq!(ask(kind, page, 17, 3, 2), Some(page));
+        }
+        for kind in [1, 2, 7, 9, 10, 12] {
+            assert_eq!(ask(kind, page, 17, 3, 2), None);
+            assert_eq!(ask(kind, page - 4096, 17, 3, 2), Some(page));
+            assert_eq!(ask(kind, page + 4096, 17, 3, 2), Some(page));
+        }
+        // Not listed, only in another segment, and no such device or function.
+        for (bus, device, function) in [(15, 0, 0), (32, 0, 0), (0, 0, 0), (17, 32, 0), (17, 0, 8)]
+        {
+            assert_eq!(ask(0, page, bus, device, function), None);
+        }
+        assert!(ask(0, page, 31, 31, 7).is_some());
     }
 
     #[test]
