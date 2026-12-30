@@ -34,7 +34,7 @@ from common import environment, source_hash
 from evidence_paths import report_error
 from install_disk import SECTOR
 
-KEPT = 32  # volume_core::KEPT.start: the unsaved text of document 0
+KEPT = volume_records.KEPT
 QUESTION = 11  # the screen number of the question in Files
 LIST, EDITOR = 1, 2
 MAGIC, FLUSH, FUA, DISCARD = 0x6A736677736872, 1, 2, 4

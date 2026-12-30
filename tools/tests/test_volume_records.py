@@ -54,6 +54,26 @@ class VolumeRecords(unittest.TestCase):
         self.assertEqual([(item["revision"], item["name"], bytes.fromhex(item["content_hex"]))
                           for item in objects[0]["versions"]], [(2, "Doc", b"notes"), (1, "Doc", b"note")])
 
+    def test_only_a_removed_record_may_be_left_of_kept_text(self):
+        def removed(place, *head, extra=None):
+            pages, blocks = note()
+            start = 24 + place % 5 * 800
+            struct.pack_into("<4Q", pages[place // 5], start, *head)
+            if extra is not None:
+                pages[place // 5][start + extra] = 1
+            return pages, blocks
+
+        self.assertEqual(self.decode(*removed(32, 3, 9, 1, 4)), self.decode(*note()))
+        for wrong in ((0, 9, 1, 4), (5, 9, 1, 4), (3, 0, 1, 4), (3, 9, 0, 4), (3, 9, 4, 1), (3, 9, 1, 5)):
+            with self.subTest(head=wrong), self.assertRaises(ValueError):
+                self.decode(*removed(32, *wrong))
+        for extra in (32, 70, 74, 128, 799):  # reserved, present, history, first and last version
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                self.decode(*removed(32, 3, 9, 1, 4, extra=extra))
+        for place in (1, 8, 31, 33, 34):
+            with self.subTest(place=place), self.assertRaises(ValueError):
+                self.decode(*removed(place, 3, 9, 1, 4))
+
     def test_map_and_data_of_both_versions_are_checked(self):
         for number in range(4):
             pages, blocks = note()
