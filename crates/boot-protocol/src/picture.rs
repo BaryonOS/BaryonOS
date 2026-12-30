@@ -16,6 +16,9 @@ pub const MAX_PICTURE: u64 = 64 * 1024 * 1024;
 const MAX_STRIDE: u32 = 16384;
 /// The kernel uses the memory below 1 GiB for itself.
 const LOWEST: u64 = 1 << 30;
+/// An address from here on has no page of its own with four levels of page tables, and the
+/// first text is drawn at the address itself.
+const HIGHEST: u64 = 1 << 47;
 
 const _: () = assert!(PICTURE_OFFSET + PICTURE_SIZE as u64 <= crate::floor::FLOOR_OFFSET);
 
@@ -54,12 +57,18 @@ impl Picture {
             && u64::from(self.stride) * u64::from(self.height) * 4 <= MAX_PICTURE
             && self.base >= LOWEST
             && self.base.is_multiple_of(PAGE_SIZE)
-            && self.base <= (1 << 52) - MAX_PICTURE
+            && self.base <= HIGHEST - MAX_PICTURE
     }
 
     /// Whole pages that hold the rows.
     pub fn mapped_len(&self) -> u64 {
         (u64::from(self.stride) * u64::from(self.height) * 4).next_multiple_of(PAGE_SIZE)
+    }
+
+    /// Bytes from the base to a pixel. `None` outside the picture.
+    pub fn offset(&self, x: u32, y: u32) -> Option<u64> {
+        (x < self.width && y < self.height)
+            .then(|| (u64::from(y) * u64::from(self.stride) + u64::from(x)) * 4)
     }
 
     /// Whether the firmware lists none of these pages as memory that something else
@@ -144,12 +153,24 @@ mod tests {
     }
 
     #[test]
+    fn a_pixel_counts_whole_rows_and_stays_inside() {
+        let picture = picture([1366, 768, 1376]).unwrap();
+        assert_eq!(picture.offset(0, 0), Some(0));
+        assert_eq!(picture.offset(5, 2), Some((2 * 1376 + 5) * 4));
+        let last = picture.offset(1365, 767).unwrap();
+        assert!(last + 4 <= picture.mapped_len());
+        assert_eq!(picture.offset(1366, 0), None);
+        assert_eq!(picture.offset(0, 768), None);
+        assert_eq!(picture.offset(u32::MAX, u32::MAX), None);
+    }
+
+    #[test]
     fn refuses_what_cannot_be_drawn_on() {
         for (base, length, size) in [
             (0, 1 << 30, [800, 600, 800]),
             (LOWEST - PAGE_SIZE, 1 << 30, [800, 600, 800]),
             (BASE + 1, 1 << 30, [800, 600, 800]),
-            (1 << 52, 1 << 30, [800, 600, 800]),
+            (1 << 47, 1 << 30, [800, 600, 800]),
             (u64::MAX - 4095, 1 << 30, [800, 600, 800]),
             (BASE, 0, [800, 600, 800]),
             (BASE, 3199, [800, 600, 800]),

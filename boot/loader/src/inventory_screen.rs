@@ -1,7 +1,7 @@
 //! What a person sees of the HW-INV loader (issue 2286), and the picture for the kernel.
-//! The firmware writes the text. The display mode stays as it is: this start changes nothing.
+//! The firmware writes the text. This start never asks for another display mode.
 use super::{aligned, Firmware};
-use boot_protocol::{display_modes::gop_pixel_format, picture::Picture};
+use boot_protocol::{display_modes::gop_pixel_format, picture::{Picture, PICTURE_SIZE}, MemoryMap};
 use core::{
     mem::size_of,
     ptr,
@@ -13,6 +13,8 @@ use r_efi::{
 };
 
 static CONSOLE: AtomicPtr<Protocol> = AtomicPtr::new(ptr::null_mut());
+const NO_PICTURE: &[u8] =
+    b"This display cannot show the result. Only the serial port gets it.\r\n";
 static HANDED_OVER: AtomicBool = AtomicBool::new(false);
 
 /// # Safety
@@ -21,7 +23,8 @@ static HANDED_OVER: AtomicBool = AtomicBool::new(false);
 pub unsafe fn open(console: *mut Protocol) {
     if aligned(console) {
         CONSOLE.store(console, Relaxed);
-        write(b"\r\nBaryon OS hardware inventory\r\nNothing is written to a disk.\r\n");
+        write(b"\r\nBaryon OS hardware inventory\r\nNothing is written to a disk.\r\n\
+            If this text stays longer than two minutes, the start failed.\r\n");
     }
 }
 
@@ -56,15 +59,34 @@ pub fn handed_over() -> bool {
 /// The first picture that can be drawn on, in the mode that the firmware chose. Call this
 /// after the last text: writing it may change the mode.
 pub fn picture(fw: &Firmware) -> Option<Picture> {
-    let picture = find(fw);
+    let (mut picture, count) = find(fw);
+    if count > 1 {
+        write(b"The result comes on one screen. Look at every screen of this computer.\r\n");
+        picture = find(fw).0;
+    }
     HANDED_OVER.store(picture.is_some(), Relaxed);
     if picture.is_none() {
-        write(b"This display cannot show the result. Only the serial port gets it.\r\n");
+        write(NO_PICTURE);
     }
     picture
 }
 
-fn find(fw: &Firmware) -> Option<Picture> {
+/// Takes the picture back when the memory map gives its pages to something else.
+/// `record` is the place of the picture in the BootInfo page, which nothing else uses yet.
+pub fn check(record: &mut [u8; PICTURE_SIZE], map: Option<MemoryMap<'_>>) {
+    let Some(picture) = Picture::decode(record) else {
+        return;
+    };
+    if !map.is_some_and(|map| picture.is_clear_of(&map)) {
+        *record = [0; PICTURE_SIZE];
+        HANDED_OVER.store(false, Relaxed);
+        write(NO_PICTURE);
+    }
+}
+
+/// The first picture that can be drawn on, and how many there are. The firmware can offer
+/// one picture more than once.
+fn find(fw: &Firmware) -> (Option<Picture>, usize) {
     let mut guid = gop::PROTOCOL_GUID;
     let (mut count, mut handles) = (0, ptr::null_mut());
     // SAFETY: Live boot services with valid output slots. The firmware allocates the list.
@@ -78,9 +100,9 @@ fn find(fw: &Firmware) -> Option<Picture> {
         )
     };
     if status != efi::Status::SUCCESS || !aligned(handles) {
-        return None;
+        return (None, 0);
     }
-    let found = (0..count).find_map(|index| {
+    let pictures = (0..count).filter_map(|index| {
         let mut protocol = ptr::null_mut();
         // SAFETY: The firmware returned `count` handles, and the output slot is valid.
         let status = unsafe {
@@ -89,6 +111,10 @@ fn find(fw: &Firmware) -> Option<Picture> {
         (status == efi::Status::SUCCESS)
             .then(|| current(protocol.cast()))
             .flatten()
+    });
+    let found = pictures.fold((None, 0), |(first, count), picture| {
+        let other = first != Some(picture);
+        (first.or(Some(picture)), count + usize::from(other))
     });
     // SAFETY: This is the list from above, and nothing refers to it any more.
     let _ = unsafe { (fw.services().free_pool)(handles.cast()) };

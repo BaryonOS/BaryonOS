@@ -74,7 +74,8 @@ pub fn replaces_serial() -> bool {
 }
 
 /// Starts on the picture that the loader recorded. The page tables are still those of the
-/// firmware, which drew on it at the same address. `map` is the memory map of the firmware.
+/// firmware. They are assumed to map the picture at its own address, as the firmware needs
+/// for its own text; nothing confirms that. `map` is the memory map of the firmware.
 pub fn open(info: &BootInfo, map: &[u8]) {
     OPENED.store(true, Relaxed);
     let address = info.bootinfo_start + PICTURE_OFFSET;
@@ -97,13 +98,10 @@ pub fn open(info: &BootInfo, map: &[u8]) {
 
 /// Reserves the place of the picture in the page tables of the kernel.
 pub fn map(paging: &mut Paging, frames: &mut Frames<FRAME_COUNT>) {
-    let mut refused = false;
-    with(|state| {
-        if let Some(picture) = &state.picture {
-            refused = paging.map_picture(frames, picture).is_err();
-        }
-    });
-    if refused {
+    let mut picture = None;
+    with(|state| picture = state.picture);
+    // Outside `with`, so that a failure in here can still reach the screen.
+    if picture.is_some_and(|picture| paging.map_picture(frames, &picture).is_err()) {
         crate::serial::write(b"SCREEN:REFUSED:MAPPING\n");
         with(|state| state.picture = None);
     }
@@ -127,20 +125,40 @@ pub fn write(bytes: &[u8]) {
             *place = byte;
             state.length += 1;
             if byte == b'\n' {
-                let line = &state.log[state.line..state.length];
-                let page = state.picture.filter(|_| shown()).and_then(|picture| {
-                    Some((picture, Page::fit(picture.width, picture.height, 0)?))
-                });
-                for row in rows(line) {
-                    if let Some((picture, page)) = &page {
-                        page.row(state.row, &row, |x, y, lit| put(picture, x, y, lit));
-                    }
-                    state.row += 1;
-                }
+                draw_line(state);
                 state.line = state.length;
             }
         }
     });
+}
+
+/// Draws the line that just ended. After a full screen the next line starts at the top.
+fn draw_line(state: &mut State) {
+    let Some(picture) = state.picture.filter(|_| shown()) else {
+        return;
+    };
+    let Some(page) = Page::fit(picture.width, picture.height, 0) else {
+        return;
+    };
+    for row in rows(&state.log[state.line..state.length]) {
+        if state.row >= page.capacity() {
+            state.row = 0;
+            header(&picture, &page, BUSY_TEXT);
+        }
+        page.row(state.row, &row, |x, y, lit| put(&picture, x, y, lit));
+        state.row += 1;
+    }
+}
+
+/// Clears the picture and draws the lines above the log.
+fn header(picture: &Picture, page: &Page, status: &[u8]) {
+    for y in 0..picture.height {
+        for x in 0..picture.width {
+            put(picture, x, y, false);
+        }
+    }
+    page.header(0, TITLE, |x, y, lit| put(picture, x, y, lit));
+    page.header(1, status, |x, y, lit| put(picture, x, y, lit));
 }
 
 /// The whole log in text that is as large as fits. The computer stops after this.
@@ -157,14 +175,8 @@ fn compose(state: &mut State, status: &[u8]) {
     let Some(page) = Page::fit(picture.width, picture.height, count) else {
         return;
     };
-    for y in 0..picture.height {
-        for x in 0..picture.width {
-            put(&picture, x, y, false);
-        }
-    }
+    header(&picture, &page, status);
     let draw = |x, y, lit| put(&picture, x, y, lit);
-    page.header(0, TITLE, draw);
-    page.header(1, status, draw);
     const _: () = assert!(HEADER >= 3);
     // The end says how it went, so rows before it are left out when all do not fit.
     let last = page.capacity() - 1;
@@ -182,11 +194,10 @@ fn compose(state: &mut State, status: &[u8]) {
 
 fn put(picture: &Picture, x: u32, y: u32, lit: bool) {
     let window = WINDOW.load(Relaxed);
-    if window == 0 || x >= picture.width || y >= picture.height {
+    let Some(offset) = picture.offset(x, y).filter(|_| window != 0) else {
         return;
-    }
-    let offset = (u64::from(y) * u64::from(picture.stride) + u64::from(x)) * 4;
-    // SAFETY: `Picture` keeps every row and its stride within `mapped_len`. WINDOW is the
+    };
+    // SAFETY: `Picture` keeps every offset within `mapped_len`. WINDOW is the
     // place of those bytes: the address of the firmware under its page tables, and under
     // those of the kernel the pages of `map_picture`. The memory map gave them to nothing
     // else, and no reference to them exists.

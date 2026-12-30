@@ -12,8 +12,10 @@ import hw_inventory
 import inventory_screen
 import run_hw_inventory
 
-# Marker lines of the native `iommu` case captured on 2026-11-24 (QEMU q35, TCG).
+# Marker lines of the native `iommu` case captured on 2026-11-24 (QEMU q35, TCG), with the
+# line that the loader adds without a display.
 LOG = """\
+This display cannot show the result. Only the serial port gets it.
 BOOT:EBS_OK
 KERNEL:ENTRY
 BOOTINFO:OK
@@ -265,6 +267,8 @@ class EvaluateTest(unittest.TestCase):
 
         self.assertEqual(failed(qmp=QMP - {("0000:01:00.0", "1b36", "000d", "0c", "03")}),
                          {"pci_equals_qmp_query_pci"})
+        self.assertEqual(failed(text=LOG.split("\n", 1)[1]), {"loader_names_missing_picture"})
+        self.assertEqual(failed(case="screen"), {"loader_names_missing_picture"})
         self.assertEqual(failed(qmp=None), {"pci_equals_qmp_query_pci"})
         self.assertEqual(failed(alive=False), {"halted_without_exit_port"})
         self.assertEqual(failed(case="plain"),
@@ -315,7 +319,7 @@ class ScreenTest(unittest.TestCase):
         return width, height, bytes(pixels)
 
     def test_text_comes_back_from_the_pixels_in_every_size_and_column(self):
-        log = [line.upper() for line in LOG.splitlines()]
+        log = [line.upper() for line in LOG.splitlines()[1:]]
         for size in ((640, 480, 1), (1280, 800, 2), (1920, 1080, 3)):
             with self.subTest(size=size):
                 shown = inventory_screen.screen_text(*self.picture(*size, self.HEADER, log * 2))
@@ -336,7 +340,7 @@ class ScreenTest(unittest.TestCase):
             checks = run_hw_inventory.evaluate_screen((header, log), text, run_hw_inventory.DONE, qmp)
             return {name for name, ok in checks.items() if not ok}
 
-        log = [line.upper() for line in LOG.splitlines()[1:]]
+        log = [line.upper() for line in LOG[LOG.index("KERNEL:ENTRY"):].splitlines()]
         self.assertEqual(failed(self.HEADER, log), set())
         self.assertEqual(failed(self.HEADER, log, text=""), set())
         self.assertEqual(failed([self.HEADER[0], run_hw_inventory.STOPPED, ""], log), {"screen_status"})

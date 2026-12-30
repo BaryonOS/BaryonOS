@@ -229,8 +229,8 @@ report busy, so the bounded wait expires and the kernel halts silently; the
 truncated block is rejected) and checks `HLT=1` for every terminal fixture:
 [h06-serial-timeout-20261124](../verification/h06-serial-timeout-20261124/README.md).
 
-The loader first says through the firmware that the inventory runs, and also why it
-stops when it stops. It never sets a display mode. It records the first picture that
+The loader first says through the firmware that the inventory runs, and that the start
+failed when that text stays longer than two minutes. It never asks for a display mode. It records the first picture that
 allows direct drawing in a 32-byte extension at BootInfo offset 272
 (`crates/boot-protocol/src/picture.rs`): any size with four bytes for each pixel and a
 base of 1 GiB or higher, of which the kernel maps at most 64 MiB. The kernel refuses it
@@ -240,9 +240,12 @@ end the screen shows whether the inventory is complete or stopped early, with th
 log in columns and in the largest text that fits. With a picture, a serial port that
 never gets ready no longer ends the run; without one it still does. Limits: the text on
 the screen has capitals only, and `hw_inventory.py` reads a serial log, not a photo. When
-no picture can be used, or the screen is too small for all rows, the screen says so. A
-stop between the start of the kernel and its check of the memory map leaves the text of
-the firmware as it was.
+no picture can be used, or the screen is too small for all rows, the screen says so. The
+result comes on one screen only; with several, the loader says to look at each. A stop of
+the loader has its reason on the screen until it first asks the firmware to leave. From
+there until the kernel has checked the memory map, a stop leaves the text of the loader
+as it was. It is assumed that the page tables of the firmware map the picture at its own
+address, which the kernel uses until it has its own tables.
 
 `python3 -B tools/hw_inventory.py --log <serial> --out <inventory.json>` turns
 one complete, passing `HWINV:` block into the schema-2 inventory JSON consumed

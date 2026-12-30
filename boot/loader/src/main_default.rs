@@ -788,7 +788,19 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
             exit: fw.services().exit_boot_services,
         };
         match reader.read_map(map_address, capacity) {
-            Ok(_) => {
+            #[cfg_attr(not(feature = "hw-inventory"), allow(unused_variables))]
+            Ok(state) => {
+                #[cfg(feature = "hw-inventory")]
+                // SAFETY: The firmware just wrote these bytes of our map buffer. The record
+                // lies in our BootInfo page. Nothing else refers to either of them.
+                unsafe {
+                    use boot_protocol::{picture::PICTURE_OFFSET, MemoryMap};
+                    let bytes = core::slice::from_raw_parts(map_address as *const u8, state.length);
+                    inventory_screen::check(
+                        &mut *((info_address + PICTURE_OFFSET) as *mut _),
+                        MemoryMap::new(bytes, state.stride as u32, state.version).ok(),
+                    );
+                }
                 prepared = true;
                 break;
             }

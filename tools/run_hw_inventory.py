@@ -70,6 +70,7 @@ CASES["screen-only"] = CASES["screen"] | dict(
              # The line status register of COM1 always reads zero: the port never gets ready.
              "-chardev", "null,id=stuck", "-device", "isa-debugcon,iobase=0x3fd,readback=0,chardev=stuck"],
     serial="none")
+NO_PICTURE = "This display cannot show the result. Only the serial port gets it."
 DONE = "COMPLETE. NOTHING WAS WRITTEN TO A DISK. TAKE A PHOTO, THEN TURN THE COMPUTER OFF."
 STOPPED = DONE.replace("COMPLETE", "STOPPED EARLY")
 SERIAL_TIMEOUT_ARMED = "HWINV:FIXTURE:SERIAL_TIMEOUT_ARMED"
@@ -126,6 +127,8 @@ def evaluate(text: str, case: str, qmp_pci: set | None, alive_at_pass: bool) -> 
         return checks | {"inventory_converted": False}, None, str(error)
     checks["inventory_converted"] = True
     block = hwinv_lines(text)
+    screen = any("VGA" in device for device in spec["devices"])
+    checks["loader_names_missing_picture"] = (NO_PICTURE in lines) == (not screen)
     checks["cpuid_matches_configuration"] = block[1] == (
         f"HWINV:CPUID:VENDOR={spec['vendor']}:HYPERVISOR={spec['hypervisor']}")
     checks["secure_boot_not_claimed"] = inventory["secure_boot"] in ("disabled", "unknown")
