@@ -165,8 +165,10 @@ every open window follows without a restart ([#1625](https://github.com/BaryonOS
   changes the language with an unsaved text open, saves it and starts again.
 - English and Dutch are in every image; an image with the settings service
   also holds a file with the others, 24 in all. Texts in a rendered PDF page and in
-  the command-line examples still follow the image. The table editor is always in
-  English until its texts are in the shared list.
+  the command-line examples still follow the image. Sheets [follows the selected interface
+  language](../../sdk/examples/table-editor/src/app.rs#L394-L396). A
+  [host test](../../sdk/examples/table-editor/tests/language.rs#L44-L99) checks
+  English and Dutch rendering and retention of the open table.
 - Until the settings service has answered at a start, the shell uses the language
   of the image.
 

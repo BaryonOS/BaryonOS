@@ -302,6 +302,19 @@ class PagesSiteTests(unittest.TestCase):
         self.assertIn('href="/docs/functions/#graph"', design)
         self.assertIn('href="/nl/docs/testing/#example-2"', design)
 
+    def test_language_scope_is_reachable_in_the_current_language(self):
+        for prefix in ("", "nl", "de", "fr", "es"):
+            with self.subTest(prefix=prefix):
+                root = SITE / prefix
+                route = ("/" + prefix if prefix else "") + "/docs/profiles/#interface-language"
+                for slug in ("status", "docs/functions"):
+                    main = self.pages[root / slug / "index.html"].split("<main ", 1)[1].split("</main>", 1)[0]
+                    self.assertIn(f'href="{route}"', main)
+                profile = self.pages[root / "docs/profiles/index.html"]
+                self.assertEqual(profile.count('id="interface-language"'), 1)
+                scope = profile.split('id="interface-language"', 1)[1].split("</li>", 1)[0]
+                self.assertIn("/ui/locales/README.md#L3-L16", scope)
+
     def test_profiles_distinguish_input_and_account_evidence(self):
         for language in self.builder.active_languages():
             with self.subTest(language=language.prefix):
