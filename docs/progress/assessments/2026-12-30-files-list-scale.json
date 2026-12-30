@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "61c5c5676fa3e2b42e0698a4ed5a3f07d2796375",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-list-text-size",
+  "task": "Reflow the two-column Files list using the existing system text size",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a Files viewport wider than 720 and at least 480 logical pixels high, the list, search field, document controls and authorised excerpt follow the existing text setting. The new host regression checks focus, semantic bounds, no extra storage requests and pointer activation. The native UI host suite passed 407 tests. All 36 retained default-size walkthrough images matched. The ordinary and save-conflict builds used 196508 and 195818 executable bytes. Static stack estimates were 57120 and 42760 bytes, excluding indirect calls and counting recursive functions once. Both ELF checks passed. Compact windows, the editor toolbar, installed interaction and hardware require separate evidence."
+}
