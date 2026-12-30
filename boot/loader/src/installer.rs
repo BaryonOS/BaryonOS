@@ -352,7 +352,7 @@ fn prepare(
     let start = medium(found)?;
     let tpm = tpm.ok_or(Refusal::NoTpm)?;
     let mut token = [0; 32];
-    tpm_probe::random(fw, &mut token).map_err(|reason| {
+    tpm_probe::random(fw, b"baryon-os loader install token v1", &mut token).map_err(|reason| {
         tpm_step(reason);
         Refusal::NoRandom
     })?;

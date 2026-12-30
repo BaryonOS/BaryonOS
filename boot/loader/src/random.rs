@@ -71,8 +71,9 @@ impl EntropySource for Computer<'_> {
     }
 }
 
-/// Bytes for a secret. On a failure `out` holds nothing that may be used.
-pub(super) fn secret(fw: &Firmware, out: &mut [u8]) -> Result<(), Fail> {
+/// Bytes for one secret, from a seed of its own. `purpose` is a different fixed text for
+/// each kind of secret. On a failure `out` holds nothing that may be used.
+pub(super) fn secret(fw: &Firmware, purpose: &[u8], out: &mut [u8]) -> Result<(), Fail> {
     if hypervisor() && has_firmware_random(fw) {
         return firmware_random(fw, out);
     }
@@ -89,6 +90,7 @@ pub(super) fn secret(fw: &Firmware, out: &mut [u8]) -> Result<(), Fail> {
     if firmware_random(fw, &mut extra.0).is_ok() {
         generator.reseed(&extra.0);
     }
+    generator.purpose(purpose);
     generator.fill(out);
     Ok(())
 }

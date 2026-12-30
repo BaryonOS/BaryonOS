@@ -16,7 +16,8 @@ A second clone must stop with both the release and the installed recovery copy d
 Add --disk-32-gib to the virtio account run to test the VM-FR capacity alone.
 Its separate account-32-gib.json is not a full VM-FR result.
 Add --computer to the account run for a machine without a random device: every seed then
-comes from the processor and the virtual TPM. Its result is account-computer.json.
+comes from the processor and the virtual TPM. It also shows the refusal when either of the two
+fails. Its result is account-computer.json.
 Use --account for both the build and the run. It does not replace the power-cut trial.
 `--build` makes the medium. Every disk is a new regular file. QEMU evidence only."""
 from __future__ import annotations
@@ -151,8 +152,9 @@ class Held(threading.Thread):
     """Between QEMU and the software TPM. It can keep the commands back, and the control channel still answers:
     a software TPM that is paused as a whole stops QEMU itself, when the firmware wants to cancel its command."""
 
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, random: run_tpm.BadRandom | None = None):
         super().__init__(daemon=True)
+        self.random = random
         self.answers, self.control = threading.Event(), directory / "ctrl.sock"
         self.answers.set()
         self.server = socket.socket(socket.AF_UNIX)
@@ -178,6 +180,10 @@ class Held(threading.Thread):
                         with theirs:
                             socket.send_fds(tpm, [data], [theirs.fileno()])
                     else:
+                        if self.random and commands and source is commands:
+                            data = self.random.request(data)
+                        elif self.random and commands and links[source] is commands:
+                            data = self.random.answer(data)
                         links[source].sendall(data)
         except OSError:
             pass  # QEMU or the software TPM ended.
@@ -348,6 +354,7 @@ class Bench:
     def __init__(self, directory: Path, env: dict, qemu: str, roms: tuple, timeout: int, target: str = "virtio",
                  computer: bool = False):
         self.transport, self.computer = target, computer
+        self.processor = net.COMPUTER
         self.directory, self.env, self.qemu, self.timeout = directory, env, qemu, timeout
         directory.mkdir()
         for source, target in zip((*firmware(), *roms),
@@ -386,7 +393,7 @@ class Bench:
             source = f"file={own}" if log or ends else f"snapshot=on,file={medium.OUT / own.name}"
             command += ["-drive", f"if=none,id=medium,format=raw,{source}", *medium.medium_device(bus, "0x9", "NOS-MEDIUM")]
         if self.computer:
-            net.as_computer(command)
+            net.as_computer(command, self.processor)
         source = "format=raw,file=target.img"
         if log:
             (self.directory / "target.log").touch(exist_ok=False)
@@ -818,6 +825,31 @@ def final_writes(machine: layouts.Machine, drives) -> list[str]:
     return writes
 
 
+def no_random(name: str, bench) -> dict:
+    """One of the two sources of a computer fails: no token, and nothing changed on the disk, in the firmware or in the TPM."""
+    one = bench(f"no-random-{name}")
+    one.empty()
+    before, processor = medium.digest(one.target), name == "processor"
+    fault = None if processor else run_tpm.BadRandom(name)
+    if fault:
+        Held(one.tpm, fault).start()
+        one.control = "held.sock"
+    else:
+        one.processor = net.COMPUTER.replace("+rdseed", "-rdseed")
+    result = one.start(name, no_token(2), person=Reader, bus="usb")
+    raw = (one.directory / f"start-{name}-serial.txt").read_bytes()
+    source = rb"PROCESSOR:0*1" if processor else rb"TPM:0*[45]"
+    if len(re.findall(rb"^BOOT:INSTALLER_TPM:RNG_%s\r?$" % source, raw, re.M)) != 1:
+        raise ValueError(f"{name}: the loader did not name the source that failed")
+    if fault and not fault.spoiled:
+        raise ValueError(f"{name}: the TPM was never asked")
+    if medium.digest(one.target) != before:
+        raise ValueError(f"{name}: the disk was written")
+    if any(medium.records(one.directory)) or medium.probes(one.tpm, one.env):
+        raise ValueError(f"{name}: the refusal changed the firmware or the TPM")
+    return result
+
+
 def recovery_slot(serial: bytes, *, version: int) -> int:
     """The first installation has one matching recovery image and no fallback release."""
     if serial.splitlines().count(signed.SIGNED.rstrip()) != 1:
@@ -952,6 +984,8 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         report["recovery_slot"] = slot
         require_recovery_stop(recovery_boot(first, report["disk"], damage_slot=slot), slot, version=2)
         report["recovery_required"] = True
+        if computer:
+            report["refusals"] = {name: no_random(name, bench) for name in ("processor", *run_tpm.BadRandom.KINDS)}
         return
     if target != "virtio":
         # The same computer refuses before scanning. A fresh one (occupied

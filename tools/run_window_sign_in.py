@@ -587,7 +587,7 @@ ANSWERS.set()
 
 
 @contextlib.contextmanager
-def relay(control):
+def relay(control, random=None):
     """A control socket in front of that of swtpm. Stopping swtpm itself would not do: QEMU then
     waits for the answer to its own cancel, and the whole guest stands still."""
     path = control.with_name("relay.sock")
@@ -595,12 +595,12 @@ def relay(control):
     listener.bind(os.path.relpath(path))
     listener.listen(1)
 
-    def pump(source, target, held=False):
+    def pump(source, target, held=False, change=bytes):
         try:
             while data := source.recv(4096):
                 if held:
                     ANSWERS.wait()
-                target.sendall(data)
+                target.sendall(change(data))
         except OSError:
             pass  # One of the two ended.
         finally:
@@ -628,8 +628,8 @@ def relay(control):
             ours, theirs = socket.socketpair()
             socket.send_fds(tpm, [data], [theirs.fileno()])
             theirs.close()
-            start(requests, ours, True)
-            start(ours, requests)
+            start(requests, ours, True, random.request if random else bytes)
+            start(ours, requests, False, random.answer if random else bytes)
 
     threading.Thread(target=serve, daemon=True).start()
     try:
@@ -796,7 +796,7 @@ class Physical:
 
 
 class ComputerFirst(First):
-    """No random device: the processor and the TPM together make every seed. The firmware uses RDRAND."""
+    """No random device: the processor and the TPM together make every seed. """
     processor = net.COMPUTER
 
 
@@ -805,18 +805,24 @@ class ComputerSecond(Second):
 
 
 class NoProcessorSource(Look):
-    """The TPM alone is not enough: no recovery key and no account."""
+    """One source is not enough, here the TPM: no recovery key and no account."""
     processor = "+rdrand,-rdseed,enforce"
 
     def steps(self):
         yield from self.fill()
         self.press("ret")
         yield lambda: b"WINDOW:SIGN_IN:REQUEST:%020d" % ENROL in self.serial and self.waited(5)
-        self.note(f"first use without the source of the processor: page {self.page}")
+        self.note(f"first use with one source: page {self.page}")
         if self.key() is not None:
-            raise RuntimeError("a recovery key was made from the TPM alone")
+            raise RuntimeError("a recovery key was made from one source")
         self.told(ENROL, UNAVAILABLE, NO_RANDOM)
         self.gone(SECRET)
+
+
+class RepeatedTpm(NoProcessorSource):
+    """The processor alone is not enough either: the TPM gives the same bytes every time."""
+    processor = net.COMPUTER
+    random = run_tpm.BadRandom("repeated")
 
 
 # The boots of each case; the first one gets an empty volume.
@@ -826,6 +832,7 @@ CASES = {
     "physical": (Physical,),
     "computer": (ComputerFirst, ComputerSecond),
     "computer-tpm-only": (NoProcessorSource,),
+    "computer-tpm-repeats": (RepeatedTpm,),
     "reopen": (First, Reopen),
     "ended-making": (EndedMaking, After),
     "ended-shown": (EndedShown, First),
@@ -858,7 +865,7 @@ def play(case, report, state, env, *machine) -> None:
     for name, person in zip(("first", "second", "third"), CASES[case]):
         result = {}
         report["boots"].append(result)
-        with run_tpm.backend(result, tpm) as tpm_control, relay(tpm_control) as control:
+        with run_tpm.backend(result, tpm) as tpm_control, relay(tpm_control, getattr(person, "random", None)) as control:
             state, volume = boot(f"{case}-{name}", person, state, volume, env, *machine, result,
                                  control if person.tpm else None)
         result["tpm_failed_attempts"] = tpm_seed.snapshot(*swtpm, tpm)["lockout_counter"]

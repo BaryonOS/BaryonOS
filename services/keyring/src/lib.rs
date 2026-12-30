@@ -71,6 +71,7 @@ pub const RECOVERY_BLOB: usize = NONCE_BYTES + RECOVERY_PLAIN + TAG_BYTES;
 
 const SEED_SALT: &[u8] = b"baryon-os keyring seed v1";
 const SEED_INFO: &[u8] = b"drbg";
+const PURPOSE_INFO: &[u8] = b"purpose";
 const KEY_INFO: &[u8] = b"baryon-os key v1";
 const RECOVERY_INFO: &[u8] = b"baryon-os recovery v1";
 const SEAL_AAD: &[u8] = b"baryon-os seal v1";
@@ -155,6 +156,15 @@ impl Drbg {
         self.key.zeroize();
         self.key = key;
         self.generated = 0;
+    }
+    /// Binds all later output to one purpose, so equal seeds never serve two.
+    pub fn purpose(&mut self, label: &[u8]) {
+        let hk = Hkdf::<Sha256>::new(Some(&self.key), PURPOSE_INFO);
+        let mut key = [0u8; KEY_BYTES];
+        hk.expand(label, &mut key)
+            .expect("32 bytes is a valid HKDF output length");
+        self.key.zeroize();
+        self.key = key;
     }
     pub fn fill(&mut self, out: &mut [u8]) {
         let mut cipher = ChaCha20::new((&self.key).into(), (&[0u8; 12]).into());

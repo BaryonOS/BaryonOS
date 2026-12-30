@@ -791,3 +791,19 @@ fn random_numbers_for_apps_keep_the_share_of_the_second_source() {
     assert_ne!(one[1], two[1]);
     assert_eq!(one, numbers(other));
 }
+
+#[test]
+fn a_purpose_separates_two_generators_with_the_same_seed() {
+    let draw = |label: Option<&[u8]>| {
+        let mut drbg = Drbg::from_entropy(&[7; 96]);
+        if let Some(label) = label {
+            drbg.purpose(label);
+        }
+        let mut out = [0; 32];
+        drbg.fill(&mut out);
+        out
+    };
+    let all = [None, Some(&b"token"[..]), Some(&b"nonce"[..])].map(draw);
+    assert!(all[0] != all[1] && all[1] != all[2] && all[0] != all[2]);
+    assert_eq!(draw(Some(b"token")), all[1]);
+}
