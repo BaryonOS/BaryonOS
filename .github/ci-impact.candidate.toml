@@ -248,6 +248,12 @@ when = "root"
 inputs = ["sdk/examples/tcp-probe/src/contract.rs"]
 evidence = ["services/net-stack/tests/conversation.rs:3"]
 
+[[crate_escape]]
+crate = "sdk/document-session"
+when = "root"
+inputs = ["services/volume/tests/common/sparse.rs"]
+evidence = ["sdk/document-session/tests/kept.rs:17"]
+
 # Runtime CARGO_MANIFEST_DIR joins (phase 3, limit K5). Both crates are covered by the
 # native input set today; the registrations keep them selected if a cargo closure adds them.
 [[crate_escape]]
