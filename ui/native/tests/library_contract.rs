@@ -2199,11 +2199,23 @@ fn files_preview_belongs_only_to_the_opened_revision() {
         );
         ui.refresh().unwrap();
         fn tile(view: nieuw_os_materiaal::controller::View<'_>) -> [u32; TILE_PIXELS] {
+            line_tile(view, 0)
+        }
+        fn line_tile(
+            view: nieuw_os_materiaal::controller::View<'_>,
+            line: u32,
+        ) -> [u32; TILE_PIXELS] {
+            let scale = view.viewport.scale().factor();
             let frame = Frame::new(view);
             let layout = frame.layout();
             let mut pixels = [0; TILE_PIXELS];
             frame
-                .render_tile(layout.search.x + 19, layout.object(1).y + 100, &mut pixels)
+                .render_tile(
+                    (layout.search.x + 19) * scale,
+                    (layout.object(1).y + 100 + nieuw_os_materiaal::design::LINE_HEIGHT * line)
+                        * scale,
+                    &mut pixels,
+                )
                 .unwrap();
             pixels
         }
@@ -2215,6 +2227,32 @@ fn files_preview_belongs_only_to_the_opened_revision() {
         let view = ui.view();
         assert_ne!(tile(view), empty);
         let mut other = view;
+        other.contents = Some("Read this line");
+        assert_ne!(line_tile(view, 1), line_tile(other, 1));
+        other.contents = Some("Read this line\nSecond line\nThird line\nFourth line");
+        assert_ne!(line_tile(view, 2), line_tile(other, 2));
+        assert_eq!(line_tile(view, 3), line_tile(other, 3));
+        for scale in [Scale::Percent100, Scale::Percent200] {
+            let f = scale.factor();
+            for (height, lines) in [(410, 1), (520, 3)] {
+                other.viewport = Viewport::new(800 * f, height * f, scale, 2).unwrap();
+                let mut blank = other;
+                blank.protected = true;
+                for line in 0..4 {
+                    assert_eq!(
+                        line_tile(other, line) != line_tile(blank, line),
+                        line < lines,
+                        "{height} at {f}x, line {line}"
+                    );
+                }
+            }
+        }
+        other = view;
+        other.contents = Some("This paragraph is deliberately wider than the detail column and continues on the following line.");
+        let mut blank = other;
+        blank.contents = None;
+        assert_ne!(line_tile(other, 1), line_tile(blank, 1));
+        other = view;
         other.protected = true;
         assert_eq!(tile(other), empty);
         other = view;
