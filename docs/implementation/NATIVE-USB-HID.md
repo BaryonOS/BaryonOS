@@ -72,7 +72,7 @@ device on a working controller does not produce a support code.
 | U8 | The controller is behind a bridge. |
 | U9 | No supported controller was found. |
 | U10 | The NVMe disk of the system may depend on the same unit. |
-| U11 | The registers of the controller are too large or lie where they cannot be. |
+| U11 | The registers of the controller are too large, or lie over memory, the platform, an IOMMU or another PCI device. |
 
 With the `session-xhci-hid` profile, `tools/run_window_session.py --smoke-only
 --xhci-session --no-input no-iommu` checks U1. Use `--no-input invalid-ivrs`

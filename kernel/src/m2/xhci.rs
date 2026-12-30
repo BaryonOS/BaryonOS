@@ -19,7 +19,7 @@ use nieuw_os_xhci::{
     controller::{self, written, Event, Takeover},
     input::Queue,
 };
-use pci_core::{ConfigError, PciConfigAccess};
+use pci_core::{windows::in_use_by_others, ConfigError, PciConfigAccess};
 
 const COMMAND: u8 = 4;
 const MEMORY: u16 = 2;
@@ -38,7 +38,7 @@ enum Error {
     /// There is no controller.
     None = 1,
     Pci,
-    /// The registers do not fit in the window, or lie over those of the IOMMU.
+    /// The registers do not fit in the window, or lie where they cannot be.
     Registers,
     /// The controller asks for more memory than one device may have.
     TooManyPages,
@@ -630,12 +630,13 @@ fn prepare(
     let (address, bar) = (found.address(), found.bar0());
     containment(discovery, disk, address)?;
     // The device or the firmware names the address, and the driver writes there: not to
-    // memory or the platform, and not to an IOMMU or PCI configuration space.
+    // memory or the platform, not to an IOMMU or PCI configuration space, and not to
+    // another PCI device.
     if bar.size() > paging::XHCI_BYTES
         || !boot_protocol::registers::free(map, bar.base(), bar.size())
-        || (0..bar.size())
-            .step_by(PAGE as usize)
-            .any(|offset| discovery.claims(bar.base() + offset))
+        || discovery.names(bar.base(), bar.size())
+        || in_use_by_others(&mut Pci, address, bar.base(), bar.base() + bar.size())
+            .map_err(|_| Error::Pci)?
     {
         return Err(Error::Registers);
     }
@@ -860,6 +861,59 @@ mod probe {
             .is_ok_and(|command| command & u32::from(BUS_MASTER) != 0)
     }
 
+    /// The driver refuses the registers of a controller over the interrupt controller, over
+    /// PCI configuration space and over another device, before it maps or writes them.
+    #[cfg(not(feature = "test-xhci-no-dmar"))]
+    fn registers_elsewhere(
+        discovery: &Discovery,
+        map: &MemoryMap,
+        frames: &mut Frames<FRAME_COUNT>,
+        paging: &mut paging::Paging,
+    ) {
+        let mut controllers = [None; 2];
+        let mut other = 0;
+        pci_core::inventory(&mut Pci, |found| {
+            if nieuw_os_xhci::is_controller(&found) {
+                let free = controllers.iter_mut().find(|place| place.is_none());
+                *free.expect("two controllers") = Some(found.address);
+            } else if found.class != 6 {
+                for register in (0x10..0x28).step_by(4) {
+                    let bar = Pci.read_u32(found.address, register).expect("BAR");
+                    // Memory below 4 GiB, and not the upper half of a wide address.
+                    if bar & 7 == 0 && bar >= 0x8000_0000 {
+                        other = bar;
+                    }
+                }
+            }
+        })
+        .expect("PCI scan");
+        assert_ne!(other, 0, "no other device with registers");
+        let configuration = discovery.mcfg[0].base;
+        for place in [0xfee0_0000, configuration, other.into()] {
+            let mut before = [[0; 2]; 2];
+            for (address, before) in controllers.iter().flatten().zip(&mut before) {
+                set_command(*address, INT_DISABLE).expect("command");
+                for (index, register) in [0x10, 0x14].into_iter().enumerate() {
+                    before[index] = Pci.read_u32(*address, register).expect("BAR");
+                    Pci.write_u32(*address, register, (place >> (32 * index)) as u32)
+                        .expect("BAR");
+                }
+            }
+            assert_eq!(
+                prepare(discovery, false, map, frames, paging, None),
+                Err(Error::Registers),
+                "registers at {place:#x}"
+            );
+            for (address, before) in controllers.iter().flatten().zip(before) {
+                for (register, value) in [0x10, 0x14].into_iter().zip(before) {
+                    Pci.write_u32(*address, register, value).expect("BAR");
+                }
+            }
+        }
+        controllers_on(true);
+        serial::write(b"XHCI:REGISTERS:REFUSED\n");
+    }
+
     pub(in crate::m2) fn run(
         discovery: &Discovery,
         map: &MemoryMap,
@@ -893,6 +947,8 @@ mod probe {
         // As firmware leaves them.
         let controllers = controllers_on(true);
         assert_eq!(controllers, if neighbour.is_some() { 2 } else { 1 });
+        #[cfg(not(feature = "test-xhci-no-dmar"))]
+        registers_elsewhere(discovery, map, frames, paging);
         let started = start(discovery, false, map, frames, paging, refused);
         assert_eq!(controllers_on(false), 0, "bus mastering after the start");
         if cfg!(feature = "test-xhci-no-dmar") {
