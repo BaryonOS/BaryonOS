@@ -2228,7 +2228,9 @@ fn versions_return_to_the_same_unfiltered_document() {
 fn files_preview_belongs_only_to_the_opened_revision() {
     run(|| {
         let host = Host::new();
+        host.borrow_mut().seed(0, b"Previous other");
         host.borrow_mut().seed(0, b"Other");
+        host.borrow_mut().seed_named(1, b"Match", b"Earlier match");
         host.borrow_mut()
             .seed_named(1, b"Match", b"Read this line\nSecond line");
         let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
@@ -2340,6 +2342,24 @@ fn files_preview_belongs_only_to_the_opened_revision() {
         assert_eq!(ui.view().focus, Focus::RecentlyDeleted);
         assert_eq!(tile(ui.view()), empty);
         assert_eq!(host.borrow().requests.len(), requests);
+        // A list-level control must not silently retarget Alt+H to the first file.
+        send(
+            &mut ui,
+            &mut seq,
+            Event::Key(KeyboardEvent {
+                key: PhysicalKey::H,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers {
+                    left_alt: true,
+                    ..Default::default()
+                },
+            }),
+        );
+        assert_eq!(ui.view().screen, Screen::History);
+        assert_eq!(ui.view().proposed, Some("Earlier match"));
+        key(&mut ui, &mut seq, PhysicalKey::Escape);
+        key(&mut ui, &mut seq, PhysicalKey::Escape);
+        assert_eq!(ui.view().focus, Focus::Object(1));
         // A newly typed query never inherits an excerpt from an earlier selection.
         ui.set_search_query("Match").unwrap();
         assert_eq!(ui.view().objects.len(), 1);

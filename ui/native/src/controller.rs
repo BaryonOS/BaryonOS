@@ -919,7 +919,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             && !self.workspace.detail_needs_refresh
         {
             Layout::new(self.viewport)
-                .detail_index(self.focus, self.list_scroll, self.workspace.query_len != 0)
+                .detail_index(
+                    self.focus,
+                    self.list_scroll,
+                    &self.workspace,
+                    &self.objects[..self.object_count],
+                )
                 .and_then(|i| self.objects[..self.object_count].get(i))
                 .map(|row| {
                     // The row and both detail actions select the same list entry.
