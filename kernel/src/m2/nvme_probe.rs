@@ -317,6 +317,39 @@ impl Trial {
         });
     }
 
+    /// The unit does not confirm a command for the disk in time. It then refuses the disk, USB
+    /// and one more device for good, although it answers the next command.
+    fn unconfirmed(&mut self) {
+        const USB: u16 = 9 << 3;
+        const NEXT: u16 = 10 << 3;
+        let failed = Err(iommu::Error::Timeout);
+        self.keyboard();
+        if iommu::state(USB) != Some((true, Ok(None))) || iommu::expire(self.requester) != failed {
+            stop(b"EXPIRE");
+        }
+        if iommu::withhold(self.requester).is_err() {
+            stop(b"WITHHOLD");
+        }
+        if [self.requester, USB].iter().any(|device| {
+            iommu::state(*device).map(|(_, fault)| fault) != Some(failed.map(|()| None))
+        }) || iommu::admit(NEXT) != failed
+        {
+            stop(b"UNIT_FORGOT");
+        }
+        let end = self.clock.now() + KEYBOARD_MS;
+        while iommu::state(USB).is_some_and(|(open, _)| open) {
+            if self.now() > end {
+                stop(b"USB_OPEN");
+            }
+            spin_loop();
+        }
+        if xhci::running() {
+            stop(b"USB_RUNS");
+        }
+        self.stays_closed();
+        serial::write(b"NVME:UNIT:REFUSES_ALL\n");
+    }
+
     /// This fault closed the disk: neither a restart nor a new start opens it again.
     fn closed_for(&mut self, expected: impl Fn(&Fault) -> bool) {
         let fault = iommu::state(self.requester).and_then(|(_, fault)| fault.ok()?);
@@ -325,6 +358,10 @@ impl Trial {
         }) {
             stop(b"FAULT");
         }
+        self.stays_closed();
+    }
+
+    fn stays_closed(&mut self) {
         self.reaches(false);
         if !intact(self.guard) {
             stop(b"GUARD");
@@ -551,10 +588,11 @@ fn with_disk(mut trial: Trial) {
         match last {
             b'a' | b'c' => {}
             b't' => trial.outside_later(),
+            b'x' => trial.unconfirmed(),
             _ => trial.outside(last),
         }
         if last != b'c' {
-            if xhci::starting() || xhci::running() {
+            if last != b'x' && (xhci::starting() || xhci::running()) {
                 trial.keyboard();
             }
             return serial::write(b"NVME:CLOSED\n");

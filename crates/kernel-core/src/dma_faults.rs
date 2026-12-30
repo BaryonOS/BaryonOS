@@ -18,6 +18,8 @@ pub struct Fault {
 /// device has one, and counts as a fault.
 pub struct Faults<E, const N: usize> {
     devices: [Option<Device<E>>; N],
+    /// The first command that the IOMMU did not confirm.
+    failed: Option<E>,
 }
 
 #[derive(Clone, Copy)]
@@ -34,13 +36,16 @@ impl<E: Copy, const N: usize> Default for Faults<E, N> {
 
 impl<E: Copy, const N: usize> Faults<E, N> {
     pub const fn new() -> Self {
-        Self { devices: [None; N] }
+        Self {
+            devices: [None; N],
+            failed: None,
+        }
     }
 
     /// Follows this device from now on. `false`: there is no room, or it is already followed.
     #[must_use]
     pub fn follow(&mut self, requester: u16) -> bool {
-        if self.of(requester).is_some() {
+        if self.failed.is_some() || self.of(requester).is_some() {
             return false;
         }
         let Some(free) = self.devices.iter_mut().find(|device| device.is_none()) else {
@@ -72,8 +77,22 @@ impl<E: Copy, const N: usize> Faults<E, N> {
         }
     }
 
-    /// The same answer every time. `None`: this device is not followed.
+    /// The IOMMU did not confirm a command. What it still does is then unknown, so this is the
+    /// answer for every device from now on, also for one that is not followed. Nothing takes
+    /// it back.
+    pub fn fail(&mut self, reason: E) {
+        self.failed.get_or_insert(reason);
+    }
+
+    pub fn failed(&self) -> Option<E> {
+        self.failed
+    }
+
+    /// The same answer every time, until a command fails. `None`: this device is not followed.
     pub fn of(&self, requester: u16) -> Option<Result<Option<Fault>, E>> {
+        if let Some(reason) = self.failed {
+            return Some(Err(reason));
+        }
         self.devices
             .iter()
             .flatten()
@@ -125,5 +144,23 @@ mod tests {
         // One that comes later did not lose anything.
         assert!(faults.follow(3));
         assert_eq!(faults.of(3), Some(Ok(None)));
+    }
+
+    #[test]
+    fn a_failed_command_refuses_every_device_for_good() {
+        let mut faults = Faults::<u8, 3>::new();
+        assert!(faults.follow(1) && faults.follow(2));
+        faults.record(fault(1, 7));
+        assert_eq!(faults.failed(), None);
+        faults.fail(9);
+        faults.fail(8);
+        faults.unclear(7);
+        faults.record(fault(2, 7));
+        // The device of the command, its neighbour and one that comes later.
+        assert!(!faults.follow(3), "added after the failure");
+        for requester in 1..=3 {
+            assert_eq!(faults.of(requester), Some(Err(9)));
+        }
+        assert_eq!(faults.failed(), Some(9));
     }
 }

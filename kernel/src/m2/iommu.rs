@@ -300,21 +300,12 @@ pub(super) fn establish<'a>(
         }
     }
     let unit = unit().ok_or(Error::Busy)?;
-    let bridged = root_bridge.is_some();
-    // A device behind a bridge can send the number of another device, and only the bridge can
-    // refuse that. With one device there are no pages of another to reach.
-    if unit.base != register_base || unit.devices != 0 && (unit.bridged || bridged) {
-        return Err(Error::Busy);
-    }
-    if !unit.faults.follow(number(requester)) {
-        return Err(Error::Busy);
-    }
-    unit.devices += 1;
-    unit.bridged |= bridged;
+    unit.admit(register_base, number(requester), root_bridge.is_some())?;
     let entry = match &mut unit.hardware {
-        Hardware::Intel(unit) => unit.attach(frames, number(requester), &granted)?,
-        Hardware::Amd(unit) => unit.attach(frames, number(requester), &granted)?,
-    };
+        Hardware::Intel(unit) => unit.attach(frames, number(requester), &granted),
+        Hardware::Amd(unit) => unit.attach(frames, number(requester), &granted),
+    }
+    .inspect_err(|error| unit.faults.fail(*error))?;
     Ok(Domain {
         _lease: lease,
         requester,
@@ -330,7 +321,26 @@ fn number(place: PciAddress) -> u16 {
 }
 
 impl Unit {
-    /// What this device did wrong. The same answer from then on.
+    /// Whether one more device can use this unit. From then on it is one of its devices.
+    fn admit(&mut self, base: u64, requester: u16, bridged: bool) -> Result<(), Error> {
+        if let Some(error) = self.faults.failed() {
+            return Err(error);
+        }
+        // A device behind a bridge can send the number of another device, and only the bridge
+        // can refuse that. With one device there are no pages of another to reach.
+        if self.base != base
+            || self.devices != 0 && (self.bridged || bridged)
+            || !self.faults.follow(requester)
+        {
+            return Err(Error::Busy);
+        }
+        self.devices += 1;
+        self.bridged |= bridged;
+        Ok(())
+    }
+
+    /// What this device did wrong. The same answer from then on. After a command that the unit
+    /// did not confirm, every device gets that error.
     fn fault(&mut self, requester: u16) -> Result<Option<Fault>, Error> {
         match &mut self.hardware {
             Hardware::Intel(unit) => unit.collect(&mut self.faults),
@@ -353,15 +363,25 @@ impl Unit {
         }
     }
 
-    /// Lets the device reach its pages (`Some`) or nothing.
+    /// Lets the device reach its pages (`Some`) or nothing. A failure is kept for every device:
+    /// `Domain::allow` asks for it first. Taking pages away is still tried after one.
     fn change(&mut self, requester: u16, entry: Option<[u64; 2]>) -> Result<(), Error> {
-        self.registers().limit = TIMER_LIMIT;
+        self.change_within(TIMER_LIMIT, requester, entry)
+    }
+
+    fn change_within(
+        &mut self,
+        limit: usize,
+        requester: u16,
+        entry: Option<[u64; 2]>,
+    ) -> Result<(), Error> {
+        self.registers().limit = limit;
         let result = match &mut self.hardware {
             Hardware::Intel(unit) => unit.change(requester, entry),
             Hardware::Amd(unit) => unit.change(requester, entry),
         };
         self.registers().limit = LIMIT;
-        result
+        result.inspect_err(|error| self.faults.fail(*error))
     }
 }
 
@@ -605,6 +625,21 @@ pub(super) fn withhold(requester: u16) -> Result<(), Error> {
     unit().ok_or(Error::Status)?.change(requester, None)
 }
 
+/// For the trial: as `withhold`, but the kernel does not wait, as if the unit did not answer in
+/// time.
+#[cfg(feature = "native-nvme-probe")]
+pub(super) fn expire(requester: u16) -> Result<(), Error> {
+    unit()
+        .ok_or(Error::Status)?
+        .change_within(0, requester, None)
+}
+/// For the trial: the answer to one more device on bus 0.
+#[cfg(feature = "native-nvme-probe")]
+pub(super) fn admit(requester: u16) -> Result<(), Error> {
+    let unit = unit().ok_or(Error::Status)?;
+    unit.admit(unit.base, requester, false)
+}
+
 impl Domain<'_> {
     /// The device can reach its own pages and nothing else.
     pub(super) fn translation_enabled(&self) -> bool {
@@ -632,7 +667,7 @@ impl Domain<'_> {
     }
 
     /// Lets the device reach its pages: at the first start and again after `deny`, with bus
-    /// mastering still off. Never after a fault.
+    /// mastering still off. Never after a fault, or a failed command for any device.
     pub(super) fn allow(&mut self) -> Result<(), Error> {
         if self.fault()?.is_some() {
             return Err(Error::Fault);

@@ -10,7 +10,7 @@ The cases intel- and amd- have an IOMMU and a USB keyboard beside the disk. Then
 gives the disk its own pages only. USB starts before the disk at the even places and after it
 at the odd ones. ENDS says how each trial ends: with a disk that reaches for other memory, which
 is then closed for good, with one that loses its pages, or with an orderly stop. The keyboard
-works afterwards.
+works afterwards, except where the IOMMU itself failed.
 
 Oracles independent of the kernel's own report:
 - the exact serial lines after the single EBS handoff and raw exit 33;
@@ -54,14 +54,16 @@ PASSING = {"bus-512": 0, "bus-4096": 1, "port-512": 2, "port-4096": 3, "flush-er
 # or reads (r) memory of the kernel, writes (o) its own page that it may only read, reads (n) an
 # address without a page, writes (W) or reads (R) a page of USB, loses its pages while it works (a),
 # or stops in order (c). With t it starts well, and only the second page of a read is not its own:
-# then nothing but the fault that the IOMMU recorded can close the disk. On Intel it first loses its
+# then nothing but the fault that the IOMMU recorded can close the disk. With x the unit does not
+# confirm a command for the disk in time, which ends the disk, USB and every later device. On Intel it first loses its
 # pages and gets them back, except as in (a).
 ENDS = {f"{name}-{place}-{end}": (at, letter) for name in ("intel", "amd")
         for place, at, end, letter in (
             ("bus-512", 0, "write", "w"), ("bus-4096", 1, "read", "r"), ("bus-512", 0, "own-page", "o"),
             ("bus-4096", 1, "no-page", "n"), ("bus-512", 0, "usb-write", "W"), ("bus-4096", 1, "usb-write", "W"),
             ("bus-512", 0, "usb-read", "R"), ("bus-4096", 1, "usb-read", "R"), ("bus-512", 0, "stop", "c"),
-            ("bus-4096", 1, "stop", "c"), ("bus-512", 0, "later", "t"), ("bus-4096", 1, "later", "t"))}
+            ("bus-4096", 1, "stop", "c"), ("bus-512", 0, "later", "t"), ("bus-4096", 1, "later", "t"),
+            ("bus-512", 0, "unconfirmed", "x"), ("bus-4096", 1, "unconfirmed", "x"))}
 ENDS |= {"intel-port-512-write": (2, "w"), "intel-port-4096-no-page": (3, "n"),
          "amd-bus-512-withheld": (0, "a"), "amd-bus-4096-withheld": (1, "a")}
 IOMMU = {case: at for case, (at, _) in ENDS.items()}
@@ -161,6 +163,9 @@ def expected_lines(case: str) -> list[str]:
             lines += ["NVME:WITHHELD:NO_ANSWER", "NVME:IDENTITY:OK", "NVME:RESTART:SAME_DISK"]
         lines += ["NVME:IDENTITY:OK"] * (ENDS[case][1] == "t")
         # An AMD IOMMU also records what a device without pages does, and that closes the disk.
+        if ENDS[case][1] == "x":
+            return [*lines, "NVME:USB_BESIDE:OK", "USB:STOPPED:0000000000000006", "USB:SUPPORT:U0",
+                    "USB:OFF", "NVME:UNIT:REFUSES_ALL", "NVME:CLOSED"]
         lines.append({"a": "NVME:WITHHELD:STOPPED", "c": "NVME:STOPPED:NO_ACCESS"}.get(
             ENDS[case][1], "NVME:OUTSIDE:STOPPED"))
         lines += ["NVME:USB_BESIDE:OK"] * keyboard(case)
