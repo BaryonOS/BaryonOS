@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "a7c58e0798b9ef2420d9f33096b414c19c1423c4",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-6blewp",
+  "task": "Show the form and place of the TPM in the hardware inventory",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Issue 2325, first step. The HW-INV start reads the TPM2 table of the firmware and shows the start method and the control area. The kernel driver still knows one place. Tried in an emulator only. No criterion gained formal acceptance."
+}
