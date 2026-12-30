@@ -2280,11 +2280,7 @@ impl<'a> Frame<'a> {
                                     Role::Button,
                                     Some(Focus::HistoryVersion(i)),
                                 ),
-                                if i == 1 {
-                                    ui.editor_previous()
-                                } else {
-                                    ui.editor_earlier()
-                                }, // The chosen version says which revision it is.
+                                workspace.history_labels[i - 1].as_str(),
                                 (i == workspace.selected_history())
                                     .then(|| workspace.comparison_sides[1].as_str()),
                                 &l.history_target(i, count),
@@ -3005,17 +3001,22 @@ enum ButtonStyle {
     Secondary,
     Danger,
 }
+pub(crate) type Label = LabelBuffer<112>;
+// The longest shipped revision prefix plus a space and 20 digits takes 41 bytes.
+// These labels live in every controller copy on the bounded Files startup stack.
+pub(crate) type RevisionLabel = LabelBuffer<48>;
+
 #[derive(Clone, Copy)]
-pub(crate) struct Label {
-    bytes: [u8; 112],
+pub(crate) struct LabelBuffer<const N: usize> {
+    bytes: [u8; N],
     // Small on purpose: the native 64 KiB stack holds many labels.
     len: u8,
     full: bool,
 }
-impl Label {
+impl<const N: usize> LabelBuffer<N> {
     pub(crate) const fn new() -> Self {
         Self {
-            bytes: [0; 112],
+            bytes: [0; N],
             len: 0,
             full: false,
         }
@@ -3025,7 +3026,7 @@ impl Label {
     }
 }
 // Labels need only text and whole numbers; `core::fmt` costs 3 KiB of code.
-impl Label {
+impl<const N: usize> LabelBuffer<N> {
     /// Adds the whole `value`. The first one without room ends the label.
     pub(crate) fn text(&mut self, value: &str) -> &mut Self {
         self.append(value.as_bytes())
@@ -3093,7 +3094,7 @@ pub(crate) fn deleted_title(entry: &nieuw_os_document_session::volume::Deleted) 
     label.text("#").number(entry.object).text(" · ").text(name);
     label
 }
-impl Label {
+impl<const N: usize> LabelBuffer<N> {
     #[inline(never)]
     pub(crate) fn revision(&mut self, value: u64) -> &mut Self {
         self.text(UI.editor_revision()).text(" ").number(value)
@@ -3571,11 +3572,9 @@ impl Paint<'_> {
                     for i in 1..=count {
                         let r = l.history_slot(i);
                         let selected = workspace.selected_history() == i;
-                        let mut label = Label::new();
-                        label.revision(stat.history[i - 1].revision);
                         self.choice(
                             r,
-                            label.as_str(),
+                            workspace.history_labels[i - 1].as_str(),
                             matches!(view.focus, Focus::HistoryVersion(at) if at == i),
                             selected,
                         );
@@ -5358,6 +5357,15 @@ mod tests {
     use super::{lines_in, Label, Layout, Scale, Screen, Viewport, SMALL, SMALL_PITCH};
     extern crate std;
     use std::{format, string::String, vec::Vec};
+
+    #[test]
+    fn revision_button_keeps_all_digits() {
+        let mut label = super::RevisionLabel::new();
+        assert_eq!(
+            label.revision(u64::MAX).as_str(),
+            format!("{} {}", super::UI.editor_revision(), u64::MAX)
+        );
+    }
 
     #[test]
     fn space_readout_fits_one_compact_line() {

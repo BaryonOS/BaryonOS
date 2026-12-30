@@ -1098,6 +1098,16 @@ fn a_restore_shows_the_name_it_brings_back_and_which_version_is_chosen() {
         assert_eq!(ui.view().title, b"Reis 2");
         ui.begin_history().unwrap();
         ui.select_history(2).unwrap();
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        for (slot, revision) in [(1, 3), (2, 1)] {
+            let node = nodes[..count]
+                .iter()
+                .find(|n| n.id == SemanticId::HistoryVersion(slot))
+                .unwrap();
+            assert_eq!(node.label, format!("{} {revision}", UI.editor_revision()));
+            assert_eq!(node.value.is_some(), slot == 2);
+        }
         let name = format!("{} · {}", UI.compare_name(), UI.compare_unknown());
         assert!(has(&ui, &name, ""), "{:?}", compared(&ui));
     });

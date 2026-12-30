@@ -911,6 +911,21 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
 
     fn invalidate(&mut self) -> Result<(), Error> {
+        // Restoring can leave gaps. Bind both paint and SEM1 to the stored numbers.
+        if self.screen == Screen::History {
+            if let Some(stat) = &self.workspace.metadata {
+                for (label, entry) in self
+                    .workspace
+                    .history_labels
+                    .iter_mut()
+                    .zip(&stat.history)
+                    .take(stat.history_count)
+                {
+                    *label = crate::render::RevisionLabel::new();
+                    label.revision(entry.revision);
+                }
+            }
+        }
         // SEM1 borrows its strings from the immutable view. Bind this one to
         // the current list snapshot without opening or reading a document.
         self.workspace.uncertain = self.document.is_uncertain();
@@ -1600,6 +1615,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.clear_space();
         self.workspace.file_detail = None;
         self.workspace.history_heading = crate::render::Label::new();
+        self.workspace
+            .history_labels
+            .fill(crate::render::RevisionLabel::new());
         self.workspace
             .deleted
             .fill(nieuw_os_document_session::volume::Deleted::EMPTY);
