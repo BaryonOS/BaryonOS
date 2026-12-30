@@ -56,37 +56,37 @@ pub const MAX_APPS: usize = 8;
 pub const APP_SLOTS: [AppSlot; 6] = [
     AppSlot {
         id: "materiaal",
-        name: |l| l.files,
+        name: |l| l.files(),
         icon: Icon::Material,
         launch: Launch::Window(0),
     },
     AppSlot {
         id: "rekenmachine",
-        name: |l| l.calculator,
+        name: |l| l.calculator(),
         icon: Icon::Apps,
         launch: Launch::Window(1),
     },
     AppSlot {
         id: "afbeeldingen",
-        name: |l| l.photos,
+        name: |l| l.photos(),
         icon: Icon::Apps,
         launch: Launch::Window(2),
     },
     AppSlot {
         id: "tabellen",
-        name: |l| l.sheets,
+        name: |l| l.sheets(),
         icon: Icon::Apps,
         launch: Launch::Window(3),
     },
     AppSlot {
         id: "diagnostiek",
-        name: |l| l.diagnostics,
+        name: |l| l.diagnostics(),
         icon: Icon::Apps,
         launch: Launch::Window(4),
     },
     AppSlot {
         id: "downloads",
-        name: |l| l.downloads,
+        name: |l| l.downloads(),
         icon: Icon::Apps,
         launch: Launch::Window(5),
     },

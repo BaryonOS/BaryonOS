@@ -85,24 +85,24 @@ fn app_name(index: usize) -> &'static str {
 }
 fn work_names() -> [&'static str; WINDOWS] {
     [
-        UI.files,
-        UI.calculator,
-        UI.photos,
-        UI.sheets,
-        UI.diagnostics,
-        UI.downloads,
+        UI.files(),
+        UI.calculator(),
+        UI.photos(),
+        UI.sheets(),
+        UI.diagnostics(),
+        UI.downloads(),
         "",
         "",
     ]
 }
 fn work_types() -> [&'static str; WINDOWS] {
     [
-        UI.documents,
-        UI.tools,
-        UI.photos,
-        UI.sheets,
-        UI.system,
-        UI.files,
+        UI.documents(),
+        UI.tools(),
+        UI.photos(),
+        UI.sheets(),
+        UI.system(),
+        UI.files(),
         "",
         "",
     ]
@@ -196,29 +196,29 @@ impl Switcher {
 
     fn heading(self) -> &'static str {
         if self.commit_on_alt_release {
-            UI.switch_window
+            UI.switch_window()
         } else {
-            UI.resume_work
+            UI.resume_work()
         }
     }
     fn hint(self) -> &'static str {
         if self.selected.is_none() {
-            UI.no_windows
+            UI.no_windows()
         } else if self.commit_on_alt_release {
-            UI.switch_hint
+            UI.switch_hint()
         } else {
-            UI.windows_hint
+            UI.windows_hint()
         }
     }
     fn status(self, index: usize, scene: &Scene) -> &'static str {
         if scene.retired[index] {
-            UI.switch_unavailable
+            UI.switch_unavailable()
         } else if scene.shell.hidden[index] {
-            UI.minimized
+            UI.minimized()
         } else if self.selected == Some(index) {
-            UI.switch_selected
+            UI.switch_selected()
         } else {
-            UI.switch_open
+            UI.switch_open()
         }
     }
 }
@@ -2019,10 +2019,10 @@ impl Scene {
     }
     pub(crate) fn header_status(&self) -> &'static str {
         if self.app_is_busy {
-            UI.app_is_busy
+            UI.app_is_busy()
         } else {
             self.notification(0)
-                .map_or(UI.notifications, |notice| notice.text)
+                .map_or(UI.notifications(), |notice| notice.text)
         }
     }
 
@@ -2101,7 +2101,7 @@ impl Scene {
         damage: &mut Damage,
     ) -> Option<(settings::Theme, &'static str)> {
         self.shell.confirmed_high_contrast()?;
-        let shown = (self.shell.settings().theme(), UI.language_tag);
+        let shown = (self.shell.settings().theme(), UI.language_tag());
         if delivered == Some(shown) {
             return None;
         }
@@ -3690,16 +3690,16 @@ impl Scene {
             let bounds = self.clipboard_notice_bounds();
             let mut look = (self.shell.chrome().palette.muted, 0);
             let label = if self.keyboard_move_is_active() {
-                if font.measure(UI.move_hint).saturating_add(8 * s) <= bounds.width {
-                    UI.move_hint
+                if font.measure(UI.move_hint()).saturating_add(8 * s) <= bounds.width {
+                    UI.move_hint()
                 } else {
-                    UI.move_hint_short
+                    UI.move_hint_short()
                 }
             } else if self.keyboard_size_is_active() {
                 let (full, short) = if self.sizing_divider() {
-                    (UI.divider_hint, UI.divider_hint_short)
+                    (UI.divider_hint(), UI.divider_hint_short())
                 } else {
-                    (UI.size_hint, UI.size_hint_short)
+                    (UI.size_hint(), UI.size_hint_short())
                 };
                 if font.measure(full).saturating_add(8 * s) <= bounds.width {
                     full
@@ -3899,12 +3899,12 @@ impl Scene {
                 c.fill_rect(preview, p.background);
                 // The status below the preview remains visible on small cards.
                 if small.height() + 16 * s <= preview.height
-                    && small.measure(UI.switch_unavailable) + 16 * s <= preview.width
+                    && small.measure(UI.switch_unavailable()) + 16 * s <= preview.width
                 {
                     c.text(
                         preview.x + 8 * s as i32,
                         preview.y + 8 * s as i32,
-                        UI.switch_unavailable,
+                        UI.switch_unavailable(),
                         small,
                         p.text,
                     );
@@ -3967,23 +3967,23 @@ impl Scene {
         let beside = self.beside(self.window_menu_target);
         let with = beside.map_or_else(|why| why, |(other, _)| app_name(other));
         let pair = if beside.is_ok_and(|(_, above)| above) {
-            UI.windows_above
+            UI.windows_above()
         } else {
-            UI.windows_beside
+            UI.windows_beside()
         };
         let focus = if self.mode == WorkspaceMode::Focus {
-            UI.show_windows
+            UI.show_windows()
         } else {
-            UI.focus_window
+            UI.focus_window()
         };
         let labels = [
-            (UI.minimize_window, None, true),
-            (UI.arrange_windows, None, true),
+            (UI.minimize_window(), None, true),
+            (UI.arrange_windows(), None, true),
             (pair, Some(with), beside.is_ok()),
             (focus, None, true),
-            (UI.close_window, None, true),
+            (UI.close_window(), None, true),
             (
-                UI.windows_swap,
+                UI.windows_swap(),
                 None,
                 self.window_menu_peer
                     .is_some_and(|peer| self.swap_peer(self.window_menu_target) == Some(peer)),
@@ -4048,8 +4048,8 @@ impl Scene {
         let small = self.shell.font(Size::Small, Weight::Regular, s);
         let mut x = r.x + 20 * s as i32;
         let y = r.y + ((20 + self.menu_rows() as u32 * self.shell.row(s)) * s) as i32;
-        let size = resizable(self.window_menu_target).then_some(UI.size_window);
-        core::iter::once(UI.move_window)
+        let size = resizable(self.window_menu_target).then_some(UI.size_window());
+        core::iter::once(UI.move_window())
             .chain(size)
             .map(move |text| {
                 let area = Rect::new(x, y, small.measure(text), small.height());
@@ -4087,14 +4087,14 @@ impl Scene {
         c.text(
             r.x + 24 * s as i32,
             r.y + 16 * s as i32,
-            UI.resume_work,
+            UI.resume_work(),
             small,
             p.muted,
         );
         c.text(
             r.x + r.width as i32 - (self.shell.wide(74) * s) as i32,
             r.y + 16 * s as i32,
-            UI.esc_back,
+            UI.esc_back(),
             small,
             p.muted,
         );
@@ -4107,7 +4107,7 @@ impl Scene {
             field.x + ((12 + sign) * s) as i32,
             field.y,
             if self.palette_query().is_empty() {
-                UI.find_window
+                UI.find_window()
             } else {
                 let query = self.palette_query();
                 crate::shell::visible_input(query, query.len(), body, field.width - (12 + sign) * s)
@@ -4128,7 +4128,7 @@ impl Scene {
             c.text(
                 r.x + 24 * s as i32,
                 r.y + ((112 + small_more + body_more) * s) as i32,
-                UI.no_matching_window,
+                UI.no_matching_window(),
                 body,
                 p.text,
             );
@@ -4157,7 +4157,7 @@ impl Scene {
         c.text(
             r.x + 24 * s as i32,
             r.y + r.height as i32 - ((30 + small_more) * s) as i32,
-            UI.choose_window,
+            UI.choose_window(),
             small,
             p.muted,
         );

@@ -200,35 +200,35 @@ pub struct App {
 
 pub fn severity_label(severity: Severity) -> &'static str {
     match severity {
-        Severity::Debug => UI.help_severity_debug,
-        Severity::Info => UI.help_severity_info,
-        Severity::Warning => UI.help_severity_warning,
-        Severity::Error => UI.help_severity_error,
-        Severity::Critical => UI.help_severity_critical,
+        Severity::Debug => UI.help_severity_debug(),
+        Severity::Info => UI.help_severity_info(),
+        Severity::Warning => UI.help_severity_warning(),
+        Severity::Error => UI.help_severity_error(),
+        Severity::Critical => UI.help_severity_critical(),
     }
 }
 
 /// Short explanation shown beside a record.
 pub fn severity_explanation(severity: Severity) -> &'static str {
     match severity {
-        Severity::Debug => UI.help_means_debug,
-        Severity::Info => UI.help_means_info,
-        Severity::Warning => UI.help_means_warning,
-        Severity::Error => UI.help_means_error,
-        Severity::Critical => UI.help_means_critical,
+        Severity::Debug => UI.help_means_debug(),
+        Severity::Info => UI.help_means_info(),
+        Severity::Warning => UI.help_means_warning(),
+        Severity::Error => UI.help_means_error(),
+        Severity::Critical => UI.help_means_critical(),
     }
 }
 
 pub fn subsystem_label(subsystem: Subsystem) -> &'static str {
     match subsystem {
-        Subsystem::Kernel => UI.help_area_kernel,
-        Subsystem::Process => UI.help_area_processes,
-        Subsystem::Capability => UI.help_area_permissions,
-        Subsystem::Storage => UI.help_area_storage,
-        Subsystem::Network => UI.help_area_network,
-        Subsystem::Runtime => UI.help_area_runtime,
-        Subsystem::Security => UI.help_area_security,
-        Subsystem::Update => UI.help_area_updates,
+        Subsystem::Kernel => UI.help_area_kernel(),
+        Subsystem::Process => UI.help_area_processes(),
+        Subsystem::Capability => UI.help_area_permissions(),
+        Subsystem::Storage => UI.help_area_storage(),
+        Subsystem::Network => UI.help_area_network(),
+        Subsystem::Runtime => UI.help_area_runtime(),
+        Subsystem::Security => UI.help_area_security(),
+        Subsystem::Update => UI.help_area_updates(),
     }
 }
 
@@ -322,13 +322,13 @@ impl App {
 
     pub fn semantics(&self) -> Semantics {
         let status = match (self.tab, self.open, self.source) {
-            (Tab::System, _, _) => UI.help_system_information,
-            (Tab::Help, false, _) => UI.help_choose_topic,
-            (Tab::Help, true, _) => UI.help_offline,
-            (Tab::Diagnostics, _, Source::NotGranted) => UI.help_no_source,
-            (Tab::Diagnostics, _, Source::Denied) => UI.help_denied,
-            (Tab::Diagnostics, _, Source::Granted { count: 0, .. }) => UI.help_no_messages,
-            (Tab::Diagnostics, _, Source::Granted { .. }) => UI.help_redacted_messages,
+            (Tab::System, _, _) => UI.help_system_information(),
+            (Tab::Help, false, _) => UI.help_choose_topic(),
+            (Tab::Help, true, _) => UI.help_offline(),
+            (Tab::Diagnostics, _, Source::NotGranted) => UI.help_no_source(),
+            (Tab::Diagnostics, _, Source::Denied) => UI.help_denied(),
+            (Tab::Diagnostics, _, Source::Granted { count: 0, .. }) => UI.help_no_messages(),
+            (Tab::Diagnostics, _, Source::Granted { .. }) => UI.help_redacted_messages(),
         };
         Semantics {
             tab: self.tab,
@@ -605,7 +605,7 @@ impl App {
             self.topic,
             self.open,
             self.scroll,
-            self.help.language_tag,
+            self.help.language_tag(),
             self.theme,
             self.focused && self.tab == Tab::Help && !self.open,
         );
@@ -657,7 +657,7 @@ impl App {
             self.topic,
             self.open,
             self.scroll,
-            self.help.language_tag,
+            self.help.language_tag(),
             self.theme,
             self.focused && self.tab == Tab::Help && !self.open,
         ) != before
@@ -684,18 +684,18 @@ impl App {
                 for part in [
                     PRODUCT,
                     "\n",
-                    UI.help_title,
+                    UI.help_title(),
                     "\n",
                     match self.source {
-                        Source::NotGranted => UI.help_no_source,
-                        Source::Denied => UI.help_denied,
+                        Source::NotGranted => UI.help_no_source(),
+                        Source::Denied => UI.help_denied(),
                         Source::Granted {
                             overwritten: true, ..
-                        } => UI.help_overwritten,
+                        } => UI.help_overwritten(),
                         Source::Granted { .. } if self.entries().next().is_none() => {
-                            UI.help_no_messages
+                            UI.help_no_messages()
                         }
-                        Source::Granted { .. } => UI.help_redacted,
+                        Source::Granted { .. } => UI.help_redacted(),
                     },
                     "\n",
                 ] {
@@ -711,9 +711,9 @@ impl App {
                         subsystem_label(entry.subsystem),
                         "\t",
                         if entry.redacted {
-                            UI.help_details_omitted
+                            UI.help_details_omitted()
                         } else {
-                            UI.help_no_details
+                            UI.help_no_details()
                         },
                         "\n",
                     ] {
@@ -798,14 +798,14 @@ impl App {
             p.text(
                 PAD,
                 4,
-                UI.help_title,
+                UI.help_title(),
                 Size::Body,
                 Weight::Semibold,
                 palette.text,
             );
-            p.measure(UI.help_title, Size::Body, Weight::Semibold)
+            p.measure(UI.help_title(), Size::Body, Weight::Semibold)
         } else {
-            heading(p, PAD, 16, UI.help_title, width, palette.text)
+            heading(p, PAD, 16, UI.help_title(), width, palette.text)
         };
         let brand = p.measure(PRODUCT, Size::Small, Weight::Regular);
         // Narrow windows drop the product label rather than overlap the title.
@@ -820,9 +820,13 @@ impl App {
             );
         }
         for (tab, x, label) in [
-            (Tab::Help, PAD, UI.help_tab_help),
-            (Tab::Diagnostics, TAB_DIAGNOSTICS_X, UI.help_tab_diagnostics),
-            (Tab::System, TAB_SYSTEM_X, UI.system),
+            (Tab::Help, PAD, UI.help_tab_help()),
+            (
+                Tab::Diagnostics,
+                TAB_DIAGNOSTICS_X,
+                UI.help_tab_diagnostics(),
+            ),
+            (Tab::System, TAB_SYSTEM_X, UI.system()),
         ] {
             let active = self.tab == tab;
             let color = if active {
@@ -888,7 +892,7 @@ impl App {
                 p.text(
                     PAD,
                     layout.content,
-                    UI.help_back,
+                    UI.help_back(),
                     Size::Small,
                     Weight::Regular,
                     palette.accent,
@@ -907,7 +911,7 @@ impl App {
         p.fill(0, footer, width, FOOTER, palette.surface);
         p.fill(0, footer, width, 1, palette.border);
         if self.tab == Tab::Help {
-            let (key, name) = ("Shift+F1 ", following(self.help).language_name);
+            let (key, name) = ("Shift+F1 ", following(self.help).language_name());
             for (x, text) in [
                 (0, key),
                 (p.measure(key, Size::Small, Weight::Semibold), name),
@@ -923,12 +927,12 @@ impl App {
             }
         }
         let hint = match (self.tab, self.open) {
-            (Tab::Help, false) => UI.help_hint_open,
-            (Tab::Help, true) if self.max_scroll() > 0 => UI.help_hint_scroll,
-            (Tab::Help, true) => UI.help_hint_back,
-            (Tab::Diagnostics, _) => UI.help_hint_diagnostics,
-            (Tab::System, _) if self.max_scroll() > 0 => UI.help_hint_system_scroll,
-            (Tab::System, _) => UI.help_hint_system,
+            (Tab::Help, false) => UI.help_hint_open(),
+            (Tab::Help, true) if self.max_scroll() > 0 => UI.help_hint_scroll(),
+            (Tab::Help, true) => UI.help_hint_back(),
+            (Tab::Diagnostics, _) => UI.help_hint_diagnostics(),
+            (Tab::System, _) if self.max_scroll() > 0 => UI.help_hint_system_scroll(),
+            (Tab::System, _) => UI.help_hint_system(),
         };
         p.text(
             PAD,
@@ -993,18 +997,18 @@ impl App {
     fn diagnostic_message(&self) -> (&'static str, &'static [Text]) {
         match self.source {
             Source::NotGranted => (
-                UI.help_no_source,
+                UI.help_no_source(),
                 &[
-                    |l| l.help_no_source_log,
-                    |l| l.help_no_source_status,
-                    |l| l.help_no_source_help,
+                    |l| l.help_no_source_log(),
+                    |l| l.help_no_source_status(),
+                    |l| l.help_no_source_help(),
                 ],
             ),
             Source::Denied => (
-                UI.help_denied,
-                &[|l| l.help_denied_request, |l| l.help_denied_details],
+                UI.help_denied(),
+                &[|l| l.help_denied_request(), |l| l.help_denied_details()],
             ),
-            Source::Granted { .. } => (UI.help_no_messages, &[|l| l.help_no_messages_text]),
+            Source::Granted { .. } => (UI.help_no_messages(), &[|l| l.help_no_messages_text()]),
         }
     }
 
@@ -1012,15 +1016,15 @@ impl App {
         let info = self.system_info();
         let (w, h) = info.window;
         let rows = [
-            (UI.help_work_area, Some(info.surface), " x ", " px"),
+            (UI.help_work_area(), Some(info.surface), " x ", " px"),
             (
-                UI.help_window,
+                UI.help_window(),
                 Some((u32::from(w), u32::from(h))),
                 " x ",
                 " px",
             ),
-            (UI.help_scale, Some((info.scale_percent, 0)), "", "%"),
-            (UI.help_kernel_abi, info.kernel_abi, ".", ""),
+            (UI.help_scale(), Some((info.scale_percent, 0)), "", "%"),
+            (UI.help_kernel_abi(), info.kernel_abi, ".", ""),
         ];
         for (index, (label, value, separator, unit)) in rows
             .into_iter()
@@ -1044,7 +1048,7 @@ impl App {
                     core::str::from_utf8(decimal(a.into(), &mut first)).unwrap_or("?"),
                     core::str::from_utf8(decimal(b.into(), &mut last)).unwrap_or("?"),
                 ),
-                None => (UI.help_unknown, ""),
+                None => (UI.help_unknown(), ""),
             };
             let parts = [
                 left,
@@ -1076,9 +1080,9 @@ impl App {
         if let Source::Granted { count, overwritten } = self.source {
             if count > 0 {
                 let (note, short) = if overwritten {
-                    (UI.help_overwritten, UI.help_overwritten_short)
+                    (UI.help_overwritten(), UI.help_overwritten_short())
                 } else {
-                    (UI.help_redacted, UI.help_redacted_short)
+                    (UI.help_redacted(), UI.help_redacted_short())
                 };
                 let fits = p.measure(note, Size::Small, Weight::Regular) <= width - 2 * PAD;
                 let note = if fits { note } else { short };
@@ -1086,7 +1090,7 @@ impl App {
                 p.text(
                     PAD,
                     layout.content,
-                    UI.help_messages,
+                    UI.help_messages(),
                     Size::Body,
                     Weight::Semibold,
                     palette.text,

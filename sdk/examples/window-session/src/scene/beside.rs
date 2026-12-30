@@ -110,14 +110,14 @@ impl Scene {
     /// Windows that already stand beside each other change over. The error says why not.
     pub(super) fn beside(&self, index: usize) -> Result<(usize, bool), &'static str> {
         if !resizable(index) {
-            return Err(UI.windows_beside_fixed);
+            return Err(UI.windows_beside_fixed());
         }
         let able = |i: usize| self.visible(i) && !self.retired[i] && resizable(i);
         let mut open = self.order[..self.active_count].iter().rev().copied();
         let other = open
             .find(|&i| i != index && able(i))
             .filter(|_| able(index));
-        let other = other.ok_or(UI.windows_beside_none)?;
+        let other = other.ok_or(UI.windows_beside_none())?;
         let limit = self.split_limit();
         let fits = |above: bool| if above { limit.1 >= 0 } else { limit.0 >= 0 };
         let above = match self.meets(index) {
@@ -132,7 +132,7 @@ impl Scene {
         if fits(above) && self.can_go_back(&grown, true) {
             Ok((other, above))
         } else {
-            Err(UI.windows_beside_room)
+            Err(UI.windows_beside_room())
         }
     }
     /// The places of this window and of the other one, which has `true`.

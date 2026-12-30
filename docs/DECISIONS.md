@@ -7686,6 +7686,11 @@ file, and the change that does so returns the limit to 256 KiB (issue #1733). Th
 limit, stack, guards, W^X, kernel quotas and capabilities remain the same.
 Rollback: restore both limits and the address together with removal of the reader.
 
+Amendment of 30 December 2026 (issue #1733): texts are read directly from the language
+file, so the 22 tables are gone. The data/BSS limit is 256 KiB again and the code starts
+at `0x400f0000` again. Files now uses 211,592 bytes of data/BSS instead of 525,584. The
+code limit stays 192 KiB. Rollback: restore the tables, 512 KiB and `0x40130000` together.
+
 The native gate uses complete allocated app images and an independent disk
 decoder; cold reopen copies only a revalidated source/profile-bound disposable
 run. U03 remains open until the full route and regression actually pass.

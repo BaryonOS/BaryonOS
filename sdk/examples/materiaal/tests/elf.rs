@@ -14,7 +14,7 @@ fn actual_native_elf_has_five_bounded_segments_and_private_bss_buffers() {
         (0x40020000, true, false),
         (0x40030000, false, false),
         (0x400b0000, true, false),
-        (0x40130000, false, true),
+        (0x400f0000, false, true),
     ];
     for (segment, (va, writable, executable)) in image.segments[..5].iter().zip(expected) {
         assert_eq!(

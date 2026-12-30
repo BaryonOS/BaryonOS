@@ -135,7 +135,7 @@ fn dirty_close_has_safe_focus_named_dialog_and_no_implicit_transaction() {
             .iter()
             .find(|node| node.id == SemanticId::CloseDialog)
             .unwrap();
-        assert_eq!(dialog.label, UI.editor_close_app);
+        assert_eq!(dialog.label, UI.editor_close_app());
         for id in [
             SemanticId::SaveAndBack,
             SemanticId::KeepEditing,
@@ -296,7 +296,7 @@ fn lost_commit_never_closes_without_a_question_that_says_it_is_unknown() {
             assert!(!ui.app_close_ready());
             assert_eq!(ui.view().screen, Screen::ConfirmClose);
             assert_eq!(ui.view().focus, Focus::KeepEditing);
-            assert_eq!(question(ui), Some(UI.fs_answer_unknown.to_owned()));
+            assert_eq!(question(ui), Some(UI.fs_answer_unknown().to_owned()));
             assert_eq!(
                 ui.view().status,
                 Status::Failed(Error::Storage(StorageError::Uncertain))
@@ -377,7 +377,7 @@ fn ordinary_back_save_and_discard_do_not_close_the_app() {
             let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
             assert!(nodes[..count]
                 .iter()
-                .any(|n| n.id == SemanticId::CloseDialog && n.label == UI.editor_unsaved));
+                .any(|n| n.id == SemanticId::CloseDialog && n.label == UI.editor_unsaved()));
             if discard {
                 activate(ui, SemanticId::Discard).unwrap();
             } else {
@@ -466,13 +466,13 @@ fn after_a_lost_commit_back_and_discard_the_app_still_closes_after_a_question() 
             host.borrow_mut().drop_commit = true;
             assert!(finish_save(ui).is_err());
             ui.request_back().unwrap();
-            assert_eq!(question(ui), Some(UI.fs_answer_unknown.to_owned()));
+            assert_eq!(question(ui), Some(UI.fs_answer_unknown().to_owned()));
             // The list cannot be read any more.
             assert!(activate(ui, SemanticId::Discard).is_err());
             assert_eq!(ui.view().screen, Screen::Material);
             assert!(!ui.app_close_ready());
             ui.request_app_close().unwrap();
-            assert_eq!(question(ui), Some(UI.fs_answer_unknown.to_owned()));
+            assert_eq!(question(ui), Some(UI.fs_answer_unknown().to_owned()));
             activate(ui, SemanticId::KeepEditing).unwrap();
             // Without a document there is no editor to go back to.
             let screen = if new {
@@ -521,7 +521,7 @@ fn the_question_about_an_unknown_answer_fits_the_smallest_window() {
             assert!(drawn.iter().all(|t| t.lost == 0));
             let shown: Vec<_> = drawn.into_iter().map(|t| t.text).collect();
             let shown = shown.join(" ");
-            for word in UI.fs_answer_unknown.split(' ') {
+            for word in UI.fs_answer_unknown().split(' ') {
                 assert!(shown.contains(word), "{word} in {shown}");
             }
         }

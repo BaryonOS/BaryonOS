@@ -105,7 +105,7 @@ fn localized_creation_preserves_the_title_and_contents_of_an_existing_document()
             assert_eq!(ui.document().draft().unwrap().object, 1);
             ui.request_back().unwrap();
             ui.open(1).unwrap();
-            assert_eq!(ui.view().title, UI.new_document.as_bytes());
+            assert_eq!(ui.view().title, UI.new_document().as_bytes());
             assert_eq!(ui.view().contents, Some("Second"));
             ui.request_back().unwrap();
             ui.open(0).unwrap();
@@ -138,7 +138,7 @@ fn cancelled_names_and_stale_semantic_actions_preserve_document_and_disk() {
         let mut seq = 0;
         key(&mut ui, &mut seq, PhysicalKey::Escape);
         assert_eq!(ui.view().screen, Screen::Editor);
-        assert_eq!(ui.view().title, UI.new_document.as_bytes());
+        assert_eq!(ui.view().title, UI.new_document().as_bytes());
         assert_eq!(ui.view().contents, Some("Werk blijft bewaard."));
         assert_eq!(
             ui.activate_semantic(SemanticId::FormConfirm, generation),
@@ -319,7 +319,7 @@ fn filtered_creation_uses_the_entire_domain_and_search_reads_names_and_content()
                 .find(|node| node.id == SemanticId::MaterialList)
                 .unwrap()
                 .label,
-            UI.fs_no_matches
+            UI.fs_no_matches()
         );
         ui.set_search_query("").unwrap();
         assert_eq!(ui.view().objects.len(), 1);
@@ -364,13 +364,13 @@ fn a_failed_content_search_shows_name_matches_and_says_so() {
         assert_eq!(ui.view().status, Status::SearchNamesOnly);
         assert_eq!(
             nieuw_os_materiaal::render::status_label(ui.view().status),
-            UI.fs_search_names_only
+            UI.fs_search_names_only()
         );
         assert!(nieuw_os_graphics::text::labels::ENGLISH
-            .fs_search_names_only
+            .fs_search_names_only()
             .contains("Only names"));
         assert!(nieuw_os_graphics::text::labels::DUTCH
-            .fs_search_names_only
+            .fs_search_names_only()
             .contains("alleen namen"));
         // A later search that works finds the content match and clears the notice.
         host.borrow_mut().disk.fail_reads = false;
@@ -835,8 +835,8 @@ fn the_comparison_reads_the_same_in_columns_and_stacked_and_pages_without_a_keyb
             // The focus never stays on a control that no longer works.
             assert_eq!(ui.view().focus, Focus::Previous);
             // Each page also says which revisions it compares and where it is.
-            let sides = [(UI.compare_current, 2), (UI.compare_proposed, 1)]
-                .map(|(side, n)| format!("{side} · {} {n}", UI.editor_revision));
+            let sides = [(UI.compare_current(), 2), (UI.compare_proposed(), 1)]
+                .map(|(side, n)| format!("{side} · {} {n}", UI.editor_revision()));
             assert!(sides
                 .iter()
                 .all(|side| seen.iter().any(|(label, _)| label == side)));
@@ -844,24 +844,24 @@ fn the_comparison_reads_the_same_in_columns_and_stacked_and_pages_without_a_keyb
             seen.retain(|(label, _)| !sides.contains(label) && !label.contains("PgUp"));
             let part = |label: &str, value: &str| (label.to_string(), value.to_string());
             let line =
-                |n: usize, kind: &str| part(&format!("{} {n} · {kind}", UI.compare_line), "");
+                |n: usize, kind: &str| part(&format!("{} {n} · {kind}", UI.compare_line()), "");
             assert_eq!(
                 seen,
                 [
-                    part(UI.compare, &format!("{} 4", UI.compare_count)),
-                    line(2, UI.compare_changed),
-                    part(UI.compare_current, "Hotel in de stad"),
-                    part(UI.compare_proposed, "Hotel aan zee"),
-                    line(4, UI.compare_changed),
-                    part(UI.compare_current, UI.compare_empty),
-                    part(UI.compare_proposed, "Oude regel"),
-                    line(5, UI.compare_only_current),
-                    part(UI.compare_current, "Nieuw"),
-                    line(6, UI.compare_only_current),
-                    part(UI.compare_current, "Slot"),
-                    part(UI.compare_whole, ""),
-                    part(UI.compare_same, "Vertrek"),
-                    part(UI.compare_same, "Terug"),
+                    part(UI.compare(), &format!("{} 4", UI.compare_count())),
+                    line(2, UI.compare_changed()),
+                    part(UI.compare_current(), "Hotel in de stad"),
+                    part(UI.compare_proposed(), "Hotel aan zee"),
+                    line(4, UI.compare_changed()),
+                    part(UI.compare_current(), UI.compare_empty()),
+                    part(UI.compare_proposed(), "Oude regel"),
+                    line(5, UI.compare_only_current()),
+                    part(UI.compare_current(), "Nieuw"),
+                    line(6, UI.compare_only_current()),
+                    part(UI.compare_current(), "Slot"),
+                    part(UI.compare_whole(), ""),
+                    part(UI.compare_same(), "Vertrek"),
+                    part(UI.compare_same(), "Terug"),
                 ],
                 "{width}"
             );
@@ -1004,11 +1004,11 @@ fn a_restore_shows_the_name_it_brings_back_and_which_version_is_chosen() {
         let has = |ui: &Controller<'_, Port>, label: &str, value: &str| {
             compared(ui).contains(&(label.to_string(), value.to_string()))
         };
-        assert!(has(&ui, UI.compare, &format!("{} 1", UI.compare_count)));
-        let name = format!("{} · {}", UI.compare_name, UI.compare_changed);
+        assert!(has(&ui, UI.compare(), &format!("{} 1", UI.compare_count())));
+        let name = format!("{} · {}", UI.compare_name(), UI.compare_changed());
         assert!(has(&ui, &name, ""));
-        assert!(has(&ui, UI.compare_current, "Reis 2"));
-        assert!(has(&ui, UI.compare_proposed, "Reis"));
+        assert!(has(&ui, UI.compare_current(), "Reis 2"));
+        assert!(has(&ui, UI.compare_proposed(), "Reis"));
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
         let chosen = nodes[..count]
@@ -1018,7 +1018,7 @@ fn a_restore_shows_the_name_it_brings_back_and_which_version_is_chosen() {
             .unwrap();
         assert_eq!(
             chosen,
-            format!("{} · {} 1", UI.compare_proposed, UI.editor_revision)
+            format!("{} · {} 1", UI.compare_proposed(), UI.editor_revision())
         );
         // A restore takes its version out of the history and leaves a gap; the
         // volume does not name what lies behind it.
@@ -1029,7 +1029,7 @@ fn a_restore_shows_the_name_it_brings_back_and_which_version_is_chosen() {
         assert_eq!(ui.view().title, b"Reis 2");
         ui.begin_history().unwrap();
         ui.select_history(2).unwrap();
-        let name = format!("{} · {}", UI.compare_name, UI.compare_unknown);
+        let name = format!("{} · {}", UI.compare_name(), UI.compare_unknown());
         assert!(has(&ui, &name, ""), "{:?}", compared(&ui));
     });
 }
@@ -1115,7 +1115,7 @@ fn projects_navigation_tracks_the_active_filter_and_returns_focus() {
                 let count = frame.semantics(&mut nodes).unwrap();
                 assert!(nodes[..count]
                     .iter()
-                    .any(|node| node.id == SemanticId::Heading && node.label == UI.projects));
+                    .any(|node| node.id == SemanticId::Heading && node.label == UI.projects()));
                 assert!(nodes[..count]
                     .iter()
                     .any(|node| node.id == SemanticId::FilterSlot(slot) && node.focused));
@@ -1203,8 +1203,8 @@ fn a_save_conflict_shows_both_texts_and_nothing_happens_until_a_choice() {
         assert_eq!(ui.view().proposed, Some("Train at ten"));
         let shown = compared(ui);
         for (label, value) in [
-            (UI.conflict_yours, "Mine. Train at nine"),
-            (UI.conflict_theirs, "Train at ten"),
+            (UI.conflict_yours(), "Mine. Train at nine"),
+            (UI.conflict_theirs(), "Train at ten"),
         ] {
             assert!(shown.contains(&(label.into(), value.into())), "{shown:?}");
         }
@@ -1234,8 +1234,10 @@ fn a_save_conflict_shows_both_texts_and_nothing_happens_until_a_choice() {
         assert!(working(ui).contains(&SemanticId::Save));
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
-        assert!(nodes[..count].iter().any(|n| n.label == UI.conflict_choose));
-        assert!(nodes[..count].iter().all(|n| n.label != UI.editor_save));
+        assert!(nodes[..count]
+            .iter()
+            .any(|n| n.label == UI.conflict_choose()));
+        assert!(nodes[..count].iter().all(|n| n.label != UI.editor_save()));
         for _ in 0..2 {
             assert_eq!(
                 choose(ui, SemanticId::Save),
@@ -1258,8 +1260,8 @@ fn a_narrow_screen_draws_every_line_of_the_warning_that_text_is_lost() {
             // screen it is in small text, higher than a title. Its length decides per
             // language whether there is a second line.
             for (height, lines, warning) in [
-                (240, [(2, 20), (21, 36)], UI.conflict_compact),
-                (480, [(60, 78), (78, 96)], UI.conflict_help),
+                (240, [(2, 20), (21, 36)], UI.conflict_compact()),
+                (480, [(60, 78), (78, 96)], UI.conflict_help()),
             ] {
                 let viewport = Viewport::new(320 * f, height * f, scale, 2).unwrap();
                 ui.resize(viewport).unwrap();
@@ -1338,7 +1340,7 @@ fn keeping_both_stores_mine_as_a_second_file() {
         assert_eq!(ui.view().screen, Screen::Editor);
         assert_eq!(
             ui.view().title,
-            ["Trip", UI.conflict_copy].concat().as_bytes()
+            ["Trip", UI.conflict_copy()].concat().as_bytes()
         );
         assert_eq!(host.borrow_mut().bytes(0), b"Train at ten");
         assert_eq!(host.borrow_mut().bytes(1), b"Mine. Train at nine");
@@ -1474,10 +1476,10 @@ fn the_names_of_both_sides_fit_before_the_text_in_a_narrow_window() {
     for scale in [1, 2] {
         let font = Font::new(Size::Small, Weight::Regular, scale == 2);
         for name in [
-            UI.conflict_yours,
-            UI.conflict_theirs,
-            UI.compare_current,
-            UI.compare_proposed,
+            UI.conflict_yours(),
+            UI.conflict_theirs(),
+            UI.compare_current(),
+            UI.compare_proposed(),
         ] {
             // The text starts 76 px after the name.
             assert!(font.measure(name) <= 74 * scale, "{name}");
@@ -1516,9 +1518,9 @@ fn every_choice_says_what_it_does() {
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
         for effect in [
-            UI.conflict_mine_help,
-            UI.conflict_help,
-            UI.conflict_both_help,
+            UI.conflict_mine_help(),
+            UI.conflict_help(),
+            UI.conflict_both_help(),
         ] {
             assert!(nodes[..count].iter().any(|n| n.value == Some(effect)));
         }
@@ -1571,7 +1573,7 @@ fn the_name_of_the_draft_is_compared_and_not_an_older_one() {
         host.borrow_mut().seed_named(0, b"Other", b"Another file");
         assert!(try_save(&mut ui).is_err());
         let shown = compared(&ui);
-        for name in [UI.new_document, "Other"] {
+        for name in [UI.new_document(), "Other"] {
             assert!(shown.iter().any(|(_, value)| value == name), "{shown:?}");
         }
     });
@@ -1622,7 +1624,7 @@ fn a_small_screen_still_says_what_use_stored_does() {
         let room = l.list_previous.x - l.workspace_panel.x - 24;
         let font = Font::new(Size::Body, Weight::Semibold, false);
         assert!(viewport.logical_height() < 360);
-        let width = font.measure(UI.conflict_compact);
+        let width = font.measure(UI.conflict_compact());
         assert!(width <= room, "{width} of {room}");
     }
 }

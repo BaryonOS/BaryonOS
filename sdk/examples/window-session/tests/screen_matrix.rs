@@ -143,7 +143,7 @@ fn every_text_is_whole_and_readable() {
                 look(&scene, label);
             }
             scene.shell.open(Page::Settings);
-            click(&mut scene, &[UI.internet]);
+            click(&mut scene, &[UI.internet()]);
             for state in [
                 State::Starting,
                 State::Stopped,
@@ -250,9 +250,9 @@ fn appearance(scene: &mut Scene, theme: Theme, percent: u16) {
     scene.shell.open(Page::Settings);
     click(scene, &[settings::categories(&UI)[8].0]);
     // A small page has one button that goes to the next theme.
-    for next in [UI.light, UI.contrast] {
+    for next in [UI.light(), UI.contrast()] {
         if scene.shell.settings().theme() != theme {
-            click(scene, &[next, UI.dark, UI.light]);
+            click(scene, &[next, UI.dark(), UI.light()]);
         }
     }
     assert_eq!(scene.shell.settings().theme(), theme);
@@ -281,7 +281,7 @@ fn enlarged_window_names_stop_before_the_menu_button() {
     scene.select(1).unwrap();
     let button = scene.window_menu_button(1);
     let texts = drawn(&scene);
-    let prefix: String = UI.calculator.chars().take(4).collect();
+    let prefix: String = UI.calculator().chars().take(4).collect();
     assert_eq!(prefix.chars().count(), 4);
     assert!(texts.iter().any(|t| t.text.starts_with(&prefix)));
     assert!(!texts.iter().any(|t| t.ink.intersects(button)));
@@ -318,11 +318,14 @@ fn stopped_window_warning_fits_and_precedes_open_again() {
         scene.app_stopped(1);
         let texts = drawn(&scene);
         let body = scene.windows[1].body;
-        let button = texts.iter().find(|t| t.text == UI.app_open_again).unwrap();
+        let button = texts
+            .iter()
+            .find(|t| t.text == UI.app_open_again())
+            .unwrap();
         let warning: Vec<_> = texts
             .iter()
             .filter(|t| {
-                !t.text.is_empty() && UI.app_loss.contains(&t.text) && t.ink.intersects(body)
+                !t.text.is_empty() && UI.app_loss().contains(&t.text) && t.ink.intersects(body)
             })
             .collect();
         assert_eq!(
@@ -331,7 +334,7 @@ fn stopped_window_warning_fits_and_precedes_open_again() {
                 .map(|t| t.text.as_str())
                 .collect::<Vec<_>>()
                 .join(" "),
-            UI.app_loss
+            UI.app_loss()
         );
         for t in warning {
             assert!(inside(t.ink, body) && t.lost == 0);
@@ -362,7 +365,7 @@ fn unavailable_text_stays_inside_the_switcher_card() {
     let texts = drawn(&scene);
     let labels: Vec<_> = texts
         .iter()
-        .filter(|t| t.text == UI.switch_unavailable && t.ink.intersects(card))
+        .filter(|t| t.text == UI.switch_unavailable() && t.ink.intersects(card))
         .collect();
     assert_eq!(labels.len(), 1);
     assert!(inside(labels[0].ink, card));
@@ -370,7 +373,7 @@ fn unavailable_text_stays_inside_the_switcher_card() {
     let minimized = scene.switcher_card(2);
     let status = texts
         .iter()
-        .find(|t| t.text == UI.minimized && t.ink.intersects(minimized))
+        .find(|t| t.text == UI.minimized() && t.ink.intersects(minimized))
         .unwrap();
     assert!(inside(status.ink, minimized));
 }
@@ -391,7 +394,7 @@ fn enlarged_status_repaints_every_letter_when_the_fade_finishes() {
     let bounds = scene.clipboard_notice_bounds();
     let ink = drawn(&scene)
         .into_iter()
-        .find(|t| t.text == UI.not_responding && inside(t.ink, bounds))
+        .find(|t| t.text == UI.not_responding() && inside(t.ink, bounds))
         .unwrap()
         .ink;
     let tiles: Vec<_> = std::iter::from_fn(|| damage.next_tile()).collect();
@@ -412,8 +415,8 @@ fn populated_lock_date_and_zone_fit() {
     scene.shell.set_clock(Some(1_790_769_600));
     scene.shell.open(Page::Lock);
     let texts = drawn(&scene);
-    let zone = texts.iter().find(|t| t.text == UI.clock_utc).unwrap();
-    let september = UI.long_months.split_whitespace().nth(8).unwrap();
+    let zone = texts.iter().find(|t| t.text == UI.clock_utc()).unwrap();
+    let september = UI.long_months().split_whitespace().nth(8).unwrap();
     let date = texts.iter().find(|t| t.text.contains(september)).unwrap();
     let sign = scene.shell.controls(800, 500, 1)[0].unwrap().bounds;
     assert!(!zone.ink.intersects(date.ink));
@@ -465,10 +468,14 @@ fn populated_summary_keeps_all_three_actions_below_the_profile() {
         .collect();
     assert_eq!(actions.len(), 3);
     let texts = drawn(&scene);
-    let storage = texts.iter().find(|t| t.text == UI.device_storage).unwrap();
-    for (b, label) in actions
+    let storage = texts
         .iter()
-        .zip([UI.create_profile, UI.editor_back, UI.editor_cancel])
+        .find(|t| t.text == UI.device_storage())
+        .unwrap();
+    for (b, label) in
+        actions
+            .iter()
+            .zip([UI.create_profile(), UI.editor_back(), UI.editor_cancel()])
     {
         assert!(
             texts
@@ -516,7 +523,7 @@ fn header_distinguishes_an_unresponsive_window_from_a_confirmed_exit() {
             .iter()
             .any(|t| t.text == stale && t.ink.intersects(header)));
     };
-    check(&scene, UI.not_responding, UI.app_stopped);
+    check(&scene, UI.not_responding(), UI.app_stopped());
     scene.app_stopped(1);
-    check(&scene, UI.app_stopped, UI.not_responding);
+    check(&scene, UI.app_stopped(), UI.not_responding());
 }

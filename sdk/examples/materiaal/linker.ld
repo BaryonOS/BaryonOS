@@ -19,11 +19,11 @@ SECTIONS {
      document buffers need a new page. Keep all zero-fill out of the file. */
   .bss (NOLOAD) : { *(.bss._*) } :data
   .buffers (NOLOAD) : ALIGN(4096) { *(.bss .bss.*) *(COMMON) } :data
-  ASSERT(. <= 0x40130000, "data/BSS exceeds 512 KiB")
-  . = 0x40130000;
+  ASSERT(. <= 0x400f0000, "data/BSS exceeds 256 KiB")
+  . = 0x400f0000;
   .text : ALIGN(4096) { *(.text .text.*) } :code
   /* Fixed RX-only budget (ADR-MATERIAL-LIBRARY-20261102, 160->176 KiB on 26 Nov
-     2026; code 176->192 KiB and data 256->512 KiB on 23 Dec 2026); R, startup, entry,
+     2026, 176->192 KiB on 23 Dec 2026); R, startup, entry,
      stack and kernel per-process quotas stay unchanged. */
   ASSERT(SIZEOF(.text) <= 0x30000, "code exceeds 192 KiB")
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) *(.llvm_addrsig) }

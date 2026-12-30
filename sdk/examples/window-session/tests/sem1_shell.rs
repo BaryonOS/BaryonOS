@@ -118,7 +118,7 @@ fn lock_title_search_query_and_notice_follow_shell_state() {
     scene.shell.open(Page::Lock);
     assert_eq!(
         find(&nodes(&scene), sem1::PANEL).unwrap().label,
-        match nieuw_os_graphics::text::labels::UI.language_tag {
+        match nieuw_os_graphics::text::labels::UI.language_tag() {
             "en" => "Welcome",
             "nl" => "Welkom",
             tag => panic!("Missing lock heading for {tag}"),
@@ -139,7 +139,7 @@ fn lock_title_search_query_and_notice_follow_shell_state() {
     assert_eq!(field.role, Role::TextField);
     let close = find(&tree, sem1::SEARCH_CLOSE).unwrap();
     assert_eq!(close.role, Role::Button);
-    assert_eq!(close.label, nieuw_os_graphics::text::labels::UI.close);
+    assert_eq!(close.label, nieuw_os_graphics::text::labels::UI.close());
     assert_eq!(close.parent, sem1::PANEL);
     assert_eq!(
         (close.bounds.x, close.bounds.width, close.bounds.height),
@@ -180,7 +180,7 @@ fn settings_tell_the_whole_text_and_whether_the_choices_are_kept() {
         }
         let tree = nodes(&scene);
         assert!(tree.iter().any(|n| n.value == Some(&"dis".repeat(10))));
-        assert!(!tree.iter().any(|n| n.label == UI.temporary));
+        assert!(!tree.iter().any(|n| n.label == UI.temporary()));
         round_trip(&scene);
 
         scene.shell.open(Page::Settings);
@@ -192,13 +192,16 @@ fn settings_tell_the_whole_text_and_whether_the_choices_are_kept() {
         }
         let tree = nodes(&scene);
         let panel = find(&tree, sem1::PANEL).unwrap();
-        assert_eq!(panel.label, UI.display);
-        assert_eq!(panel.description, Some(UI.display_scope));
-        let note = tree.iter().find(|n| n.label == UI.temporary).unwrap();
+        assert_eq!(panel.label, UI.display());
+        assert_eq!(panel.description, Some(UI.display_scope()));
+        let note = tree.iter().find(|n| n.label == UI.temporary()).unwrap();
         assert_eq!((note.role, note.parent), (Role::Text, sem1::PANEL));
         let row = tree
             .iter()
-            .find(|n| n.label.starts_with(UI.blank_5.split(" · ").next().unwrap()))
+            .find(|n| {
+                n.label
+                    .starts_with(UI.blank_5().split(" · ").next().unwrap())
+            })
             .unwrap();
         assert!(note.bounds.y + note.bounds.height + 12 * s <= row.bounds.y);
         round_trip(&scene);
@@ -222,18 +225,18 @@ fn settings_expose_only_the_checked_motion_choice_as_pressed() {
         scene.shell.mouse(at, true, true, w, h, s);
         scene.shell.mouse(at, false, false, w, h, s);
     };
-    click(&mut scene, UI.accessibility);
+    click(&mut scene, UI.accessibility());
     for (i, stopped) in [false, true, false].into_iter().enumerate() {
         let tree = nodes(&scene);
         let motion = if stopped {
-            UI.motion_normal
+            UI.motion_normal()
         } else {
-            UI.reduce_on
+            UI.reduce_on()
         };
         let stop = if stopped {
-            UI.motion_stopped
+            UI.motion_stopped()
         } else {
-            UI.motion_stop
+            UI.motion_stop()
         };
         for (label, pressed) in [(motion, !stopped), (stop, stopped)] {
             let button = tree
@@ -250,7 +253,7 @@ fn settings_expose_only_the_checked_motion_choice_as_pressed() {
 
 #[test]
 fn orbit_windows_counts_open_slots_including_minimized_and_has_no_hidden_targets() {
-    let label = match nieuw_os_graphics::text::labels::UI.language_tag {
+    let label = match nieuw_os_graphics::text::labels::UI.language_tag() {
         "nl" => "Vensters",
         _ => "Windows",
     };
@@ -295,7 +298,7 @@ fn orbit_desktop_and_super_d_share_one_restore_state() {
         let tree = nodes(&scene);
         let home = tree
             .iter()
-            .find(|n| n.parent == sem1::DOCK && n.label == UI.desktop)
+            .find(|n| n.parent == sem1::DOCK && n.label == UI.desktop())
             .unwrap();
         assert_eq!(home.role, Role::Button);
         assert!(!home.states.contains(States::SELECTED));
@@ -342,7 +345,7 @@ fn desktop_restore_button_follows_the_snapshot_and_preserves_focus() {
         assert!(!scene.visible(0) && !scene.visible(1));
         let tree = nodes(&scene);
         let button = find(&tree, sem1::RESTORE_DESKTOP).unwrap();
-        assert_eq!(button.label, UI.restore_windows);
+        assert_eq!(button.label, UI.restore_windows());
         assert_eq!(button.role, Role::Button);
         assert!(button.states.contains(States::ENABLED));
         let b = button.bounds;
@@ -391,23 +394,23 @@ fn search_shows_and_restores_the_desktop_without_reopening_a_minimized_window() 
         let before = scene.shell.hidden;
         let home = nodes(&scene)
             .iter()
-            .find(|n| n.parent == sem1::DOCK && n.label == UI.desktop)
+            .find(|n| n.parent == sem1::DOCK && n.label == UI.desktop())
             .unwrap()
             .id;
         for (query, label, restore) in [
-            (&[D, E, S, K, T, O, P][..], UI.show_desktop, false),
-            (&[B, U, R, E, A, U, B, L, A, D], UI.restore_windows, true),
+            (&[D, E, S, K, T, O, P][..], UI.show_desktop(), false),
+            (&[B, U, R, E, A, U, B, L, A, D], UI.restore_windows(), true),
         ] {
             scene.shell.key(press(F3), w, h, s);
             assert_eq!(scene.shell.page(), Page::Search);
             if (w, h, s) == (1280, 720, 1) {
                 let tree = nodes(&scene);
                 for (i, expected) in [
-                    UI.files,
-                    UI.calculator,
-                    UI.open_documents,
-                    UI.settings,
-                    UI.cover_screen,
+                    UI.files(),
+                    UI.calculator(),
+                    UI.open_documents(),
+                    UI.settings(),
+                    UI.cover_screen(),
                 ]
                 .into_iter()
                 .enumerate()
@@ -466,9 +469,13 @@ fn desktop_search_omits_restore_when_the_only_visible_window_exits() {
     for key in [F3, D, E, S, K, T, O, P, Enter, F3, D, E, S, K, T, O, P] {
         scene.shell.key(press(key), 1280, 720, 1);
     }
-    assert!(nodes(&scene).iter().any(|n| n.label == UI.restore_windows));
+    assert!(nodes(&scene)
+        .iter()
+        .any(|n| n.label == UI.restore_windows()));
     scene.close_leaf(0, &mut damage).unwrap();
-    assert!(!nodes(&scene).iter().any(|n| n.label == UI.restore_windows));
+    assert!(!nodes(&scene)
+        .iter()
+        .any(|n| n.label == UI.restore_windows()));
     scene.shell.key(press(Enter), 1280, 720, 1);
     assert_eq!(scene.shell.page(), Page::Search);
     assert!(!scene.visible(0) && !scene.visible(1));
@@ -503,7 +510,7 @@ fn orbit_power_opens_only_the_trusted_session_and_respects_lock() {
         assert_eq!(power.role, Role::Button);
         assert_eq!(
             power.label,
-            match nieuw_os_graphics::text::labels::UI.language_tag {
+            match nieuw_os_graphics::text::labels::UI.language_tag() {
                 "nl" => "Aan/uit",
                 "en" => "Power",
                 _ => panic!("missing power label"),
@@ -570,7 +577,7 @@ fn orbit_clock_tracks_utc_dates_and_moves_with_its_notification_target() {
             assert_eq!(timer.bounds.y, status.y as u32);
             assert_eq!(
                 timer.description,
-                Some(if UI.language_tag == "nl" { nl } else { en })
+                Some(if UI.language_tag() == "nl" { nl } else { en })
             );
             round_trip(&scene);
         }
@@ -599,7 +606,7 @@ fn desktop_frames_dock_and_header_follow_window_state() {
         assert!(!other.states.contains(States::SELECTED));
         assert_eq!(
             find(&tree, sem1::HEADER_STATUS).unwrap().label,
-            match nieuw_os_graphics::text::labels::UI.language_tag {
+            match nieuw_os_graphics::text::labels::UI.language_tag() {
                 "en" => "Notifications · Alt+N",
                 "nl" => "Meldingen · Alt+N",
                 tag => panic!("missing label for {tag}"),
@@ -634,7 +641,7 @@ fn desktop_frames_dock_and_header_follow_window_state() {
         assert_eq!(status.label, Notice::Copied.label());
         assert_eq!(status.live, Live::Polite);
         assert!(scene.set_app_is_busy(true) && !scene.set_app_is_busy(true));
-        let busy = nieuw_os_graphics::text::labels::UI.app_is_busy;
+        let busy = nieuw_os_graphics::text::labels::UI.app_is_busy();
         assert_eq!(
             find(&nodes(&scene), sem1::HEADER_STATUS).unwrap().label,
             busy
@@ -658,7 +665,7 @@ fn the_window_filter_exposes_only_matching_hit_targets_and_keeps_field_focus() {
         let id = sem1::PALETTE_ROW + 1;
         let tree = nodes(&scene);
         assert!(find(&tree, sem1::DOCK).is_none());
-        assert_eq!(find(&tree, id).unwrap().label, UI.calculator);
+        assert_eq!(find(&tree, id).unwrap().label, UI.calculator());
         assert_eq!(
             tree.iter()
                 .filter(|n| n.parent == sem1::PALETTE && n.role == Role::Button)
@@ -679,7 +686,7 @@ fn the_window_filter_exposes_only_matching_hit_targets_and_keeps_field_focus() {
         assert!(find(&tree, sem1::PALETTE_ROW).is_none());
         let row = find(&tree, id).unwrap();
         assert!(row.states.contains(States::SELECTED));
-        assert_eq!(row.label, UI.calculator);
+        assert_eq!(row.label, UI.calculator());
         let bounds = row.bounds;
         let x = bounds.x + bounds.width / 2;
         let y = bounds.y + bounds.height / 2;
@@ -707,7 +714,7 @@ fn an_empty_result_is_named_and_a_stale_query_never_crosses_lock() {
     let field = find(&tree, sem1::PALETTE_FIELD).unwrap();
     assert_eq!(
         field.description,
-        Some(nieuw_os_graphics::text::labels::UI.no_matching_window)
+        Some(nieuw_os_graphics::text::labels::UI.no_matching_window())
     );
     assert!(!tree
         .iter()
@@ -856,14 +863,14 @@ fn search_opens_the_window_overview_without_switching_or_crossing_a_cover() {
                 size,
                 query,
                 click,
-                UI.show_windows,
+                UI.show_windows(),
                 Command::Windows,
             );
             scene.show_windows(&mut damage);
             assert!(scene.switcher_is_open());
             let tree = nodes(&scene);
             let dialog = find(&tree, sem1::SWITCHER).unwrap();
-            assert_eq!(dialog.description, Some(UI.windows_hint));
+            assert_eq!(dialog.description, Some(UI.windows_hint()));
             assert_overview_close(&tree);
             assert_eq!(scene.focused, focused);
             assert!(scene.switcher_key(press(Escape), &mut damage).unwrap());
@@ -903,7 +910,7 @@ fn overview_cancel_preserves_desktop_restore_and_selection_consumes_it() {
                 size,
                 &[W, I, N, D, O, W, S],
                 false,
-                UI.show_windows,
+                UI.show_windows(),
                 Command::Windows,
             );
             scene.show_windows(&mut damage);
@@ -936,7 +943,7 @@ fn search_opens_notifications_only_from_the_desktop() {
                 (w, h, s),
                 query,
                 click,
-                UI.system_notifications,
+                UI.system_notifications(),
                 Command::Notifications,
             );
             scene.open_notifications(&mut damage);
@@ -968,10 +975,10 @@ fn the_notifications_tree_tracks_the_selected_source_and_hides_it_on_lock() {
         let tree = nodes(&scene);
         assert_eq!(
             find(&tree, sem1::NOTIFICATIONS).unwrap().description,
-            Some(UI.notice_hint)
+            Some(UI.notice_hint())
         );
         let selected = find(&tree, id).unwrap();
-        assert_eq!(selected.label, UI.clipboard_title);
+        assert_eq!(selected.label, UI.clipboard_title());
         assert_eq!(selected.description, Some(Notice::Copied.label()));
         assert!(selected.states.contains(States::SELECTED));
         assert_eq!(selected.bounds.y, scene.notification_row(1).y as u32);
@@ -980,7 +987,7 @@ fn the_notifications_tree_tracks_the_selected_source_and_hides_it_on_lock() {
         assert!(button.states.contains(States::FOCUSED));
         assert!(tree
             .iter()
-            .any(|n| n.label == UI.calculator && n.role == Role::ListItem));
+            .any(|n| n.label == UI.calculator() && n.role == Role::ListItem));
         assert!(find(&tree, sem1::FRAME).is_none());
         scene
             .palette_key(press(PhysicalKey::Delete), &mut damage)
@@ -1008,7 +1015,7 @@ fn older_notifications_are_reachable_without_dismissing_newer_sources() {
         round_trip(scene);
         let tree = nodes(scene);
         let next = find(&tree, sem1::NEXT_NOTIFICATION).unwrap();
-        assert_eq!((next.role, next.label), (Role::Button, UI.setup_next));
+        assert_eq!((next.role, next.label), (Role::Button, UI.setup_next()));
         let id = find(&tree, sem1::DISMISS).unwrap().described_by.unwrap();
         assert!(find(&tree, id).unwrap().states.contains(States::SELECTED));
         id
@@ -1022,7 +1029,7 @@ fn older_notifications_are_reachable_without_dismissing_newer_sources() {
     let oldest = selected(&scene);
     assert_eq!(
         find(&nodes(&scene), oldest).unwrap().label,
-        UI.clipboard_title
+        UI.clipboard_title()
     );
     for _ in 0..3 {
         scene
@@ -1047,8 +1054,8 @@ fn empty_notifications_offer_only_close() {
     round_trip(&scene);
     let tree = nodes(&scene);
     let panel = find(&tree, sem1::NOTIFICATIONS).unwrap();
-    assert_eq!(panel.value, Some(UI.no_notifications));
-    assert_eq!(panel.description, Some(UI.esc_back));
+    assert_eq!(panel.value, Some(UI.no_notifications()));
+    assert_eq!(panel.description, Some(UI.esc_back()));
     assert!(find(&tree, sem1::CLOSE_NOTIFICATIONS)
         .unwrap()
         .states
@@ -1193,24 +1200,24 @@ fn the_window_menu_has_the_same_rows_for_pointer_and_keyboard() {
         let body = round_trip(&scene);
         let menu = scene.window_menu_bounds();
         let hints = nodes(&scene);
-        for (i, label) in [UI.move_window, UI.size_window].into_iter().enumerate() {
+        for (i, label) in [UI.move_window(), UI.size_window()].into_iter().enumerate() {
             let hint = find(&hints, sem1::WINDOW_MENU_HINT + i as u32).unwrap();
             assert_eq!(hint.label, label);
             assert_eq!(hint.parent, sem1::WINDOW_MENU);
             assert_eq!(hint.role, Role::Text);
         }
         let labels = [
-            UI.minimize_window,
-            UI.arrange_windows,
-            UI.windows_beside,
-            UI.focus_window,
-            UI.close_window,
+            UI.minimize_window(),
+            UI.arrange_windows(),
+            UI.windows_beside(),
+            UI.focus_window(),
+            UI.close_window(),
         ];
         for (i, label) in labels.into_iter().enumerate() {
             let tree = nodes(&scene);
             let panel = find(&tree, sem1::WINDOW_MENU).unwrap();
             assert!(panel.states.contains(States::MODAL));
-            assert_eq!(panel.description, Some(UI.files));
+            assert_eq!(panel.description, Some(UI.files()));
             assert_eq!(panel.bounds.x, menu.x as u32);
             assert_eq!(panel.bounds.y, menu.y as u32);
             assert!(find(&tree, sem1::FRAME).is_none());
@@ -1221,7 +1228,10 @@ fn the_window_menu_has_the_same_rows_for_pointer_and_keyboard() {
             assert_eq!(item.label, label);
             assert!(item.states.contains(States::FOCUSED));
             assert_eq!(item.states.contains(States::ENABLED), i != 2);
-            assert_eq!(item.description, (i == 2).then_some(UI.windows_beside_none));
+            assert_eq!(
+                item.description,
+                (i == 2).then_some(UI.windows_beside_none())
+            );
             scene
                 .palette_key(press(PhysicalKey::Down), &mut damage)
                 .unwrap();
@@ -1285,14 +1295,14 @@ fn paired_window_menu_keeps_action_ids_and_swaps_at_the_announced_bounds() {
     tap(&mut scene, &mut damage, menu);
     let tree = nodes(&scene);
     let swap = find(&tree, sem1::WINDOW_MENU_SWAP).unwrap();
-    assert_eq!(swap.label, UI.windows_swap);
+    assert_eq!(swap.label, UI.windows_swap());
     assert_eq!(swap.role, Role::MenuItem);
     assert_eq!(swap.parent, sem1::WINDOW_MENU);
     assert!(swap.states.contains(States::ENABLED));
     let focus = find(&tree, sem1::WINDOW_MENU_ITEM + 3).unwrap();
     let close = find(&tree, sem1::WINDOW_MENU_ITEM + 4).unwrap();
-    assert_eq!(focus.label, UI.focus_window);
-    assert_eq!(close.label, UI.close_window);
+    assert_eq!(focus.label, UI.focus_window());
+    assert_eq!(close.label, UI.close_window());
     let b = swap.bounds;
     assert!(b.y < focus.bounds.y && focus.bounds.y < close.bounds.y);
     for down in [true, false] {
@@ -1352,15 +1362,15 @@ fn the_window_chooser_exposes_only_visible_cards_after_the_preview_delay() {
         round_trip(&scene);
         let tree = nodes(&scene);
         let dialog = find(&tree, sem1::SWITCHER).unwrap();
-        assert_eq!(dialog.label, UI.switch_window);
-        assert_eq!(dialog.description, Some(UI.switch_hint));
+        assert_eq!(dialog.label, UI.switch_window());
+        assert_eq!(dialog.description, Some(UI.switch_hint()));
         assert!(find(&tree, sem1::CLOSE_SWITCHER).is_none());
         assert!(find(&tree, sem1::DOCK).is_none());
         assert!(find(&tree, sem1::FRAME).is_none());
         let card = find(&tree, sem1::SWITCHER_CARD + 1).unwrap();
         assert_eq!(card.parent, dialog.id);
-        assert_eq!(card.label, UI.calculator);
-        assert_eq!(card.description, Some(UI.minimized));
+        assert_eq!(card.label, UI.calculator());
+        assert_eq!(card.description, Some(UI.minimized()));
         assert_eq!(card.value, None);
         assert!(card.states.contains(States::FOCUSED));
         assert!(card.states.contains(States::SELECTED));
@@ -1382,7 +1392,7 @@ fn assert_overview_close(tree: &[Node<'_>]) {
     let close = find(tree, sem1::CLOSE_SWITCHER).unwrap();
     assert_eq!(close.parent, sem1::SWITCHER);
     assert_eq!(close.role, Role::Button);
-    assert_eq!(close.label, nieuw_os_graphics::text::labels::UI.close);
+    assert_eq!(close.label, nieuw_os_graphics::text::labels::UI.close());
     assert!(close.states.contains(States::ENABLED));
 }
 
@@ -1390,7 +1400,7 @@ fn assert_overview_close(tree: &[Node<'_>]) {
 fn overview_distinguishes_minimized_windows_without_disclosing_app_data() {
     use nieuw_os_graphics::text::labels::UI;
     for (w, h, s) in SIZES {
-        for (minimized, expected) in [(false, UI.switch_open), (true, UI.minimized)] {
+        for (minimized, expected) in [(false, UI.switch_open()), (true, UI.minimized())] {
             let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
             let mut damage = Damage::new(w, h).unwrap();
             scene.select(0).unwrap();
@@ -1403,7 +1413,7 @@ fn overview_distinguishes_minimized_windows_without_disclosing_app_data() {
             assert!(scene.switcher_key(tab, &mut damage).unwrap());
             let tree = nodes(&scene);
             let selected = find(&tree, sem1::SWITCHER_CARD).unwrap();
-            assert_eq!(selected.description, Some(UI.switch_selected));
+            assert_eq!(selected.description, Some(UI.switch_selected()));
             assert!(selected.states.contains(States::SELECTED));
             let card = find(&tree, sem1::SWITCHER_CARD + 1).unwrap();
             assert_eq!(card.description, Some(expected));
@@ -1427,12 +1437,12 @@ fn open_windows_keeps_slot_ids_for_stopped_apps_and_never_crosses_lock() {
     round_trip(&scene);
     let tree = nodes(&scene);
     let dialog = find(&tree, sem1::SWITCHER).unwrap();
-    assert_eq!(dialog.label, UI.resume_work);
-    assert_eq!(dialog.description, Some(UI.windows_hint));
+    assert_eq!(dialog.label, UI.resume_work());
+    assert_eq!(dialog.description, Some(UI.windows_hint()));
     assert_overview_close(&tree);
     assert!(find(&tree, sem1::SWITCHER_CARD).is_none());
     let card = find(&tree, sem1::SWITCHER_CARD + 1).unwrap();
-    assert_eq!(card.description, Some(UI.switch_unavailable));
+    assert_eq!(card.description, Some(UI.switch_unavailable()));
     assert!(card.states.contains(States::FOCUSED));
     assert!(find(&tree, sem1::OPEN_AGAIN + 1).is_none());
     scene.shell.lock();
@@ -1459,7 +1469,7 @@ fn the_empty_chooser_keeps_focus_without_offering_closed_windows() {
     assert!(dialog.states.contains(States::FOCUSED));
     assert_eq!(
         dialog.description,
-        Some(nieuw_os_graphics::text::labels::UI.no_windows)
+        Some(nieuw_os_graphics::text::labels::UI.no_windows())
     );
     assert_overview_close(&tree);
     assert_eq!(tree.iter().filter(|n| n.parent == dialog.id).count(), 1);

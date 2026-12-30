@@ -224,9 +224,9 @@ class UiTextTests(unittest.TestCase):
         """
         source = (checker.ROOT / "ui/native/src/render.rs").read_text(encoding="utf-8")
         body = source[source.index("fn status_labels("):source.index("pub fn status_label(")]
-        pairs = [re.findall(r"&ui\s*\.(\w+)", pair) for pair in re.findall(r"\[(\s*&ui[^\]]*)\]", body)]
+        pairs = [re.findall(r"Key::(\w+)", pair) for pair in re.findall(r"\[(\s*Key::[^\]]*)\]", body)]
         self.assertGreater(len(pairs), 40, "status_labels in render.rs has another form")
-        self.assertEqual(sum(map(len, pairs)), body.count("&ui."), "a status text is not measured")
+        self.assertEqual(sum(map(len, pairs)), body.count("Key::"), "a status text is not measured")
         # Letter-set records: Body regular at 100 % and 200 %, then Body semibold.
         room = {pair[-1]: (272, 1, 6) for pair in pairs} | {"conflict_compact": (264, 2, 7),
                                                                 "fs_recent_short": (88, 2, 7)}
