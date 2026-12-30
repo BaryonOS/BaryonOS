@@ -5,6 +5,15 @@ Check technical claims against primary sources, recording title, author/organisa
 Keep PROJECT-STATE.md current and concise. Record new decisions as ADR files in `docs/decisions/` (the historical register stays in DECISIONS.md), with consequences and review criteria. Do not put complete logs in permanent instructions.
 Write active public documentation in clear, professional English; technical identifiers remain unchanged. Do not invent claims of resistance to hacking, compatibility or compliance.
 
+## Website text
+
+Before changing text in `docs/pages-source/`, read the section on structure in
+[EDITORIAL-STANDARD.md](EDITORIAL-STANDARD.md) and `Text` and `Languages` in
+[pages-source/README.md](pages-source/README.md). The main pages open with facts, not with
+a question or a story, and keep working, designed and missing functions separate. A text
+change on a main page covers all five languages in one pull request; first check open pull
+requests for changes to the same pages.
+
 ## Token-efficient project documentation
 
 The lightweight, cross-client navigation layer is `docs/project-docs/`. Every agent
