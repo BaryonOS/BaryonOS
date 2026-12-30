@@ -360,30 +360,6 @@ pub(super) fn close_phase(fw: &Firmware) {
     }
 }
 
-/// Identity-mapped physical reads of firmware ACPI tables before EBS.
-#[cfg(feature = "product-boot-test")]
-struct Physical;
-
-#[cfg(feature = "product-boot-test")]
-impl boot_protocol::acpi::PhysicalRead for Physical {
-    fn read(&mut self, address: u64, output: &mut [u8]) -> Result<(), boot_protocol::acpi::Error> {
-        if address == 0 || address.checked_add(output.len() as u64).is_none() {
-            return Err(boot_protocol::acpi::Error::Address);
-        }
-        // SAFETY: Before EBS, UEFI identity-maps memory and the firmware's ACPI
-        // tables are trusted like its protocol pointers (M1); the span does not
-        // wrap and is copied into a live caller buffer of that length.
-        unsafe {
-            ptr::copy_nonoverlapping(
-                address as usize as *const u8,
-                output.as_mut_ptr(),
-                output.len(),
-            )
-        };
-        Ok(())
-    }
-}
-
 /// REL-05 §10.1 detection for the product loader (ADR-B03-PRODUCT-TPM-20261217
 /// item 2), read-only, plus the TCG2 instance for the PCR 13 extend:
 /// - no TCG2 and an ACPI root without `TPM2`: `Absent`;
@@ -446,7 +422,7 @@ fn protocol(fw: &Firmware) -> Result<Option<*mut Tcg2>, Fail> {
         return Ok(Some(protocol));
     }
     let mut root = [0u8; boot_protocol::acpi::MAX_TABLE_SIZE];
-    match boot_protocol::acpi::root_has(&fw.acpi_handoff, &mut Physical, &mut root, b"TPM2") {
+    match boot_protocol::acpi::root_has(&fw.acpi_handoff, &mut super::pci_root::Physical, &mut root, b"TPM2") {
         Ok(false) => Ok(None),
         _ => Err((b"TPM2_TABLE", 0)),
     }

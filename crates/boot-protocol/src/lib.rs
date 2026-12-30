@@ -24,6 +24,8 @@ mod legacy;
 pub mod medium;
 #[cfg(not(feature = "smp-legacy-wire"))]
 pub mod pci_bar;
+#[cfg(not(feature = "smp-legacy-wire"))]
+pub mod pci_root;
 #[cfg(feature = "smp-legacy-wire")]
 pub mod smp;
 #[cfg(not(feature = "smp-legacy-wire"))]

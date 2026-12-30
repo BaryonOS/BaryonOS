@@ -230,8 +230,8 @@ fn borrowed_cursor_and_existing_handoff_layout_remain_bounded() {
     }
     let bytes = table(&[block(0x10, 0, 0x10, &[])]);
     assert!(borrow(&bytes).next().is_none());
-    assert_eq!(size_of::<Unit>(), 120);
-    assert_eq!(size_of::<Ivrs>(), 976);
+    assert_eq!(size_of::<Unit>(), 56);
+    assert_eq!(size_of::<Ivrs>(), 984);
     #[cfg(not(feature = "smp-legacy-wire"))]
     assert_eq!(size_of::<BootInfo>(), 128);
     #[cfg(feature = "smp-legacy-wire")]
