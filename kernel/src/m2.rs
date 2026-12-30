@@ -8,7 +8,7 @@ mod clock;
 mod hw_inventory;
 #[cfg(any(feature = "native-window-session", feature = "native-nvme-probe"))]
 mod install_token;
-#[cfg(feature = "native-xhci-probe")]
+#[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
 mod iommu;
 #[cfg(any(feature = "native-smp", feature = "milestone-m3"))]
 pub(crate) mod lock;
@@ -115,12 +115,17 @@ fn disk() -> BootDisk {
     unsafe { DISK }
 }
 /// The last bus of root bus 0, when the loader knows it. 0: no bridge is followed.
-#[cfg(feature = "usb-input")]
+#[cfg(all(feature = "usb-input", not(feature = "native-nvme-probe")))]
 fn last_bus() -> u8 {
     match disk() {
         BootDisk::Captured { last_bus, .. } | BootDisk::Installer { last_bus, .. } => last_bus,
         BootDisk::Unavailable | BootDisk::Rejected => 0,
     }
+}
+/// The machine of the trial has one root bus.
+#[cfg(feature = "native-nvme-probe")]
+fn last_bus() -> u8 {
+    0xff
 }
 #[cfg(feature = "native-window-session")]
 pub(crate) fn volume_id() -> [u8; 16] {
@@ -304,23 +309,18 @@ extern "C" fn run() -> ! {
     // Pinned DMA pages are mapped while new tables are still identity-accessible.
     #[cfg(feature = "virtio-snd-transport")]
     let snd_pool = snd::prepare(frames, &mut paging);
-    #[cfg(feature = "native-nvme-probe")]
-    let nvme_pages = nvme::reserve(frames, &mut paging, zero);
     #[cfg(feature = "native-window-session-net")]
-    let installed_pages = match disk() {
+    let nvme_disk = match disk() {
         BootDisk::Installer {
             route, last_bus, ..
-        } if choosing
-            && !route.is_some_and(|(path, _)| nvme::fixture_path(path.steps()))
-            && nvme::vm_slot(last_bus) =>
-        {
-            Some(nvme::reserve(frames, &mut paging, zero))
+        } if choosing && !route.is_some_and(|(path, _)| nvme::fixture_path(path.steps())) => {
+            nvme::vm_slot(last_bus)
         }
         BootDisk::Captured { drive, .. }
             if matches!(drive.kind, boot_protocol::boot_disk::Kind::Nvme { .. })
                 && nvme::fixture_path(drive.path.steps()) =>
         {
-            Some(nvme::reserve(frames, &mut paging, zero))
+            Some(nvme::place(drive.path.steps()))
         }
         _ => None,
     };
@@ -347,12 +347,13 @@ extern "C" fn run() -> ! {
         paging.begin_scratch(frames);
         #[cfg(not(feature = "usb-input"))]
         xhci::run(_discovery, &map, frames, &mut paging);
-        #[cfg(feature = "usb-input")]
+        // The trial of the disk chooses which of the two starts first.
+        #[cfg(all(feature = "usb-input", not(feature = "native-nvme-probe")))]
         {
             #[cfg(feature = "native-window-session-net")]
-            let disk = installed_pages.is_some();
+            let disk = nvme_disk;
             #[cfg(not(feature = "native-window-session-net"))]
-            let disk = false;
+            let disk = None;
             xhci::start_session(_discovery, disk, &map, frames, &mut paging);
         }
     }
@@ -366,12 +367,12 @@ extern "C" fn run() -> ! {
     {
         // Single BSP, IF=0: the same bounded scratch activation as above.
         paging.begin_scratch(frames);
-        nvme_probe::run(frames, &mut paging, nvme_pages, &map);
+        nvme_probe::run(_discovery, frames, &mut paging, &map);
     }
     #[cfg(feature = "native-window-session-net")]
-    if let Some(pages) = installed_pages {
+    if nvme_disk.is_some() {
         paging.begin_scratch(frames);
-        m3::open_nvme(frames, &mut paging, pages, &map);
+        m3::open_nvme(_discovery, frames, &mut paging, &map);
     }
     paging.audit(frames);
     assert_eq!(paging.leaf(text_start()) & (2 | (1 << 63)), 0);

@@ -33,7 +33,8 @@ test-xhci-readonly-fault = ["native-xhci-probe"]
 nvme-disk = ["if0-device-window", "dep:pci-core", "dep:nvme-driver"]
 # Issue 1755: kernel-only start, transfer, reset and refusal of an emulated NVMe disk
 # (IF0, polling), on bus 0 and behind a root port. No syscall, ring-3 path or capability.
-native-nvme-probe = ["dep:install-plan", "milestone-m2", "nvme-disk"]
+# With an IOMMU also USB beside it, and a disk that reaches for other memory.
+native-nvme-probe = ["dep:install-plan", "milestone-m2", "nvme-disk", "usb-input"]
 test-xhci-dma-fault = ["native-xhci-probe"]
 test-xhci-no-dmar = ["native-xhci-probe"]
 native-rtc = ["milestone-m2", "dep:nieuw-os-rtc"]
