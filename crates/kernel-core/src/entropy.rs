@@ -127,8 +127,12 @@ impl Gather {
             };
         }
         let whole = &self.bytes[..end];
-        let (first, second) = whole.split_at(end / 2);
-        if whole.iter().all(|byte| *byte == whole[0]) || (end >= 16 && first == second) {
+        let half = end / 2;
+        if whole.iter().all(|byte| *byte == whole[0])
+            || (end >= 16 && whole[..half] == whole[half..2 * half])
+        {
+            // A refused answer cannot be read, whatever the caller does with the error.
+            self.wipe();
             return Err(Fault::Stuck);
         }
         Ok(true)
@@ -268,8 +272,10 @@ mod tests {
         let mut repeats = Gather::new(64).unwrap();
         assert_eq!(repeats.answer(&half), Ok(false));
         assert_eq!(repeats.answer(&half), Err(Fault::Stuck));
-        repeats.wipe();
         assert_eq!((repeats.bytes(), repeats.bytes), (None, [0; 64]));
+        // An odd length has a last byte that belongs to neither half.
+        let odd: [u8; 17] = core::array::from_fn(|at| at as u8 % 8);
+        assert_eq!(Gather::new(17).unwrap().answer(&odd), Err(Fault::Stuck));
         assert_eq!(Gather::new(32).unwrap().answer(&[0; 32]), Err(Fault::Stuck));
         assert_eq!(Gather::new(8).unwrap().answer(&[1; 9]), Err(Fault::Stuck));
     }
