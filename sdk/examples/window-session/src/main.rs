@@ -153,11 +153,11 @@ fn check_assist(link: nieuw_os_window_session::boot::AssistLink, boot: &Bootstra
     const ASSIST_READ: u64 = 1 << 22;
     const ACTIVE: u64 = 1;
     const ABSENT_PID: u64 = 0xFFFF;
-    const INVALID: i64 = -1;
-    const TYPE: i64 = -6;
-    const CLOSED: i64 = -9;
-    const NOSYS: i64 = -2;
-    const BAD_HANDLE: i64 = -4;
+    const INVALID: i16 = -1;
+    const TYPE: i16 = -6;
+    const CLOSED: i16 = -9;
+    const NOSYS: i16 = -2;
+    const BAD_HANDLE: i16 = -4;
     let record = native::assist_of(link.observe, link.broker).unwrap_or_else(|_| fail(43));
     if record[0] != ASSIST_READ || record[2] != ACTIVE {
         fail(44);

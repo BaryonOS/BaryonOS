@@ -270,12 +270,14 @@ impl Transport for Port {
         if clipboard {
             host.clip_attempts += 1;
             if matches!(host.fault, Fault::AgainOnce) && host.clip_attempts == 1 {
-                return Err(RuntimeError::Kernel(capability_core::Error::Again.code()));
+                return Err(RuntimeError::Kernel(
+                    capability_core::Error::Again.code() as i16
+                ));
             }
         }
         host.engine
             .send(APP, endpoint.handle().raw(), &request)
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         let ingress = host.roots[3];
         let actual = host.engine.receive(SERVER, ingress).unwrap();
         host.respond(actual);
@@ -293,7 +295,7 @@ impl Transport for Port {
         let actual = host
             .engine
             .receive(APP, endpoint.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         let message = Received::from_bytes(actual.encode(), actual.len as u64)?;
         host.transferred = message.cap(0).map(|cap| cap.handle.raw());
         Ok(message)
@@ -307,7 +309,7 @@ impl Transport for Port {
         host.closed.push(handle.raw());
         host.engine
             .close(APP, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
 }
 fn session(host: &Rc<RefCell<Host>>) -> Session<Port> {

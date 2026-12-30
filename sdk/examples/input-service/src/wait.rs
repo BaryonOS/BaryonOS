@@ -215,21 +215,21 @@ mod tests {
                     e.handle().raw(),
                     &Message::decode(m.as_bytes()).unwrap(),
                 )
-                .map_err(|e| IpcError::Kernel(e.code()))
+                .map_err(|e| IpcError::Kernel(e.code() as i16))
         }
         fn receive(&mut self, e: ReceiveEndpoint) -> Result<Received, IpcError> {
             let m = self
                 .engine
                 .borrow_mut()
                 .receive(self.pid, e.handle().raw())
-                .map_err(|e| IpcError::Kernel(e.code()))?;
+                .map_err(|e| IpcError::Kernel(e.code() as i16))?;
             Received::from_bytes(m.encode(), u64::from(m.len))
         }
         fn close(&mut self, h: Handle) -> Result<(), IpcError> {
             self.engine
                 .borrow_mut()
                 .close(self.pid, h.raw())
-                .map_err(|e| IpcError::Kernel(e.code()))
+                .map_err(|e| IpcError::Kernel(e.code() as i16))
         }
     }
     struct Model {
@@ -369,7 +369,7 @@ mod tests {
                     Interest::Receive(e) => (e.handle(), RECV),
                 };
                 if e.endpoint_queue_ready(POLICY, h.raw(), r)
-                    .map_err(|e| IpcError::Kernel(e.code()))?
+                    .map_err(|e| IpcError::Kernel(e.code() as i16))?
                 {
                     mask |= 1 << i;
                 }
