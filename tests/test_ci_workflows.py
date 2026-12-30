@@ -1423,6 +1423,8 @@ tar() { echo extracted; exit 99; }
         self.assertLess(job["steps"].index(trial), job["steps"].index(upload))
         for key in ("path", "required-paths"):
             self.assertIn("build/n/run/installer-kernel/service.json", upload["with"][key].splitlines())
+        # service-<id>/<case>/start-<name>-serial.txt
+        self.assertIn("build/n/run/installer-kernel/*/*/*serial.txt", upload["with"]["path"].splitlines())
 
     def test_nightly_unlock_and_digest_preserve_their_reports(self):
         apps = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["apps"]

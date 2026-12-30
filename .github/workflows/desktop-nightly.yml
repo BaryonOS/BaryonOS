@@ -124,7 +124,7 @@ jobs:
           path: |
             build/a/run/installer-kernel/account.json
             build/n/run/installer-kernel/service.json
-            build/n/run/installer-kernel/*/*serial.txt
+            build/n/run/installer-kernel/*/*/*serial.txt
             build/desktop-nightly/manifest.json
             build/desktop-nightly/idle-rounds-report.json
             build/desktop-nightly/reopen-app-*-report.json
