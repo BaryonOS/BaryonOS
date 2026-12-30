@@ -135,6 +135,12 @@ fn existing_drbg_entropy_and_reseed_keep_byte_exact_legacy_outputs() {
     old_drbg_fill(&mut expected_key, &mut expected);
     actual.fill(&mut output);
     assert_eq!(output, expected);
+    // The step of the loader that gives each kind of secret bytes of its own.
+    expected_key = old_kdf(&expected_key, b"purpose", b"a label");
+    actual.purpose(b"a label");
+    old_drbg_fill(&mut expected_key, &mut expected);
+    actual.fill(&mut output);
+    assert_eq!(output, expected);
 }
 
 #[derive(Clone)]
@@ -152,11 +158,11 @@ impl EntropySource for Source {
 }
 /// `kept` is the state of the service's own generator: it goes into every new seed, so what
 /// the start mixed in stays there.
-fn expected_random(source: &mut Source, kept: &mut [u8; 32], domain: u8, epoch: u64) -> [u8; 128] {
+fn expected_random(source: &mut Source, kept: &mut Drbg, domain: u8, epoch: u64) -> [u8; 128] {
     let mut raw = [0; 256 + 32];
     let (fresh, earlier) = raw.split_at_mut(256);
     source.read(fresh).unwrap();
-    old_drbg_fill(kept, earlier);
+    kept.fill(earlier);
     let mut info = b"baryon-os random domain v1".to_vec();
     info.push(domain);
     info.extend_from_slice(&epoch.to_le_bytes());
@@ -172,8 +178,9 @@ fn actual_random_seed_reseed_and_principal_labels_match_legacy_hkdf_bytes() {
     let mut service = Service::new();
     let mut raw = [0; 1024];
     source.clone().read(&mut raw).unwrap();
-    let mut kept = old_kdf(b"baryon-os keyring seed v1", &raw, b"drbg");
-    old_drbg_fill(&mut kept, &mut [0; 32]); // the master key
+    // The test above pins the bytes of this generator.
+    let mut kept = Drbg::from_entropy(&raw);
+    kept.fill(&mut [0; 32]); // the master key
     service.start(&mut source).unwrap();
     let mut oracle = source.clone();
     let mut out = [0; random::MAX_BYTES];

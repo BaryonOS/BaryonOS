@@ -384,6 +384,8 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
     // Any other device that says it is virtio-rng is left alone: no mapping and no DMA.
     let Some(info) = info.filter(|_| r.required == entropy::PLATFORM) else {
         r.offline = -14;
+        // The other profiles have no TPM broker, so no second source to name.
+        #[cfg(feature = "native-window-session-net")]
         serial::write(b"ENTROPY:SOURCES:PROCESSOR,TPM\n");
         return;
     };
@@ -735,7 +737,7 @@ fn from_processor(now: u64, binding: EntropyBinding, length: u32) -> Result<u64,
 #[cfg(feature = "native-window-session-net")]
 fn from_tpm(now: u64, binding: EntropyBinding, length: u32) -> Result<u64, i64> {
     let gather = entropy::Gather::new(length as usize).ok_or(-11)?;
-    if !tpm_fixture::random::request(gather) {
+    if !tpm_fixture::random::ask(gather) {
         return Err(-8);
     }
     let ticket = next_ticket();

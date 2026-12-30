@@ -48,7 +48,7 @@ fn wipe() {
 }
 
 /// `false`: an earlier request still keeps the TPM.
-pub(in crate::m2::m3) fn request(empty: Gather) -> bool {
+pub(in crate::m2::m3) fn ask(empty: Gather) -> bool {
     let free = matches!(work(), Work::Idle);
     if free {
         *gather() = Some(empty);

@@ -908,12 +908,12 @@ fn unsealed(sessions: Tail, response: &[u8]) -> Result<&[u8], Error> {
     }
     Ok(data)
 }
-/// randomBytes of a GetRandom response, after every check.
 /// TPM_RC_YIELDED, TPM_RC_TESTING and TPM_RC_RETRY: the TPM did nothing yet and asks for the
 /// same command again. Every other code is an answer.
 pub const fn asks_again(code: u32) -> bool {
     matches!(code, 0x908 | 0x90a | 0x922)
 }
+/// randomBytes of a GetRandom response, after every check.
 fn random(count: u8, sessions: Tail, response: &[u8]) -> Result<&[u8], Error> {
     let mut r = Reader::new(envelope(sessions, response)?);
     let data = r.tpm2b()?;

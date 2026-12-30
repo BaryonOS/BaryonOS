@@ -160,11 +160,8 @@ impl Drbg {
     /// Binds all later output to one purpose, so equal seeds never serve two.
     pub fn purpose(&mut self, label: &[u8]) {
         let hk = Hkdf::<Sha256>::new(Some(&self.key), PURPOSE_INFO);
-        let mut key = [0u8; KEY_BYTES];
-        hk.expand(label, &mut key)
+        hk.expand(label, &mut self.key)
             .expect("32 bytes is a valid HKDF output length");
-        self.key.zeroize();
-        self.key = key;
     }
     pub fn fill(&mut self, out: &mut [u8]) {
         let mut cipher = ChaCha20::new((&self.key).into(), (&[0u8; 12]).into());
