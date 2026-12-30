@@ -1702,23 +1702,33 @@ fn files_snapshot(s: &State) {
 }
 
 pub(super) fn poll(s: &mut State) {
+    unsafe { super::probe::step(12) };
     // Before the brokers, which take a finished request off the pending list.
     #[cfg(feature = "test-window-session-net-recovery")]
     faults::poll(s);
     end_group(s);
+    unsafe { super::probe::step(13) };
     keyring::broker_tick(s);
+    unsafe { super::probe::step(14) };
     m5::broker_tick(s);
+    unsafe { super::probe::step(15) };
     installer::poll(s);
+    unsafe { super::probe::step(16) };
     #[cfg(feature = "native-window-session-net")]
     net::poll(s);
+    unsafe { super::probe::step(17) };
     #[cfg(feature = "native-window-session-net")]
     silence::poll(s);
+    unsafe { super::probe::step(18) };
     #[cfg(feature = "native-window-session-net")]
     language::poll(s);
+    unsafe { super::probe::step(19) };
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
+    unsafe { super::probe::step(20) };
     #[cfg(feature = "native-sign-in")]
     preferences::poll(s);
+    unsafe { super::probe::step(21) };
     #[cfg(feature = "test-window-session-sign-in")]
     sign_in::poll(s);
     #[cfg(all(
@@ -1727,7 +1737,9 @@ pub(super) fn poll(s: &mut State) {
     ))]
     if !installer::installing() {
         volume::publish_ready(s);
+    unsafe { super::probe::step(22) };
         documents::poll(s);
+    unsafe { super::probe::step(23) };
     }
     #[cfg(feature = "test-window-session-projects")]
     projects::poll(s);
@@ -1737,9 +1749,11 @@ pub(super) fn poll(s: &mut State) {
     projects::disturb(s);
     #[cfg(feature = "native-key-gates")]
     system::settle(s);
+    unsafe { super::probe::step(24) };
     // Only a later kernel entry can observe m3_restore's verified stack scrub.
     #[cfg(feature = "native-window-session-keylock")]
     system::latch();
+    unsafe { super::probe::step(25) };
     #[cfg(feature = "test-window-session-key-gates")]
     key_gates::poll(s);
     #[cfg(any(
@@ -1871,7 +1885,12 @@ pub(super) fn poll(s: &mut State) {
             let free = s.free_count() as u64;
             // SAFETY: measurement only, KERNEL held.
             unsafe {
-                use super::probe::{CALLS, COST, SUM, WAKES};
+                use super::probe::{CALLS, COST, PART, SUM, WAKES};
+                for n in 0..32 {
+                    let mut line = serial::Line::new();
+                    line.push(b"PART:").decimal(n as u64).push(b":").decimal(PART[n]).push(b"\n");
+                    serial::write(line.as_bytes());
+                }
                 let mut line = serial::Line::new();
                 line.push(b"PRB:T:").decimal(s.ticks).push(b":").decimal(SUM[64]).push(b":")
                     .decimal(SUM[65]).push(b":").decimal(WAKES).push(b"\n");

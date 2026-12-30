@@ -6,10 +6,11 @@ print("cpu:", next(l.split(":")[1].strip() for l in open("/proc/cpuinfo") if l.s
 env = os.environ | {"CARGO_NET_OFFLINE": "true"}
 def show(path):
     parts = re.split(r"(?=PRB:T:)", Path(path).read_bytes().decode("ascii", "replace"))[1:]
+    print("PARTS", " ".join(l[5:] for l in parts[-3].splitlines() if l.startswith("PART:")), flush=True)
     for part in (parts[-7], parts[-2]):
         print("SAMPLE", " ".join(l[4:] for l in part.splitlines() if l.startswith("PRB:")), flush=True)
 code = 0
-for step, name in enumerate(("after", "before", "after", "before")):
+for step, name in enumerate(("after",)):
     if step:
         subprocess.check_call(["git", "apply", *(["-R"] if name == "before" else []), "tools/sleep.patch"])
         code |= subprocess.call([sys.executable, "-B", "tools/build.py", "--kernel-feature", "native-window-session-net"], env=env, stdout=subprocess.DEVNULL)

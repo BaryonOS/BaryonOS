@@ -1908,6 +1908,7 @@ impl State {
             self.refresh_kills();
             #[cfg(feature = "ipc-wait")]
             wait::refresh(self);
+unsafe { probe::step(6) };
             #[cfg(feature = "native-auth-tpm")]
             tpm_fixture::auth::supervise(self.auth.holder(), self.ticks);
             #[cfg(feature = "automatic-reset")]
@@ -1937,6 +1938,7 @@ impl State {
                     true
                 }
             };
+unsafe { probe::step(7) };
             // Revalidated after the refreshes above; `take` makes it single-use (I5).
             #[cfg(not(feature = "native-smp-m3"))]
             let candidate = continuation.take().filter(|&slot| {
@@ -2002,6 +2004,7 @@ impl State {
                     }
                     (slot, continuing)
                 };
+unsafe { probe::step(8) };
                 if self.processes[slot].status == Status::Ready {
                     let p = &self.processes[slot];
                     let c = &p.context;
@@ -2017,6 +2020,7 @@ impl State {
                                 .unwrap()
                                 .permissions(c[20])
                                 .is_some_and(|x| x.1 && !x.2 && x.3);
+unsafe { probe::step(9) };
                     if !valid {
                         // Invalid saved user state is a process failure, never a
                         // kernel assertion or an unchecked iretq to hostile state.
@@ -2104,7 +2108,9 @@ impl State {
                     {
                         p.active |= 1 << cpu();
                     }
+unsafe { probe::step(10) };
                     arch::activate(p.paging.as_ref().unwrap().root);
+unsafe { probe::step(11) };
                     #[cfg(feature = "native-smp-m3-unmap")]
                     smp_unmap::before_dispatch(slot);
                     return c.as_ptr();
@@ -2696,6 +2702,7 @@ extern "C" fn m3_event(source: *const u64) -> *const u64 {
     #[cfg(feature = "native-smp-m3")]
     load_current();
     let entered = unsafe { (*ptr::addr_of!(STATE)).assume_init_ref().current };
+    unsafe { probe::step(0) };
     let next = event(source);
     // SAFETY: measurement only, KERNEL held.
     unsafe {
@@ -2719,6 +2726,20 @@ pub(super) mod probe {
     pub static mut KIND: usize = 512;
     pub static mut COST: [(u64, u64); 514] = [(0, 0); 514];
     static mut BEGIN: u64 = 0;
+    static mut AT: [u64; 32] = [0; 32];
+    /// Clock reads only: cycles between two points of one call, and their number at 0.
+    pub static mut PART: [u64; 32] = [0; 32];
+    /// # Safety
+    /// Measurement only, KERNEL held.
+    pub unsafe fn step(i: usize) {
+        unsafe {
+            AT[i] = super::clock();
+            if i == 11 && KIND == 3 {
+                PART[0] += 1;
+                for n in (1..12).chain(13..32) { PART[n] += AT[n].saturating_sub(AT[n - 1]); }
+            }
+        }
+    }
     pub fn to(owner: usize) {
         let t = super::clock();
         unsafe {
@@ -2758,6 +2779,7 @@ fn event(source: *const u64) -> *const u64 {
         ptr::copy_nonoverlapping(source, context.as_mut_ptr(), 22);
     }
     arch::activate(state.kernel.root);
+unsafe { probe::step(1) };
     // INV-4 (spec §6.3 step 5c): cleared only after the CR3 load.
     #[cfg(feature = "native-smp-m3-migrate")]
     let entry_active = state.processes[current].active;
@@ -2854,6 +2876,7 @@ fn event(source: *const u64) -> *const u64 {
         state.had_syscall_df_entry |= context[19] & (1 << 10) != 0;
         let number = context[14];
         unsafe { probe::CALLS[current & 31][(number & 255) as usize] += 1; probe::KIND = (number & 255) as usize };
+unsafe { probe::step(2) };
         let args = [
             context[8],
             context[9],
@@ -3267,6 +3290,7 @@ fn event(source: *const u64) -> *const u64 {
                 state.observer_exit(current, counter);
             }
         }
+unsafe { probe::step(3) };
         state.syscall_calls += 1;
     } else {
         let cr2: u64;
@@ -3341,9 +3365,11 @@ fn event(source: *const u64) -> *const u64 {
     if vector == 128 && context[14] == 1 {
         state.migrate_fixture(current, entry_active);
     }
+unsafe { probe::step(4) };
     if let Some(next) = state.progress_observers() {
         return next;
     }
+unsafe { probe::step(5) };
     // Exercise an idle stack wipe on the first timer preemption. A busy
     // guest need never run out of work or reach idle on its own.
     #[cfg(feature = "test-window-session-key-gates")]
