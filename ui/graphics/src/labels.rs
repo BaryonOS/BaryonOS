@@ -11,10 +11,12 @@ macro_rules! catalog {
         #[allow(non_camel_case_types)]
         #[derive(Clone, Copy)]
         pub enum Key { $($key),* }
+        #[allow(clippy::new_ret_no_self)] // One text has the name `new`.
         impl Labels {
             $(pub fn $key(&self) -> &'static str { self.text(Key::$key) })*
         }
         /// The same in the language of now.
+        #[allow(clippy::new_ret_no_self)]
         impl Current {
             $(pub fn $key(&self) -> &'static str { current(Key::$key) })*
         }
