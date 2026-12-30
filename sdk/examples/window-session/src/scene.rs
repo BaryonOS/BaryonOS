@@ -734,10 +734,7 @@ impl Scene {
         }
         self.minimize_state(index)?;
         self.close_window_menu(damage);
-        for index in 0..self.active_count {
-            damage.mark(self.paint_bounds(index));
-        }
-        damage.mark(self.dock());
+        self.mark_leaves(damage);
         Ok(())
     }
     pub fn window_menu_is_open(&self) -> bool {
@@ -1973,6 +1970,10 @@ impl Scene {
         if focus != self.focused || states != self.shell.hidden {
             damage.mark(self.dock());
         }
+        let empty = |items: &[bool]| !items[..self.active_count].contains(&false);
+        if states != self.shell.hidden && empty(&states) != empty(&self.shell.hidden) {
+            damage.mark(self.shell.desktop_row(self.width, self.scale));
+        }
         let raised = self.sizes.raised.take();
         for (index, frame) in frames.into_iter().take(self.active_count).enumerate() {
             if raised == Some(index)
@@ -2303,14 +2304,6 @@ impl Scene {
             damage.mark(self.switcher_bounds());
             self.switcher = None;
         }
-        // A close can move Search or remove the entire desktop row. Both
-        // layouts share its vertical bounds, even with centred Restore alone.
-        if let Some(row) = self
-            .shell
-            .desktop_return(self.width, self.height, self.scale)
-        {
-            damage.mark(Rect::new(0, row.y, self.width, row.height));
-        }
         // Mark the old frame before it stops painting.
         self.mark_leaves(damage);
         self.retired[index] = true;
@@ -2352,6 +2345,8 @@ impl Scene {
     }
 
     fn mark_leaves(&self, damage: &mut Damage) {
+        // A change in leaf visibility can move or remove the row outside its frame.
+        damage.mark(self.shell.desktop_row(self.width, self.scale));
         for leaf in 0..self.active_count {
             damage.mark(self.paint_bounds(leaf));
         }

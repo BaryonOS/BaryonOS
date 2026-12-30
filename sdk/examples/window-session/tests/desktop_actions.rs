@@ -41,18 +41,47 @@ fn desktop() -> Scene {
     scene
 }
 
+fn enabled_button<'a>(nodes: &'a [Node<'_>], id: u32) -> &'a Node<'a> {
+    let node = nodes.iter().find(|node| node.id == id).unwrap();
+    assert_eq!(node.role, Role::Button);
+    assert!(node.states.contains(States::ENABLED));
+    node
+}
+
+#[test]
+fn manually_minimized_windows_offer_search_and_files_without_restore() {
+    let mut scene = Scene::new(W, H, 1, [1, 2]).unwrap();
+    let mut damage = nieuw_os_window_session::scene::Damage::new(W, H).unwrap();
+    for index in [0, 1] {
+        assert!(scene.visible(index));
+        scene.minimize(index, &mut damage).unwrap();
+    }
+    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+    let n = scene.sem1_nodes(&mut nodes).unwrap();
+    let tree = &nodes[..n];
+    assert!(!tree.iter().any(|node| node.id == sem1::RESTORE_DESKTOP));
+    enabled_button(tree, sem1::DESKTOP_SEARCH);
+    let b = enabled_button(tree, sem1::DESKTOP_FILES).bounds;
+    let at = (b.x + b.width / 2, b.y + b.height / 2);
+    assert_eq!(
+        scene.shell.mouse(at, true, true, W, H, 1).command,
+        Command::None
+    );
+    assert!(!scene.visible(0) && !scene.visible(1));
+    assert_eq!(
+        scene.shell.mouse(at, false, false, W, H, 1).command,
+        Command::Activate(0)
+    );
+    assert!(scene.visible(0) && !scene.visible(1));
+}
+
 #[test]
 fn desktop_actions_require_release_on_the_same_button() {
     for id in [sem1::DESKTOP_SEARCH, sem1::DESKTOP_FILES] {
         let mut scene = desktop();
         let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
         let n = scene.sem1_nodes(&mut nodes).unwrap();
-        let button = |id| {
-            let node = nodes[..n].iter().find(|node| node.id == id).unwrap();
-            assert_eq!(node.role, Role::Button);
-            assert!(node.states.contains(States::ENABLED));
-            node.bounds
-        };
+        let button = |id| enabled_button(&nodes[..n], id).bounds;
         let b = button(id);
         let restore = button(sem1::RESTORE_DESKTOP);
         for other in [
@@ -186,10 +215,26 @@ fn desktop_tiles_match_full_paint_even_after_files_closes() {
 
 #[test]
 fn closing_files_repaints_actions_outside_both_window_frames() {
+    check_repaint(desktop(), |scene, damage| {
+        scene.close_leaf(0, damage).unwrap()
+    });
+}
+
+#[test]
+fn minimizing_the_last_window_paints_the_new_actions_above_the_old_frame() {
+    check_repaint(Scene::new(W, H, 1, [1, 2]).unwrap(), |scene, damage| {
+        scene.minimize(0, damage).unwrap();
+        scene.minimize(1, damage).unwrap();
+    });
+}
+
+fn check_repaint(
+    mut scene: Scene,
+    change: impl FnOnce(&mut Scene, &mut nieuw_os_window_session::scene::Damage),
+) {
     use nieuw_os_graphics::Rect;
     use nieuw_os_window_session::scene::{Damage, MAX_PIXELS};
 
-    let mut scene = desktop();
     for window in &mut scene.windows[..2] {
         window.body.y = 220;
         window.body.height = 300;
@@ -202,7 +247,7 @@ fn closing_files_repaints_actions_outside_both_window_frames() {
         .unwrap();
     let mut damage = Damage::new(W, H).unwrap();
     while damage.next_tile().is_some() {}
-    scene.close_leaf(0, &mut damage).unwrap();
+    change(&mut scene, &mut damage);
     while let Some(tile) = damage.next_tile() {
         let mut pixels = vec![0; (tile.width * tile.height) as usize];
         scene.render(tile, &mut pixels, &backing).unwrap();

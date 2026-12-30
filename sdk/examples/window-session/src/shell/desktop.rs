@@ -1,6 +1,7 @@
 //! Desktop actions share their geometry with hit testing and SEM1.
 use super::{
-    AuthBroker, ProfileEnrolment, Rect, Run, Shell, Size, Symbol, Weight, RESTORE_WINDOWS, UI,
+    AuthBroker, Orbit, ProfileEnrolment, Rect, Run, Shell, Size, Symbol, Weight, RESTORE_WINDOWS,
+    UI,
 };
 
 pub(super) const FIND: u8 = 46;
@@ -21,23 +22,32 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         height: u32,
         scale: u32,
     ) -> [Option<Action>; 3] {
-        let Some(back) = self.desktop_return(width, height, scale) else {
-            return [None, None, None];
-        };
-        let mut actions = [
-            None,
-            None,
-            Some(Action {
+        let mut actions = [None, None, None];
+        if self.hidden[..self.app_count].contains(&false) {
+            return actions;
+        }
+        let row = self.desktop_row(width, scale);
+        if row.y + row.height as i32 > Orbit::bounds(width, height, scale).y {
+            return actions;
+        }
+        let font = self.font(Size::Body, Weight::Semibold, scale);
+        let gap = 8 * scale;
+        let mut left = width as i32 - (24 * scale) as i32;
+        // Manual minimisation has no saved layout to restore.
+        if self.desktop_restore.is_some() && self.has_desktop_windows() {
+            let w = font.measure(UI.restore_windows) + 60 * scale;
+            if w > width {
+                return actions;
+            }
+            left -= w as i32;
+            actions[2] = Some(Action {
                 id: RESTORE_WINDOWS,
-                bounds: back,
+                bounds: Rect::new(((width - w) / 2) as i32, row.y, w, row.height),
                 label: UI.restore_windows,
                 icon: Symbol::Window,
                 shortcut: "Super+D",
-            }),
-        ];
-        let font = self.font(Size::Body, Weight::Semibold, scale);
-        let gap = 8 * scale;
-        let mut left = width as i32 - (24 * scale + back.width) as i32;
+            });
+        }
         // Keep the centred return button alone when space is limited.
         for (i, id, label, icon, shortcut) in [
             (1, FILES, UI.files, Symbol::Files, "Super+E"),
@@ -54,14 +64,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             actions[i] = Some(Action {
                 id,
-                bounds: Rect::new(left, back.y, w, back.height),
+                bounds: Rect::new(left, row.y, w, row.height),
                 label,
                 icon,
                 shortcut,
             });
         }
         if let Some(action) = &mut actions[2] {
-            action.bounds.x = width as i32 - (24 * scale + back.width) as i32;
+            action.bounds.x = width as i32 - (24 * scale + action.bounds.width) as i32;
         }
         actions
     }

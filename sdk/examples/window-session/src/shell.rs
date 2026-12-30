@@ -3723,17 +3723,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         (0..self.app_count).any(|i| !self.closed[i] && !self.minimized(i))
     }
 
-    /// Only offer a return to windows that were visible and still exist.
-    pub(crate) fn desktop_return(&self, width: u32, height: u32, scale: u32) -> Option<Rect> {
-        if self.desktop_restore.is_none() || !self.has_desktop_windows() {
-            return None;
-        }
-        let font = self.font(Size::Body, Weight::Semibold, scale);
-        let w = font.measure(UI.restore_windows) + 60 * scale;
-        let h = self.row(scale) * scale;
-        let y = 68 * scale;
-        (w <= width && y + h <= Orbit::bounds(width, height, scale).y as u32)
-            .then(|| Rect::new(((width - w) / 2) as i32, y as i32, w, h))
+    /// Damage includes the old row even when a window has just been revealed.
+    pub(crate) fn desktop_row(&self, width: u32, scale: u32) -> Rect {
+        Rect::new(0, (68 * scale) as i32, width, self.row(scale) * scale)
     }
 
     fn toggle_desktop(&mut self) -> bool {
