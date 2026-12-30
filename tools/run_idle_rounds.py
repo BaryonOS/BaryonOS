@@ -22,6 +22,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import sys
 import shutil
 import uuid
 
@@ -181,4 +182,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # Measurement branch only: this run replaces the rounds and is never merged.
+    import subprocess
+    args = sys.argv[1:]
+    roms = [args[i + k] for i, a in enumerate(args) if a in ("--bios-rom", "--vga-rom") for k in (0, 1)]
+    raise SystemExit(subprocess.call([sys.executable, "-B", str(Path(__file__).with_name("idle_measure.py")), *roms]))

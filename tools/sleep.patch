@@ -1,0 +1,513 @@
+diff --git a/sdk/examples/calculator/src/bootstrap.rs b/sdk/examples/calculator/src/bootstrap.rs
+index c59765802..19333b18d 100644
+--- a/sdk/examples/calculator/src/bootstrap.rs
++++ b/sdk/examples/calculator/src/bootstrap.rs
+@@ -267,6 +267,40 @@ pub mod presentation {
+         Some(channels)
+     }
+ 
++    /// Between two turns of an app without work. Input wakes it, so this is only how long a
++    /// lost message can hold up the app.
++    const SLEEP_TICKS: u64 = 100;
++
++    /// Like `end_turn`, but a quiet app sleeps until init speaks or the window compositor
++    /// has input for it. `shown` is the keyboard focus the app draws, if it draws it.
++    #[allow(dead_code)] // Shared with apps that still ask at every tick.
++    pub fn end_turn_until_input(
++        quiet: bool,
++        control: ReceiveEndpoint,
++        input: &mut Input<NativeTransport>,
++        shown: Option<bool>,
++    ) -> Result<(), Error> {
++        // A session that broke here shows it again at the next peek.
++        if !quiet
++            || !supports_ipc_wait(native::abi_info()?)
++            || !input.wake_me(shown).unwrap_or(false)
++        {
++            return end_turn(quiet, control);
++        }
++        let until = native::monotonic_ticks()?
++            .checked_add(SLEEP_TICKS)
++            .ok_or(Error::InvalidReturn)?;
++        let conditions = [
++            WaitCondition::receive(control),
++            WaitCondition::receive(input.binding().receive),
++        ];
++        match native::ipc_wait(&conditions, until) {
++            Ok(_) => Ok(()),
++            // The system took the channels of a display that ended. The next peek shows it.
++            Err(_) => native::yield_now(),
++        }
++    }
++
+     /// End one turn of a format app. A `quiet` turn found no input and has a
+     /// complete frame on screen: it sleeps until init speaks or the next clock
+     /// tick, because input has no wake-up of its own (see `idle.rs`).
+diff --git a/sdk/examples/diagnostics-help/src/main.rs b/sdk/examples/diagnostics-help/src/main.rs
+index 465c7d3ec..be62736b6 100644
+--- a/sdk/examples/diagnostics-help/src/main.rs
++++ b/sdk/examples/diagnostics-help/src/main.rs
+@@ -17,7 +17,7 @@ mod bootstrap;
+ mod input;
+ 
+ use bootstrap::{
+-    presentation::{end_turn, open, resize, Channels},
++    presentation::{end_turn_until_input, open, resize, Channels},
+     Bootstrap,
+ };
+ use nieuw_os_diagnostics_help::App;
+@@ -213,9 +213,11 @@ pub extern "C" fn help_main() -> ! {
+         // At most four input offers per turn, like the calculator slot.
+         let mut input_empty = false;
+         let mut handled_input = false;
++        let mut shown = None;
+         for _ in 0..4 {
+             let offer = match input.peek_with_focus() {
+                 Ok((Peek::Empty, focus)) => {
++                    shown = focus;
+                     if let Some(focused) = focus {
+                         app.set_visual_focus(focused).unwrap_or_else(|_| fail(33));
+                     }
+@@ -318,7 +320,8 @@ pub extern "C" fn help_main() -> ! {
+             support::put(at, value);
+         }
+         support::put(400, u64::from(ready));
+-        end_turn(ready && input_empty, config.control).unwrap_or_else(|_| fail(97));
++        end_turn_until_input(ready && input_empty, config.control, &mut input, shown)
++            .unwrap_or_else(|_| fail(97));
+     }
+ }
+ 
+diff --git a/sdk/examples/window-session/src/input.rs b/sdk/examples/window-session/src/input.rs
+index 7e67abe5f..9941f5d2d 100644
+--- a/sdk/examples/window-session/src/input.rs
++++ b/sdk/examples/window-session/src/input.rs
+@@ -80,6 +80,8 @@ pub struct Queue {
+     generation: u64,
+     offered: Option<u64>,
+     peek: Option<Operation>,
++    /// The app sleeps until something waits for it.
++    sleeps: Option<Request>,
+     items: [Option<Item>; CAPACITY],
+     head: usize,
+     length: usize,
+@@ -144,6 +146,7 @@ impl Queue {
+             generation: 1,
+             offered: None,
+             peek: None,
++            sleeps: None,
+             items: [None; CAPACITY],
+             head: 0,
+             length: 0,
+@@ -166,6 +169,7 @@ impl Queue {
+         self.epoch += nieuw_os_surface_protocol::RESIZE_EPOCH;
+         self.last_request = 0;
+         self.offered = None;
++        self.sleeps = None;
+     }
+     pub fn cancel(&mut self, reason: CancelReason) -> Result<(), Error> {
+         self.reset(reason, None)
+@@ -393,6 +397,7 @@ impl Queue {
+             return Ok(wire::failure(request, self.id, Error::StaleRequest));
+         }
+         self.last_request = request.id;
++        self.sleeps = None;
+         match request.operation {
+             Operation::Peek
+             | Operation::PeekTheme
+@@ -416,6 +421,31 @@ impl Queue {
+             _ => Err(Error::WrongRole),
+         }
+     }
++    /// Takes the message of an app that goes to sleep. It has no answer now. `false` for
++    /// every other message, and for one that belongs to another app or an older epoch.
++    pub fn sleep(&mut self, sender: u64, bytes: &[u8]) -> bool {
++        let request = Request::decode_window(bytes, self.epoch).ok().filter(|r| {
++            r.operation == Operation::Wait
++                && sender == self.pid
++                && !self.retired
++                && r.id > self.last_request
++        });
++        if let Some(request) = request {
++            self.last_request = request.id;
++            self.sleeps = Some(request);
++        }
++        request.is_some()
++    }
++    /// The message that wakes the app, once something waits for it. `woken` ends the sleep;
++    /// until then a full queue is tried again.
++    pub fn wake(&self, focused: bool) -> Option<[u8; wire::SIZE]> {
++        let request = self.sleeps?;
++        let other_focus = request.arg0 != wire::ANY_FOCUS && request.arg0 != u64::from(focused);
++        (self.length != 0 || other_focus).then(|| wire::response(request, self.id, None))
++    }
++    pub fn woken(&mut self) {
++        self.sleeps = None;
++    }
+     fn offer(&mut self, request: Request) -> [u8; wire::SIZE] {
+         let item = self.items[self.head];
+         self.offered = item.map(|i| i.sequence);
+@@ -440,6 +470,7 @@ impl Queue {
+     }
+     pub fn retire(&mut self) {
+         self.retired = true;
++        self.sleeps = None;
+         self.items = [None; CAPACITY];
+         self.head = 0;
+         self.length = 0;
+@@ -1049,4 +1080,48 @@ mod tests {
+         assert_eq!(key[40], 1);
+         assert!(word(&key, 56) > word(&fresh, 56));
+     }
++
++    #[test]
++    fn a_sleeping_app_is_woken_once_by_input_or_another_focus() {
++        let peek = Operation::PeekLookFocus;
++        let mut q = Queue::new(42, 1, 7).unwrap();
++        q.handle(42, &req(peek, 1, 0)).unwrap();
++        // Another app, an old request and an old epoch put nobody to sleep.
++        assert!(!q.sleep(41, &req(Operation::Wait, 2, 0)));
++        assert!(!q.sleep(42, &req(Operation::Wait, 1, 0)));
++        assert!(!q.sleep(42, &req(peek, 2, 0)));
++        assert!(q.wake(true).is_none());
++
++        assert!(q.sleep(42, &req(Operation::Wait, 2, 0)));
++        assert!(q.wake(false).is_none());
++        assert!(q.wake(true).is_some());
++        q.push(Event::PointerLeave).unwrap();
++        let wake = q.wake(false).unwrap();
++        assert_eq!(
++            wake[6..8],
++            (Operation::Wait as u16 | wire::REPLY).to_le_bytes()
++        );
++        assert_eq!(word(&wake, 8), 2);
++        assert!(wake[40..].iter().all(|b| *b == 0));
++        q.woken();
++        assert!(q.wake(true).is_none());
++
++        // Input that came before the app went to sleep wakes it too.
++        assert!(q.sleep(42, &req(Operation::Wait, 3, wire::ANY_FOCUS)));
++        assert!(q.wake(true).is_some());
++        // Every other request ends the sleep, and so do another size and the end of the app.
++        q.handle(42, &req(peek, 4, 0)).unwrap();
++        assert!(q.wake(true).is_none());
++        assert!(q.sleep(42, &req(Operation::Wait, 5, 0)));
++        q.renew();
++        assert!(q.wake(true).is_none());
++        let epoch = 7 + nieuw_os_surface_protocol::RESIZE_EPOCH;
++        let mut later = req(Operation::Wait, 1, 0);
++        assert!(!q.sleep(42, &later));
++        later[16..24].copy_from_slice(&epoch.to_le_bytes());
++        assert!(q.sleep(42, &later));
++        q.retire();
++        assert!(q.wake(true).is_none());
++        assert!(!q.sleep(42, &later));
++    }
+ }
+diff --git a/sdk/examples/window-session/src/main.rs b/sdk/examples/window-session/src/main.rs
+index cdb4f55eb..a727f50df 100644
+--- a/sdk/examples/window-session/src/main.rs
++++ b/sdk/examples/window-session/src/main.rs
+@@ -1458,6 +1458,20 @@ fn run() -> ! {
+                 );
+             }
+         }
++        // An app that sleeps hears once that something waits; it then asks as always. An end of
++        // the app shows at its next answer, so only a full queue counts here.
++        for (index, queue) in queues.iter_mut().enumerate() {
++            let (Some(to), Some(wake)) = (
++                boot.apps[index].input_reply,
++                queue.wake(scene.keyboard_focus_visible(index)),
++            ) else {
++                continue;
++            };
++            let message = Outgoing::new(wire::TAG, &wake).unwrap_or_else(|_| fail(32));
++            if !io.send(to, &message).is_err_and(|e| e.is_again()) {
++                queue.woken();
++            }
++        }
+         for _ in 0..16 {
+             let message = match io.receive(boot.ingress) {
+                 Ok(m) => m,
+@@ -1722,6 +1736,11 @@ fn run() -> ! {
+                 }
+                 continue;
+             }
++            if message.tag() == wire::TAG
++                && queues[index].sleep(message.sender(), message.payload())
++            {
++                continue;
++            }
+             let (tag, payload, to) = if message.tag() == sur::TAG {
+                 let reply = if let Some(reply) =
+                     surfaces[index].expire(now).unwrap_or_else(|_| fail(30))
+diff --git a/sdk/input-client/src/lib.rs b/sdk/input-client/src/lib.rs
+index 96f2efa8d..5e14815d9 100644
+--- a/sdk/input-client/src/lib.rs
++++ b/sdk/input-client/src/lib.rs
+@@ -7,7 +7,7 @@ mod reply;
+ #[cfg(all(target_arch = "x86_64", target_os = "none"))]
+ pub use nieuw_os_catalog_client::NativeTransport;
+ pub use nieuw_os_catalog_client::{Delivery, Transport, MAX_POLL_BUDGET};
+-use nieuw_os_input_core::wire::{Look, Operation, Request, TAG};
++use nieuw_os_input_core::wire::{Look, Operation, Request, ANY_FOCUS, TAG};
+ pub use nieuw_os_input_core::{CancelReason, Error as ServiceError, Event};
+ use nieuw_os_sdk_runtime::{
+     Error as RuntimeError, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
+@@ -305,6 +305,7 @@ impl<T: Transport> Session<T> {
+         }
+         for _ in 0..self.budget {
+             match self.transport.receive(self.binding.receive) {
++                Ok(message) if reply::is_wake(&message, self.binding, id) => {}
+                 Ok(message) => {
+                     let decoded = reply::decode(&message, self.binding, operation, id);
+                     let cleanup = self.close_received_caps(&message);
+@@ -349,6 +350,39 @@ impl<T: Transport> Session<T> {
+         self
+     }
+ 
++    /// Before the app sleeps on this session's receive endpoint, after an empty peek: the
++    /// window compositor sends one message there when input waits, or a focus other than
++    /// `shown`. The next exchange takes that message away. `false` when nothing was asked,
++    /// so the app may sleep only shortly.
++    pub fn wake_me(&mut self, shown: Option<bool>) -> Result<bool, Error> {
++        if self.closed {
++            return Err(Error::Closed);
++        }
++        if self.outstanding.is_some() || !self.peek_operation.is_window() {
++            return Ok(false);
++        }
++        let Some(next) = self.next_id.checked_add(1) else {
++            return Ok(false);
++        };
++        let request = Request {
++            operation: Operation::Wait,
++            id: self.next_id,
++            epoch: self.binding.epoch,
++            arg0: shown.map_or(ANY_FOCUS, u64::from),
++            arg1: 0,
++        };
++        let sent = Outgoing::new(TAG, &request.encode())
++            .and_then(|outgoing| self.transport.send(self.binding.send, &outgoing));
++        match sent {
++            Ok(()) => {
++                self.next_id = next;
++                Ok(true)
++            }
++            Err(error) if error.is_again() => Ok(false),
++            Err(error) => Err(self.interrupted(Delivery::NotEnqueued, Some(error), None, None)),
++        }
++    }
++
+     pub fn peek(&mut self) -> Result<Peek, Error> {
+         self.peek_with_focus().map(|(peek, _)| peek)
+     }
+diff --git a/sdk/input-client/src/reply.rs b/sdk/input-client/src/reply.rs
+index 72e296f72..2d6f39f1e 100644
+--- a/sdk/input-client/src/reply.rs
++++ b/sdk/input-client/src/reply.rs
+@@ -175,6 +175,24 @@ fn modifiers(bits: u16) -> KeyboardModifiers {
+     }
+ }
+ 
++/// The late answer to a `Wait`: it may stand before the answer that the app now waits for,
++/// also from the epoch before another window size. Only a hint, so it gives no error.
++pub(super) fn is_wake(message: &Received, binding: Binding, before: u64) -> bool {
++    let b = message.payload();
++    message.sender() == binding.service_pid
++        && message.tag() == TAG
++        && message.cap_count() == 0
++        && b.len() == SIZE
++        && &b[..4] == b"INP1"
++        && u16::from_le_bytes([b[4], b[5]]) == VERSION
++        && u16::from_le_bytes([b[6], b[7]]) == Operation::Wait as u16 | REPLY
++        && u64at(b, 8) != 0
++        && (u64at(b, 16) < binding.epoch || u64at(b, 16) == binding.epoch && u64at(b, 8) < before)
++        && u64at(b, 32) == binding.client_id
++        && zeros(&b[24..32])
++        && zeros(&b[40..])
++}
++
+ pub(super) fn decode(
+     message: &Received,
+     binding: Binding,
+@@ -628,6 +646,105 @@ mod tests {
+         }
+     }
+     #[test]
++    fn a_wake_message_is_skipped_and_never_taken_for_an_answer() {
++        use crate::{Outgoing, Peek, RuntimeError, Session, Transport};
++        extern crate alloc;
++        use alloc::collections::VecDeque;
++
++        /// Answers a peek with "empty", with this message in front of it.
++        #[derive(Default)]
++        struct Window {
++            queue: VecDeque<Received>,
++            front: Option<Received>,
++            sent: VecDeque<Request>,
++            full: bool,
++        }
++        impl Transport for Window {
++            fn send(&mut self, _: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
++                if self.full {
++                    return Err(RuntimeError::Kernel(-8));
++                }
++                let sent = Message::decode(message.as_bytes()).unwrap();
++                let request = Request::decode_window(&sent.data[..SIZE], binding().epoch).unwrap();
++                self.sent.push_back(request);
++                if request.operation.is_peek() {
++                    self.queue.extend(self.front.take());
++                    self.queue.push_back(message_of(request));
++                }
++                Ok(())
++            }
++            fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
++                Ok(self.queue.pop_front().unwrap())
++            }
++            fn yield_now(&mut self) -> Result<(), RuntimeError> {
++                panic!("unexpected retry")
++            }
++            fn close(&mut self, _: Handle) -> Result<(), RuntimeError> {
++                Ok(())
++            }
++        }
++        fn message_of(request: Request) -> Received {
++            let mut reply = response();
++            reply.data[..SIZE].copy_from_slice(&wire::response(request, 4, None));
++            Received::from_bytes(reply.encode(), SIZE as u64).unwrap()
++        }
++        let wake = |id, epoch| Request {
++            operation: Operation::Wait,
++            id,
++            epoch,
++            arg0: 0,
++            arg1: 0,
++        };
++        let session = |front: Option<Received>| {
++            let window = Window {
++                front,
++                ..Window::default()
++            };
++            Session::new(window, binding(), 4)
++                .unwrap()
++                .with_window_look_focus()
++        };
++
++        let mut app = session(None);
++        assert_eq!(app.peek(), Ok(Peek::Empty));
++        assert_eq!(app.wake_me(Some(true)), Ok(true));
++        assert_eq!(app.wake_me(None), Ok(true));
++        app.transport.front = Some(message_of(wake(3, 7)));
++        assert_eq!(app.peek(), Ok(Peek::Empty));
++        let sent: alloc::vec::Vec<_> = app.transport.sent.iter().map(|r| (r.id, r.arg0)).collect();
++        assert_eq!(sent, [(1, 0), (2, 1), (3, wire::ANY_FOCUS), (4, 0)]);
++        app.transport.full = true;
++        assert_eq!(app.wake_me(None), Ok(false));
++
++        // One of the window size before is skipped; one that nobody asked for is not.
++        assert_eq!(
++            session(Some(message_of(wake(9, 6)))).peek(),
++            Ok(Peek::Empty)
++        );
++        for (id, epoch) in [(1, 7), (1, 8)] {
++            let mut app = session(Some(message_of(wake(id, epoch))));
++            assert!(app.peek().is_err());
++            assert!(app.is_closed());
++        }
++        // A session that peeks without the look has no compositor that would wake it.
++        let mut plain = Session::new(Window::default(), binding(), 4).unwrap();
++        assert_eq!(plain.wake_me(None), Ok(false));
++        assert!(plain.transport.sent.is_empty());
++
++        for (at, value) in [(0, 0), (4, 2), (6, 52), (24, 1), (32, 5), (40, 1), (95, 1)] {
++            let mut bad = response();
++            bad.data[..SIZE].copy_from_slice(&wire::response(wake(1, 7), 4, None));
++            assert!(is_wake(
++                &Received::from_bytes(bad.encode(), SIZE as u64).unwrap(),
++                binding(),
++                2
++            ));
++            bad.data[at] = value;
++            let bad = Received::from_bytes(bad.encode(), SIZE as u64).unwrap();
++            assert!(!is_wake(&bad, binding(), 2), "accepted byte {at}");
++        }
++    }
++    #[test]
+     fn appearance_carries_only_the_contrast_bit() {
+         for high_contrast in [false, true] {
+             let mut message = response();
+diff --git a/services/input-core/src/wire.rs b/services/input-core/src/wire.rs
+index 845a447e7..82e7cc5fd 100644
+--- a/services/input-core/src/wire.rs
++++ b/services/input-core/src/wire.rs
+@@ -53,7 +53,13 @@ pub enum Operation {
+     /// WindowSession only. Like PeekLook, with visual keyboard focus in
+     /// byte 40 (0 or 1) of an empty reply. No event or input authority.
+     PeekLookFocus = 52,
++    /// WindowSession only. The app is going to sleep; `arg0` is the keyboard focus it shows:
++    /// 0, 1 or `ANY_FOCUS`. The answer comes only when input or another focus waits for the
++    /// app. It carries no event: the app peeks as before.
++    Wait = 53,
+ }
++/// The app does not show the keyboard focus, so a change of it is no reason to wake.
++pub const ANY_FOCUS: u64 = 2;
+ 
+ /// How the system looks now, in the reply to `PeekLook`. An app gets it to draw itself;
+ /// it belongs in no request to the network.
+@@ -122,6 +128,10 @@ pub struct Request {
+ }
+ 
+ impl Operation {
++    /// A peek that only a window compositor answers.
++    pub const fn is_window(self) -> bool {
++        matches!(self, Self::PeekTheme | Self::PeekLook | Self::PeekLookFocus)
++    }
+     pub const fn is_peek(self) -> bool {
+         matches!(
+             self,
+@@ -179,6 +189,7 @@ impl Request {
+             50 if window => Operation::PeekTheme,
+             51 if window => Operation::PeekLook,
+             52 if window => Operation::PeekLookFocus,
++            53 if window => Operation::Wait,
+             _ => return Err(Error::Malformed),
+         };
+         let request = Self {
+@@ -199,6 +210,7 @@ impl Request {
+             Operation::Sample => request.arg0 <= u8::MAX as u64 && request.arg1 <= u8::MAX as u64,
+             Operation::Change => Change::decode(request.arg0).is_some() && request.arg1 == 0,
+             Operation::Focus => request.arg1 == 0,
++            Operation::Wait => request.arg0 <= ANY_FOCUS && request.arg1 == 0,
+             Operation::ClientDead | Operation::Ack => request.arg0 != 0 && request.arg1 == 0,
+             Operation::SourceDead
+             | Operation::CompositorDead
+@@ -299,6 +311,28 @@ pub fn failure(request: Request, client: u64, error: Error) -> [u8; SIZE] {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn wait_is_window_only_and_names_a_known_focus() {
++        for (arg0, arg1, valid) in [
++            (0, 0, true),
++            (1, 0, true),
++            (ANY_FOCUS, 0, true),
++            (3, 0, false),
++            (0, 1, false),
++        ] {
++            let request = Request {
++                operation: Operation::Wait,
++                id: 1,
++                epoch: 7,
++                arg0,
++                arg1,
++            };
++            let raw = request.encode();
++            assert_eq!(Request::decode_window(&raw, 7).is_ok(), valid);
++            assert_eq!(Request::decode(&raw, 7), Err(Error::Malformed));
++        }
++    }
++
+     #[test]
+     fn focus_peek_is_window_only_epoch_bound_and_argument_free() {
+         let request = Request {
