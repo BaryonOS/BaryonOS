@@ -86,11 +86,13 @@ def most_flashes(times: list[float]) -> int:
     return most // 2
 
 
-def flashes_together(ends: Counter) -> list[float]:
-    """When flashes ended that together cover enough; what ends within a tenth of a second is one."""
+def flashes_together(ends: Counter, begins: Counter) -> list[float]:
+    """When flashes ended that together cover enough. What ends within a tenth of a second is one,
+    and so is what ends later while no other flash began: a fade reaches one pixel after another."""
     found, begin, area = [], float("-inf"), 0
     for moment in sorted(ends):
-        if moment - begin > 0.1:
+        if moment - begin > 0.1 and (area < AREA or AREA <= sum(
+                size for at, size in begins.items() if begin <= at <= moment)):
             begin, area = moment, 0
         if area < AREA <= area + ends[moment]:
             found.append(begin)
@@ -105,7 +107,7 @@ def judge(frames: list[tuple[float, tuple[bytes, bytes, bytes]]]) -> dict:
     changed += [frame for before, frame in zip(frames, frames[1:]) if frame[1] != before[1]]
     moments = [moment for moment, _ in changed]
     worst = too_often = 0
-    ends = (Counter(), Counter())
+    ends, begins = (Counter(), Counter()), (Counter(), Counter())
     for history in zip(*(zip(*channels) for _, channels in changed)):
         if len(set(history)) == 1:
             continue
@@ -114,11 +116,12 @@ def judge(frames: list[tuple[float, tuple[bytes, bytes, bytes]]]) -> dict:
         for kind, bright in ((0, 0.8), (1, float("inf"))):
             times = turns(list(zip(moments, (value[kind] for value in values))), bright)
             most = max(most, most_flashes(times))
+            begins[kind].update(times[::2])
             ends[kind].update(end for start, end in zip(times[::2], times[1::2]) if end - start <= 1)
         worst = max(worst, most)
         too_often += most > LIMIT
     # Two photos cannot tell a whole second from one that is half a photo shorter.
-    groups = dict(luminance=flashes_together(ends[0]), red=flashes_together(ends[1]))
+    groups = dict(luminance=flashes_together(ends[0], begins[0]), red=flashes_together(ends[1], begins[1]))
     anywhere = max(sum(0 <= end - start < 1 - 0.5 / PHOTOS for end in together)
                    for together in groups.values() for start in together or [0.0])
     seconds = frames[-1][0] - frames[0][0]

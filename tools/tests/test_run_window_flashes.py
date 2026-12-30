@@ -97,7 +97,27 @@ class FlashTests(unittest.TestCase):
     def test_flashes_close_behind_each_other_are_not_all_one(self) -> None:
         # Seven hundredths apart: every second one is more than a tenth after the start.
         ends = flashes.Counter({at * 0.07: flashes.AREA for at in range(8)})
-        self.assertEqual(len(flashes.flashes_together(ends)), 4)
+        begins = flashes.Counter({at * 0.07 - 0.03: flashes.AREA for at in range(8)})
+        self.assertEqual(len(flashes.flashes_together(ends, begins)), 4)
+
+    def test_a_panel_that_fades_away_in_parts_is_one_flash(self) -> None:
+        # Shown twice a second; every tenth of a second another quarter of it is dark again.
+        def shown(since: int) -> bytes:
+            return flashes.measured(frame(WHITE, max(0.0, 1 - max(0, since - 3) / 12)))
+
+        result = flashes.judge([(at / 30, shown(at % 15 if at else 15)) for at in range(90)])
+        self.assertEqual((result["most_flashes"], result["most_flashes_anywhere"], result["passed"]), (2, 2, True))
+
+    def test_flashes_that_overlap_and_move_count_apart(self) -> None:
+        # Six a second, each in the next quarter and gone only after the next one began.
+        def at_moment(at: int) -> bytes:
+            row = WIDTH * 3 * (HEIGHT // 4)
+            lit = {n % 4 for n in (at // 5, at // 5 - 1) if n >= 0 and at - n * 5 < 7}
+            return b"P6\n%d %d\n255\n" % (WIDTH, HEIGHT) + b"".join((b"\xff" if n in lit else b"\0") * row for n in range(4))
+
+        result = flashes.judge([(at / 30, flashes.measured(at_moment(at))) for at in range(90)])
+        self.assertLessEqual(result["most_flashes"], 2)
+        self.assertFalse(result["passed"])
 
     def test_a_screen_that_is_painted_in_strips_is_one_change(self) -> None:
         frames = [(at / 30, flashes.measured(frame(WHITE, min(1.0, at / 20)))) for at in range(60)]
