@@ -825,3 +825,68 @@ fn rename_replay_preserves_the_save_conflict() {
         });
     });
 }
+
+#[test]
+fn find_reuses_only_the_current_selection_and_wraps_without_editing() {
+    scenario(|| {
+        let host = Host::new();
+        let document = "É☕ é☕/é☕/é☕";
+        host.borrow_mut().seed(0, document.as_bytes());
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            keys.control(&mut ui, PhysicalKey::F);
+            assert_eq!(ui.view().caret, 0);
+            for _ in 0..5 {
+                keys.press(&mut ui, PhysicalKey::Right);
+            }
+            keys.shift(&mut ui, PhysicalKey::Left);
+            keys.shift(&mut ui, PhysicalKey::Left);
+            assert_eq!(ui.clipboard_selection(), Some("é☕"));
+            for (shift, start) in [(false, 12), (false, 18), (false, 6), (true, 18), (true, 12)] {
+                keys.send(
+                    &mut ui,
+                    PhysicalKey::F,
+                    KeyboardModifiers {
+                        left_control: true,
+                        left_shift: shift,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+                assert_eq!((ui.view().anchor, ui.view().caret), (start, start + 5));
+                assert_eq!(ui.clipboard_selection(), Some("é☕"));
+                assert_eq!(ui.view().contents, Some(document));
+                assert!(!ui.view().document_dirty);
+            }
+            keys.press(&mut ui, PhysicalKey::X);
+            assert_eq!(ui.view().contents, Some("É☕ é☕/x/é☕"));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some(document));
+            assert_eq!((ui.view().anchor, ui.view().caret), (12, 17));
+        });
+    });
+}
+
+#[test]
+fn a_long_selection_is_never_shortened_to_a_prefix() {
+    scenario(|| {
+        let host = Host::new();
+        let term = "é".repeat(33);
+        let document = format!("{term}/{}x", "é".repeat(32));
+        host.borrow_mut().seed(0, document.as_bytes());
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadOnly, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            for _ in 0..33 {
+                keys.shift(&mut ui, PhysicalKey::Right);
+            }
+            keys.control(&mut ui, PhysicalKey::F);
+            assert_eq!((ui.view().anchor, ui.view().caret), (0, term.len()));
+            assert_eq!(ui.clipboard_selection(), Some(term.as_str()));
+            assert!(!ui.view().document_dirty);
+        });
+    });
+}

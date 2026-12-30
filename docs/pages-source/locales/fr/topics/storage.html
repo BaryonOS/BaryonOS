@@ -1,18 +1,37 @@
-<!-- source: 97da2b85 status: ai-verified -->
-<h2>Où le travail quotidien devrait-il résider ?</h2>
-<p>Les tâches essentielles sont destinées à fonctionner sur le stockage local. Un seul service de stockage sur l’appareil doit conserver, pour toutes les applications, les documents, les collections, leurs propriétés et leurs versions antérieures, afin qu’ils ne dépendent pas d’une seule application. Les modifications confirmées nécessitent un comportement explicite de durabilité et de récupération ; une écriture incertaine ne doit pas être signalée comme enregistrée en toute sécurité.</p>
-
-<h2>Comment un NAS personnel ou partagé peut-il être utilisé ?</h2>
-<p>La conception permet à un utilisateur d’appairer explicitement un NAS personnel ou de recevoir de l’espace de stockage de sa famille ou d’amis ; l’appairage authentifié entre appareils n’est pas encore disponible. Le client est conçu pour chiffrer les contenus, les noms et les métadonnées sensibles avant le transfert. L’administrateur du NAS peut fixer des quotas, révoquer l’accès et supprimer les copies hébergées, mais ne devrait recevoir ni clés de contenu ni autorisation d’effacer les copies locales de l’utilisateur.</p>
-
-<h2>Un fournisseur de stockage externe peut-il être sélectionné ?</h2>
-<p>La conception le permet, sous la forme d’une couche de stockage opaque facultative ; aucune intégration de fournisseur n’existe encore. Le fournisseur recevrait des objets chiffrés et les métadonnées de stockage et de connexion nécessaires, telles que l’utilisation du compte, la taille des objets, l’horodatage et l’adresse IP, mais pas les clés de contenu de Baryon OS ni un accès automatique à d’autres données. Il ne constitue ni une solution de repli silencieuse ni un moyen de séquestre de clés. La disponibilité, le retour à un état antérieur et la fuite de métadonnées continuent de faire partie du modèle de menace.</p>
-
-<h2>Comment la synchronisation devrait-elle se comporter ?</h2>
-<p>Les appareils précédemment autorisés devraient reprendre la synchronisation dans le périmètre sélectionné, privilégier une route locale disponible lorsque c’est approprié et préserver le travail effectué hors ligne. Les modifications concurrentes, les transferts interrompus, l’épuisement des quotas, la révocation et les changements d’identité exigent des issues explicites en matière de conflit ou de récupération. L’intégration native entre plusieurs appareils reste un point ouvert.</p>
-
-<div class="guide-links">
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Conception relative au NAS et à Internet <span aria-hidden="true">↗</span></a>
-  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">Stockage d’objets chiffrés <span aria-hidden="true">↗</span></a>
-  <a href="/docs/privacy/">Confidentialité et contrôle des données <span aria-hidden="true">→</span></a>
-</div>
+<!-- source: a71b39b8 status: ai-verified -->
+<header class="wrap app-intro" id="part-2">
+<h1 id="h1">Où conserver mon travail ?</h1>
+<p class="lead">Vous souhaitez peut-être garder une copie sur un deuxième appareil. Qui peut lire vos fichiers si cet appareil appartient à quelqu’un d’autre ?</p>
+<p class="label plan">Prévu. On ne peut pas encore associer des appareils</p>
+<p>Dans ce projet, votre ordinateur chiffrerait la copie avant de l’envoyer. Conservez une sauvegarde indépendante et vérifiez que vous pouvez la restaurer.</p>
+<p>Votre propre stockage à la maison s’appelle souvent un NAS : un ordinateur qui garde des fichiers pour d’autres appareils. Il peut aussi se trouver chez de la famille ou des amis.</p>
+<p>La personne qui s’en occupe peut limiter l’espace, mettre fin à l’accès et supprimer la copie. Elle ne reçoit pas de clés et ne peut pas effacer les fichiers de votre appareil.</p>
+</header>
+<section id="part-1" class="chap" aria-labelledby="h-part-1">
+<div class="wrap"><div class="say">
+<h2 id="h-part-1">« Enregistré » seulement si c’est vrai</h2>
+<p>Votre travail est sur votre propre appareil. Vous devriez pouvoir continuer sans internet.</p>
+<p class="label is">Fonctionne en partie dans un ordinateur de test</p>
+<p>Un seul service de stockage pour toutes les applications, avec les propriétés et les versions antérieures. Si le courant est coupé en cours de route, l’ancien fichier devrait encore être là.</p>
+</div></div></section>
+<section id="part-3" class="chap" aria-labelledby="h-part-3">
+<div class="wrap"><div class="say">
+<h2 id="h-part-3">Ou chez un fournisseur que vous choisissez</h2>
+<p class="label plan">Conçu. Aucun fournisseur n’est encore relié</p>
+<p>Le fournisseur pourrait toujours voir la taille du fichier, l’heure du transfert et votre adresse IP. La clé resterait sur votre ordinateur.</p>
+<p>Si vous perdez toutes vos clés, personne ne peut plus lire la copie, y compris l’équipe de Baryon OS.</p>
+<p>Pas de solution de repli silencieuse : le système devrait vous dire qu’une copie a échoué.</p>
+</div></div></section>
+<section id="part-4" class="chap" aria-labelledby="h-part-4">
+<div class="wrap"><div class="say">
+<h2 id="h-part-4">Modifié deux fois ? Vous choisissez</h2>
+<p class="label plan">Prévu</p>
+<p>Votre ordinateur ne choisit pas pour vous en cachette. L’autre version est conservée.</p>
+<p>Si l’envoi est interrompu ou que l’espace est plein, votre appareil devrait le dire et reprendre plus tard. L’usage de plusieurs appareils ensemble n’est pas encore terminé.</p>
+<p>Lire les conceptions : <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS et internet</a>, <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">stockage d’objets chiffrés</a>.</p>
+</div></div></section>
+<section id="next" class="chap" aria-labelledby="h-next">
+<div class="wrap"><div class="say">
+<h2 id="h-next">Qui peut voir vos fichiers ?</h2>
+<p><a class="go1" href="/docs/privacy/">Qui peut voir vos fichiers ? [[i-fwd]]</a></p>
+</div></div></section>

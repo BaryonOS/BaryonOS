@@ -40,11 +40,12 @@ pub enum Completion {
     Unknown,
 }
 
-/// How long a disk may take for a flush, in 100 Hz ticks: 7 s (issue 1855). A save
+/// How long a disk may take for a flush, in 100 Hz ticks: 30 s (issue 1855), which other
+/// systems accept too: a healthy disk that is tidying up can need more than 5 s. A save
 /// flushes twice (the first one on an empty volume three times), and a service that waits
 /// for a save must wait longer than those two; `tests/test_volume_flush_limit.py` holds
 /// this against their limits.
-pub const FLUSH_TICKS: u64 = 700;
+pub const FLUSH_TICKS: u64 = 3_000;
 /// Most sectors of one request: they fill the one bounce page.
 pub const MAX_SECTORS: u64 = 8;
 /// The byte length of 1 to `MAX_SECTORS` whole sectors.
@@ -320,14 +321,6 @@ pub fn negotiate_features(offered: u64) -> Result<u64, Error> {
     }
     Ok(VERSION_1 | READ_ONLY)
 }
-/// The disk that an installer starts from is an ordinary, often writable one. The
-/// device then stops no write: the driver must refuse every mutating operation.
-pub fn negotiate_medium_features(offered: u64) -> Result<u64, Error> {
-    if offered & VERSION_1 == 0 || offered & ACCESS_PLATFORM != 0 {
-        return Err(Error::Unsupported);
-    }
-    Ok(VERSION_1 | offered & READ_ONLY)
-}
 /// Separate opt-in profile: never silently weakens the readonly M5 contract.
 pub fn negotiate_writable_features(offered: u64) -> Result<u64, Error> {
     if offered & (VERSION_1 | FLUSH) != (VERSION_1 | FLUSH)
@@ -389,6 +382,47 @@ impl DmaPool {
     pub fn status_address(self) -> Result<u64, Error> {
         self.request.checked_add(16).ok_or(Error::Range)
     }
+}
+/// Checked six-page shape only; the caller must separately establish DMA ownership.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadPairLayout {
+    pool: DmaPool,
+    second: u64,
+}
+impl ReadPairLayout {
+    pub fn new(pool: DmaPool, second: u64, ram_end: u64) -> Result<Self, Error> {
+        pool.validate(ram_end)?;
+        if pool.bounce.checked_add(4096) != Some(second)
+            || second.checked_add(4096).is_none_or(|end| end > ram_end)
+            || [pool.descriptors, pool.available, pool.used, pool.request].contains(&second)
+        {
+            return Err(Error::Range);
+        }
+        Ok(Self { pool, second })
+    }
+    pub const fn pool(self) -> DmaPool {
+        self.pool
+    }
+    pub const fn second(self) -> u64 {
+        self.second
+    }
+}
+/// Dedicated exact 8192-byte READ; existing operation limits remain unchanged.
+pub fn read_pair_plan(layout: ReadPairLayout, ram_end: u64) -> Result<DescriptorChain, Error> {
+    ReadPairLayout::new(layout.pool, layout.second, ram_end)?;
+    let mut entries = descriptor_plan(layout.pool, ram_end)?;
+    entries[1].length = 8192;
+    Ok(DescriptorChain { entries, count: 3 })
+}
+pub fn validate_read_pair_descriptors(
+    chain: &DescriptorChain,
+    layout: ReadPairLayout,
+    ram_end: u64,
+) -> Result<(), Error> {
+    if *chain != read_pair_plan(layout, ram_end)? {
+        return Err(Error::Protocol);
+    }
+    Ok(())
 }
 pub fn descriptor_plan(pool: DmaPool, ram_end: u64) -> Result<[Descriptor; 3], Error> {
     pool.validate(ram_end)?;
@@ -528,6 +562,44 @@ pub fn validate_used_for(
     } else {
         operation.transfer() + 1
     };
+    validate_written(
+        written,
+        expected_head,
+        old_idx,
+        new_idx,
+        used_id,
+        used_len,
+        status,
+    )
+}
+pub fn validate_read_pair_used(
+    expected_head: u16,
+    old_idx: u16,
+    new_idx: u16,
+    used_id: u32,
+    used_len: u32,
+    status: u8,
+) -> Result<Completion, Error> {
+    validate_written(
+        8193,
+        expected_head,
+        old_idx,
+        new_idx,
+        used_id,
+        used_len,
+        status,
+    )
+}
+#[allow(clippy::too_many_arguments)]
+fn validate_written(
+    written: u64,
+    expected_head: u16,
+    old_idx: u16,
+    new_idx: u16,
+    used_id: u32,
+    used_len: u32,
+    status: u8,
+) -> Result<Completion, Error> {
     let delta = new_idx.wrapping_sub(old_idx);
     if delta == 0 {
         return Err(Error::Pending);
@@ -570,6 +642,18 @@ pub struct Request {
     pub completion: Option<Completion>,
     pub operation: Operation,
     pub published: bool,
+}
+impl Request {
+    /// What a successful poll returns: the length in the lower 32 bits, and above it how often
+    /// the disk was reset after its first start and before this request. A flush makes only
+    /// those writes durable that have the same number. `None`: the number no longer fits.
+    pub const fn receipt(&self, length: u32) -> Option<u64> {
+        // The first start of the device is epoch 1.
+        match self.epoch.checked_sub(1) {
+            Some(resets) if resets <= u32::MAX as u64 => Some(resets << 32 | length as u64),
+            _ => None,
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
@@ -760,6 +844,27 @@ impl Policy {
         now: u64,
         timeout: u64,
     ) -> Result<Request, Error> {
+        self.prepare_bounded::<false>(binding, operation, capacity, now, timeout)
+    }
+    /// NVMe's attached second bounce page permits exactly one 8192-byte READ.
+    pub fn prepare_nvme_read(
+        &mut self,
+        binding: Binding,
+        operation: Operation,
+        capacity: u64,
+        now: u64,
+        timeout: u64,
+    ) -> Result<Request, Error> {
+        self.prepare_bounded::<true>(binding, operation, capacity, now, timeout)
+    }
+    fn prepare_bounded<const NVME_READ: bool>(
+        &mut self,
+        binding: Binding,
+        operation: Operation,
+        capacity: u64,
+        now: u64,
+        timeout: u64,
+    ) -> Result<Request, Error> {
         let (sector, offset, length) = match operation {
             Operation::Read {
                 sector,
@@ -769,7 +874,9 @@ impl Policy {
                 let slice = length != 0
                     && length <= MAX_SLICE
                     && offset.checked_add(length).ok_or(Error::Range)? <= 512;
-                if !slice && !(offset == 0 && whole_sectors(length)) {
+                if !slice
+                    && !(offset == 0 && (whole_sectors(length) || NVME_READ && length == 8192))
+                {
                     return Err(Error::Range);
                 }
                 (sector, offset, length)

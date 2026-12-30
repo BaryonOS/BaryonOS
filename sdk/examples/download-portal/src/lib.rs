@@ -18,7 +18,7 @@
 #![forbid(unsafe_code)]
 
 use nieuw_os_graphics::text::labels::UI;
-use nieuw_os_graphics::theme::{self, Palette};
+use nieuw_os_graphics::theme::{OrbitalTheme, Palette};
 use nieuw_os_graphics::{Canvas, Font, Rect, Size, Weight};
 use nieuw_os_input_core::Event;
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
@@ -173,8 +173,7 @@ pub struct App {
     next_ack: u64,
     presented: bool,
     focused: bool,
-    /// System high contrast from the compositor's Appearance event.
-    high_contrast: bool,
+    theme: OrbitalTheme,
 }
 
 /// Localized phase status. It never includes fetched text.
@@ -230,7 +229,7 @@ impl App {
             next_ack: 0,
             presented: false,
             focused: false,
-            high_contrast: false,
+            theme: OrbitalTheme::Dark,
         };
         app.update_address_view();
         Ok(app)
@@ -377,11 +376,18 @@ impl App {
     /// The native adapter owns sequence/ACK and must never commit a rejected
     /// or superseded offer; this function grants no authority.
     pub fn input(&mut self, event: Event) -> Result<Action, Error> {
-        let before = (self.phase, self.length, self.high_contrast);
+        self.input_with_theme(event, false)
+    }
+
+    /// The base colour belongs to the same acknowledged offer as the event.
+    pub fn input_with_theme(&mut self, event: Event, light: bool) -> Result<Action, Error> {
+        let before = (self.phase, self.length, self.theme);
         let mut action = Action::None;
         match event {
             Event::PointerLeave => {}
-            Event::Appearance { high_contrast } => self.high_contrast = high_contrast,
+            Event::Appearance { high_contrast } => {
+                self.theme = OrbitalTheme::from_appearance(high_contrast, light)
+            }
             Event::Cancel(_) => self.focused = false,
             Event::Key(key) => {
                 self.focused = true;
@@ -429,7 +435,7 @@ impl App {
             }
         }
         // Focus changes nothing visible, so only content and palette changes start a frame.
-        if (self.phase, self.length, self.high_contrast) != before {
+        if (self.phase, self.length, self.theme) != before {
             self.changed()?;
         }
         Ok(action)
@@ -475,11 +481,7 @@ impl App {
         let mut paint = Paint {
             canvas,
             scale: self.scale,
-            palette: if self.high_contrast {
-                theme::ORBITAAL_CONTRAST
-            } else {
-                theme::ORBITAAL_DARK
-            },
+            palette: self.theme.palette(),
         };
         self.paint(&mut paint);
         Ok(Tile {

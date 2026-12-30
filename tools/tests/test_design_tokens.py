@@ -223,19 +223,20 @@ class DesignTokenGenerator(unittest.TestCase):
         css = gen.SITE_OUTPUT.read_text(encoding="utf-8")
         self.assertEqual(gen.render_site(self.source, css), css)
         source = copy.deepcopy(self.source)
-        focus = source["website"]["light"]["--focus"]
-        ink = source["website"]["dark"]["--button-ink"]
-        source["website"]["light"]["--focus"] = "#123456"
-        source["website"]["dark"]["--button-ink"] = "#abcdef"
+        act = source["website"]["light"]["--act"]
+        ink = source["website"]["dark"]["--on-act"]
+        source["website"]["light"]["--act"] = "#123456"
+        source["website"]["dark"]["--on-act"] = "#abcdef"
         changed = gen.render_site(source, css)
         before, start, light = css.partition(gen.SITE_BLOCKS["light"][0])
-        expected = before + start + light.replace(f"--focus: {focus}", "--focus: #123456", 1)
-        self.assertEqual(changed, expected.replace(f"--button-ink: {ink}", "--button-ink: #abcdef"))
+        expected = before + start + light.replace(f"--act: {act}", "--act: #123456", 1)
+        self.assertEqual(changed, expected.replace(f"--on-act: {ink}", "--on-act: #abcdef", 1))
         self.assertEqual(gen.render(source), gen.render(self.source))
         self.assertEqual(gen.render_rust(source), gen.render_rust(self.source))
+        source["website"]["dark"]["--s1"] = "--horizon-bg"
         source["base_css"] = [s.replace("--horizon-bg: #11141D", "--horizon-bg: #123ABC")
                               for s in source["base_css"]]
-        self.assertEqual(gen.render_site(source, changed), changed.replace("--s1: #11141d", "--s1: #123abc"))
+        self.assertEqual(gen.render_site(source, changed), changed.replace("--s1: #121727", "--s1: #123abc"))
 
     def test_website_colour_block_accepts_blank_lines_and_comments(self):
         css = gen.SITE_OUTPUT.read_text(encoding="utf-8")
@@ -248,13 +249,13 @@ class DesignTokenGenerator(unittest.TestCase):
         css = gen.SITE_OUTPUT.read_text(encoding="utf-8")
         for update in (
             lambda site: site.pop("dark"),
-            lambda site: site["light"].pop("--button"),
+            lambda site: site["light"].pop("--act"),
             lambda site: site["light"].update({"--other": "#123456"}),
             lambda site: site["dark"].update({"--s1": "--unknown"}),
-            lambda site: site["dark"].update({"--focus": "#123456; color: red"}),
-            lambda site: site["light"].update({"--button-ink": "#ff000000"}),
-            lambda site: site["dark"].update({"--line": "#invalid!"}),
-            lambda site: site["dark"].update({"--gold": 42}),
+            lambda site: site["dark"].update({"--act": "#123456; color: red"}),
+            lambda site: site["light"].update({"--on-act": "#ff000000"}),
+            lambda site: site["dark"].update({"--hair": "#invalid!"}),
+            lambda site: site["dark"].update({"--may": 42}),
         ):
             source = copy.deepcopy(self.source)
             update(source["website"])
@@ -268,8 +269,8 @@ class DesignTokenGenerator(unittest.TestCase):
     def test_website_drift_fails_check_and_regeneration_is_idempotent(self):
         expected = gen.SITE_OUTPUT.read_bytes()
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "site.css"
-            path.write_bytes(expected.replace(b"--gold: #ffcb86;", b"--gold: #eeeeee;"))
+            path = Path(tmp) / "site-4.css"
+            path.write_bytes(expected.replace(b"--may: #fac585;", b"--may: #eeeeee;"))
             with mock.patch.object(gen, "SITE_OUTPUT", path):
                 self.assertEqual(gen.main(["--check"]), 1)
                 repaired = gen.render_site(self.source, path.read_text(encoding="utf-8"))

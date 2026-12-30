@@ -170,11 +170,9 @@ fn disabling_delete_leaves_save_and_every_other_pixel_unchanged() {
             if name != "menu" {
                 return;
             }
-            let bounds = state
-                .document_menu
-                .unwrap()
-                .item(4)
-                .physical(viewport.scale());
+            // An unsaved file can be neither deleted nor duplicated.
+            let menu = state.document_menu.unwrap();
+            let bounds = [4, 5].map(|item| menu.item(item).physical(viewport.scale()));
             state.tool = DocumentTool::Write;
             state.editable = true;
             assert!(state.can_save && state.revision == 1);
@@ -185,7 +183,8 @@ fn disabling_delete_leaves_save_and_every_other_pixel_unchanged() {
             for (i, (a, b)) in enabled.iter().zip(disabled).enumerate() {
                 if *a != b {
                     let i = i as u32;
-                    assert!(bounds.contains(i % viewport.width(), i / viewport.width()));
+                    let (x, y) = (i % viewport.width(), i / viewport.width());
+                    assert!(bounds.iter().any(|item| item.contains(x, y)));
                     changed = true;
                 }
             }
@@ -232,22 +231,25 @@ fn default_source_fingerprints() {
     // menu changed, 173 pixels at 100% and 651 at 200%, at its round corners.
     // Shadow colour (23 Dec 2026): the open document menu had a shadow in the
     // colour of its text, which is light in the dark theme.
+    // Duplicate and the size (24 Dec 2026): of 72 states only the open document
+    // menu changed, with Duplicate beside Save, and the list where the details
+    // show, with the size after the revision.
     let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
         "en" => [
-            0x02cfae51479ca653,
-            0x96202baa71c738b7,
-            0x08fd5b7c8941b628,
-            0xf08878cf9c47bccd,
-            0xfccd61bcd5ff35cb,
-            0x02e2d4a4c2de2dca,
+            0xbe25c09f7fd88e2e,
+            0xe8e255b0baca3c1d,
+            0x2d2d85198dc2bf94,
+            0x2f461d4d52481d17,
+            0x92e5d501a82e8de7,
+            0x18846635b4bcd970,
         ],
         "nl" => [
-            0x6601e53da4c16b67,
-            0x0ab6aef6999d92dd,
-            0xa57b5d9c0b450853,
-            0x1880145f1d11fcf4,
-            0x89f19b958d47acfa,
-            0x91e69e012e85c767,
+            0xc328df275f574bf7,
+            0xabe949f27bd29494,
+            0xde8d36f3b85cf89e,
+            0xe1b60fb7734cfd95,
+            0xfa37f214bde295e7,
+            0xb03a79a7627bd93e,
         ],
         tag => panic!("Missing default render fingerprints for {tag}"),
     };

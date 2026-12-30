@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "25f21cb3052052f46eb9022876c87b3cc8f894c7",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/installed-partition-current",
+  "task": "Preserve strict storage-hang observation across legitimate startup progress",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Merge group25fe B03 jobs passed, but normal-and-package(2) storage-start-hang failed240s: the oracle permanently rejected legal STARTED1 mask224/239 before final255. Retained serial disproves a GO deadlock. Fix25f21 changes only twoPython files, requiring the latest complete canonical255/STARTED1/STATE1 before input while retaining monotonic/malformed/torn/stale negatives. Beforefix8targetedtests/4failures; afterfix8targeted and110full hosttests exit0; real failedserial pendingFalse\u2192True. Isolated exact25fe+onlyfix private961351a6/source7ff5d3dc builds0 and native scale2 storage-start-hang exits0/raw0 in20.137s within unchanged240s. Progress224\u2192231\u2192255, oneF3, input0\u21922, changed stable screen, complete disk equal to expected blankfixture. Publicfixsource01f4aa36d485df68254f7a890aeab610df8158c59992ed595a086d61a0585217 remains distinct from privategroup source; privatequeue ancestry is not published. No fullmatrix/runtime/hardware acceptance inferred. Updated-head hosted/review/queue/main still required. Evidence build/review2045/group-normal2 and core-storage-hang-groupfix/build/group-fix/result.json."
+}

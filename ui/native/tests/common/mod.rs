@@ -66,10 +66,14 @@ pub struct Host {
     app_send: u64,
     app_receive: u64,
     pub drop_commit: bool,
+    /// The answer to META is lost.
+    pub drop_meta: bool,
     pub deny_domain_stat: bool,
     pub deny_list: bool,
     /// There is no usable volume: every request gets this answer.
     pub refuse_all: Option<Status>,
+    /// These operations get this answer, after so many that are carried out.
+    pub refuse: Vec<(u16, usize, Status)>,
     pub write_between_list_pages: Option<u64>,
     pub wrong_reply: bool,
     /// A stand-in for the project service, on its own two handles.
@@ -109,9 +113,11 @@ impl Host {
             app_send,
             app_receive,
             drop_commit: false,
+            drop_meta: false,
             deny_domain_stat: false,
             deny_list: false,
             refuse_all: None,
+            refuse: Vec::new(),
             write_between_list_pages: None,
             wrong_reply: false,
             projects: Default::default(),
@@ -138,8 +144,24 @@ impl Host {
                 self.seed(object, b"Another writer");
             }
         }
+        let refused = self
+            .refuse
+            .iter_mut()
+            .find_map(|(operation, left, status)| {
+                if *operation != header.operation {
+                    return None;
+                }
+                let now = *left == 0;
+                *left = left.saturating_sub(1);
+                now.then_some(*status)
+            });
         let reply = if let Some(status) = self.refuse_all {
             upload::wrap(wire::error_reply(&header, EPOCH, status, 0), 0)
+        } else if let Some(status) = refused {
+            upload::wrap(
+                wire::error_reply(&header, EPOCH, status, 0),
+                upload::token(&body),
+            )
         } else if (self.deny_domain_stat && header.operation == wire::DOMAIN_STAT)
             || (self.deny_list && header.operation == wire::LIST)
         {
@@ -153,7 +175,9 @@ impl Host {
                 &mut self.disk,
             )
         };
-        if self.drop_commit && header.operation == wire::COMMIT {
+        if self.drop_commit && header.operation == wire::COMMIT
+            || self.drop_meta && header.operation == wire::META
+        {
             return;
         }
         let mut message = Message::new();
@@ -167,7 +191,9 @@ impl Host {
     }
     pub fn seed_named(&mut self, object: u64, name: &[u8], bytes: &[u8]) {
         let mut client = Client::new(Direct(&mut self.service, &mut self.disk), EPOCH, 100_000);
-        let revision = client.stat(object).map_or(0, |s| s.revision);
+        let revision = client
+            .stat(object)
+            .map_or_else(|(_, revision)| revision, |s| s.revision);
         client
             .write(object, revision, name, bytes.len(), |offset, out| {
                 out.copy_from_slice(&bytes[offset..offset + out.len()])
@@ -179,6 +205,19 @@ impl Host {
         let mut client = Client::new(Direct(&mut self.service, &mut self.disk), EPOCH, 200_000);
         let revision = client.stat(object).unwrap().revision;
         client.delete(object, revision).unwrap();
+    }
+    /// Another document takes the place of a deleted one.
+    #[allow(dead_code)]
+    pub fn reuse(&mut self, object: u64, name: &[u8], bytes: &[u8]) {
+        let mut client = Client::new(Direct(&mut self.service, &mut self.disk), EPOCH, 300_000);
+        let gone = client.stat(object).unwrap_err().1;
+        client.purge(object, gone).unwrap();
+        let free = client.stat(object).unwrap_err().1;
+        client
+            .write(object, free, name, bytes.len(), |offset, out| {
+                out.copy_from_slice(&bytes[offset..offset + out.len()])
+            })
+            .unwrap();
     }
     pub fn recover(&mut self) -> Table {
         let mut table = Table::EMPTY;
@@ -248,24 +287,36 @@ impl Transport for Port {
             .map_err(|e| RuntimeError::Kernel(e.code()))
     }
 }
+pub fn volume_endpoints(host: &Rc<RefCell<Host>>) -> (SendEndpoint, ReceiveEndpoint) {
+    let h = host.borrow();
+    (
+        SendEndpoint::from_handle(Handle::from_raw(h.app_send).unwrap()),
+        ReceiveEndpoint::from_handle(Handle::from_raw(h.app_receive).unwrap()),
+    )
+}
+pub fn volume(host: &Rc<RefCell<Host>>) -> VolumeSession<Port> {
+    let (send, receive) = volume_endpoints(host);
+    VolumeSession::new(Port(Rc::clone(host)), EPOCH, 2, 0, send, receive, 4).unwrap()
+}
+/// A new service that knows only what is on the disk of the old one.
+#[allow(dead_code)]
+pub fn replacement(old: &Rc<RefCell<Host>>) -> Rc<RefCell<Host>> {
+    let next = Host::new();
+    {
+        let mut next = next.borrow_mut();
+        next.disk.sectors = old.borrow().disk.sectors.clone();
+        let table = next.recover();
+        next.service = Service::new(EPOCH, table, false);
+    }
+    next
+}
 pub fn controller<'a>(
     host: &Rc<RefCell<Host>>,
     mode: EditMode,
     buffers: Buffers<'a>,
 ) -> Controller<'a, Port> {
-    let h = host.borrow();
-    let session = VolumeSession::new(
-        Port(Rc::clone(host)),
-        EPOCH,
-        2,
-        0,
-        SendEndpoint::from_handle(Handle::from_raw(h.app_send).unwrap()),
-        ReceiveEndpoint::from_handle(Handle::from_raw(h.app_receive).unwrap()),
-        4,
-    )
-    .unwrap();
     Controller::new(
-        session,
+        volume(host),
         mode,
         buffers,
         Viewport::new(800, 600, Scale::Percent100, 1).unwrap(),

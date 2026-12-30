@@ -754,9 +754,8 @@ after an installation, without a signed `ENROLL`: the installation medium leaves
 a one-time token on the new disk and its hash in the firmware, and the first
 start from that disk registers the EK name that it proves in the salted session
 of this section. After that the rule of 26 November 2026 applies fully again.
-The medium's half is built; the registration itself is a separate change, and
-until it lands an installed computer stays unenrolled. The EK certificate is not
-read, so another TPM on the bus during the registration is not noticed.
+A product loader reads no `ENROLL` file any more; only TEST builds with
+`enroll-file-test` do. The EK certificate is not read, so another TPM on the bus during the registration is not noticed.
 
 ## 11. Test matrix (planned native QEMU + swtpm cases)
 

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "39fe9662f15f588c30f84177b2af62f8488671e0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-personal-space",
+  "task": "Report personal storage usage in Files and relabel it when switching languages",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Earlier installed TEST runs checked history and space after saving and restoring a revision. The combined build had limited size and stack margins. Integrated image acceptance remains open."
+}

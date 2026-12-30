@@ -1423,16 +1423,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "Oprávnění teď nelze načíst.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Nastavení obnovení teď není k dispozici.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Vítejte",
    "source": "0e2226b5",
@@ -1754,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Otevře vaše soubory, když zapomenete heslo. Klíč si zapište na papír.",
-   "source": "cb375501",
+   "text": "Klíč si zapište na papír.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {
@@ -1852,6 +1842,11 @@
    "text": "Vzít obnovení zpět",
    "source": "c4961cf5",
    "status": "ai-verified"
+  },
+  "undo_change": {
+   "text": "Vrátit poslední změnu",
+   "source": "1095dd19",
+   "status": "machine-translated"
   },
   "settings_already_default": {
    "text": "Výchozí nastavení se už používá.",
@@ -2353,16 +2348,6 @@
    "source": "732e2e95",
    "status": "ai-verified"
   },
-  "permissions": {
-   "text": "Zobrazit oprávnění",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Nastavení obnovení",
-   "source": "ce275bcf",
-   "status": "ai-verified"
-  },
   "lock": {
    "text": "Zamknout obrazovku",
    "source": "f59d9abe",
@@ -2386,11 +2371,6 @@
   "restart": {
    "text": "Restartovat",
    "source": "6b983a81",
-   "status": "ai-verified"
-  },
-  "storage_not_ready": {
-   "text": "Úložiště není připraveno. Esc: návrat.",
-   "source": "5db85f31",
    "status": "ai-verified"
   },
   "storage_unconfirmed": {
@@ -2994,8 +2974,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS je nyní spuštěn z tohoto disku.",
-   "source": "5ee25197",
+   "text": "Toto je instalační disk systému Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3158,10 +3138,15 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
-  "sheets_closed": {
-   "text": "Tabulky jsou zavřené. Chcete-li je použít, restartujte.",
-   "source": "5c17b5d6",
-   "status": "ai-verified"
+  "sheets_saving": {
+   "text": "Tabulky teď nemohou otevřít další soubor. Nejprve je zkontrolujte.",
+   "source": "6b8bd9cc",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Tabulky zpracovávají soubor.",
+   "source": "d57bb59b",
+   "status": "machine-translated"
   },
   "sheets_closed_compact": {
    "text": "Tabulky jsou zavřené.",
@@ -3257,6 +3242,26 @@
    "text": "Prohlížeč obrázků zavřen.",
    "source": "4bce9507",
    "status": "ai-verified"
+  },
+  "photos_zoom_in": {
+   "text": "Přiblížit",
+   "source": "0e47f09a",
+   "status": "machine-translated"
+  },
+  "photos_zoom_out": {
+   "text": "Oddálit",
+   "source": "bc7b631a",
+   "status": "machine-translated"
+  },
+  "photos_rotate": {
+   "text": "Otočit",
+   "source": "c3613b17",
+   "status": "machine-translated"
+  },
+  "photos_fit": {
+   "text": "Přizpůsobit",
+   "source": "9f872ed4",
+   "status": "machine-translated"
   },
   "downloads_title": {
    "text": "Portál pro stahování",
@@ -3872,6 +3877,26 @@
    "text": "Aktualizace",
    "source": "22e2bada",
    "status": "ai-verified"
+  },
+  "text_size_100": {
+   "text": "Velikost textu · 100%",
+   "source": "93bc5daa",
+   "status": "machine-translated"
+  },
+  "text_size_125": {
+   "text": "Velikost textu · 125%",
+   "source": "47ff7fe6",
+   "status": "machine-translated"
+  },
+  "text_size_150": {
+   "text": "Velikost textu · 150%",
+   "source": "c41a41cd",
+   "status": "machine-translated"
+  },
+  "text_size_200": {
+   "text": "Velikost textu · 200%",
+   "source": "1343b88a",
+   "status": "machine-translated"
   }
  }
 }

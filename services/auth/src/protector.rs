@@ -195,6 +195,11 @@ fn pcrs(tpm: &mut impl Tpm) -> Result<([u8; 32], [u8; 32]), Fault> {
     Ok((array(&reply[..]), array(&reply[32..])))
 }
 
+/// Whether the TPM answers, and with a start for which an account can have an approval.
+pub fn answers(tpm: &mut impl Tpm) -> bool {
+    pcrs(tpm).is_ok_and(|(_, phase)| PHASES.contains(&phase))
+}
+
 /// A new account.
 pub struct Account<'a> {
     pub number: u64,

@@ -1,7 +1,7 @@
 #![no_std]
 #![deny(missing_docs)]
 #![deny(unsafe_op_in_unsafe_fn)]
-//! Bounded PCI configuration access and conventional segment-zero enumeration.
+//! Bounded PCI configuration access, enumeration and inventory.
 
 pub mod bridge;
 pub mod route;
@@ -139,7 +139,7 @@ where
 /// Identity of one present PCI function, any header type, for an inventory.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct InventoryFunction {
-    /// Segment-zero address of the function.
+    /// Address of the function in the scanned segment.
     pub address: PciAddress,
     /// Vendor ID (configuration offset 0x00).
     pub vendor: u16,
@@ -165,21 +165,72 @@ pub struct InventoryFunction {
 /// visited only when function 0 sets the multifunction bit, as in
 /// [`enumerate`]. A configuration error aborts the listing so a partial
 /// inventory is never reported as complete.
-pub fn inventory<A, F>(access: &mut A, mut visit: F) -> Result<u32, ConfigError>
+pub fn inventory<A, F>(access: &mut A, visit: F) -> Result<u32, ConfigError>
 where
     A: PciConfigAccess,
     F: FnMut(InventoryFunction),
 {
+    inventory_range(
+        0,
+        0..=u8::MAX,
+        |a, offset| access.read_u32(a, offset),
+        visit,
+    )
+}
+
+/// Lists the functions in one PCI Express Enhanced Configuration Access
+/// Mechanism (ECAM) window without requesting write access.
+///
+/// The caller supplies a validated, mapped window starting at the first
+/// byte of `first_bus`, not the segment base for a nonzero first bus.
+/// `read` receives an aligned byte offset relative to that mapping and
+/// returns one little-endian configuration dword as a native integer.
+/// The caller is responsible for device memory ordering and access faults.
+///
+/// Rejects a reversed bus range or truncated mapping before the first
+/// read. As with [`inventory`], discard partial results on a read error.
+pub fn inventory_ecam(
+    segment: u16,
+    first_bus: u8,
+    last_bus: u8,
+    window_bytes: u64,
+    mut read: impl FnMut(u64) -> Result<u32, ConfigError>,
+    visit: impl FnMut(InventoryFunction),
+) -> Result<u32, ConfigError> {
+    if last_bus < first_bus || window_bytes < (u64::from(last_bus - first_bus) + 1) << 20 {
+        return Err(ConfigError::InvalidOffset);
+    }
+    inventory_range(
+        segment,
+        first_bus..=last_bus,
+        |address, offset| {
+            // 4 KiB per function, eight functions per device, 32 devices per bus.
+            let at = (u64::from(address.bus - first_bus) << 20)
+                | (u64::from(address.device) << 15)
+                | (u64::from(address.function) << 12)
+                | u64::from(offset);
+            read(at)
+        },
+        visit,
+    )
+}
+
+fn inventory_range(
+    segment: u16,
+    buses: core::ops::RangeInclusive<u8>,
+    mut read: impl FnMut(PciAddress, u8) -> Result<u32, ConfigError>,
+    mut visit: impl FnMut(InventoryFunction),
+) -> Result<u32, ConfigError> {
     let mut count = 0u32;
-    for bus in 0..BUS_COUNT {
+    for bus in buses {
         for device in 0..DEVICES_PER_BUS {
             let function0 = PciAddress {
-                segment: 0,
-                bus: bus as u8,
+                segment,
+                bus,
                 device,
                 function: 0,
             };
-            let Some((first, header)) = inventory_function(access, function0)? else {
+            let Some((first, header)) = inventory_function(&mut read, function0)? else {
                 continue;
             };
             visit(first);
@@ -190,7 +241,7 @@ where
                         function,
                         ..function0
                     };
-                    if let Some((entry, _)) = inventory_function(access, address)? {
+                    if let Some((entry, _)) = inventory_function(&mut read, address)? {
                         visit(entry);
                         count += 1;
                     }
@@ -203,16 +254,16 @@ where
 
 /// Reads one function's identity; `None` when absent (vendor 0xffff). The
 /// second value is the raw header-type byte including the multifunction bit.
-fn inventory_function<A: PciConfigAccess>(
-    access: &mut A,
+fn inventory_function(
+    read: &mut impl FnMut(PciAddress, u8) -> Result<u32, ConfigError>,
     address: PciAddress,
 ) -> Result<Option<(InventoryFunction, u8)>, ConfigError> {
-    let id = access.read_u32(address, 0)?;
+    let id = read(address, 0)?;
     if id as u16 == u16::MAX {
         return Ok(None);
     }
-    let class = access.read_u32(address, 0x08)?.to_le_bytes();
-    let header = (access.read_u32(address, 0x0c)? >> 16) as u8;
+    let class = read(address, 0x08)?.to_le_bytes();
+    let header = (read(address, 0x0c)? >> 16) as u8;
     Ok(Some((
         InventoryFunction {
             address,
@@ -228,15 +279,64 @@ fn inventory_function<A: PciConfigAccess>(
     )))
 }
 
+/// The display device whose memory contains `address`, or nothing when no display device has
+/// memory at or below it.
+///
+/// It reads the start of each memory BAR and never its size, because measuring turns off the
+/// picture for a moment. Memory of devices does not overlap, so when one of them contains
+/// the address, it is the one that starts nearest below it.
+pub fn display_at<A: PciConfigAccess>(
+    access: &mut A,
+    address: u64,
+) -> Result<Option<InventoryFunction>, ConfigError> {
+    let mut displays = [None; 8];
+    let mut count = 0;
+    inventory(access, |found| {
+        if (found.class, found.header_type) == (3, 0) {
+            if let Some(place) = displays.get_mut(count) {
+                *place = Some(found);
+            }
+            count += 1;
+        }
+    })?;
+    if count > displays.len() {
+        return Ok(None);
+    }
+    let mut nearest = None;
+    for found in displays.into_iter().flatten() {
+        let mut index = 0;
+        while index < 6 {
+            let offset = 0x10 + index * 4;
+            let low = access.read_u32(found.address, offset)?;
+            let mut base = u64::from(low & !15);
+            let wide = low & 7 == 4 && index < 5;
+            if wide {
+                base |= u64::from(access.read_u32(found.address, offset + 4)?) << 32;
+            }
+            index += 1 + u8::from(wide);
+            if low & 1 == 0
+                && base != 0
+                && base <= address
+                && nearest.is_none_or(|(other, _)| other < base)
+            {
+                nearest = Some((base, found));
+            }
+        }
+    }
+    Ok(nearest.map(|(_, found)| found))
+}
+
 /// Legacy x86 PCI configuration mechanism 1 (CF8/CFC), segment zero only.
 ///
 /// The object does not serialize access against other CF8/CFC users. Construct
 /// it only during single-core kernel initialization with interrupts disabled,
 /// while no other code can access PCI configuration ports.
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub struct Mechanism1 {
     _private: (),
 }
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 impl Mechanism1 {
     /// Creates the privileged port-I/O adapter.
     ///
@@ -269,6 +369,7 @@ impl Mechanism1 {
     }
 }
 
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 impl PciConfigAccess for Mechanism1 {
     fn read_u32(&mut self, address: PciAddress, offset: u8) -> Result<u32, ConfigError> {
         Self::validate(address, offset)?;
@@ -480,15 +581,16 @@ impl<A: PciConfigAccess> MatchedPciFunction<A> {
     /// Probes conventional memory BARs for this matched function.
     ///
     /// I/O BARs are omitted. Only 32-bit and 64-bit non-prefetchable memory
-    /// BARs are accepted by this initial device profile. PCI I/O decode,
-    /// memory decode, and bus mastering remain disabled after a successful
-    /// command disable write. An earlier command read or write failure may
+    /// BARs are accepted by this initial device profile. PCI I/O decode and
+    /// memory decode remain disabled after a successful command disable write.
+    /// Bus mastering stays as it was: the firmware can still use the device.
+    /// An earlier command read or write failure may
     /// leave the previous command state in place. Callers may enable only the exact
     /// features needed after their resources have been validated.
     pub fn probe_memory_bars(&mut self) -> Result<[Option<PciBarGrant>; 6], PciBarError> {
         let address = self.descriptor.address;
         let command = self.read_u32(address, 4).map_err(PciBarError::Config)? as u16;
-        self.write_u16(address, 4, command & !7)
+        self.write_u16(address, 4, command & !3)
             .map_err(PciBarError::Config)?;
 
         let mut bars = [None; 6];
@@ -824,6 +926,37 @@ mod tests {
     }
 
     #[test]
+    fn the_display_of_an_address_is_the_one_that_starts_nearest_below_it() {
+        let mut mock = MockConfig::new();
+        let (inside, card, other) = (address(2, 0), address(3, 0), address(4, 0));
+        for (place, class) in [(inside, 3), (card, 3), (other, 2)] {
+            mock.add(place, 0x8086, 1)[0x0b] = class;
+        }
+        // The first has a wide BAR at 256 GiB and an I/O BAR.
+        mock.set_bar(inside, 0, 4, 0);
+        mock.set_bar(inside, 1, 0x40, 0);
+        mock.set_bar(inside, 2, 0xf001, 0);
+        mock.set_bar(card, 0, 0xc000_0008, 0);
+        mock.set_bar(card, 1, 0xd000_0000, 0);
+        mock.set_bar(other, 0, 0xe000_0000, 0);
+        let before = mock.clone();
+        for (picture, expected) in [
+            (0xbfff_f000, None),
+            (0xc000_0000, Some(card)),
+            (0xe010_0000, Some(card)),
+            (0x3f_ffff_f000, Some(card)),
+            (0x40_0000_0000, Some(inside)),
+        ] {
+            let found = display_at(&mut mock, picture).unwrap();
+            assert_eq!(found.map(|found| found.address), expected, "{picture:x}");
+        }
+        let written = (before.functions.iter().flatten())
+            .zip(mock.functions.iter().flatten())
+            .any(|(before, after)| before.config != after.config);
+        assert!(!written);
+    }
+
+    #[test]
     fn matched_bar_probe_returns_bounded_device_and_driver_grant() {
         let device = address(5, 0);
         let mut mock = MockConfig::new();
@@ -849,7 +982,7 @@ mod tests {
         assert_eq!(bar.page_address(4096), Err(PciBarError::Range));
         assert_eq!(bar.page_address(1), Err(PciBarError::Range));
         assert_eq!(matched.read_u32(device, 0x10), Ok(0x8000_0000));
-        assert_eq!(matched.read_u32(device, 4).unwrap() as u16 & 7, 0);
+        assert_eq!(matched.read_u32(device, 4).unwrap() as u16 & 7, 4);
     }
 
     #[test]

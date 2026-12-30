@@ -29,6 +29,9 @@ pub const LIST: u8 = 7;
 /// `INVALID` carries the first group that differs, 1 to 8; `LOCKED` means that no
 /// recovery key waits for a copy any more.
 pub const CONFIRM: u8 = 8;
+/// Extend the copy period of the specified ENROL request (little-endian u64).
+/// GRANTED carries the count (u8) and the new deadline in ticks (little-endian u64).
+pub const EXTEND: u8 = 9;
 
 pub const GRANTED: i32 = 0;
 pub const DENIED: i32 = -1;
@@ -98,6 +101,9 @@ pub enum Request<'a> {
     List {
         start: u8,
     },
+    Extend {
+        enrol: u64,
+    },
     Confirm {
         copy: &'a [u8],
     },
@@ -136,6 +142,9 @@ pub fn parse(msg: &[u8; SIZE]) -> Option<Request<'_>> {
     match (msg[0], len) {
         (STATUS, 0) => Some(Request::Status),
         (CANCEL, 0) => Some(Request::Cancel),
+        (EXTEND, 8) => Some(Request::Extend {
+            enrol: u64::from_le_bytes(body.try_into().ok()?),
+        }),
         (ACTIVATE, TICKET) => Some(Request::Activate {
             ticket: body.try_into().ok()?,
         }),

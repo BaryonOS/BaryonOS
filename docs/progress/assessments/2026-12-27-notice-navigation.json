@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "a2b1471106ea32c7ed968ac009e0b1f93ccbbafd",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/product-notice-navigation",
+  "task": "Review older system notifications without dismissing newer messages",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host tests navigated four sources with the keyboard and pointer and checked the selected message in decoded SEM1 snapshots. A native product VM showed a clipboard notification, moved focus to Close and back and kept the panel empty after dismissal. Overflow with four sources remains host evidence."
+}

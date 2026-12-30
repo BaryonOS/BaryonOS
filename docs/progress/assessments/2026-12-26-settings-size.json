@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "229941672c0c48edf0a4cc0d33fb3d275ff41357",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/settings-size",
+  "task": "U04 text size selection and keyboard access in Settings",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Settings fits the confirmed size and supports changing and undoing it. Window growth, coverage in other apps and human accessibility testing remain separate."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "74c5c8d666b3f8d3ede808b8a3e46f8c828def9f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-sheets-locales",
+  "task": "Translate the Files notice when Sheets is busy, including the compact form",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The two forms are present in all 24 languages. The compact text fits the narrow layout in the host checks. The native English Files and Sheets workflow passed across four starts. Human translation review remains open."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "bcb097f36a1d2110b188994c0d3d876ab02fe3f0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-qemu-deps",
+  "task": "Retain the pinned emulator libraries when the release download fails",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Availability of the same host packages adds no native capability."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "ef4b400163d5384144f14e7351ec9ced61d5e1e1",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-medium-gpt",
+  "task": "Check both GPT copies against the intended installation medium capacity (#1824).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Disposable image checks cannot establish firmware trust or physical installation."
+}

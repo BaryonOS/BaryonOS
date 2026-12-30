@@ -35,7 +35,11 @@ pub(super) fn run(info: &BootInfo, discovery: &Discovery) -> ! {
     line.push(b"HWINV:CPUID:VENDOR=")
         .push(&vendor)
         .push(b":HYPERVISOR=")
-        .push(if hypervisor_bit() { b"1\n" } else { b"0\n" });
+        .push(if super::arch::hypervisor_bit() {
+            b"1\n"
+        } else {
+            b"0\n"
+        });
     serial::write(line.as_bytes());
 
     match secure_boot(info) {
@@ -91,12 +95,6 @@ fn cpu_vendor() -> Option<[u8; 12]> {
         .iter()
         .all(|byte| (b' '..=b'~').contains(byte))
         .then_some(vendor)
-}
-
-/// CPUID.1:ECX[31], set by hypervisors for their guests.
-fn hypervisor_bit() -> bool {
-    let leaf = core::arch::x86_64::__cpuid(1);
-    leaf.ecx & (1 << 31) != 0
 }
 
 /// Copies and validates the loader's firmware-facts extension.

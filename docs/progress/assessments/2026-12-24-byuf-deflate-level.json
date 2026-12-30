@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "9ad1ed6f066d4b428f991cdc023a7cc341df1589",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-deflate-level",
+  "task": "BYUF compresses with DEFLATE level 3 instead of 1",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Long text becomes smaller; files written before stay readable. Host tests only, and no criterion gained native evidence."
+}

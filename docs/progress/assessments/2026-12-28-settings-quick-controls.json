@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "466c340ae5a331464b63a522725f5b70739a4c96",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/settings-horizon-controls",
+  "task": "Find, pin and review Settings controls from the native shell",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Native KVM checks covered stopping and restoring motion, session pins, theme undo, and timer confirmation and cold read. The installed TEST desktop passed two authenticated starts with six and seven bytes saved. Persistent personal pins, all animation surfaces and human usability remain open."
+}

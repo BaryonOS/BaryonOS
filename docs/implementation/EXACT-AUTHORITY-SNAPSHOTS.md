@@ -34,8 +34,8 @@ One shared `SnapshotLock` provides a non-blocking exclusive lease. The kernel
 checks IF=0 and acquires the lease before a mutable buffer borrow. Re-entry
 stops; it never reuses a snapshot that is still active. No borrow of the live
 `Engine` survives `dispatch`. M4 compares on every error that is not a proven `Again` (see below); IPC-wait compared
-on **every** result, including successful parking; since 24 December 2026 only the build
-`native-ipc-wait` does (see below). All existing pointer,
+on **every** result, including successful parking; since 30 December 2026 only builds
+with `native-ipc-wait` do (see below). All existing pointer,
 capability, return and separate user-output checks remain present.
 
 A snapshot temporarily duplicates IPC content. Before release, the kernel
@@ -101,24 +101,24 @@ native latency or hardware comparison. Raw trial files are temporarily under
 `/tmp/nieuw-os-authority-snapshot-design/`; appropriate acceptance relies on
 the real native gates and source-bound artifacts.
 
-## A wait request without the copy (24 December 2026)
+## A wait request without the copy (30 December 2026)
 
-A wait request (0x22) copied, compared and wiped the complete state, now 518,408 B, for
+A wait request (0x22) copied, compared and wiped the complete state, now 635,304 B, for
 every result. A wait only reads that state, so the product no longer does this (#1896).
 Three things together replace it:
 
 | What proves it | What it covers |
 |---|---|
 | The compiler | One function in `wait.rs`, `authority`, reaches the state and gives a shared `&Engine`. The code that decodes, evaluates, registers and wakes gets only that reference, so a change through it does not compile. A constant reference to an `Engine` in `capability-core` stops the build when a field gets interior mutability. |
-| `tests/test_wait_reads_authority.py` | `wait.rs` uses only a fixed list of names from the rest of the kernel, and no `unsafe`. None on the list changes the state. The check reads text: it cannot see what a name on the list does after a later change. It also adds eighteen other ways in and expects a refusal of each. |
+| `tests/test_wait_reads_authority.py` | `wait.rs` uses only a fixed list of names from the rest of the kernel, and no `unsafe`. None on the list changes the state. The check reads text: it cannot see what a name on the list does after a later change. It also adds twenty-four other ways in and expects a refusal of each. |
 | The build `native-ipc-wait` | It keeps the complete copy, comparison and wipe for every result. `run_ipc_wait.py --fault` builds a wait that changes the state and expects the kernel to stop at exactly that comparison. |
 
-The product no longer sees a write to the state from outside `wait.rs` during a wait
+A build without `native-ipc-wait`, the product among them, no longer sees a write to the state from outside `wait.rs` during a wait
 request, by a wild pointer in the kernel for example. The old comparison could find it, and
 the build `native-ipc-wait` still can. Waking a waiting process was never compared: there
 only the first two rows count.
 
-## A refused send without the copy (24 December 2026)
+## A refused send without the copy (30 December 2026)
 
 A send into a queue without a place for it gets `Again`. The complete copy and comparison
 also ran for that answer. The kernel now proves the answer first, under the same address

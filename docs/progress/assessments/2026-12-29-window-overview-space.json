@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "a144f2656b34171ad20bf9691879f29c3f7a5ee9",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/window-overview-space",
+  "task": "Use spare desktop space for live previews in multi-row window overviews",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The five-window overview uses a larger panel at 1080p. All 33 focused host tests passed. An installed QEMU TEST copy showed matching work areas through Search and the window shortcut at three and six seconds. Shutdown preserved the disk. No hardware, human acceptance or general timing claim."
+}

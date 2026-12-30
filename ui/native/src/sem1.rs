@@ -86,6 +86,8 @@ pub fn id(id: SemanticId) -> u32 {
         S::OpenDocument => tag(41, 0),
         S::Comparison(part) => tag(42, part as u32),
         S::OpenInSheets => tag(45, 0),
+        S::PurgeAll => tag(46, 0),
+        S::DuplicateDocument => tag(47, 0),
     }
 }
 

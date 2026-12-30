@@ -17,6 +17,7 @@ import volume_disk
 TITLE = "Reisnotities"
 # U03 writable rename: still matches the "reis" search of the cold and read-only legs.
 RENAMED = "Reisverslag"
+COPY = RENAMED + " (copy)"
 COLLECTION = "Reis"
 # FR-O07: occurs in ORIGINAL only, never in a document name.
 BODY_WORD = "duinen"
@@ -25,7 +26,7 @@ EDITED = b"een week aan de kust\n\nwe vertrekken op zaterdag en nemen de fiets m
 WRITE_PHASES = ("library-empty", "library-named-draft", "library-saved",
                 "library-organized", "library-edited", "library-revision-saved",
                 "library-history", "library-restored", "library-search", "library-opened",
-                "library-renamed-saved")
+                "library-renamed-saved", "library-duplicated")
 # FR-O07: the last two search a body-only word after the cold reopen (SEARCH 24).
 COLD_PHASES = ("library-cold-list", "library-cold-search", "library-cold-opened", "library-cold-history",
                "library-cold-content-search", "library-cold-content-opened")
@@ -161,16 +162,22 @@ def walkthrough(*, key, wait, cold: bool, readonly: bool = False, readonly_mode:
     # Rename the saved document and save: a new revision under the new name.
     key("f2"); text(RENAMED); key("ret"); key("ctrl", "s")
     checkpoint("library-renamed-saved", contents=ORIGINAL, dirty=0, saves=3)
+    # The document menu: Select all, Read, Save, Duplicate.
+    key("shift", "f10"); key("down"); key("down"); key("down"); key("ret")
+    checkpoint("library-duplicated", contents=ORIGINAL, dirty=0, saves=4)
 
 
 def disk_oracle(image: bytes) -> dict:
     # `opaque` requests exact content bytes from the existing strict decoder;
     # this does not exempt checksums, table structure, bounds or disk canaries.
-    decoded = volume_disk.analyse(image, opaque=frozenset({0}))
+    decoded = volume_disk.analyse(image, opaque=frozenset({0, 1}))
     present = [item for item in decoded["objects"] if item["present"]]
-    if len(present) != 1 or present[0]["object"] != 0:
-        raise ValueError("Library must contain exactly its one actual document")
-    document = present[0]
+    if [item["object"] for item in present] != [0, 1]:
+        raise ValueError("Library must contain exactly its actual document and the copy")
+    document, copy = present
+    if (copy["collection"] != 1 or copy["tags"] != 0 or copy["kind"] != 0 or copy["revision"] != 2
+            or [(item["name"], bytes.fromhex(item["content_hex"])) for item in copy["versions"]] != [(COPY, ORIGINAL)]):
+        raise ValueError("Wrong native duplicate")
     versions = document["versions"]
     if (document["collection"] != 1 or document["tags"] != 0 or document["kind"] != 0
             or len(versions) != 3 or document["revision"] != 5
@@ -184,9 +191,9 @@ def disk_oracle(image: bytes) -> dict:
             or collections[0]["index"] != 1 or collections[0]["name"] != COLLECTION
             or collections[0]["revision"] != 1):
         raise ValueError("Wrong persisted collection")
-    if (any(item["revision"] for item in decoded["objects"][1:])
+    if (any(item["revision"] for item in decoded["objects"][2:])
             or any(item["revision"] for item in decoded["collections"][1:])
-            or decoded["generation"] != 6 or decoded["clocks"] != [6, 0]):
+            or decoded["generation"] != 8 or decoded["clocks"] != [8, 0]):
         raise ValueError("Library touched another document or domain")
     return decoded
 

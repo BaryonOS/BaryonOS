@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "3b55fda12e152b28f4f28b1403265fb390a95199",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-focus-retain",
+  "task": "Retain clean Files pixels across focus changes while rejecting stale input",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Files retains clean pixels across focus loss and wraps UTF-8 safely. The built-in ASCII lookup preserves both atlases (96 and 100 tests passed, two ignored each). The same retained edit took 15.9% fewer host instructions. The original local TCG Sheets gate passed on fa1ebec0caf9 with all 14 status fingerprints rechecked. Earlier UI suites passed in both languages (387 each), plus 91 Files cases and seven verifier tests. Hosted timing and physical hardware remain unverified."
+}

@@ -1,6 +1,6 @@
 # Baryon Universal Format 1.1.0-rc.1
 
-Offline reference and experiments. See the [release contract](../../docs/implementation/BYUF.md). See [measurements](REPORT.md) and [wire format](BYUF.md). All inputs are synthetic. No network service, upload, production key, OS installer or release action is part of this package.
+Offline reference and experiments. See the [release contract](../../docs/implementation/BYUF.md). See [measurements](REPORT.md), the [recovery experiment](FASTER.md) and [wire format](BYUF.md). All inputs are synthetic. No network service, upload, production key, OS installer or release action is part of this package.
 
 The profiles in this package describe the host reference. The
 [SDK binding](../../docs/implementation/BYUF.md#current-interfaces-and-limits)

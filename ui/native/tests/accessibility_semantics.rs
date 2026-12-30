@@ -450,8 +450,10 @@ fn reading_order_guard(ui: &mut Controller<'_, Port>, seq: &mut u64, name: &str)
             // complete ordered list before checking either direction of Tab.
             if screen == Screen::Deleted {
                 order.retain(|id| !matches!(id, SemanticId::DeletedItem(_)));
+                // After the button beside the title.
+                let rows = usize::from(order[0] == SemanticId::PurgeAll);
                 order.splice(
-                    0..0,
+                    rows..rows,
                     ui.view()
                         .workspace
                         .deleted()

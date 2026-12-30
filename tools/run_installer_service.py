@@ -3,29 +3,47 @@
 
 A new computer starts from a signed installation medium beside one other disk. The keys choose
 that disk, agree and shut down. An empty disk must afterwards hold exactly the installed layout and the
-token. The first start of that disk is a separate change, so nothing starts it here. A disk that
+token. The computer must then start from that disk alone; the loader installs the exact
+recovery inbox in slot 0, and only the token and data partition may otherwise change. A disk that
 is in use, has content somewhere, or is too small must keep every byte, and so must every disk of
 a computer without a token. QEMU logs each write and flush of the installation. For a power cut, the
 runner makes the disk of that moment, with only a part of the writes since the last flush. The
 same keys must then complete the installation, or the disk must already be complete.
+Every target saves a note and reopens it after shutdown. The separate --account case installs
+the signed release with sign-in, creates a disposable account, then signs in on both starts.
+It then boots the signed recovery copy after damaging the release on a clone.
+A second clone must stop with both the release and the installed recovery copy damaged.
+Add --disk-32-gib to the virtio account run to test the VM-FR capacity alone.
+Its separate account-32-gib.json is not a full VM-FR result.
+Use --account for both the build and the run. It does not replace the power-cut trial.
 `--build` makes the medium. Every disk is a new regular file. QEMU evidence only."""
 from __future__ import annotations
 import argparse
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
-import os
 import re
+import select
 import shutil
+import socket
 import struct
 import sys
+import threading
 import time
 import uuid
+from collections.abc import Callable
+from contextlib import contextmanager, nullcontext
+from functools import partial
 from pathlib import Path
-from common import environment, firmware, save_json, source_hash
+from common import environment, firmware, save_json, source_hash, tpm_args
 from evidence_paths import report_error
 import install_disk
+import run_disk_layouts as layouts
 import run_installer_kernel as medium
 import run_product_boot as rpb
+import run_signed_desktop as signed
 import run_tpm
+from run_vm_fr import SYSTEM_DISK_BYTES
+import tpm_seed
 import run_window_session_net as net
 
 FEATURE = "native-window-session-net"
@@ -41,11 +59,16 @@ START = ["DISK:CAPTURED", "INSTALLER:START"]
 # No process may fail, in an installation or in the start after it.
 FAILURE = re.compile(rb"^(?:WINDOW:(?:FAIL|EXIT_CODE:0*[1-9]|FAULT_)|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
 SEEN = "INSTALLER:TARGET:"
+# What the loader says during the registration, and when the TPM did not answer.
+SETTING_UP = b"Setting up this computer."
+GAVE_UP = b"BOOT:REGISTRATION:STOPPED:6"
+OFF_AND_ON = b"Turn the computer off completely, wait a moment and start it"
+NO_ANSWER_S = 900  # The firmware waits minutes for each command.
+STOPPED = b"SESSION:STOPPED:RESTART_LIMIT"
 DONE = ["INSTALLER:WRITE_RIGHT", *(f"INSTALLER:STEP:{n:020d}" for n in (1, 2, 3, 4)), "INSTALLER:DONE"]
 # Pictures of the work and of the end, when the installation comes that far.
 LATER = {"step": DONE[3].encode(), "done": DONE[-1].encode()}
-# Every process of the session reported, and the new volume served the settings.
-DESKTOP = {b"WINDOW:INITMASK:%020d" % 255, b"WINDOW:SETTINGS:SERVED:%020d" % 1}
+SETTINGS_SERVED = b"WINDOW:SETTINGS:SERVED:%020d" % 1
 
 
 class Person(net.RelinkFault):
@@ -63,6 +86,8 @@ class Person(net.RelinkFault):
         for name, line in LATER.items():
             if line in serial and name not in taken:
                 self.picture(name)
+                # The line comes before the page is drawn, and a key before that is lost.
+                self.next = time.monotonic() + PAUSE_S
         if time.monotonic() < self.next or "end" in taken:
             return
         pressed = sum("key" in action for action in self.actions)
@@ -87,6 +112,13 @@ class Undecided(Person):
 
     choice = KEYS[:-1]
 
+
+class Reader(Person):
+    """Nothing can be installed: to the page with the code and back, and no key that shuts down."""
+
+    choice = ("tab", "tab", "ret", "esc")
+
+
 class Picture(net.RelinkFault):
     """A picture of the desktop, a few seconds after it reported complete."""
 
@@ -101,8 +133,90 @@ class Picture(net.RelinkFault):
             self.actions.append(dict(picture="desktop"))
 
 
+class Text(net.RelinkFault):
+    """A picture of the text that stays when the computer may not restart any more."""
+
+    def __call__(self, serial, process):
+        if not self.actions and STOPPED in serial:
+            self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+            self.qmp.command("screendump", {"filename": "text.ppm"})
+            self.actions.append(dict(picture="text"))
+
+
+class Held(threading.Thread):
+    """Between QEMU and the software TPM. It can keep the commands back, and the control channel still answers:
+    a software TPM that is paused as a whole stops QEMU itself, when the firmware wants to cancel its command."""
+
+    def __init__(self, directory: Path):
+        super().__init__(daemon=True)
+        self.answers, self.control = threading.Event(), directory / "ctrl.sock"
+        self.answers.set()
+        self.server = socket.socket(socket.AF_UNIX)
+        self.server.bind(str(directory / "held.sock"))
+        self.server.listen(1)
+
+    def run(self):
+        qemu, tpm, commands = self.server.accept()[0], socket.socket(socket.AF_UNIX), None
+        tpm.connect(str(self.control))
+        links = {qemu: tpm, tpm: qemu}
+        try:
+            while True:
+                waiting = [one for one in links if one is not commands or self.answers.is_set()]
+                for source in select.select(waiting, [], [], 0.05)[0]:
+                    data, passed, *_ = socket.recv_fds(source, 4096, 1)
+                    if not data:
+                        return
+                    if passed:
+                        # QEMU hands over the socket for the commands.
+                        commands = socket.socket(fileno=passed[0])
+                        ours, theirs = socket.socketpair()
+                        links.update({commands: ours, ours: commands})
+                        with theirs:
+                            socket.send_fds(tpm, [data], [theirs.fileno()])
+                    else:
+                        links[source].sendall(data)
+        except OSError:
+            pass  # QEMU or the software TPM ended.
+        finally:
+            for one in (self.server, *links):
+                one.close()
+
+
+class NoAnswer(Text):
+    """The TPM gets no command from the begin of the registration until the loader gave up."""
+
+    def __init__(self, held: Held, *rest):
+        super().__init__(*rest)
+        self.held = held
+
+    def __call__(self, serial, process):
+        path = self.run_dir / "serial.txt"
+        while self.held.answers.is_set() and not self.actions and process.poll() is None and time.monotonic() < self.deadline:
+            if SETTING_UP in path.read_bytes():
+                self.held.answers.clear()
+            time.sleep(0.001)
+        if not self.actions and GAVE_UP in serial:
+            self.held.answers.set()
+            self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+            self.qmp.command("screendump", {"filename": "text.ppm"})
+            self.actions.append(dict(picture="text"))
+
+    def close(self):
+        self.held.answers.set()
+        super().close()
+
+
+def gave_up(_case, serial, evidence):
+    """The loader named the reason, and nothing was started."""
+    passed = GAVE_UP in serial and b"Reason: L8 (REGISTRATION_6)" in serial and OFF_AND_ON in serial and b"BOOT:EBS_OK" not in serial
+    return passed and bool(evidence["actions"]), "the loader did not stop for the TPM"
+
+
 def desktop(serial: bytes) -> bool:
-    return DESKTOP.issubset(serial.replace(b"\r", b"").split(b"\n")) and b"INSTALLER:" not in serial
+    # Settings can serve requests before INIT has started the applications.
+    return (b"INSTALLER:" not in serial
+            and SETTINGS_SERVED in serial.splitlines()
+            and layouts.cold.product_ready(serial, viewer=True))
 
 
 def installed(_case, serial, evidence):
@@ -128,11 +242,23 @@ def stopped(_case, serial, evidence):
     return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
 
 
-def no_token(_case, serial, evidence):
-    """The firmware has no random numbers, so the page shows the disk and all keys choose nothing."""
-    found = steps(serial)
-    passed = found == [START[0], f"INSTALLER:NO_TOKEN:{2:020d}", START[1]]
-    return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
+def no_token(reason: int):
+    """The support code must agree with the refusal before any installer scan."""
+    def check(_case, serial, evidence):
+        found = steps(serial)
+        passed = found == [START[0], f"INSTALLER:NO_TOKEN:{reason:020d}",
+                           f"INSTALLER:SUPPORT:{medium.SUPPORT[reason]}", START[1]]
+        passed = passed and SEEN.encode() not in serial and evidence["actions"][-1:] == [dict(picture="end")]
+        return passed, f"the installation reported {found}"
+    return check
+
+
+def check_code_page(directory: Path, name: str = "no-token") -> None:
+    """Reader opens the help code with Enter and returns to the same focus with Escape."""
+    before, code, back = (medium.digest(directory / f"start-{name}-{frame}.ppm")
+                          for frame in ("before-2", "before-3", "end"))
+    if before == code or before != back:
+        raise ValueError("the help code page did not open and return to the refusal")
 
 
 def either(case, serial, evidence):
@@ -140,30 +266,91 @@ def either(case, serial, evidence):
     return passed or refused()(case, serial, evidence)[0], error
 
 
-# The first start of an installed disk will use this.
-def started(_case, serial, evidence):
+def disk_ready(serial: bytes, erase: bool, *, nvme: bool = False) -> bool:
+    events = [line for line in serial.splitlines()
+              if line.startswith((b"DISK:", b"INSTALL_TOKEN:", b"WINDOW:MANIFEST:", b"NVME:"))]
+    expected = [b"DISK:CAPTURED", b"WINDOW:MANIFEST:PASS"]
+    if nvme:
+        expected.insert(0, b"NVME:INSTALLED")
+    if erase:
+        expected.insert(0, b"INSTALL_TOKEN:ERASED")
+    return events == expected
+
+
+def started(_case, serial, evidence, *, erase: bool, nvme: bool = False):
+    if not disk_ready(serial, erase, nvme=nvme):
+        return False, "unexpected token or disk state before the desktop"
     return desktop(serial) and bool(evidence["actions"]), "the installed disk did not start the desktop"
+
+
+def kept(kind: str):
+    """The kernel stopped at the token, every time, and before any process."""
+    def check(_case, serial, evidence):
+        passed = b"INSTALL_TOKEN:FAIL:" + kind.upper().encode() in serial and b"WINDOW:" not in serial
+        passed = passed and b"INSTALL_TOKEN:ERASED" not in serial
+        if kind == "flush":  # The firmware cannot flush either, so it does not start the system again.
+            return passed and b"SESSION:RESTART\n" in serial.replace(b"\r", b""), "the start did not stop at the token"
+        return passed and STOPPED in serial and bool(evidence["actions"]), "the start did not stop at the token"
+    return check
 
 
 def steps(serial: bytes) -> list[str]:
     return [line for line in medium.lines(serial) if not line.startswith(SEEN)]
 
 
+def target_device(target: str, with_medium: bool) -> list[str]:
+    """The medium stays on virtio. Only a disk started alone owns boot index zero."""
+    args = []
+    if target == "virtio":
+        device = "virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8"
+    elif target in ("nvme", "nvme-bridge"):
+        place = "addr=0x5"
+        if target == "nvme-bridge":
+            args += ["-device", "pcie-root-port,id=bridge,addr=0x5,chassis=1"]
+            place = "bus=bridge"
+        device = f"nvme,drive=target,{place}"
+    else:
+        raise ValueError("unknown installer target")
+    return args + ["-device", f"{device},serial={NAME}" + ("" if with_medium else ",bootindex=0")]
+
+
+def medium_payload(path: Path, size: int, expected: str | None = None) -> str:
+    """Compare the MBR and all non-GPT sectors across independently identified media."""
+    install_disk.check_medium(path, size)
+    # Disk and partition GUIDs and their checksums vary. Keep medium_sha256 for the entire image.
+    span = 1 + install_disk.TABLE
+    payload = layouts.outside(path, (1, span), (size // install_disk.SECTOR - span, span))
+    if expected is not None and payload != expected:
+        raise ValueError("the installation payload differs from the empty case")
+    return payload
+
+
+def medium_evidence(path: Path, size: int, initial: str) -> dict[str, str]:
+    """Bind the comparable payload to the unchanged copy used by the VM."""
+    if medium.digest(path) != initial:
+        raise ValueError("the medium was written")
+    return dict(medium_sha256=initial, medium_payload_sha256=medium_payload(path, size))
+
+
 class Bench:
     """One new computer, with blank firmware and a new TPM, for the starts of one disk, `target.img`."""
 
-    def __init__(self, directory: Path, env: dict, qemu: str, roms: tuple, timeout: int):
+    def __init__(self, directory: Path, env: dict, qemu: str, roms: tuple, timeout: int, target: str = "virtio"):
+        self.transport = target
         self.directory, self.env, self.qemu, self.timeout = directory, env, qemu, timeout
         directory.mkdir()
         for source, target in zip((*firmware(), *roms),
                                   ("OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom")):
             shutil.copyfile(source, directory / target)
         self.target = directory / "target.img"
-        self.tpm = run_tpm.fresh_state()
+        self.tpm, self.control = run_tpm.fresh_state(), "ctrl.sock"
 
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
-              random: bool = True, person: type = Person) -> dict:
-        """One start that must pass `check` and stay alive; its files keep the name."""
+              random: bool = True, tpm: bool = True, person: Callable | None = None, fault: str = "", ends: int = 0,
+              bus: str = "virtio", four_kn: bool = False) -> dict:
+        """One start that must pass `check` and stay alive; its files keep the name.
+        With `ends` it is a start of an own medium that ends in the loader with that exit code."""
+        log = log or four_kn
         own = self.directory / "medium.img"
         command = [self.qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
                    "-serial", "file:serial.txt", "-nic", "none", "-no-shutdown", "-qmp", "unix:qmp.sock,server=on,wait=off",
@@ -175,40 +362,81 @@ class Bench:
             command += ["-device",
                         "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
         if with_medium:
+            command[command.index("-m") + 1] = medium.MEMORY
             # Nothing keeps the guest from a write to its medium except the kernel. The start with a log
             # has a copy of its own, which must stay equal. The others share one, with a temporary layer.
             if log:
                 shutil.copyfile(medium.OUT / own.name, own)
-            source = f"file={own}" if log else f"snapshot=on,file={medium.OUT / own.name}"
-            command += ["-drive", f"if=none,id=medium,format=raw,{source}",
-                        "-device", "virtio-blk-pci,drive=medium,disable-legacy=on,addr=0x9,serial=NOS-MEDIUM,bootindex=0"]
+                if name in medium.CHANGES:
+                    medium.change_byte(own, medium.CHANGES[name])
+                    initial_medium = medium.digest(own)
+                else:
+                    initial_medium = medium.digest(medium.OUT / own.name)
+            source = f"file={own}" if log or ends else f"snapshot=on,file={medium.OUT / own.name}"
+            command += ["-drive", f"if=none,id=medium,format=raw,{source}", *medium.medium_device(bus, "0x9", "NOS-MEDIUM")]
         source = "format=raw,file=target.img"
         if log:
             (self.directory / "target.log").touch(exist_ok=False)
             source = ("driver=blklogwrites,file.driver=file,file.filename=target.img,"
                       "log.driver=file,log.filename=target.log")
-        command += ["-drive", f"if=none,id=target,cache=writeback,{source}", "-device",
-                    f"virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial={NAME}"
-                    + ("" if with_medium else ",bootindex=0")]
-        command += ["-chardev", f"socket,id=tpmsock,path={os.path.relpath(self.tpm / 'ctrl.sock', self.directory)}",
-                    "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
-        with run_tpm.backend({}, self.tpm):
+        if fault:
+            source = ("driver=blkdebug,werror=report,image.driver=raw,image.file.driver=file,image.file.filename=target.img,"
+                      f"inject-error.0.event=none,inject-error.0.errno=5,inject-error.0.{fault}")
+            # As on a real computer: a failure restarts it, up to the limit.
+            place = command.index("isa-debug-exit,iobase=0xf4,iosize=0x04")
+            del command[place - 1:place + 1]
+        command += ["-drive", f"if=none,id=target,cache=writeback,{source}"]
+        command += target_device(self.transport, with_medium)
+        if four_kn:
+            command[-1] += ",logical_block_size=4096,physical_block_size=4096"
+        if tpm:
+            command += tpm_args(self.tpm / self.control, self.directory)
+        if ends:
+            # With -no-shutdown the exit device only pauses QEMU.
+            command.remove("-no-shutdown")
+            before = medium.digest(own)
+            medium.loader_ends(command, self.directory, self.env, {}, self.tpm, ends)
+            if medium.digest(own) != before:
+                raise ValueError(f"{name}: the medium was written")
+            own.unlink()
+            (self.directory / "serial.txt").rename(self.directory / f"start-{name}-serial.txt")
+            return {}
+        with run_tpm.backend({}, self.tpm, base_env=self.env) if tpm else nullcontext():
+            hook = medium.preparing(person or Person) if with_medium else (person or Picture)
             result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check,
-                                      FAILURE.search, hook=person if with_medium else Picture)
+                                      FAILURE.search, hook=hook)
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
             if not path.name.startswith("start-"):
                 path.rename(path.with_name(f"start-{name}-{path.name}"))
         (self.directory / "qmp.sock").unlink(missing_ok=True)
+        if self.transport != "virtio":
+            markers = result["serial"].splitlines()
+            if b"INSTALLER:START" in markers:
+                expected = [] if any(line.startswith(b"INSTALLER:NO_TOKEN:") for line in markers) else [b"NVME:TARGET"]
+            elif b"WINDOW:MANIFEST:PASS" in markers:
+                expected = [b"NVME:INSTALLED"]
+            else:
+                expected = []  # Registration or erasure stopped before the desktop.
+            if [line for line in markers if line.startswith(b"NVME:")] != expected:
+                raise ValueError(f"{name}: unexpected NVMe selection")
         passed, error = check(None, result["serial"], result["evidence"])
-        if not passed or not result["settle_completed"] or result["control_error"]:
+        if not passed or result["control_error"]:
             raise ValueError(f"{name}: {result['control_error'] or error}")
-        if log and medium.digest(own) != medium.digest(medium.OUT / own.name):
-            raise ValueError(f"{name}: the medium was written")
+        if not result["settle_completed"]:
+            raise ValueError(f"{name}: settle interval of {net.NO_NIC_SETTLE_S:g}s did not complete")
+        if four_kn and (self.directory / "target.log").stat().st_size:
+            raise ValueError("the refused 4Kn disk received a write or flush")
+        evidence = dict(lines=steps(result["serial"]), duration_s=result["duration_s"])
+        if log and with_medium:
+            try:
+                evidence.update(medium_evidence(own, medium.MEDIUM, initial_medium))
+            except ValueError as error:
+                raise ValueError(f"{name}: {error}") from error
         own.unlink(missing_ok=True)
         before = self.directory / f"start-{name}-before-{len(KEYS + SHUT_DOWN) - 1}.ppm"
         if before.exists() and not whole(before.read_bytes(), before.with_name(f"start-{name}-end.ppm").read_bytes()):
             raise ValueError(f"{name}: the last picture is not complete")
-        return dict(lines=steps(result["serial"]), duration_s=result["duration_s"])
+        return evidence
 
     def empty(self, size: int = SIZE) -> None:
         with self.target.open("xb") as file:
@@ -277,20 +505,357 @@ def moments(requests: list) -> list[tuple[int, int]]:
                    for odd in (0, 1)})
 
 
-def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int) -> None:
+def check_account_inputs(path: Path, *, product: Path | None = None) -> None:
+    """Bind the nightly scan inputs to the USB image used for account installation."""
+    product = rpb.OUT if product is None else product
+    disk, esp = rpb.disk, medium.esp_image
+    with path.open("rb") as source:
+        image = memoryview(esp.build_image(product / "esp-installer"))
+        start = esp.PART_START * disk.SECTOR
+        source.seek(start)
+        end = (esp.PART_END + 1) * disk.SECTOR
+        # Hash install_plan::PIECES in copy order, including all sector padding.
+        digest = hashlib.sha256()
+        for offset in range(start, end, 1024 * 1024):
+            chunk = image[offset:min(offset + 1024 * 1024, end)]
+            if source.read(len(chunk)) != chunk:
+                raise ValueError("the account medium differs from the installer ESP")
+            digest.update(chunk)
+        # The FAT payload stops before the end of the aligned firmware partition.
+        padding = medium.STORE_START - esp.PART_END - 1
+        tail = install_disk._read(source, esp.PART_END + 1, padding)
+        if any(tail):
+            raise ValueError("the account medium has nonzero firmware padding")
+        digest.update(tail)
+        digest.update(install_disk._read(source, medium.STORE_START, 1))
+        release_version = None
+        # Installer role 3 is defined by update-core::TARGET_INSTALLER.
+        for region, name, role in (("recovery-0", "s2", 3), ("inbox", "i2", disk.TARGET_RELEASE),
+                                   ("recovery-inbox", "a2", disk.TARGET_RECOVERY)):
+            manifest, payload = disk.REGIONS[region]
+            header = (product / f"{name}.bin").read_bytes()
+            info = disk.parse_manifest(header, role)
+            padded = install_disk._read(source, medium.STORE_START + manifest, disk.MANIFEST_SECTORS)
+            if not info or padded != header.ljust(len(padded), b"\0"):
+                raise ValueError(f"the account medium differs from {name}.bin")
+            if region == "inbox":
+                release_version = info["version"]
+            data = (product / f"{name}.elf").read_bytes()
+            actual = install_disk._read(source, medium.STORE_START + payload, disk.IMAGE_CAPACITY_SECTORS)
+            if (len(data) != info["image_length"] or hashlib.sha256(data).hexdigest() != info["image_sha256"]
+                    or actual != data.ljust(len(actual), b"\0")):
+                raise ValueError(f"the account medium differs from {name}.elf")
+            if region in ("inbox", "recovery-inbox"):
+                digest.update(padded)
+                digest.update(actual)
+        digest.update(install_disk._read(source, medium.STORE_START + disk.HEADER_COPY, 1))
+        # Role 4 signs the digest as a 32-byte image. Signature verification stays in the loader.
+        proof = (product / "copy-account.bin").read_bytes()
+        copy = disk.parse_manifest(proof, 4)
+        actual = install_disk._read(source, medium.STORE_START + disk.SLOT_A_MANIFEST, disk.MANIFEST_SECTORS)
+        if (not copy or actual != proof.ljust(len(actual), b"\0") or copy["version"] != release_version
+                or copy["image_length"] != digest.digest_size
+                or copy["image_sha256"] != hashlib.sha256(digest.digest()).hexdigest()):
+            raise ValueError("the account copy does not match copy-account.bin")
+
+
+def check_firmware(source_path: Path, disk: Path, firmware: tuple[int, int]) -> None:
+    """Compare the entire firmware partition, including its padding, before first boot."""
+    first, count = firmware
+    with source_path.open("rb") as source, disk.open("rb") as target:
+        source.seek(install_disk.esp.PART_START * 512)
+        target.seek(first * 512)
+        for offset in range(0, count, 2048):
+            size = min(2048, count - offset) * 512
+            block = source.read(size)
+            if len(block) != size or target.read(size) != block:
+                raise ValueError("the installed firmware differs from the installation medium")
+
+
+def first_starts(one: Bench, layout: dict, *, prefix: str = "", account: bool = False) -> str:
+    """Two starts alone: exact recovery installation, token erasure, then unchanged recovery."""
+    if not layout["token"]:
+        raise ValueError("the installed disk has no token")
+    token = layout["store"][0] + install_disk.INBOX_MANIFEST
+    disk = rpb.disk
+    base = layout["store"][0]
+    count = disk.MANIFEST_SECTORS + disk.IMAGE_CAPACITY_SECTORS
+    recovery = base + disk.RECOVERY_0_MANIFEST
+    with one.target.open("rb") as file:
+        expected = install_disk._read(file, base + disk.RECOVERY_INBOX_MANIFEST, count)
+        release = disk.parse_manifest(install_disk._read(file, base + disk.SLOT_A_MANIFEST,
+                                                       disk.MANIFEST_SECTORS)[:disk.MANIFEST_LEN])
+        previous = install_disk._read(file, recovery, count)
+    manifest = disk.parse_manifest(expected[:disk.MANIFEST_LEN], disk.TARGET_RECOVERY)
+    if not manifest or not release or manifest["version"] < release["version"]:
+        raise ValueError("missing or outdated installed recovery inbox")
+    image = disk.MANIFEST_SECTORS * disk.SECTOR
+    end = image + manifest["image_length"]
+    if (end > len(expected) or any(expected[disk.MANIFEST_LEN:image]) or any(expected[end:])
+            or hashlib.sha256(memoryview(expected)[image:end]).hexdigest() != manifest["image_sha256"]):
+        raise ValueError("invalid installed recovery image or padding")
+    if account and manifest["image_sha256"] != release["image_sha256"]:
+        raise ValueError("the account recovery kernel differs from the installed release")
+    if any(previous) and previous != expected:
+        raise ValueError("the initial recovery slot differs from the inbox")
+
+    def checked():
+        with one.target.open("rb") as disk:
+            sector = install_disk._read(disk, token)
+        return sector != bytes(install_disk.SECTOR), layouts.outside(
+            one.target, (token, 1), (recovery, count), layout["data"])
+
+    # A failed flush can leave the preceding zero write visible on retry.
+    erase, wanted = checked()
+    for name in ("disk", "disk-again"):
+        name = prefix + name
+        one.start(name, partial(started, erase=erase, nvme=one.transport != "virtio"), with_medium=False)
+        erase = False
+        with one.target.open("rb") as file:
+            installed = install_disk._read(file, recovery, count)
+        if installed != expected or checked() != (False, wanted):
+            raise ValueError(f"{name}: recovery differs, the token remains or other bytes outside the data partition changed")
+    return release["image_sha256"]
+
+
+def prepare_token_fault(one: Bench, layout: dict) -> tuple[int, bytes]:
+    """Provision recovery, re-arm the TEST token and quarantine one recovery magic byte."""
+    token = layout["store"][0] + install_disk.INBOX_MANIFEST
+    with one.target.open("rb") as file:
+        original = install_disk._read(file, token)
+    if not any(original):
+        raise ValueError("the token-fault fixture has no token")
+    first_starts(one, layout, prefix="token-ready-")
+    # Recovery writes must finish before an all-flush fault targets kernel erasure.
+    with one.target.open("r+b") as file:
+        if any(install_disk._read(file, token)):
+            raise ValueError("the token-fault prerequisite did not erase the token")
+        disk, base = rpb.disk, layout["store"][0]
+        if any(install_disk._read(file, base + disk.RECOVERY_1_MANIFEST, disk.MANIFEST_SECTORS)):
+            raise ValueError("the token-fault fixture has another recovery manifest")
+        recovery = base + disk.RECOVERY_0_MANIFEST
+        backup = install_disk._read(file, recovery)
+        file.seek(token * install_disk.SECTOR)
+        file.write(original)
+        file.seek(recovery * install_disk.SECTOR)
+        file.write(bytes([backup[0] ^ 1]))
+    return recovery * install_disk.SECTOR, backup
+
+def sign_in(machine: layouts.Machine, number: int) -> None:
+    """Only on a new disposable VM. No captures during enrolment, key logs or TEST orders."""
+    import run_window_sign_in as auth
+    from run_session_stop import desktop_open
+
+    def desktop_visible():
+        # Second start only, after enrolment. Discard the frame before the next key.
+        path = machine.serial.parent / "login.ppm"
+        try:
+            machine.control.command("screendump", {"filename": path.name})
+            return desktop_open(path.read_bytes())
+        finally:
+            path.unlink(missing_ok=True)
+
+    def enter(seconds=1):
+        machine.keys("ret")
+        machine.pause(seconds)
+
+    def type_text(text):
+        for char in text:
+            machine.keys("spc" if char == " " else char.lower())
+
+    enter(6)  # Wait for the list of accounts on the lock screen.
+    if number == 1:
+        enter()
+        enter()
+        type_text("test person")
+        enter()
+        type_text(auth.SECRET)
+        machine.keys("tab")
+        type_text(auth.SECRET)
+        enter()
+        enter()
+        enter(5)
+        # Reuse the sign-in trial's in-memory copy of the synthetic recovery text.
+        person = auth.First(machine.serial.parent, machine.deadline)
+        person.pid = machine.process.pid
+        while (copy := person.key()) is None:
+            machine.pause(2)
+        enter()
+        type_text(copy.replace("-", ""))
+        del copy
+        enter(9)
+    else:
+        enter(2)
+        type_text(auth.WRONG)
+        machine.keys("ret")
+        # Sample throughout the same rejection window, including its endpoint.
+        until = time.monotonic() + 10
+        while True:
+            remaining = until - time.monotonic()
+            if desktop_visible():
+                raise ValueError("the desktop opened after a wrong password")
+            if remaining <= 0:
+                break
+            machine.pause(min(1, remaining))
+    type_text(auth.SECRET)
+    enter(10)
+    if number == 2 and not desktop_visible():
+        raise ValueError("the desktop did not open after sign-in")
+
+
+def cold_edits(one: Bench, layout: dict, *, account: bool = False) -> list[dict]:
+    """Keep the installed drive, firmware and TPM through two separate QEMU processes."""
+    before = layouts.volume_baseline(one.target, layout["data"])
+    state, saves = None, []
+    devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img",
+               *target_device(one.transport, False), *tpm_args(one.tpm / one.control, one.directory)]
+    for number, text in enumerate((b"baryon", b"baryonx"), 1):
+        with run_tpm.backend({}, one.tpm, base_env=one.env), layouts.started(
+                one.directory, number, (), one.qemu, one.timeout, devices=devices, base_env=one.env) as machine:
+            machine.until(lambda: layouts.cold.product_ready(machine.kernel(), viewer=True))
+            machine.pause(5)
+            if account:
+                sign_in(machine, number)
+            acks, status = machine.save_and_shutdown(number)
+            raw = machine.lines()
+            if not disk_ready(raw, False, nvme=one.transport != "virtio"):
+                raise ValueError("the installed disk was not confirmed after restart")
+            if status != "shutdown" or b"WINDOW:CASE:PASS" not in raw or b"POWER:S5:WRITE" not in raw or b":FAIL" in raw:
+                raise ValueError("the installed desktop did not shut down cleanly")
+            if acks != [dict(count=1, object=0, length=len(text))]:
+                raise ValueError("unexpected save acknowledgement from the installed desktop")
+            layouts.quit_now(machine)
+        state = layouts.stored(one.target, layout["data"], before, state, text)
+        saves.append(dict(acks=acks, status=status))
+        if account:
+            failures = tpm_seed.snapshot(*run_tpm.swtpm(one.env), one.tpm)["lockout_counter"]
+            if failures != number - 1:
+                raise ValueError("the virtual TPM did not count exactly the expected password failures")
+            saves[-1]["failed_attempts"] = failures
+    return saves
+
+
+def final_writes(machine: layouts.Machine, drives) -> list[str]:
+    """Freeze the guest before sampling. The final hash cannot detect an identical rewrite."""
+    machine.control.command("stop")
+    if machine.control.command("query-status")["status"] != "paused":
+        raise ValueError("the guest is not paused for the final write check")
+    writes = layouts.written(machine, drives)
+    layouts.quit_now(machine)
+    return writes
+
+
+def recovery_slot(serial: bytes, *, version: int) -> int:
+    """The first installation has one matching recovery image and no fallback release."""
+    if serial.splitlines().count(signed.SIGNED.rstrip()) != 1:
+        raise ValueError("expected one signed recovery handover")
+    for slot, empty in enumerate((rpb.EMPTY_R1, rpb.EMPTY_R0)):
+        expected = [rpb.LOST_A, rpb.EMPTY_B, empty, f"BOOT:FLOOR:{version}", "BOOT:MODE:KNOWN_GOOD",
+                    "BOOT:FAIL:NO_VALID_SLOT", f"BOOT:MODE:RECOVERY:SLOT:{slot}:VERSION:{version}"]
+        if signed.split(serial)[0] == expected:
+            passed, error = signed.verdict(serial, expected, tpm="swtpm-crb")
+            if not passed:
+                raise ValueError(error)
+            return slot
+    raise ValueError("the installed recovery image did not replace the damaged release")
+
+
+@contextmanager
+def unchanged_registration(directory: Path, state: Path, env: dict):
+    """Compare Baryon OS variable histories and observable persistent TPM state, not volatile PCRs."""
+    firmware = medium.records(directory)
+    swtpm = run_tpm.swtpm(env)
+    facts = tpm_seed.snapshot(*swtpm, state)
+    yield
+    if medium.records(directory) != firmware:
+        raise ValueError("recovery changed firmware registration records")
+    if tpm_seed.snapshot(*swtpm, state) != facts:
+        raise ValueError("recovery changed persistent TPM state")
+
+
+def clone_disk(source: Path, target: Path) -> None:
+    """Preserve zero ranges on a fresh sparse disk, including the final hole."""
+    expected = install_disk.digest(source)
+    zero = bytes(1024 * 1024)
+    with source.open("rb") as original, target.open("xb") as clone:
+        while block := original.read(len(zero)):
+            if block == zero:
+                clone.seek(len(block), 1)
+            else:
+                clone.write(block)
+        clone.truncate()
+    if install_disk.digest(target) != expected:
+        raise ValueError("the recovery clone differs from the installed disk")
+
+
+def recovery_boot(one: Bench, layout: dict, *, damage_slot: int | None = None) -> bytes:
+    """Fault a disposable clone, retaining the installed firmware and TPM identity."""
+    directory = one.directory / ("recovery" if damage_slot is None else "recovery-stop")
+    directory.mkdir()
+    for name in ("OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom"):
+        shutil.copyfile(one.directory / name, directory / name)
+    disk = directory / "target.img"
+    clone_disk(one.target, disk)
+    store = layout["store"][0]
+    medium.change_byte(disk, store + rpb.disk.REGIONS["A"][1] + 1)
+    if damage_slot is not None:
+        medium.change_byte(disk, store + rpb.disk.REGIONS[f"recovery-{damage_slot}"][1] + 1)
+    before = install_disk.digest(disk)
+    state = run_tpm.fresh_state()
+    shutil.copytree(one.tpm / "state", state / "state", dirs_exist_ok=True)
+    devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img",
+               *target_device(one.transport, False), *tpm_args(state / one.control, directory)]
+    with unchanged_registration(directory, state, one.env), \
+            run_tpm.backend({}, state, base_env=one.env), layouts.started(
+            directory, 0, (), one.qemu, one.timeout, devices=devices, base_env=one.env) as machine:
+        machine.until(lambda: b"BOOT:RECOVERY:REQUIRED" in machine.lines()
+                      or (signed.SIGNED in machine.lines() and layouts.cold.product_ready(machine.kernel(), viewer=True)))
+        machine.pause(3)
+        writes = final_writes(machine, [("target",)])
+        raw = machine.lines()
+    if writes or install_disk.digest(disk) != before:
+        raise ValueError("recovery wrote to the installed disk")
+    return raw
+
+
+def check_recovery(one: Bench, layout: dict, *, version: int) -> int:
+    return recovery_slot(recovery_boot(one, layout), version=version)
+
+
+def require_recovery_stop(serial: bytes, slot: int, *, version: int) -> None:
+    """An intact inbox must not replace a failed recovery slot on a registered boot."""
+    expected = [rpb.LOST_A, rpb.EMPTY_B]
+    for index, empty in enumerate((rpb.EMPTY_R0, rpb.EMPTY_R1)):
+        expected.append(f"BOOT:RECOVERY:{index}:REJECTED:DIGEST" if index == slot else empty)
+    expected += [f"BOOT:FLOOR:{version}", "BOOT:MODE:KNOWN_GOOD", "BOOT:FAIL:NO_VALID_SLOT", rpb.REQUIRED]
+    markers = [line for line in serial.decode("ascii", "replace").splitlines() if line.startswith(rpb.PREFIXES)]
+    if (slot not in (0, 1) or markers != expected
+            or not serial.endswith((rpb.REQUIRED + "\n").encode())
+            or b"BOOT:SIGNED:" in serial or b"WINDOW:" in serial):
+        raise ValueError("expected recovery required without handover after both payloads failed")
+
+
+def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int,
+        target: str = "virtio", *, account: bool = False, size: int = SIZE) -> None:
     def bench(name: str) -> Bench:
-        return Bench(directory / name, env, qemu, roms, timeout)
+        return Bench(directory / name, env, qemu, roms, timeout, target)
     # The release from the inbox of the medium, in the first slot.
     store = bytearray((rpb.OUT / "store.img").read_bytes())
     rpb.place(store, "A", "i2")
+    rpb.place(store, "recovery-inbox", "a2" if account else "r2")
     store = bytes(store)
 
+    if account:
+        check_account_inputs(medium.OUT / "medium.img")
     first = bench("empty")
-    first.empty()
-    report["install"] = first.start("install", installed, log=True)
+    first.empty(size)
+    report["install"] = first.start("install", installed, log=True, bus="usb" if account else "virtio")
+    if first.target.stat().st_size != size:
+        raise ValueError("unexpected installed disk capacity")
     report["disk"] = install_disk.check(first.target, store)
-    if not report["disk"]["token"]:
-        raise ValueError("the installed disk has no token")
+    if account:
+        check_firmware(medium.OUT / "medium.img", first.target, report["disk"]["firmware"])
+    report["release_sha256"] = first_starts(first, report["disk"], account=account)
     log = first.directory / "target.log"
     requests = entries(log)
     report["requests"] = dict(writes=sum(not request[2] for request in requests),
@@ -303,6 +868,22 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
             raise ValueError(f"{name}: the disk was written")
         return result
 
+    if account:
+        report["medium"] = "usb"
+        report["tpm_evidence"] = "TEST: disposable virtual TPM with password sessions"
+    report["cold_edits"] = cold_edits(first, report["disk"], account=account)
+    if account:
+        slot = check_recovery(first, report["disk"], version=2)
+        report["recovery_slot"] = slot
+        require_recovery_stop(recovery_boot(first, report["disk"], damage_slot=slot), slot, version=2)
+        report["recovery_required"] = True
+        return
+    if target != "virtio":
+        # The same computer refuses before scanning. A fresh one (occupied
+        # below) must inspect the drive and refuse it on its own merits.
+        report["registered"] = unchanged("registered", no_token(4), first, person=Reader)
+        check_code_page(first.directory, "registered")
+
     def small() -> dict:
         one = bench("small")
         one.empty(64 * 1024 * 1024)
@@ -313,15 +894,109 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         one.empty()
         return unchanged("undecided", refused(), one, person=Undecided)
 
-    def early() -> dict:
-        one = bench("no-token")
+    def early(name: str, reason: int, **devices) -> dict:
+        one = bench(name)
         one.empty()
-        return unchanged("no-token", no_token, one, random=False)
+        result = unchanged(name, no_token(reason), one, person=Reader, log=name in medium.CHANGES, **devices)
+        # blklogwrites leaves a zero-byte file until the first request.
+        if name in medium.CHANGES and (one.directory / "target.log").stat().st_size:
+            raise ValueError("the refused installation submitted a disk request")
+        check_code_page(one.directory, name)
+        return result
 
     def occupied() -> dict:
         one = bench("occupied")
         shutil.copyfile(first.target, one.target)
         return unchanged("occupied", refused(), one)
+
+    def unused() -> dict:
+        one = bench("unused")
+        one.empty()
+        one.start("install", installed)
+        # The medium starts again, so the token on this disk no longer counts.
+        result = one.start("never-started", installed)
+        first_starts(one, install_disk.check(one.target, store))
+        return result
+
+    def left_over() -> dict:
+        """The medium starts again and the power goes while its trial indices are in the TPM. The disk is complete."""
+        one = bench("left-over")
+        one.empty()
+        one.start("install", installed)
+        layout, held = install_disk.check(one.target, store), medium.digest(one.target)
+        medium.write_medium(one.directory / "medium.img", "", "cut-probe")
+        one.start("cut", None, ends=37)
+        if medium.digest(one.target) != held or medium.probes(one.tpm, one.env) != [0, 1, 2, 3, 4]:
+            raise ValueError("left-over: the cut left something else")
+        first_starts(one, layout)
+        if medium.probes(one.tpm, one.env):
+            raise ValueError("left-over: a trial index is still in the TPM")
+        return dict(cleared=True)
+
+    def no_answer() -> dict:
+        """The TPM does not answer during the registration. The next start finishes it."""
+        one = bench("no-answer")
+        one.empty()
+        one.start("install", installed)
+        layout = install_disk.check(one.target, store)
+        held = Held(one.tpm)
+        held.start()
+        one.timeout, one.control = NO_ANSWER_S, "held.sock"
+        result = unchanged("no-answer", gave_up, one, with_medium=False, person=partial(NoAnswer, held))
+        one.timeout, one.control = timeout, "ctrl.sock"
+        first_starts(one, layout)
+        return result
+
+    def broken(kind: str) -> dict:
+        """The disk refuses to erase the token: no process starts, and a later start erases it."""
+        one = bench(f"token-{kind}")
+        one.empty()
+        one.start("install", installed)
+        layout = install_disk.check(one.target, store)
+        recovery, backup = prepare_token_fault(one, layout)
+        held, sector = medium.digest(one.target), layout["store"][0] + install_disk.INBOX_MANIFEST
+        outside = layouts.outside(one.target, (sector, 1))
+        fault = f"iotype={kind}" + (f",inject-error.0.sector={sector}" if kind == "write" else "")
+        result = one.start("broken", kept(kind), with_medium=False, person=Text, fault=fault)
+        if kind == "write" and medium.digest(one.target) != held:
+            raise ValueError("the disk was written")
+        if layouts.outside(one.target, (sector, 1)) != outside:
+            raise ValueError("the token fault changed other disk bytes")
+        raw = (one.directory / "start-broken-serial.txt").read_bytes()
+        if b"BOOT:MODE:RECOVERY:" in raw or any(line.startswith((b"BOOT:FAIL:", b"M1:FAIL:")) for line in raw.splitlines()):
+            raise ValueError("the kernel token fault entered recovery or another failure")
+        if kind == "write" and (raw.count(b"INSTALL_TOKEN:FAIL:WRITE"), raw.count(b"SESSION:RESTART\r\n")
+                               + raw.count(b"SESSION:RESTART\n"), raw.count(STOPPED)) != (5, 4, 1):
+            raise ValueError("unexpected token write restart limit")
+        result["recovery_quarantine"] = dict(byte_offset=recovery, original_sector=backup.hex(),
+                                              sector_sha256=hashlib.sha256(backup).hexdigest(),
+                                              outside_sha256=outside)
+        with one.target.open("r+b") as file:
+            file.seek(recovery)
+            file.write(backup[:1])
+        first_starts(one, layout)
+        return result
+
+    def other_bus(bus: str) -> dict:
+        """The firmware reads the medium, so the kernel needs no driver for it."""
+        one = bench(f"medium-{bus}")
+        one.empty()
+        if bus == "nvme" and target != "virtio":
+            # The target driver requires a single NVMe controller. Never guess which
+            # one is the target when the installation medium adds a second one.
+            shutil.copyfile(medium.OUT / "medium.img", one.directory / "medium.img")
+            unchanged("ambiguous", None, one, bus=bus, ends=35)
+            lines = (one.directory / "start-ambiguous-serial.txt").read_bytes().splitlines()
+            if lines.count(b"M1:FAIL:NVME_ROUTE") != 1 or any(
+                    line.startswith((b"NVME:", b"INSTALLER:WRITE_RIGHT", b"DISK:CAPTURED")) for line in lines):
+                raise ValueError("two NVMe controllers were not refused before selection")
+            return dict(refused="NVME_ROUTE", raw_qemu_exit=35)
+        result = one.start("install", installed, bus=bus, log=True)
+        layout = install_disk.check(one.target, store)
+        first_starts(one, layout)
+        if bus == "usb":
+            result["cold_edits"] = cold_edits(one, layout)
+        return result
 
     def content() -> dict:
         one = bench("content")
@@ -335,15 +1010,23 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         one = bench(f"cut-{upto}-{odd}")
         cut(log, requests, upto, one.target, odd)
         result = one.start("again", either)
-        install_disk.check(one.target, store)
+        first_starts(one, install_disk.check(one.target, store))
         result["again"] = result.pop("lines") != START
         one.target.unlink()
         return dict(result, after=upto, odd=odd)
 
     with ThreadPoolExecutor(3) as pool:
-        jobs = {"occupied": pool.submit(occupied), "small": pool.submit(small),
+        jobs = {"occupied": pool.submit(occupied), "unused": pool.submit(unused), "left-over": pool.submit(left_over),
+                "no-answer": pool.submit(no_answer),
+                "token-write": pool.submit(broken, "write"), "token-flush": pool.submit(broken, "flush"), "small": pool.submit(small),
                 "undecided": pool.submit(undecided),
-                "content": pool.submit(content), "no-token": pool.submit(early)}
+                "medium-usb": pool.submit(other_bus, "usb"),
+                "medium-nvme": pool.submit(other_bus, "nvme"),
+                "content": pool.submit(content), "no-token": pool.submit(early, "no-token", 2, random=False),
+                "changed-firmware": pool.submit(early, "changed-firmware", 6, bus="usb"),
+                "no-tpm": pool.submit(early, "no-tpm", 1, tpm=False)}
+        if target != "virtio":
+            jobs["4kn"] = pool.submit(early, "4kn", 128, four_kn=True, bus="usb")
         cuts = [pool.submit(power, *moment) for moment in moments(requests)]
         report.update({name: job.result() for name, job in jobs.items()})
         report["cuts"] = [job.result() for job in cuts]
@@ -355,27 +1038,37 @@ def main() -> int:
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--build", action="store_true")
+    parser.add_argument("--account", action="store_true", help="Run the separate installed sign-in journey.")
+    parser.add_argument("--target", choices=("virtio", "nvme", "nvme-bridge"), default="virtio",
+                        help="Select the QEMU disk for this run. All targets use the same desktop image.")
+    parser.add_argument("--disk-32-gib", action="store_true", help="Use a 32 GiB virtio account target.")
     args = parser.parse_args()
+    if args.disk_32_gib and (not args.account or args.target != "virtio" or not 0 < args.timeout <= 300):
+        parser.error("--disk-32-gib requires --account, virtio and a positive timeout of at most 300 seconds")
+    size = SYSTEM_DISK_BYTES if args.disk_32_gib else SIZE
     frozen, env = source_hash(), environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
         raise RuntimeError("qemu-system-x86_64 not found")
     if args.build:
         medium.FEATURE = FEATURE
-        medium.prepare(env, qemu)
+        medium.prepare(env, qemu, account=args.account)
         return 0
-    if frozen not in (medium.OUT / "build.json").read_text(encoding="utf-8"):
-        raise RuntimeError("run --build on this source first")
+    medium.require_build(frozen, FEATURE, account=args.account)
     directory = (medium.OUT / f"service-{uuid.uuid4().hex[:8]}").resolve()
     directory.mkdir()
-    report = dict(schema_version=1, source_sha256=frozen, passed=False)
+    report = dict(schema_version=1, source_sha256=frozen, target=args.target, target_bytes=size, kernel_feature=FEATURE,
+                  release_feature=medium.RELEASE_FEATURE if args.account else FEATURE, passed=False)
     try:
-        run(directory, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
+        run(directory, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout, args.target,
+            account=args.account, size=size)
         report["passed"] = source_hash() == frozen
     except Exception as error:
         report["error"] = report_error(error)
-    save_json(medium.OUT / "service.json", report)
-    print(f"installer service: passed={report['passed']} {report.get('error', '')} {directory.name}", flush=True)
+    output = "account.json" if args.account else "service.json"
+    save_json(medium.OUT / ("account-32-gib.json" if args.disk_32_gib else output), report)
+    label = "installer account (TEST virtual TPM)" if args.account else "installer service"
+    print(f"{label}: passed={report['passed']} {report.get('error', '')} {directory.name}", flush=True)
     return 0 if report["passed"] else 1
 
 

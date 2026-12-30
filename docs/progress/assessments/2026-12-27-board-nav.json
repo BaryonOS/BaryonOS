@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "f6544faf5eda0280ce60a13dc0213048841e542c",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/product-board-nav",
+  "task": "Navigate app documents and dismiss a confirmation from the on-screen keyboard",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a native product VM, pointer taps moved the caret between lines, moved focus forward and back in a confirmation and cancelled without saving. Only explicit Save created revision 1 with the expected two lines. Full shortcut and human accessibility coverage remains open."
+}

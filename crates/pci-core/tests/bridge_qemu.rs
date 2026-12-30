@@ -249,3 +249,46 @@ fn opens_and_closes_the_way_to_the_registers() {
     machine.write_u32(port, 0x24, 0x0000_fff0).unwrap();
     assert_eq!(route.open(&mut machine, |_| true), Err(RouteError::Window));
 }
+
+#[test]
+#[ignore = "needs qemu-system-x86_64"]
+fn ecam_starts_at_the_second_root_and_reaches_its_disk() {
+    let mut machine = Machine::new(&[
+        "nvme,serial=A,addr=5",
+        "pxb-pcie,id=other,bus_nr=64,addr=4",
+        "pcie-root-port,id=second,bus=other,addr=0,chassis=2",
+        "nvme,serial=B,bus=second",
+    ]);
+    let slot = |bus| PciAddress {
+        segment: 0,
+        bus,
+        device: 0,
+        function: 0,
+    };
+    // Q35 PCIEXBAR at 0x60. Require the firmware-enabled 256 MiB window.
+    let low = machine.read_u32(slot(0), 0x60).unwrap();
+    let high = machine.read_u32(slot(0), 0x64).unwrap();
+    assert_eq!(low & 0x0fff_ffff, 1);
+    let base = (u64::from(high) << 32) | u64::from(low & 0xf000_0000);
+    let mut found = vec![];
+    let count = pci_core::inventory_ecam(
+        0,
+        64,
+        65,
+        2 << 20,
+        |offset| {
+            assert!(offset < 2 << 20);
+            Ok(machine.memory(base + (64 << 20) + offset))
+        },
+        |entry| found.push(entry),
+    );
+    assert_eq!(count, Ok(2));
+    for (entry, bus) in found.iter().zip([64, 65]) {
+        assert_eq!(entry.address, slot(bus));
+        let id = machine.read_u32(slot(bus), 0).unwrap();
+        assert_eq!(id, u32::from(entry.vendor) | u32::from(entry.device) << 16);
+    }
+    assert_eq!(found[0].header_type, 1);
+    let disk = found[1];
+    assert_eq!([disk.class, disk.subclass, disk.prog_if], DISK);
+}

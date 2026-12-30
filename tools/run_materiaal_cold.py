@@ -82,7 +82,7 @@ SETTINGS_BOOT_3 = (SETTINGS_CONTRAST | SETTINGS_SHOWN,)
 # Keep pointer visible, then return to Theme and advance once per boot.
 SETTINGS_OPEN = ("f3", "i", "n", "s", "ret")
 SETTINGS_REOPEN_KEYS = (*SETTINGS_OPEN, *("tab",) * 9, "ret")
-SETTINGS_KEYS = (*SETTINGS_OPEN, *"motion", "ret", *("tab",) * 5, "ret")
+SETTINGS_KEYS = (*SETTINGS_OPEN, *"motion", "ret", "ret")
 SETTINGS_CHANGE_KEYS = (("down", "ret"), ("down", "ret"), ("up", "up", "up", "ret"))
 SETTINGS_CONTRAST_KEYS = (*("tab",) * 4, "ret")
 # Shell::panel at 1280x720, scale 1. Settings uses the same Horizon background
@@ -300,8 +300,16 @@ def product_ready(raw: bytes, *, viewer: bool = False) -> bool:
     if start <= complete.index(manifest) or current.count(end) != 1:
         return False
     mask = 255 if viewer else 31
-    masks = [line for line in current[:current.index(end)] if line.startswith(b"WINDOW:INITMASK:")]
-    return masks == [f"WINDOW:INITMASK:{mask:020d}".encode()]
+    # All roles can be present while INIT is still waiting to start the apps.
+    snapshot = current[:current.index(end)]
+    masks = [line for line in snapshot if line.startswith(b"WINDOW:INITMASK:")]
+    started = [line for line in snapshot if line.startswith(b"WINDOW:INIT_STARTED:")]
+    # Storage publication can still be pending (1) after all apps start.
+    storage = [line for line in snapshot if line.startswith(b"WINDOW:STORAGE_STATE:")]
+    return (masks == [f"WINDOW:INITMASK:{mask:020d}".encode()]
+            and started == [b"WINDOW:INIT_STARTED:00000000000000000001"]
+            and storage in ([b"WINDOW:STORAGE_STATE:00000000000000000000"],
+                            [b"WINDOW:STORAGE_STATE:00000000000000000002"]))
 
 
 def settings_markers(raw: bytes) -> tuple[list[int], int]:
@@ -420,7 +428,8 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False,
     # These are state/paint observations, not visual acceptance or ignored pixels.
     app = APP_COLORS[contrast]
     pane = b"\xff\xfd\xf9" if light_shell else app["editor_pane" if editor else "pane"]
-    if any(pixel(x, 615) != pane for x in (60, 884)):
+    # The editor position line starts at x=52. Sample inside its empty left margin.
+    if any(pixel(x, 615) != pane for x in (48 if editor else 60, 884)):
         raise ValueError("Product Materiaal pane is still partially painted")
     if editor and (any(pixel(x, 148) != app["bar"] for x in (780, 870))
                    or pixel(300, 350) != app["surface"]):
@@ -467,7 +476,11 @@ def product_settings_frame(raw: bytes, *, theme: str) -> dict:
         if counts["black"] * 10 < counts["total"] * 6 or counts["white"] < 300 or counts["dark"]:
             raise ValueError("Product Settings panel is not painted in the contrast theme")
     elif theme == "light":
-        if counts["light"] * 10 < counts["total"] * 6 or counts["dark"] or counts["black"]:
+        # Each row trades pane for white control: count both. The bare
+        # pane was 59.9 % on 24 December 2026; the floor just below it shows stray white.
+        painted = counts["light"] + counts["white"]
+        if (counts["light"] * 100 < counts["total"] * 58 or painted * 10 < counts["total"] * 9
+                or counts["dark"] or counts["black"]):
             raise ValueError("Product Settings panel is not painted in the light theme")
         # settings.rs Layout::bounds. Motion off uses Theme's gear, while
         # Keep pointer visible is checked. Ignore the focus border.
@@ -735,7 +748,9 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                     attempt += 1
                     if attempt >= 80:
                         raise ValueError("Product did not paint a visible desktop")
-                    pause(0.5)
+                    # A slow first paint can consume all 80 captures while the
+                    # shared deadline still has room. Sample less often after 16.
+                    pause(1.0 if stage == "ready" and attempt >= 16 else 0.5)
 
             try:
                 with (boot / "stderr.txt").open("xb") as stderr:

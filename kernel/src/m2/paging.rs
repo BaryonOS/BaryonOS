@@ -300,9 +300,11 @@ const DEVICE_PAGES: usize = 512;
 /// kernel part of every address space shares the window, so there is one list.
 #[cfg(feature = "if0-device-window")]
 static NATIVE_DEVICES: [AtomicU64; DEVICE_PAGES] = [const { AtomicU64::new(0) }; DEVICE_PAGES];
-/// VT-d registers (ACPI discovery caps them at 4 pages).
+/// Registers of the IOMMU in use, at most `IOMMU_BYTES`.
 #[cfg(feature = "if0-device-window")]
 pub(super) const IOMMU_MMIO: u64 = DEVICE_WINDOW;
+#[cfg(feature = "if0-device-window")]
+pub(super) const IOMMU_BYTES: u64 = 4 * PAGE;
 /// xHCI BAR0, at most `XHCI_BYTES`.
 #[cfg(feature = "if0-device-window")]
 pub(super) const XHCI_MMIO: u64 = DEVICE_WINDOW + 0x100000;
@@ -321,7 +323,7 @@ pub(super) const SND_PAGES: u64 = 64;
 // The session keeps VT-d, xHCI and virtio-snd mapped at once; a disk comes with them.
 #[cfg(feature = "if0-device-window")]
 const _: () = assert!(
-    IOMMU_MMIO + 4 * PAGE <= SND_MMIO
+    IOMMU_MMIO + IOMMU_BYTES <= SND_MMIO
         && SND_MMIO + SND_PAGES * PAGE <= NVME_MMIO
         && NVME_MMIO + NVME_BYTES <= XHCI_MMIO
         && XHCI_MMIO + XHCI_BYTES <= DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE
@@ -1183,6 +1185,72 @@ impl Paging {
         }
         Some((table + (va & (PAGE - 1)), writable, executable, user))
     }
+    pub(super) fn block_read_plan(
+        &self,
+        frames: &Frames<FRAME_COUNT>,
+        pointer: u64,
+        length: u64,
+        pid: u64,
+    ) -> Result<kernel_core::user::ChunkPlan<3>, kernel_core::Error> {
+        use kernel_core::user;
+        // IF=0 and KERNEL exclude table/owner changes during this synchronous
+        // validation. Only upper PTE values survive between lookups, never a
+        // scratch pointer. The cache dies before this call can return or yield.
+        let mut upper = [None; 3];
+        user::block_read_plan(pointer, length, pid, |va| {
+            let (physical, writable, _, user) = self.block_permissions(va, &mut upper)?;
+            let page = physical & !(PAGE - 1);
+            let Owner::User(owner, _) = frames.owner(page).ok()? else {
+                return None;
+            };
+            Some(user::PageAccess {
+                physical: page,
+                owner,
+                user,
+                writable,
+            })
+        })
+    }
+    fn block_permissions(
+        &self,
+        va: u64,
+        upper: &mut [Option<(u64, usize, u64)>; 3],
+    ) -> Option<(u64, bool, bool, bool)> {
+        let mut table = self.root;
+        let mut writable = true;
+        let mut executable = true;
+        let mut user = true;
+        for (level, shift) in [39, 30, 21, 12].into_iter().enumerate() {
+            let index = ((va >> shift) & 511) as usize;
+            let entry = if level < 3 {
+                match upper[level] {
+                    Some((saved_table, saved_index, entry))
+                        if saved_table == table && saved_index == index =>
+                    {
+                        entry
+                    }
+                    _ => {
+                        upper[level..].fill(None);
+                        let entry = read(table, index);
+                        upper[level] = Some((table, index, entry));
+                        entry
+                    }
+                }
+            } else {
+                // Every output page gets a fresh leaf and frame-owner check.
+                read(table, index)
+            };
+            if entry & PRESENT == 0 {
+                return None;
+            }
+            assert_eq!(entry & 128, 0);
+            writable &= entry & WRITE != 0;
+            executable &= entry & NX == 0;
+            user &= entry & USER != 0;
+            table = entry & ADDRESS;
+        }
+        Some((table + (va & (PAGE - 1)), writable, executable, user))
+    }
     pub fn audit(&self, frames: &Frames<FRAME_COUNT>) {
         assert_eq!(self.leaf(0), 0);
         // SAFETY: Exclusive single-CPU bootstrap, IF=0. Static scratch is distinct
@@ -1445,6 +1513,28 @@ pub fn physical_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) -> R {
     assert!(pa != 0 && pa < PAGE * FRAME_COUNT as u64);
     // SAFETY: Same serialized scratch lifetime as physical(), but a supervisor
     // RO/NX alias cannot violate W^X even when reading executable input pages.
+    unsafe {
+        let (va, entry) = scratch_slot();
+        if entry.read_volatile() != 0 {
+            scratch_busy();
+        }
+        entry.write_volatile(pa | PRESENT | NX);
+        invalidate(va);
+        let result = operation(va as *const u8);
+        entry.write_volatile(0);
+        invalidate(va);
+        result
+    }
+}
+/// `physical_read` for one page of the copy of the installation medium, which can lie above
+/// every frame of the pool.
+#[cfg(feature = "native-window-session-installer")]
+pub fn medium_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) -> R {
+    assert_eq!(pa % PAGE, 0);
+    let pages = super::medium().unwrap().pages();
+    assert!((pages.start..pages.end).contains(&pa) && pa & !ADDRESS == 0);
+    // SAFETY: Same serialized scratch lifetime as physical(). The RO/NX alias is of a page
+    // that stays reserved until the restart, so nothing else in the kernel owns or writes it.
     unsafe {
         let (va, entry) = scratch_slot();
         if entry.read_volatile() != 0 {

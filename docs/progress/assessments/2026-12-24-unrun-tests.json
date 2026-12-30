@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "f58cb0d885bac49496facbf8e018960fd1b3a781",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/unrun-tests",
+  "task": "Give the native tests of issue 1853 that no workflow started a place per change or per night",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. More of the existing native tests run by themselves; no product function was added. Help and diagnostics now uses the letters of the design, which its native test already expected."
+}

@@ -34,6 +34,21 @@ pub enum ServiceIdentity {
     Authentication,
 }
 
+impl ServiceIdentity {
+    /// Byte offset of this service's process handle on the window init page.
+    /// The word stays zero when the service is absent. Project links end at
+    /// 672 and document grants start at 704.
+    pub const fn init_process_word(self) -> Option<u64> {
+        match self {
+            Self::Network => Some(672),
+            Self::ObjectStore => Some(680),
+            Self::Authentication => Some(688),
+            Self::Keyring => Some(696),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BuildIdentity([u8; 32]);
 

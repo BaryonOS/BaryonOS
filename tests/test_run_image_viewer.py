@@ -35,7 +35,7 @@ class ExpectedBody(unittest.TestCase):
         rgba = viewer.FIXTURE.read_bytes()
         width, height = viewer.FIXTURE_SIZE
         self.assertEqual(len(rgba), width * height * 4)
-        body = viewer.CALCULATOR_BODY
+        body = viewer.PICTURE_BODY
         oracle = viewer.expected_body(rgba, viewer.FIXTURE_SIZE, body, viewer.BACKGROUND)
         self.assertEqual(len(oracle), body[2] * body[3] * 3)
         self.assertEqual(oracle[:3], bytes(viewer.BACKGROUND))

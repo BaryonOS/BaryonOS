@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "a80c7ed7e9bf990e32baf63f0ed1473a68c29b3e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-search-local",
+  "task": "Provide local search in five languages and remove non-equivalent recovery comparisons from indexed pages.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Website interactions and host measurements provide no native acceptance evidence."
+}

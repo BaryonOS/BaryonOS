@@ -157,21 +157,6 @@ fn feature_negotiation_is_readonly_modern_without_platform_claim() {
     }
 }
 #[test]
-fn medium_negotiation_takes_a_writable_disk_and_never_its_flush() {
-    let all = u64::from(u32::MAX);
-    assert_eq!(
-        negotiate_medium_features(VERSION_1 | all & !READ_ONLY),
-        Ok(VERSION_1)
-    );
-    assert_eq!(
-        negotiate_medium_features(VERSION_1 | all),
-        Ok(VERSION_1 | READ_ONLY)
-    );
-    for f in [0, READ_ONLY, VERSION_1 | ACCESS_PLATFORM] {
-        assert_eq!(negotiate_medium_features(f), Err(Error::Unsupported));
-    }
-}
-#[test]
 fn descriptor_chain_is_fixed_and_confined_to_distinct_pinned_page_plan() {
     let p = pool();
     let d = descriptor_plan(p, 65536).unwrap();
@@ -323,6 +308,36 @@ fn timeout_requires_reset_ack_and_never_frees_quarantine() {
     assert_eq!(p.reset_completed(true), Err(Error::Offline));
     assert_eq!(p.start_reset(), Err(Error::Offline));
     assert_eq!(p, before);
+}
+#[test]
+fn a_receipt_tells_whether_the_disk_was_reset_between_two_requests() {
+    let run = |p: &mut Policy, operation| {
+        let r = p.prepare(binding(), operation, 8, 0, 20).unwrap();
+        p.publish(r.epoch, r.ticket).unwrap();
+        p.complete(r.epoch, r.ticket, Completion::Success).unwrap();
+        r
+    };
+    let write = Operation::Write {
+        sector: 0,
+        count: 1,
+    };
+    let mut p = online();
+    let first = run(&mut p, write);
+    // Without a reset only the length is there, as before.
+    assert_eq!(first.receipt(0), Some(0));
+    assert_eq!(first.receipt(4096), Some(4096));
+    // Another user of the disk causes a reset before the owner fetches the result. The write
+    // keeps its own number, and the flush after it has the next one.
+    p.start_reset().unwrap();
+    p.reset_completed(true).unwrap();
+    assert_eq!(p.peek(binding(), first.ticket).unwrap().receipt(0), Some(0));
+    p.consume(binding(), first.ticket).unwrap();
+    assert_eq!(run(&mut p, Operation::Flush).receipt(0), Some(1 << 32));
+    // A number that does not fit is never cut off, and no request comes before the first start.
+    let at = |epoch| Request { epoch, ..first };
+    assert_eq!(at(1 << 32).receipt(1), Some((u32::MAX as u64) << 32 | 1));
+    assert_eq!(at((1 << 32) + 1).receipt(1), None);
+    assert_eq!(at(0).receipt(1), None);
 }
 #[test]
 fn software_epoch_separates_old_tickets_after_acknowledged_reset() {
@@ -1102,4 +1117,171 @@ fn the_identity_request_reads_twenty_bytes_and_changes_nothing() {
     assert_eq!(p.prepare(owner, op, 100, 0, 1).unwrap().length, 20);
     p.latch_operation(op);
     assert!(!p.write_latched(0));
+}
+
+#[test]
+fn nvme_read_pair_is_exact_and_preserves_policy_checks() {
+    let pair = Operation::Read {
+        sector: 4,
+        offset: 0,
+        length: 8192,
+    };
+    assert_eq!(
+        online().prepare(binding(), pair, 20, 2, 10),
+        Err(Error::Range)
+    );
+    let mut policy = online();
+    let request = policy
+        .prepare_nvme_read(binding(), pair, 20, 2, 10)
+        .unwrap();
+    assert_eq!((request.length, request.deadline), (8192, 12));
+    assert_eq!(
+        policy.prepare_nvme_read(binding(), pair, 20, 2, 10),
+        Err(Error::Busy)
+    );
+    for op in [
+        Operation::Read {
+            sector: 4,
+            offset: 1,
+            length: 8192,
+        },
+        Operation::Read {
+            sector: 4,
+            offset: 0,
+            length: 4608,
+        },
+        Operation::Write {
+            sector: 4,
+            count: 16,
+        },
+    ] {
+        assert_eq!(
+            online().prepare_nvme_read(binding(), op, 100, 2, 10),
+            Err(Error::Range)
+        );
+    }
+    for (capacity, now, timeout) in [(19, 2, 10), (20, u64::MAX, 1), (20, 2, 0)] {
+        assert_eq!(
+            online().prepare_nvme_read(binding(), pair, capacity, now, timeout),
+            Err(Error::Range)
+        );
+    }
+    assert_eq!(
+        online().prepare_nvme_read(
+            Binding {
+                pid: 0,
+                ..binding()
+            },
+            pair,
+            20,
+            2,
+            10
+        ),
+        Err(Error::Range)
+    );
+    let overflow = Operation::Read {
+        sector: u64::MAX - 7,
+        offset: 0,
+        length: 8192,
+    };
+    assert_eq!(
+        online().prepare_nvme_read(binding(), overflow, u64::MAX, 2, 10),
+        Err(Error::Range)
+    );
+}
+
+#[test]
+fn read_pair_is_separate_and_validates_every_descriptor() {
+    let p = pool();
+    let end = p.bounce + 8192;
+    for (second, limit) in [
+        (0, end),
+        (p.bounce, end),
+        (p.bounce + 8193, end),
+        (p.bounce + 4096, end - 1),
+    ] {
+        assert_eq!(ReadPairLayout::new(p, second, limit), Err(Error::Range));
+    }
+    let overlap = DmaPool {
+        request: p.bounce + 4096,
+        ..p
+    };
+    assert_eq!(
+        ReadPairLayout::new(overlap, p.bounce + 4096, end),
+        Err(Error::Range)
+    );
+    let pair = ReadPairLayout::new(p, p.bounce + 4096, end).unwrap();
+    let chain = read_pair_plan(pair, end).unwrap();
+    assert_eq!((chain.count, chain.entries[1].length), (3, 8192));
+    for index in 0..3 {
+        for field in 0..4 {
+            let mut bad = chain;
+            let d = &mut bad.entries[index];
+            match field {
+                0 => d.address ^= 4096,
+                1 => d.length ^= 1,
+                2 => d.flags ^= 1,
+                _ => d.next ^= 1,
+            }
+            assert_eq!(
+                validate_read_pair_descriptors(&bad, pair, end),
+                Err(Error::Protocol)
+            );
+        }
+    }
+    let mut bad = chain;
+    bad.count = 2;
+    assert_eq!(
+        validate_read_pair_descriptors(&bad, pair, end),
+        Err(Error::Protocol)
+    );
+    assert_eq!(MAX_SECTORS, 8);
+    for operation in [
+        Operation::Read {
+            sector: 0,
+            offset: 0,
+            length: 8192,
+        },
+        Operation::Write {
+            sector: 0,
+            count: 16,
+        },
+    ] {
+        assert_eq!(operation.transfer(), 0);
+        assert_eq!(descriptor_plan_for(operation, p, end), Err(Error::Range));
+    }
+}
+
+#[test]
+fn read_pair_completion_never_accepts_short_or_corrupt_success() {
+    assert_eq!(
+        validate_read_pair_used(0, u16::MAX, 0, 0, 8193, 0),
+        Ok(Completion::Success)
+    );
+    assert_eq!(
+        validate_read_pair_used(0, 0, 0, 0, 8193, 0),
+        Err(Error::Pending)
+    );
+    for (next, id, length, status) in [
+        (2, 0, 8193, 0),
+        (1, 1, 8193, 0),
+        (1, 0, 8192, 0),
+        (1, 0, 8194, 0),
+        (1, 0, 1, 0),
+        (1, 0, 8193, 0xff),
+        (1, 0, 0, 1),
+    ] {
+        assert_eq!(
+            validate_read_pair_used(0, 0, next, id, length, status),
+            Err(Error::Protocol)
+        );
+    }
+    assert_eq!(
+        validate_read_pair_used(0, 0, 1, 0, 1, 1),
+        Ok(Completion::Io)
+    );
+    assert_eq!(
+        validate_read_pair_used(0, 0, 1, 0, 8193, 2),
+        Ok(Completion::Unsupported)
+    );
 }

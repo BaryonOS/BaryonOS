@@ -295,6 +295,15 @@ class CaptureGateArchive(unittest.TestCase):
 
         self.assertTrue(capture_gate.guest_matches("m4", "test-m4-copy", result))
 
+    def test_a_stray_interrupt_waits_before_all_of_m3(self):
+        group = "interrupt-without-a-gate-does-not-end-the-system"
+        required, expected_exit, _ = guest_expectation("m3", group)
+        good = {"raw_qemu_exit": 33, "stdout": "\n".join(required), "timed_out": False}
+        self.assertEqual(expected_exit, 33)
+        self.assertTrue(capture_gate.guest_matches("m3", group, good))
+        without = good["stdout"].replace("M3:STRAY:WAITING\n", "")
+        self.assertFalse(capture_gate.guest_matches("m3", group, dict(good, stdout=without)))
+
     def test_syscall_spin_requires_one_ordered_verdict_per_mode0_round(self):
         group = "syscall-spin-continues-within-quantum"
         required, expected_exit, _ = guest_expectation("m3", group)

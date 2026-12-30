@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "7de747c3e218af56f10e8182b0ab02c4b67589b6",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-org-road",
+  "task": "Preserve the design gallery when translated graph explanations are unavailable and restore the light theme colour boundary.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Local checks covered 67 visitor tests and 26 token tests. Browser checks exercised reflow at double text size and localised links. These results do not establish native functionality, human accessibility acceptance or field performance."
+}

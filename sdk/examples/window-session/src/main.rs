@@ -16,14 +16,19 @@ use nieuw_os_input_core::{
 use nieuw_os_native_input_service::{protocol::command_reply, Ipc, NativeIpc};
 #[cfg(feature = "assist-broker")]
 use nieuw_os_sdk_runtime::{decode_return, Error};
-use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, SendEndpoint};
+use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, ReceiveEndpoint, Received, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
+#[cfg(not(feature = "sign-in"))]
+use nieuw_os_window_session::app_exit::SESSION_OPEN;
+#[cfg(feature = "sign-in")]
 use nieuw_os_window_session::{
-    app_exit::{
-        CloseRequests, Delivery, APP_CLOSE_REQUEST, OPEN_ANSWER, SESSION_OPEN, SHOW_APP,
-        STOP_REFUSED,
-    },
+    app_exit::{session_opened, SESSION_LOCKED},
+    auth_broker::{native::Link, Broker},
+    boot::AUTH_AT,
+};
+use nieuw_os_window_session::{
+    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, OPEN_ANSWER, SHOW_APP, STOP_REFUSED},
     apps::MAX_APPS,
     boot::{AppEnd, Bootstrap, CONTROL, STARTED_AT},
     clipboard::{
@@ -40,6 +45,16 @@ use nieuw_os_window_session::{
     window_size,
 };
 use ui_core::{KeyAction, PhysicalKey};
+
+#[cfg(feature = "sign-in")]
+struct Single<T>(T);
+// SAFETY: This process has one thread, and nothing here runs in a callback.
+#[cfg(feature = "sign-in")]
+unsafe impl<T> Sync for Single<T> {}
+#[cfg(feature = "sign-in")]
+static AUTH: Single<Link> = Single(Link::new());
+#[cfg(feature = "sign-in")]
+static SIGN_IN: Single<Broker<&'static Link>> = Single(Broker::new(&AUTH.0));
 
 struct Backing(UnsafeCell<[u32; MAX_PIXELS]>);
 // SAFETY: One thread acquires this private allocation once in nonreturning
@@ -89,7 +104,7 @@ type PendingReply = Option<ReplyWork>;
 struct ReplyContext<'a> {
     boot: &'a Bootstrap,
     clipboard: &'a mut Clipboard,
-    focused: usize,
+    scene: &'a Scene,
 }
 const INPUT_POLL_TICKS: u64 = 2;
 /// Unanswered settings requests count as failed after this many ticks.
@@ -231,6 +246,46 @@ fn present(
         )
         .map_err(|_| ())
 }
+// Everything on the working screen except the amount completed. Only Stop
+// can have focus or be pressed here. Unknown totals have no progress bar.
+#[derive(PartialEq)]
+struct ProgressFrame {
+    stage: install::Stage,
+    total: u64,
+    scale: u32,
+    focused: bool,
+    pressed: bool,
+}
+
+impl ProgressFrame {
+    fn current(installer: &install::Installer, scale: u32) -> Option<Self> {
+        let install::Screen::Working(progress) = installer.screen() else {
+            return None;
+        };
+        (progress.total != 0 && !installer.stopping()).then_some(Self {
+            stage: progress.stage,
+            total: progress.total,
+            scale,
+            focused: installer.focus().is_some(),
+            pressed: installer.pressed().is_some(),
+        })
+    }
+
+    fn mark(view: install::render::View<'_>, damage: &mut Damage) {
+        use install::render::Kind;
+        // The amount can wrap. Mark all its lines between the bar and the steps.
+        let mut amount = false;
+        view.items(&mut |item| match item.kind {
+            Kind::Progress { .. } => {
+                damage.mark(item.bounds);
+                amount = true;
+            }
+            Kind::Text { .. } if amount => damage.mark(item.bounds),
+            _ => amount = false,
+        });
+    }
+}
+
 fn repaint(
     scene: &Scene,
     backing: &[u32],
@@ -323,7 +378,9 @@ fn flush_reply(
                 if u64::from_le_bytes(message.as_bytes()[8..16].try_into().unwrap()) == wire::TAG {
                     let mut prepared = [0u8; wire::SIZE];
                     prepared.copy_from_slice(&message.as_bytes()[64..64 + wire::SIZE]);
-                    let reply = queue.refresh(&prepared).unwrap_or_else(|_| fail(34));
+                    let reply = queue
+                        .refresh_for_window(&prepared, context.scene.keyboard_focus_visible(index))
+                        .unwrap_or_else(|_| fail(34));
                     *message = Outgoing::new(wire::TAG, &reply).unwrap_or_else(|_| fail(35));
                 }
                 io.send(*to, message)
@@ -331,7 +388,9 @@ fn flush_reply(
             ReplyWork::Clipboard(to, request, _) => {
                 // Retain no plaintext while a reply queue is full. Every retry
                 // obtains a fresh bodyless denial if focus/offer was revoked.
-                let reply = context.clipboard.reply(request, context.focused, queue);
+                let reply = context
+                    .clipboard
+                    .reply(request, context.scene.focused, queue);
                 let status = reply.status;
                 let message = reply.outgoing().unwrap_or_else(|_| fail(38));
                 let result = io.send(*to, &message);
@@ -377,6 +436,29 @@ fn record_retirement(index: usize, app_count: usize) {
             .unwrap_or_else(|| fail(40));
     support::put(retirement::MASK_OFFSET, mask);
 }
+/// 1 between two turns. The kernel of a TEST image then looks at the stack
+/// (`window_erased_stacks.rs`).
+#[cfg(feature = "sign-in")]
+const BETWEEN: u64 = 976;
+/// The next message of a service, without its handles. An answer of the sign-in service goes
+/// to its link; it can hold a recovery key, so it never reaches the frame of `run`.
+#[inline(never)]
+#[cfg_attr(not(feature = "sign-in"), allow(clippy::never_loop))]
+fn service_reply(from: ReceiveEndpoint) -> Option<Received> {
+    for _ in 0..4 {
+        let reply = native::receive(from).ok()?;
+        if reply.cap_count() != 0 {
+            let _ = native::close_received_caps(&reply);
+        }
+        #[cfg(feature = "sign-in")]
+        if AUTH.0.take(&reply) {
+            continue;
+        }
+        return Some(reply);
+    }
+    None
+}
+
 #[no_mangle]
 #[link_section = ".text.entry"]
 pub extern "C" fn _start() -> ! {
@@ -406,6 +488,8 @@ fn run() -> ! {
                 geometry.height,
                 boot.scale,
                 &epochs[..boot.app_count],
+                #[cfg(feature = "sign-in")]
+                &SIGN_IN.0,
             )
         })
     };
@@ -426,8 +510,10 @@ fn run() -> ! {
         scene.shell.connect_projects(service.pid());
     }
     if boot.installer.is_some() {
-        scene.shell.connect_installer(geometry.height, boot.scale);
+        let scale = install::render::installer_scale(geometry.width, geometry.height, boot.scale);
+        scene.shell.connect_installer(geometry.height, scale);
     }
+    let mut progress_frame = None;
     let mut installer_drawn = ((0, 0), Rect::new(0, 0, geometry.width, geometry.height));
     // Both services write to the same endpoint; the sender tells them apart.
     // A start that installs reads those of its own service.
@@ -502,6 +588,7 @@ fn run() -> ! {
     let ready = boot.ready(geometry.epoch).unwrap_or_else(|_| fail(14));
     send(boot.registry, &ready);
     support::put(472, 1);
+    let mut opened = false;
     let mut io = NativeIpc;
     let mut pending_slots: [PendingReply; MAX_APPS] = core::array::from_fn(|_| None);
     let pending = &mut pending_slots[..boot.app_count];
@@ -603,13 +690,16 @@ fn run() -> ! {
                 scene.mark_clock_damage(&mut damage);
             }
         }
-        if scene.finish_unlock(
-            damage.has_pending(),
-            core::array::from_fn::<_, MAX_APPS, _>(|i| {
-                let completed = surfaces.get(i).and_then(Receiver::completed_frame);
-                scene.shown_frame(i, completed)
-            }),
-        ) {
+        // With sign-in also init says that the session is open.
+        if opened
+            && scene.finish_unlock(
+                damage.has_pending(),
+                core::array::from_fn::<_, MAX_APPS, _>(|i| {
+                    let completed = surfaces.get(i).and_then(Receiver::completed_frame);
+                    scene.shown_frame(i, completed)
+                }),
+            )
+        {
             damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
         }
         let mut ingress_empty = false;
@@ -630,7 +720,7 @@ fn run() -> ! {
                 };
                 let keys = scene.preview_keys(offer.as_ref().map(|offer| offer.event()));
                 if offer.is_none() && keys.event.is_none() {
-                    scene.input_drained();
+                    scene.input_drained(turn_now);
                     input_backlog = false;
                     break;
                 }
@@ -737,6 +827,7 @@ fn run() -> ! {
                             .unwrap_or_else(|_| fail(20));
                     }
                 }
+                let switcher_before_shell = scene.switcher_is_open();
                 let was_panel = scene.shell_bounds();
                 let pass = nieuw_os_window_session::shell::Effect {
                     consumed: false,
@@ -852,9 +943,11 @@ fn run() -> ! {
                     ShellCommand::Activate(index) => {
                         scene.select(index).unwrap_or_else(|_| fail(17));
                     }
+                    ShellCommand::Notifications => scene.open_notifications(&mut damage),
+                    ShellCommand::Windows => scene.show_windows(&mut damage),
                     ShellCommand::Open(index) => scene.ask_open(index),
-                    ShellCommand::Type(key, shift) => {
-                        scene.type_into_front(key, shift, queues);
+                    ShellCommand::Type(key, modifiers) => {
+                        scene.type_into_front(key, modifiers, queues);
                     }
                     ShellCommand::RunQuantum => {
                         if Outgoing::new(CONTROL, &[quantum::RUN])
@@ -1013,11 +1106,10 @@ fn run() -> ! {
                         &mut clipboard,
                     )
                     .unwrap_or_else(|_| fail(23));
-                // Keyboard-opened switchers already cancelled app input above.
-                let pointer_opened_switcher = matches!(event, Event::Mouse { .. })
-                    && !palette_was_open
-                    && scene.switcher_is_open();
-                if (!overlay_was_open && scene.overlay_is_open()) || pointer_opened_switcher {
+                // Super+Tab already cancelled input above. Search and Orbit open later.
+                if (!overlay_was_open && scene.overlay_is_open())
+                    || (!switcher_before_shell && scene.switcher_is_open())
+                {
                     app_pointer_capture = None;
                     app_pointer_hover = None;
                     scene.cancel_shell_pointer(&mut damage);
@@ -1098,6 +1190,15 @@ fn run() -> ! {
             }
         }
         let mut changed = false;
+        #[cfg(feature = "sign-in")]
+        {
+            AUTH.0.set(Peer::read(|word| {
+                support::word(AUTH_AT as u64 + word - 1000)
+            }));
+            changed |= SIGN_IN
+                .0
+                .pump(turn_now.saturating_mul(10), &mut scene.shell);
+        }
         if let Some(link) = boot.settings {
             changed |= scene.shell.settings_tick(turn_now);
             if let Some(frame) = scene.shell.take_settings_request() {
@@ -1108,12 +1209,9 @@ fn run() -> ! {
             }
         }
         for _ in 0..4 {
-            let Some(Ok(reply)) = services.map(native::receive) else {
+            let Some(reply) = services.and_then(service_reply) else {
                 break;
             };
-            if reply.cap_count() != 0 {
-                let _ = native::close_received_caps(&reply);
-            }
             let message = (
                 reply.sender(),
                 reply.cap_count(),
@@ -1173,25 +1271,46 @@ fn run() -> ! {
                 }
             }
         }
-        if let Some(now) = scene.shell.installer().map(|i| i.generation()) {
+        if let Some(installer) = scene.shell.installer() {
+            let now = installer.generation();
+            let frame = ProgressFrame::current(installer, scene.scale);
+            // Pending tiles can already show a different control state, even
+            // if it changes back before this frame completes.
+            if frame != progress_frame {
+                progress_frame = None;
+            }
             // Progress waits for the frame that is being drawn: reports that come
             // faster would keep every frame, and so every control, from counting.
-            if now.1 != installer_drawn.0 .1 || now != installer_drawn.0 && !damage.has_pending() {
+            let (drawn, previous) = installer_drawn;
+            if now.1 != drawn.1 || now != drawn && !damage.has_pending() {
                 let panel = (scene.shell).panel(geometry.width, geometry.height, scene.scale);
-                damage.mark(installer_drawn.1);
-                damage.mark(panel);
+                let progress = scene.shell.installer().and_then(|i| {
+                    (progress_frame.is_some() && now.1 == drawn.1 && previous == panel)
+                        .then(|| {
+                            install::render::view(i, geometry.width, geometry.height, scene.scale)
+                        })
+                        .flatten()
+                });
+                if let Some(view) = progress {
+                    ProgressFrame::mark(view, &mut damage);
+                } else {
+                    damage.mark(previous);
+                    damage.mark(panel);
+                }
+                progress_frame = frame;
                 installer_drawn = (now, panel);
             }
         }
         // Only a confirmed, shown setting can reach app presentation.
-        if let Some(shown) = scene.theme_change(appearance, &mut damage) {
+        if let Some(shown) = scene.look_change(appearance, &mut damage) {
             for queue in queues.iter_mut() {
                 queue
-                    .push_theme(shown.0, shown.1, appearance.map(|old| old.0))
+                    .push_look(shown, appearance)
                     .unwrap_or_else(|_| fail(43));
             }
             appearance = Some(shown);
         }
+        scene.appear(tick(), &mut damage);
         repaint(scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
         // Deadlines in this pass use one non-decreasing time taken here, so a
         // staged tile can expire at most one ingress batch late or early.
@@ -1234,7 +1353,7 @@ fn run() -> ! {
                 &mut ReplyContext {
                     boot: &boot,
                     clipboard: &mut clipboard,
-                    focused: scene.focused,
+                    scene,
                 },
             ) {
                 retire_rejected(
@@ -1281,7 +1400,21 @@ fn run() -> ! {
             }
             // App exit from init (#1041): [11, slot, kind], kind 0 clean, 1 abnormal.
             if message.sender() == boot.init_pid && message.tag() == CONTROL {
-                if message.payload() == SESSION_OPEN {
+                #[cfg(feature = "sign-in")]
+                if message.payload() == SESSION_LOCKED {
+                    opened = false;
+                    // Not a second time after a lock of the person: that asked for this one.
+                    if scene.session_locked() {
+                        damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                    }
+                    continue;
+                }
+                #[cfg(feature = "sign-in")]
+                let open = session_opened(message.payload()).is_some();
+                #[cfg(not(feature = "sign-in"))]
+                let open = message.payload() == SESSION_OPEN;
+                if open {
+                    opened = true;
                     if scene.release() {
                         #[cfg(feature = "session-preview")]
                         scene.shell.open(nieuw_os_window_session::shell::Page::Lock);
@@ -1410,6 +1543,12 @@ fn run() -> ! {
                                 scene,
                                 &mut damage,
                             );
+                        } else {
+                            // Init confirmed an exit after the surface was already retired.
+                            // Refresh the existing notice without posting a dismissed one again.
+                            damage.mark(scene.paint_bounds(index));
+                            damage.mark(scene.clipboard_notice_bounds());
+                            damage.mark(scene.notifications_paint_bounds());
                         }
                         if kind != 0 {
                             scene.app_stopped(index);
@@ -1471,7 +1610,7 @@ fn run() -> ! {
                     &mut ReplyContext {
                         boot: &boot,
                         clipboard: &mut clipboard,
-                        focused: scene.focused,
+                        scene,
                     },
                 ) {
                     retire_rejected(
@@ -1576,7 +1715,7 @@ fn run() -> ! {
                 &mut ReplyContext {
                     boot: &boot,
                     clipboard: &mut clipboard,
-                    focused: scene.focused,
+                    scene,
                 },
             ) {
                 retire_rejected(
@@ -1670,7 +1809,10 @@ fn run() -> ! {
         ] {
             support::put(at, v);
         }
-        support::put(528, u64::from(!damage.has_pending()));
+        support::put(
+            528,
+            u64::from(!damage.has_pending() && !scene.is_appearing()),
+        );
         let quiescent = CompositorState {
             ingress_empty,
             received: received_this_pass,
@@ -1678,11 +1820,18 @@ fn run() -> ! {
             input_pending: queues.iter().any(Queue::has_pending) || close_requests.has_pending(),
             input_backlog,
             surface_pending: surfaces.iter().any(Receiver::has_pending),
-            damage_pending: damage.has_pending(),
+            damage_pending: damage.has_pending() || scene.is_appearing(),
         }
         .quiescent();
+        #[cfg(feature = "sign-in")]
+        {
+            native::erase_stack();
+            support::put(BETWEEN, 1);
+        }
         idle.pause(quiescent, boot.ingress, &mut NativeIdle)
             .unwrap_or_else(|_| fail(33));
+        #[cfg(feature = "sign-in")]
+        support::put(BETWEEN, 0);
     }
 }
 #[panic_handler]

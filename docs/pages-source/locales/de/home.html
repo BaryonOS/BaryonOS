@@ -1,102 +1,38 @@
-<!-- source: 0304f09c status: ai-verified -->
-<div class="sky">
-  <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-    <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
-    <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
-  </svg>
-  <section class="hero wrap" aria-labelledby="hero-title">
-    <div class="hero-copy">
-      <p class="eyebrow">Unabhängige Betriebssystemforschung</p>
-      <h1 id="hero-title">Baryon <span>OS</span></h1>
-      <p class="lead">Ein unabhängiges Betriebssystem mit eigenem Rust-Kernel und vertrautem Desktop, das dir die Kontrolle darüber geben soll, wie Apps deine Dateien nutzen.</p>
-      <div class="actions">
-        <a class="button button-primary" href="/docs/">Dokumentation erkunden <span aria-hidden="true">→</span></a>
-        <a class="button button-secondary" href="/status/">Projektstatus</a>
-      </div>
-      <p class="release-note">In Entwicklung. Noch kein unterstütztes Release. <a href="/docs/try/">Der Entwicklungs-Build</a></p>
-    </div>
-
-    <figure class="preview" id="preview">
-      <div class="note">
-        <div class="note-art">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/></svg>
-          Notizen
-        </div>
-        <div class="note-body">
-          <div class="locations">
-            <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 20h20"/></svg>Dieses Gerät · Heute</span>
-            <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h1M7 16.5h1"/></svg>Server zu Hause · Dienstag</span>
-          </div>
-          <h2>Essen am Samstag</h2>
-          <fieldset class="versions">
-            <legend class="visually-hidden">Eine Version der Einladung lesen</legend>
-            <input type="radio" name="version" id="v1" aria-describedby="draft1" value="1" class="visually-hidden">
-            <input type="radio" name="version" id="v2" aria-describedby="draft2" value="2" class="visually-hidden">
-            <input type="radio" name="version" id="v3" aria-describedby="draft3" value="3" class="visually-hidden" checked>
-            <div class="passage" aria-live="polite">
-              <p id="draft1">Essen um sieben. Die Adresse ist Mühlenweg 12.<br><em>Der erste Text. Die Frage nach dem Nachtisch fehlte noch.</em></p>
-              <p id="draft2">Essen um sieben. Die Adresse ist Mühlenweg 12. Bringst du einen Nachtisch mit?<br><em>In dieser Version steht die Adresse. Auch der Server zu Hause hat diese Version noch.</em></p>
-              <p id="draft3">Essen um sieben. Bringst du einen Nachtisch mit?<br><em>Du hast den Text gekürzt, und die Adresse ist weg. Wähle „Dienstag“, um sie wiederzufinden.</em></p>
-            </div>
-            <div class="timeline">
-              <label for="v1"><span>Montag</span></label>
-              <label for="v2"><span>Dienstag</span></label>
-              <label for="v3"><span>Heute</span></label>
-            </div>
-          </fieldset>
-        </div>
-      </div>
-      <figcaption>Eine Änderung bereut? In diesem Beispiel ist die frühere Version noch da. <span aria-hidden="true">·</span> Entwurfsillustration mit erfundenem Text</figcaption>
-    </figure>
-  </section>
-</div>
-
-<section id="approach" class="section wrap" aria-labelledby="explore-title">
-  <h2 id="explore-title">Baryon OS erkunden</h2>
-  <div class="approach-grid">
-    <a class="feature" href="/docs/architecture/">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="6" width="20" height="20" rx="4"/><rect x="11" y="11" width="10" height="10" rx="2"/><path d="M11 3v3m5-3v3m5-3v3M3 11h3m-3 5h3m-3 5h3m5 5v3m5-3v3m5-3v3m5-18h3m-3 5h3m-3 5h3"/></svg>
-      <h3>Unabhängiger Kernel <span aria-hidden="true">→</span></h3>
-      <p>Folge dem Bootvorgang von UEFI über den Rust-Kernel bis zu den Diensten, die darüber laufen.</p>
-    </a>
-    <a class="feature" href="/docs/design/">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="26" height="19" rx="4"/><path d="M3 11h26M12 11v13M10 28h12M16 24v4M7 8h1"/></svg>
-      <h3>Orbital-Desktop <span aria-hidden="true">→</span></h3>
-      <p>Sieh dir an, wie ein Dokument seinen Verlauf behalten soll, wenn du zwischen Apps und Geräten wechselst.</p>
-    </a>
-    <a class="feature" href="/docs/privacy/">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 8v7c0 7-6 12-12 15C10 27 4 22 4 15V8Z"/><circle cx="16" cy="14" r="3"/><path d="M16 17v4"/></svg>
-      <h3>Datenschutz und Zugriff <span aria-hidden="true">→</span></h3>
-      <p>Erfahre, wie sich das Öffnen einer Datei, das Speichern einer Kopie auf einem Server zu Hause und die Nutzung des Internets unterscheiden.</p>
-    </a>
-  </div>
-</section>
-
-<section id="status" class="section section-divider">
-  <div class="wrap status-layout">
-    <div class="section-heading">
-      <h2>Wo die Entwicklung steht</h2>
-      <p>Der Fahrplan zählt nur Funktionen, die ihre Abnahmeprüfungen bestanden haben. Getestet wird in isolierten virtuellen Maschinen. Verwende die Software nicht für die tägliche Arbeit oder für sensible Daten.</p>
-      <a class="inline-link" href="/docs/mission/">Mission und Vision <span aria-hidden="true">→</span></a>
-    </div>
-    <a class="roadmap-progress" href="/status/">
-      <span class="roadmap-heading">
-        <strong>Entwicklungsfortschritt</strong>
-        <span>Aktuellen Status ansehen <span aria-hidden="true">→</span></span>
-      </span>
-      <img src="https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg" alt="Gewichtete Abnahmepunkte im Fahrplan von Baryon OS" width="960" height="256" referrerpolicy="no-referrer">
-    </a>
-  </div>
-</section>
-
-<section id="contribute" class="section section-divider final-section">
-  <div class="wrap contribute-layout">
-    <div>
-      <h2>Hilf mit, Baryon OS zu gestalten</h2>
-      <p>Weise auf verwirrende Dokumentation hin, teile eine Beobachtung zur Barrierefreiheit oder melde einen reproduzierbaren Fehler. Code von außerhalb des Projekts wird erst angenommen, wenn Bedingungen für Beitragende veröffentlicht sind.</p>
-    </div>
-    <div class="contribute-links">
-      <a href="/contribute/">Möglichkeiten zum Mitwirken <span aria-hidden="true">→</span></a>
-    </div>
-  </div>
-</section>
+<!-- source: bccb61c6 status: ai-verified -->
+<article class="home-story" aria-labelledby="h1">
+<header class="home-origin wrap">
+<div>
+<p class="home-kicker">In Entwicklung</p>
+<h1 id="h1">Baryon OS</h1>
+<p class="home-lead">Baryon OS ist ein europäisches Betriebssystem für deinen PC, das noch in Entwicklung ist. Du sollst selbst bestimmen, wo du deine Arbeit speicherst und welche Apps sie lesen dürfen.</p>
+<p class="home-availability">Der Desktop läuft auf einem virtuellen Testrechner. Für den Alltag kannst du Baryon OS noch nicht installieren.</p>
+<div class="row"><a class="btn" href="/status/">Was schon funktioniert [[i-fwd]]</a><a href="/docs/functions/">Apps entdecken [[i-fwd]]</a></div>
+</div><figure class="study">
+<picture><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-desk-1366-donker.jpg"><img width="1366" height="768" src="/assets/h16-desk-1366-licht.jpg" fetchpriority="high" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-desk-1366-licht.jpg">Bild vergrößern</a>
+<span class="description">Der Desktop mit der Taskleiste.</span></figcaption></figure></header>
+<div class="wrap row quick-story"><a href="/docs/design/">Desktop [[i-fwd]]</a><a href="#far">Testaufnahme ansehen [[i-fwd]]</a><a href="/docs/architecture/">Systemarchitektur [[i-fwd]]</a><a href="/docs/progress/">Letzte Änderungen [[i-fwd]]</a></div>
+<section id="daily" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Alltag · Entwurf</p><h2>Stimmt der Betrag in deinem Bericht?</h2><p>Du planst das Budget für eine Ausstellung. Die Kosten ergeben 1.729 €. In deinem Bericht stehen 1.901,90 €. Woher kommt die Differenz?</p><p>Im Tabellenentwurf siehst du die einzelnen Posten. Die zusätzlichen 172,90 € sind die Reserve von zehn Prozent.</p><a href="/docs/functions/#budget">Zur Berechnung [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-sheets390.webp"><img width="1366" height="768" src="/assets/h16-sheets1366.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-sheets1366.webp">Bild vergrößern</a>
+<span class="description">Rechenbeispiel mit fünf Posten. 1.729 € + 172,90 € = 1.901,90 €.</span></figcaption></figure></div></section><section id="permission" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Dateien und Datenschutz</p><h2>Wer darf das Budget lesen?</h2><p>Eine App soll dein Budget zusammenrechnen. Darf sie auch die Einladungen im selben Ordner lesen?</p><p>Im Test kann Dateien alle Dokumente öffnen und eine Tabelle an die Tabellen-App weitergeben. Diese darf dann nur diese Tabelle lesen.</p><p>In diesem Entwurf fragt Baryon OS, welches Dokument du freigeben willst. Du kannst ablehnen oder später entscheiden.</p><a href="/docs/apps/">Dateien und Datenschutz [[i-fwd]]</a></div>
+<!-- document study --></div></section><section id="story" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Zukunftsvision · Szenario</p><h2>Wo warst du stehen geblieben?</h2><p>Während du die Reserve prüfst, klingelt das Telefon. Am nächsten Morgen öffnest du den Bericht wieder. In welcher Zeile des Budgets stand dieser Betrag noch mal?</p><p>Würde es dir helfen, den Absatz und die zugehörige Zeile wieder zusammen zu sehen? Diese Frage ist noch offen. Du kannst die Tabelle weglassen und nur den Bericht öffnen.</p><a class="go1" href="/docs/future/#travel">Die Zukunft des PCs [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-project-hervatten-390-licht.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-project-hervatten-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-project-hervatten-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-project-hervatten-1366-licht.webp">Bild vergrößern</a>
+<span class="description">Gestern hattest du vier Dokumente offen. Welche brauchst du heute? Prüfe die Auswahl vor dem erneuten Öffnen. Der Zugriff muss erneut geprüft werden.</span></figcaption></figure></div></section><section id="far" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">In einer virtuellen Maschine getestet</p><h2>Was zeigte die Testversion?</h2><p>Diese Aufnahme aus einer früheren Testversion zeigt zwei Fenster auf dem eigenen Desktop von Baryon OS. QEMU bildet den Testcomputer nach. Zu sehen ist der Startbildschirm der Rechner-App. Ob der Grafikrechner auf deinem PC funktioniert, lässt sich daraus nicht ableiten.</p><p><a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">Quellcode zum Desktop-Bildschirmfoto</a> · <a href="https://github.com/BaryonOS/BaryonOS/pull/1911">Test zum Bildschirmfoto und seine Grenzen</a><br>
+Das Bildschirmfoto entstand vor dem Menütest. Bei diesem Durchlauf blitzte das Menü im hellen Design häufiger auf als erlaubt.</p></div>
+<figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Dateien und Rechner auf dem nativen Desktop" loading="lazy">
+<figcaption>Dateien und Rechner auf dem nativen Desktop · Testversion in QEMU · <a href="/assets/native-desktop.png">Vollständiges Bildschirmfoto öffnen</a></figcaption></figure></div></section><section id="calculator" class="chapter-band"><div class="wrap story-grid">
+<div><p class="home-kicker">Grafikrechner · Entwurf</p><h2>Wo schneiden sich die Graphen?</h2><p>Im Entwurf für den Rechner stehen die Formeln neben den zugehörigen Graphen. An jedem Schnittpunkt liefern beide Formeln für denselben Eingabewert dasselbe Ergebnis.</p><a href="/docs/functions/#graph">Graph und Tabelle ansehen [[i-fwd]]</a></div>
+<figure class="study">
+<picture><source width="390" height="844" media="(max-width: 760px) and (forced-colors: active)" srcset="/assets/h16-graph-390-contrast.webp"><source width="390" height="844" media="(max-width: 760px) and (prefers-color-scheme: dark)" srcset="/assets/h16-graph-390-donker.webp"><source width="390" height="844" media="(max-width: 760px)" srcset="/assets/h16-graph-390-licht.webp"><source media="(forced-colors: active)" srcset="/assets/h16-graph-1366-contrast.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/h16-graph-1366-donker.webp"><img width="1366" height="768" src="/assets/h16-graph-1366-licht.webp" loading="lazy" alt=""></picture>
+<figcaption><strong>Horizon 1.6 · Entwurf</strong> <a class="study-zoom" href="/assets/h16-graph-1366-licht.webp">Bild vergrößern</a>
+<span class="description">Der Grafikrechner zeigt zwei Formeln und die zugehörigen Graphen zusammen an. Der Punkt markiert die Stelle, die du gerade betrachtest.</span></figcaption></figure></div></section><section class="wrap next-read"><h2>Was möchtest du wissen?</h2><div><a href="/docs/fit/">Werde ich umsteigen können? [[i-fwd]]</a><p>Prüfe, welche Apps, Dateien und Geräte du brauchst.</p></div><div><a href="/docs/try/">Einen Probelauf vorbereiten [[i-fwd]]</a><p>Verfolge eine Unterrichtsstunde von der Aufgabenstellung bis zur Bewertung.</p></div><div><a href="/docs/architecture/">Die Technik hinter Baryon OS [[i-fwd]]</a><p>Verfolge die Anfrage für ein Dokument bis zur Zugriffsprüfung.</p></div><div><a href="/autoference/">Autoference entdecken [[i-fwd]]</a><p>Erkunde die Einstellungen für ein lokales KI-Modell auf einem vorhandenen Computer.</p></div><div><a href="/docs/independence/">Warum ein europäisches Betriebssystem? [[i-fwd]]</a><p>Lies, warum Baryon OS eine eigene technische Grundlage hat und welche Wahlmöglichkeiten sie dir bieten soll.</p></div></section>
+<p class="home-promise wrap">Bleib ungestört in Kontakt.</p>
+</article>

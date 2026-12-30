@@ -40,7 +40,7 @@ pub enum State {
     Unavailable = 7,
 }
 
-/// Failures per boot before UNAVAILABLE. Cross-boot lockout needs TPM
+/// Failures per instance of the service before UNAVAILABLE. Cross-boot lockout needs TPM
 /// dictionary-attack protection (documented TEST limit until H's vTPM path).
 pub const MAX_FAILURES: u32 = 32;
 pub const MAX_DELAY_SECS: u64 = 300;
@@ -96,6 +96,9 @@ struct Draft {
     name: Name,
     secret: Secret,
     key: Option<RecoveryKey>,
+    enrol: u64,
+    last_extension: u64,
+    extensions: u8,
     until: u64,
 }
 
@@ -308,7 +311,10 @@ impl Service {
     /// Call on every turn of the service loop: the deadline of a sign-in ends it
     /// and wipes its secret, also when no message ever comes.
     pub fn expire(&mut self, now: u64) {
-        self.draft.take_if(|draft| now >= draft.until);
+        // Dropped in its place: a move would leave the password and the recovery key there.
+        if self.draft.as_ref().is_some_and(|draft| now >= draft.until) {
+            self.draft = None;
+        }
         if self.expiry.is_some_and(|expiry| now >= expiry) {
             self.wipe();
             if self.state == State::Authenticated {
@@ -347,10 +353,18 @@ impl Service {
         self.lock_epoch
     }
 
-    /// The manifest re-delivered the AUTH1 leaf to a new surface PID.
-    pub fn rebind(&mut self, surface: u32) {
+    /// The manifest re-delivered the AUTH1 leaf to a new surface PID. That one begins at
+    /// its lock page, so an open session gets the lock it could not ask for:
+    /// [`Step::Lock`], whose outcome answers nobody.
+    pub fn rebind(&mut self, surface: u32) -> Step {
         self.surface_exited();
         self.surface = surface;
+        if self.state != State::Unlocked {
+            return Step::Drop;
+        }
+        self.account = None;
+        self.state = State::Locking;
+        Step::Lock
     }
 
     /// Verifier outcome; `None` when the request was abandoned meanwhile. Due for every
@@ -530,7 +544,13 @@ impl Service {
         };
         let holds = match op {
             _ if status != GRANTED => true,
-            ENROL => self.offers(),
+            ENROL => self
+                .draft
+                .as_ref()
+                .is_some_and(|draft| draft.key.is_some() && draft.enrol == id && now < draft.until),
+            EXTEND => self.draft.as_ref().is_some_and(|draft| {
+                draft.key.is_some() && draft.last_extension == id && now < draft.until
+            }),
             VERIFY => self.state == State::Authenticated,
             ACTIVATE => self.state == State::Unlocked,
             _ => true,
@@ -619,7 +639,11 @@ impl Service {
                 method,
                 secret,
             } => {
-                if self.state != State::Locked {
+                if method == Method::Recovery {
+                    // Only the recovery environment accepts the key (ADR-O2-RECOVERY,
+                    // item 5). The secret is not examined, so this is no failure.
+                    INVALID
+                } else if self.state != State::Locked {
                     self.fail(now);
                     INVALID
                 } else if self.checking.is_some() || self.reading() {
@@ -692,7 +716,10 @@ impl Service {
                             name,
                             secret: Secret::copy(secret),
                             key: None,
-                            until: now.saturating_add(OFFER_SECS * self.hz),
+                            enrol: id,
+                            last_extension: id,
+                            extensions: 0,
+                            until: now.saturating_add(OFFER_SECS.saturating_mul(self.hz)),
                         });
                         // A late notice of an earlier lock does not end this one.
                         self.lock_epoch = epoch;
@@ -703,6 +730,33 @@ impl Service {
                         self.fail(now);
                         INVALID
                     }
+                }
+            }
+            Request::Extend { enrol } => {
+                let Some(draft) = self.draft.as_mut().filter(|draft| {
+                    draft.enrol == enrol && draft.key.is_some() && self.lock_epoch == epoch
+                }) else {
+                    return Step::Reply(self.reply(op, id, LOCKED, now, &[]));
+                };
+                // The broker numbers requests in order. A replay in a later
+                // warning period must not keep the same key alive again.
+                if id <= draft.last_extension
+                    || draft.extensions >= 10
+                    || draft.until - now > 60u64.saturating_mul(self.hz)
+                {
+                    INVALID
+                } else {
+                    let Some(until) = draft.until.checked_add(OFFER_SECS.saturating_mul(self.hz))
+                    else {
+                        return Step::Reply(self.reply(op, id, INVALID, now, &[]));
+                    };
+                    draft.until = until;
+                    draft.last_extension = id;
+                    draft.extensions += 1;
+                    let mut extra = [0; 9];
+                    extra[0] = draft.extensions;
+                    extra[1..].copy_from_slice(&until.to_le_bytes());
+                    return Step::Reply(self.reply(op, id, GRANTED, now, &extra));
                 }
             }
             // One task of the TPM at a time.

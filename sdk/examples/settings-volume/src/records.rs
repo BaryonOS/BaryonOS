@@ -64,6 +64,9 @@ pub const UNCERTAIN: u64 = 5;
 /// Read only: the side is stored but its bytes are damaged. `revision` is the
 /// one with which a write replaces it; `total` is 0.
 pub const DAMAGED: u64 = 6;
+/// Read only: initial storage is not published yet, or its read timed out.
+/// No conclusion about either side can be drawn; retry with a new read identity.
+pub const PENDING: u64 = 7;
 
 /// Service turns after which an unfinished read or write is dropped; as many
 /// as the service itself waits for an answer of the volume.
@@ -76,6 +79,7 @@ pub enum Fault {
     Failed = FAILED,
     Uncertain = UNCERTAIN,
     Damaged = DAMAGED,
+    Pending = PENDING,
 }
 
 impl<T: Transport> VolumeMedia<T> {
@@ -99,6 +103,7 @@ impl<T: Transport> VolumeMedia<T> {
         let stat = match self.client.stat(object) {
             Ok(stat) => stat,
             Err((Status::NotFound, revision)) => return Ok((revision, 0)),
+            Err((Status::Timeout, _)) => return Err((Fault::Pending, 0)),
             Err(_) => return Err((Fault::Failed, 0)),
         };
         let damaged = (Fault::Damaged, stat.revision);
@@ -115,6 +120,7 @@ impl<T: Transport> VolumeMedia<T> {
                 Ok((stat.revision, stat.length))
             }
             Ok(_) | Err(Status::Corrupt) => Err(damaged),
+            Err(Status::Timeout) => Err((Fault::Pending, 0)),
             // Another attempt can still read the side, so it is not replaced.
             Err(_) => Err((Fault::Failed, 0)),
         }
@@ -278,6 +284,7 @@ pub fn parse_reply<'a>(bytes: &'a [u8], request: &Message) -> Option<Message<'a>
                 (TAKEN, OP_WRITE) => !last && same && reply.data.is_empty(),
                 (STALE..=UNCERTAIN, _) => same && reply.data.is_empty(),
                 (DAMAGED, OP_READ) => reply.total == 0,
+                (PENDING, OP_READ) => same && reply.data.is_empty(),
                 _ => false,
             }
     })
@@ -306,6 +313,7 @@ impl Transfer {
 pub struct Records {
     auth: u64,
     transfer: Option<Transfer>,
+    pending: bool,
     /// The data of `transfer`.
     buffer: [u8; MAX],
     dropped: u64,
@@ -316,6 +324,7 @@ impl Records {
         Self {
             auth,
             transfer: None,
+            pending: false,
             buffer: [0; MAX],
             dropped: 0,
         }
@@ -325,6 +334,12 @@ impl Records {
     pub fn set_auth(&mut self, auth: u64) {
         self.auth = auth;
         self.transfer = None;
+    }
+
+    /// Only a configured, unpublished initial storage descriptor sets this.
+    /// It supplies no evidence that a record is absent and changes no write result.
+    pub fn set_pending(&mut self, pending: bool) {
+        self.pending = pending;
     }
 
     pub fn dropped(&self) -> u64 {
@@ -372,6 +387,10 @@ impl Records {
             ..request
         };
         let refuse = |status| Message { status, ..reply };
+        if request.op == OP_READ && self.pending {
+            self.transfer = None;
+            return refuse(PENDING);
+        }
         // Taken out here and put back only when more is to follow, so every
         // request that does not continue the transfer ends it.
         let mut transfer = match self.transfer.take() {

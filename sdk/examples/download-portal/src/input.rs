@@ -23,7 +23,9 @@ pub fn apply<T: Transport>(
         app.language_changed().map_err(Error::App)?;
     }
     let action = match outcome {
-        AckOutcome::Acknowledged => app.input(offer.event()).map_err(Error::App)?,
+        AckOutcome::Acknowledged => app
+            .input_with_theme(offer.event(), offer.light())
+            .map_err(Error::App)?,
         AckOutcome::Superseded => {
             app.input(Event::Cancel(CancelReason::Resync))
                 .map_err(Error::App)?;

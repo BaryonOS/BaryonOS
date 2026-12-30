@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "554382bcbb42e089153dfbb874f6fb6693a6e5f9",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/usb-support-1854",
+  "task": "Distinguish USB refusal reasons in the window session (issue 1854)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. QEMU distinguished missing protection tables from an unreadable description, an absent controller and a controller that stopped. Screen output, localization and physical input remain separate checks."
+}

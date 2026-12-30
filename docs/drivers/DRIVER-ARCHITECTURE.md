@@ -13,7 +13,9 @@ kernel adapter `kernel/src/m2/xhci.rs` gives it one controller, in the product
 (feature `usb-input`) and in the test image `native-xhci-probe`; see
 [USB keyboards and mice](../implementation/NATIVE-USB-HID.md).
 The NVMe driver in `drivers/nvme` runs in the kernel only in the QEMU profile
-`native-nvme-probe`; no process can use such a disk yet. A shared heterogeneous
+`native-nvme-probe`. The product loader records an NVMe boot disk with 512-byte
+sectors and its path through PCI bridges, but the volume and the installer do
+not use this driver yet, so no process can use such a disk. A shared heterogeneous
 registry, interrupt broker and generic DMA/IOMMU resource broker are still
 absent.
 
@@ -92,8 +94,8 @@ Code and ID Assignment Specification 1.10, §1.2, and checks the revision and
 register offsets according to the Intel xHCI Requirements Specification 1.2c,
 §§5.2–5.3. The crate itself enables no bus mastering and allocates no DMA. The
 kernel adapter takes the first controller on segment 0, bus 0 that an IOMMU
-contains, maps its registers (at most 64 KiB, not over those of the IOMMU) at the
-fixed kernel virtual address `0x3f210000`, and enables bus mastering only inside
+contains, maps its registers (at most 1 MiB, not over those of the IOMMU) at the
+fixed kernel virtual address `0x3f300000`, and enables bus mastering only inside
 the established domain. Without such an IOMMU, USB stays off. Only QEMU's
 controller has been tried; the [hardware matrix](hardware-matrix.json) keeps xHCI
 pending outside the QEMU profile. The USB descriptor core matches interface
