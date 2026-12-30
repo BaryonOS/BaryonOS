@@ -4,7 +4,7 @@
 One start types text, waits until it is kept, types more, saves, types again and ends without a
 save. QEMU logs every write and flush of the disk. Then, outside the machine:
 
-* the power is cut after every single write of that log. Per cut, the writes since the last flush
+* the power is cut after every single write of that log from the first save on. Per cut, the writes since the last flush
   are all there, all lost, or lost in part. The independent volume reader must find the document
   and its earlier versions exactly as saved, and kept text that was really typed;
 * a new start from chosen cuts must ask about the text or stay silent, and "Restore" and
@@ -24,7 +24,6 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import install_disk
 import run_disk_layouts as layouts
 import run_materiaal_cold as cold
 import run_product_boot as rpb
@@ -35,7 +34,7 @@ from common import environment, source_hash
 from evidence_paths import report_error
 from install_disk import SECTOR
 
-KEPT = 32  # volume_core::KEPT.start: the unsaved text of document 0
+KEPT = volume_records.KEPT
 QUESTION = 11  # the screen number of the question in Files
 LIST, EDITOR = 1, 2
 MAGIC, FLUSH, FUA, DISCARD = 0x6A736677736872, 1, 2, 4
@@ -124,6 +123,8 @@ def seen(records: dict[int, dict]) -> tuple[tuple[bytes, ...], bytes | None]:
     if set(records) - {0, KEPT}:
         raise ValueError(f"unexpected documents: {sorted(records)}")
     kept = records.get(KEPT)
+    if kept and kept["present"] and 0 not in records:
+        raise ValueError("kept text without its document")
     if kept and kept["present"] and kept["versions"][0]["name"] != records[0]["versions"][0]["name"]:
         raise ValueError("the kept text has another name")
     return texts(records.get(0)), next(iter(texts(kept)), None)

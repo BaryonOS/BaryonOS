@@ -2,6 +2,8 @@
 
 The caller verifies the root, active pages and partition bounds. Only ordinary
 saves of document zero with one data block per version are supported here.
+Its unsaved text may have been kept before the save; only a removed record,
+without contents, may be left of that.
 """
 from __future__ import annotations
 
@@ -15,6 +17,7 @@ TAIL = 4056
 RECORD = 800
 DOCUMENT = 128
 VERSION = 224
+KEPT = 32  # volume_core::KEPT.start: the unsaved text of document 0
 ENTRY = 20
 # After the sole data pointer the other 200 entries are empty, then padding.
 MAP_TAIL = (b"\xff" * 4 + bytes(16)) * 200 + bytes(disk.CHUNK - 201 * ENTRY)
@@ -101,7 +104,14 @@ def records(read, pages: list[bytes], allocated: set[int], content: int,
     # Creation initializes seven pages for the first 32 document numbers.
     if len(pages) != 7 or any(len(page) != disk.CHUNK for page in pages):
         raise ValueError("unexpected v7 record page count or size")
-    if any(pages[0][HEAD + RECORD:TAIL]) or any(any(page[HEAD:TAIL]) for page in pages[1:]):
+    last, start = KEPT // 5, HEAD + KEPT % 5 * RECORD
+    raw = pages[last][start:start + RECORD]
+    if any(raw):
+        revision, request, created, modified = struct.unpack_from("<4Q", raw)
+        if any(raw[32:]) or not 0 < revision <= clock or not request or not 0 < created <= modified <= clock:
+            raise ValueError("kept text left behind, or an invalid removed v7 record")
+    rest = [*pages[1:last], pages[last][:start] + bytes(RECORD) + pages[last][start + RECORD:]]
+    if any(pages[0][HEAD + RECORD:TAIL]) or any(any(page[HEAD:TAIL]) for page in rest):
         raise ValueError("unexpected additional v7 document")
 
     raw = pages[0][HEAD:HEAD + RECORD]

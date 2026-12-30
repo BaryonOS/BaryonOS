@@ -1,9 +1,10 @@
 //! Opt-in, single-BSP QEMU fixture for VT-d, and for AMD in `amd`. No userspace
 //! authority is issued. The firmware names one of the two; with both there is none.
 //!
-//! One Intel unit, set up once with every device refused; devices on bus zero are added while
-//! translation is on. Legacy tables of three or four levels, 4-KiB pages and register
-//! invalidation only. Tables and failed initialization resources are permanently retained.
+//! One Intel unit, set up once with every device refused; devices are added while translation
+//! is on. For one behind bridges the caller has checked that its requests keep their number.
+//! Legacy tables of three or four levels, 4-KiB pages and register invalidation only.
+//! Tables and failed initialization resources are permanently retained.
 //! A device can still send interrupts of its own choice: that needs interrupt remapping.
 //! The caller must stop the controller and clear PCI bus mastering before
 //! `deny_all`; this module never turns translation off or releases DMA frames.
@@ -98,8 +99,10 @@ struct Unit {
     /// Physical addresses must be below this many bits.
     address_width: u8,
     levels: u8,
-    /// The entries of the devices on bus 0.
-    context: u64,
+    /// One entry for each bus, which names the table with an entry for each device.
+    root: u64,
+    /// The table of every bus without a device of ours: all of them are refused.
+    others: u64,
     devices: u64,
 }
 static mut UNIT: Option<Unit> = None;
@@ -157,16 +160,22 @@ pub(super) fn establish<'a>(
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
     lease: &'a DeviceLease,
+    root_bridge: Option<[u8; 2]>,
     grants: &[&DmaGrant],
 ) -> Result<Domain<'a>, Error> {
     let requester = lease.function_address();
-    if requester.segment() != 0 || requester.bus() != 0 {
+    if requester.segment() != 0 || (requester.bus() != 0) != root_bridge.is_some() {
         return Err(Error::Inventory);
     }
     let (device, function) = (requester.device(), requester.function());
-    // At most one of the two exists.
-    let intel = discovery.intel_unit(device, function).ok();
-    let amd = discovery.native_amd_unit(device, function);
+    // At most one of the two exists. AMD is for bus 0 only.
+    let (intel, amd) = match root_bridge {
+        Some(bridge) => (discovery.intel_unit_behind(bridge).ok(), None),
+        None => (
+            discovery.intel_unit(device, function).ok(),
+            discovery.native_amd_unit(device, function),
+        ),
+    };
     let (register_base, register_bytes, address_width) = match (&intel, &amd) {
         (Some(unit), None) => (
             unit.register_base,
@@ -252,7 +261,7 @@ pub(super) fn establish<'a>(
         if unit.base != register_base {
             return Err(Error::Busy);
         }
-        unit.attach(frames, devfn, &granted)?;
+        unit.attach(frames, requester.bus(), devfn, &granted)?;
         return Ok(Domain {
             _lease: lease,
             requester,
@@ -349,19 +358,14 @@ impl Unit {
         if registers.read32(0x34) & 0x7f != 0 {
             return Err(Error::Status);
         }
-        // Root, context of bus 0, and one context for all other buses.
-        let mut tables = [0; 3];
+        // Root, and one context for all buses, until `context` gives a bus its own.
+        let mut tables = [0; 2];
         allocate(frames, &mut tables, address_width)?;
-        let [root, context, others] = tables;
+        let [root, others] = tables;
         for entry in 0..256 {
-            table_write(context, entry * 2, SILENT);
             table_write(others, entry * 2, SILENT);
             // A missing entry here cannot be silent, so every bus has one.
-            table_write(
-                root,
-                entry * 2,
-                if entry == 0 { context } else { others } | 1,
-            );
+            table_write(root, entry * 2, others | 1);
         }
         for table in tables {
             flush_table(table, cache_line);
@@ -395,18 +399,44 @@ impl Unit {
             cache_line,
             address_width,
             levels,
-            context,
+            root,
+            others,
             devices: 0,
         })
+    }
+
+    /// The table of a bus with a device of ours. `None`: the shared one, which never changes.
+    fn context(&self, bus: u8) -> Option<u64> {
+        let table = table_read(self.root, usize::from(bus) * 2) & !(PAGE - 1);
+        (table != self.others).then_some(table)
+    }
+
+    /// Gives this bus its own table, in which every device is refused, as in the shared one.
+    /// The caller empties the caches after its last change.
+    fn new_context(&mut self, frames: &mut Frames<FRAME_COUNT>, bus: u8) -> Result<u64, Error> {
+        let mut table = [0];
+        allocate(frames, &mut table, self.address_width)?;
+        for entry in 0..256 {
+            table_write(table[0], entry * 2, SILENT);
+        }
+        flush_table(table[0], self.cache_line);
+        table_write(self.root, usize::from(bus) * 2, table[0] | 1);
+        flush_table(self.root, self.cache_line);
+        Ok(table[0])
     }
 
     /// Lets one device reach its pages, while translation is on.
     fn attach(
         &mut self,
         frames: &mut Frames<FRAME_COUNT>,
+        bus: u8,
         devfn: usize,
         granted: &[Granted],
     ) -> Result<(), Error> {
+        let context = match self.context(bus) {
+            Some(context) => context,
+            None => self.new_context(frames, bus)?,
+        };
         let mut tables = [0; 4];
         let tables = &mut tables[..usize::from(self.levels)];
         allocate(frames, tables, self.address_width)?;
@@ -425,10 +455,10 @@ impl Unit {
         // The half with the present bit comes last, so the entry is never valid by half.
         // TT=00: requests with an address that the device translated itself are refused.
         let depth = u64::from(self.levels) - 2;
-        table_write(self.context, devfn * 2 + 1, self.devices << 8 | depth);
-        flush_table(self.context, self.cache_line);
-        table_write(self.context, devfn * 2, tables[0] | 1);
-        flush_table(self.context, self.cache_line);
+        table_write(context, devfn * 2 + 1, self.devices << 8 | depth);
+        flush_table(context, self.cache_line);
+        table_write(context, devfn * 2, tables[0] | 1);
+        flush_table(context, self.cache_line);
         self.registers.invalidate()?;
         if self.registers.read32(0x1c) & TE == 0 {
             return Err(Error::Status);
@@ -476,10 +506,11 @@ impl Unit {
         Ok(None)
     }
 
-    fn deny(&mut self, devfn: usize) -> Result<(), Error> {
+    fn deny(&mut self, bus: u8, devfn: usize) -> Result<(), Error> {
+        let context = self.context(bus).ok_or(Error::Status)?;
         self.registers.limit = DENY_LIMIT;
-        table_write(self.context, devfn * 2, SILENT);
-        flush_table(self.context, self.cache_line);
+        table_write(context, devfn * 2, SILENT);
+        flush_table(context, self.cache_line);
         let result = self.registers.invalidate();
         self.registers.limit = LIMIT;
         result?;
@@ -525,12 +556,15 @@ impl Domain<'_> {
 
     pub(super) fn fault(&self) -> Result<Option<Fault>, Error> {
         match &self.hardware {
-            Hardware::Intel => unit().ok_or(Error::Status)?.fault(self.devfn() as u16),
+            Hardware::Intel => {
+                let requester = u16::from(self.requester.bus()) << 8 | self.devfn() as u16;
+                unit().ok_or(Error::Status)?.fault(requester)
+            }
             Hardware::Amd(iommu) => iommu.fault(),
         }
     }
 
-    /// The number of the device on bus 0.
+    /// The number of the device on its bus.
     fn devfn(&self) -> usize {
         usize::from(self.requester.device()) * 8 + usize::from(self.requester.function())
     }
@@ -539,9 +573,9 @@ impl Domain<'_> {
     /// Failure permanently retains all tables/pins; translation stays enabled.
     pub(super) fn deny_all(&mut self) -> Result<(), Error> {
         self.active = false;
-        let devfn = self.devfn();
+        let (bus, devfn) = (self.requester.bus(), self.devfn());
         match &mut self.hardware {
-            Hardware::Intel => unit().ok_or(Error::Status)?.deny(devfn),
+            Hardware::Intel => unit().ok_or(Error::Status)?.deny(bus, devfn),
             Hardware::Amd(iommu) => iommu.deny(devfn),
         }
     }
@@ -636,6 +670,15 @@ fn table_write(page: u64, index: usize, value: u64) {
         // index was bounded and this volatile scalar creates no aliases.
         unsafe { base.cast::<u64>().add(index).write_volatile(value) }
     });
+}
+
+fn table_read(page: u64, index: usize) -> u64 {
+    assert!(index < 512);
+    paging::physical_read(page, |base| {
+        // SAFETY: As in `table_write`: one aligned word of a table that only the kernel
+        // writes, behind the bounded scratch mapping.
+        unsafe { base.cast::<u64>().add(index).read_volatile() }
+    })
 }
 
 fn flush_table(page: u64, cache_line: usize) {

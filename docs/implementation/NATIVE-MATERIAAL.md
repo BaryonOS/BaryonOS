@@ -172,10 +172,11 @@ volume format, and does not say so. Text in an open document is not kept while
 an earlier text of the same document waits for an answer. Sheets are not covered.
 
 `tools/run_kept_text.py` types in the signed desktop on a partitioned disk while
-QEMU logs every write. It cuts the power after each write, with the writes since
-the last flush present, absent or partly present, and reads every result with the
-independent volume reader. Five of those disks, and the disk as the first run left
-it, are then started again.
+QEMU logs every write. From the first save on it cuts the power after each write,
+with the writes since the last flush present, absent or partly present, and reads
+every result with the independent volume reader. Five of those disks, and the disk
+as the first run left it, are then started again. `desktop-nightly.yml` runs it
+every night, so a pull request that changes this path has to run it by hand.
 
 Local verification on [3aca8ec24](https://github.com/BaryonOS/BaryonOS/commit/3aca8ec2467a730964c6077ac59d7be9f8a62448)
 used the packaged `native-window-session-net` image under QEMU TCG
@@ -237,6 +238,13 @@ the strict check and end in `BROKERS_NOT_IDLE`.
 `tools/run_session_stop.py` shuts the product image down with F10: without a data
 disk one request is enough, and with a disk that refuses every write two are
 needed. No native case makes a disk fail completely while the system runs.
+
+Before the first process starts, the kernel waits for two ticks of the timer that
+everything else counts on, because programming it can give one by itself. Without
+them it writes `M1:FAIL:NO_CLOCK_TICK`,
+shows on the screen that the clock of the computer gives no signal, and restarts
+until the limit for restarts. The case `no-clock` of the same tool shows this on a
+machine without the timer chip. There is no second time source yet (issue 2287).
 
 The next record describes the behaviour before 23 December 2026, when a value
 other than 1 kept the session open.

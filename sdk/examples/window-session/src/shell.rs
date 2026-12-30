@@ -1415,6 +1415,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let _ = status.describe(&mut self.network_detail);
         changed
     }
+    /// Settings says why USB is off. Returns whether that changed.
+    pub fn set_usb_off(&mut self, reason: Option<u8>) -> bool {
+        core::mem::replace(&mut self.settings.usb_off, reason) != reason
+    }
+    pub const fn usb_off(&self) -> Option<u8> {
+        self.settings.usb_off
+    }
     pub const fn network_status(&self) -> NetworkStatus {
         self.network
     }
@@ -1593,7 +1600,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Page::Settings => {
                 let view = self.settings_view();
-                [self.settings.note(view.query, view.persistent), "", "", ""]
+                self.settings.notes(view.query, view.persistent)
             }
             _ => ["", "", "", ""],
         }
@@ -1843,7 +1850,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.page == Page::Settings {
             return self
                 .settings
-                .text_bounds(panel, scale, self.settings_view())[1];
+                .text_bounds(panel, scale, self.settings_view())[1 + line];
         }
         let s = scale as i32;
         let (x, y) = if self.sign_in_form() {
