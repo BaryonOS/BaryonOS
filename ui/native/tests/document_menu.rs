@@ -1024,6 +1024,26 @@ fn a_table_goes_to_sheets_and_files_returns_to_the_list() {
 }
 
 #[test]
+fn search_after_sheets_lists_the_updated_table_before_opening() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        table(host, ui, b"cijfers.csv");
+        activate(ui, SemanticId::DocumentMenu);
+        activate(ui, SemanticId::OpenInSheets);
+        let notice = ui.take_handover().unwrap();
+        ui.handed_over(notice, true).unwrap();
+        ui.set_search_query("cijfers").unwrap();
+        assert_eq!(ui.view().objects[0].revision, 1);
+        host.borrow_mut()
+            .seed_named(1, b"cijfers.csv", b"a;b\n1;8\n");
+        let mut seq = 0;
+        send(ui, &mut seq, key(PhysicalKey::F, false, true));
+        assert_eq!(ui.view().objects[0].revision, 2);
+        send(ui, &mut seq, key(PhysicalKey::Enter, false, false));
+        assert_eq!(ui.view().contents, Some("a;b\n1;8\n"));
+    });
+}
+
+#[test]
 fn a_new_storage_service_gives_sheets_its_document_again() {
     scenario(EditMode::ReadWrite, |host, ui| {
         table(host, ui, b"cijfers.csv");

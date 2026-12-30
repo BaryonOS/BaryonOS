@@ -127,6 +127,9 @@ impl Workspace {
     pub fn filter(&self) -> ListFilter {
         self.filter
     }
+    pub(crate) fn can_return_to_documents(&self) -> bool {
+        self.query_len != 0 || self.filter != ListFilter::All
+    }
     pub(crate) fn filter_slot(&self) -> Option<usize> {
         match self.filter {
             ListFilter::All => Some(0),
