@@ -289,7 +289,7 @@ fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store
         let Ok(media) = media(fw, handle) else {
             continue;
         };
-        // The store counts sectors of 512 bytes, and its parts share larger ones.
+        // The store counts sectors of 512 bytes.
         if own && media.media_present && media.block_size != SECTOR as u32 && is_store(fw, handle) {
             fail(b"SECTOR_SIZE");
         }
