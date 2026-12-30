@@ -164,7 +164,8 @@ document and its earlier versions do not change.
   cut interrupted.
 
 Limits: PURGE frees the blocks and removes the names, but the old bytes stay on
-the disk until something else is written there, as for every removed document.
+the disk until something else is written there, as for every removed document
+(#2292). Discarding cannot be undone, but it is no erasure.
 Ordinary documents are not encrypted on the disk, and neither is this text.
 Files keeps nothing for protected projects, on a read-only volume or on an older
 volume format, and does not say so. Text in an open document is not kept while
