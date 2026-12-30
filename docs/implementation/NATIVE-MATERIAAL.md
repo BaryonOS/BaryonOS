@@ -211,8 +211,7 @@ can still slow all apps down (issue 1857). The clock needs a counter that runs a
 constant rate, a timer that goes on while the processor waits, and a speed from the
 processor, the timer chip or the power management timer of ACPI. Without a speed, or with
 two that differ by more than one percent, the start stops as above, with
-`NO_CLOCK_SPEED` or `CLOCKS_DISAGREE`. A USB keyboard does not work yet without the timer
-chip, because its driver still waits with that chip.
+`NO_CLOCK_SPEED` or `CLOCKS_DISAGREE`.
 
 `tools/run_second_clock.py` starts the desktop on such machines. QEMU has the constant
 rate only with KVM, so without it the tool needs the profile

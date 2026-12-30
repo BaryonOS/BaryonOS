@@ -1,6 +1,10 @@
 //! Milliseconds from the time-stamp counter, measured against the PIT or from CPUID. For profiles with
 //! one CPU and IF=0, where no timer interrupt counts.
-use core::{arch::asm, hint::spin_loop};
+use core::{
+    arch::asm,
+    hint::spin_loop,
+    sync::atomic::{AtomicU64, Ordering::Relaxed},
+};
 
 pub fn rdtsc() -> u64 {
     let (low, high): (u32, u32);
@@ -59,10 +63,17 @@ pub struct Clock {
 
 impl Clock {
     /// Keep the measured rate when available. Without a PIT, never guess a crystal frequency.
+    /// Measured once: the drivers of USB and NVMe both ask, and it takes 100 ms.
     pub fn calibrate() -> Option<Self> {
+        static KNOWN: AtomicU64 = AtomicU64::new(0);
+        let per_ms = KNOWN.load(Relaxed);
+        if per_ms != 0 {
+            return Some(Self { per_ms });
+        }
         let found = Self::measured().or_else(Self::told);
         #[cfg(feature = "second-clock")]
         let found = found.or_else(Self::by_power_timer);
+        KNOWN.store(found?.per_ms, Relaxed);
         found
     }
 
@@ -125,7 +136,7 @@ impl Clock {
     }
 
     /// Milliseconds since the counter started.
-    #[cfg(feature = "nvme-disk")]
+    #[cfg(any(feature = "nvme-disk", feature = "native-xhci-probe"))]
     pub fn now(self) -> u64 {
         rdtsc() / self.per_ms
     }

@@ -2,7 +2,11 @@
 //! Copies boot input before any frame reuse. The old loader allocations are retained.
 mod acpi;
 mod arch;
-#[cfg(any(feature = "virtio-snd-transport", feature = "nvme-disk"))]
+#[cfg(any(
+    feature = "virtio-snd-transport",
+    feature = "nvme-disk",
+    feature = "native-xhci-probe"
+))]
 mod clock;
 #[cfg(feature = "native-hw-inventory")]
 mod hw_inventory;
