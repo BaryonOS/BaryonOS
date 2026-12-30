@@ -62,13 +62,14 @@ pub struct Config {
     pub prefix_len: u8,
     /// Production users must seed from their separately authorized entropy
     /// source. A fixed test seed is not suitable for Internet-facing ISNs.
-    pub random_seed: u64,
+    /// The sequence numbers and `random_u32` are one ChaCha20 stream of it.
+    pub random_seed: [u8; 32],
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct LinkConfig {
     pub mac: [u8; 6],
-    pub random_seed: u64,
+    pub random_seed: [u8; 32],
 }
 
 /// Trusted configuration-service input, not a network permission or proof of
@@ -348,6 +349,12 @@ impl<'a> Stack<'a> {
         let handle = self.sockets.add(socket);
         self.clients += 1;
         Ok(Client(handle))
+    }
+
+    /// For the source port of a connection (RFC 6056): who knows earlier ports
+    /// or sequence numbers cannot work out the next.
+    pub fn random_u32(&mut self) -> u32 {
+        self.interface.context().random_u32()
     }
 
     pub fn connect(

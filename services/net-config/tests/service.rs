@@ -19,7 +19,7 @@ fn with_service(f: impl FnOnce(&mut Service<'_>)) {
     let stack = Stack::new_unconfigured(
         LinkConfig {
             mac: MAC,
-            random_seed: 7,
+            random_seed: [7; 32],
         },
         &mut storage,
         &mut rx,
@@ -40,7 +40,7 @@ fn with_transport(f: impl FnOnce(&mut Service<'_>, nieuw_os_net_stack::Client)) 
     let stack = Stack::new_unconfigured(
         LinkConfig {
             mac: MAC,
-            random_seed: 7,
+            random_seed: [7; 32],
         },
         &mut storage,
         &mut rx,
