@@ -22,7 +22,10 @@ use zeroize::{Zeroize, Zeroizing};
 
 /// The largest object that a place of the record store can hold.
 pub const PLACE_MAX: usize = nieuw_os_settings_volume_example::records::MAX;
-/// How long the record store may take to answer, and init to take a message.
+/// How long the record store may take to answer: a save can wait for three slow flushes
+/// of the disk, as in `SYSTEM_REPLY_TICKS`.
+const STORE_SECS: u64 = nieuw_os_sdk_runtime::SYSTEM_REPLY_TICKS.div_ceil(100);
+/// How long init may take for a message.
 const WAIT_SECS: u64 = 30;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -64,6 +67,8 @@ impl Place {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StoreError {
+    /// A read has no definitive answer yet; it supplies no absence evidence.
+    Pending,
     /// A load read nothing, or a save certainly stored nothing.
     Failed,
     /// The answer to a save was lost: only a load tells what is stored. Never while the
@@ -105,9 +110,10 @@ pub trait Session {
     /// The answer of init to an open: its epoch, and whether the session is bound. An
     /// answer with an earlier epoch is of a sign-in that a lock ended.
     fn opened(&mut self) -> Option<(u64, bool)>;
-    /// The epoch of a later turn shows that it is done. Without that the service is
+    /// `epoch`: of this turn; init drops a request from before a lock. The epoch of a later
+    /// turn shows that it is done. Without that the service is
     /// unavailable until a restart.
-    fn lock(&mut self) -> bool;
+    fn lock(&mut self, epoch: u64) -> bool;
 }
 
 pub trait Machine {
@@ -166,6 +172,10 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
         self.now().saturating_add(WAIT_SECS * self.hz)
     }
 
+    fn stored_by(&self) -> u64 {
+        self.now().saturating_add(STORE_SECS * self.hz)
+    }
+
     /// One turn without the TPM and the disk. Returns the task that the screen asked
     /// for, which never happens while another one runs.
     fn turn(&mut self) -> Option<Step> {
@@ -177,7 +187,8 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
                 let step = self.service.unlocked(opening.attempt, turn.now, false);
                 self.follow(step);
             }
-            self.service.rebind(turn.screen);
+            let step = self.service.rebind(turn.screen);
+            self.follow(step);
             self.replies.iter_mut().for_each(|reply| reply.zeroize());
             self.waiting = 0;
         }
@@ -232,8 +243,9 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
 
     fn tell_init(&mut self, now: u64) {
         let given_up = now.saturating_add(WAIT_SECS * self.hz);
+        let epoch = self.turn.map_or(0, |turn| turn.epoch);
         if let Some(Locking { ask, until }) = &mut self.locking {
-            if now >= *ask && self.session.lock() {
+            if now >= *ask && self.session.lock(epoch) {
                 // Once while the screen waits: a second request could end the next
                 // session. After that there is none, so asking again is safe.
                 (*ask, *until) = match until {
@@ -256,13 +268,13 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
             return;
         };
         let bound = answer.filter(|(of, _)| opening.asked && *of == epoch);
-        opening.asked = opening.asked || self.session.open(account, epoch);
         if bound.is_some() || now >= opening.until {
             // An answer that comes too late ends the attempt as none does.
             let bound = now < opening.until && bound.is_some_and(|(_, bound)| bound);
             let step = self.service.unlocked(opening.attempt, now, bound);
             self.follow(step);
         } else {
+            opening.asked = opening.asked || self.session.open(account, epoch);
             self.opening = Some(opening);
         }
     }
@@ -332,6 +344,9 @@ pub struct AuthService<R, S, I, M> {
     late: bool,
     /// A save got no answer in time: it can still be carried out.
     unanswered: bool,
+    /// In the trial of an update: all that a sign-in needs gave a good answer, and nothing
+    /// failed since; or when to ask again.
+    ready: Result<(), u64>,
 }
 
 impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
@@ -356,6 +371,34 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             places: [const { Place::EMPTY }; 2],
             late: false,
             unanswered: false,
+            ready: Err(0),
+        }
+    }
+
+    /// In the trial of an update: whether a person could sign in with this release, or make
+    /// the first account after the next start. Nobody has to do so.
+    pub fn works(&self) -> bool {
+        self.ready.is_ok() && self.desk.service.store() == Store::Read
+    }
+
+    /// Resumes an initial pending read once a second. Only an open update trial
+    /// also asks the random device and TPM whether the release can sign in.
+    fn ask_ready(&mut self, tpm: &mut impl Tpm) {
+        let now = self.desk.now();
+        let trial = self.desk.machine.branch() == Some(Branch::Open);
+        if (trial || self.desk.service.store() == Store::Reading)
+            && self.ready.is_err_and(|again| now >= again)
+        {
+            let read = if self.desk.service.store() == Store::Reading {
+                self.read_accounts()
+            } else {
+                self.load(false).is_ok()
+            };
+            let ready = trial && (self.drbg.is_some() || self.seed()) && read;
+            self.ready = match ready && protector::answers(tpm) {
+                true => Ok(()),
+                false => Err(self.desk.now().saturating_add(self.desk.hz)),
+            };
         }
     }
 
@@ -367,7 +410,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         }
         // The secrets stay in place: a move would leave a copy.
         let reply = match step {
-            None => return,
+            None => return self.ask_ready(tpm),
             Some(Step::Verify {
                 verification,
                 account,
@@ -375,8 +418,9 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 ref mut secret,
             }) => {
                 let ready = self.drbg.is_some() || self.seed();
-                if !(ready && self.load(true) && current(&self.places).is_ok()) {
+                if !(ready && self.load(true).is_ok() && current(&self.places).is_ok()) {
                     secret.wipe();
+                    self.ready = Err(self.desk.now().saturating_add(self.desk.hz));
                     let reply = self.desk.service.unchecked(self.desk.now());
                     self.desk.reply(reply);
                     self.desk.send(self.desk.now());
@@ -389,6 +433,9 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                     drbg.fill(&mut ticket);
                 }
                 let now = self.desk.now();
+                if matches!(unsealed, Err(Error::Tpm(_))) {
+                    self.ready = Err(now.saturating_add(self.desk.hz));
+                }
                 let service = &mut self.desk.service;
                 match &unsealed {
                     Ok(unsealed) => service.verified(verification, now, Some(unsealed), ticket),
@@ -439,15 +486,19 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
 
     /// Reads both places as they are now. With `withdraw` it ends as soon as nobody
     /// waits for the task any more.
-    fn load(&mut self, withdraw: bool) -> bool {
-        let until = self.desk.deadline();
+    fn load(&mut self, withdraw: bool) -> Result<(), StoreError> {
+        let until = self.desk.stored_by();
         loop {
             match self.desk.records.load(&mut self.places) {
                 Some(_) if self.late => self.late = false,
-                Some(result) => return result.is_ok(),
+                Some(result) => return result,
                 None if self.desk.now() >= until || (withdraw && self.desk.service.withdrawn()) => {
                     self.late = true;
-                    return false;
+                    return Err(if withdraw && self.desk.service.withdrawn() {
+                        StoreError::Failed
+                    } else {
+                        StoreError::Pending
+                    });
                 }
                 None => self.desk.go_on(),
             }
@@ -461,14 +512,15 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             .all(|place| place.presence == Presence::Absent)
     }
 
-    fn read_accounts(&mut self) {
+    fn read_accounts(&mut self) -> bool {
         self.desk.service.set_store(Store::Reading);
         if self.unanswered {
             self.saved();
         }
         let read = self.load(false);
         let store = match current(&self.places) {
-            _ if !read => Store::Unreadable,
+            _ if read == Err(StoreError::Pending) => Store::Reading,
+            _ if read.is_err() => Store::Unreadable,
             Ok((_, state)) if self.desk.service.add_account(state.account, state.name) => {
                 Store::Read
             }
@@ -476,6 +528,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             _ => Store::Unreadable,
         };
         self.desk.service.set_store(store);
+        store == Store::Read
     }
 
     /// `U` when the secret opens the records just read, of `account`. The work is the same for an
@@ -494,13 +547,8 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 let desk = &mut self.desk;
                 protector::unlock(&mut Watched { tpm, desk }, &slots, secret.as_bytes())?
             }
-            Method::Recovery => {
-                // Another key and a damaged record look the same.
-                let key = RecoveryKey::decode(secret.as_bytes()).map_err(|_| Error::WrongSecret)?;
-                protector::recover(&slots, &key).map_err(|_| Error::WrongSecret)?
-            }
-            // No account has one.
-            Method::LocalPin => return Err(Error::WrongSecret),
+            // No account has a PIN, and `Service` hands out no recovery key.
+            Method::LocalPin | Method::Recovery => return Err(Error::WrongSecret),
         };
         if state.account != account {
             return Err(Error::WrongSecret);
@@ -543,7 +591,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         if self.desk.service.stopped() {
             return None;
         }
-        if !read || !self.empty() {
+        if read.is_err() || !self.empty() {
             self.desk.service.set_store(Store::Unreadable);
             return None;
         }
@@ -577,7 +625,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
 
     /// Waits for the answer to the last save.
     fn saved(&mut self) -> Option<Result<(), StoreError>> {
-        let until = self.desk.deadline();
+        let until = self.desk.stored_by();
         loop {
             match self.desk.records.saved() {
                 None if self.desk.now() < until => self.desk.go_on(),
@@ -595,10 +643,10 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         self.saved();
         let read = self.load(false);
         let stored = &self.places[0];
-        let same = read
+        let same = read.is_ok()
             && stored.presence == Presence::Present(record.len())
             && stored.bytes[..record.len()] == *record;
-        if !same && !(read && self.nothing()) {
+        if !same && !(read.is_ok() && self.nothing()) {
             self.desk.service.set_store(Store::Unreadable);
         }
         same

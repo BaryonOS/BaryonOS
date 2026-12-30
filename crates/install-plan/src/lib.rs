@@ -13,12 +13,13 @@ pub mod wire;
 mod write;
 
 pub use layout::{
-    Ids, Medium, Part, FIRMWARE_SECTORS, MIN_DATA_SECTORS, MIN_TARGET_SECTORS, STORE_SECTORS,
+    packed, table_guid, Ids, Medium, Part, FIRMWARE_SECTORS, INBOX, MIN_DATA_SECTORS,
+    MIN_TARGET_SECTORS, PIECES, PIECES_SECTORS, RECOVERY_INBOX, STORE_SECTORS, TOKEN_MAGIC,
 };
 pub use write::{install, Failure, Left, Progress, Stage, Stopped, WritableTarget};
 
 pub const SECTOR: usize = 512;
-/// Most sectors in one request to a disk or the medium.
+/// Most sectors in one WRITE or medium READ; also the default target READ.
 pub const CHUNK: usize = 8;
 
 /// Longest accepted target identity, in bytes.
@@ -59,8 +60,12 @@ pub enum Classification {
     Blank,
     /// Each of those bytes is zero or what the installation from this medium writes there,
     /// and the partition table is not complete: a power cut stopped it. The disk
-    /// is still free. The complete reading does not recognise the work of another
-    /// version of the medium.
+    /// is still free. The complete reading does not recognise a copy that another
+    /// version of the medium began.
+    ///
+    /// Also a complete installation, of any version, that never ran: it has its token,
+    /// its own partition table, and nothing outside the copy. Its first start removes
+    /// the token before any system can run.
     Interrupted,
     /// A recognised Baryon OS volume of the given format version.
     BaryonVolume { version: u32 },
@@ -68,8 +73,8 @@ pub enum Classification {
     Foreign,
     /// A Baryon OS volume marker whose structure does not validate.
     Corrupt,
-    /// The scan could not read the target, or cannot say what it holds: also a
-    /// complete installation.
+    /// The scan could not read the target, or cannot say what it holds: also an
+    /// installation that ever ran.
     Unknown,
 }
 
@@ -213,7 +218,15 @@ pub trait ReadOnlyTarget {
     /// the firmware would not find the table that a `Complete` run wrote.
     fn binding(&self) -> Option<(DiskIdentity, u64)>;
 
-    /// Read whole sectors, at most `CHUNK`, from `first` on. The exact byte count,
+    /// Largest supported bulk READ in bytes; this grants no write permission.
+    /// Values below 8192 retain the default; larger values are capped at 8192.
+    fn read_limit(&self) -> usize {
+        CHUNK * SECTOR
+    }
+
+    /// Read whole sectors, up to the supported bulk limit, from `first` on.
+    /// Large requests are exactly 8192 bytes; shorter requests remain at most 4096.
+    /// The exact byte count,
     /// or `None` on error.
     fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize>;
 }

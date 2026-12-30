@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "db4307bf9626a83f2d9a06130bc04945a7b4f3c8",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-rng-port",
+  "task": "Build virtio RNG validation on AArch64 and retain the x86 transport boundary",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The portable build covers RNG validation. Synthetic AArch64 checks and four x86 RANDOM cases do not establish native ARM device support."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "c9d5271685b6e341ae2c3c58a6bc5ec524e63ffe",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/sdk-native-memory-1209",
+  "task": "Reduce scalar copying and filling in native SDK applications",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The shared x86-64 routines passed host guard pages, both native SDK authority cases, 15 protected project starts and the ordinary signed desktop installer from virtio and USB to NVMe with two cold edits each. A local host microbenchmark improved at 4 KiB and regressed below a nanosecond per call at 7 bytes. Four cold Sheets starts passed without a demonstrated elapsed-time gain. No claim for hardware, large-disk acceptance or project latency."
+}

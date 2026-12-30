@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "19be2521f3c2c20a12665b2cf151e89be46e964a",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-quick-recovery",
+  "task": "BYUF library: read at once after an interrupted save, check before the next save",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host tests of the format library only. The native service does not call these functions, and no criterion gained native evidence."
+}

@@ -1423,16 +1423,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "Δεν είναι δυνατή η ανάκτηση των αδειών αυτή τη στιγμή.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Οι ρυθμίσεις αποκατάστασης δεν είναι διαθέσιμες αυτή τη στιγμή.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Καλώς ορίσατε",
    "source": "0e2226b5",
@@ -1754,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Ανοίγει τα αρχεία σας αν ξεχάσετε τον κωδικό. Γράψτε το σε χαρτί.",
-   "source": "cb375501",
+   "text": "Γράψτε το σε χαρτί.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {
@@ -1852,6 +1842,11 @@
    "text": "Αναίρεση επαναφοράς",
    "source": "c4961cf5",
    "status": "ai-verified"
+  },
+  "undo_change": {
+   "text": "Αναίρεση τελευταίας αλλαγής",
+   "source": "1095dd19",
+   "status": "machine-translated"
   },
   "settings_already_default": {
    "text": "Οι προεπιλογές ισχύουν ήδη.",
@@ -2353,16 +2348,6 @@
    "source": "732e2e95",
    "status": "ai-verified"
   },
-  "permissions": {
-   "text": "Προβολή αδειών",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Ρυθμίσεις αποκατάστασης",
-   "source": "ce275bcf",
-   "status": "ai-verified"
-  },
   "lock": {
    "text": "Κλείδωμα οθόνης",
    "source": "f59d9abe",
@@ -2386,11 +2371,6 @@
   "restart": {
    "text": "Επανεκκίνηση",
    "source": "6b983a81",
-   "status": "ai-verified"
-  },
-  "storage_not_ready": {
-   "text": "Ο χώρος αποθήκευσης δεν είναι έτοιμος. Esc: πίσω.",
-   "source": "5db85f31",
    "status": "ai-verified"
   },
   "storage_unconfirmed": {
@@ -2994,8 +2974,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Το Baryon OS εκτελείται τώρα από αυτόν τον δίσκο.",
-   "source": "5ee25197",
+   "text": "Αυτός είναι δίσκος εγκατάστασης του Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3158,10 +3138,15 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
-  "sheets_closed": {
-   "text": "Τα Υπολογιστικά φύλλα έκλεισαν. Επανεκκινήστε για να τα χρησιμοποιήσετε.",
-   "source": "5c17b5d6",
-   "status": "ai-verified"
+  "sheets_saving": {
+   "text": "Τα Υπολογιστικά φύλλα δεν ανοίγουν άλλο αρχείο τώρα. Ελέγξτε πρώτα εκεί.",
+   "source": "6b8bd9cc",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Υπολογιστικά φύλλα σε χρήση.",
+   "source": "d57bb59b",
+   "status": "machine-translated"
   },
   "sheets_closed_compact": {
    "text": "Τα Υπολογιστικά φύλλα έκλεισαν.",
@@ -3257,6 +3242,26 @@
    "text": "Η προβολή εικόνων έκλεισε.",
    "source": "4bce9507",
    "status": "ai-verified"
+  },
+  "photos_zoom_in": {
+   "text": "Μεγέθυνση",
+   "source": "0e47f09a",
+   "status": "machine-translated"
+  },
+  "photos_zoom_out": {
+   "text": "Σμίκρυνση",
+   "source": "bc7b631a",
+   "status": "machine-translated"
+  },
+  "photos_rotate": {
+   "text": "Περιστροφή",
+   "source": "c3613b17",
+   "status": "machine-translated"
+  },
+  "photos_fit": {
+   "text": "Προσαρμογή",
+   "source": "9f872ed4",
+   "status": "machine-translated"
   },
   "downloads_title": {
    "text": "Πύλη λήψεων",
@@ -3872,6 +3877,26 @@
    "text": "Ενημερώσεις",
    "source": "22e2bada",
    "status": "ai-verified"
+  },
+  "text_size_100": {
+   "text": "Μέγεθος κειμένου · 100%",
+   "source": "93bc5daa",
+   "status": "machine-translated"
+  },
+  "text_size_125": {
+   "text": "Μέγεθος κειμένου · 125%",
+   "source": "47ff7fe6",
+   "status": "machine-translated"
+  },
+  "text_size_150": {
+   "text": "Μέγεθος κειμένου · 150%",
+   "source": "c41a41cd",
+   "status": "machine-translated"
+  },
+  "text_size_200": {
+   "text": "Μέγεθος κειμένου · 200%",
+   "source": "1343b88a",
+   "status": "machine-translated"
   }
  }
 }

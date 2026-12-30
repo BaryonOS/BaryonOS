@@ -284,6 +284,7 @@ fn first_v3_copy_comes_from_the_table_api_and_later_commits_stay_v3() {
         clocks,
         objects: &[(1, entry)],
         collections: &v2.collections,
+        change: None,
     };
     let attempt = v2.attempt_digest(&next);
     let mut image = disk.settled();
@@ -560,10 +561,14 @@ fn unknown_table_versions_are_refused_on_a_plain_copy() {
     control.format = VERSION_V3;
     assert_eq!(mount(control), Ok(control));
     // 4 and 5 are table v4 and v5 now (tests/table_v4.rs).
-    for format in [0, 1, 6, u16::MAX] {
+    for (format, status) in [0, 1, 6]
+        .map(|format| (format, Status::Corrupt))
+        .into_iter()
+        .chain([(8, Status::Newer), (u16::MAX, Status::Newer)])
+    {
         let mut t = plain();
         t.format = format;
-        assert_eq!(mount(t), Err(Status::Corrupt), "format {format}");
+        assert_eq!(mount(t), Err(status), "format {format}");
     }
 }
 
@@ -812,4 +817,36 @@ fn nonzero_reserved_and_v2_provenance_bytes_are_refused() {
             );
         }
     }
+}
+
+/// What this release answers to a volume of a later one, and that it writes nothing.
+#[test]
+fn a_newer_table_version_is_not_damage_and_nothing_is_written() {
+    let two = [2, 3].map(|generation| Table {
+        generation,
+        clocks: [generation, 0, 0, 0],
+        ..plain()
+    });
+    let known = image(&two);
+    assert_eq!(recover(known.clone()).map(|t| t.generation), Ok(3));
+    // The newer copy alone, as the last one, and as the one before it.
+    for (tables, slot) in [(&two[..1], 0), (&two[..], 1), (&two[..], 0)] {
+        for version in [8u16, 0xffff] {
+            let mut newer = image(tables);
+            let head = (slot * TABLE_SECTORS) as usize;
+            newer[head][8..10].copy_from_slice(&version.to_le_bytes());
+            let unsealed = newer.clone();
+            reseal(&mut newer, slot);
+            assert_eq!(recover(newer.clone()), Err(Status::Newer));
+
+            let mut disk = SimDisk::from_image(newer.clone());
+            let mut service = Service::new(1, Table::EMPTY, false);
+            assert_eq!(service.mount(&mut disk), Err(Status::Newer));
+            assert!(disk.settled() == newer);
+
+            // A header that is not intact names no version.
+            assert_ne!(recover(unsealed), Err(Status::Newer));
+        }
+    }
+    assert_eq!(Status::from_code(Status::Newer as i64), Status::Newer);
 }

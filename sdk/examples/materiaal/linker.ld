@@ -15,7 +15,10 @@ SECTIONS {
   ASSERT(SIZEOF(.rodata) <= 0x80000, "readonly exceeds 512 KiB")
   . = 0x400b0000;
   .data : ALIGN(4096) { *(.data .data.*) *(.got .got.*) } :data
-  .bss (NOLOAD) : ALIGN(4096) { *(.bss .bss.*) *(COMMON) } :data
+  /* Pack Rust statics into the same writable pages as .data. Only the
+     document buffers need a new page. Keep all zero-fill out of the file. */
+  .bss (NOLOAD) : { *(.bss._*) } :data
+  .buffers (NOLOAD) : ALIGN(4096) { *(.bss .bss.*) *(COMMON) } :data
   ASSERT(. <= 0x40130000, "data/BSS exceeds 512 KiB")
   . = 0x40130000;
   .text : ALIGN(4096) { *(.text .text.*) } :code

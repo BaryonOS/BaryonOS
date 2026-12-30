@@ -406,14 +406,20 @@ pub(super) fn finish(s: &mut State) {
     s.cleanup(SLOT);
 }
 
-/// Send the waiting service to an unmapped address, in the middle of a save: it has
-/// answered a NEW, which only the first save of a project sends. The text that follows
-/// wakes it, so it faults and its client gets no answer.
+/// Send the service to an unmapped address, in the middle of a save: it has answered a
+/// NEW, which only the first save of a project sends, and the text that follows is in its
+/// queue. So it faults before it takes the text, and its client gets no answer. This runs
+/// at every kernel entry, also at the one that sends the text, and after the entry has
+/// saved the registers of the service.
 #[cfg(feature = "test-window-session-projects-end")]
 pub(super) fn fault(s: &mut State) {
     /// `op::NEW` of the project service.
     const NEW: u64 = 2;
-    if s.processes[SLOT].status == Status::Waiting && word(s, SLOT, 504) == NEW {
+    if !alive(s) || word(s, SLOT, 504) != NEW {
+        return;
+    }
+    let (pid, requests) = (s.processes[SLOT].pid, word(s, SLOT, 56));
+    if m4::engine().endpoint_queue_ready(pid, requests, RECV) == Ok(true) {
         s.processes[SLOT].context[17] = 0;
     }
 }

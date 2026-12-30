@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "8eb041f211cabef07f48a9a87391de2207ac23a5",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/window-divider-centre",
+  "task": "Restore equal window shares by double-clicking the divider",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. All 90 focused host tests passed, including both divider orientations, cancellation, timeout, dragging on the second press and title maximisation. Sources 3db32338aac2 and 94d54bdce3ca passed the TEST USB installation to virtual NVMe and two cold document saves. On an isolated installed 1280 by 720 KVM copy, a double click moved the divider from 895 to 640 pixels and the work area matched the original equal split. S5 and disk equality checks passed. Stacked dividers have host evidence only. No hardware claim or criterion change."
+}

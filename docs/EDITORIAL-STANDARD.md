@@ -15,7 +15,10 @@ Internal engineering records keep the conventions in [`docs/AGENTS.md`](AGENTS.m
 specifications, ADRs, contracts, handoffs and evidence records. Both sets of rules
 require that a claim rests on stated evidence. Public content is impersonal as well,
 as the root [`AGENTS.md`](../AGENTS.md) requires: it describes the product and its
-reasoning, never a person, and it does not use "I" or "we". Instructions use the
+reasoning, never a person, and it does not use "I" or "we". One exception applies: the pages of the
+product website may use "we" for the project, because visitors without technical knowledge
+follow that more easily. It never stands for a named person or a company. Technical
+documentation stays impersonal. Instructions use the
 imperative. A public page may explain a decision in plain argument.
 
 Where this standard and a product contract disagree about a fact, the contract,

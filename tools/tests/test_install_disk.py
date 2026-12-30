@@ -27,7 +27,7 @@ class InstallDiskTests(unittest.TestCase):
     def check(self):
         return disk.check(self.path, self.store)
 
-    def refused(self, changes, reason):
+    def refused(self, changes, reason, check=None):
         """Apply {offset: bytes}, expect a refusal, and restore the disk."""
         with self.path.open("r+b") as file:
             old = {}
@@ -40,7 +40,7 @@ class InstallDiskTests(unittest.TestCase):
             try:
                 self.assertNotEqual(old, changes)
                 with self.assertRaisesRegex(ValueError, reason):
-                    self.check()
+                    (check or self.check)()
             finally:
                 for at, data in old.items():
                     file.seek(at)
@@ -90,6 +90,63 @@ class InstallDiskTests(unittest.TestCase):
         self.assertFalse(any(raw[1024 + 256:1024 + disk.TABLE * 512]))
         with self.assertRaisesRegex(ValueError, "not firmware, store and data"):
             disk.check(path, self.store)
+
+    def test_medium_metadata_with_matching_checksums(self):
+        self.path = self.path.with_name("metadata.img")
+        disk.write(self.path, b"store", b"", SIZE, medium=True)
+
+        def check():
+            disk.check_medium(self.path, SIZE)
+
+        with self.path.open("rb") as file:
+            file.seek(512 + 56)
+            disk_id = file.read(16)
+            file.seek(1024 + 16)
+            first_id = file.read(16)
+        for label, offset, data in (
+            ("same partition IDs", 128 + 16, first_id),
+            ("disk ID reused", 16, disk_id),
+            ("firmware attributes", 48, b"\x01"),
+            ("store attributes", 128 + 55, b"\x80"),
+            ("firmware label", 56, b"X"),
+            ("store label padding", 128 + 127, b"X"),
+        ):
+            with self.subTest(label=label):
+                def change(entries):
+                    entries[offset:offset + len(data)] = data
+                self.refused(self.table(change), "unexpected installation medium partition", check)
+        check()
+
+    def test_medium_requires_space_for_the_backup_table_before_creation(self):
+        path = self.path.with_name("short")
+        image = esp.product_image(b"kernel", b"loader")
+        first_free = esp.PART_START + disk.FIRMWARE + disk.STORE
+        for size in (SIZE + 1, (first_free + disk.TABLE) * 512):
+            with self.subTest(size=size), self.assertRaises(ValueError):
+                disk.write(path, self.store, image, size, medium=True)
+            self.assertFalse(path.exists())
+        exact = (first_free + disk.TABLE + 1) * 512
+        disk.write(path, self.store, image, exact, medium=True)
+        self.assertEqual(path.stat().st_size, exact)
+
+    def test_copying_to_a_larger_capacity_requires_a_new_backup_table(self):
+        path = self.path.with_name("larger")
+        image = esp.product_image(b"kernel", b"loader")
+        disk.write(path, self.store, image, SIZE, medium=True)
+        bigger = SIZE + 4096
+        with path.open("r+b") as file:
+            file.truncate(bigger)
+        for capacity in (SIZE, bigger):
+            with self.subTest(capacity=capacity), self.assertRaises(ValueError):
+                disk.check_medium(path, capacity)
+        fitted = self.path.with_name("fitted")
+        disk.write(fitted, self.store, image, bigger, medium=True)
+        disk.check_medium(fitted, bigger)
+        with fitted.open("r+b") as file:
+            file.seek(-512, 2)
+            file.write(b"X")
+        with self.assertRaises(ValueError):
+            disk.check_medium(fitted, bigger)
 
     def test_every_structural_change_is_refused(self):
         def bounds(index, first=0, last=0):

@@ -47,8 +47,9 @@ const EV_RELAY_GENERATION: u64 = 792;
 const EV_RELAY_SUM: u64 = 800;
 const EV_RELAY_REVISION: u64 = 808;
 const EV_RELAY_BEGUN: u64 = 816;
-/// Bound of one relay phase (KEYS_READY, then DONE) in 100 Hz ticks.
-const RELAY_PHASE_TICKS: u64 = 6000;
+/// Bound of one relay phase (KEYS_READY, then DONE) in 100 Hz ticks. DONE
+/// comes after a commit that waits for its full `COMMIT_TICKS`.
+const RELAY_PHASE_TICKS: u64 = 4500 + kw::COMMIT_TICKS;
 /// The synthetic account of this TEST profile.
 const OWNER: Owner = Owner {
     volume: VOLUME_ID,

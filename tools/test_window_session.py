@@ -295,7 +295,10 @@ class WindowRunnerTests(unittest.TestCase):
         pid = lambda n: f"{n:020d}".encode()
         lines = [b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS", b"WINDOW:ASSIST:MANIFEST:PASS",
                  b"WINDOW:INIT:SNAPSHOT:BEGIN", b"WINDOW:INIT_PID:" + pid(1),
-                 b"WINDOW:INITMASK:" + pid(31), b"RES:1000:10:20:7:8:5:6", *window.ASSIST_CASES,
+                 b"WINDOW:INITMASK:" + pid(31), b"WINDOW:INIT_STARTED:" + pid(1),
+                 b"WINDOW:STORAGE_STATE:" + pid(1), b"WINDOW:GENERATION:" + pid(1),
+                 b"WINDOW:RECOVERIES:" + pid(0), b"WINDOW:REBIND_ACKS:" + pid(0),
+                 b"WINDOW:INIT:SNAPSHOT:END", b"RES:1000:10:20:7:8:5:6", *window.ASSIST_CASES,
                  b"SYSTEM:LOCK:LOCKED", b"WINDOW:EXIT_PID:" + pid(1), b"WINDOW:ASSIST:RETIRE:PASS",
                  b"WINDOW:LIVE_PROCESSES:" + pid(0), b"WINDOW:LIVE_HANDLES:" + pid(0),
                  b"WINDOW:CLEANUP:PASS", b"WINDOW:CASE:PASS", b"M1:PASS", b"POWER:S5:WRITE"]
@@ -411,6 +414,12 @@ class WindowRunnerTests(unittest.TestCase):
         for x,y,expected in ((28,114,False),(907,623,False),(27,114,True),(908,623,True),(950,300,True),(50,30,True)):
             changed=bytearray(raw);changed[header+(y*1280+x)*3]^=1
             self.assertEqual(window.changed_outside(raw,bytes(changed),window.BODY),expected)
+
+    def test_resize_requires_a_new_frame_from_the_same_app(self):
+        before = dict(PID=8, GEN=12, FRAMES=6)
+        for change in ({}, dict(GEN=13), dict(FRAMES=7), dict(PID=9, GEN=13, FRAMES=7)):
+            self.assertFalse(window.new_app_frame(before, before | change))
+        self.assertTrue(window.new_app_frame(before, dict(PID=8, GEN=13, FRAMES=7)))
 
     def test_capture_sync_waits_for_every_app_frame_and_reads_only_the_latest(self):
         def comp(material, calculator, *, retired=0, ready=1, generation=1):

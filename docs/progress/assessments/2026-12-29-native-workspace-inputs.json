@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "97807be9379a7c8269b20c014fb3617960798455",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-native-input-scope-29",
+  "task": "Scope isolated native Cargo workspace paths to the staged inputs and external build configuration.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host checks cover input changes at unchanged timestamps and unrelated kernel edits. The shared document target retains its common source fingerprint. Native acceptance remains separate."
+}

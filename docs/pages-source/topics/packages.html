@@ -1,3 +1,8 @@
+<section class="visitor-example">
+<h2 id="example-1">Check the source of the update</h2>
+<p>The system must verify that the update comes from the expected source and is intact. A separate recovery test is needed to check whether you can resume your work afterwards.</p>
+</section>
+
 <h2>How is package provenance checked?</h2>
 <p>The host-tested verification core binds a versioned manifest to an application image and checks its length, digest, ABI range and two signatures against keys from an explicitly selected source. The package cannot name its own trusted key. Verification establishes integrity and provenance under that policy, not safety or permission.</p>
 

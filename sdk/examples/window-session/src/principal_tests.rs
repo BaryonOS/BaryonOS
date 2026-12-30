@@ -100,6 +100,8 @@ impl SessionCalls for Model {
 /// Fixture authentication (TEST): grants when `grant` is set.
 struct Fixture {
     grant: bool,
+    waits: bool,
+    locks: usize,
 }
 impl AuthBroker for Fixture {
     fn method_available(&self, _: AccountId, _: AuthMethod) -> bool {
@@ -115,12 +117,88 @@ impl AuthBroker for Fixture {
             Err(AuthFailure::Denied)
         }
     }
+    fn activate_waits(&self) -> bool {
+        self.waits
+    }
+    fn lock(&mut self) {
+        self.locks += 1;
+    }
 }
 
 type Broker = PrincipalBroker<Fixture, Model>;
 
 fn broker() -> Broker {
-    PrincipalBroker::new(Fixture { grant: true }, Principal::new(Model::new()))
+    let auth = Fixture {
+        grant: true,
+        waits: false,
+        locks: 0,
+    };
+    PrincipalBroker::new(auth, Principal::new(Model::new()))
+}
+
+/// Starts an activation that the service has not answered.
+fn waiting(flow: &mut SessionFlow, broker: &mut Broker) -> AuthRequest {
+    broker.auth.waits = true;
+    if flow.phase() != Phase::CredentialEntry {
+        flow.select_account(Account::LocalUser(user(7))).unwrap();
+    }
+    enter(flow);
+    let request = flow.submit(broker).unwrap();
+    flow.apply_reply(BrokerReply::granted(request, ticket()))
+        .unwrap();
+    flow.activate(broker).unwrap();
+    request
+}
+
+/// As the shell calls it: only through the trait.
+fn lock_as_shell(broker: &mut impl AuthBroker) {
+    broker.lock();
+}
+
+#[test]
+fn a_lock_of_the_shell_reaches_the_kernel_session_and_the_service() {
+    let (mut flow, mut b) = (SessionFlow::new(), broker());
+    sign_in(&mut flow, &mut b, 7);
+    lock_as_shell(&mut b);
+    assert_eq!(b.principal.active(), None);
+    assert_eq!(b.auth.locks, 1);
+    assert_eq!(
+        model(&b).log,
+        [Call::Open(7), Call::SetState(1 << 32, LOCKED)]
+    );
+}
+
+#[test]
+fn a_waiting_activation_binds_only_when_the_service_opened_it() {
+    let (mut flow, mut b) = (SessionFlow::new(), broker());
+    let request = waiting(&mut flow, &mut b);
+    assert_eq!(flow.phase(), Phase::SessionStarting);
+    assert!(model(&b).log.is_empty());
+    let reply = b.opened(request);
+    flow.apply_reply(reply).unwrap();
+    assert_eq!(flow.phase(), Phase::Desktop);
+    assert_eq!(b.principal.active(), Some((1 << 32, user(7))));
+    // The same answer again binds nothing.
+    lock_as_shell(&mut b);
+    let _ = b.opened(request);
+    assert_eq!(b.principal.active(), None);
+}
+
+#[test]
+fn a_late_opening_after_a_lock_binds_nothing() {
+    let (mut flow, mut b) = (SessionFlow::new(), broker());
+    let old = waiting(&mut flow, &mut b);
+    flow.lock().unwrap();
+    lock_as_shell(&mut b);
+    let _ = b.opened(old);
+    assert!(model(&b).log.is_empty());
+    flow.unlock().unwrap();
+    let new = waiting(&mut flow, &mut b);
+    let _ = b.opened(old);
+    assert!(model(&b).log.is_empty());
+    let reply = b.opened(new);
+    flow.apply_reply(reply).unwrap();
+    assert_eq!(flow.phase(), Phase::Desktop);
 }
 
 fn user(id: u64) -> AccountId {

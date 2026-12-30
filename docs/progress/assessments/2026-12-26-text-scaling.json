@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "9afbb901af913bf0ad16a6f9221773486b7019f6",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/product-text-scale",
+  "task": "U04 shared text drawing and hit testing at four text sizes",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host checks cover text metrics, clipping, tiles and pointer coordinates at display scales 1 and 2. Selecting a size in Settings and reflow across native apps remain open."
+}

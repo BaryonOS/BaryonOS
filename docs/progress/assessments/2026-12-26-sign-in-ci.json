@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "234d00fdddb7c3069adbbbfcfc44023f1e914a26",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/unrun-tests",
+  "task": "Include the signed sign-in runners introduced by #1870 in nightly checks for #1853",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Scheduling TEST-profile scenarios adds regression coverage. It does not establish product-profile or physical installation acceptance."
+}

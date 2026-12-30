@@ -1423,16 +1423,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "Behörigheterna kan inte hämtas just nu.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Återställningsinställningarna är inte tillgängliga just nu.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Välkommen",
    "source": "0e2226b5",
@@ -1754,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Öppnar dina filer om du glömmer lösenordet. Skriv nyckeln på papper.",
-   "source": "cb375501",
+   "text": "Skriv nyckeln på papper.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {
@@ -1852,6 +1842,11 @@
    "text": "Ångra återställning",
    "source": "c4961cf5",
    "status": "ai-verified"
+  },
+  "undo_change": {
+   "text": "Ångra senaste ändringen",
+   "source": "1095dd19",
+   "status": "machine-translated"
   },
   "settings_already_default": {
    "text": "Standardvärdena används redan.",
@@ -2353,16 +2348,6 @@
    "source": "732e2e95",
    "status": "ai-verified"
   },
-  "permissions": {
-   "text": "Visa behörigheter",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Återställningsinställningar",
-   "source": "ce275bcf",
-   "status": "ai-verified"
-  },
   "lock": {
    "text": "Lås skärmen",
    "source": "f59d9abe",
@@ -2386,11 +2371,6 @@
   "restart": {
    "text": "Starta om",
    "source": "6b983a81",
-   "status": "ai-verified"
-  },
-  "storage_not_ready": {
-   "text": "Lagringen är inte redo. Esc går tillbaka.",
-   "source": "5db85f31",
    "status": "ai-verified"
   },
   "storage_unconfirmed": {
@@ -2994,8 +2974,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS körs från den här disken nu.",
-   "source": "5ee25197",
+   "text": "Det här är en installationsdisk för Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3158,10 +3138,15 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
-  "sheets_closed": {
-   "text": "Kalkylark är stängt. Starta om för att använda det.",
-   "source": "5c17b5d6",
-   "status": "ai-verified"
+  "sheets_saving": {
+   "text": "Kalkylark kan inte öppna en annan fil nu. Kontrollera först i Kalkylark.",
+   "source": "6b8bd9cc",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Kalkylark bearbetar en fil.",
+   "source": "d57bb59b",
+   "status": "machine-translated"
   },
   "sheets_closed_compact": {
    "text": "Kalkylark är stängt.",
@@ -3257,6 +3242,26 @@
    "text": "Bildvisaren stängdes.",
    "source": "4bce9507",
    "status": "ai-verified"
+  },
+  "photos_zoom_in": {
+   "text": "Zooma in",
+   "source": "0e47f09a",
+   "status": "machine-translated"
+  },
+  "photos_zoom_out": {
+   "text": "Zooma ut",
+   "source": "bc7b631a",
+   "status": "machine-translated"
+  },
+  "photos_rotate": {
+   "text": "Rotera",
+   "source": "c3613b17",
+   "status": "machine-translated"
+  },
+  "photos_fit": {
+   "text": "Anpassa",
+   "source": "9f872ed4",
+   "status": "machine-translated"
   },
   "downloads_title": {
    "text": "Hämtningsportal",
@@ -3872,6 +3877,26 @@
    "text": "Uppdateringar",
    "source": "22e2bada",
    "status": "ai-verified"
+  },
+  "text_size_100": {
+   "text": "Textstorlek · 100%",
+   "source": "93bc5daa",
+   "status": "machine-translated"
+  },
+  "text_size_125": {
+   "text": "Textstorlek · 125%",
+   "source": "47ff7fe6",
+   "status": "machine-translated"
+  },
+  "text_size_150": {
+   "text": "Textstorlek · 150%",
+   "source": "c41a41cd",
+   "status": "machine-translated"
+  },
+  "text_size_200": {
+   "text": "Textstorlek · 200%",
+   "source": "1343b88a",
+   "status": "machine-translated"
   }
  }
 }

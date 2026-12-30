@@ -1,5 +1,28 @@
 # Current project status
 
+## AHCI write/flush component — 29 December 2026
+
+The separate opt-in AHCI `Writer` adds bounded WRITE DMA EXT and real FLUSH CACHE
+EXT while keeping the default `Reader` read-only. The adapter assertion is not
+independent authorization; the platform caller still owns target, grant,
+generation and DMA lifetime enforcement. Forty-eight host tests and four
+stopped-CPU QEMU controller tests pass, including full synthetic-disk comparison,
+revocation, completion faults and quiesce/reattach. Clippy, bare x86_64 build,
+formatting and progress checks pass. This does not establish a native-kernel,
+product, IOMMU or physical route. Slow FLUSH may exceed the unchanged poll bound;
+uncertain outcomes retain ownership. The score remains 49/100; see the
+[component assessment](progress/assessments/2026-12-29-ahci-write-flush.json).
+
+## TEST compositor retirement — 29 December 2026
+
+The RUN23 key-gates fixture accepts the compositor's saved Ready state as well
+as Waiting for its existing invalid-return injection. The real return validator
+and cleanup still establish exit; no process state, right or timeout is changed.
+An actual-source Ready regression fails before the correction and passes after;
+15 host tests and the original native gate pass (41.555 s, all 25 runs/20 opens).
+Historical timeout attribution remains bounded by the missing raw gate timeline.
+See the [assessment](progress/assessments/2026-12-29-key-gates-ready-retirement.json).
+
 ## Release assignment — 20 December 2026
 
 The [product tasks](implementation/PRODUCT-TASKS.md) map 220 related cases

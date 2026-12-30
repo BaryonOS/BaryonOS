@@ -73,6 +73,41 @@ def _table(file, at: int, other: int, entries_at: int, total: int) -> tuple[byte
     return disk, entries, first, last
 
 
+def _gpt(file, total: int) -> tuple[bytes, bytes, int, int]:
+    boot = _read(file, 0)
+    kind, start, length = boot[450], *struct.unpack_from("<II", boot, 454)
+    if boot[510:] != b"\x55\xaa" or any(boot[462:510]) or \
+            (kind, start, length) != (0xEE, 1, min(total - 1, 0xFFFFFFFF)):
+        raise ValueError("no protective boot record")
+    primary = _table(file, 1, total - 1, 2, total)
+    if _table(file, total - 1, 1, total - 1 - TABLE, total) != primary:
+        raise ValueError("the two tables differ")
+    return primary
+
+
+def check_medium(path: Path, size: int) -> None:
+    """Check a disposable installation image against its intended byte capacity."""
+    total, rest = divmod(size, SECTOR)
+    if rest or total < 2 + 2 * TABLE or path.stat().st_size != size:
+        raise ValueError("the medium does not match the requested capacity")
+    with path.open("rb") as file:
+        disk_id, entries, first, last = _gpt(file, total)
+    start = esp.PART_START
+    if first != 2 + TABLE or last != total - 2 - TABLE or any(entries[256:]):
+        raise ValueError("unexpected installation medium layout")
+    identifiers = {NIL, disk_id}
+    for offset, kind, count, label in (
+        (0, esp.ESP_TYPE, FIRMWARE, "Firmware"),
+        (128, MEDIUM_STORE_TYPE, STORE, "Update store"),
+    ):
+        type_id, part_id, begin, end, attributes, name = struct.unpack_from("<16s16sQQQ72s", entries, offset)
+        if (type_id != kind.bytes_le or part_id in identifiers or begin != start or end != start + count - 1
+                or end > last or attributes != 0 or name != label.encode("utf-16-le").ljust(72, b"\0")):
+            raise ValueError("unexpected installation medium partition")
+        identifiers.add(part_id)
+        start += count
+
+
 def check(path: Path, store: bytes) -> dict:
     """The disk has exactly the installed layout, the expected store and an unused data volume.
     `token` says whether it still holds the token of its installation."""
@@ -80,15 +115,7 @@ def check(path: Path, store: bytes) -> dict:
     if rest:
         raise ValueError("the disk is no whole number of sectors")
     with path.open("rb") as file:
-        boot = _read(file, 0)
-        kind, start, length = boot[450], *struct.unpack_from("<II", boot, 454)
-        if boot[510:] != b"\x55\xaa" or any(boot[462:510]) or \
-                (kind, start, length) != (0xEE, 1, min(total - 1, 0xFFFFFFFF)):
-            raise ValueError("no protective boot record")
-        primary = _table(file, 1, total - 1, 2, total)
-        if _table(file, total - 1, 1, total - 1 - TABLE, total) != primary:
-            raise ValueError("the two tables differ")
-        _, entries, usable, last_usable = primary
+        _, entries, usable, last_usable = _gpt(file, total)
         parts = [struct.unpack_from("<16s16sQQQ", entries, at) for at in range(0, len(entries), 128)]
         types = [uuid.UUID(bytes_le=part[0]) for part in parts]
         if types[:3] != [esp.ESP_TYPE, STORE_TYPE, DATA_TYPE] or any(entries[3 * 128:]):
@@ -125,11 +152,14 @@ def check(path: Path, store: bytes) -> dict:
 def write(path: Path, store: bytes, image: bytes, size: int, medium: bool = False) -> None:
     """A new regular file: an installed disk, or the medium that installs one. `image` is a disk of
     `hw_inventory_image`; its firmware volume is copied."""
-    total = size // SECTOR
+    total, rest = divmod(size, SECTOR)
     last_usable = total - 2 - TABLE
     first = esp.PART_START
     starts = (first, first + FIRMWARE, first + FIRMWARE + STORE)
     ends = (starts[1] - 1, starts[2] - 1, (last_usable + 1) // MIB * MIB - 1)
+    required = starts[2] if medium else starts[2] + MIB
+    if rest or last_usable + 1 < required:
+        raise ValueError("invalid capacity for the partition layout")
     entries = b"".join(
         struct.pack("<16s16sQQQ72s", kind.bytes_le, uuid.uuid4().bytes_le, start, end, 0, name.encode("utf-16-le"))
         for kind, start, end, name in zip(
@@ -152,3 +182,5 @@ def write(path: Path, store: bytes, image: bytes, size: int, medium: bool = Fals
                          (2, entries), (1, header(1, total - 1, 2)), (0, boot.ljust(510, b"\0") + b"\x55\xaa")):
             file.seek(at * SECTOR)
             file.write(data)
+    if medium:
+        check_medium(path, size)

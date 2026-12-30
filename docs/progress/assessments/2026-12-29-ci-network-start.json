@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "47c2ef19a7e4b0cb51ee0ad838b86ef94f3d2f6d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-network-start-29",
+  "task": "Start the two required isolated network probes alongside broker host validation.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Scheduling does not establish additional network behaviour."
+}

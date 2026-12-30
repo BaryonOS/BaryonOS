@@ -1,4 +1,4 @@
-<!-- source: d7911a1d status: ai-verified -->
+<!-- source: e7abfe11 status: ai-verified -->
 <h2>¿Qué entorno es la referencia para el desarrollo?</h2>
 <p>El primer objetivo es x86_64 con firmware UEFI en QEMU. Una configuración virtual fija hace reproducible el comportamiento nativo mientras se integran el kernel, los servicios y el producto. No acredita la compatibilidad con un portátil, un ordenador de sobremesa, una GPU, un adaptador wifi o un controlador de energía cualesquiera.</p>
 
@@ -13,6 +13,7 @@
   <li><strong>Rechazo.</strong> Un disco que ya contenía datos o que era demasiado pequeño se rechazó y quedó sin cambios.</li>
 </ul>
 <p>Estos resultados no demuestran que la instalación funcione en un ordenador físico. Con la versión actual, el medio de instalación también arranca en un ordenador virtual que es nuevo para el sistema. La instalación requiere un chip de seguridad (TPM), y el sistema instalado todavía no arranca. El sistema no puede utilizar discos NVMe, que tienen muchos ordenadores actuales, ni almacenamiento USB: un controlador para NVMe solo se ha probado con discos emulados y todavía no forma parte del sistema, y no existe un controlador para almacenamiento USB. No hay ninguna herramienta con la que los usuarios puedan crear un medio de instalación, y no es posible iniciar sesión después de una instalación.</p>
+<p>Los teclados y ratones USB funcionan en una máquina virtual. Todavía no se ha probado ningún controlador USB físico y, en muchos ordenadores reales, el USB permanece desactivado, porque el sistema todavía no puede aislarlo allí.</p>
 
 <h2>¿Qué necesitaría un dispositivo compatible?</h2>
 <p>Una configuración de referencia identificada por su nombre necesita que se registren su firmware y sus componentes exactos, que se prueben sus rutas normales y de fallo y que se publiquen sus limitaciones. La evidencia sobre un dispositivo no implica compatibilidad con todos los PC. La instalación en un disco real o las operaciones de firmware requieren una autorización explícita aparte y procedimientos que permitan la recuperación.</p>

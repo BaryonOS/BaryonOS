@@ -48,6 +48,17 @@ jobs:
           persist-credentials: false
           # Full history in the queue: T is the merge base of the queue commit and main.
           fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
+          # Keep the commit graph. Only this selector job needs a sparse worktree.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/
+            /.github/workflows/
+            /.github/ci-impact.toml
+            /tools/ci_impact.py
+            /tools/merge_hold.py
+            /tools/main_repeat.py
+            /tools/merge_hold_recheck.py
+            Cargo.toml
       - name: Decide whether these jobs may skip
         id: gate
         uses: ./.github/actions/merge-group-gate
@@ -69,6 +80,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Rust 1.100.0 and targets
@@ -138,6 +152,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Rust 1.100.0 and targets
@@ -160,6 +177,13 @@ jobs:
           set -o pipefail
           mkdir -p build
           python3 -B -u tools/run_product_boot.py 2>&1 | tee build/product-boot.txt
+      - name: First start of a new disk registers the computer once (emulated TPM)
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          # Short, because the socket of the security chip has a limit on its path.
+          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/i"
+          { python3 -B -u tools/run_first_start.py --build && python3 -B -u tools/run_first_start.py; } 2>&1 | tee build/first-start.txt
       - name: Sign-in operations of the kernel (emulated TPM, TEST profile)
         # System call 0x94, docs/contracts/TPM2-CRB.md: 11 cases, then the compile check with the network product.
         timeout-minutes: 12
@@ -190,6 +214,8 @@ jobs:
             build/product-boot.txt
             build/run/product-boot/*.json
             build/run/product-boot/run/*/serial.txt
+            build/first-start.txt
+            build/i/run/product-boot/first-start/*.json
             build/auth-tpm-build.txt
             build/auth-tpm.txt
             build/auth-tpm/window-session-report.json
@@ -211,6 +237,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
       - name: Rust 1.100.0 and targets
@@ -234,12 +263,17 @@ jobs:
           mkdir -p build
           python3 -B -u tools/run_signed_desktop.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/signed-desktop.txt
           df -h .
+      - name: The product writes to no other disk (#1853)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          python3 -B -u tools/run_install.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/install.txt
       - name: Signed desktop from one partitioned disk (#1623)
         shell: bash
         timeout-minutes: 12
         env:
-          # In the last three the kernel refuses the disk. The remaining cases of the test are not run here.
-          CASES: one other-first other-last copy-last separate data-over-store copy-boots swapped-last no-data
+          # In the last seven the loader or the kernel refuses the disk. The remaining cases of the test are not run here.
+          CASES: one other-first other-last copy-last separate data-over-store copy-boots swapped-last no-data nvme nvme-bridge clone large-sectors
         run: |
           set -o pipefail
           # shellcheck disable=SC2086
@@ -256,10 +290,13 @@ jobs:
           path: |
             build/signed-desktop.txt
             build/disk-layouts.txt
+            build/install.txt
+            build/run/product-boot/install-*/serial.txt
             build/run/product-boot/*.json
             build/run/product-boot/run/*/serial.txt
             build/run/product-boot/desktop-*/serial.txt
             build/run/product-boot/layout-*/serial-*.txt
+            build/run/product-boot/layout-*/failed-screen.png
 
   b04-secure-boot-test:
     # B04-T3 TEST chain under OVMF Secure Boot (spec: docs/implementation/B04-SECURE-BOOT-CI-INTEGRATION-REQUEST.md).
@@ -278,6 +315,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '262144'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned QEMU 10.2.1 and OVMF
         uses: ./.github/actions/setup-qemu
         with:

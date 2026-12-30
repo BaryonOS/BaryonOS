@@ -31,6 +31,25 @@ pub const fn erased(e: Erasure) -> bool {
         && e.broker_quiet
 }
 
+/// Kernel state that decides whether an app may start behind a sign-in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Session {
+    /// The lock epoch in which the last session was opened; 0 before the first one.
+    pub opened: u64,
+    pub epoch: u64,
+    /// That session was not locked or retired since.
+    pub active: bool,
+    /// Init asked for a LOCK that is not complete.
+    pub lock_waits: bool,
+    /// The sign-in service has not ended. A new one starts only after a LOCK.
+    pub service: bool,
+}
+
+/// Whether somebody is signed in now and no lock is under way.
+pub fn signed_in(s: Session) -> bool {
+    s.opened != 0 && s.opened == s.epoch && s.active && !s.lock_waits && s.service
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,6 +97,59 @@ mod tests {
             },
         ] {
             assert!(!erased(missing), "{missing:?}");
+        }
+    }
+
+    #[test]
+    fn an_app_starts_only_while_somebody_is_signed_in() {
+        const OPEN: Session = Session {
+            opened: 3,
+            epoch: 3,
+            active: true,
+            lock_waits: false,
+            service: true,
+        };
+        assert!(signed_in(OPEN));
+        // The next sign-in, after a lock.
+        assert!(signed_in(Session {
+            opened: 4,
+            epoch: 4,
+            ..OPEN
+        }));
+        for (state, refused) in [
+            ("no account yet", Session { opened: 0, ..OPEN }),
+            (
+                "no epoch",
+                Session {
+                    opened: 0,
+                    epoch: 0,
+                    ..OPEN
+                },
+            ),
+            ("locked, or signing in again", Session { epoch: 4, ..OPEN }),
+            (
+                "a lock is asked for, or a session opened during it",
+                Session {
+                    lock_waits: true,
+                    ..OPEN
+                },
+            ),
+            (
+                "session locked or retired before the lock is complete",
+                Session {
+                    active: false,
+                    ..OPEN
+                },
+            ),
+            (
+                "the sign-in service ended",
+                Session {
+                    service: false,
+                    ..OPEN
+                },
+            ),
+        ] {
+            assert!(!signed_in(refused), "{state}");
         }
     }
 }

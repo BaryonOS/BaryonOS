@@ -16,7 +16,9 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
+import threading
 import time
 import uuid
 
@@ -320,10 +322,11 @@ def loader_observations(stdout):
     return found
 
 
-def swtpm():
+def swtpm(base_env=None):
     """The swtpm binary (documented local prefix, else PATH) and its environment."""
     prefix = LOCAL / "swtpm-native"
-    env = environment()
+    # A matrix reuses the environment it checked before starting its workers.
+    env = environment() if base_env is None else base_env.copy()
     binary = prefix / "usr/bin/swtpm"
     if not binary.is_file():
         found = shutil.which("swtpm", path=env["PATH"])
@@ -357,11 +360,32 @@ def fresh_snapshot():
         shutil.rmtree(directory)
 
 
+def awake(directory, done):
+    """For the whole start, the kernel too: QEMU 11.2.0 can lose the wake-up after a TPM command; any QMP command wakes it (#1792).
+
+    Limit: so no trial shows a start without this help."""
+    # Through the open directory, because the whole path can be too long for a socket.
+    place = os.open(directory, os.O_PATH | os.O_DIRECTORY)
+    while not done.wait(1):
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as qmp:
+                qmp.settimeout(5)
+                qmp.connect(f"/proc/self/fd/{place}/wake.sock")
+                qmp.sendall(b'{"execute":"qmp_capabilities"}\n')
+                while not done.wait(1):
+                    qmp.sendall(b'{"execute":"query-status"}\n')
+                    if not qmp.recv(1 << 16):
+                        break
+        except OSError:
+            pass  # No QEMU yet, or it ended.
+    os.close(place)
+
+
 @contextmanager
-def backend(report, directory=None, tpm2=True):
+def backend(report, directory=None, tpm2=True, *, base_env=None):
     """A swtpm on a fresh private state, or on `directory` from an earlier boot.
     tpm2=False starts a TPM 1.2 device, for the unsupported-family negative case."""
-    binary, env = swtpm()
+    binary, env = swtpm(base_env)
     if not BUILD.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("TPM state must be generated inside the checkout")
     if directory is None:
@@ -387,6 +411,8 @@ def backend(report, directory=None, tpm2=True):
         "version": subprocess.check_output([str(binary), "--version"], env=env, text=True).strip(),
         "directory": build_reference(directory, BUILD), "log": build_reference(directory / "backend.log", BUILD),
     }
+    done = threading.Event()
+    wake = threading.Thread(target=awake, args=(directory, done), daemon=True)
     with (directory / "backend.log").open("ab") as stream:
         process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT)
         try:
@@ -397,8 +423,10 @@ def backend(report, directory=None, tpm2=True):
                 if time.monotonic() >= deadline:
                     raise RuntimeError("swtpm control socket startup timed out")
                 time.sleep(0.01)
+            wake.start()
             yield control
         finally:
+            done.set()
             if process.poll() is None:
                 try:
                     process.terminate()

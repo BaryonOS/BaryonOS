@@ -106,7 +106,8 @@ bounds the table inside the app's private 1 MiB arena. A file holds at most
 64 KiB with its separators, so a table that is full of text can be too large
 to save; the title then says so and the cells stay.
 
-Arrow keys move one cell. Home and End select the first and last column
+Arrow keys move one cell. Page Up and Page Down move by the number of
+scrollable rows in the window and keep the selected column. Home and End select the first and last column
 of the current row. Ctrl+arrows move to a table edge. Ctrl+Home and
 Ctrl+End select the first and last cell. Typing or Enter/F2 opens a draft.
 In a draft, Left, Right, Home and End move the caret. Backspace and Delete

@@ -12,7 +12,7 @@ import stat
 import subprocess
 import time
 import uuid
-from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash
+from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash, tpm_args
 from evidence_paths import build_reference, qemu_report_command
 from gate_contract import (
     FAIL_MARKERS as BASE_FAIL_MARKERS,
@@ -199,7 +199,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
         raise ValueError("xHCI DMA cases require the isolated single-CPU fixture")
     if usb_hid_case is not None and (
             usb_hid_case not in ("reports", "amd-reports", "fast-keyboard", "replug", "hub",
-                                 "refuse-tablet", "refuse-storage") or cpus != 1
+                                 "refuse-tablet", "refuse-storage", "neighbour") or cpus != 1
             or tcg_threads != "single" or memory_mib != 256 or m5_case is not None
             or rtc_base is not None or tpm_socket is not None or acpi_tables
             or reboot_on_reset or xhci_case is not None):
@@ -316,7 +316,8 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
             if xhci_case.startswith("amd-"):
                 args += ["-device", "amd-iommu,dma-remap=on"]
             elif xhci_case != "no-dmar":
-                args += ["-device", "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39"]
+                args += ["-device", "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits="
+                         + ("48" if xhci_case == "readonly" else "39")]
             args += ["-device", "qemu-xhci,id=xhci,bus=pcie.0,addr=0x5,p2=2,p3=0",
                      "-device", "usb-kbd,bus=xhci.0,port=1,usb_version=1"]
         if usb_hid_case is not None:
@@ -348,9 +349,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
             control = Path(tpm_socket).resolve(strict=True)
             if not control.is_relative_to(BUILD.resolve()) or not control.is_socket():
                 raise ValueError("TPM control must be a generated Unix socket under this build root")
-            args += ["-chardev", f"socket,id=tpmsock,path={control.relative_to(ROOT).as_posix()}",
-                     "-tpmdev", "emulator,id=tpm0,chardev=tpmsock",
-                     "-device", "tpm-crb,tpmdev=tpm0"]
+            args += tpm_args(control, ROOT)
         if m5_case is not None and m5_case != "no-device":
             args += ["-drive", f"if=none,id=m5-test,format=raw,readonly=on,file={run_rel}/test-disk.img",
                      "-device", "virtio-blk-pci,drive=m5-test,id=m5blk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-M5-TEST"]

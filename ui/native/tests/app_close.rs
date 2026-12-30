@@ -276,7 +276,7 @@ fn save_failure_conflict_and_read_only_leave_the_app_and_draft_open() {
 }
 
 #[test]
-fn lost_commit_stays_open_even_when_local_bytes_match_the_old_revision() {
+fn lost_commit_never_closes_without_a_question_that_says_it_is_unknown() {
     run(EditMode::ReadWrite, |host, ui| {
         dirty(ui);
         ui.request_app_close().unwrap();
@@ -290,12 +290,27 @@ fn lost_commit_stays_open_even_when_local_bytes_match_the_old_revision() {
         key(ui, 1, PhysicalKey::A, true);
         ui.insert("Original").unwrap();
         assert!(!ui.document().is_dirty());
-        assert_eq!(
-            ui.request_app_close(),
-            Err(Error::Storage(StorageError::Uncertain))
-        );
-        assert!(!ui.app_close_ready());
-        assert_eq!(ui.view().contents, Some("Original"));
+        let requests = host.borrow().requests.len();
+        for last in [false, true] {
+            ui.request_app_close().unwrap();
+            assert!(!ui.app_close_ready());
+            assert_eq!(ui.view().screen, Screen::ConfirmClose);
+            assert_eq!(ui.view().focus, Focus::KeepEditing);
+            assert_eq!(question(ui), Some(UI.fs_answer_unknown.to_owned()));
+            assert_eq!(
+                ui.view().status,
+                Status::Failed(Error::Storage(StorageError::Uncertain))
+            );
+            if !last {
+                activate(ui, SemanticId::KeepEditing).unwrap();
+                assert!(!ui.app_close_ready());
+                assert_eq!(ui.view().screen, Screen::Editor);
+                assert_eq!(ui.view().contents, Some("Original"));
+            }
+        }
+        activate(ui, SemanticId::Discard).unwrap();
+        assert!(ui.app_close_ready());
+        assert_eq!(host.borrow().requests.len(), requests);
         assert_eq!(host.borrow_mut().bytes(0), b"Mine Original");
     });
 }
@@ -425,4 +440,90 @@ fn application_close_reuses_dialog_geometry_at_compact_and_product_scales() {
             );
         });
     }
+}
+
+/// What the close question says about an answer that never came.
+fn question(ui: &Controller<'_, Port>) -> Option<String> {
+    let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+    let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+    let dialog = nodes[..count]
+        .iter()
+        .find(|n| n.id == SemanticId::CloseDialog);
+    dialog.unwrap().value.map(str::to_owned)
+}
+
+#[test]
+fn after_a_lost_commit_back_and_discard_the_app_still_closes_after_a_question() {
+    for new in [false, true] {
+        run(EditMode::ReadWrite, move |host, ui| {
+            if new {
+                ui.create().unwrap();
+                ui.insert("New").unwrap();
+            } else {
+                dirty(ui);
+            }
+            ui.save().unwrap();
+            host.borrow_mut().drop_commit = true;
+            assert!(finish_save(ui).is_err());
+            ui.request_back().unwrap();
+            assert_eq!(question(ui), Some(UI.fs_answer_unknown.to_owned()));
+            // The list cannot be read any more.
+            assert!(activate(ui, SemanticId::Discard).is_err());
+            assert_eq!(ui.view().screen, Screen::Material);
+            assert!(!ui.app_close_ready());
+            ui.request_app_close().unwrap();
+            assert_eq!(question(ui), Some(UI.fs_answer_unknown.to_owned()));
+            activate(ui, SemanticId::KeepEditing).unwrap();
+            // Without a document there is no editor to go back to.
+            let screen = if new {
+                Screen::Material
+            } else {
+                Screen::Editor
+            };
+            assert_eq!(ui.view().screen, screen);
+            assert!(!ui.app_close_ready());
+            ui.request_app_close().unwrap();
+            activate(ui, SemanticId::Discard).unwrap();
+            assert!(ui.app_close_ready());
+        });
+    }
+}
+
+#[test]
+fn an_ordinary_question_does_not_speak_of_an_unknown_answer() {
+    run(EditMode::ReadWrite, |_, ui| {
+        dirty(ui);
+        ui.request_app_close().unwrap();
+        assert_eq!(question(ui), None);
+    });
+}
+
+#[test]
+fn the_question_about_an_unknown_answer_fits_the_smallest_window() {
+    use nieuw_os_graphics::probe;
+    run(EditMode::ReadWrite, |host, ui| {
+        dirty(ui);
+        ui.save().unwrap();
+        host.borrow_mut().drop_commit = true;
+        assert!(finish_save(ui).is_err());
+        ui.request_app_close().unwrap();
+        for scale in [Scale::Percent100, Scale::Percent200] {
+            let s = scale.factor();
+            ui.resize(Viewport::new(320 * s, 240 * s, scale, 1).unwrap())
+                .unwrap();
+            let frame = Frame::new(ui.view());
+            let mut tile = [0; nieuw_os_materiaal::TILE_PIXELS];
+            let drawn = probe::record(|| {
+                for rect in frame.tiles() {
+                    frame.render_tile(rect.x, rect.y, &mut tile).unwrap();
+                }
+            });
+            assert!(drawn.iter().all(|t| t.lost == 0));
+            let shown: Vec<_> = drawn.into_iter().map(|t| t.text).collect();
+            let shown = shown.join(" ");
+            for word in UI.fs_answer_unknown.split(' ') {
+                assert!(shown.contains(word), "{word} in {shown}");
+            }
+        }
+    });
 }

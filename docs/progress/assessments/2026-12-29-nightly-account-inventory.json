@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "436da4b4c02defa68299ee7b595dd7c9835913d5",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-nightly-account-inventory",
+  "task": "Check the private TEST account medium inventory before the nightly USB to NVMe installation.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The local workflow checks cover command order and refusal before boot. The inventory stays in runner temporary storage. Hosted installation and release acceptance remain separate."
+}

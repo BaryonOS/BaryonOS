@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 56
+revision = 61
 
 [policy]
 mode = "select"
@@ -275,9 +275,9 @@ evidence = ["sdk/examples/project-service/tests/process.rs:2", "sdk/examples/pro
 
 [[crate_escape]]
 crate = "services/system-sound"
-when = "root"
-inputs = ["ui/sounds/1.3.0/native/pcm/**"]
-evidence = ["services/system-sound/tests/sound.rs:21"]
+when = "always"
+inputs = ["ui/sounds/1.3.0/masters/**", "ui/sounds/1.3.0/native/events.json", "ui/sounds/1.3.0/native/pcm/**"]
+evidence = ["services/system-sound/build.rs:5", "services/system-sound/generate.py:20", "services/system-sound/generate.py:26"]
 
 [[workflow]]
 path = ".github/workflows/app-management-quality.yml"
@@ -465,17 +465,17 @@ trigger.merge_group = { types = ["checks_requested"] }
 
 [[workflow.job]]
 id = "analyze"
-name = "Analyze (${{ matrix.language }})"
+name = "CodeQL Advanced (${{ matrix.language }})"
 class = "core"
 activation = "automatic"
 timeout_minutes = 60
 ruleset_required = true
 evidence = []
 variant = [
-  { id = "actions", check_name = "Analyze (actions)", matrix = { language = "actions" }, evidence = [] },
-  { id = "javascript-typescript", check_name = "Analyze (javascript-typescript)", matrix = { language = "javascript-typescript" }, evidence = [] },
-  { id = "python", check_name = "Analyze (python)", matrix = { language = "python" }, evidence = [] },
-  { id = "rust", check_name = "Analyze (rust)", matrix = { language = "rust" }, evidence = [] },
+  { id = "actions", check_name = "CodeQL Advanced (actions)", matrix = { language = "actions" }, evidence = [] },
+  { id = "javascript-typescript", check_name = "CodeQL Advanced (javascript-typescript)", matrix = { language = "javascript-typescript" }, evidence = [] },
+  { id = "python", check_name = "CodeQL Advanced (python)", matrix = { language = "python" }, evidence = [] },
+  { id = "rust", check_name = "CodeQL Advanced (rust)", matrix = { language = "rust" }, evidence = [] },
 ]
 
 [[workflow]]
@@ -508,17 +508,10 @@ timeout_minutes = 15
 evidence = []
 
 [[workflow.job.variant]]
-id = "ai-model-reader"
-check_name = "component-quality (ai-model-reader)"
-matrix = { component = "ai-model-reader", manifest = "experiments/ai/model-store-contract/Cargo.toml", toolchain = "1.100.0" }
-cargo = ["experiments/ai/model-store-contract/Cargo.toml"]
-evidence = []
-
-[[workflow.job.variant]]
-id = "ai-reference-forward"
-check_name = "component-quality (ai-reference-forward)"
-matrix = { component = "ai-reference-forward", manifest = "experiments/ai/reference-forward/Cargo.toml", toolchain = "1.100.0" }
-cargo = ["experiments/ai/reference-forward/Cargo.toml"]
+id = "ai-contracts"
+check_name = "component-quality (ai-contracts)"
+matrix = { component = "ai-contracts", manifest = "experiments/ai/model-store-contract/Cargo.toml experiments/ai/reference-forward/Cargo.toml", toolchain = "1.100.0" }
+cargo = ["experiments/ai/model-store-contract/Cargo.toml", "experiments/ai/reference-forward/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
@@ -544,88 +537,25 @@ inputs = ["services/image-codec/fixtures/**"]
 evidence = []
 
 [[workflow.job.variant]]
-id = "virtio-snd"
-check_name = "component-quality (virtio-snd)"
-matrix = { component = "virtio-snd", manifest = "drivers/virtio-snd/Cargo.toml", toolchain = "1.100.0" }
-cargo = ["drivers/virtio-snd/Cargo.toml"]
+id = "power-devices"
+check_name = "component-quality (power-devices)"
+matrix = { component = "power-devices", manifest = "crates/power-lifecycle-core/Cargo.toml drivers/acpi-power/Cargo.toml drivers/virtio-snd/Cargo.toml drivers/usb/Cargo.toml", toolchain = "1.100.0" }
+cargo = ["crates/power-lifecycle-core/Cargo.toml", "drivers/acpi-power/Cargo.toml", "drivers/virtio-snd/Cargo.toml", "drivers/usb/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
-id = "power-lifecycle-core"
-check_name = "component-quality (power-lifecycle-core)"
-matrix = { component = "power-lifecycle-core", manifest = "crates/power-lifecycle-core/Cargo.toml", toolchain = "1.100.0" }
-cargo = ["crates/power-lifecycle-core/Cargo.toml"]
+id = "document-tools"
+check_name = "component-quality (document-tools)"
+matrix = { component = "document-tools", manifest = "sdk/examples/document-import/Cargo.toml sdk/examples/document-export/Cargo.toml sdk/examples/table-editor/Cargo.toml sdk/examples/spreadsheet/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
+cargo = ["sdk/examples/document-import/Cargo.toml", "sdk/examples/document-export/Cargo.toml", "sdk/examples/table-editor/Cargo.toml", "sdk/examples/spreadsheet/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
-id = "acpi-power"
-check_name = "component-quality (acpi-power)"
-matrix = { component = "acpi-power", manifest = "drivers/acpi-power/Cargo.toml", toolchain = "1.100.0" }
-cargo = ["drivers/acpi-power/Cargo.toml"]
-evidence = []
-
-[[workflow.job.variant]]
-id = "usb"
-check_name = "component-quality (usb)"
-matrix = { component = "usb", manifest = "drivers/usb/Cargo.toml", toolchain = "1.100.0" }
-cargo = ["drivers/usb/Cargo.toml"]
-evidence = []
-
-[[workflow.job.variant]]
-id = "document-import"
-check_name = "component-quality (document-import)"
-matrix = { component = "document-import", manifest = "sdk/examples/document-import/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
-cargo = ["sdk/examples/document-import/Cargo.toml"]
-evidence = []
-
-[[workflow.job.variant]]
-id = "document-export"
-check_name = "component-quality (document-export)"
-matrix = { component = "document-export", manifest = "sdk/examples/document-export/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
-cargo = ["sdk/examples/document-export/Cargo.toml"]
-evidence = []
-
-[[workflow.job.variant]]
-id = "image-crop"
-check_name = "component-quality (image-crop)"
-matrix = { component = "image-crop", manifest = "sdk/examples/image-crop/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
-cargo = ["sdk/examples/image-crop/Cargo.toml"]
-evidence = []
-
-[[workflow.job.variant]]
-id = "image-export"
-check_name = "component-quality (image-export)"
-matrix = { component = "image-export", manifest = "sdk/examples/image-export/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
-cargo = ["sdk/examples/image-export/Cargo.toml"]
+id = "media-tools"
+check_name = "component-quality (media-tools)"
+matrix = { component = "media-tools", manifest = "sdk/examples/image-crop/Cargo.toml sdk/examples/image-export/Cargo.toml sdk/examples/audio-clip/Cargo.toml sdk/examples/presentation/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
+cargo = ["sdk/examples/image-crop/Cargo.toml", "sdk/examples/image-export/Cargo.toml", "sdk/examples/audio-clip/Cargo.toml", "sdk/examples/presentation/Cargo.toml"]
 inputs = ["services/image-codec/fixtures/**"]
-evidence = []
-
-[[workflow.job.variant]]
-id = "audio-clip"
-check_name = "component-quality (audio-clip)"
-matrix = { component = "audio-clip", manifest = "sdk/examples/audio-clip/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
-cargo = ["sdk/examples/audio-clip/Cargo.toml"]
-evidence = []
-
-[[workflow.job.variant]]
-id = "presentation"
-check_name = "component-quality (presentation)"
-matrix = { component = "presentation", manifest = "sdk/examples/presentation/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
-cargo = ["sdk/examples/presentation/Cargo.toml"]
-evidence = []
-
-[[workflow.job.variant]]
-id = "spreadsheet"
-check_name = "component-quality (spreadsheet)"
-matrix = { component = "spreadsheet", manifest = "sdk/examples/spreadsheet/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
-cargo = ["sdk/examples/spreadsheet/Cargo.toml"]
-evidence = []
-
-[[workflow.job.variant]]
-id = "table-editor"
-check_name = "component-quality (table-editor)"
-matrix = { component = "table-editor", manifest = "sdk/examples/table-editor/Cargo.toml", toolchain = "1.100.0", features = "--features host-cli" }
-cargo = ["sdk/examples/table-editor/Cargo.toml"]
 evidence = []
 
 [[workflow.job.variant]]
@@ -697,10 +627,31 @@ timeout_minutes = 100
 evidence = ["desktop-nightly-evidence"]
 
 [[workflow.job]]
+id = "apps"
+class = "operational"
+activation = "schedule"
+timeout_minutes = 45
+evidence = ["apps-nightly-evidence"]
+
+[[workflow.job]]
+id = "installer"
+class = "operational"
+activation = "schedule"
+timeout_minutes = 90
+evidence = ["installer-nightly-evidence"]
+
+[[workflow.job]]
+id = "storage-faults"
+class = "operational"
+activation = "schedule"
+timeout_minutes = 45
+evidence = []
+
+[[workflow.job]]
 id = "report"
 class = "operational"
 activation = "schedule"
-needs = ["desktop"]
+needs = ["desktop", "apps", "installer", "storage-faults"]
 condition = "${{ failure() && github.ref == 'refs/heads/main' }}"
 timeout_minutes = 5
 evidence = []
@@ -1523,7 +1474,7 @@ class = "rwa"
 activation = "automatic"
 needs = ["merge-group-gate"]
 condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
-timeout_minutes = 20
+timeout_minutes = 45
 input_sets = ["native"]
 evidence = ["native-window-session-readonly-compile-evidence"]
 
@@ -1605,8 +1556,8 @@ evidence = []
 id = "native-network-service"
 class = "rwa"
 activation = "automatic"
-needs = ["net-broker-quality"]
-condition = "${{ !cancelled() && needs.net-broker-quality.result == 'success' }}"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
 timeout_minutes = 20
 input_sets = ["native"]
 evidence = ["native-network-service-evidence"]
@@ -1615,8 +1566,8 @@ evidence = ["native-network-service-evidence"]
 id = "native-network-extensions"
 class = "rwa"
 activation = "automatic"
-needs = ["net-broker-quality"]
-condition = "${{ !cancelled() && needs.net-broker-quality.result == 'success' }}"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
 timeout_minutes = 20
 input_sets = ["native"]
 evidence = ["native-network-extensions-evidence"]

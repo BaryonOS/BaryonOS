@@ -2,10 +2,12 @@
 //! Copies boot input before any frame reuse. The old loader allocations are retained.
 mod acpi;
 mod arch;
-#[cfg(any(feature = "virtio-snd-transport", feature = "native-nvme-probe"))]
+#[cfg(any(feature = "virtio-snd-transport", feature = "nvme-disk"))]
 mod clock;
 #[cfg(feature = "native-hw-inventory")]
 mod hw_inventory;
+#[cfg(any(feature = "native-window-session", feature = "native-nvme-probe"))]
+mod install_token;
 #[cfg(feature = "native-xhci-probe")]
 mod iommu;
 #[cfg(any(feature = "native-smp", feature = "milestone-m3"))]
@@ -38,9 +40,14 @@ mod snd;
 mod xhci;
 use crate::serial;
 #[cfg(feature = "native-window-session")]
-use boot_protocol::disk::{Disk, DISK_OFFSET, DISK_SIZE};
-#[cfg(feature = "native-window-session")]
 use boot_protocol::install::{Install, INSTALL_OFFSET, INSTALL_SIZE, NO_RECORD};
+#[cfg(feature = "native-window-session-installer")]
+use boot_protocol::medium::{Medium, MEDIUM_OFFSET, MEDIUM_SIZE};
+#[cfg(feature = "native-window-session")]
+use boot_protocol::{
+    boot_disk::{BootDisk, BOOT_DISK_SIZE, VOLUME_ID_OFFSET},
+    disk::DISK_OFFSET,
+};
 use boot_protocol::{BootInfo, MemoryMap, MAP_LIMIT};
 use core::{arch::asm, mem::MaybeUninit, ptr};
 use kernel_core::{Frames, Kind, Owner, Range, PAGE, USER_QUOTA};
@@ -51,10 +58,15 @@ static mut MAP: [u8; MAP_LIMIT as usize] = [0; MAP_LIMIT as usize];
 /// What the loader recorded about the disk that it started from. Every window
 /// session reads it before it grants sectors of the volume disk.
 #[cfg(feature = "native-window-session")]
-static mut DISK: Disk = Disk::Rejected;
+static mut DISK: BootDisk = BootDisk::Rejected;
+#[cfg(feature = "native-window-session")]
+static mut VOLUME_ID: [u8; 16] = [0; 16];
 /// The token of an installer start, or why there is none; taken once.
 #[cfg(feature = "native-window-session")]
 static mut INSTALL: Install = Install(Err(NO_RECORD));
+/// The copy of the installation medium in memory, which no frame of the kernel overlaps.
+#[cfg(feature = "native-window-session-installer")]
+static mut MEDIUM: Option<Medium> = None;
 static mut QUOTA_FRAMES: [u64; USER_QUOTA] = [0; USER_QUOTA];
 #[repr(align(4096))]
 struct Probe([u8; 4096]);
@@ -98,9 +110,19 @@ pub fn start(info: BootInfo, map: &[u8]) -> ! {
     }
 }
 #[cfg(feature = "native-window-session")]
-fn disk() -> Disk {
+fn disk() -> BootDisk {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { DISK }
+}
+#[cfg(feature = "native-window-session")]
+pub(crate) fn volume_id() -> [u8; 16] {
+    // SAFETY: As for DISK, only the boot processor writes this before scheduling.
+    unsafe { VOLUME_ID }
+}
+#[cfg(feature = "native-window-session-installer")]
+fn medium() -> Option<Medium> {
+    // SAFETY: Copies a value that nothing writes after the start of `run`.
+    unsafe { MEDIUM }
 }
 /// Erases the static with the token; `run` erased the record of the loader.
 /// The copies on the kernel stack and in registers are not erased.
@@ -119,7 +141,7 @@ fn take_install() -> Install {
 /// the installer.
 #[cfg(feature = "native-window-session")]
 fn from_medium() -> bool {
-    matches!(disk(), Disk::Installer { .. })
+    matches!(disk(), BootDisk::Installer { .. })
 }
 extern "C" fn run() -> ! {
     arch::install();
@@ -138,27 +160,43 @@ extern "C" fn run() -> ! {
     };
     #[cfg(feature = "native-window-session")]
     // SAFETY: The loader's retained BootInfo page, identity mapped here, has
-    // this extension in bounds; any bytes are a valid array. Nothing else runs
-    // yet, and this is the only write of DISK.
+    // both extensions in bounds. Any bytes are valid arrays. Nothing else runs
+    // yet, and this is the only write of DISK and VOLUME_ID.
     unsafe {
-        let bytes = ((info.bootinfo_start + DISK_OFFSET) as *const [u8; DISK_SIZE]).read();
-        DISK = Disk::decode(&bytes);
+        let bytes = ((info.bootinfo_start + DISK_OFFSET) as *const [u8; BOOT_DISK_SIZE]).read();
+        DISK = BootDisk::decode(&bytes);
+        if matches!(DISK, BootDisk::Captured { .. }) {
+            VOLUME_ID = ((info.bootinfo_start + VOLUME_ID_OFFSET) as *const [u8; 16]).read();
+        }
     }
+    #[cfg(feature = "native-window-session-net")]
+    let choosing;
     #[cfg(feature = "native-window-session")]
     // SAFETY: As above, for the record after it. The bytes are cleared because
     // they can hold the token.
     unsafe {
         let record = (info.bootinfo_start + INSTALL_OFFSET) as *mut [u8; INSTALL_SIZE];
-        INSTALL = Install::decode(&record.read());
+        let decoded = Install::decode(&record.read());
+        #[cfg(feature = "native-window-session-net")]
+        {
+            choosing = decoded.0.is_ok();
+        }
+        INSTALL = decoded;
         record.write_volatile([0; INSTALL_SIZE]);
     }
     #[cfg(feature = "automatic-reset")]
     session::adopt(info);
-    // An installer start has no sign-in, key or project service: a TEST image with
-    // projects stops before it makes any process.
-    #[cfg(feature = "test-window-session-projects")]
+    // An installer start has no sign-in, key or project service: an image with
+    // one of them stops before it makes any process.
+    #[cfg(any(feature = "native-sign-in", feature = "test-window-session-projects"))]
     if from_medium() {
-        serial::fail_in(b"WINDOW", b"PROJECTS_ON_MEDIUM");
+        serial::fail_in(b"WINDOW", b"SERVICES_ON_MEDIUM");
+    }
+    // The sign-in runs only in a virtual machine. This stop may go when the conditions for a
+    // physical TPM in docs/contracts/TPM2-CRB.md are met. There is no screen here yet.
+    #[cfg(feature = "native-sign-in")]
+    if !arch::hypervisor_bit() {
+        serial::fail_in(b"WINDOW", b"NOT_A_VIRTUAL_MACHINE");
     }
     #[cfg(feature = "framebuffer")]
     boot_protocol::graphics::validate_graphics_memory_map(info, map_bytes)
@@ -170,6 +208,23 @@ extern "C" fn run() -> ! {
         start: r.start,
         end: r.end,
     });
+    #[cfg(feature = "native-window-session-installer")]
+    let retained = {
+        // SAFETY: As for DISK; this is the only write of MEDIUM.
+        let medium = unsafe {
+            let bytes = ((info.bootinfo_start + MEDIUM_OFFSET) as *const [u8; MEDIUM_SIZE]).read();
+            MEDIUM = Medium::decode(&bytes, &map, &info.retained_ranges().unwrap());
+            MEDIUM
+        };
+        // The record reserves the copy, wherever it lies, until the restart.
+        let copy = medium.map_or(Range { start: 0, end: 0 }, |medium| Range {
+            start: medium.pages().start,
+            end: medium.pages().end,
+        });
+        let mut all = [copy; 6];
+        all[..5].copy_from_slice(&retained);
+        all
+    };
     for i in 0..map.len() {
         let d = map.descriptor(i).unwrap();
         let range = Range::pages(d.physical_start, d.number_of_pages).expect("descriptor range");
@@ -241,10 +296,30 @@ extern "C" fn run() -> ! {
     let snd_pool = snd::prepare(frames, &mut paging);
     #[cfg(feature = "native-nvme-probe")]
     let nvme_pages = nvme::reserve(frames, &mut paging, zero);
+    #[cfg(feature = "native-window-session-net")]
+    let installed_pages = match disk() {
+        BootDisk::Installer {
+            route, last_bus, ..
+        } if choosing
+            && !route.is_some_and(|(path, _)| nvme::fixture_path(path.steps()))
+            && nvme::vm_slot(last_bus) =>
+        {
+            Some(nvme::reserve(frames, &mut paging, zero))
+        }
+        BootDisk::Captured { drive, .. }
+            if matches!(drive.kind, boot_protocol::boot_disk::Kind::Nvme { .. })
+                && nvme::fixture_path(drive.path.steps()) =>
+        {
+            Some(nvme::reserve(frames, &mut paging, zero))
+        }
+        _ => None,
+    };
     paging.prepare_firmware_scratch(frames);
     #[cfg(feature = "if0-device-window")]
     paging.prepare_native_devices(frames);
     paging.map_tables(frames);
+    #[cfg(feature = "test-m3-stray-interrupt")]
+    arch::stray_interrupt();
     arch::protection();
     arch::activate(paging.root);
     let _discovery = acpi::discover(info, map_bytes, &mut paging);
@@ -271,6 +346,11 @@ extern "C" fn run() -> ! {
         // Single BSP, IF=0: the same bounded scratch activation as above.
         paging.begin_scratch(frames);
         nvme_probe::run(frames, &mut paging, nvme_pages, &map);
+    }
+    #[cfg(feature = "native-window-session-net")]
+    if let Some(pages) = installed_pages {
+        paging.begin_scratch(frames);
+        m3::open_nvme(frames, &mut paging, pages, &map);
     }
     paging.audit(frames);
     assert_eq!(paging.leaf(text_start()) & (2 | (1 << 63)), 0);

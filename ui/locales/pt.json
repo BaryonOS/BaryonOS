@@ -1423,16 +1423,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "De momento, não é possível obter as permissões.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Definições de recuperação indisponíveis de momento.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Bem-vindo",
    "source": "0e2226b5",
@@ -1754,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Perdeu a palavra-passe? A chave abre os ficheiros. Anote-a em papel.",
-   "source": "cb375501",
+   "text": "Anote-a em papel.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {
@@ -1852,6 +1842,11 @@
    "text": "Anular reposição",
    "source": "c4961cf5",
    "status": "ai-verified"
+  },
+  "undo_change": {
+   "text": "Anular a última alteração",
+   "source": "1095dd19",
+   "status": "machine-translated"
   },
   "settings_already_default": {
    "text": "Predefinições já em uso.",
@@ -2353,16 +2348,6 @@
    "source": "732e2e95",
    "status": "ai-verified"
   },
-  "permissions": {
-   "text": "Ver permissões",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Definições de recuperação",
-   "source": "ce275bcf",
-   "status": "ai-verified"
-  },
   "lock": {
    "text": "Bloquear ecrã",
    "source": "f59d9abe",
@@ -2386,11 +2371,6 @@
   "restart": {
    "text": "Reiniciar",
    "source": "6b983a81",
-   "status": "ai-verified"
-  },
-  "storage_not_ready": {
-   "text": "Armazenamento não pronto. Esc para voltar.",
-   "source": "5db85f31",
    "status": "ai-verified"
   },
   "storage_unconfirmed": {
@@ -2994,8 +2974,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "O Baryon OS está agora a funcionar a partir deste disco.",
-   "source": "5ee25197",
+   "text": "Este é um disco de instalação do Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3158,10 +3138,15 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
-  "sheets_closed": {
-   "text": "Folhas de cálculo está fechada. Reinicie para a usar.",
-   "source": "5c17b5d6",
-   "status": "ai-verified"
+  "sheets_saving": {
+   "text": "Folhas de cálculo não pode abrir outro ficheiro agora. Verifique primeiro aí.",
+   "source": "6b8bd9cc",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Folhas de cálculo está ocupada.",
+   "source": "d57bb59b",
+   "status": "machine-translated"
   },
   "sheets_closed_compact": {
    "text": "Folhas de cálculo está fechada.",
@@ -3257,6 +3242,26 @@
    "text": "Visualizador de imagens fechado.",
    "source": "4bce9507",
    "status": "ai-verified"
+  },
+  "photos_zoom_in": {
+   "text": "Ampliar",
+   "source": "0e47f09a",
+   "status": "machine-translated"
+  },
+  "photos_zoom_out": {
+   "text": "Reduzir",
+   "source": "bc7b631a",
+   "status": "machine-translated"
+  },
+  "photos_rotate": {
+   "text": "Rodar",
+   "source": "c3613b17",
+   "status": "machine-translated"
+  },
+  "photos_fit": {
+   "text": "Ajustar",
+   "source": "9f872ed4",
+   "status": "machine-translated"
   },
   "downloads_title": {
    "text": "Portal de transferências",
@@ -3872,6 +3877,26 @@
    "text": "Atualizações",
    "source": "22e2bada",
    "status": "ai-verified"
+  },
+  "text_size_100": {
+   "text": "Tamanho do texto · 100%",
+   "source": "93bc5daa",
+   "status": "machine-translated"
+  },
+  "text_size_125": {
+   "text": "Tamanho do texto · 125%",
+   "source": "47ff7fe6",
+   "status": "machine-translated"
+  },
+  "text_size_150": {
+   "text": "Tamanho do texto · 150%",
+   "source": "c41a41cd",
+   "status": "machine-translated"
+  },
+  "text_size_200": {
+   "text": "Tamanho do texto · 200%",
+   "source": "1343b88a",
+   "status": "machine-translated"
   }
  }
 }

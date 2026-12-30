@@ -8,6 +8,7 @@
 //! The NET1 destination grant (B review) and S's save step are separate,
 //! reviewed steps; the library already maps their outcomes.
 
+use nieuw_os_sdk_runtime::app_control;
 #[path = "../../system/src/support.rs"]
 mod support;
 // The app-slot startup words are the window-session slot ABI; reuse its reader.
@@ -19,7 +20,7 @@ mod input;
 use bootstrap::Bootstrap;
 use nieuw_os_download_portal::{Action, App, Failure};
 use nieuw_os_input_client::{AckOutcome, Binding, NativeTransport, Peek, Session as Input};
-use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
+use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_surface_protocol::client::Session as Surface;
 
 const TAG: u64 = 0x5359_5354_454d_0001;
@@ -59,24 +60,15 @@ fn send(to: SendEndpoint, op: u8) {
     fail(92)
 }
 /// Only init may steer this app; any cap, other sender or shape is refused.
-fn control(config: &Bootstrap) -> Option<Received> {
-    match native::receive(config.control) {
-        Ok(message) => {
-            if message.cap_count() != 0 {
-                let _ = native::close_received_caps(&message);
-                fail(93)
-            }
-            if message.sender() != config.init_pid
-                || message.tag() != TAG
-                || message.payload().len() != 1
-            {
-                fail(94)
-            }
-            Some(message)
-        }
-        Err(error) if error.is_again() => None,
-        Err(_) => fail(95),
-    }
+fn control(config: &Bootstrap) -> Option<app_control::Command> {
+    app_control::receive(
+        config.control,
+        config.init_pid,
+        TAG,
+        support::word(656) == 1,
+        None,
+    )
+    .unwrap_or_else(|fault| fail(fault as u64))
 }
 fn done(config: &Bootstrap) -> ! {
     send(config.registry, 3);

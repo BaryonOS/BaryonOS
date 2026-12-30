@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "7bdc69aba85c28f08b7873a3ffac533b2eeef3f3",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/sector-stop-1854",
+  "task": "Explain the firmware stop when the boot store reports a sector size other than 512 bytes (#1854, #1755).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In QEMU the firmware console identifies the unsupported sector size and advises preserving the disk. Disk layout tests check the message and absence of a signed handoff for every terminal case. This does not enable booting from a 4 KiB logical sector."
+}

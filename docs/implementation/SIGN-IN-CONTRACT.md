@@ -227,7 +227,11 @@ Limits the screen may rely on: a password of 1 to 128 bytes at sign-in and 8 to
 128 bytes at first use, no byte below 32 and not 127; a PIN of ASCII digits; an
 account name of 1 to 32 bytes of UTF-8; methods Password and LocalPin. No account has
 a PIN yet: the service refuses that method. The wire also has the method Recovery, with
-the 32 symbols of the key without spaces and hyphens; no page offers it yet.
+the 32 symbols of the key without spaces and hyphens; the service refuses it too.
+
+**A replaced screen** gets a new endpoint. The service answers only when the process that
+the kernel names as the screen is the one that asked, so no answer to an earlier screen
+reaches a later one.
 
 **One account for now.** The wire has room for 8 accounts, listed 5 at a time.
 Each account has its own epoch index in the TPM, so a second enrolment leaves the
@@ -242,7 +246,7 @@ outcome with reduced motion.
 
 ## 4. First use
 
-The service creates the first account in two exchanges, because the person must
+The service creates the first account in two required exchanges. The person must
 copy the recovery key before the account exists
 (ADR-O2-RECOVERY-20261210, item 5).
 
@@ -271,8 +275,9 @@ read would look free, and an enrolment would replace it.
    disk proves nothing, so the list stays `UNAVAILABLE` and first use stays closed: a
    second enrolment would replace the counter that the first record needs.
 4. Until the records are stored the account does not exist. Leaving the page, a
-   lock, a restart of the screen or of the service, or 10 minutes without a
-   match erases the name, the password and the recovery key.
+   lock, a restart of the screen or of the service, or reaching the copy
+   deadline erases the name, the password and the recovery key. The initial
+   deadline is ten minutes from receipt of `ENROL`.
    After the match a lock, a cancel or another screen ends the work before the next
    operation of the TPM. The lock is answered then, and the typed copy gets no answer.
    Once the write was sent, it completes, and the account exists.
@@ -288,13 +293,33 @@ screen keeps drawing while the service works. The answer goes to
 `EnrolFailure`, which is `Unavailable`, `Rejected` or the number of a group.
 The adapter gives each `begin` and `confirm` a number and drops an answer with an
 older number; `abandon` ends everything before it. The screen waits 60 seconds
-for an answer and 10 minutes for a matching copy; a wrong copy does not lengthen
-those 10 minutes, and a copy sent just before their end still gets its 60
-seconds. A clock that steps back ends first use. The two AUTH1 messages are
+for the key, 10 minutes for a matching copy and 345 seconds for the save after it.
+The initial check for empty records, the save and the read-back each have up to
+105 seconds. This leaves 30 seconds for other enrolment work. A wrong copy
+does not change the deadline, and a copy sent just before their end still gets
+its 345 seconds. When the save has no answer or ends with `Rejected`, the screen says
+that the outcome is not known until the list is read; only an empty list means that
+no account was made. A clock that steps back ends first use. The two required AUTH1 messages are
 `ENROL` (6), with the name and the password, and `CONFIRM` (8), with the length
 and at most 64 bytes of the typed copy. What the screen must do: `Unavailable`,
 say that an account cannot be made on this machine now, restart and shut down
-only; `Rejected`, say that the account was not made and read the list again.
+only; `Rejected`, read the list again and say that the account was not made only when
+the list is empty.
+
+For #1257 the service also accepts an optional `EXTEND` (9) while the key
+awaits a copy. The screen must offer this only on explicit user action in
+the last minute. The body is the original `ENROL` request ID (u64, little
+endian). Each extension uses a request ID higher than the original and
+every previously granted extension. For the same screen, offer and lock
+epoch, the service adds 600 seconds to the existing deadline at most ten
+times. The `GRANTED` reply adds nine bytes after the snapshot, the new count
+(u8) followed by the absolute monotonic deadline in ticks (u64, little
+endian). The key reply is unchanged. The screen must keep its old deadline
+until a matching grant arrives. An early request, replay or exhausted
+allowance gets `INVALID`. A missing or expired offer gets `LOCKED`.
+A queued grant is checked again before delivery. No extension stores
+records, opens a session or changes the save timeout. The prompt and
+screen reader announcement require separate interaction evidence.
 
 `AuthBroker::list_accounts` asks for the accounts and only sends too. The answer
 goes to `Shell::accounts_reply` and has three outcomes: the accounts, none, or
@@ -354,6 +379,10 @@ guess that was withdrawn, or one withdrawn before the comparison, changes no cou
 after a wrong one; after a check without a verdict it waits at least a second. The count of failures in every reply still differs, as after a
 guess that was not withdrawn. `BUSY` remains otherwise only during an enrolment or
 while another lock runs.
+The adapter of the service reports an outcome for every check, also after an error
+of the TPM or its deadline; without one, `VERIFY` stays at `BUSY`. It runs an
+enrolment and a withdrawn check one after the other. A new instance starts its first
+check only when the TPM is free, because it does not know of a check of the old one.
 A lock that init starts itself ends the attempt in the service as well, and a
 `VERIFY` or `ACTIVATE` that waits is then answered with `LOCKED`. The notice of
 such a lock can be late. The service reads the lock epoch from the kernel then: when
@@ -407,12 +436,11 @@ password is refused, because the recovery key must also open the epoch secret of
 Until files are encrypted with keys that depend on the sign-in, a sign-in protects a
 running computer and not its disk.
 
-**Sign-in with the recovery key.** The service opens the recovery record with the key,
-without the TPM. One attempt at a time, the count of failures and the growing delay are
-those of a password; the key has 128 random bits, so that count is not what protects it.
-It only signs in: it sets no new password and changes no record. The state of the boot
-is not checked on this way, which is why it also works after the TPM or the firmware
-changed.
+**Sign-in with the recovery key.** There is none in an ordinary start. Only the
+recovery environment accepts the key (`ADR-O2-RECOVERY`, item 5). `VERIFY` with that
+method is answered `INVALID` before any work on the key and without counting a failure.
+The service opens a recovery record in one case: at first use it checks the record that
+it just made.
 
 **Rules for later changes of the records.** They keep room for several users,
 administrators and companies without a change of the format now.

@@ -179,7 +179,10 @@ compile_error!("select one xHCI containment case");
 ))]
 compile_error!("native-virtio-snd-probe exclusively owns the single-CPU IF0 audio DMA fixture");
 // Issue 1755: the disk part is internal and only reachable through a profile.
-#[cfg(all(feature = "nvme-disk", not(feature = "native-nvme-probe")))]
+#[cfg(all(
+    feature = "nvme-disk",
+    not(any(feature = "native-nvme-probe", feature = "native-window-session-net"))
+))]
 compile_error!("nvme-disk is internal; select a profile that owns it");
 #[cfg(all(
     feature = "native-nvme-probe",

@@ -6,17 +6,17 @@
 //! there is no USB. All work is done by [`tick`], a few steps at a time.
 use super::{iommu, paging, FRAME_COUNT};
 use crate::serial;
-use boot_protocol::acpi::Discovery;
+use boot_protocol::{acpi::Discovery, dmar::Refusal};
 use core::{
     arch::asm,
     mem::MaybeUninit,
     ptr,
-    sync::atomic::{fence, AtomicBool, Ordering},
+    sync::atomic::{fence, AtomicU8, Ordering},
 };
 use driver_core::PciAddress;
 use kernel_core::{device_execution as device, Frames, PAGE};
 use nieuw_os_xhci::{
-    controller::{self, written, Event},
+    controller::{self, written, Event, Takeover},
     input::Queue,
 };
 use pci_core::{ConfigError, PciConfigAccess};
@@ -28,10 +28,14 @@ const INT_DISABLE: u16 = 1 << 10;
 /// Calls of the driver in one tick. Each has a bounded amount of work.
 const STEPS: usize = 4;
 
-/// Why there is no USB. The number is on the serial line.
+/// Reads of the clock without any change after which it stands still. One millisecond takes
+/// a few hundred.
+const CLOCK_LIMIT: u32 = 100_000;
+
+/// Why there is no USB. The number is on the serial line. A number never changes its meaning.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Error {
-    /// No controller that an IOMMU contains.
+    /// There is no controller.
     None = 1,
     Pci,
     /// The registers do not fit in the window, or lie over those of the IOMMU.
@@ -42,6 +46,62 @@ enum Error {
     Isolation,
     /// The driver does not support this controller.
     Driver,
+    /// The firmware does not give the controller away.
+    Firmware,
+    /// The firmware describes no IOMMU that the kernel can use.
+    Table,
+    Width,
+    Structure,
+    /// It is not clear which unit stands before the controller.
+    Unit,
+    UnitRegisters,
+    Special,
+    /// Another device behind the unit needs memory that the firmware reserved for it.
+    Reserved,
+    /// The picture comes from memory, through the same unit.
+    #[cfg_attr(not(feature = "framebuffer"), allow(dead_code))]
+    Picture,
+    /// The controller is behind a bridge.
+    Bridge,
+    /// The unit cannot do what is needed.
+    Hardware,
+    /// The firmware left the unit on.
+    InUse,
+    /// The firmware keeps the controller from memory that it needs.
+    Protected,
+    /// The clock stands still.
+    Clock,
+}
+impl From<Refusal> for Error {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::Table => Self::Table,
+            Refusal::Width => Self::Width,
+            Refusal::Structure => Self::Structure,
+            Refusal::Unit => Self::Unit,
+            Refusal::Registers => Self::UnitRegisters,
+            Refusal::Special => Self::Special,
+            Refusal::Reserved => Self::Reserved,
+        }
+    }
+}
+impl From<controller::Error> for Error {
+    fn from(error: controller::Error) -> Self {
+        match error {
+            controller::Error::Firmware => Self::Firmware,
+            _ => Self::Driver,
+        }
+    }
+}
+impl From<iommu::Error> for Error {
+    fn from(error: iommu::Error) -> Self {
+        match error {
+            iommu::Error::Unsupported => Self::Hardware,
+            iommu::Error::Busy => Self::InUse,
+            iommu::Error::Protected => Self::Protected,
+            _ => Self::Isolation,
+        }
+    }
 }
 
 /// PCI mechanism 1. Used with interrupts off, by one processor.
@@ -121,6 +181,127 @@ fn set_command(address: PciAddress, command: u16) -> Result<(), Error> {
         return Err(Error::Pci);
     }
     Ok(())
+}
+
+/// Keeps a controller from memory. The firmware can still be its owner, so its registers stay
+/// where they are.
+fn no_memory(address: PciAddress) -> Result<(), Error> {
+    let read = || Pci.read_u32(address, COMMAND).map_err(|_| Error::Pci);
+    let command = read()? as u16;
+    if command & BUS_MASTER != 0 {
+        Pci.write_u16(address, COMMAND, command & !BUS_MASTER)
+            .map_err(|_| Error::Pci)?;
+        if read()? as u16 & BUS_MASTER != 0 {
+            return Err(Error::Pci);
+        }
+    }
+    Ok(())
+}
+
+/// The same for every controller but this one.
+fn controllers_off(except: Option<PciAddress>) -> Result<(), Error> {
+    let mut off = Ok(());
+    pci_core::inventory(&mut Pci, |found| {
+        if nieuw_os_xhci::is_controller(&found) && Some(found.address) != except {
+            off = off.and(no_memory(found.address));
+        }
+    })
+    .map_err(|_| Error::Pci)?;
+    off
+}
+
+/// The registers of the unit that can contain this controller.
+fn containment(discovery: &Discovery, address: PciAddress) -> Result<(u64, u64), Error> {
+    if address.segment != 0 || address.bus != 0 {
+        return Err(Error::Bridge);
+    }
+    if let Some(unit) = discovery.native_amd_unit(address.device, address.function) {
+        return Ok((unit.register_base, boot_protocol::ivrs::REGISTER_BYTES));
+    }
+    let unit = discovery.intel_unit(address.device, address.function)?;
+    #[cfg(feature = "framebuffer")]
+    if picture_needs(discovery, unit)? {
+        return Err(Error::Picture);
+    }
+    Ok((unit.register_base, unit.register_bytes))
+}
+
+/// Whether the picture can come from memory through this unit, which then stops it. A card
+/// that has the picture in its own memory does not read it through the unit.
+#[cfg(feature = "framebuffer")]
+fn picture_needs(
+    discovery: &Discovery,
+    unit: &boot_protocol::acpi::DmarUnit,
+) -> Result<bool, Error> {
+    const INTEL: u16 = 0x8086;
+    let picture = crate::framebuffer::descriptor().base;
+    if picture == 0 {
+        return Ok(false);
+    }
+    // Without an answer about a device behind a bridge, it counts as behind this unit.
+    let shares = |place: PciAddress| {
+        place.bus != 0 || discovery.may_share(unit, [place.device, place.function])
+    };
+    if let Some(card) = pci_core::display_at(&mut Pci, picture).map_err(|_| Error::Pci)? {
+        // Graphics in an Intel processor have an address range for the picture, but no memory.
+        return Ok(card.vendor == INTEL && card.address.bus == 0 && shares(card.address));
+    }
+    let (mut needs, mut displays) = (false, false);
+    pci_core::inventory(&mut Pci, |found| {
+        displays |= found.class == 3;
+        needs |= found.class == 3 && shares(found.address);
+    })
+    .map_err(|_| Error::Pci)?;
+    // A picture without any display device is unclear.
+    Ok(needs || !displays)
+}
+
+/// Milliseconds from the timer chip, which counts down 65536 steps at 1193182 Hz. The
+/// caller reads it many times in one round (55 ms); a missed round only delays.
+struct Clock {
+    last: u16,
+    steps: u64,
+}
+impl Clock {
+    fn new() -> Self {
+        // SAFETY: Before M3 nothing else uses the timer, and M3 programs it again.
+        unsafe {
+            asm!("out 0x43, al", "xor eax, eax", "out 0x40, al", "out 0x40, al",
+                inout("eax") 0x34 => _, options(nomem, nostack));
+        }
+        Self { last: 0, steps: 0 }
+    }
+    fn now(&mut self) -> u64 {
+        let count: u16;
+        // SAFETY: Latches and reads the counter that `new` started.
+        unsafe {
+            asm!("xor eax, eax", "out 0x43, al", "in al, 0x40", "mov ah, al", "in al, 0x40",
+                "xchg al, ah", out("ax") count, options(nomem, nostack));
+        }
+        self.steps += u64::from(self.last.wrapping_sub(count));
+        self.last = count;
+        self.steps * 1000 / 1_193_182
+    }
+}
+
+/// Takes the controller from the firmware and stops it. This waits: at most about three
+/// seconds, and only when the firmware or the controller does not answer.
+fn take_over(memory: &mut Memory) -> Result<(), Error> {
+    let mut clock = Clock::new();
+    let mut takeover = Takeover::start(memory, 0)?;
+    let (mut last, mut same) = (0, 0);
+    loop {
+        let now = clock.now();
+        if takeover.poll(memory, now)? {
+            serial::hex(b"HANDOVER:MS:", now);
+            return Ok(());
+        }
+        same = if now == last { same + 1 } else { 0 };
+        last = now;
+        if same == CLOCK_LIMIT {
+            return Err(Error::Clock);
+        }
+    }
 }
 
 fn mask_pci_interrupts(address: PciAddress) -> Result<(), Error> {
@@ -238,14 +419,17 @@ struct Live {
     _grants: [device::DmaGrant; 2],
     state: State,
     queue: Queue,
-    #[cfg(feature = "session-xhci-hid")]
     present: u32,
 }
 static mut LEASE: MaybeUninit<device::DeviceLease> = MaybeUninit::uninit();
 static mut LIVE: Option<Live> = None;
-static STARTED: AtomicBool = AtomicBool::new(false);
+// 0: unattempted, 1: staging, 2: published; one attempt, under the existing kernel exclusion.
+static STARTED: AtomicU8 = AtomicU8::new(0);
 
 fn live() -> Option<&'static mut Live> {
+    if STARTED.load(Ordering::Acquire) != 2 {
+        return None;
+    }
     // SAFETY: One processor uses this with interrupts off: M2 before M3 starts, and then the
     // tick and call 0x85 with KERNEL held. No caller keeps the reference or nests another.
     unsafe { (*ptr::addr_of_mut!(LIVE)).as_mut() }
@@ -280,21 +464,18 @@ impl Live {
                 return Ok(true);
             }
             Some(Event::Ready(_)) => {
-                #[cfg(feature = "session-xhci-hid")]
-                {
-                    self.present += 1;
-                }
+                self.present += 1;
                 serial::write(b"USB:READY\n");
             }
             Some(Event::Removed(_)) => {
                 serial::write(b"USB:REMOVED\n");
-                // Only in the test image: no device left stands for a controller that fails.
-                #[cfg(feature = "session-xhci-hid")]
-                {
-                    self.present -= 1;
-                    if self.present == 0 {
-                        return Err(Error::Driver);
-                    }
+                self.present = self.present.checked_sub(1).ok_or(Error::Driver)?;
+                if self.present == 0 {
+                    // Queued changes no longer prove that an input device is available.
+                    self.queue.lose();
+                    // Only the test image treats the last removal as controller failure.
+                    #[cfg(feature = "session-xhci-hid")]
+                    return Err(Error::Driver);
                 }
             }
             Some(Event::Refused { reason, .. }) => serial::hex(b"USB:REFUSED:", reason as u64),
@@ -322,6 +503,8 @@ pub(super) fn tick(now: u64) {
             // it again here if real controllers show that this happens.
             if let Err(error) = result {
                 serial::hex(b"USB:STOPPED:", error as u64);
+                #[cfg(feature = "usb-input")]
+                serial::write(b"USB:SUPPORT:U0\n");
                 live.stop(now);
             }
         }
@@ -355,6 +538,10 @@ pub(super) fn starting() -> bool {
 pub(super) fn running() -> bool {
     live().is_some_and(|live| matches!(live.state, State::Run))
 }
+#[cfg(feature = "usb-input")]
+pub(super) fn input_ready() -> bool {
+    live().is_some_and(|live| live.state == State::Run && live.present != 0)
+}
 /// Before the computer turns off or restarts.
 #[cfg(feature = "usb-input")]
 pub(super) fn quiet() {
@@ -363,44 +550,55 @@ pub(super) fn quiet() {
     }
 }
 
-/// Finds the first controller that an IOMMU contains and prepares it. The other ones may
-/// not reach memory. `event_page` replaces the address of the page that the controller
-/// writes first, for the tests of the containment.
+/// Prepares the first controller that an IOMMU contains, with bus mastering still off. No
+/// controller may reach memory after this, whatever went wrong. Firmware that did not give one
+/// away can turn that on again; there is no protection against that.
 fn start(
     discovery: &Discovery,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
     event_page: Option<u64>,
 ) -> Result<(), Error> {
-    if STARTED.swap(true, Ordering::AcqRel) {
+    if STARTED
+        .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
         return Err(Error::Memory);
     }
-    let unit = |address: PciAddress| {
-        if address.segment != 0 || address.bus != 0 {
-            return None;
-        }
-        let (device, function) = (address.device, address.function);
-        discovery
-            .native_dma_unit(device, function)
-            .map(|unit| (unit.register_base, unit.register_bytes))
-            .or_else(|| {
-                let unit = discovery.native_amd_unit(device, function)?;
-                Some((unit.register_base, boot_protocol::ivrs::REGISTER_BYTES))
-            })
-    };
-    // The firmware may have left any of them with access to memory, also the chosen one.
-    let found = nieuw_os_xhci::discover(
-        Pci,
-        |address| set_command(address, INT_DISABLE).is_ok(),
-        |address| unit(address).is_some(),
-    )
+    let prepared = prepare(discovery, frames, paging, event_page);
+    let off = controllers_off(None);
+    prepared?;
+    if let Err(error) = off {
+        // SAFETY: This is the sole startup attempt, before M3. Phase 1 keeps the
+        // fully staged value inaccessible through `live`; drop it as on a failed local result.
+        unsafe { *ptr::addr_of_mut!(LIVE) = None };
+        return Err(error);
+    }
+    STARTED.store(2, Ordering::Release);
+    Ok(())
+}
+
+/// `event_page` replaces the address of the page that the controller writes first, for the
+/// tests of the containment.
+fn prepare(
+    discovery: &Discovery,
+    frames: &mut Frames<FRAME_COUNT>,
+    paging: &mut paging::Paging,
+    event_page: Option<u64>,
+) -> Result<(), Error> {
+    // Why the first controller that was found has no containment.
+    let mut refusal = None;
+    let found = nieuw_os_xhci::discover(Pci, |address| {
+        let result = containment(discovery, address);
+        refusal = refusal.or(result.err());
+        result.is_ok()
+    })
     .map_err(|error| match error {
-        nieuw_os_xhci::Error::NotFound => Error::None,
+        nieuw_os_xhci::Error::NotFound => refusal.unwrap_or(Error::None),
         _ => Error::Pci,
     })?;
     let (address, bar) = (found.address(), found.bar0());
-    let (base, bytes) = unit(address).ok_or(Error::None)?;
-    mask_pci_interrupts(address)?;
+    let (base, bytes) = containment(discovery, address)?;
     if bar.size() > paging::XHCI_BYTES
         || bar.base() < base + bytes && base < bar.base() + bar.size()
     {
@@ -411,12 +609,19 @@ fn start(
             .map_native_device(frames, paging::XHCI_MMIO + offset, bar.base() + offset)
             .map_err(|_| Error::Registers)?;
     }
-    set_command(address, MEMORY | INT_DISABLE)?;
+    // The others are of no use, so they need not wait for the hand-over of this one.
+    controllers_off(Some(address))?;
+    // Until the firmware gives the controller away, it can need its access to memory.
+    let command = Pci.read_u32(address, COMMAND).map_err(|_| Error::Pci)? as u16;
+    set_command(address, MEMORY | INT_DISABLE | command & BUS_MASTER)?;
     let mut memory = Memory {
         bytes: bar.size(),
         pages: 0,
         place: [(0, 0); device::MAX_DMA_PAGES],
     };
+    take_over(&mut memory)?;
+    set_command(address, MEMORY | INT_DISABLE)?;
+    mask_pci_interrupts(address)?;
     let pages = controller::pages_needed(&memory).map_err(|_| Error::Driver)?;
     if pages > device::MAX_DMA_PAGES {
         return Err(Error::TooManyPages);
@@ -466,8 +671,7 @@ fn start(
     ];
     // SAFETY: STARTED admits this once, before M3; the slot is never written or moved again.
     let lease = unsafe { (*ptr::addr_of_mut!(LEASE)).write(lease) };
-    let domain = iommu::establish(discovery, frames, paging, lease, &[&grants[0], &grants[1]])
-        .map_err(|_| Error::Isolation)?;
+    let domain = iommu::establish(discovery, frames, paging, lease, &[&grants[0], &grants[1]])?;
     let mut next = [(0, 0); 2];
     for (index, next) in next.iter_mut().enumerate() {
         let physical = lease
@@ -488,8 +692,10 @@ fn start(
     }
     memory.pages = pages;
     paging.audit(frames);
-    let controller = controller::Controller::start(memory, 1, 0).map_err(|_| Error::Driver)?;
-    // SAFETY: As for LEASE; `live` has no other caller before M3.
+    let controller = controller::Controller::start(memory, 1, 0)?;
+    // SAFETY: The one startup attempt runs before M3 with interrupts off. Staging
+    // in the existing static avoids large Live return copies; phase 2 publishes only
+    // after controllers_off succeeds, and `live` cannot expose this phase-1 value.
     unsafe {
         *ptr::addr_of_mut!(LIVE) = Some(Live {
             controller,
@@ -498,7 +704,6 @@ fn start(
             _grants: grants,
             state: State::Reset,
             queue: Queue::NEW,
-            #[cfg(feature = "session-xhci-hid")]
             present: 0,
         });
     }
@@ -514,7 +719,30 @@ pub(super) fn start_session(
 ) {
     match start(discovery, frames, paging, None) {
         Ok(()) => serial::write(b"USB:STARTED\n"),
-        Err(error) => serial::hex(b"USB:UNAVAILABLE:", error as u64),
+        Err(error) => {
+            use boot_protocol::acpi::Availability;
+            serial::hex(b"USB:UNAVAILABLE:", error as u64);
+            // A damaged IVRS still has an entry in the ACPI root.
+            let missing =
+                discovery.availability == Availability::MissingDmar && !discovery.has_ivrs;
+            serial::write(match error {
+                Error::Table if missing => b"USB:SUPPORT:U1\n",
+                Error::Table
+                | Error::Width
+                | Error::Structure
+                | Error::Unit
+                | Error::UnitRegisters
+                | Error::Special => b"USB:SUPPORT:U2\n",
+                Error::Picture => b"USB:SUPPORT:U3\n",
+                Error::Reserved | Error::Protected => b"USB:SUPPORT:U4\n",
+                Error::Hardware => b"USB:SUPPORT:U5\n",
+                Error::InUse => b"USB:SUPPORT:U6\n",
+                Error::Firmware => b"USB:SUPPORT:U7\n",
+                Error::Bridge => b"USB:SUPPORT:U8\n",
+                Error::None => b"USB:SUPPORT:U9\n",
+                _ => b"USB:SUPPORT:U0\n",
+            });
+        }
     }
 }
 
@@ -526,34 +754,67 @@ mod probe {
     use super::*;
     use kernel_core::Owner;
 
-    /// Milliseconds from the timer chip, which counts down 65536 steps at 1193182 Hz. The
-    /// caller reads it many times in one round (55 ms); a missed round only delays.
-    struct Clock {
-        last: u16,
-        steps: u64,
-    }
-    impl Clock {
-        fn new() -> Self {
-            // SAFETY: The probe owns the timer: no scheduler runs, and it ends in an exit.
-            unsafe {
-                asm!("out 0x43, al", "xor eax, eax", "out 0x40, al", "out 0x40, al",
-                    inout("eax") 0x34 => _, options(nomem, nostack));
-            }
-            Self { last: 0, steps: 0 }
+    /// QEMU's `edu`, which writes to any address on request: another device behind the same
+    /// unit as the controller.
+    struct Neighbour;
+    impl Neighbour {
+        const REGISTERS: u64 = paging::IOMMU_MMIO + paging::IOMMU_BYTES;
+        fn find(frames: &mut Frames<FRAME_COUNT>, paging: &mut paging::Paging) -> Option<Self> {
+            let mut place = None;
+            pci_core::inventory(&mut Pci, |found| {
+                if (found.vendor, found.device) == (0x1234, 0x11e8) {
+                    place = Some(found.address);
+                }
+            })
+            .expect("PCI scan");
+            let bar = u64::from(Pci.read_u32(place?, 0x10).expect("BAR") & !15);
+            paging
+                .map_native_device(frames, Self::REGISTERS, bar)
+                .expect("registers of the neighbour");
+            set_command(place?, MEMORY | BUS_MASTER | INT_DISABLE).expect("neighbour");
+            Some(Self)
         }
-        fn now(&mut self) -> u64 {
-            let count: u16;
-            // SAFETY: Latches and reads the counter that `new` started.
-            unsafe {
-                asm!("xor eax, eax", "out 0x43, al", "in al, 0x40", "mov ah, al", "in al, 0x40",
-                    "xchg al, ah", out("ax") count, options(nomem, nostack));
+        /// Writes eight zero bytes to `address`, or tries to.
+        fn write_to(&self, address: u64) {
+            let register = |offset: u64| (Self::REGISTERS + offset) as *mut u64;
+            for (offset, value) in [(0x80, 0x4_0000), (0x88, address), (0x90, 8), (0x98, 3)] {
+                // SAFETY: Aligned registers in the page that `find` mapped; no other user.
+                unsafe { register(offset).write_volatile(value) }
             }
-            self.steps += u64::from(self.last.wrapping_sub(count));
-            self.last = count;
-            self.steps * 1000 / 1_193_182
+            // SAFETY: As above.
+            while unsafe { register(0x98).read_volatile() } & 1 != 0 {
+                core::hint::spin_loop();
+            }
         }
     }
 
+    fn fill(page: u64) {
+        paging::physical(page, |bytes| {
+            // SAFETY: The caller has this page for itself; this is exactly its length.
+            unsafe { ptr::write_bytes(bytes, 0xa5, PAGE as usize) }
+        });
+    }
+    fn intact(page: u64) -> bool {
+        paging::physical_read(page, |bytes| {
+            // SAFETY: Reads exactly this page.
+            (0..PAGE as usize).all(|index| unsafe { bytes.add(index).read_volatile() } == 0xa5)
+        })
+    }
+
+    /// How many USB controllers may reach memory; `all` first lets every one.
+    fn controllers_on(all: bool) -> usize {
+        let mut on = 0;
+        pci_core::inventory(&mut Pci, |found| {
+            if nieuw_os_xhci::is_controller(&found) {
+                if all {
+                    set_command(found.address, MEMORY | INT_DISABLE | BUS_MASTER).expect("command");
+                }
+                on += usize::from(bus_mastering(found.address));
+            }
+        })
+        .expect("PCI scan");
+        on
+    }
     fn bus_mastering(address: PciAddress) -> bool {
         Pci.read_u32(address, COMMAND)
             .is_ok_and(|command| command & u32::from(BUS_MASTER) != 0)
@@ -565,14 +826,15 @@ mod probe {
         paging: &mut paging::Paging,
     ) {
         serial::write(b"XHCI:BEGIN\n");
-        let guard = frames
-            .allocate(Owner::Kernel, |page| {
-                paging::physical(page, |bytes| {
-                    // SAFETY: The allocator's exclusive page, for exactly its length.
-                    unsafe { ptr::write_bytes(bytes, 0xa5, PAGE as usize) }
-                })
-            })
-            .expect("guard page");
+        let guard = frames.allocate(Owner::Kernel, fill).expect("guard page");
+        let neighbour = Neighbour::find(frames, paging);
+        if let Some(neighbour) = &neighbour {
+            // Without translation the same write arrives.
+            neighbour.write_to(guard);
+            assert!(!intact(guard), "the neighbour does not write");
+            fill(guard);
+            serial::write(b"XHCI:NEIGHBOUR:WRITES\n");
+        }
         let window = iommu::IOVA_BASE..iommu::IOVA_BASE + (device::MAX_DMA_PAGES as u64) * PAGE;
         assert!(
             !window.contains(&guard),
@@ -587,17 +849,13 @@ mod probe {
         } else {
             None
         };
+        // As firmware leaves them.
+        let controllers = controllers_on(true);
+        assert_eq!(controllers, if neighbour.is_some() { 2 } else { 1 });
         let started = start(discovery, frames, paging, refused);
+        assert_eq!(controllers_on(false), 0, "bus mastering after the start");
         if cfg!(feature = "test-xhci-no-dmar") {
-            assert_eq!(started, Err(Error::None), "DMA without containment");
-            let mut on = 0;
-            pci_core::enumerate(&mut Pci, |found| {
-                let xhci =
-                    (found.class, found.subclass, found.programming_interface) == (0x0c, 3, 0x30);
-                on += u32::from(xhci && bus_mastering(found.address));
-            })
-            .expect("PCI scan");
-            assert_eq!(on, 0, "bus mastering without containment");
+            assert_eq!(started, Err(Error::Table), "DMA without containment");
             paging.audit(frames);
             serial::write(b"XHCI:NO_DMAR:BUS_MASTER_BLOCKED\nXHCI:PASS\n");
             serial::exit(0x10);
@@ -636,6 +894,12 @@ mod probe {
             }
             while let Some(record) = live.queue.pop() {
                 serial::hex(b"USB:INPUT:", u32::from_be_bytes(record).into());
+                if let (Some(neighbour), [1, 4, 0, 0]) = (&neighbour, record) {
+                    neighbour.write_to(guard);
+                    assert!(intact(guard), "the neighbour reached memory");
+                    assert_eq!(live.domain.fault(), Ok(None), "a fault of the neighbour");
+                    serial::write(b"XHCI:NEIGHBOUR:STOPPED\n");
+                }
                 if record == [1, 0x29, 0, 0] && live.state == State::Run {
                     live.stop(now);
                 }
@@ -646,11 +910,7 @@ mod probe {
             core::hint::spin_loop();
         }
         assert_eq!(denied, refused.is_some());
-        let unchanged = paging::physical_read(guard, |bytes| {
-            // SAFETY: Reads exactly the one guard page.
-            (0..PAGE as usize).all(|index| unsafe { bytes.add(index).read_volatile() } == 0xa5)
-        });
-        assert!(unchanged, "the guard page was written");
+        assert!(intact(guard), "the guard page was written");
         paging.audit(frames);
         serial::write(b"XHCI:GUARD:UNCHANGED\nXHCI:QUIESCE:PASS\nXHCI:PAGES:RETAINED\nXHCI:PASS\n");
         serial::exit(0x10)

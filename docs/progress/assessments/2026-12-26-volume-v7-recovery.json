@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "3e72d6e06dd71dbd6e01c1c1a68359ebb171bc3d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/volume-v7",
+  "task": "Integrate volume table v7 with shared disk reset recovery and preserve data on unmarked ranges",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The host volume service supports paged metadata, refuses unmarked ranges containing foreign data and invalidates staged changes after a failed disk barrier. The native volume service still uses earlier formats. Native installation and recovery on v7 remain open."
+}

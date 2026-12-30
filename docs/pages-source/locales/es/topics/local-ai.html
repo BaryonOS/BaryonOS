@@ -1,9 +1,11 @@
-<!-- source: 89825eda status: ai-verified -->
+<!-- source: 07c0093d status: ai-verified -->
 <h2>¿Para qué está pensada la IA local?</h2>
 <p>La dirección del producto trata la IA como una herramienta opcional para trabajos seleccionados de forma explícita, como aclarar, resumir, comparar o traducir material. La edición normal debe seguir siendo útil sin IA. El resultado de un modelo no crea un permiso ni autoriza una acción del sistema.</p>
 
-<h2>¿Puede la inferencia utilizar la nube?</h2>
-<p>No. Se exige que la inferencia de la IA del sistema se ejecute en el dispositivo del usuario, sin permiso de red para la inferencia, sin recurrir a un NAS como alternativa y sin solicitudes a un proveedor hechas sin avisar. La descarga de modelos es un proceso separado y autorizado de forma explícita que no debe recibir contexto de documentos, historial, índices ni claves de contenido.</p>
+<h2>¿Cuándo necesitas internet?</h2>
+<p>Según el diseño previsto, una vez que tengas el modelo en tu ordenador, podrás pedir un resumen del texto seleccionado sin conexión. El asistente del sistema no tendrá acceso a la red, aunque falte memoria.</p>
+<p>La descarga del modelo requiere un permiso aparte. El programa de descarga no tiene acceso a tus documentos, historial, índices ni claves de cifrado del contenido. Otras aplicaciones pueden tener sus propios permisos de red.</p>
+<p><a href="/docs/privacy/">¿Quién puede ver tus datos? <span aria-hidden="true">→</span></a></p>
 
 <h2>¿Cuál es el primer experimento?</h2>
 <p>El primer experimento aprobado consiste en evaluar un modelo pequeño con versión fijada y un motor candidato en Rust bajo requisitos acotados de memoria, contexto, cancelación y cálculo numérico. Las primeras tareas nativas son deliberadamente limitadas. La procedencia del modelo, la vinculación entre el tokenizador y la configuración, la calidad de las respuestas, la latencia y el consumo de recursos todavía deben medirse.</p>

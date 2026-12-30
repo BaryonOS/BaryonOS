@@ -121,6 +121,8 @@ pub struct App<'a, V: Transport, I: Transport, S: Transport> {
     surface_failed: bool,
     frame: u64,
     next_tile: u64,
+    /// Turns that the last step of a save waited for the picture.
+    held: u64,
     clipboard_enabled: bool,
     retained_enabled: bool,
     /// SUR1 version 2: changed tiles go out in batches with one reply.
@@ -169,6 +171,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             surface_failed: false,
             frame: 0,
             next_tile: 0,
+            held: 0,
             clipboard_enabled: false,
             retained_enabled: false,
             batched_enabled: false,
@@ -252,7 +255,6 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     /// and a closed or outstanding input or surface must keep the adapter runnable.
     /// A closed document connection has nothing left to wait for.
     pub fn can_idle(&self) -> bool {
-        let view = self.controller.view();
         let document = self.controller.document();
         self.step_succeeded
             && self.input_empty
@@ -264,10 +266,9 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             && !document.is_saving()
             && !document.is_uncertain()
             && !document.is_conflicted()
-            && !view.dirty
             && self.evidence.ready
-            && self.evidence.presented_generation == view.generation
-            && self.frame == view.generation
+            && self.controller.presented_generation() == Some(self.frame)
+            && self.evidence.presented_generation == self.frame
             && self.next_tile == self.geometry.tiles()
     }
     /// Read the current UI semantics from this app's own document state.
@@ -341,9 +342,15 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     }
     pub fn evidence(&self) -> Evidence {
         let mut evidence = self.evidence;
-        let view = self.controller.view();
-        evidence.ready &= !view.dirty && evidence.presented_generation == view.generation;
+        evidence.ready &=
+            self.controller.presented_generation() == Some(evidence.presented_generation);
         evidence
+    }
+    /// Diagnostic only. The current frame is complete and the catalogue has loaded.
+    pub fn ready_with_list(&self) -> bool {
+        let view = self.controller.view();
+        // evidence() already rejects dirty and superseded generations.
+        view.list_loaded && self.evidence().ready
     }
     pub fn observation(&self) -> Observation {
         let view = self.controller.view();
@@ -420,10 +427,14 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let Some(operation) = Operation::from_gesture(key) else {
             return Ok(None);
         };
+        // Check focus before requesting any text. The controller checks again after ACK.
+        if !self.controller.document_input_context() {
+            return Ok(None);
+        }
         let result = match operation {
             Operation::Copy => {
                 let cut = key.key == ui_core::PhysicalKey::X;
-                if cut && !self.controller.view().editable {
+                if cut && !self.controller.editable() {
                     return Ok(Some(ClipboardEffect::Feedback(
                         Status::ClipboardUnavailable,
                     )));
@@ -437,6 +448,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                     }
                 })
             }
+            Operation::Paste if !self.controller.editable() => return Ok(None),
             Operation::Paste => self
                 .input
                 .clipboard_paste(offer)
@@ -457,6 +469,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     }
     /// Only the Acknowledged branch may deliver an event, start a storage
     /// operation, or count an applied key/mouse action.
+    #[inline(never)]
     fn deliver_acknowledged(&mut self, offer: &Offer) -> Result<bool, Error> {
         let mut envelope = InputEnvelope {
             epoch: offer.epoch(),
@@ -499,8 +512,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                     && !key.modifiers.shift()
                     && !key.modifiers.super_key()
                 {
-                    self.controller
-                        .set_high_contrast(!self.controller.view().high_contrast)
+                    self.controller.toggle_high_contrast()
                 } else {
                     accepted
                 }
@@ -509,7 +521,10 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             Event::Appearance { high_contrast } => self
                 .controller
                 .set_language(offer.language())
-                .and_then(|()| self.controller.system_theme(high_contrast, offer.light())),
+                .and_then(|()| {
+                    self.controller
+                        .system_look(high_contrast, offer.light(), offer.text_percent())
+                }),
         };
         let accepted = result.is_ok();
         self.operation(result)?;
@@ -530,7 +545,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             }
             // Text typed now would be lost with the document that an app has got. It
             // waits in the queue until the caller has passed the notice on.
-            if self.controller.hands_over() {
+            if self.controller.hands_over() || self.controller.library_change_pending() {
                 break;
             }
             let offer = match self.input.peek() {
@@ -562,7 +577,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                             self.operation(result)?;
                         }
                         Some(ClipboardEffect::Cut) => {
-                            if self.controller.view().editable
+                            if self.controller.editable()
                                 && self.controller.clipboard_selection().is_some()
                             {
                                 let result = self.controller.insert("");
@@ -592,7 +607,23 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         }
         Ok(())
     }
-    fn save_step(&mut self) -> Result<(), Error> {
+    /// `shown`: the last step waits until the picture says that the save runs.
+    fn save_step(&mut self, shown: bool) -> Result<(), Error> {
+        let library = self.controller.library_change_pending();
+        if shown
+            && (library || self.controller.document().commits_next())
+            && self.controller.presented_generation().is_none()
+            && !self.surface_failed
+            && self.held < 2 * self.geometry.tiles()
+        {
+            self.held += 1;
+            return Ok(());
+        }
+        self.held = 0;
+        if library {
+            let result = self.controller.finish_library_change();
+            return self.operation(result);
+        }
         if self.controller.document().is_saving() {
             match self.controller.advance_save() {
                 Ok(true) => {
@@ -615,14 +646,17 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         Ok(())
     }
     /// One tile transaction of at most `limit` tiles (more than one only in a
-    /// batched session). Returns the tile budget used: the tiles blitted, or 1.
+    /// batched session). Charge the tiles blitted, at least one for progress,
+    /// or the entire remaining budget when idle.
     fn paint_step(&mut self, limit: usize) -> Result<usize, Error> {
-        if self.surface_failed || !self.controller.view().dirty {
-            return Ok(1);
+        // Return the remaining budget when idle so the caller need not build
+        // another view (including UTF-8 validation of the draft) to check it.
+        if self.surface_failed || self.controller.presented_generation().is_some() {
+            return Ok(limit);
         }
+        let mut view = self.controller.view();
         // A completed old frame never certifies a partial current paint.
         self.evidence.ready = false;
-        let mut view = self.controller.view();
         if view.generation != self.frame {
             // Keep tiles a superseded partial frame blitted out of
             // digest-proven RETAIN until the next complete frame.
@@ -674,7 +708,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let result = if retained != 0 {
             self.surface.retain(self.frame, self.next_tile, retained)
         } else {
-            let frame = Frame::new(view);
+            let frame = Frame::for_files(view);
             let last = self.geometry.tiles() - 1;
             let start = self.next_tile;
             let mut scanned = 0;
@@ -834,7 +868,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     pub fn step(&mut self) -> Result<(), Error> {
         self.step_succeeded = false;
         let input = self.input_step();
-        self.save_step()?;
+        self.save_step(false)?;
         let paint = self.paint_step(1).map(drop);
         let result = input.and(paint);
         self.step_succeeded = result.is_ok();
@@ -848,14 +882,13 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     /// The diagnostic one-tile `step` contract remains unchanged.
     pub fn step_interactive(&mut self) -> Result<(), Error> {
         self.step_succeeded = false;
+        self.controller.defer_library_changes(true);
         let input = self.input_step();
-        self.save_step()?;
+        self.controller.defer_library_changes(false);
+        self.save_step(true)?;
         let mut paint = Ok(());
         let mut budget = 4;
         while budget != 0 {
-            if self.surface_failed || !self.controller.view().dirty {
-                break;
-            }
             match self.paint_step(budget) {
                 Ok(used) => budget = budget.saturating_sub(used),
                 Err(error) => {
@@ -912,7 +945,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let viewport = nieuw_os_materiaal::Viewport::new(
             u32::from(geometry.assigned.width),
             u32::from(geometry.assigned.height),
-            self.controller.view().viewport.scale(),
+            self.controller.viewport().scale(),
             geometry.epoch,
         )
         .map_err(|_| Error::Binding)?;

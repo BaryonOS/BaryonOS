@@ -1,0 +1,90 @@
+"""Independent v7 record check for the one-note cold restart test.
+
+The caller verifies the root, active pages and partition bounds. Only ordinary
+saves of document zero with one data block per version are supported here.
+"""
+from __future__ import annotations
+
+import struct
+
+import volume_disk as disk
+
+
+HEAD = 24
+TAIL = 4056
+RECORD = 800
+DOCUMENT = 128
+VERSION = 224
+ENTRY = 20
+# After the sole data pointer the other 200 entries are empty, then padding.
+MAP_TAIL = (b"\xff" * 4 + bytes(16)) * 200 + bytes(disk.CHUNK - 201 * ENTRY)
+
+
+def _version(raw: bytes, expected: int, block) -> dict:
+    revision, length, remaining, checksum, origin = struct.unpack_from("<5Q", raw)
+    top, check = struct.unpack_from("<IQ", raw, 72)
+    size, depth, flags = raw[92:95]
+    name = raw[40:40 + size]
+    if (revision != expected or not 0 < length <= disk.CHUNK or remaining != length
+            or origin or depth != 1 or flags or size > disk.NAME or not disk.valid_name(name)
+            or any(raw[40 + size:72]) or any(raw[84:92]) or any(raw[95:])):
+        raise ValueError("invalid or unsupported v7 note version")
+
+    mapping = block(top, check)
+    number, check = struct.unpack_from("<IQ", mapping)
+    if any(mapping[12:ENTRY]) or mapping[ENTRY:] != MAP_TAIL:
+        raise ValueError("unexpected v7 note map entries or padding")
+    data = block(number, check)
+    if any(data[length:]) or disk.fnv(data[:length]) != checksum:
+        raise ValueError("invalid v7 note bytes or padding")
+    return dict(revision=revision, length=length, name=name.decode("utf-8"),
+                content_revision=None, chunks=[number], content_hex=data[:length].hex())
+
+
+def records(read, pages: list[bytes], allocated: set[int], content: int,
+            blocks: int, clock: int, volume: bytes) -> list[dict]:
+    """Decode verified record pages. Both read and content use volume-relative sectors."""
+    if len(volume) != 16 or not any(volume) or content < 0 or blocks <= 0:
+        raise ValueError("invalid v7 content range or volume identifier")
+    # Creation initializes seven pages for the first 32 document numbers.
+    if len(pages) != 7 or any(len(page) != disk.CHUNK for page in pages):
+        raise ValueError("unexpected v7 record page count or size")
+    if any(pages[0][HEAD + RECORD:TAIL]) or any(any(page[HEAD:TAIL]) for page in pages[1:]):
+        raise ValueError("unexpected additional v7 document")
+
+    raw = pages[0][HEAD:HEAD + RECORD]
+    revision, request, created, modified = struct.unpack_from("<4Q", raw)
+    tags, kind, present, collection, installed, state, history, recovered = struct.unpack_from(
+        "<IH6B", raw, 64)
+    if (not 0 < revision <= clock or not request or not 0 < created <= modified <= clock
+            or present != 1 or tags or kind or collection or installed or state or recovered
+            or history != min(revision - 1, disk.HISTORY)
+            or any(raw[32:64]) or any(raw[76:DOCUMENT])
+            or any(raw[DOCUMENT + (history + 1) * VERSION:])):
+        raise ValueError("invalid or unsupported v7 note record")
+
+    seen = set()
+    seed = disk.fnv(volume)
+
+    def block(number: int, checksum: int) -> bytes:
+        if number >= blocks or number not in allocated or number in seen:
+            raise ValueError("invalid, missing or repeated v7 note block")
+        seen.add(number)
+        data = read(content + number * disk.CHUNK_SECTORS, disk.CHUNK_SECTORS)
+        if len(data) != disk.CHUNK or disk.fnv(data, seed) != checksum:
+            raise ValueError("v7 note block short or checksum mismatch")
+        return data
+
+    versions = []
+    for index in range(history + 1):
+        start = DOCUMENT + index * VERSION
+        versions.append(_version(raw[start:start + VERSION], revision - index, block))
+    if seen != allocated:
+        raise ValueError("unreferenced v7 blocks")
+
+    objects = [dict(object=i, revision=0, request_id=0, created=0, modified=0,
+                    present=False, collection=0, tags=0, kind=0, versions=[])
+               for i in range(disk.PER_DOMAIN)]
+    objects[0].update(revision=revision, request_id=request, created=created, modified=modified,
+                      present=True, versions=versions)
+    return objects

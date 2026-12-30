@@ -1423,16 +1423,6 @@
    "source": "0a9c0c7d",
    "status": "ai-verified"
   },
-  "rights_error": {
-   "text": "Impossible de récupérer les autorisations pour le moment.",
-   "source": "ec2b2e30",
-   "status": "ai-verified"
-  },
-  "recovery_error": {
-   "text": "Les paramètres de récupération sont actuellement indisponibles.",
-   "source": "b524a5a0",
-   "status": "ai-verified"
-  },
   "lock_welcome": {
    "text": "Bienvenue",
    "source": "0e2226b5",
@@ -1754,8 +1744,8 @@
    "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Mot de passe oublié ? Elle ouvre vos fichiers. Notez-la sur papier.",
-   "source": "cb375501",
+   "text": "Notez-la sur papier.",
+   "source": "11c53ba7",
    "status": "ai-verified"
   },
   "recovery_key_once": {
@@ -1852,6 +1842,11 @@
    "text": "Annuler la restauration",
    "source": "c4961cf5",
    "status": "ai-verified"
+  },
+  "undo_change": {
+   "text": "Annuler la dernière modification",
+   "source": "1095dd19",
+   "status": "machine-translated"
   },
   "settings_already_default": {
    "text": "Valeurs par défaut déjà utilisées.",
@@ -2353,16 +2348,6 @@
    "source": "732e2e95",
    "status": "ai-verified"
   },
-  "permissions": {
-   "text": "Voir les autorisations",
-   "source": "92f9bdbd",
-   "status": "ai-verified"
-  },
-  "recovery": {
-   "text": "Paramètres de récupération",
-   "source": "ce275bcf",
-   "status": "ai-verified"
-  },
   "lock": {
    "text": "Verrouiller l'écran",
    "source": "f59d9abe",
@@ -2386,11 +2371,6 @@
   "restart": {
    "text": "Redémarrer",
    "source": "6b983a81",
-   "status": "ai-verified"
-  },
-  "storage_not_ready": {
-   "text": "Stockage non prêt. Échap pour revenir.",
-   "source": "5db85f31",
    "status": "ai-verified"
   },
   "storage_unconfirmed": {
@@ -2994,8 +2974,8 @@
    "status": "ai-verified"
   },
   "ins_why_medium": {
-   "text": "Baryon OS fonctionne actuellement depuis ce disque.",
-   "source": "5ee25197",
+   "text": "C'est un disque d'installation de Baryon OS.",
+   "source": "c40ba41e",
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
@@ -3158,10 +3138,15 @@
    "source": "93a8e45d",
    "status": "ai-verified"
   },
-  "sheets_closed": {
-   "text": "Tableur est fermé. Redémarrez pour l'utiliser.",
-   "source": "5c17b5d6",
-   "status": "ai-verified"
+  "sheets_saving": {
+   "text": "Tableur ne peut pas ouvrir un autre fichier. Vérifiez d'abord dans Tableur.",
+   "source": "6b8bd9cc",
+   "status": "machine-translated"
+  },
+  "sheets_saving_compact": {
+   "text": "Tableur traite un fichier.",
+   "source": "d57bb59b",
+   "status": "machine-translated"
   },
   "sheets_closed_compact": {
    "text": "Tableur est fermé.",
@@ -3257,6 +3242,26 @@
    "text": "Visionneuse d'images fermée.",
    "source": "4bce9507",
    "status": "ai-verified"
+  },
+  "photos_zoom_in": {
+   "text": "Agrandir",
+   "source": "0e47f09a",
+   "status": "machine-translated"
+  },
+  "photos_zoom_out": {
+   "text": "Réduire",
+   "source": "bc7b631a",
+   "status": "machine-translated"
+  },
+  "photos_rotate": {
+   "text": "Pivoter",
+   "source": "c3613b17",
+   "status": "machine-translated"
+  },
+  "photos_fit": {
+   "text": "Ajuster",
+   "source": "9f872ed4",
+   "status": "machine-translated"
   },
   "downloads_title": {
    "text": "Portail de téléchargement",
@@ -3872,6 +3877,26 @@
    "text": "Mises à jour",
    "source": "22e2bada",
    "status": "ai-verified"
+  },
+  "text_size_100": {
+   "text": "Taille du texte · 100%",
+   "source": "93bc5daa",
+   "status": "machine-translated"
+  },
+  "text_size_125": {
+   "text": "Taille du texte · 125%",
+   "source": "47ff7fe6",
+   "status": "machine-translated"
+  },
+  "text_size_150": {
+   "text": "Taille du texte · 150%",
+   "source": "c41a41cd",
+   "status": "machine-translated"
+  },
+  "text_size_200": {
+   "text": "Taille du texte · 200%",
+   "source": "1343b88a",
+   "status": "machine-translated"
   }
  }
 }

@@ -22,6 +22,14 @@ const D: (u32, u32, u32) = (1280, 720, 1);
 const PID: u64 = 77;
 
 fn click(shell: &mut Shell, label: &str) {
+    // With larger letters the name of the page opens the list of pages.
+    let closed =
+        |c: &nieuw_os_window_session::shell::Control| c.label == label && c.bounds.width == 0;
+    if shell.controls(D.0, D.1, D.2).iter().flatten().any(closed) {
+        let page = shell.heading().to_owned();
+        assert_ne!(page, label);
+        click(shell, &page);
+    }
     let b = shell
         .controls(D.0, D.1, D.2)
         .into_iter()
@@ -100,24 +108,49 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     scene.shell.connect_settings(PID, 9, 300, 0);
     answer(&mut scene.shell, COMMITTED, Some(stored));
     let mut damage = Damage::new(D.0, D.1).unwrap();
-    let shown = scene.theme_change(None, &mut damage);
-    assert_eq!(shown, Some((Theme::Light, own)));
+    let shown = scene.look_change(None, &mut damage);
+    assert_eq!(
+        shown.map(|s| (s.theme, s.language)),
+        Some((Theme::Light, own))
+    );
+    assert_eq!(shown.map(|s| s.text_percent), Some(125));
     while damage.next_tile().is_some() {}
 
     // Nothing changes before the choice is stored, or when storing it fails.
     let page = UI.time_language;
-    // LANGUAGE_KEYS of tools/run_settings.py.
     use PhysicalKey::{Enter, Tab, F3, I, N, S};
-    let keys = [F3, I, N, S, Enter].into_iter();
-    let keys = keys.chain([Tab; 10]).chain([Enter, Tab, Tab, Tab, Enter]);
-    for key in keys {
+    let press = |shell: &mut Shell, key| {
         let event = KeyboardEvent {
             key,
             action: KeyAction::Press,
             modifiers: KeyboardModifiers::default(),
         };
-        scene.shell.key(event, D.0, D.1, D.2);
+        shell.key(event, D.0, D.1, D.2);
+    };
+    let focused = |shell: &Shell| {
+        let row = shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap();
+        assert_ne!(row.bounds.width, 0);
+        row.label.to_owned()
+    };
+    // LANGUAGE_KEYS of tools/run_settings.py in the wide layout. Longer
+    // labels at 125% can collapse the list behind the current page title.
+    for key in [F3, I, N, S, Enter, Tab] {
+        press(&mut scene.shell, key);
     }
+    let compact = focused(&scene.shell) == scene.shell.heading();
+    if compact {
+        press(&mut scene.shell, Enter);
+    }
+    for _ in 0..if compact { 2 } else { 9 } {
+        press(&mut scene.shell, Tab);
+    }
+    assert_eq!(focused(&scene.shell), page);
+    press(&mut scene.shell, Enter);
+    for _ in 0..if compact { 1 } else { 3 } {
+        press(&mut scene.shell, Tab);
+    }
+    assert_eq!(focused(&scene.shell), UI.language);
+    press(&mut scene.shell, Enter);
     assert_eq!(scene.shell.heading(), page);
     let wanted = answer(&mut scene.shell, FAILED, Some(stored));
     let choice = proto::decode(wanted).unwrap();
@@ -126,7 +159,7 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     answer(&mut scene.shell, COMMITTED, Some(stored));
     assert_eq!(UI.language_tag, own);
     assert_eq!(scene.shell.notice(), UI.settings_not_saved);
-    assert_eq!(scene.theme_change(shown, &mut damage), None);
+    assert_eq!(scene.look_change(shown, &mut damage), None);
 
     // Once stored, the same page has the other words and every app is told.
     click(&mut scene.shell, UI.language);
@@ -147,8 +180,11 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     };
     assert!(shows(&scene.shell, UI.language));
     assert!(!shows(&scene.shell, old));
-    let shown = scene.theme_change(shown, &mut damage);
-    assert_eq!(shown, Some((Theme::Light, other)));
+    let shown = scene.look_change(shown, &mut damage);
+    assert_eq!(
+        shown.map(|s| (s.theme, s.language)),
+        Some((Theme::Light, other))
+    );
     assert!(damage.has_pending());
 
     // Nothing is left of the words that were there before: the desktop equals
@@ -185,4 +221,49 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     assert_eq!(UI.language_tag, own);
     let network = network_line(&mut scene.shell);
     assert!(network.contains(lost.label()) && !network.contains(old));
+
+    text_size_in_every_language();
+}
+
+fn text_size_in_every_language() {
+    use nieuw_os_graphics::probe;
+    use nieuw_os_window_session::settings::{PointerSize, Settings, Target, View};
+
+    let area = Rect::new(0, 0, 800, 456);
+    let mut pixels = vec![0; (area.width * area.height) as usize];
+    probe::in_every_language(|tag| {
+        for category in [3, 8] {
+            for percent in nieuw_os_input_core::wire::TEXT_STEPS {
+                let mut state = Settings::new();
+                state.text_percent = percent;
+                state.select(category);
+                let mut view = View {
+                    query: "",
+                    focus: 0,
+                    reduced_motion: false,
+                    pointer: (PointerSize::Standard, false),
+                    app_count: 5,
+                    network_detail: "",
+                    persistent: true,
+                };
+                view.focus = state
+                    .controls(area, 1, view)
+                    .iter()
+                    .flatten()
+                    .position(|c| c.target == Target::TextSize)
+                    .unwrap();
+                state.settle(area, 1, view);
+                let entry = state.controls(area, 1, view)[view.focus].unwrap();
+                assert!(
+                    entry.bounds.width > 0 && entry.label.contains(&percent.to_string()),
+                    "{tag} {percent}"
+                );
+                let mut canvas = Canvas::new(area, &mut pixels).unwrap();
+                let texts = probe::record(|| state.draw(&mut canvas, area, 1, view));
+                let mut faults = probe::faults(&texts);
+                faults.extend(probe::overlaps(&texts));
+                assert!(faults.is_empty(), "{tag} {category} {percent}: {faults:?}");
+            }
+        }
+    });
 }

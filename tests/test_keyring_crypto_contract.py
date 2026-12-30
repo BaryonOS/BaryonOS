@@ -17,7 +17,7 @@ BUILDERS = (
     "sdk/examples/system/build.py",
 )
 AEAD_CHECKSUM = "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb"
-CIPHER_CHECKSUM = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
+CIPHER_CHECKSUM = "45b4c992923b8e9b6bbf40cbc26a6e531c07c128d8baf2ec9ff67fddbfaf88b5"
 SHA2_CHECKSUM = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 CHACHA_CHECKSUMS = {
     "0.9.1": "c3613f74bd2eac03dad61bd53dbe620703d4371614fe0bc3b9f04dd36fe4e818",
@@ -26,6 +26,8 @@ CHACHA_CHECKSUMS = {
 CHACHA_VERSIONS_BY_LOCK = {
     "Cargo.lock": {"0.9.1", "0.10.2"},
     "sdk/Cargo.lock": {"0.10.2"},
+    "sdk/examples/window-session/Cargo.lock": {"0.10.2"},
+    "sdk/examples/project-service/Cargo.lock": {"0.10.2"},
     "sdk/examples/random-probe/Cargo.lock": {"0.10.2"},
     "sdk/keyring-client/Cargo.lock": {"0.10.2"},
     "experiments/byuf/guest/fixture/Cargo.lock": {"0.10.2"},
@@ -51,7 +53,7 @@ class KeyringCryptoContractTests(unittest.TestCase):
         self.assertFalse(dependencies["chacha20"]["default-features"])
         self.assertNotIn("chacha20-rng", dependencies)
         cipher = dependencies["cipher"]
-        self.assertEqual(cipher["version"], "=0.5.2")
+        self.assertEqual(cipher["version"], "=0.5.3")
         self.assertEqual(cipher["features"], ["zeroize"])
         self.assertFalse(cipher["default-features"])
         legacy = manifest["dev-dependencies"]["chacha20-legacy"]
@@ -108,7 +110,7 @@ class KeyringCryptoContractTests(unittest.TestCase):
                 cipher = next(
                     package
                     for package in packages
-                    if package["name"] == "cipher" and package["version"] == "0.5.2"
+                    if package["name"] == "cipher" and package["version"] == "0.5.3"
                 )
                 self.assertEqual(cipher["checksum"], CIPHER_CHECKSUM)
                 self.assertIn("zeroize", cipher["dependencies"])

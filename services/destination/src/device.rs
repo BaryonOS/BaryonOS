@@ -17,7 +17,7 @@ pub const KERNEL_UNKNOWN: i64 = -16;
 
 /// The longest request timeout of the broker, that of a flush (`virtio_core::FLUSH_TICKS`),
 /// and its reset timeout, in ticks.
-pub const TIMEOUT: u64 = 700;
+pub const TIMEOUT: u64 = 3_000;
 pub const RESET_TIMEOUT: u64 = 10;
 /// A submission that keeps returning -8 for longer than this is a device `Io`.
 pub const SUBMIT_BOUND: u64 = 2 * RESET_TIMEOUT;

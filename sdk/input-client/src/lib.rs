@@ -7,7 +7,7 @@ mod reply;
 #[cfg(all(target_arch = "x86_64", target_os = "none"))]
 pub use nieuw_os_catalog_client::NativeTransport;
 pub use nieuw_os_catalog_client::{Delivery, Transport, MAX_POLL_BUDGET};
-use nieuw_os_input_core::wire::{Operation, Request, TAG};
+use nieuw_os_input_core::wire::{Look, Operation, Request, TAG};
 pub use nieuw_os_input_core::{CancelReason, Error as ServiceError, Event};
 use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
@@ -33,8 +33,7 @@ pub struct Offer {
     sequence: u64,
     generation: u64,
     event: Event,
-    light: bool,
-    language: [u8; 2],
+    look: Look,
 }
 impl Offer {
     pub const fn epoch(self) -> u64 {
@@ -48,14 +47,21 @@ impl Offer {
     }
     /// Only meaningful for an acknowledged WindowSession appearance.
     pub const fn light(self) -> bool {
-        self.light
+        self.look.light
     }
     /// The language the system shows, as an ISO 639-1 code. As with `light`,
     /// only an acknowledged WindowSession appearance carries it.
     pub fn language(&self) -> Option<&str> {
-        core::str::from_utf8(&self.language)
+        core::str::from_utf8(&self.look.language)
             .ok()
-            .filter(|_| self.language != [0; 2])
+            .filter(|_| self.look.language != [0; 2])
+    }
+    /// The chosen text size in percent after acknowledging the appearance.
+    pub const fn text_percent(self) -> u16 {
+        self.look.text_percent
+    }
+    pub const fn reduced_motion(self) -> bool {
+        self.look.reduced_motion
     }
     pub const fn event(self) -> Event {
         self.event
@@ -105,7 +111,7 @@ pub enum Error {
 }
 
 enum Reply {
-    Empty,
+    Empty(Option<bool>),
     Event(Offer),
     Acknowledged,
     Failure(ServiceError),
@@ -328,7 +334,28 @@ impl<T: Transport> Session<T> {
         self
     }
 
+    /// Use only with a fresh binding to a compositor supporting extended appearance.
+    pub fn with_window_look(mut self) -> Self {
+        self.peek_operation = Operation::PeekLook;
+        self
+    }
+
+    /// Opt in on a fresh binding to a paired compositor. An established
+    /// binding keeps its original mode.
+    pub fn with_window_look_focus(mut self) -> Self {
+        if self.next_id == 1 {
+            self.peek_operation = Operation::PeekLookFocus;
+        }
+        self
+    }
+
     pub fn peek(&mut self) -> Result<Peek, Error> {
+        self.peek_with_focus().map(|(peek, _)| peek)
+    }
+
+    /// Only a focus-aware empty reply reports visual keyboard focus.
+    /// This snapshot grants no input authority and needs no ACK.
+    pub fn peek_with_focus(&mut self) -> Result<(Peek, Option<bool>), Error> {
         if self.closed {
             return Err(Error::Closed);
         }
@@ -336,7 +363,7 @@ impl<T: Transport> Session<T> {
             return Err(Error::OutstandingOffer);
         }
         match self.exchange(self.peek_operation, 0)? {
-            Reply::Empty => Ok(Peek::Empty),
+            Reply::Empty(focus) => Ok((Peek::Empty, focus)),
             Reply::Event(offer) => {
                 if offer.sequence <= self.last_sequence {
                     return Err(self.interrupted(
@@ -363,7 +390,7 @@ impl<T: Transport> Session<T> {
                 self.last_sequence = offer.sequence;
                 self.outstanding = Some(offer);
                 self.clipboard_used = false;
-                Ok(Peek::Offer(offer))
+                Ok((Peek::Offer(offer), None))
             }
             Reply::Failure(status) => Err(Error::Service {
                 status,

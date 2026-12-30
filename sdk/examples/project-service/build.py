@@ -2,15 +2,14 @@
 """Build the native BYUF project service or its TEST client; never boots or grants capabilities."""
 from __future__ import annotations
 import argparse
-import json
 from pathlib import Path
-import subprocess
 import sys
 
 EXAMPLE = Path(__file__).resolve().parent
 ROOT = EXAMPLE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from common import environment
+from build_materiaal import run_native
 from build_users import path_remaps
 
 # `mov r11, rsp; sub r11, imm32` starts the stack probe loop of a frame of 32 KiB or more.
@@ -41,9 +40,8 @@ def main() -> int:
                "--bin", args.bin, "--target", "x86_64-unknown-none"]
     if action == "clippy":
         command += ["--", "-D", "warnings"]
-    print(json.dumps({"command": command, "target_dir": env["CARGO_TARGET_DIR"],
-                      "scope": "native target ELF only, not a running service"}), flush=True)
-    code = subprocess.run(command, cwd=ROOT, env=env, check=False).returncode
+    code = run_native(EXAMPLE, command, env,
+                      scope="native target ELF only, not a running service").returncode
     if code or action == "clippy":
         return code
     binary = ROOT / env["CARGO_TARGET_DIR"] / "x86_64-unknown-none/release" / args.bin

@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Build the native M6e volume service and app; this never boots or grants capabilities."""
 from __future__ import annotations
-import json
 from pathlib import Path
-import subprocess
 import sys
 
 EXAMPLE = Path(__file__).resolve().parent
 ROOT = EXAMPLE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from common import environment as toolchain_environment
+from build_materiaal import run_native
 from build_users import path_remaps
 
 def main() -> int:
@@ -36,8 +35,7 @@ def main() -> int:
                "--manifest-path", str(ROOT / "sdk/Cargo.toml"),
                "-p", "nieuw-os-volume-docs-example", "--features", features,
                "--bins", "--target", "x86_64-unknown-none"]
-    print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"]}), flush=True)
-    return subprocess.run(command, cwd=ROOT, env=environment, check=False).returncode
+    return run_native(EXAMPLE, command, environment).returncode
 
 if __name__ == "__main__":
     sys.exit(main())

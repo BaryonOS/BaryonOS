@@ -3,6 +3,8 @@
 //! sign-in is decided only by an [`AuthBroker`] reply and ticket, and a profile
 //! is created only by one [`ProfileEnrolment::create`] call. Natively both are
 //! the fail-closed defaults until Specialist B's trusted adapters exist.
+mod blank;
+
 use crate::apps::{window_slot, APP_SLOTS, MAX_APPS};
 use crate::install::{self, Installer};
 use crate::keyboard::{Key, Keyboard, Layout};
@@ -21,7 +23,7 @@ use nieuw_os_graphics::theme::{Palette, ORBITAAL_CONTRAST, ORBITAAL_DARK, ORBITA
 use nieuw_os_graphics::tokens::{contrast, dark, light};
 use nieuw_os_graphics::{cursor, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
-use nieuw_os_settings_core::Settings as Record;
+use nieuw_os_settings_core::{Motion, Settings as Record};
 use nieuw_os_settings_volume_example::proto;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use zeroize::Zeroize;
@@ -187,6 +189,12 @@ const fn onboarding(page: Page) -> bool {
             | Page::Summary
     ) || recovery(page)
 }
+const fn setup_field_page(page: Page) -> bool {
+    matches!(
+        page,
+        Page::ProfileName | Page::Password | Page::RecoveryCopy
+    )
+}
 const fn recovery(page: Page) -> bool {
     matches!(page, Page::RecoveryKey | Page::RecoveryCopy)
 }
@@ -256,6 +264,11 @@ const KEY_BYTES: usize = GROUPS * 5 - 1;
 const COPY_MS: u64 = 600_000;
 /// How long the screen waits for an answer of the enrolment service.
 const ENROL_MS: u64 = 60_000;
+/// The service checks that both places are empty, saves and reads back. Allow
+/// three storage waits at 100 Hz plus 30 seconds for the other enrolment work.
+const SAVE_MS: u64 = 3 * nieuw_os_sdk_runtime::SYSTEM_REPLY_TICKS * 10 + 30_000;
+/// When the screen says that the save takes longer than usual.
+const SLOW_SAVE_MS: u64 = 10_000;
 /// How far the recovery key of a new profile is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Recovery {
@@ -264,6 +277,7 @@ enum Recovery {
     Making,
     /// The person copies the key.
     Shown,
+    Extending,
     /// The service compares the copy and stores the profile.
     Checking,
 }
@@ -282,6 +296,10 @@ pub trait ProfileEnrolment {
     }
     /// Sends the name and the password. The answer is [`EnrolReply::Key`].
     fn begin(&mut self, name: &str, secret: &[u8]) -> Result<(), EnrolFailure>;
+    /// Only the service can grant additional time.
+    fn extend(&mut self) -> Result<(), EnrolFailure> {
+        Err(EnrolFailure::Unavailable)
+    }
     /// Sends the 32 symbols that the person typed.
     fn confirm(&mut self, copy: &[u8]) -> Result<(), EnrolFailure>;
     /// The person left. The service erases the name, password and key.
@@ -299,6 +317,7 @@ impl ProfileEnrolment for UnavailableEnrolment {
     fn abandon(&mut self) {}
 }
 /// First and last action of the fields for the typed recovery key.
+pub(crate) const EXTEND: u8 = 36;
 const GROUP: u8 = 48;
 const GROUP_END: u8 = GROUP + GROUPS as u8 - 1;
 const GROUP_LABELS: [&str; GROUPS] = ["1", "2", "3", "4", "5", "6", "7", "8"];
@@ -309,6 +328,16 @@ fn halve(controls: &mut [Option<Control<'_>>], at: usize, scale: u32) {
         b.width = (b.width - 8 * scale) / 2;
         b.x += (side as u32 * (b.width + 8 * scale)) as i32;
     }
+}
+/// Keep the primary action on the left and share the other half between Back and Cancel.
+fn action_row(controls: &mut [Option<Control<'_>>], scale: u32) {
+    halve(controls, 0, scale);
+    let mut right = controls[1].unwrap().bounds;
+    right.y = controls[0].unwrap().bounds.y;
+    for control in controls[1..3].iter_mut().flatten() {
+        control.bounds = right;
+    }
+    halve(controls, 1, scale);
 }
 /// The symbol of a recovery key that a typed character stands for.
 fn recovery_symbol(byte: u8) -> Option<u8> {
@@ -411,20 +440,29 @@ impl<const N: usize> Drop for TextBuf<N> {
 fn capability_lines() -> [&'static str; 4] {
     [UI.app_files, UI.selected_file, UI.read_action, UI.once]
 }
+const REVIEW_BLANK: u8 = 37;
+const KEEP_BLANK: u8 = 38;
+const APPLY_BLANK: u8 = 39;
 const REFUSE: u8 = 40;
 const ALLOW: u8 = 41;
+const SHOW_DESKTOP: u8 = 42;
+const RESTORE_WINDOWS: u8 = 43;
+const OPEN_NOTIFICATIONS: u8 = 44;
+const OPEN_WINDOWS: u8 = 45;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Command {
     None,
     Activate(usize),
+    Notifications,
+    Windows,
     /// Start an app that ended. Init decides whether it may.
     Open(usize),
     Hide(usize),
     RunQuantum,
     Shutdown,
     Restart,
-    /// A key of the on-screen keyboard for the app in front, with Shift or without.
-    Type(PhysicalKey, bool),
+    /// An app key with the modifiers selected for this tap.
+    Type(PhysicalKey, ui_core::KeyboardModifiers),
 }
 /// Whether an app runs, and if not, why it cannot be used.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -463,7 +501,7 @@ pub struct Control<'a> {
     pub bounds: Rect,
     pub label: &'a str,
     pub icon: Icon,
-    action: u8,
+    pub(crate) action: u8,
 }
 
 /// How the job of the launcher stands. Its line is made from this.
@@ -479,8 +517,9 @@ enum Job {
 #[derive(Clone, Copy, PartialEq)]
 enum Choice {
     Edit(
+        Option<u16>,
         settings::Theme,
-        bool,
+        Motion,
         (settings::PointerSize, bool),
         settings::Input,
         settings::Timers,
@@ -489,6 +528,8 @@ enum Choice {
     Restore {
         desired: Record,
         previous: Option<Record>,
+        /// The last change goes back, or comes again; otherwise a reset or its undo.
+        change: bool,
     },
 }
 
@@ -506,6 +547,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// Init did not open the session for this display yet: only pages that cover it.
     held: bool,
     focus: usize,
+    reviewing_blank: Option<(settings::Timers, settings::Timers)>,
     query: [u8; 64],
     query_len: usize,
     caret: usize,
@@ -515,6 +557,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// The app that the on-screen keyboard can type into.
     front: Option<usize>,
     upper: bool,
+    app_modifiers: ui_core::KeyboardModifiers,
     pressed_key: Option<Key>,
     repeat_at: Option<u64>,
     /// The held Backspace has erased already, so its release erases nothing.
@@ -577,10 +620,14 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     asking: TextBuf<64>,
     /// The user's last requested value, until a stored record equals it.
     wanted: Option<Choice>,
+    /// The stored record before the edits that wait for their answer.
+    before_edit: Option<Record>,
     /// A refused input must not be acknowledged by an earlier restoration.
     declined: bool,
     /// A requested change was not confirmed: `settings::NOT_SAVED` in the report.
     unsaved: bool,
+    /// A save had no answer in time; it may still land.
+    lost_set: bool,
     clock: [u8; 5],
     clock_valid: bool,
     date: [u8; 10],
@@ -600,6 +647,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     recovery_until: u64,
     /// When the time to copy ends, whatever the service answers in between.
     copy_until: u64,
+    extensions: u8,
     recovery_key: TextBuf<KEY_BYTES>,
     recovery_copy: [TextBuf<4>; GROUPS],
     /// The group that the person has to correct, until the next change.
@@ -631,6 +679,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             page: if preview { Page::Lock } else { Page::Desktop },
             held: false,
             focus: 0,
+            reviewing_blank: None,
             query: [0; 64],
             query_len: 0,
             caret: 0,
@@ -638,6 +687,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             on_board: false,
             front: None,
             upper: false,
+            app_modifiers: Default::default(),
             pressed_key: None,
             repeat_at: None,
             repeated: false,
@@ -678,8 +728,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             wish: None,
             asking: TextBuf::new(),
             wanted: None,
+            before_edit: None,
             declined: false,
             unsaved: false,
+            lost_set: false,
             clock: *b"--:--",
             clock_valid: false,
             date: *b"----------",
@@ -694,6 +746,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             recovery: Recovery::None,
             recovery_until: 0,
             copy_until: 0,
+            extensions: 0,
             recovery_key: TextBuf::new(),
             recovery_copy: [const { TextBuf::new() }; GROUPS],
             wrong_copy: None,
@@ -728,12 +781,27 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub const fn active_count(&self) -> usize {
         self.app_count
     }
+    pub fn motion(&self) -> Motion {
+        if self.settings.motion_stopped {
+            Motion::None
+        } else if self.reduced_motion {
+            Motion::Reduced
+        } else {
+            Motion::Normal
+        }
+    }
     pub const fn settings(&self) -> &Settings {
         &self.settings
     }
     /// The shown system high-contrast setting (the Contrast theme).
     pub fn high_contrast(&self) -> bool {
         self.settings.theme() == settings::Theme::Contrast
+    }
+    /// The local choice applies immediately without a service. Otherwise wait for confirmation.
+    pub fn text_percent(&self) -> u16 {
+        self.service
+            .as_ref()
+            .map_or(self.settings.text_percent, settings::Client::text_percent)
     }
     /// The shown high-contrast setting once confirmed: at once without a
     /// settings service, otherwise once a service reply is shown. The default
@@ -755,6 +823,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Connects the resident settings service and queues the start-up GET.
     pub fn connect_settings(&mut self, pid: u64, epoch: u64, timeout: u64, now: u64) {
         self.settings.undo = None;
+        self.settings.changed = None;
+        self.before_edit = None;
         self.wanted = None;
         self.declined = false;
         self.unsaved = false;
@@ -784,22 +854,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         tag: u64,
         payload: &[u8],
     ) -> bool {
-        // The confirmation may insert or remove Reset immediately before Close.
-        let close = 80 + u32::from(SettingTarget::Back.action() - 64);
-        let closing = self.page == Page::Settings && self.control_id(self.focus) == close;
+        // The confirmation may insert or remove Reset or Undo immediately before Close.
+        let id = |target: SettingTarget| 80 + u32::from(target.action() - 64);
+        let focused = (self.page == Page::Settings).then(|| self.control_id(self.focus));
+        let closing = focused == Some(id(SettingTarget::Back));
+        let undoing = focused == Some(id(SettingTarget::UndoChange));
         let outcome = self
             .service
             .as_mut()
             .and_then(|client| client.accept(sender, cap_count, tag, payload));
+        self.lost_set &= outcome.is_none();
         let changed = self.settings_outcome(outcome);
-        if closing && changed {
-            self.focus = self
+        if changed && (closing || undoing) {
+            let last = self
                 .settings
                 .controls(Rect::new(0, 0, 800, 456), 1, self.settings_view())
                 .iter()
                 .flatten()
                 .count()
                 - 1;
+            // Without its row Undo leaves the focus on the row above, never on Close.
+            self.focus = if closing {
+                last
+            } else {
+                self.focus.min(last - 1)
+            };
         }
         changed
     }
@@ -811,16 +890,27 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .as_mut()
             .and_then(|client| client.expire(self.service_now));
         let lost_get = matches!(outcome, Some(Outcome::Failed(Kind::Get)));
-        let changed = self.settings_outcome(outcome);
+        self.lost_set |= matches!(outcome, Some(Outcome::Failed(Kind::Set)));
+        let lost_set = self.lost_set;
+        let mut changed = self.settings_outcome(outcome);
+        // A change that was refused meanwhile keeps its own notice.
+        if self.page == Page::Settings
+            && self.notice.as_str().is_empty()
+            && (self.service.as_ref()).is_some_and(|c| c.slow_save(self.service_now))
+        {
+            self.set_settings_notice(UI.fs_saving);
+            changed = !self.notice.as_str().is_empty();
+        }
         // The service answers only once the volume has mounted, which can
         // outlast one deadline at boot: ask again until a record is confirmed.
         // A refused send (service gone) aborts instead and is not retried.
+        // Also after a save without an answer, which may still have landed.
         if lost_get {
             // Discard the expired frame even if the first dispatch was delayed.
             self.service_out = self
                 .service
                 .as_mut()
-                .filter(|client| !client.has_record())
+                .filter(|client| lost_set || !client.has_record())
                 .and_then(|client| client.get(self.service_now));
         }
         changed
@@ -981,30 +1071,52 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     .map_or_else(Default::default, |c| (c.input(), c.timers(), c.region()));
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
+                self.settings.motion_stopped = self
+                    .service
+                    .as_ref()
+                    .and_then(settings::Client::stored)
+                    .is_some_and(|s| s.motion() == Motion::None);
+                self.settings.text_percent = self.text_percent();
                 self.pointer = pointer;
                 self.settings.input = input;
                 self.settings.timers = timers;
                 self.show_region(region);
+                // Every change that was stored can go back, also when a later one was refused.
+                let stored = self.service.as_ref().and_then(settings::Client::stored);
+                if stored.is_some() && stored != self.before_edit {
+                    self.settings.changed = self.before_edit.take().or(self.settings.changed);
+                }
                 // Only a stored record equal to the user's choice settles it.
                 let notice = match self.wanted {
-                    Some(Choice::Restore { desired, previous })
-                        if self.service.as_ref().and_then(settings::Client::stored)
-                            == Some(desired) =>
+                    Some(Choice::Restore {
+                        desired,
+                        previous,
+                        change,
+                    }) if self.service.as_ref().and_then(settings::Client::stored)
+                        == Some(desired) =>
                     {
                         self.wanted = None;
-                        self.settings.undo = previous.filter(|&old| old != desired);
+                        let previous = previous.filter(|&old| old != desired);
+                        (self.settings.undo, self.settings.changed) = if change {
+                            (None, previous)
+                        } else {
+                            (previous, None)
+                        };
                         if self.page != Page::Settings {
                             ""
-                        } else if desired == region.put(proto::defaults()) {
+                        } else if !change && desired == region.put(proto::defaults()) {
                             UI.settings_reset
                         } else {
                             UI.settings_restored
                         }
                     }
-                    Some(Choice::Edit(t, m, p, keys, times, place))
+                    Some(Choice::Edit(size, t, m, p, keys, times, place))
                         if !defaulted
+                            && size.is_none_or(|percent| {
+                                stored.is_some_and(|r| r.text_scale_percent() == percent)
+                            })
                             && (t, m, p, keys, times, place)
-                                == (theme, reduced_motion, pointer, input, timers, region) =>
+                                == (theme, self.motion(), pointer, input, timers, region) =>
                     {
                         self.wanted = None;
                         ""
@@ -1058,8 +1170,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     #[allow(clippy::too_many_arguments)]
     fn change_setting(
         &mut self,
+        percent: Option<u16>,
         theme: settings::Theme,
-        reduced_motion: bool,
+        motion: Motion,
         pointer: (settings::PointerSize, bool),
         input: settings::Input,
         timers: settings::Timers,
@@ -1068,7 +1181,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     ) {
         let Some(client) = self.service.as_mut() else {
             self.settings.set_theme(theme);
-            self.reduced_motion = reduced_motion;
+            if let Some(size) = percent {
+                self.settings.text_percent = size;
+            }
+            self.reduced_motion = motion != Motion::Normal;
+            self.settings.motion_stopped = motion == Motion::None;
             self.pointer = pointer;
             self.settings.input = input;
             self.settings.timers = timers;
@@ -1082,18 +1199,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.declined = false;
         let choice = Some(Choice::Edit(
-            theme,
-            reduced_motion,
-            pointer,
-            input,
-            timers,
-            region,
+            percent, theme, motion, pointer, input, timers, region,
         ));
         self.settings.undo = None;
+        if self.before_edit.is_none() {
+            self.before_edit = client.stored().filter(|_| self.page == Page::Settings);
+        }
         match client.set_all(
             self.service_now,
+            percent,
             theme,
-            reduced_motion,
+            motion,
             pointer,
             input,
             timers,
@@ -1138,10 +1254,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     fn restore_settings(&mut self) {
-        let Some(client) = self.service.as_mut() else {
-            return;
-        };
-        let Some(current) = client.stored() else {
+        let Some(current) = self.service.as_ref().and_then(settings::Client::stored) else {
             return;
         };
         let (desired, previous) = match self.settings.undo {
@@ -1151,6 +1264,25 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 settings::Region::of(current).put(proto::defaults()),
                 Some(current),
             ),
+        };
+        self.store_record(current, desired, previous, false);
+    }
+    /// Puts the last change back. The same row then brings it again.
+    fn undo_change(&mut self) {
+        let current = self.service.as_ref().and_then(settings::Client::stored);
+        if let (Some(current), Some(before)) = (current, self.settings.changed) {
+            self.store_record(current, before, Some(current), true);
+        }
+    }
+    fn store_record(
+        &mut self,
+        current: Record,
+        desired: Record,
+        previous: Option<Record>,
+        change: bool,
+    ) {
+        let Some(client) = self.service.as_mut() else {
+            return;
         };
         if client.busy() {
             if !matches!(self.wanted, Some(Choice::Restore { desired: pending, .. }) if pending == desired)
@@ -1166,7 +1298,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if let Some(frame) = client.set_record(self.service_now, desired) {
             self.service_out = Some(frame);
             self.declined = false;
-            self.wanted = Some(Choice::Restore { desired, previous });
+            self.before_edit = None;
+            self.wanted = Some(Choice::Restore {
+                desired,
+                previous,
+                change,
+            });
             self.set_settings_notice(UI.fs_saving);
         }
     }
@@ -1383,7 +1520,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => ["", "", "", ""],
         }
     }
-    fn local_account(&self) -> Option<AccountId> {
+    #[cfg(test)]
+    pub(crate) fn flow(&mut self) -> &mut SessionFlow {
+        &mut self.flow
+    }
+    pub(crate) fn local_account(&self) -> Option<AccountId> {
         match self.flow.selected_account() {
             Some(Account::LocalUser(id)) => Some(id),
             _ => None,
@@ -1447,7 +1588,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn enabled(&self, index: usize) -> bool {
         match self.page {
             Page::RecoveryKey if index == 0 => return self.recovery == Recovery::Shown,
-            Page::RecoveryCopy if index <= GROUPS => return self.recovery == Recovery::Shown,
+            Page::RecoveryCopy if index <= GROUPS + 1 => return self.recovery == Recovery::Shown,
             _ => {}
         }
         let submit = self.submit_index();
@@ -1508,7 +1649,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn stop_notice(&self) -> bool {
         [
             UI.storage_busy,
-            UI.storage_not_ready,
             UI.storage_unconfirmed,
             UI.app_stop_timeout,
             UI.app_stop_locked,
@@ -1520,9 +1660,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Some(match self.field_action(index)? {
             14 | 64 => Field::Text(self.query()),
             24 => Field::Text(self.name.as_str()),
-            group @ GROUP..=GROUP_END => {
-                Field::Text(self.recovery_copy[usize::from(group - GROUP)].as_str())
-            }
+            group @ GROUP..=GROUP_END => Field::Secure {
+                filled: self.recovery_copy[usize::from(group - GROUP)].len > 0,
+            },
             action => Field::Secure {
                 filled: self.secret_len(action) > 0,
             },
@@ -1543,6 +1683,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Auth if self.sign_in_form() => self.account_name(),
             Page::Auth => UI.sign_in,
             Page::Unlocking => UI.open_desktop,
+            Page::Search if self.reviewing_blank.is_some() => UI.blank_proposal,
             Page::Search => UI.search_actions,
             Page::Settings => self.settings.heading(self.query()),
             Page::Session => UI.session,
@@ -1620,17 +1761,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .text_bounds(panel, scale, self.settings_view())[1];
         }
         let s = scale as i32;
-        let height = Font::new(Size::Body, Weight::Regular, scale == 2).height();
         let (x, y) = if self.sign_in_form() {
-            (40, [152, 178, 330][line.min(2)])
+            let [_, first, second, .., last] = self.form_rows(scale);
+            // The first line begins under the field, which grows with its row.
+            let first = first + self.row(scale) - 44;
+            let place = [152 + first, 178 + second, 330 + last][line.min(2)];
+            (20 + self.wide(20), place)
         } else {
-            (28, 120 + 34 * line as i32)
+            (28, self.panel_rows(panel, scale).1[line.min(3)])
         };
+        let room = panel.width - 2 * x * scale;
         Rect::new(
-            panel.x + x * s,
-            panel.y + y * s,
-            panel.width - 2 * x as u32 * scale,
-            height,
+            panel.x + (x * scale) as i32,
+            panel.y + y as i32 * s,
+            room,
+            self.text_height(self.lines()[line.min(3)], room, scale),
         )
     }
     /// Place of the notice in `panel`.
@@ -1638,18 +1783,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let s = scale as i32;
         let form = self.sign_in_form();
         let size = if form { Size::Body } else { Size::Small };
-        let height = Font::new(size, Weight::Regular, scale == 2).height();
         let (x, y) = if form {
-            (40, 210 * s)
+            let y = 210 + self.form_rows(scale)[3];
+            (20 + self.wide(20), (y * scale) as i32)
         } else {
-            (28, panel.height as i32 - 22 * s)
+            let up = 22 * s + (self.taller(size, scale) * scale) as i32;
+            (28, panel.height as i32 - up)
         };
-        Rect::new(
-            panel.x + x * s,
-            panel.y + y,
-            panel.width - 2 * x as u32 * scale,
-            height,
-        )
+        let room = panel.width - 2 * x * scale;
+        let height = if form {
+            self.text_height(self.notice(), room, scale)
+        } else {
+            self.font(size, Weight::Regular, scale).height()
+        };
+        Rect::new(panel.x + (x * scale) as i32, panel.y + y, room, height)
     }
     /// Whether control `index` is the bounded search query field.
     pub fn is_search_field(&self, index: usize) -> bool {
@@ -1824,7 +1971,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         if page != Page::Settings {
+            self.settings.leave_quick(
+                matches!(
+                    page,
+                    Page::Lock | Page::Users | Page::Auth | Page::Unlocking | Page::Installer
+                ) || onboarding(page),
+            );
             self.settings.undo = None;
+            self.settings.changed = None;
+            self.before_edit = None;
             if let Some(Choice::Restore { previous, .. }) = &mut self.wanted {
                 *previous = None;
             }
@@ -1836,9 +1991,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let from = core::mem::replace(&mut self.page, page);
         if page == Page::Settings {
             self.settings.set_focus_visible(true);
+            self.settings.show_start();
         }
         self.cancel_pointer();
         self.keyboard = None;
+        self.app_modifiers = Default::default();
         self.upper = false;
         self.revealed = false;
         if self.ended() {
@@ -1867,6 +2024,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     fn clear_query(&mut self) {
+        self.reviewing_blank = None;
         self.query.fill(0);
         self.query_len = 0;
         self.caret = 0;
@@ -1910,8 +2068,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             1 => None,
             2 if known => None,
             2 => Some(UI.storage_unconfirmed),
-            _ if self.entry_page() => Some(UI.storage_busy),
-            _ => Some(UI.storage_not_ready),
+            _ => Some(UI.storage_busy),
         };
         if let Some(text) = refusal {
             // On these pages the focus stays on the action that the user chose.
@@ -1975,6 +2132,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if self.flow.phase() != Phase::Desktop {
                 return false;
             }
+            // Start with Files. Calculator stays in Orbit and the switcher.
+            if self.last_open.is_none() && !self.hidden[0] && self.run[..2] == [Run::Running; 2] {
+                self.hidden[1] = true;
+            }
         } else if !self.broker.guest_allowed() || self.flow.activate_guest().is_err() {
             self.open(Page::Lock);
             return false;
@@ -2011,6 +2172,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Boot-monotonic time from the trusted adapter. Drives the UI timeout and
     /// the lockout countdown only; the service enforces its own clock.
     pub fn advance_time(&mut self, now_ms: u64) -> bool {
+        let warned = self.offers_more_time();
         let result = self.flow.advance_time(now_ms);
         // A timeout consumes the new instant. A backwards tick does not.
         if result != Err(FlowError::InvalidTime) {
@@ -2039,6 +2201,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.keyboard.is_some() {
             self.board_at = Some(self.now_ms);
         }
+        if self.recovery == Recovery::Checking {
+            self.say_saving();
+        }
         // A person who asked for a stop reads the answer first.
         let reading = self.stop_notice()
             && self.now_ms.saturating_sub(self.stop_said) < STOP_NOTICE_MS
@@ -2046,7 +2211,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.countdown && !reading {
             self.refresh_countdown();
         }
-        before != (self.notice.bytes, self.notice.len)
+        warned != self.offers_more_time() || before != (self.notice.bytes, self.notice.len)
     }
     fn submit(&mut self) {
         self.revealed = false;
@@ -2173,8 +2338,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         };
         self.open(page);
         if self.recovery == Recovery::Checking {
-            self.notice.set(UI.checking);
+            self.say_saving();
         }
+    }
+    /// What the person reads while the service compares the copy and saves the account.
+    fn say_saving(&mut self) {
+        let waited = SAVE_MS.saturating_sub(self.recovery_until.saturating_sub(self.now_ms));
+        self.notice.set(if waited < 1_000 {
+            UI.checking
+        } else if waited < SLOW_SAVE_MS {
+            UI.fs_saving
+        } else {
+            UI.setup_slow
+        });
     }
     /// Nothing is stored before the person has copied the recovery key.
     fn create(&mut self) {
@@ -2190,6 +2366,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         match self.enrolment.begin(name, self.secret.as_bytes()) {
             Ok(()) => {
                 self.recovery = Recovery::Making;
+                // The service starts its clock at ENROL, before the key arrives.
+                self.copy_until = self.now_ms.saturating_add(COPY_MS);
+                self.extensions = 0;
                 self.recovery_until = self.now_ms.saturating_add(ENROL_MS);
                 // This also erases the password here.
                 self.open(Page::RecoveryKey);
@@ -2211,15 +2390,39 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         match self.enrolment.confirm(copy.as_bytes()) {
             Ok(()) => {
+                self.keyboard = None;
                 self.recovery = Recovery::Checking;
-                self.recovery_until = self.now_ms.saturating_add(ENROL_MS);
-                self.notice.set(UI.checking);
+                self.recovery_until = self.now_ms.saturating_add(SAVE_MS);
+                self.say_saving();
             }
             Err(failure) => {
                 self.enrolment_failed(failure);
             }
         }
     }
+    fn offers_more_time(&self) -> bool {
+        self.recovery == Recovery::Shown
+            && self.extensions < 10
+            && self.now_ms < self.copy_until
+            && self.copy_until - self.now_ms <= 60_000
+    }
+
+    fn extend_copy(&mut self) {
+        if !self.offers_more_time() {
+            return;
+        }
+        if self.enrolment.extend().is_ok() {
+            // The temporary button leaves the tab order while the request runs.
+            if self.field(self.focus).is_none() {
+                self.focus = 0;
+            }
+            self.recovery = Recovery::Extending;
+            self.notice.set(UI.checking);
+        } else {
+            self.notice.set(UI.recovery_retry);
+        }
+    }
+
     fn wrong_group(&mut self, index: usize) {
         self.focus = index;
         self.wrong_copy = Some(index);
@@ -2232,6 +2435,43 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             UI.recovery_wrong_suffix
         );
     }
+    /// Deliver the trusted adapter's extension count and absolute deadline in
+    /// milliseconds, or a refusal. Ignore replies after leaving the request.
+    pub fn extension_reply(&mut self, answer: Option<(u8, u64)>) -> bool {
+        if self.recovery != Recovery::Extending {
+            return false;
+        }
+        if self.now_ms >= self.copy_until {
+            return self.enrolment_failed(EnrolFailure::Rejected);
+        }
+        if let Some((count, until)) = answer {
+            // Only the first deadline can differ by the time ENROL spent in transit.
+            let expected = self.copy_until.saturating_add(COPY_MS);
+            let latest = if count == 1 {
+                expected.saturating_add(ENROL_MS)
+            } else {
+                expected
+            };
+            if count != self.extensions + 1 || count > 10 || !(expected..=latest).contains(&until) {
+                return self.enrolment_failed(EnrolFailure::Rejected);
+            }
+            self.extensions = count;
+            self.copy_until = until;
+            self.recovery_until = until;
+        }
+        self.recovery = Recovery::Shown;
+        if let Some(group) = self.wrong_copy {
+            self.wrong_group(group);
+        } else {
+            self.notice.set(if answer.is_some() {
+                UI.recovery_extended
+            } else {
+                UI.recovery_retry
+            });
+        }
+        true
+    }
+
     /// Delivers an answer of the trusted enrolment adapter. Returns whether the
     /// shell changed; an answer that nobody waits for is ignored.
     pub fn enrolment_reply(&mut self, reply: EnrolReply<'_>) -> bool {
@@ -2249,7 +2489,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     return self.enrolment_failed(EnrolFailure::Rejected);
                 }
                 self.recovery = Recovery::Shown;
-                self.copy_until = self.now_ms.saturating_add(COPY_MS);
                 self.recovery_until = self.copy_until;
                 self.recovery_key.set(key);
                 self.notice.clear();
@@ -2282,13 +2521,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     fn enrolment_failed(&mut self, failure: EnrolFailure) -> bool {
+        let saving = self.recovery == Recovery::Checking;
         // This also erases the password that was not sent.
         if recovery(self.page) || self.page == Page::Summary {
             self.open(Page::Users);
         }
         self.notice.set(match failure {
             EnrolFailure::Unavailable => UI.setup_unavailable,
-            EnrolFailure::Rejected | EnrolFailure::Group(_) => UI.setup_failed,
+            // A save without an answer can still land: the list that is read now decides.
+            _ if saving && self.listing != Listing::Read => UI.setup_unknown,
+            _ => UI.setup_failed,
         });
         true
     }
@@ -2353,6 +2595,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.listing = Listing::Read;
         if self.page == Page::Users && self.notice.as_str() == UI.checking {
             self.notice.clear();
+        } else if self.page == Page::Users && self.notice.as_str() == UI.setup_unknown {
+            // The disk was read, so now it is known.
+            if list.is_empty() {
+                self.notice.set(UI.setup_failed);
+            } else {
+                self.notice.clear();
+            }
         }
         for account in list {
             if let Some(policy) = account.retry {
@@ -2390,6 +2639,128 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Font::clock(em)
     }
 
+    pub(crate) fn font(&self, size: Size, weight: Weight, scale: u32) -> Font {
+        Font::new(size, weight, scale == 2).percent(self.text_percent())
+    }
+    /// A width that holds the same text at the chosen size.
+    pub(crate) fn wide(&self, length: u32) -> u32 {
+        length * u32::from(self.text_percent().clamp(100, 200)) / 100
+    }
+    /// How much higher one line is than at 100 percent.
+    pub(crate) fn taller(&self, size: Size, scale: u32) -> u32 {
+        let font = |percent| {
+            let font = Font::new(size, Weight::Regular, scale == 2).percent(percent);
+            settings::line_height(font, scale)
+        };
+        font(self.text_percent()) - font(100)
+    }
+    pub(crate) fn row(&self, scale: u32) -> u32 {
+        settings::row_height(self.font(Size::Body, Weight::Regular, scale), scale).max(44)
+    }
+    /// The lines of a text above the controls; one line, as drawn, at 100 percent.
+    fn wrapped<'a>(&self, text: &'a str, room: u32, scale: u32) -> impl Iterator<Item = &'a str> {
+        let font = self.font(Size::Body, Weight::Regular, scale);
+        let room = if self.text_percent() <= 100 {
+            u32::MAX / 64
+        } else {
+            room
+        };
+        settings::wrap(text, font, room)
+    }
+    fn text_step(&self, font: Font, scale: u32) -> u32 {
+        if self.text_percent() > 100 && matches!(self.page, Page::Question | Page::Capability) {
+            font.em() + 4 * scale
+        } else {
+            settings::line_height(font, scale) * scale
+        }
+    }
+
+    /// Physical height of a text above the controls.
+    fn text_height(&self, text: &str, room: u32, scale: u32) -> u32 {
+        let font = self.font(Size::Body, Weight::Regular, scale);
+        let more = self.wrapped(text, room, scale).count().max(1) as u32 - 1;
+        font.height() + more * self.text_step(font, scale)
+    }
+    /// The sign-in form: how far the label, the field, the second line, the notice,
+    /// the button and the last row move down.
+    fn form_rows(&self, scale: u32) -> [u32; 6] {
+        let line = self.taller(Size::Body, scale);
+        let label = self.taller(Size::Small, scale);
+        let field = label + line;
+        if line == 0 {
+            return [0; 6];
+        }
+        // The smallest screen has 244 logical pixels above the keyboard.
+        // Leave room between the field and Unlock for Caps Lock and two notice lines.
+        let button = field + 24;
+        [
+            label,
+            field,
+            field,
+            field.saturating_sub(10),
+            button,
+            button + self.row(scale) - 44,
+        ]
+    }
+    /// Where the detail and each line begin, and how far the controls move down.
+    fn text_rows(&self, panel_width: u32, scale: u32) -> (u32, [u32; 4], u32) {
+        let entry = self.entry_page();
+        let room = panel_width.saturating_sub(if entry { 24 } else { 56 } * scale);
+        let line = settings::line_height(self.font(Size::Body, Weight::Regular, scale), scale);
+        let usual = line - self.taller(Size::Body, scale);
+        let more =
+            |text| (self.wrapped(text, room, scale).count() as u32 * line).max(usual) - usual;
+        let mut down = self.taller(Size::Title, scale);
+        let detail = if entry { 62 } else { 76 } + down;
+        down += more(self.detail());
+        let lines = self.lines();
+        let lines = core::array::from_fn(|n| {
+            let top = 120 + 34 * n as u32 + down;
+            down += more(lines[n]);
+            if self.text_percent() > 100 && !lines[n].is_empty() {
+                // Half of the space between the lines.
+                down = down.saturating_sub(7);
+            }
+            top
+        });
+        (detail, lines, down)
+    }
+
+    fn compact_request(&self, panel: Rect, scale: u32, down: u32) -> bool {
+        let last = match self.page {
+            Page::Question => 288,
+            Page::Capability => 352,
+            _ => return false,
+        };
+        self.text_percent() > 100
+            && panel.y + ((last + down + self.row(scale) + 4) * scale) as i32
+                > self.notice_bounds(panel, scale).y
+    }
+
+    fn panel_rows(&self, panel: Rect, scale: u32) -> (u32, [u32; 4], u32) {
+        let rows = self.text_rows(panel.width, scale);
+        if !self.compact_request(panel, scale, rows.2) {
+            return rows;
+        }
+        // Keep the entire request above both actions, including wrapped names.
+        let detail = 4 + self
+            .font(Size::Title, Weight::Regular, scale)
+            .height()
+            .div_ceil(scale);
+        let step = self
+            .text_step(self.font(Size::Body, Weight::Regular, scale), scale)
+            .div_ceil(scale);
+        let height =
+            |text| self.wrapped(text, panel.width - 56 * scale, scale).count() as u32 * step;
+        let mut y = detail + height(self.detail()) + 4;
+        let lines = self.lines().map(|text| {
+            let at = y;
+            y += height(text);
+            at
+        });
+        (detail, lines, rows.2)
+    }
+
     pub fn panel(&self, width: u32, height: u32, scale: u32) -> Rect {
         if let Some(installer) = &self.installer {
             return install::render::view(installer, width, height, scale)
@@ -2407,7 +2778,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let x = ((left - 12) * scale) as i32;
             // Bound minute and focus damage to the widest clock plus its insets.
             // A distinct width forces a new background on leaving the entry pages.
-            let entry_width = 544 * scale;
+            let entry_width = (self.wide(544) * scale).min(width - x as u32);
             if self.page != Page::Lock {
                 // Keep the entire decision and the refusal text inside the cover
                 // even at the minimum 500 logical pixels of height.
@@ -2415,17 +2786,42 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     Page::Users => self.users_back_y() as u32 + 72,
                     Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => 304,
                     Page::Auth if self.ended() || self.sign_in_form() => 376,
+                    // Without the two ways that do not exist yet, see `controls`.
+                    _ if self.text_percent() > 100 && h < 600 => 296,
                     _ => 408,
-                } * scale;
-                let mut y = ((height - panel_height) / 2) as i32;
+                } + if self.sign_in_form() {
+                    self.form_rows(scale)[5]
+                } else {
+                    self.text_rows(entry_width, scale).2
+                };
+                let panel_height = panel_height * scale;
+                let mut y = (height.saturating_sub(panel_height) / 2) as i32;
+                if self.text_percent() > 100 {
+                    // Clear of Restart and Shut down as long as there is room.
+                    let bottom = (height - 92 * scale) as i32;
+                    // As with the keyboard, the portrait can move behind the bar.
+                    y = y.min(bottom - panel_height as i32);
+                    if !self.sign_in_form() {
+                        y = y.max(52 * scale as i32);
+                    }
+                }
                 if let Some(board) = self.keyboard(width, height, scale) {
                     // The button of the form stays 8 above the board. On a low
                     // screen the portrait goes behind the band at the top.
-                    y = y.min(board.bounds().y - 316 * scale as i32);
+                    let form = 316 + self.form_rows(scale)[4];
+                    y = y.min(board.bounds().y - (form * scale) as i32);
                 }
                 return Rect::new(x, y, entry_width, panel_height);
             }
-            let block = Self::lock_font(width, height, scale).height()
+            // Leave room for enlarged dates and a second line for the zone.
+            let extra = self.taller(Size::Title, scale)
+                + if self.text_percent() > 100 && entry_width < self.wide(544) * scale {
+                    settings::line_height(self.font(Size::Small, Weight::Regular, scale), scale)
+                } else {
+                    0
+                };
+            let block = extra * scale
+                + Self::lock_font(width, height, scale).height()
                 + if h <= 540 { 147 } else { 185 } * scale;
             let lift = if w >= 1000 && h >= 640 {
                 height * 15 / 1000
@@ -2456,7 +2852,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Search => 480,
             _ => 568,
         };
-        let w = (width / scale).saturating_sub(48).min(limit);
+        let w = (width / scale).saturating_sub(48).min(self.wide(limit));
         let preferred_height = match self.page {
             Page::Settings => 368,
             Page::Unlocking | Page::Welcome => 320,
@@ -2477,17 +2873,40 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     + 52
             }
             _ => 476,
+        } + match self.page {
+            Page::Search => self.taller(Size::Title, scale) + 6 * (self.row(scale) - 44),
+            _ => self.text_rows(w * scale, scale).2,
         };
         let height = self
             .keyboard(width, height, scale)
             .map_or(height, |board| board.bounds().y as u32);
-        let margin = if self.keyboard.is_some() { 96 } else { 112 };
+        if setup_field_page(self.page) && self.keyboard.is_some() {
+            // Use the area between the top bar and the keyboard, even at 800 × 500.
+            let h = (height / scale - 44).min(preferred_height);
+            return Rect::new(
+                ((width / scale - w) / 2 * scale) as i32,
+                ((44 * scale + height - h * scale) / 2) as i32,
+                w * scale,
+                h * scale,
+            );
+        }
+        // Larger letters use the whole room under the bar at the top.
+        let large = self.text_percent() > 100;
+        let margin = match self.keyboard {
+            _ if large => 60,
+            Some(_) => 96,
+            None => 112,
+        };
         let h = (height / scale)
             .saturating_sub(margin)
             .min(preferred_height);
         Rect::new(
             ((width / scale - w) / 2 * scale) as i32,
-            ((height / scale - h) / 2 * scale) as i32,
+            (if large {
+                52 + (height / scale).saturating_sub(60 + h) / 2
+            } else {
+                (height / scale - h) / 2
+            } * scale) as i32,
             w * scale,
             h * scale,
         )
@@ -2504,17 +2923,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     // The board uses a 520 px results column and a 340 px preview. Collapse
     // to one column rather than clipping the preview or shrinking hit targets.
-    fn menu_divider(p: Rect, scale: u32) -> Option<u32> {
-        (p.width >= 800 * scale).then_some(520 * scale)
+    fn menu_divider(&self, p: Rect, scale: u32) -> Option<u32> {
+        (p.width >= self.wide(800) * scale).then_some(self.wide(520) * scale)
     }
 
     pub(crate) fn menu_detail_bounds(&self, panel: Rect, scale: u32) -> Rect {
-        let column = Self::menu_divider(panel, scale).unwrap_or(panel.width);
+        let column = self.menu_divider(panel, scale).unwrap_or(panel.width);
+        let room = column.saturating_sub(48 * scale);
+        let top = 79 + self.taller(Size::Title, scale);
         Rect::new(
             panel.x + 24 * scale as i32,
-            panel.y + 79 * scale as i32,
-            column.saturating_sub(48 * scale),
-            Font::new(Size::Body, Weight::Regular, scale == 2).height(),
+            panel.y + (top * scale) as i32,
+            room,
+            self.text_height(self.detail(), room, scale),
         )
     }
 
@@ -2552,12 +2973,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
 
+    fn compact_setup(&self, panel: Rect, scale: u32, down: u32) -> bool {
+        if self.keyboard.is_none() || !setup_field_page(self.page) {
+            return false;
+        }
+        let last = match self.page {
+            Page::ProfileName => 112,
+            Page::Password => 168,
+            _ => 164,
+        };
+        let bottom = panel.y + ((last + down + self.row(scale) + 4) * scale) as i32;
+        bottom > self.notice_bounds(panel, scale).y
+    }
+
     pub fn controls(
         &self,
         width: u32,
         height: u32,
         scale: u32,
     ) -> [Option<Control<'_>>; settings::MAX_CONTROLS] {
+        let ui = &*UI;
         let p = self.panel(width, height, scale);
         if self.page == Page::Settings {
             return self
@@ -2573,13 +3008,39 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 });
         }
         let s = scale as i32;
+        let high = self.row(scale) * scale;
+        let field = (self.wide(384) * scale).min(p.width.saturating_sub(24 * scale));
+        let down = if self.page == Page::Lock || self.sign_in_form() {
+            0
+        } else {
+            let down = self.text_rows(p.width, scale).2;
+            if self.compact_setup(p, scale, down) {
+                -32
+            } else {
+                down as i32
+            }
+        };
+        // Rows that would end under the panel, or under its place for a notice, first
+        // give up the space between them.
+        let last = match self.page {
+            _ if self.text_percent() <= 100 => 0,
+            Page::Summary => 344,
+            _ => 0,
+        };
+        let room = (p.height / scale) as i32 - self.row(scale) as i32 - 24;
+        let over = (last + down - room).max(0);
         let mut out = [None; settings::MAX_CONTROLS];
         let mut add = |index: usize, y: i32, label, icon, action| {
+            let y = if self.compact_request(p, scale, down as u32) {
+                self.notice_bounds(p, scale).y - (2 - index as i32) * (high as i32 + 8 * s)
+            } else {
+                p.y + (y + down - over.min(16 + 9 * index as i32)) * s
+            };
             out[index] = Some(Control {
                 bounds: if self.entry_page() {
-                    Rect::new(p.x + 12 * s, p.y + y * s, 384 * scale, 44 * scale)
+                    Rect::new(p.x + 12 * s, y, field, high)
                 } else {
-                    Rect::new(p.x + 28 * s, p.y + y * s, p.width - 56 * scale, 44 * scale)
+                    Rect::new(p.x + 28 * s, y, p.width - 56 * scale, high)
                 },
                 label,
                 icon,
@@ -2588,15 +3049,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         };
         match self.page {
             Page::Lock => {
-                let font = Font::new(Size::Body, Weight::Semibold, scale == 2);
+                let font = self.font(Size::Body, Weight::Semibold, scale);
+                let sign = (47 + self.wide(18)) * scale;
                 out[0] = Some(Control {
                     bounds: Rect::new(
                         p.x + 12 * s,
-                        p.y + p.height as i32 - 68 * s,
-                        (font.measure(UI.sign_in) + 65 * scale).max(112 * scale),
-                        44 * scale,
+                        p.y + p.height as i32 - 24 * s - high as i32,
+                        (font.measure(ui.sign_in) + sign).max(112 * scale),
+                        high,
                     ),
-                    label: UI.sign_in,
+                    label: ui.sign_in,
                     icon: Icon::ChevronRight,
                     action: 1,
                 });
@@ -2605,20 +3067,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let mut first = 0;
                 match self.listing {
                     Listing::Fixed => {
-                        add(0, 112, UI.guest_entry, Icon::User, 2);
+                        add(0, 112, ui.guest_entry, Icon::User, 2);
                         first = 1;
                         if self.profiles().next().is_none() {
                             // Kept at index 1: the native session route (K) reaches the
                             // unavailable personal sign-in with Tab, Enter.
-                            add(1, 168, UI.no_linked_user, Icon::User, 3);
-                            add(2, 224, UI.new_profile, Icon::Add, 15);
+                            add(1, 168, ui.no_linked_user, Icon::User, 3);
+                            add(2, 224, ui.new_profile, Icon::Add, 15);
                         }
                     }
-                    Listing::Unread => add(0, 112, UI.read_again, Icon::Refresh, 35),
+                    Listing::Unread => add(0, 112, ui.read_again, Icon::Refresh, 35),
                     Listing::Read
                         if self.profiles().next().is_none() && self.enrolment.available() =>
                     {
-                        add(0, 112, UI.new_profile, Icon::Add, 15);
+                        add(0, 112, ui.new_profile, Icon::Add, 15);
                     }
                     _ => {}
                 }
@@ -2634,99 +3096,134 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(
                     self.user_rows(),
                     self.users_back_y(),
-                    UI.back_to_lock,
+                    ui.back_to_lock,
                     Icon::ChevronLeft,
                     4,
                 );
             }
             Page::Auth if self.sign_in_form() => {
-                add(0, 100, UI.password, Icon::Key, 23);
-                add(1, 102, UI.show_password, Icon::Lock, 33);
-                add(2, 264, UI.unlock, Icon::Lock, 22);
+                add(0, 100, ui.password, Icon::Key, 23);
+                add(1, 102, ui.show_password, Icon::Lock, 33);
+                add(2, 264, ui.unlock, Icon::Lock, 22);
                 // The board lies over the last row.
                 if self.keyboard.is_none() {
-                    add(3, 320, UI.another_user, Icon::User, 1);
-                    add(4, 320, UI.on_screen_keyboard, Icon::Key, 34);
+                    add(3, 320, ui.another_user, Icon::User, 1);
+                    add(4, 320, ui.on_screen_keyboard, Icon::Key, 34);
                 }
-                let body = Font::new(Size::Body, Weight::Regular, scale == 2);
-                for (index, x, width, height) in [
+                let body = self.font(Size::Body, Weight::Regular, scale);
+                let [_, first, .., button, last] = self.form_rows(scale);
+                let board = self.wide(192) * scale;
+                let other = body.measure(ui.another_user) + (28 + self.wide(20)) * scale;
+                for (index, x, width, down, less) in [
                     // The eye lies in the box of the field, but not in its target.
-                    (0, 0, 336 * scale, 44),
-                    (1, 338 * s, 44 * scale, 40),
-                    (3, 200 * s, body.measure(UI.another_user) + 48 * scale, 40),
-                    (4, 0, 192 * scale, 40),
+                    (0, 0, field - 48 * scale, first, 0),
+                    (1, field - 46 * scale, 44 * scale, first, 4),
+                    (2, 0, field, button, 0),
+                    (3, board + 8 * scale, other, last, 4),
+                    (4, 0, board, last, 4),
                 ] {
                     if let Some(control) = &mut out[index] {
-                        control.bounds.x += x;
+                        control.bounds.x += x as i32;
+                        control.bounds.y += (down * scale) as i32;
                         control.bounds.width = width;
-                        control.bounds.height = height * scale;
+                        control.bounds.height -= less * scale;
                     }
                 }
             }
             Page::Auth => {
                 if self.ended() {
                     // Between the places of the field and of its button.
-                    add(0, 152, UI.restart, Icon::Refresh, 13);
-                    add(1, 208, UI.shutdown, Icon::Power, 12);
+                    add(0, 152, ui.restart, Icon::Refresh, 13);
+                    add(1, 208, ui.shutdown, Icon::Power, 12);
                 } else if self.flow.selected_account() == Some(Account::VmGuest) {
-                    add(0, 168, UI.open_guest, Icon::ChevronRight, 5);
-                    add(1, 232, UI.switch_user, Icon::User, 1);
+                    add(0, 168, ui.open_guest, Icon::ChevronRight, 5);
+                    add(1, 232, ui.switch_user, Icon::User, 1);
                 } else {
                     // Enter in the field submits; rows 2 and 3 stay on this
                     // page, which the native session route relies on.
-                    add(0, 112, UI.password, Icon::Key, 23);
-                    add(1, 168, UI.sign_in, Icon::ChevronRight, 22);
-                    add(2, 224, UI.fingerprint_missing, Icon::Fingerprint, 7);
-                    add(3, 280, UI.fido_missing, Icon::Key, 8);
-                    add(4, 336, UI.switch_user, Icon::ChevronLeft, 1);
+                    add(0, 112, ui.password, Icon::Key, 23);
+                    add(1, 168, ui.sign_in, Icon::ChevronRight, 22);
+                    if self.text_percent() > 100 && height / scale < 600 {
+                        // No room for the two ways that do not exist yet.
+                        add(2, 224, ui.switch_user, Icon::ChevronLeft, 1);
+                    } else {
+                        add(2, 224, ui.fingerprint_missing, Icon::Fingerprint, 7);
+                        add(3, 280, ui.fido_missing, Icon::Key, 8);
+                        add(4, 336, ui.switch_user, Icon::ChevronLeft, 1);
+                    }
                 }
             }
             Page::Welcome => {
-                add(0, 112, UI.setup_next, Icon::ChevronRight, 16);
-                add(1, 168, UI.editor_back, Icon::ChevronLeft, 17);
-                add(2, 224, UI.editor_cancel, Icon::Close, 18);
+                add(0, 112, ui.setup_next, Icon::ChevronRight, 16);
+                add(1, 168, ui.editor_back, Icon::ChevronLeft, 17);
+                add(2, 224, ui.editor_cancel, Icon::Close, 18);
             }
             Page::Language | Page::Storage => {
-                add(0, 200, UI.setup_next, Icon::ChevronRight, 16);
-                add(1, 256, UI.editor_back, Icon::ChevronLeft, 17);
-                add(2, 312, UI.editor_cancel, Icon::Close, 18);
+                add(0, 200, ui.setup_next, Icon::ChevronRight, 16);
+                add(1, 256, ui.editor_back, Icon::ChevronLeft, 17);
+                add(2, 312, ui.editor_cancel, Icon::Close, 18);
             }
             Page::ProfileName => {
-                add(0, 112, UI.profile_name, Icon::User, 24);
-                add(1, 168, UI.setup_next, Icon::ChevronRight, 16);
-                add(2, 224, UI.editor_back, Icon::ChevronLeft, 17);
-                add(3, 280, UI.editor_cancel, Icon::Close, 18);
+                add(0, 112, ui.profile_name, Icon::User, 24);
+                add(1, 168, ui.setup_next, Icon::ChevronRight, 16);
+                add(2, 224, ui.editor_back, Icon::ChevronLeft, 17);
+                add(3, 280, ui.editor_cancel, Icon::Close, 18);
             }
             Page::Password => {
-                add(0, 112, UI.password, Icon::Key, 25);
-                add(1, 168, UI.confirm_password, Icon::Key, 26);
-                add(2, 224, UI.setup_next, Icon::ChevronRight, 16);
-                add(3, 280, UI.editor_back, Icon::ChevronLeft, 17);
-                add(4, 280, UI.editor_cancel, Icon::Close, 18);
+                add(0, 112, ui.password, Icon::Key, 25);
+                add(1, 168, ui.confirm_password, Icon::Key, 26);
+                add(2, 224, ui.setup_next, Icon::ChevronRight, 16);
+                add(3, 280, ui.editor_back, Icon::ChevronLeft, 17);
+                add(4, 280, ui.editor_cancel, Icon::Close, 18);
                 halve(&mut out, 3, scale);
             }
             Page::Summary => {
-                add(0, 232, UI.create_profile, Icon::Check, 19);
-                add(1, 288, UI.editor_back, Icon::ChevronLeft, 17);
-                add(2, 344, UI.editor_cancel, Icon::Close, 18);
+                add(0, 232, ui.create_profile, Icon::Check, 19);
+                add(1, 288, ui.editor_back, Icon::ChevronLeft, 17);
+                add(2, 344, ui.editor_cancel, Icon::Close, 18);
+                if over > 0 {
+                    action_row(&mut out, scale);
+                    let body = self.font(Size::Body, Weight::Regular, scale);
+                    let widths = [0, 1, 2].map(|i| body.measure(out[i].unwrap().label));
+                    let padding = (32 + self.wide(20)) * scale;
+                    if widths
+                        .iter()
+                        .zip(&out)
+                        .any(|(width, c)| width + padding > c.unwrap().bounds.width)
+                    {
+                        let space = p.width - 72 * scale;
+                        let spare = space.saturating_sub(widths.iter().sum()) / 3;
+                        let mut x = p.x + 28 * s;
+                        for (control, width) in out.iter_mut().flatten().zip(widths) {
+                            control.bounds.x = x;
+                            control.bounds.width = width + spare;
+                            x += (control.bounds.width + 8 * scale) as i32;
+                        }
+                    }
+                }
             }
             Page::RecoveryKey => {
-                add(0, 232, UI.setup_next, Icon::ChevronRight, 16);
-                add(1, 288, UI.editor_cancel, Icon::Close, 18);
+                add(0, 232, ui.setup_next, Icon::ChevronRight, 16);
+                add(1, 288, ui.editor_cancel, Icon::Close, 18);
             }
             Page::RecoveryCopy => {
-                add(GROUPS, 224, UI.setup_next, Icon::ChevronRight, 16);
-                add(GROUPS + 1, 280, UI.editor_back, Icon::ChevronLeft, 17);
-                add(GROUPS + 2, 280, UI.editor_cancel, Icon::Close, 18);
-                halve(&mut out, GROUPS + 1, scale);
+                add(GROUPS, 224, ui.setup_next, Icon::ChevronRight, 16);
+                add(GROUPS + 1, 280, ui.editor_back, Icon::ChevronLeft, 17);
+                add(GROUPS + 2, 280, ui.editor_cancel, Icon::Close, 18);
+                let last = out[GROUPS + 2].unwrap().bounds;
+                if last.y + last.height as i32 > self.notice_bounds(p, scale).y {
+                    action_row(&mut out[GROUPS..], scale);
+                } else {
+                    halve(&mut out, GROUPS + 1, scale);
+                }
                 let step = (p.width - 48 * scale) / 4;
                 for (at, label) in GROUP_LABELS.into_iter().enumerate() {
                     out[at] = Some(Control {
                         bounds: Rect::new(
                             p.x + 28 * s + (step * (at as u32 % 4)) as i32,
-                            p.y + (112 + 52 * (at as i32 / 4)) * s,
+                            p.y + (112 + down + 52 * (at as i32 / 4)) * s,
                             step - 8 * scale,
-                            44 * scale,
+                            high,
                         ),
                         label,
                         icon: Icon::Key,
@@ -2741,6 +3238,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 } else {
                     (56, 110)
                 };
+                let field = field + self.taller(Size::Title, scale);
+                let step = self.row(scale);
+                let first = first + self.taller(Size::Title, scale) + step - 44;
                 let inset = if p.width < 480 * scale { 12 } else { 32 } * scale;
                 let row = |top: u32, h: u32| {
                     Rect::new(
@@ -2751,18 +3251,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     )
                 };
                 out[0] = Some(Control {
-                    bounds: row(field, 48),
-                    label: UI.search_apps,
+                    bounds: row(field, step.max(48)),
+                    label: ui.search_apps,
                     icon: Icon::Search,
                     action: 14,
                 });
                 for (i, (label, icon, action)) in self.results().into_iter().flatten().enumerate() {
-                    let top = first + 44 * i as u32;
-                    if top + 44 + 26 > p.height / scale {
+                    let top = first + step * i as u32;
+                    if top + step + 26 > p.height / scale {
                         break;
                     }
                     out[i + 1] = Some(Control {
-                        bounds: row(top, 44),
+                        bounds: row(top, step),
                         label,
                         icon,
                         action,
@@ -2771,40 +3271,43 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Page::Settings => {} // Returned above from the shared settings layout.
             Page::Session => {
-                add(0, 96, UI.cover_preview, Icon::Lock, 4);
-                add(1, 152, UI.switch_user, Icon::User, 1);
-                add(2, 208, UI.settings, Icon::Settings, 11);
-                add(3, 264, UI.shutdown, Icon::Power, 12);
-                add(4, 320, UI.restart, Icon::Refresh, 13);
+                add(0, 96, ui.cover_preview, Icon::Lock, 4);
+                add(1, 152, ui.switch_user, Icon::User, 1);
+                add(2, 208, ui.settings, Icon::Settings, 11);
+                add(3, 264, ui.shutdown, Icon::Power, 12);
+                add(4, 320, ui.restart, Icon::Refresh, 13);
             }
             Page::Capability => {
-                add(0, 296, UI.editor_cancel, Icon::Close, 0);
-                add(1, 352, UI.broker_missing, Icon::Shield, 10);
+                add(0, 296, ui.editor_cancel, Icon::Close, 0);
+                add(1, 352, ui.broker_missing, Icon::Shield, 10);
             }
             Page::Question => {
-                add(0, 232, UI.editor_cancel, Icon::Close, REFUSE);
+                add(0, 232, ui.editor_cancel, Icon::Close, REFUSE);
                 let allow = match self.asked() {
-                    Some(Ask::Recover) => UI.ask_allow_recover,
-                    Some(Ask::Export) => UI.ask_allow_export,
-                    _ => UI.ask_allow_restore,
+                    Some(Ask::Recover) => ui.ask_allow_recover,
+                    Some(Ask::Export) => ui.ask_allow_export,
+                    _ => ui.ask_allow_restore,
                 };
                 add(1, 288, allow, Icon::Check, ALLOW);
             }
             // It has its own controls, see `install`.
             Page::Installer => {}
             Page::Launcher => {
-                let column = Self::menu_divider(p, scale).unwrap_or(p.width);
+                let column = self.menu_divider(p, scale).unwrap_or(p.width);
                 let row_width = column.saturating_sub(24 * scale);
                 let rows = self.app_count + usize::from(self.quantum.is_some());
-                let gap = ((p.height / scale).saturating_sub(196) / rows as u32).clamp(24, 56);
+                let gap = ((p.height / scale).saturating_sub(196 + down as u32) / rows as u32)
+                    .clamp(24, 56);
+                let first = 112 + down as u32;
+                let row = gap.saturating_sub(4).clamp(24, self.row(scale)) * scale;
                 for (i, entry) in out.iter_mut().enumerate().take(self.app_count) {
                     if let Some(slot) = window_slot(i) {
                         *entry = Some(Control {
                             bounds: Rect::new(
                                 p.x + 12 * s,
-                                p.y + (112 + gap * i as u32) as i32 * s,
+                                p.y + (first + gap * i as u32) as i32 * s,
                                 row_width,
-                                gap.saturating_sub(4).clamp(24, 44) * scale,
+                                row,
                             ),
                             label: slot.label(),
                             icon: slot.icon,
@@ -2816,11 +3319,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     out[self.app_count] = Some(Control {
                         bounds: Rect::new(
                             p.x + 12 * s,
-                            p.y + (112 + gap * self.app_count as u32) as i32 * s,
+                            p.y + (first + gap * self.app_count as u32) as i32 * s,
                             row_width,
-                            gap.saturating_sub(4).clamp(24, 44) * scale,
+                            row,
                         ),
-                        label: UI.quantum_run,
+                        label: ui.quantum_run,
                         icon: Icon::Apps,
                         action: 136,
                     });
@@ -2828,11 +3331,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 out[rows] = Some(Control {
                     bounds: Rect::new(
                         p.x + 12 * s,
-                        p.y + (128 + gap * rows as u32) as i32 * s,
+                        p.y + (first + 16 + gap * rows as u32) as i32 * s,
                         row_width,
-                        44 * scale,
+                        high,
                     ),
-                    label: UI.back_desktop,
+                    label: ui.back_desktop,
                     icon: Icon::ChevronLeft,
                     action: 0,
                 });
@@ -2840,12 +3343,52 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Desktop | Page::Unlocking => {}
         }
         if let Some(first) = out.iter().position(Option::is_none) {
-            for (entry, control) in out[first..]
-                .iter_mut()
-                .zip(self.power_controls(width, height, scale))
-            {
+            let power = self.power_controls(width, height, scale);
+            if self.page == Page::Users {
+                if let Some(restart) = power[0] {
+                    for control in out[..first].iter_mut().flatten() {
+                        let b = &mut control.bounds;
+                        if b.intersects(restart.bounds) {
+                            b.width = (restart.bounds.x - b.x - 8 * s).max(0) as u32;
+                        }
+                    }
+                }
+            }
+            for (entry, control) in out[first..].iter_mut().zip(power) {
                 *entry = control;
             }
+        }
+        if setup_field_page(self.page) {
+            // Keep the existing action rows, including the compact recovery layout.
+            let next = out
+                .iter()
+                .position(|c| c.is_some_and(|c| c.action == 16))
+                .unwrap();
+            if self.keyboard.is_some() {
+                out[next..].fill(None);
+            } else {
+                let b = &mut out[next].as_mut().unwrap().bounds;
+                let key = self.wide(20).max(28) * scale + 24 * scale;
+                b.width -= key + 8 * scale;
+                let bounds = Rect::new(b.x + (b.width + 8 * scale) as i32, b.y, key, b.height);
+                out[next + 1..].rotate_right(1);
+                out[next + 1] = Some(Control {
+                    bounds,
+                    label: ui.on_screen_keyboard,
+                    icon: Icon::Key,
+                    action: 34,
+                });
+            }
+        }
+        // Use the heading row, which stays visible even above the private keyboard.
+        if self.offers_more_time() {
+            let at = out.iter().flatten().count();
+            out[at] = Some(Control {
+                bounds: Rect::new(p.x + 28 * s, p.y + 6 * s, p.width - 56 * scale, high),
+                label: ui.recovery_extend,
+                icon: Icon::Key,
+                action: EXTEND,
+            });
         }
         out
     }
@@ -2857,10 +3400,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if !self.entry_page() || self.ended() || self.keyboard.is_some() {
             return [None; 2];
         }
-        let body = Font::new(Size::Body, Weight::Regular, scale == 2);
+        let body = self.font(Size::Body, Weight::Regular, scale);
         let mut right = width - 24 * scale;
         let mut place = |label, icon, action| {
-            let wide = body.measure(label) + 56 * scale;
+            let wide = body.measure(label) + (36 + self.wide(20)) * scale;
             right -= wide;
             Some(Control {
                 bounds: Rect::new(right as i32, (height - 84 * scale) as i32, wide, 44 * scale),
@@ -2872,49 +3415,80 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let shutdown = place(UI.shutdown, Icon::Power, 12);
         [place(UI.restart, Icon::Refresh, 13), shutdown]
     }
+    fn blank_offer(&self) -> Option<(settings::Timers, settings::Timers)> {
+        let client = self.service.as_ref()?;
+        if client.busy() || !client.has_record() || self.unsaved || self.wanted.is_some() {
+            return None;
+        }
+        let current = client.timers();
+        Some((current, blank::proposed(self.query(), current)?))
+    }
+
     fn results(&self) -> [Option<(&'static str, Icon, u8)>; 5] {
+        let ui = &*UI;
         let mut out = [None; 5];
+        if let Some((old, new)) = self.reviewing_blank {
+            out[0] = Some((
+                match old.blank_minutes() {
+                    1 => ui.keep_blank_1,
+                    5 => ui.keep_blank_5,
+                    15 => ui.keep_blank_15,
+                    60 => ui.keep_blank_60,
+                    _ => ui.keep_blank_never,
+                },
+                Icon::ChevronLeft,
+                KEEP_BLANK,
+            ));
+            let label = match new.blank_minutes() {
+                1 => ui.apply_blank_1,
+                5 => ui.apply_blank_5,
+                15 => ui.apply_blank_15,
+                60 => ui.apply_blank_60,
+                _ => return out,
+            };
+            out[1] = Some((label, Icon::Check, APPLY_BLANK));
+            return out;
+        }
+        if self.blank_offer().is_some() {
+            out[0] = Some((ui.review_blank, Icon::Settings, REVIEW_BLANK));
+            return out;
+        }
         let mut at = 0;
-        let q = self.query().as_bytes();
-        let matches = |terms: &str| {
-            terms
-                .as_bytes()
-                .windows(q.len())
-                .any(|v| v.eq_ignore_ascii_case(q))
-        };
+        let q = self.query();
+        let matches = |terms: &str| settings::matches(terms, q);
         for (label, terms, icon, action) in [
             (
-                UI.files,
+                ui.files,
                 "files projects documents folders materiaal documenten bestanden projecten mappen nebula",
                 Icon::Folder,
                 20,
             ),
             (
-                UI.calculator,
+                ui.calculator,
                 "rekenmachine calculator rekenen",
                 Icon::Apps,
                 21,
             ),
             (
-                UI.open_documents,
+                ui.open_documents,
                 "open files mijn materiaal document openen",
                 Icon::Material,
                 20,
             ),
             (
-                UI.settings,
+                ui.settings,
                 "settings display storage instellingen beeld verbinding opslag",
                 Icon::Settings,
                 11,
             ),
             (
-                UI.cover_screen,
+                ui.cover_screen,
                 "cover screen vergrendelen afschermen lock",
                 Icon::Lock,
                 4,
             ),
         ] {
-            if q.is_empty() || matches(terms) {
+            if matches(label) || matches(terms) {
                 out[at] = Some((label, icon, action));
                 at += 1;
             }
@@ -2923,7 +3497,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // launcher's manifest actions, independent of the filtered row.
         if !q.is_empty() {
             use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
-            let alternate = if UI.language_tag == "en" {
+            let alternate = if ui.language_tag == "en" {
                 DUTCH
             } else {
                 ENGLISH
@@ -2946,6 +3520,35 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     at += 1;
                 }
             }
+            if at < out.len() && (matches(ui.show_windows) || matches(alternate.show_windows)) {
+                out[at] = Some((ui.show_windows, Icon::Apps, OPEN_WINDOWS));
+                at += 1;
+            }
+            let (label, other, icon, action) = if self.desktop_restore.is_some() {
+                (
+                    ui.restore_windows,
+                    alternate.restore_windows,
+                    Icon::Maximize,
+                    RESTORE_WINDOWS,
+                )
+            } else {
+                (
+                    ui.show_desktop,
+                    alternate.show_desktop,
+                    Icon::Minimize,
+                    SHOW_DESKTOP,
+                )
+            };
+            if at < out.len()
+                && (matches(label)
+                    || matches(other)
+                    || matches(ui.desktop)
+                    || matches(alternate.desktop))
+                && self.has_desktop_windows()
+            {
+                out[at] = Some((label, icon, action));
+                at += 1;
+            }
             // Search opens the matching page. Only Settings can apply a change.
             for (row, target) in out[at..]
                 .iter_mut()
@@ -2955,6 +3558,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     target.label(self.settings.theme(), self.reduced_motion, self.pointer),
                     target.icon(),
                     target.action(),
+                ));
+                at += 1;
+            }
+            if at < out.len()
+                && (matches(ui.system_notifications) || matches(alternate.system_notifications))
+            {
+                out[at] = Some((
+                    ui.system_notifications,
+                    Icon::ChevronRight,
+                    OPEN_NOTIFICATIONS,
                 ));
             }
         }
@@ -3000,14 +3613,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             9 => {
                 let on = !self.reduced_motion;
-                let notice = if on {
-                    UI.animations_off
-                } else {
-                    UI.theme_changed
-                };
+                let notice = if on { UI.reduce_on } else { UI.theme_changed };
                 self.change_setting(
+                    None,
                     self.settings.theme(),
-                    on,
+                    if on { Motion::Reduced } else { Motion::Normal },
                     self.pointer,
                     self.settings.input,
                     self.settings.timers,
@@ -3026,12 +3636,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             19 => self.create(),
             22 if self.enabled(self.submit_index()) => self.submit(),
             33 if self.enabled(1) => self.revealed ^= true,
-            34 if self.sign_in_form() => {
+            34 if self.sign_in_form()
+                || setup_field_page(self.page) && self.enabled(self.focus) =>
+            {
                 self.keyboard = Some(Layout::Abc);
                 self.upper = false;
                 self.focus = 0;
             }
             35 => self.read_accounts(false),
+            EXTEND => self.extend_copy(),
             30..=32 => {
                 let id = self.accounts[usize::from(action - 30)]
                     .as_ref()
@@ -3042,8 +3655,44 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     }
                 }
             }
+            OPEN_WINDOWS if self.page == Page::Search => {
+                self.open(Page::Desktop);
+                return Command::Windows;
+            }
+            OPEN_NOTIFICATIONS if self.page == Page::Search => {
+                self.open(Page::Desktop);
+                return Command::Notifications;
+            }
+            SHOW_DESKTOP | RESTORE_WINDOWS if self.page == Page::Search => {
+                self.open(Page::Desktop);
+                self.toggle_desktop();
+            }
+            REVIEW_BLANK if self.page == Page::Search => {
+                self.reviewing_blank = self.blank_offer();
+                self.keyboard = None;
+                self.focus = usize::from(self.reviewing_blank.is_some());
+            }
+            KEEP_BLANK | APPLY_BLANK if self.page == Page::Search => {
+                self.focus = 0;
+                let Some(reviewed) = self.reviewing_blank.take() else {
+                    return Command::None;
+                };
+                if action == APPLY_BLANK {
+                    if self.blank_offer() != Some(reviewed) {
+                        self.set_settings_notice(UI.settings_not_saved);
+                        return Command::None;
+                    }
+                    self.open(Page::Settings);
+                    self.settings.select(settings::DISPLAY);
+                    self.focus = self
+                        .settings
+                        .control_focus(SettingTarget::BlankTimer, self.settings_view())
+                        .unwrap_or(0);
+                    self.change_timers(reviewed.1);
+                }
+            }
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
-            64..=95 => return self.activate_setting(action),
+            64..=111 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if self.quantum.is_some() {
                     if self.quantum_pending {
@@ -3069,7 +3718,27 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.desktop_restore = None;
         self.hidden[index] = false;
     }
-    fn toggle_desktop(&mut self) {
+    pub(crate) fn has_desktop_windows(&self) -> bool {
+        (0..self.app_count).any(|i| !self.closed[i] && !self.minimized(i))
+    }
+
+    /// Only offer a return to windows that were visible and still exist.
+    pub(crate) fn desktop_return(&self, width: u32, height: u32, scale: u32) -> Option<Rect> {
+        if self.desktop_restore.is_none() || !self.has_desktop_windows() {
+            return None;
+        }
+        let font = self.font(Size::Body, Weight::Semibold, scale);
+        let w = font.measure(UI.restore_windows) + 60 * scale;
+        let h = self.row(scale) * scale;
+        let y = 68 * scale;
+        (w <= width && y + h <= Orbit::bounds(width, height, scale).y as u32)
+            .then(|| Rect::new(((width - w) / 2) as i32, y as i32, w, h))
+    }
+
+    fn toggle_desktop(&mut self) -> bool {
+        if !self.has_desktop_windows() {
+            return false;
+        }
         if let Some(hidden) = self.desktop_restore.take() {
             // A window can exit while the desktop is showing.
             self.hidden = core::array::from_fn(|i| hidden[i] || self.closed[i]);
@@ -3077,11 +3746,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.desktop_restore = Some(self.hidden);
             self.hidden.fill(true);
         }
+        true
     }
     fn activate_window(&mut self, index: usize) -> Command {
         if index >= self.app_count || window_slot(index).is_none() {
             self.set_settings_notice(UI.not_installed);
-        } else if self.run[index] != Run::Running && crate::apps::opens_again(index) {
+        } else if self.run[index] != Run::Running && crate::apps::opens_again(index, self.app_count)
+        {
             return Command::Open(index);
         } else if self.closed[index] {
             self.set_settings_notice(UI.closed);
@@ -3092,9 +3763,29 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         Command::None
     }
+    fn change_timers(&mut self, timers: settings::Timers) {
+        self.change_setting(
+            None,
+            self.settings.theme(),
+            self.motion(),
+            self.pointer,
+            self.settings.input,
+            timers,
+            self.settings.region,
+            UI.temporary,
+        );
+    }
     fn activate_setting(&mut self, action: u8) -> Command {
         let Some(target) = SettingTarget::from_action(action) else {
             return Command::None;
+        };
+        // A search result opens the page, even if its compact title would
+        // normally toggle the navigation list for the current category.
+        let result = target.is_navigation() && !self.query().is_empty();
+        // Opening Settings from Search clears the query. Keep only the control identity.
+        let matched = match target {
+            SettingTarget::Category(index) => settings::matched_control(index, self.query()),
+            _ => None,
         };
         if self.page == Page::Search {
             if !target.is_navigation() {
@@ -3107,7 +3798,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             SettingTarget::Category(index) => {
                 self.settings.select(index);
                 self.clear_query();
-                self.focus = settings::category_focus(index);
+                self.focus = matched
+                    .and_then(|target| self.settings.control_focus(target, self.settings_view()))
+                    .unwrap_or_else(|| settings::category_focus(index));
                 self.set_settings_notice("");
             }
             SettingTarget::About => {
@@ -3116,10 +3809,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.focus = settings::CATEGORIES + 1;
                 self.set_settings_notice("");
             }
+            SettingTarget::Quick | SettingTarget::EditPins | SettingTarget::Pin(_) => {
+                self.settings.quick_action(target);
+                if !matches!(target, SettingTarget::Pin(_)) {
+                    self.focus = self
+                        .settings
+                        .control_focus(SettingTarget::EditPins, self.settings_view())
+                        .unwrap_or(0);
+                }
+                self.set_settings_notice("");
+            }
             SettingTarget::Theme => {
                 self.change_setting(
+                    None,
                     self.settings.theme().next(),
-                    self.reduced_motion,
+                    self.motion(),
                     self.pointer,
                     self.settings.input,
                     self.settings.timers,
@@ -3128,16 +3832,55 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 );
             }
             SettingTarget::Motion => return self.activate(9),
+            SettingTarget::StopMotion => {
+                let resume = self.motion() == Motion::None;
+                self.change_setting(
+                    None,
+                    self.settings.theme(),
+                    if resume {
+                        Motion::Reduced
+                    } else {
+                        Motion::None
+                    },
+                    self.pointer,
+                    self.settings.input,
+                    self.settings.timers,
+                    self.settings.region,
+                    if resume {
+                        UI.reduce_on
+                    } else {
+                        UI.animations_off
+                    },
+                );
+            }
+            SettingTarget::TextSize => {
+                let steps = nieuw_os_input_core::wire::TEXT_STEPS;
+                let next = steps
+                    .into_iter()
+                    .find(|&step| step > self.text_percent())
+                    .unwrap_or(steps[0]);
+                self.change_setting(
+                    Some(next),
+                    self.settings.theme(),
+                    self.motion(),
+                    self.pointer,
+                    self.settings.input,
+                    self.settings.timers,
+                    self.settings.region,
+                    UI.temporary,
+                );
+            }
             SettingTarget::Reset | SettingTarget::UndoReset => self.restore_settings(),
+            SettingTarget::UndoChange => self.undo_change(),
             SettingTarget::PointerSize => {
                 let size = match self.pointer.0 {
                     settings::PointerSize::Standard => settings::PointerSize::Large,
                     settings::PointerSize::Large => settings::PointerSize::ExtraLarge,
                     settings::PointerSize::ExtraLarge => settings::PointerSize::Standard,
                 };
-                let (theme, motion, keep) =
-                    (self.settings.theme(), self.reduced_motion, self.pointer.1);
+                let (theme, motion, keep) = (self.settings.theme(), self.motion(), self.pointer.1);
                 self.change_setting(
+                    None,
                     theme,
                     motion,
                     (size, keep),
@@ -3148,8 +3891,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 );
             }
             SettingTarget::PrimaryButton => self.change_setting(
+                None,
                 self.settings.theme(),
-                self.reduced_motion,
+                self.motion(),
                 self.pointer,
                 settings::Input {
                     right_primary: !self.settings.input.right_primary,
@@ -3160,8 +3904,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 UI.pointer_changed,
             ),
             SettingTarget::StickyKeys => self.change_setting(
+                None,
                 self.settings.theme(),
-                self.reduced_motion,
+                self.motion(),
                 self.pointer,
                 settings::Input {
                     sticky_keys: !self.settings.input.sticky_keys,
@@ -3173,23 +3918,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             ),
             SettingTarget::BlankTimer | SettingTarget::LockTimer => {
                 let timers = self.settings.timers;
-                self.change_setting(
-                    self.settings.theme(),
-                    self.reduced_motion,
-                    self.pointer,
-                    self.settings.input,
-                    if target == SettingTarget::BlankTimer {
-                        timers.next_blank()
-                    } else {
-                        timers.next_lock()
-                    },
-                    self.settings.region,
-                    UI.temporary,
-                );
+                self.change_timers(if target == SettingTarget::BlankTimer {
+                    timers.next_blank()
+                } else {
+                    timers.next_lock()
+                });
             }
             SettingTarget::Language => self.change_setting(
+                None,
                 self.settings.theme(),
-                self.reduced_motion,
+                self.motion(),
                 self.pointer,
                 self.settings.input,
                 self.settings.timers,
@@ -3201,8 +3939,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 "",
             ),
             SettingTarget::TimeZone => self.change_setting(
+                None,
                 self.settings.theme(),
-                self.reduced_motion,
+                self.motion(),
                 self.pointer,
                 self.settings.input,
                 self.settings.timers,
@@ -3213,9 +3952,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 "",
             ),
             SettingTarget::KeepPointer => {
-                let (theme, motion, pointer) =
-                    (self.settings.theme(), self.reduced_motion, self.pointer);
+                let (theme, motion, pointer) = (self.settings.theme(), self.motion(), self.pointer);
                 self.change_setting(
+                    None,
                     theme,
                     motion,
                     (pointer.0, !pointer.1),
@@ -3225,8 +3964,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     UI.pointer_changed,
                 );
             }
-            SettingTarget::Access => self.set_settings_notice(UI.rights_error),
-            SettingTarget::Recovery => self.set_settings_notice(UI.recovery_error),
             SettingTarget::Lock => return self.activate(4),
             SettingTarget::Users => return self.activate(1),
             SettingTarget::OpenApp(index) => return self.activate_window(index),
@@ -3234,12 +3971,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             SettingTarget::Restart => return Command::Restart,
             SettingTarget::Back => self.open(Page::Desktop),
         }
+        if result {
+            self.settings.show_start();
+        }
         Command::None
     }
     /// The desktop took a key together with Super: its release opens nothing.
     pub fn super_was_used(&mut self) {
         self.super_chord = true;
     }
+    /// Not inlined, as `mouse`: both can send a password, and what they leave on the stack is
+    /// erased after each turn.
+    #[inline(never)]
     pub fn key(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
         if let Some(installer) = &mut self.installer {
             let request = installer.key(key, self.service_now);
@@ -3247,7 +3990,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let caps_lock = key.modifiers.caps_lock;
         let toggled = core::mem::replace(&mut self.caps_lock, caps_lock) != caps_lock;
+        let cancel_restore = self.restoring() && key.action == KeyAction::Press;
+        if cancel_restore {
+            self.pressed = None;
+        }
         let mut effect = self.key_event(key, width, height, scale);
+        effect.changed |= cancel_restore;
         effect.changed |= toggled && self.sign_in_form();
         effect
     }
@@ -3286,6 +4034,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         } else if self.activators & activation != 0 {
             return Effect::take(false, Command::None);
         }
+        if key.key == PhysicalKey::F3 && self.offers_more_time() {
+            if key.action == KeyAction::Press {
+                self.extend_copy();
+            }
+            return Effect::take(true, Command::None);
+        }
         let session_open =
             !self.entry_page() && self.page != Page::Unlocking && !onboarding(self.page);
         if session_open && key.modifiers.super_key() && key.key == PhysicalKey::L {
@@ -3308,7 +4062,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.activators |= activation;
                 match key.key {
                     PhysicalKey::E => return Effect::take(true, self.activate_window(0)),
-                    PhysicalKey::D => self.toggle_desktop(),
+                    PhysicalKey::D => return Effect::take(self.toggle_desktop(), Command::None),
                     _ => self.open(Page::Settings),
                 }
                 return Effect::take(true, Command::None);
@@ -3345,12 +4099,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if self.page == Page::Settings {
             self.settings.set_focus_visible(true);
+            self.settle_settings(width, height, scale);
+            if matches!(key.key, PhysicalKey::PageUp | PhysicalKey::PageDown) && !self.unseen() {
+                self.turn_settings(key.key == PhysicalKey::PageDown, width, height, scale);
+                return Effect::take(true, Command::None);
+            }
         }
         if self.unseen() {
             return Effect::take(true, Command::None);
         }
         if key.key == PhysicalKey::Escape {
             match self.page {
+                Page::Search if self.reviewing_blank.is_some() => {
+                    self.reviewing_blank = None;
+                    self.focus = 0;
+                }
                 Page::Users | Page::Auth => {
                     // The person of a locked session stays chosen.
                     if self.flow.context().purpose() == AuthPurpose::Login {
@@ -3376,17 +4139,25 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if key.key == PhysicalKey::Tab || key.key == PhysicalKey::Down || key.key == PhysicalKey::Up
         {
             if count != 0 {
-                self.focus = if key.modifiers.shift() || key.key == PhysicalKey::Up {
-                    (self.focus + count - 1) % count
-                } else {
-                    (self.focus + 1) % count
-                };
+                let back = key.modifiers.shift() || key.key == PhysicalKey::Up;
+                loop {
+                    self.focus = (self.focus + if back { count - 1 } else { 1 }) % count;
+                    if !self.passes(width, height, scale) {
+                        break;
+                    }
+                }
                 self.hide_password_unless(self.focus <= 1);
             }
             return Effect::take(true, Command::None);
         }
+        let shortcut = key.modifiers.control() || key.modifiers.alt() || key.modifiers.super_key();
+        // An unhandled chord must neither edit a query nor confirm a proposal.
+        if shortcut && matches!(self.page, Page::Search | Page::Settings) {
+            return Effect::take(false, Command::None);
+        }
         let field = self.field_action(self.focus);
         if key.key == PhysicalKey::Enter
+            || self.page == Page::Search && key.key == PhysicalKey::KeypadEnter
             // Space types into a focused text field but activates other controls.
             || key.key == PhysicalKey::Space && field.is_none()
         {
@@ -3429,9 +4200,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // Space already activates the selected row. A held Super+A must not type.
         if self.page == Page::Launcher
             && key.action == KeyAction::Press
-            && !key.modifiers.super_key()
-            && !key.modifiers.control()
-            && !key.modifiers.alt()
+            && !shortcut
             && character(key.key).is_some()
         {
             self.open(Page::Search);
@@ -3439,18 +4208,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.page == Page::Search || self.page == Page::Settings && self.focus == 0 {
             match key.key {
                 PhysicalKey::Backspace => self.edit_query(Key::Backspace),
-                PhysicalKey::Left if self.page == Page::Search => self.edit_query(Key::Left),
-                PhysicalKey::Right if self.page == Page::Search => self.edit_query(Key::Right),
+                PhysicalKey::Left => self.edit_query(Key::Left),
+                PhysicalKey::Right => self.edit_query(Key::Right),
+                PhysicalKey::Home => self.place_query_caret(0),
+                PhysicalKey::Delete if self.caret < self.query_len => {
+                    self.caret = self.next_query_boundary();
+                    self.edit_query(Key::Backspace);
+                }
+                PhysicalKey::End | PhysicalKey::Delete => self.place_query_caret(self.query_len),
                 _ => {
-                    if let Some(byte) = character(key.key) {
-                        self.edit_query(Key::Text(char::from(byte)));
+                    // Do not silently drop punctuation from a sentence before matching it.
+                    if let Some(byte) = ui_core::us_character(key.key, key.modifiers.shift(), false)
+                    {
+                        self.edit_query(Key::Text(char::from(byte.to_ascii_lowercase())));
                     }
                 }
             }
             return Effect::take(true, Command::None);
         }
         if let Some(action) = field {
-            if key.modifiers.control() || key.modifiers.alt() || key.modifiers.super_key() {
+            if shortcut {
                 return Effect::take(false, Command::None);
             }
             let backspace = key.key == PhysicalKey::Backspace;
@@ -3524,6 +4301,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.notice.clear();
         }
     }
+    #[inline(never)]
     pub fn mouse(
         &mut self,
         position: (u32, u32),
@@ -3614,8 +4392,30 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
                 return Effect::take(true, Command::None);
             }
-            let orbit = Orbit::with_apps(width, height, scale, &self.closed[..self.app_count]);
+            let orbit = Orbit::with_apps(
+                width,
+                height,
+                scale,
+                self.text_percent(),
+                &self.closed[..self.app_count],
+            );
             let hit = |r: Rect| r.contains(x as i32, y as i32);
+            if self.restoring() {
+                if !held || down {
+                    self.pressed = None;
+                    if !held && self.desktop_return(width, height, scale).is_some_and(hit) {
+                        self.toggle_desktop();
+                    }
+                }
+                return Effect::take(!held || down, Command::None);
+            }
+            if down
+                && self.keyboard.is_none()
+                && self.desktop_return(width, height, scale).is_some_and(hit)
+            {
+                self.pressed = Some(RESTORE_WINDOWS);
+                return Effect::take(true, Command::None);
+            }
             if hit(orbit.bar) {
                 if !down {
                     return Effect::take(false, Command::None);
@@ -3629,9 +4429,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         self.open(Page::Search);
                     }
                     self.upper = false;
+                    self.app_modifiers = Default::default();
                     self.keyboard = Some(Layout::Abc);
                 } else if hit(orbit.desktop) {
-                    self.toggle_desktop();
+                    return Effect::take(self.toggle_desktop(), Command::None);
                 } else if hit(orbit.power) {
                     self.open(Page::Session);
                 } else if hit(orbit.settings) {
@@ -3655,26 +4456,42 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.cancel_pointer();
             return Effect::take(down || !held, Command::None);
         }
+        if self.page == Page::Settings {
+            self.settle_settings(width, height, scale);
+            let panel = self.panel(width, height, scale);
+            let turns = self.settings.turns(panel, scale, self.settings_view());
+            let at = |r: &(Rect, bool)| r.0.contains(x as i32, y as i32);
+            if let Some(forward) = turns.and_then(|t| t.iter().position(at)) {
+                if down {
+                    self.cancel_pointer();
+                    self.settings.set_focus_visible(false);
+                    self.turn_settings(forward == 1, width, height, scale);
+                }
+                return Effect::take(down, Command::None);
+            }
+        }
         let controls = self.controls(width, height, scale);
-        let hit = controls
-            .iter()
+        let control = controls
+            .into_iter()
             .flatten()
-            .position(|c| c.bounds.contains(x as i32, y as i32));
-        let action = hit
-            .and_then(|i| controls.into_iter().flatten().nth(i))
-            .map(|c| c.action)
-            .or_else(|| {
-                (self.page == Page::Search
-                    && search_close(self.panel(width, height, scale), scale)
-                        .contains(x as i32, y as i32))
-                .then_some(0)
-            });
+            .enumerate()
+            .find(|(_, c)| c.bounds.contains(x as i32, y as i32));
+        let hit = control.map(|(i, _)| i);
+        let action = control.map(|(_, c)| c.action).or_else(|| {
+            (self.page == Page::Search
+                && search_close(self.panel(width, height, scale), scale)
+                    .contains(x as i32, y as i32))
+            .then_some(0)
+        });
         if down {
+            if let Some((_, field)) = control.filter(|(i, _)| self.is_search_field(*i)) {
+                self.place_query_caret(self.query_hit(field.bounds, x as i32, scale));
+            }
             self.pressed = action;
             if self.page == Page::Settings {
                 self.settings.set_focus_visible(false);
             }
-            if let Some(i) = hit {
+            if let Some(i) = hit.filter(|_| action != Some(EXTEND)) {
                 self.focus = i;
                 self.hide_password_unless(i <= 1);
             }
@@ -3689,6 +4506,28 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         Effect::take(down || !held, Command::None)
+    }
+    /// Keep the view of Settings where it is while an event changes the focus.
+    fn settle_settings(&mut self, width: u32, height: u32, scale: u32) {
+        let panel = self.panel(width, height, scale);
+        let mut settings = self.settings;
+        settings.settle(panel, scale, self.settings_view());
+        self.settings = settings;
+    }
+    fn turn_settings(&mut self, forward: bool, width: u32, height: u32, scale: u32) {
+        let panel = self.panel(width, height, scale);
+        let mut settings = self.settings;
+        self.focus = settings.turn(forward, panel, scale, self.settings_view());
+        self.settings = settings;
+    }
+    /// Whether the focus is on a control that is not there for the person now.
+    fn passes(&self, width: u32, height: u32, scale: u32) -> bool {
+        self.page == Page::Settings
+            && self
+                .controls(width, height, scale)
+                .get(self.focus)
+                .and_then(|control| SettingTarget::from_action(control.as_ref()?.action))
+                .is_some_and(|target| self.settings.skips(target))
     }
     pub fn cancel_pointer(&mut self) {
         self.pressed = None;
@@ -3720,12 +4559,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
     /// Drive held Backspace from the compositor clock, never from repaint count.
     pub fn repeat_backspace(&mut self, now: u64) -> bool {
-        let empty = match self.page {
-            Page::Desktop => false,
+        let cannot_repeat = match self.page {
+            Page::Desktop => self.upper || self.app_modifiers != Default::default(),
             Page::Search => self.caret == 0,
+            page if setup_field_page(page) => match self.field(self.focus) {
+                Some(Field::Text(text)) => text.is_empty(),
+                Some(Field::Secure { filled }) => !filled,
+                None => true,
+            },
             _ => self.flow.password_len() == 0,
         };
-        if self.pressed_key != Some(Key::Backspace) || empty {
+        if self.pressed_key != Some(Key::Backspace) || cannot_repeat {
             return false;
         }
         let next = self
@@ -3741,6 +4585,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn pressed_key_bounds(&self, width: u32, height: u32, scale: u32) -> Option<Rect> {
+        if self.restoring() {
+            return self.desktop_return(width, height, scale);
+        }
         if self.page == Page::Search && self.pressed == Some(0) {
             return Some(search_close(self.panel(width, height, scale), scale));
         }
@@ -3762,7 +4609,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let board = |layout| Keyboard::new(width, height, scale, layout, self.upper);
         if self.page == Page::Desktop {
             let layout = self.keyboard.filter(|_| self.front.is_some())?;
-            return Some(board(layout).for_app(true));
+            return Some(
+                board(layout)
+                    .for_app(true)
+                    .with_modifiers(self.app_modifiers),
+            );
+        }
+        if setup_field_page(self.page) {
+            let on = self.enabled(self.focus);
+            return Some(board(self.keyboard?).private_step().accepts(on, on));
         }
         // A form that ended accepts no text, so its board goes with it.
         self.keyboard
@@ -3778,6 +4633,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// gets the key that is still pressed; without an app the board goes away.
     pub(crate) fn set_front(&mut self, front: Option<usize>) {
         if self.page == Page::Desktop && self.front != front {
+            self.app_modifiers = Default::default();
+            self.upper = false;
             self.pressed_key = None;
             self.repeat_at = None;
             self.repeated = false;
@@ -3787,9 +4644,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.front = front;
     }
-    /// Whether a press on a key goes on. Its end belongs to the board, wherever it is.
-    pub(crate) fn holds_a_key(&self) -> bool {
-        self.pressed_key.is_some()
+    fn restoring(&self) -> bool {
+        self.page == Page::Desktop && self.pressed == Some(RESTORE_WINDOWS)
+    }
+    /// A press on a key or the restore button keeps its release, even over Orbit.
+    pub(crate) fn holds_pointer(&self) -> bool {
+        self.pressed_key.is_some() || self.restoring()
     }
     pub(crate) fn front(&self) -> Option<usize> {
         self.front
@@ -3807,18 +4667,28 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     // The fields of the compositor consume these keys, or the app in front gets one
     // through the queue of its physical keys. No service is ever typed into.
     fn type_key(&mut self, key: Key) -> Command {
-        self.focus = 0;
+        let action = self
+            .field_action(self.focus)
+            .filter(|_| setup_field_page(self.page));
+        if action.is_none() {
+            self.focus = 0;
+        }
         if self.page == Page::Desktop {
             if let Some((physical, shift)) = key.physical() {
-                self.upper &= !matches!(key, Key::Text(_));
-                return Command::Type(physical, shift);
+                let mut modifiers = core::mem::take(&mut self.app_modifiers);
+                let upper = core::mem::take(&mut self.upper);
+                modifiers.left_shift = shift || (upper && !matches!(key, Key::Text(_)));
+                return Command::Type(physical, modifiers);
             }
         }
         match key {
             // Over a password this place only says "Private typing".
-            Key::Device if self.sign_in_form() => {}
+            Key::Device if self.sign_in_form() || setup_field_page(self.page) => {}
             Key::Hide | Key::Device => self.keyboard = None,
             Key::Shift => self.upper = !self.upper,
+            Key::Control => self.app_modifiers.left_control ^= true,
+            Key::Alt => self.app_modifiers.left_alt ^= true,
+            Key::Super => self.app_modifiers.left_super ^= true,
             Key::Abc | Key::Numbers | Key::Symbols => {
                 self.upper = false;
                 self.keyboard = Some(match key {
@@ -3826,6 +4696,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     Key::Numbers => Layout::Numbers,
                     _ => Layout::Symbols,
                 });
+            }
+            Key::Search if setup_field_page(self.page) => {
+                if self.field(self.focus + 1).is_some() {
+                    self.focus += 1;
+                } else {
+                    self.next();
+                    if setup_field_page(self.page) && self.enabled(self.focus) {
+                        self.keyboard = Some(Layout::Abc);
+                        self.upper = false;
+                    }
+                }
             }
             Key::Search if self.page != Page::Search => return self.activate(22),
             Key::Search => {
@@ -3835,17 +4716,63 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             _ if self.page == Page::Search => self.edit_query(key),
-            Key::Backspace => self.edit_field(23, true, None),
+            Key::Backspace => self.edit_field(action.unwrap_or(23), true, None),
             Key::Text(ch) => {
-                self.edit_field(23, false, u8::try_from(ch).ok().filter(u8::is_ascii));
+                self.edit_field(
+                    action.unwrap_or(23),
+                    false,
+                    u8::try_from(ch).ok().filter(u8::is_ascii),
+                );
                 self.upper = false;
             }
-            Key::Left | Key::Right => {}
+            Key::Left | Key::Right | Key::Up | Key::Down | Key::Tab | Key::Escape => {}
         }
         Command::None
     }
 
+    fn query_hit(&self, bounds: Rect, x: i32, scale: u32) -> usize {
+        let font = self.font(Size::Body, Weight::Regular, scale);
+        let (left, text, start) = if self.page == Page::Settings {
+            self.settings.query_run(
+                bounds,
+                scale,
+                self.query(),
+                (self.focus == 0).then_some(self.caret),
+            )
+        } else {
+            let (left, room) = input_area(bounds, self.wide(20) * scale, scale);
+            let (text, cursor) = visible_input(self.query(), self.caret, font, room);
+            (left + 2 * scale as i32, text, self.caret - cursor)
+        };
+        let mut advance = 0;
+        for (byte, ch) in text.char_indices() {
+            let width = font.advance_64(ch);
+            if (x - left) * 64 < (advance + width / 2) as i32 {
+                return start + byte;
+            }
+            advance += width;
+        }
+        start + text.len()
+    }
+
+    fn next_query_boundary(&self) -> usize {
+        self.caret
+            + self.query()[self.caret..]
+                .chars()
+                .next()
+                .map_or(0, char::len_utf8)
+    }
+
+    // Returning to the field must not leave Enter armed on Apply.
+    fn place_query_caret(&mut self, at: usize) {
+        self.caret = at;
+        self.focus = 0;
+        self.reviewing_blank = None;
+    }
+
     fn edit_query(&mut self, key: Key) {
+        self.reviewing_blank = None;
+        self.settings.show_start();
         let at = self.caret;
         match key {
             Key::Backspace | Key::Left => {
@@ -3861,7 +4788,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             Key::Right => {
-                self.caret += self.query()[at..].chars().next().map_or(0, char::len_utf8);
+                self.caret = self.next_query_boundary();
             }
             Key::Text(ch) => {
                 let end = at + ch.len_utf8();
@@ -3910,33 +4837,44 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             return;
         }
-        let body = Font::new(Size::Body, Weight::Regular, scale == 2);
-        let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
-        let small = Font::new(Size::Small, Weight::Regular, scale == 2);
-        let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
+        let body = self.font(Size::Body, Weight::Regular, scale);
+        let bold = self.font(Size::Body, Weight::Semibold, scale);
+        let small = self.font(Size::Small, Weight::Regular, scale);
+        let title = self.font(Size::Title, Weight::Semibold, scale);
         let entry = self
             .entry_page()
             .then(|| self.draw_entry(c, width, height, scale, pal));
         c.fill_rect(Rect::new(0, 0, width, 44 * scale), pal.background);
-        c.text(24 * s, 12 * s, UI.product, bold, pal.text);
+        // The bar stays 44 high, which holds every size of its text.
+        let up = |size| (self.taller(size, scale) * scale / 2) as i32;
+        // A short screen with the keyboard open leaves no separate label row.
+        let heading = if self.sign_in_form()
+            && self.password_label_y(self.panel(width, height, scale), scale) < 44 * s
+        {
+            UI.password
+        } else {
+            UI.product
+        };
+        c.text(24 * s, 12 * s - up(Size::Body), heading, bold, pal.text);
+        let user = self.wide(18) * scale;
+        let right = ((width / scale) * scale) as i32 - 110 * s - user as i32;
         c.text(
-            (width / scale) as i32 * s - 328 * s,
-            12 * s,
+            right - (self.wide(200) * scale) as i32,
+            12 * s - up(Size::Small),
             self.network.label(),
             small,
             pal.muted,
         );
         if self.blocks_apps() {
-            c.text(
-                (width / scale) as i32 * s - 128 * s,
-                10 * s,
-                self.clock(),
-                bold,
-                pal.text,
-            );
+            c.text(right, 10 * s - up(Size::Body), self.clock(), bold, pal.text);
         }
         c.symbol(
-            Rect::new(width as i32 - 42 * s, 13 * s, 18 * scale, 18 * scale),
+            Rect::new(
+                width as i32 - 24 * s - user as i32,
+                22 * s - user as i32 / 2,
+                user,
+                user,
+            ),
             Symbol::User,
             pal.text,
         );
@@ -3944,6 +4882,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if let Some(board) = self.keyboard(width, height, scale) {
                 board.draw(c, self.settings.theme(), self.pressed_key);
                 return;
+            }
+            if let Some(r) = self
+                .desktop_return(width, height, scale)
+                .filter(|r| r.intersects(c.bounds()))
+            {
+                let mid = r.y + r.height as i32 / 2;
+                let fill = if self.restoring() {
+                    k.dock_hover
+                } else {
+                    k.dock_bar
+                };
+                c.rounded_rect(r, 14 * scale, fill);
+                c.stroke_rounded_rect(r, 14 * scale, scale, k.dock_accent);
+                c.symbol(
+                    Rect::new(r.x + 16 * s, mid - 10 * s, 20 * scale, 20 * scale),
+                    Symbol::Window,
+                    k.dock_accent,
+                );
+                c.text(
+                    r.x + 44 * s,
+                    mid - 10 * s - up(Size::Body),
+                    UI.restore_windows,
+                    bold,
+                    k.dock_text,
+                );
             }
             if !Orbit::bounds(width, height, scale).intersects(c.bounds()) {
                 return;
@@ -3963,7 +4926,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     State::Running
                 }
             });
-            Orbit::with_apps(width, height, scale, &self.closed[..self.app_count]).draw(
+            Orbit::with_apps(
+                width,
+                height,
+                scale,
+                self.text_percent(),
+                &self.closed[..self.app_count],
+            )
+            .draw(
                 c,
                 backdrop,
                 &states[..self.app_count],
@@ -3992,7 +4962,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         });
         let p = self.panel(width, height, scale);
         if self.page == Page::Settings {
-            self.settings.draw(c, p, scale, self.settings_view());
+            self.settings.draw_with_caret(
+                c,
+                p,
+                scale,
+                self.settings_view(),
+                (self.focus == 0).then_some(self.caret),
+            );
             if !self.notice().is_empty() {
                 c.text(
                     p.x + 28 * s,
@@ -4015,6 +4991,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if self.page == Page::Search {
             let close = search_close(p, scale);
+            let sign = self.wide(20) * scale;
             let x = p.x + 32 * s;
             c.rounded_rect(p, 26 * scale, k.dock_bar);
             c.stroke_rounded_rect(
@@ -4028,7 +5005,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 ),
             );
             c.rounded_rect(
-                Rect::new(x, close.y + 12 * s, 3 * scale, 21 * scale),
+                Rect::new(x, close.y + 12 * s, 3 * scale, self.wide(21) * scale),
                 scale,
                 k.dock_accent,
             );
@@ -4043,7 +5020,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 c.rounded_rect(close, 12 * scale, k.dock_hover);
             }
             c.symbol(
-                Rect::new(close.x + 12 * s, close.y + 12 * s, 20 * scale, 20 * scale),
+                Rect::new(
+                    close.x + (close.width - sign) as i32 / 2,
+                    close.y + (close.height - sign) as i32 / 2,
+                    sign,
+                    sign,
+                ),
                 Icon::Close.symbol(),
                 k.dock_text,
             );
@@ -4057,13 +5039,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 pal.text,
             );
             c.text(p.x + 62 * s, p.y + 18 * s, UI.menu, title, pal.text);
-            c.fill_rect(Rect::new(p.x, p.y + 68 * s, p.width, scale), pal.border);
+            let line = 68 * s + (self.taller(Size::Title, scale) * scale) as i32;
+            c.fill_rect(Rect::new(p.x, p.y + line, p.width, scale), pal.border);
             let detail = self.menu_detail_bounds(p, scale);
-            c.text(detail.x, detail.y, self.detail(), body, pal.muted);
-            if let Some(column) = Self::menu_divider(p, scale) {
+            self.draw_text(c, detail, self.detail(), scale, pal.muted);
+            if let Some(column) = self.menu_divider(p, scale) {
                 let x = p.x + column as i32;
                 c.fill_rect(
-                    Rect::new(x, p.y + 68 * s, scale, p.height.saturating_sub(92 * scale)),
+                    Rect::new(
+                        x,
+                        p.y + line,
+                        scale,
+                        p.height.saturating_sub(24 * scale + line as u32),
+                    ),
                     pal.border,
                 );
                 let index = self.focus;
@@ -4077,9 +5065,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         crate::apps::symbol(index),
                         Rect::new(
                             x + s,
-                            p.y + 69 * s,
+                            p.y + line + s,
                             p.width - column - scale,
-                            p.height.saturating_sub(93 * scale),
+                            p.height.saturating_sub(25 * scale + line as u32),
                         ),
                     );
                     c.text(
@@ -4091,7 +5079,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     );
                     c.text(
                         center - body.measure(label) as i32 / 2,
-                        top + 96 * s,
+                        top + 96 * s + (self.taller(Size::Title, scale) * scale) as i32,
                         label,
                         body,
                         pal.muted,
@@ -4100,27 +5088,44 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         } else if entry.is_some() {
             c.text(p.x + 12 * s, p.y + 16 * s, self.heading(), title, pal.text);
-            entry_label(
-                c,
+            let top = self.text_rows(p.width, scale).0;
+            let at = Rect::new(
                 p.x + 12 * s,
-                p.y + 62 * s,
-                self.detail(),
-                body,
-                pal.muted,
+                p.y + (top * scale) as i32,
                 p.width - 24 * scale,
+                body.height(),
             );
+            self.draw_text(c, at, self.detail(), scale, pal.muted);
         } else {
             c.rounded_rect(p, 12 * scale, pal.surface);
-            c.text(p.x + 28 * s, p.y + 24 * s, self.heading(), title, pal.text);
-            c.text(p.x + 28 * s, p.y + 76 * s, self.detail(), body, pal.muted);
-            for (n, label) in self.lines().iter().enumerate() {
+            let (top, _, down) = self.panel_rows(p, scale);
+            let compact = self.compact_setup(p, scale, down);
+            if !self.offers_more_time() {
                 c.text(
                     p.x + 28 * s,
-                    p.y + (120 + n as i32 * 34) * s,
-                    label,
-                    body,
+                    p.y + if self.compact_request(p, scale, down) {
+                        4
+                    } else if compact {
+                        8
+                    } else {
+                        24
+                    } * s,
+                    self.heading(),
+                    title,
                     pal.text,
                 );
+            }
+            let at = Rect::new(
+                p.x + 28 * s,
+                p.y + (top * scale) as i32,
+                p.width - 56 * scale,
+                body.height(),
+            );
+            if !compact {
+                self.draw_text(c, at, self.detail(), scale, pal.muted);
+            }
+            for (n, label) in self.lines().iter().enumerate() {
+                self.draw_text(c, self.line_bounds(n, p, scale), label, scale, pal.text);
             }
         }
         for (i, control) in self
@@ -4139,6 +5144,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } else {
                 8
             } * scale;
+            let text_y = b.y + 12 * s + (b.height as i32 - 44 * s) / 2
+                - (self.taller(Size::Body, scale) * scale) as i32 / 2;
+            // Between the insertion point and the edge of the row.
+            let caret_y = (b.y + 12 * s, b.y + b.height as i32 - 12 * s);
+            let sign = self.wide(20) * scale;
+            let (text_x, available) = input_area(b, sign, scale);
             let enabled = self.enabled(i);
             let primary = entry.is_some()
                 && enabled
@@ -4179,7 +5190,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     c.stroke_rounded_rect(ring, 20 * scale, 2 * scale, pal.accent);
                 }
             } else if self.selected_result(i) {
-                draw_selected_result(c, b, scale, pal);
+                draw_selected_result(c, b, scale, self.text_percent(), pal);
                 // A filtered row number is not the app slot.
                 let slot = match control.action {
                     20 | 21 => Some(usize::from(control.action - 20)),
@@ -4189,10 +5200,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if let Some(index) = slot.filter(|&i| i < self.app_count) {
                     let status = self.window_status(index);
                     let end = small.measure(UI.enter_key) + small.measure(status) + 44 * scale;
-                    if body.measure(control.label) + 56 * scale + end <= b.width {
+                    if body.measure(control.label) + 36 * scale + sign + end <= b.width {
                         c.text(
                             b.x + (b.width - end) as i32,
-                            b.y + 13 * s,
+                            b.y + 13 * s - up(Size::Small) + (b.height as i32 - 44 * s) / 2,
                             status,
                             small,
                             pal.muted,
@@ -4215,41 +5226,46 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             if (GROUP..=GROUP_END).contains(&control.action) {
                 let typed = self.recovery_copy[usize::from(control.action - GROUP)].as_str();
-                c.text(b.x + 12 * s, b.y + 12 * s, control.label, body, pal.muted);
-                c.text(b.x + 34 * s, b.y + 12 * s, typed, body, pal.text);
+                let typed_x = b.x + 12 * s + (self.wide(22) * scale) as i32;
+                c.text(b.x + 12 * s, text_y, control.label, body, pal.muted);
+                c.text(typed_x, text_y, typed, body, pal.text);
                 if i == self.focus && enabled {
-                    let caret = b.x + 36 * s + body.measure(typed) as i32;
-                    c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, pal.text);
+                    let caret = typed_x + 2 * s + body.measure(typed) as i32;
+                    c.line(caret, caret_y.0, caret, caret_y.1, scale, pal.text);
                 }
                 continue;
             }
             let glyph = Rect::new(
                 b.x + 12 * s,
-                b.y + (b.height as i32 - 20 * s) / 2,
-                20 * scale,
-                20 * scale,
+                b.y + (b.height as i32 - sign as i32) / 2,
+                sign,
+                sign,
             );
             // Open Documents shares the Files action but remains a command.
             let app = match (self.page, control.action, control.icon) {
                 (Page::Launcher | Page::Search, 128..=135, _) => {
                     Some(crate::apps::symbol((control.action - 128) as usize))
                 }
+                (_, 34, _) => Some(Symbol::Keyboard),
                 (Page::Search, 20, Icon::Folder) => Some(Symbol::Files),
                 (Page::Search, 21, _) => Some(Symbol::Calculator),
                 (Page::Search, 11, Icon::Settings) => Some(Symbol::Settings),
                 _ => None,
             };
+            // The two sizes of a tile that fit a row.
+            let large = self.wide(32) >= 40 && b.height >= 44 * scale;
+            let tile = if large { 40 } else { 32 } * scale;
             if let Some(icon) = app.filter(|_| b.height >= 40 * scale) {
                 c.app_tile(
-                    Rect::new(
-                        b.x + 6 * s,
-                        b.y + (b.height as i32 - 32 * s) / 2,
-                        32 * scale,
-                        32 * scale,
-                    ),
+                    Rect::new(b.x + 6 * s, b.y + (b.height - tile) as i32 / 2, tile, tile),
                     scale,
                     icon,
-                    Rect::new(b.x + 4 * s, b.y + 4 * s, 40 * scale, b.height - 8 * scale),
+                    Rect::new(
+                        b.x + 4 * s,
+                        b.y + 2 * s,
+                        tile + 8 * scale,
+                        b.height - 4 * scale,
+                    ),
                 );
             } else {
                 c.symbol(
@@ -4258,17 +5274,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     if primary { pal.accent_soft } else { pal.muted },
                 );
             }
-            let available = b.width.saturating_sub(72 * scale);
+            if control.action == 34 {
+                continue;
+            }
             if self.page == Page::Users {
-                entry_label(
-                    c,
-                    b.x + 44 * s,
-                    b.y + 12 * s,
-                    control.label,
-                    body,
-                    pal.text,
-                    available,
-                );
+                entry_label(c, text_x, text_y, control.label, body, pal.text, available);
                 continue;
             }
             let secret = self.secret_len(control.action);
@@ -4276,13 +5286,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 // Masked entry: one dot per byte, clipped to the field.
                 let dots = secret.min((available / (14 * scale)) as usize);
                 for n in 0..dots as i32 {
-                    let dot =
-                        Rect::new(b.x + (46 + 14 * n) * s, b.y + 18 * s, 8 * scale, 8 * scale);
+                    let dot = Rect::new(
+                        text_x + (2 + 14 * n) * s,
+                        b.y + (b.height as i32 - 8 * s) / 2,
+                        8 * scale,
+                        8 * scale,
+                    );
                     c.rounded_rect(dot, 4 * scale, pal.text);
                 }
                 if i == self.focus {
-                    let caret = b.x + (50 + 14 * dots as i32) * s;
-                    c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, pal.text);
+                    let caret = text_x + (6 + 14 * dots as i32) * s;
+                    c.line(caret, caret_y.0, caret, caret_y.1, scale, pal.text);
                 }
                 continue;
             }
@@ -4303,19 +5317,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 label.len()
             };
             if self.field_action(i).is_some() {
-                while cursor > 0 && body.measure(&label[..cursor]) > available {
-                    let first = label.chars().next().unwrap().len_utf8();
-                    cursor -= first;
-                    label = &label[first..];
-                }
-                while label.len() > cursor && body.measure(label) > available {
-                    label = &label[..label.char_indices().next_back().unwrap().0];
-                }
+                (label, cursor) = visible_input(label, cursor, body, available);
             }
             let placeholder = self.field_action(i).is_some() && typed.is_empty();
             c.text(
-                b.x + 44 * s,
-                b.y + 12 * s,
+                text_x,
+                text_y,
                 label,
                 body,
                 if primary {
@@ -4327,8 +5334,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 },
             );
             if !typed.is_empty() && i == self.focus {
-                let caret = b.x + 46 * s + body.measure(&label[..cursor]) as i32;
-                c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, pal.text);
+                let caret = text_x + 2 * s + body.measure(&label[..cursor]) as i32;
+                c.line(caret, caret_y.0, caret, caret_y.1, scale, pal.text);
             }
         }
         if let Some(board) = self.keyboard(width, height, scale) {
@@ -4420,16 +5427,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let s = scale as i32;
         let x = p.x + 12 * s;
+        // The word beside the lock grows upwards, to keep the place of the clock.
+        let more = (self.taller(Size::Body, scale) * scale) as i32 / 2;
         let y = p.y + 8 * s;
-        let body = Font::new(Size::Body, Weight::Semibold, scale == 2);
+        let body = self.font(Size::Body, Weight::Semibold, scale);
         let clock = Self::lock_font(width, height, scale);
+        let lock = self.wide(17) * scale;
         c.icon(
-            Rect::new(x, y + 2 * s, 17 * scale, 17 * scale),
+            Rect::new(x, y + 10 * s - lock as i32 / 2, lock, lock),
             Icon::Lock,
             tone,
             scale,
         );
-        c.text(x + 25 * s, y, UI.locked, body, tone);
+        c.text(x + 8 * s + lock as i32, y - more, UI.locked, body, tone);
         let top = y + 34 * s;
         if self.clock_valid {
             c.text(
@@ -4443,22 +5453,23 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             c.text(x, top, UI.lock_welcome, Font::display(scale == 2), bright);
         }
         let date_y = top + clock.height() as i32 + 11 * s;
-        let date = Font::new(Size::Title, Weight::Regular, scale == 2);
+        let date = self.font(Size::Title, Weight::Regular, scale);
         if self.clock_valid {
             c.text(x, date_y, self.lock_date.as_str(), date, bright);
-            c.text(
-                x + (date.measure(self.lock_date.as_str()) + 16 * scale) as i32,
-                date_y + 5 * s,
-                if self.settings.region.clock_zone() == settings::Zone::Utc {
-                    UI.clock_utc
+            if self.settings.region.clock_zone() == settings::Zone::Utc {
+                let font = self.font(Size::Small, Weight::Regular, scale);
+                let offset = date.measure(self.lock_date.as_str()) + 16 * scale;
+                let (dx, dy) = if offset + font.measure(UI.clock_utc) + 24 * scale <= p.width {
+                    (offset, 5 * scale)
                 } else {
-                    ""
-                },
-                Font::new(Size::Small, Weight::Regular, scale == 2),
-                tone,
-            );
+                    (0, date.height())
+                };
+                c.text(x + dx as i32, date_y + dy as i32, UI.clock_utc, font, tone);
+            }
         } else {
-            c.text(x, date_y, UI.clock_missing, body, tone);
+            // Larger letters reach the bright part of the wallpaper.
+            let ink = if more > 0 { bright } else { tone };
+            c.text(x, date_y, UI.clock_missing, body, ink);
         }
         if clip.y + clip.height as i32 <= p.y + p.height as i32 - 92 * s {
             return pal;
@@ -4498,20 +5509,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.focus == 0 {
             c.stroke_rounded_rect(focus, 17 * scale, 2 * scale, bright);
         }
-        let start = x + ((b.width - body.measure(control.label) - 27 * scale) / 2) as i32;
-        c.text(start, b.y + 12 * s, control.label, body, on);
+        let sign = self.wide(18) * scale;
+        let start = x + ((b.width - body.measure(control.label) - 9 * scale - sign) / 2) as i32;
+        let text_y = b.y + 12 * s + (b.height as i32 - 44 * s) / 2 - more;
+        c.text(start, text_y, control.label, body, on);
         c.icon(
             Rect::new(
                 start + body.measure(control.label) as i32 + 9 * s,
-                b.y + 13 * s,
-                18 * scale,
-                18 * scale,
+                b.y + (b.height as i32 - sign as i32) / 2,
+                sign,
+                sign,
             ),
             control.icon,
             on,
             scale,
         );
         pal
+    }
+
+    fn password_label_y(&self, panel: Rect, scale: u32) -> i32 {
+        panel.y + ((76 + self.form_rows(scale)[0]) * scale) as i32
     }
 
     /// The form of the approved sign-in design. A symbol never stands without
@@ -4526,9 +5543,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     ) {
         let s = scale as i32;
         let x = p.x + 12 * s;
-        let body = Font::new(Size::Body, Weight::Regular, scale == 2);
-        let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
-        let small = Font::new(Size::Small, Weight::Regular, scale == 2);
+        let body = self.font(Size::Body, Weight::Regular, scale);
+        let bold = self.font(Size::Body, Weight::Semibold, scale);
+        let small = self.font(Size::Small, Weight::Regular, scale);
+        let [label, ..] = self.form_rows(scale);
+        let sign = self.wide(20);
         let square = |x, y, side: u32| Rect::new(x, y, side * scale, side * scale);
         if p.y + 6 * s >= 44 * s {
             let portrait = square(x, p.y + 8 * s, 56);
@@ -4541,27 +5560,34 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             );
             c.text(x + 72 * s, p.y + 6 * s, self.detail(), small, pal.muted);
             // Up to the end of the field; beyond it the wallpaper can be bright.
-            let room = 312 * scale;
+            let room = (self.wide(384) * scale).min(p.width - 24 * scale) - 72 * scale;
             // The largest size that fits; a longer name ends in an ellipsis.
             let name = [38, 28]
                 .map(|pixels| Font::name(pixels * scale))
                 .into_iter()
                 .find(|font| font.measure(self.heading()) <= room)
-                .unwrap_or(Font::new(Size::Title, Weight::Semibold, scale == 2));
+                .unwrap_or(self.font(Size::Title, Weight::Semibold, scale));
             entry_label(
                 c,
                 x + 72 * s,
-                p.y + (68 * s - name.height() as i32),
+                p.y + (68 + label as i32) * s - name.height() as i32,
                 self.heading(),
                 name,
                 pal.text,
                 room,
             );
         }
-        c.text(x, p.y + 76 * s, UI.password, bold, pal.text);
+        let y = self.password_label_y(p, scale);
+        if y >= 44 * s {
+            c.text(x, y, UI.password, bold, pal.text);
+        }
         let mut line = |at: Rect, symbol, text: &str, ink| {
-            c.symbol(square(at.x - 28 * s, at.y, 20), symbol, ink);
-            c.text(at.x, at.y, text, body, ink);
+            c.symbol(
+                square(at.x - ((8 + sign) * scale) as i32, at.y, sign),
+                symbol,
+                ink,
+            );
+            self.draw_text(c, at, text, scale, ink);
         };
         for (n, text) in self.lines().into_iter().enumerate() {
             let (symbol, text) = match n {
@@ -4590,7 +5616,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         for (i, control) in controls.into_iter().flatten().enumerate() {
             let (b, enabled) = (control.bounds, self.enabled(i));
             let radius = 10 * scale;
-            let field = Rect::new(b.x, b.y, 384 * scale, b.height);
+            let field = Rect::new(b.x, b.y, b.width + 48 * scale, b.height);
             let outline = if i == 0 { field } else { b };
             match i {
                 0 => {
@@ -4640,11 +5666,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 4 => {}
                 _ => {
                     c.symbol(
-                        square(b.x + 12 * s, b.y + (b.height as i32 - 20 * s) / 2, 20),
+                        square(
+                            b.x + 12 * s,
+                            b.y + (b.height as i32 - (sign * scale) as i32) / 2,
+                            sign,
+                        ),
                         control.icon.symbol(),
                         ink,
                     );
-                    c.text(b.x + 40 * s, text_y, control.label, body, ink);
+                    c.text(
+                        b.x + 20 * s + (sign * scale) as i32,
+                        text_y,
+                        control.label,
+                        body,
+                        ink,
+                    );
                 }
             }
         }
@@ -4658,7 +5694,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         pal: Palette,
     ) {
         let (b, s) = (control.bounds, scale as i32);
-        let body = Font::new(Size::Body, Weight::Regular, scale == 2);
+        let body = self.font(Size::Body, Weight::Regular, scale);
         if focused {
             let ring = Rect::new(
                 b.x - 4 * s,
@@ -4668,10 +5704,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             );
             c.stroke_rounded_rect(ring, 14 * scale, 2 * scale, pal.accent);
         }
-        let icon = Rect::new(b.x + 12 * s, b.y + 12 * s, 20 * scale, 20 * scale);
+        let sign = self.wide(20) * scale;
+        let icon = Rect::new(b.x + 12 * s, b.y + (b.height - sign) as i32 / 2, sign, sign);
         c.symbol(icon, control.icon.symbol(), pal.text);
         let y = b.y + (b.height as i32 - body.height() as i32) / 2;
-        c.text(b.x + 40 * s, y, control.label, body, pal.text);
+        c.text(b.x + 20 * s + sign as i32, y, control.label, body, pal.text);
     }
     /// Dots, or the text while the person asks to see it, with the insertion
     /// point in view.
@@ -4704,27 +5741,46 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             left + 14 * dots * s
         };
         if self.focus == 0 && self.enabled(0) {
-            c.line(end, b.y + 12 * s, end, b.y + 32 * s, scale, pal.text);
+            let bottom = b.y + b.height as i32 - 12 * s;
+            c.line(end, b.y + 12 * s, end, bottom, scale, pal.text);
         }
     }
 
+    /// A text above the controls, in as many lines as `text_rows` counted.
+    fn draw_text(&self, c: &mut Canvas<'_>, at: Rect, text: &str, scale: u32, ink: u32) {
+        let body = self.font(Size::Body, Weight::Regular, scale);
+        let line = self.text_step(body, scale) as i32;
+        for (n, text) in self.wrapped(text, at.width, scale).enumerate() {
+            c.text(at.x, at.y + n as i32 * line, text, body, ink);
+        }
+    }
     fn draw_footer(&self, c: &mut Canvas<'_>, p: Rect, height: u32, scale: u32, k: Chrome) {
         let s = scale as i32;
         let pal = k.palette;
-        let small = Font::new(Size::Small, Weight::Regular, scale == 2);
+        let small = self.font(Size::Small, Weight::Regular, scale);
         if !self.notice().is_empty() && !self.sign_in_form() {
             let at = self.notice_bounds(p, scale);
             c.text(at.x, at.y, self.notice(), small, k.danger);
         }
+        if setup_field_page(self.page) && self.keyboard.is_some() {
+            return;
+        }
+        if self.text_percent() > 100
+            && !self.entry_page()
+            && p.y + p.height as i32 > height as i32 - 44 * s
+        {
+            return; // The panel lies over it.
+        }
+        let sign = self.wide(16) * scale;
         c.icon(
-            Rect::new(24 * s, height as i32 - 34 * s, 16 * scale, 16 * scale),
+            Rect::new(24 * s, height as i32 - 26 * s - sign as i32 / 2, sign, sign),
             Icon::Shield,
             pal.muted,
             scale,
         );
         c.text(
-            52 * s,
-            height as i32 - 34 * s,
+            36 * s + sign as i32,
+            height as i32 - 34 * s - (self.taller(Size::Small, scale) * scale) as i32 / 2,
             UI.guest_warning,
             small,
             pal.muted,
@@ -4747,6 +5803,31 @@ pub(crate) fn search_close(p: Rect, scale: u32) -> Rect {
         44 * scale,
         44 * scale,
     )
+}
+
+fn input_area(bounds: Rect, sign: u32, scale: u32) -> (i32, u32) {
+    (
+        bounds.x + (24 * scale + sign) as i32,
+        bounds.width.saturating_sub(52 * scale + sign),
+    )
+}
+
+/// Keep the insertion point visible without editing the stored query.
+pub(crate) fn visible_input(
+    mut label: &str,
+    mut cursor: usize,
+    font: Font,
+    available: u32,
+) -> (&str, usize) {
+    while cursor > 0 && font.measure(&label[..cursor]) > available {
+        let first = label.chars().next().unwrap().len_utf8();
+        cursor -= first;
+        label = &label[first..];
+    }
+    while label.len() > cursor && font.measure(label) > available {
+        label = &label[..label.char_indices().next_back().unwrap().0];
+    }
+    (label, cursor)
 }
 
 /// Elide only the painted name. Selection and SEM1 retain the complete profile.
@@ -4782,12 +5863,18 @@ pub(crate) fn entry_label(
 }
 
 /// Orbital G7. The keycap is an action hint within the row's single hit target.
-pub(crate) fn draw_selected_result(c: &mut Canvas<'_>, row: Rect, scale: u32, pal: Palette) {
+pub(crate) fn draw_selected_result(
+    c: &mut Canvas<'_>,
+    row: Rect,
+    scale: u32,
+    percent: u16,
+    pal: Palette,
+) {
     c.rounded_rect(row, 12 * scale, pal.accent_soft);
     c.stroke_rounded_rect(row, 12 * scale, 2 * scale, pal.accent);
-    let font = Font::new(Size::Small, Weight::Regular, scale == 2);
+    let font = Font::new(Size::Small, Weight::Regular, scale == 2).percent(percent);
     let width = font.measure(UI.enter_key) + 16 * scale;
-    let height = 24 * scale;
+    let height = (font.height() + 4 * scale).max(24 * scale);
     if width + 14 * scale > row.width || height > row.height || font.height() > height {
         return;
     }
@@ -5613,6 +6700,30 @@ mod profile_input_tests {
     }
 
     #[test]
+    fn first_sign_in_leaves_files_visible_and_respects_later_window_choices() {
+        let (mut shell, request) = opening();
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert!(shell.finish_unlock());
+        assert!(!shell.minimized(0));
+        assert!(shell.minimized(1) && !shell.closed[1]);
+
+        shell.reveal(1);
+        shell.lock();
+        type_key(&mut shell, PhysicalKey::Enter, KeyboardModifiers::default());
+        let request = submit_with_button(&mut shell);
+        assert!(shell.broker_reply(BrokerReply::granted(request, ticket())));
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert!(shell.finish_unlock());
+        assert!(!shell.minimized(1));
+
+        let (mut shell, request) = opening();
+        shell.run[0] = Run::Ended;
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert!(shell.finish_unlock());
+        assert!(!shell.minimized(1));
+    }
+
+    #[test]
     fn a_locked_session_returns_to_its_own_entry() {
         let (mut shell, request) = opening();
         shell.broker_reply(BrokerReply::opened(request));
@@ -5927,6 +7038,7 @@ mod profile_input_tests {
     }
 
     impl AuthBroker for OneAccount {
+        fn lock(&mut self) {}
         fn method_available(&self, id: AccountId, method: AuthMethod) -> bool {
             self.up && id == self.id && method == AuthMethod::Password
         }
@@ -6186,6 +7298,66 @@ mod profile_input_tests {
             press_key(&mut shell, Key::Text('?'), size);
             press_key(&mut shell, Key::Search, size);
             assert_eq!(shell.broker.attempts, 1);
+        }
+    }
+
+    #[test]
+    fn enlarged_sign_in_actions_are_visible_and_separate() {
+        for s in [1, 2] {
+            for percent in [125, 150, 200] {
+                let mut shell = entry();
+                shell.settings.text_percent = percent;
+                let rows = shell.controls(800 * s, 500 * s, s);
+                assert!(rows[..7].iter().all(Option::is_some));
+                for (i, control) in rows.iter().enumerate() {
+                    let Some(c) = control else { continue };
+                    let r = c.bounds;
+                    assert!(
+                        r.y >= 44 * s as i32 && r.y + r.height as i32 <= 500 * s as i32,
+                        "{percent} {i} {r:?}"
+                    );
+                    assert!(
+                        r.x >= 0 && r.x + r.width as i32 <= 800 * s as i32,
+                        "{percent} {i} {r:?}"
+                    );
+                    for other in rows[..i].iter().flatten() {
+                        assert!(
+                            !other.bounds.intersects(r),
+                            "{percent} {i} {r:?} {:?}",
+                            other.bounds
+                        );
+                    }
+                }
+                shell.caps_lock = true;
+                shell.notice.set(UI.sign_in_chip_removed);
+                for board in [false, true] {
+                    if board {
+                        shell.activate(34);
+                        let board = shell.keyboard(800 * s, 500 * s, s).unwrap().bounds();
+                        for row in shell.controls(800 * s, 500 * s, s).iter().flatten() {
+                            let r = row.bounds;
+                            assert!(
+                                r.y >= 44 * s as i32 && r.y + r.height as i32 <= board.y,
+                                "{percent} {r:?} {board:?}"
+                            );
+                        }
+                    }
+                    use nieuw_os_graphics::probe;
+                    let (w, h) = (800 * s, 500 * s);
+                    let mut pixels = std::vec![0; (w*h) as usize];
+                    let texts = probe::record(|| {
+                        let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+                        shell.render(&mut canvas, w, h, s, 0);
+                    });
+                    assert!(texts.iter().any(|t| t.text == UI.password));
+                    assert!(board || texts.iter().any(|t| t.text == UI.guest_warning));
+                    let faults = probe::overlaps(&texts);
+                    assert!(faults.is_empty(), "{percent} {board}: {faults:?}");
+                    for t in texts {
+                        assert_eq!(t.lost, 0, "{percent} {board}: {:?}", t.text);
+                    }
+                }
+            }
         }
     }
 
@@ -6842,6 +8014,44 @@ mod profile_input_tests {
     }
 
     #[test]
+    fn enlarged_controls_leave_room_for_power_and_recovery_errors() {
+        for scale in [1, 2] {
+            let (w, h) = (800 * scale, 500 * scale);
+            let mut users = list_shell();
+            users.settings.text_percent = 200;
+            assert!(users.accounts_reply(Some(&[listed(1, "A"), listed(2, "B"), listed(3, "C")])));
+            let mut copy = Shell::new(true);
+            copy.settings.text_percent = 200;
+            copy.recovery = Recovery::Shown;
+            copy.open(Page::RecoveryCopy);
+            copy.wrong_group(0);
+            let notice = copy.notice_bounds(copy.panel(w, h, scale), scale);
+            for c in copy.controls(w, h, scale).iter().flatten() {
+                assert!(
+                    c.bounds.y + c.bounds.height as i32 <= notice.y,
+                    "{:?} {notice:?}",
+                    c.bounds
+                );
+            }
+            let controls = users.controls(w, h, scale);
+            for power in users.power_controls(w, h, scale).iter().flatten() {
+                for c in controls
+                    .iter()
+                    .flatten()
+                    .filter(|c| !matches!(c.action, 12 | 13))
+                {
+                    assert!(
+                        !c.bounds.intersects(power.bounds),
+                        "{:?} {:?}",
+                        c.bounds,
+                        power.bounds
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_recovery_pages_are_whole_and_readable_at_every_size() {
         use crate::settings::Theme;
         use nieuw_os_graphics::probe;
@@ -6957,6 +8167,52 @@ mod profile_input_tests {
         assert_eq!(shell.notice(), UI.setup_failed);
     }
 
+    /// A slow disk (issue 1855): the account can still be saved after the last step ran out
+    /// of time, so only the list says whether it exists.
+    #[test]
+    fn an_account_is_only_failed_when_the_list_was_read_and_is_empty() {
+        let anna = [listed(9, "Anna")];
+        let rows: [(Option<&[ListedAccount<'_>]>, &str); 3] = [
+            (Some(&anna), ""),
+            (Some(&[]), UI.setup_failed),
+            (None, UI.accounts_unread),
+        ];
+        for silent in [true, false] {
+            for (list, notice) in rows {
+                let mut shell = list_shell();
+                shell.accounts_reply(Some(&[]));
+                shell.recovery = Recovery::Checking;
+                shell.recovery_until = shell.now_ms + SAVE_MS;
+                shell.page = Page::RecoveryCopy;
+                let start = shell.now_ms;
+                shell.say_saving();
+                assert_eq!(shell.notice(), UI.checking);
+                assert!(shell.advance_time(start + 1_000));
+                assert_eq!(shell.notice(), UI.fs_saving);
+                assert!(shell.advance_time(start + SLOW_SAVE_MS));
+                assert_eq!(shell.notice(), UI.setup_slow);
+                // A slow preflight read, save and read-back can each use the full budget.
+                shell.advance_time(start + 315_000);
+                assert_eq!(shell.page(), Page::RecoveryCopy);
+                assert_eq!(shell.notice(), UI.setup_slow);
+                assert!(!shell.advance_time(start + SAVE_MS - 1));
+                assert!(if silent {
+                    shell.advance_time(start + SAVE_MS)
+                } else {
+                    shell.enrolment_reply(EnrolReply::Failed(EnrolFailure::Rejected))
+                });
+                assert_eq!(
+                    (shell.page(), shell.notice()),
+                    (Page::Users, UI.setup_unknown)
+                );
+                assert!(shell.accounts_reply(list));
+                assert_eq!(shell.notice(), notice, "{silent}");
+                shell.advance_time(start + SAVE_MS + 1);
+                assert_eq!(shell.notice(), notice, "{silent}");
+            }
+        }
+    }
+
     /// Keeps what the screen sent, as the service would.
     #[derive(Default)]
     struct Enrolment {
@@ -6972,6 +8228,9 @@ mod profile_input_tests {
         fn begin(&mut self, name: &str, secret: &[u8]) -> Result<(), EnrolFailure> {
             self.begun.push((name.into(), secret.to_vec()));
             self.refused.map_or(Ok(()), Err)
+        }
+        fn extend(&mut self) -> Result<(), EnrolFailure> {
+            Ok(())
         }
         fn confirm(&mut self, copy: &[u8]) -> Result<(), EnrolFailure> {
             self.copies.push(copy.to_vec());
@@ -7099,6 +8358,102 @@ mod profile_input_tests {
     }
 
     #[test]
+    fn first_use_needs_no_physical_keyboard() {
+        for percent in [100, 125, 150, 200] {
+            for size in [
+                (800, 500, 1),
+                (800, 521, 1),
+                (800, 604, 1),
+                (1280, 720, 1),
+                (1600, 1000, 2),
+            ] {
+                let (w, h, s) = size;
+                let tap = |shell: &mut FirstUse, action: u8| {
+                    let control = shell.controls(w, h, s).into_iter().flatten();
+                    let bounds = control.into_iter().find(|c| c.action == action);
+                    let b = bounds.expect("a control").bounds;
+                    let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+                    shell.mouse(at, true, true, w, h, s);
+                    shell.mouse(at, false, false, w, h, s);
+                };
+                let keys = |shell: &mut FirstUse, text: &str| {
+                    for ch in text.chars() {
+                        let board = shell.keyboard(w, h, s).expect("the board is open");
+                        let key = if ch == '\n' {
+                            Key::Search
+                        } else {
+                            Key::Text(ch)
+                        };
+                        let (_, b) = board.keys().find(|(k, _)| *k == key).expect("a key");
+                        let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+                        shell.mouse(at, true, true, w, h, s);
+                        shell.mouse(at, false, false, w, h, s);
+                    }
+                };
+                let clear = |shell: &FirstUse| {
+                    let keyboard = shell.keyboard(w, h, s).expect("the board is open");
+                    assert!(keyboard.is_step() && keyboard.is_private() && keyboard.is_quiet());
+                    let board = keyboard.bounds();
+                    let panel = shell.panel(w, h, s);
+                    assert!(panel.y >= 44 * s as i32, "{size:?}");
+                    assert!(panel.y + panel.height as i32 <= board.y, "{size:?}");
+                    let notice = shell.notice_bounds(panel, s);
+                    for control in shell.controls(w, h, s).into_iter().flatten() {
+                        let b = control.bounds;
+                        assert!(b.y + b.height as i32 <= notice.y, "{size:?}");
+                    }
+                };
+                let mut shell = Shell::with_services(
+                    false,
+                    PendingBroker::default(),
+                    Enrolment::default(),
+                    &[],
+                );
+                shell.setup_preview = false;
+                shell.settings.text_percent = percent;
+                shell.open(Page::ProfileName);
+                tap(&mut shell, 34);
+                clear(&shell);
+                keys(&mut shell, "sam\n");
+                assert_eq!(shell.page(), Page::Password);
+                clear(&shell);
+                // The last key goes to the second field first, and a refusal is readable.
+                keys(&mut shell, "aaaaaaaa\nbbbbbbbb\n");
+                assert_eq!(shell.notice(), UI.password_mismatch);
+                keys(&mut shell, "aaaaaaaa\naaaaaaab");
+                shell.repeat_backspace(0);
+                tap(&mut shell, 26);
+                assert_eq!(shell.confirm.len, 8);
+                assert!(shell.keyboard(w, h, s).is_some());
+                let board = shell.keyboard(w, h, s).unwrap();
+                let (_, b) = board.keys().find(|(k, _)| *k == Key::Backspace).unwrap();
+                let at = (b.x as u32 + 8, b.y as u32 + 8);
+                shell.mouse(at, true, true, w, h, s);
+                shell.mouse(at, false, false, w, h, s);
+                keys(&mut shell, "a\n");
+                assert_eq!(shell.page(), Page::Storage);
+                assert!(shell.keyboard(w, h, s).is_none());
+                tap(&mut shell, 16);
+                tap(&mut shell, 19);
+                shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+                tap(&mut shell, 16);
+                assert_eq!(shell.page(), Page::RecoveryCopy);
+                tap(&mut shell, 34);
+                clear(&shell);
+                keys(&mut shell, "abcde");
+                assert_eq!(shell.recovery_copy[1].as_str(), "E");
+                assert_eq!(shell.field(0), Some(Field::Secure { filled: true }));
+                assert_eq!(shell.field(2), Some(Field::Secure { filled: false }));
+                assert!(shell.keyboard(w, h, s).unwrap().is_quiet());
+                keys(&mut shell, "fghjkmnpqrstvwxyzabcdefghjk\n");
+                assert_eq!(shell.enrolment.copies.len(), 1);
+                assert!(shell.keyboard(w, h, s).is_none());
+                assert!(!shell.enabled(GROUPS + 1));
+            }
+        }
+    }
+
+    #[test]
     fn every_way_out_of_first_use_erases_the_key() {
         type Leave = fn(&mut FirstUse);
         let ways: [(Leave, Page); 8] = [
@@ -7133,7 +8488,7 @@ mod profile_input_tests {
             (|s| s.open(Page::Users), Page::Users),
             (
                 |s| {
-                    assert!(!s.advance_time(COPY_MS - 1));
+                    assert!(s.advance_time(COPY_MS - 1));
                     assert!(s.advance_time(COPY_MS));
                     assert_eq!(s.notice(), UI.setup_failed);
                 },
@@ -7218,6 +8573,154 @@ mod profile_input_tests {
         assert_eq!(shell.listing, Listing::Unread);
         assert_eq!(shell.profiles().count(), 0);
         assert_eq!(shell.notice(), UI.accounts_unread);
+    }
+
+    #[test]
+    fn only_a_matching_answer_extends_the_copy_deadline() {
+        let mut shell = first_use();
+        shell.advance_time(500);
+        shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+        assert_eq!(shell.copy_until, COPY_MS);
+        for count in 1..=10 {
+            let old = shell.copy_until;
+            shell.advance_time(old - 60_001);
+            type_first_use(&mut shell, PhysicalKey::F3);
+            assert_eq!(shell.recovery, Recovery::Shown);
+            assert!(shell.advance_time(old - 60_000));
+            type_first_use(&mut shell, PhysicalKey::F3);
+            assert_eq!(shell.recovery, Recovery::Extending);
+            assert_eq!(shell.recovery_until, old);
+            let until = old + COPY_MS + if count == 1 { 100 } else { 0 };
+            assert!(shell.extension_reply(Some((count, until))));
+            assert_eq!(shell.recovery_until, until);
+            assert!(!shell.extension_reply(Some((count, until))));
+        }
+        let end = shell.copy_until;
+        shell.advance_time(end - 1);
+        assert!(!shell.offers_more_time());
+        shell.advance_time(end);
+        assert!(erased(&shell));
+    }
+
+    #[test]
+    fn a_refusal_keeps_the_original_expiry_and_allows_an_explicit_retry() {
+        let mut shell = first_use();
+        shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+        shell.advance_time(COPY_MS - 60_000);
+        type_first_use(&mut shell, PhysicalKey::Tab);
+        type_first_use(&mut shell, PhysicalKey::Tab);
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert_eq!(shell.recovery, Recovery::Extending);
+        assert_eq!(shell.focus(), 0);
+        shell.extension_reply(None);
+        assert_eq!(shell.notice(), UI.recovery_retry);
+        assert_eq!(shell.copy_until, COPY_MS);
+        type_first_use(&mut shell, PhysicalKey::F3);
+        shell.extension_reply(Some((1, 2 * COPY_MS)));
+        assert_eq!(shell.notice(), UI.recovery_extended);
+    }
+
+    #[test]
+    fn pending_time_never_survives_lock_expiry_or_a_wrong_count() {
+        for case in 0..3 {
+            let mut shell = first_use();
+            shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+            shell.advance_time(COPY_MS - 1);
+            type_first_use(&mut shell, PhysicalKey::F3);
+            match case {
+                0 => shell.lock(),
+                1 => {
+                    shell.advance_time(COPY_MS);
+                }
+                _ => {
+                    shell.extension_reply(Some((2, COPY_MS * 2)));
+                }
+            }
+            assert!(erased(&shell));
+            assert!(!shell.extension_reply(Some((1, COPY_MS * 2))));
+        }
+    }
+
+    #[test]
+    fn the_warning_is_visible_and_live_without_announcing_the_key() {
+        use crate::scene::{sem1, Scene, MAX_PIXELS};
+        use std::vec;
+        use ui_core::semantics::{Live, Node, Role};
+        let backing = vec![0; MAX_PIXELS];
+        for (w, h, s) in [(800, 500, 1), (1600, 1000, 2)] {
+            let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+            let mut frame = vec![0; (w * h) as usize];
+            scene.shell.setup_preview = true;
+            for page in [Page::RecoveryKey, Page::RecoveryCopy] {
+                scene.shell.recovery = Recovery::Shown;
+                scene.shell.copy_until = 60_000;
+                scene.shell.recovery_key.set(TEST_KEY);
+                scene.shell.open(page);
+                for percent in [100, 125, 150, 200] {
+                    scene.shell.settings.text_percent = percent;
+                    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+                    let count = scene.sem1_nodes(&mut nodes).unwrap();
+                    let n = nodes[..count]
+                        .iter()
+                        .find(|n| n.label == UI.recovery_extend)
+                        .unwrap();
+                    assert_eq!((n.role, n.live), (Role::Button, Live::Polite));
+                    assert!(nodes[..count]
+                        .iter()
+                        .all(|n| n.live == Live::Off || !n.label.contains("A1B0")));
+                    let texts = nieuw_os_graphics::probe::record(|| {
+                        scene
+                            .render(Rect::new(0, 0, w, h), &mut frame, &backing)
+                            .unwrap();
+                    });
+                    let warning = texts.iter().find(|t| t.text == UI.recovery_extend).unwrap();
+                    assert!(warning.lost == 0 && warning.contrast >= 450);
+                    assert!(!texts
+                        .iter()
+                        .any(|t| t.text != warning.text && t.ink.intersects(warning.ink)));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_time_button_keeps_the_private_keyboard_and_typed_group() {
+        for (w, h, s) in [(800, 500, 1), (1600, 1000, 2)] {
+            for percent in [100, 125, 150, 200] {
+                let mut shell = first_use();
+                shell.settings.text_percent = percent;
+                shell.enrolment_reply(EnrolReply::Key(TEST_KEY));
+                type_first_use(&mut shell, PhysicalKey::Enter);
+                shell.activate(34);
+                type_copy(&mut shell, "A1");
+                shell.advance_time(COPY_MS - 30_000);
+                let controls = shell.controls(w, h, s);
+                let button = controls
+                    .iter()
+                    .flatten()
+                    .find(|c| c.action == EXTEND)
+                    .unwrap();
+                let b = button.bounds;
+                assert!(
+                    shell
+                        .font(Size::Body, Weight::Regular, s)
+                        .measure(button.label)
+                        + 52 * s
+                        + shell.wide(20) * s
+                        <= b.width
+                );
+                for c in controls.iter().flatten().filter(|c| c.action != EXTEND) {
+                    assert!(!b.intersects(c.bounds));
+                }
+                let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+                shell.mouse(at, true, true, w, h, s);
+                shell.mouse(at, false, false, w, h, s);
+                assert_eq!(shell.recovery, Recovery::Extending);
+                shell.extension_reply(Some((1, COPY_MS * 2)));
+                assert_eq!(shell.recovery_copy[0].as_str(), "A1");
+                assert!(shell.keyboard(w, h, s).is_some());
+            }
+        }
     }
 
     #[test]
