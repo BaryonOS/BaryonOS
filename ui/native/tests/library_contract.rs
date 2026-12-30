@@ -1329,7 +1329,15 @@ fn documents_returns_to_the_full_read_only_list_by_semantics_pointer_and_tab() {
         let mut seq = 0;
         let writes = mutations(&host.borrow());
         assert!(button(&ui).is_none());
-        for route in 0..3 {
+        for (route, w, h) in [
+            (0, 960, 600),
+            (1, 960, 600),
+            (2, 960, 600),
+            (1, 320, 240),
+            (2, 600, 500),
+        ] {
+            ui.resize(Viewport::new(w, h, Scale::Percent100, 2).unwrap())
+                .unwrap();
             if route == 1 {
                 for id in [SemanticId::CollectionFilter, SemanticId::FilterSlot(1)] {
                     ui.activate_semantic(id, ui.view().generation).unwrap();
@@ -1341,6 +1349,14 @@ fn documents_returns_to_the_full_read_only_list_by_semantics_pointer_and_tab() {
             ui.set_search_query("reis").unwrap();
             assert_eq!(ui.view().objects.len(), 1);
             let (_, b) = button(&ui).unwrap();
+            let folder_tile = |ui: &Controller<'_, Port>| {
+                let mut tile = [0; TILE_PIXELS];
+                Frame::new(ui.view())
+                    .render_tile(b.x + 4, b.y + b.height / 2, &mut tile)
+                    .unwrap();
+                tile
+            };
+            let shown = folder_tile(&ui);
             let requests = host.borrow().requests.len();
             assert_eq!(
                 ui.activate_semantic(Documents, stale),
@@ -1372,6 +1388,7 @@ fn documents_returns_to_the_full_read_only_list_by_semantics_pointer_and_tab() {
                     key(&mut ui, &mut seq, PhysicalKey::Enter);
                 }
             }
+            assert_ne!(shown, folder_tile(&ui));
             assert_eq!(ui.view().screen, Screen::Material);
             assert_eq!(ui.view().workspace.filter(), ListFilter::All);
             assert!(ui.view().workspace.query().is_empty());
@@ -1393,7 +1410,11 @@ fn documents_returns_to_the_full_read_only_list_by_semantics_pointer_and_tab() {
         }
         assert_eq!(ui.view().focus, Focus::Filter);
         ui.set_search_query("reis").unwrap();
-        ui.resize(Viewport::new(600, 500, Scale::Percent100, 2).unwrap())
+        ui.resize(Viewport::new(960, 320, Scale::Percent100, 3).unwrap())
+            .unwrap();
+        let (_, b) = button(&ui).unwrap();
+        assert!(b.x + b.width <= Layout::new(ui.view().viewport).list_previous.x);
+        ui.activate_semantic(Documents, ui.view().generation)
             .unwrap();
         assert!(button(&ui).is_none());
         assert_eq!(mutations(&host.borrow()), writes);
@@ -1965,9 +1986,15 @@ fn a_small_screen_still_says_what_use_stored_does() {
 #[test]
 fn returning_to_multiple_matches_restores_only_the_same_document_revision() {
     run(|| {
-        for (remaining, replaced) in [(4, false), (4, true), (1, false)] {
+        for (initial, remaining, replaced, expected_row) in [
+            (0..6, 4, false, Some(2)),
+            (0..6, 4, true, None),
+            (0..6, 1, false, Some(0)),
+            (4..5, 2, false, None),
+        ] {
             let host = Host::new();
-            for index in 0..6 {
+            let growing = initial.end - initial.start == 1;
+            for index in initial {
                 host.borrow_mut()
                     .seed_named(index, format!("Report {index}").as_bytes(), b"text");
             }
@@ -1986,16 +2013,21 @@ fn returning_to_multiple_matches_restores_only_the_same_document_revision() {
             ui.refresh().unwrap();
             ui.set_search_query("Report").unwrap();
             let mut seq = 0;
-            for _ in 0..5 {
+            let row = if growing { 0 } else { 4 };
+            for _ in 0..=row {
                 key(&mut ui, &mut seq, PhysicalKey::Down);
             }
-            assert_eq!(ui.view().focus, Focus::Object(4));
-            let selected = ui.view().objects[4].object;
+            assert_eq!(ui.view().focus, Focus::Object(row));
+            let selected = ui.view().objects[row].object;
             key(&mut ui, &mut seq, PhysicalKey::Enter);
             assert_eq!(ui.view().screen, Screen::Editor);
-            // The first two rows no longer match, so the selected row moves.
-            host.borrow_mut().seed_named(0, b"Other", b"text");
-            host.borrow_mut().seed_named(1, b"Another", b"text");
+            // A new match can precede the only result, or earlier matches can disappear.
+            if growing {
+                host.borrow_mut().seed_named(0, b"Report 0", b"text");
+            } else {
+                host.borrow_mut().seed_named(0, b"Other", b"text");
+                host.borrow_mut().seed_named(1, b"Another", b"text");
+            }
             if remaining == 1 {
                 for index in [2, 3, 5] {
                     host.borrow_mut().seed_named(index, b"Other", b"text");
@@ -2009,15 +2041,15 @@ fn returning_to_multiple_matches_restores_only_the_same_document_revision() {
             let view = ui.view();
             assert_eq!(view.screen, Screen::Material);
             assert_eq!(view.objects.len(), remaining);
-            if replaced {
-                assert_eq!(view.focus, Focus::New);
-            } else {
-                let row = if remaining == 1 { 0 } else { 2 };
+            if let Some(row) = expected_row {
                 assert_eq!(view.objects[row].object, selected);
                 assert_eq!(view.focus, Focus::Object(row));
                 assert!((view.list_scroll
                     ..view.list_scroll + Layout::new(view.viewport).list_rows())
                     .contains(&row));
+            } else {
+                // A sole match becoming ambiguous must not arm a row for Delete.
+                assert_eq!(view.focus, Focus::New);
             }
         }
     });

@@ -925,8 +925,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         };
         if (matches!(self.focus, Focus::FileVersions(_) | Focus::FileOpen(_))
             && self.workspace.file_detail.is_none())
-            || (self.focus == Focus::Documents
-                && !Layout::new(self.viewport).can_return_to_documents(&self.workspace))
+            || (self.focus == Focus::Documents && !self.workspace.can_return_to_documents())
         {
             self.focus = Focus::Refresh;
             self.pressed = None;
@@ -2990,13 +2989,14 @@ impl<'a, T: Transport> Controller<'a, T> {
         } else {
             self.screen = Screen::Material;
             self.focus = self.first_focus();
-            let multiple = self.object_count > 1;
+            // Preserve an explicit choice among matches even if it is now the only one.
+            let was_multiple = self.object_count > 1;
             self.refresh()?;
             // Search can move a result. Never restore focus by its old row number.
             if self.editable && self.workspace.query_len != 0 {
                 for (index, entry) in self.objects[..self.object_count].iter().enumerate() {
                     if self.place == Some((entry.object, entry.revision)) {
-                        if multiple {
+                        if was_multiple {
                             self.focus = Focus::Object(index);
                         } else if self.object_count == 1 {
                             self.focus = Focus::Search;
@@ -3013,6 +3013,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         match focus {
             Focus::Search => {
                 self.focus = Focus::Search;
+                // Sheets can save a new revision without updating the Files list.
+                if self.in_sheets.is_some() {
+                    return self.refresh();
+                }
                 self.invalidate()
             }
             Focus::Documents => {
@@ -3714,10 +3718,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         match self.screen {
             Screen::Material => {
                 let layout = Layout::new(self.viewport);
-                stops.add(
-                    Focus::Documents,
-                    layout.can_return_to_documents(&self.workspace),
-                );
+                stops.add(Focus::Documents, self.workspace.can_return_to_documents());
                 stops.add(Focus::Previous, self.list_scroll > 0);
                 stops.add(
                     Focus::Next,
@@ -3930,8 +3931,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if press && self.screen == Screen::Material {
             if control && event.key == PhysicalKey::F {
                 self.pressed = None;
-                self.focus = Focus::Search;
-                return self.invalidate();
+                return self.activate(Focus::Search);
             }
             if event.key == PhysicalKey::F5 && !(shift || control || alt || logo) {
                 return self.activate_focus_semantically(Focus::Refresh);
@@ -4201,7 +4201,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     (
                         &layout.documents,
                         Focus::Documents,
-                        layout.can_return_to_documents(&self.workspace),
+                        self.workspace.can_return_to_documents(),
                     ),
                     (&layout.search, Focus::Search, true),
                     (&layout.filter, Focus::Filter, true),

@@ -325,10 +325,10 @@ impl Layout {
                 height: d::DIALOG_BUTTON_HEIGHT,
             },
             documents: Rect {
-                x: 0,
-                y: files::TOP,
-                width: 152,
-                height: files::TARGET,
+                x: width - d::PAD - 3 * d::ICON_BUTTON - 2 * d::BUTTON_GAP,
+                y: if compact { 4 } else { 20 },
+                width: d::ICON_BUTTON,
+                height: d::ICON_BUTTON,
             },
             recently_deleted: Rect {
                 x: width - d::PAD - if width >= 560 { 168 } else { 104 },
@@ -355,7 +355,12 @@ impl Layout {
             let top = files::TOP;
             layout.detail_x = Some(right + inset);
             layout.content_left = inset + files::LIST_PAD;
-            layout.documents.x = inset;
+            layout.documents = Rect {
+                x: inset,
+                y: top,
+                width: 152,
+                height: size,
+            };
             layout.status.x = inset;
             layout.status.width = width - inset - d::PAD;
             layout.list_next = Rect {
@@ -652,17 +657,19 @@ impl Layout {
     pub fn rows(&self) -> usize {
         ((self.editor.height.saturating_sub(32)) / self.line_height()).max(1) as usize
     }
+    fn heading_width(&self) -> u32 {
+        if self.detail_x.is_some() {
+            self.new.x - self.content_left - files::NAV_GAP
+        } else {
+            self.documents.x - self.content_left - d::BUTTON_GAP
+        }
+    }
     fn row_metrics(&self) -> (u32, u32) {
         if self.detail_x.is_some() {
             (files::ROW_HEIGHT, files::LIST_GAP)
         } else {
             (64, 8)
         }
-    }
-    pub(crate) fn can_return_to_documents(&self, workspace: &crate::workspace::Workspace) -> bool {
-        self.detail_x.is_some()
-            && (workspace.query_len != 0
-                || workspace.filter() != nieuw_os_document_session::volume::ListFilter::All)
     }
     pub fn list_rows(&self) -> usize {
         let (height, gap) = self.row_metrics();
@@ -1114,13 +1121,28 @@ impl<'a> Frame<'a> {
                     for action in self.file_actions.as_slice().as_flattened() {
                         paint.file_action(action, self.view.focus == action.focus);
                     }
+                } else if self.view.workspace.can_return_to_documents() {
+                    paint.icon_button(
+                        layout.documents,
+                        Icon::Folder,
+                        self.view.focus == Focus::Documents,
+                        true,
+                    );
                 }
                 let (heading, _) = self.view.workspace.list_heading();
-                if viewport.logical_height() < 360 {
-                    paint.medium(layout.content_left, 12, heading, p.text);
+                let (y, size) = if viewport.logical_height() < 360 {
+                    (12, Size::Body)
                 } else {
-                    paint.title(layout.content_left, layout.title_y, heading);
-                }
+                    (layout.title_y, Size::Title)
+                };
+                paint.elided(
+                    layout.content_left,
+                    y,
+                    heading,
+                    layout.heading_width(),
+                    (size, Weight::Semibold),
+                    p.text,
+                );
                 if self.view.list_scroll > 0 || self.view.objects.len() > layout.list_rows() {
                     paint.page_arrows(
                         layout,
@@ -1130,12 +1152,12 @@ impl<'a> Frame<'a> {
                         self.view.objects.len(),
                     );
                 }
-                paint.button(
+                paint.named_button(
                     layout.new,
                     if viewport.logical_width() < 560 {
-                        ui.new()
+                        Key::new
                     } else {
-                        ui.new_document()
+                        Key::new_document
                     },
                     matches!(self.view.focus, Focus::New),
                     self.view.editable,
@@ -1153,9 +1175,9 @@ impl<'a> Frame<'a> {
                         true,
                     );
                 } else {
-                    paint.button(
+                    paint.named_button(
                         layout.refresh,
-                        ui.fs_refresh(),
+                        Key::fs_refresh,
                         matches!(self.view.focus, Focus::Refresh),
                         true,
                         ButtonStyle::Secondary,
@@ -1176,9 +1198,9 @@ impl<'a> Frame<'a> {
                     matches!(self.view.focus, Focus::Search),
                     false,
                 );
-                paint.button(
+                paint.named_button(
                     layout.filter,
-                    ui.projects(),
+                    Key::projects,
                     matches!(self.view.focus, Focus::Filter),
                     true,
                     ButtonStyle::Secondary,
@@ -1430,27 +1452,27 @@ impl<'a> Frame<'a> {
                     },
                 );
                 if viewport.logical_width() >= 700 {
-                    paint.button(
+                    paint.named_button(
                         layout.rename,
-                        ui.editor_rename(),
+                        Key::editor_rename,
                         matches!(self.view.focus, Focus::Rename),
                         self.view.can_save && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
-                    paint.button(
+                    paint.named_button(
                         layout.organize,
                         if self.view.protected {
-                            ui.editor_export()
+                            Key::editor_export
                         } else {
-                            ui.editor_organize()
+                            Key::editor_organize
                         },
                         self.view.focus == Focus::Organize,
                         self.view.can_save && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
-                    paint.button(
+                    paint.named_button(
                         layout.history,
-                        ui.editor_history(),
+                        Key::editor_history,
                         matches!(self.view.focus, Focus::History),
                         self.view.can_inspect && !self.view.saving,
                         ButtonStyle::Secondary,
@@ -1702,29 +1724,26 @@ impl<'a> Frame<'a> {
                 layout.modal.width - 32,
                 p.text,
             );
-            paint.shaped(
+            paint.dialog_button(
                 layout.modal_save,
-                ui.editor_save(),
+                Key::editor_save,
                 self.view.focus == Focus::SaveAndBack,
                 self.view.can_save,
                 ButtonStyle::Primary,
-                d::DIALOG_BUTTON_RADIUS,
             );
-            paint.shaped(
+            paint.dialog_button(
                 layout.modal_cancel,
-                ui.editor_cancel(),
+                Key::editor_cancel,
                 self.view.focus == Focus::KeepEditing,
                 true,
                 ButtonStyle::Secondary,
-                d::DIALOG_BUTTON_RADIUS,
             );
-            paint.shaped(
+            paint.dialog_button(
                 layout.modal_discard,
-                ui.editor_discard(),
+                Key::editor_discard,
                 self.view.focus == Focus::Discard,
                 true,
                 ButtonStyle::Danger,
-                d::DIALOG_BUTTON_RADIUS,
             );
         }
         if let Some(menu) = self
@@ -1903,16 +1922,12 @@ impl<'a> Frame<'a> {
                     &Rect {
                         x: l.content_left,
                         y: l.title_y,
-                        width: if l.detail_x.is_some() {
-                            l.new.x - l.content_left - files::NAV_GAP
-                        } else {
-                            200
-                        },
+                        width: l.heading_width(),
                         height: 40,
                     },
                     true,
                 );
-                if l.can_return_to_documents(self.view.workspace) {
+                if self.view.workspace.can_return_to_documents() {
                     out.named_button(
                         &(SemanticId::Documents, Focus::Documents, Key::documents),
                         &l.documents,
@@ -3547,21 +3562,19 @@ impl Paint<'_> {
                     );
                 }
                 let enabled = view.editable && deleted > 0;
-                self.shaped(
+                self.dialog_button(
                     l.purge_all,
-                    ui.fs_purge_all(),
+                    Key::fs_purge_all,
                     view.focus == Focus::PurgeAll,
                     enabled,
                     ButtonStyle::Danger,
-                    d::DIALOG_BUTTON_RADIUS,
                 );
-                self.shaped(
+                self.dialog_button(
                     l.form_restore,
-                    ui.fs_restore(),
+                    Key::fs_restore,
                     matches!(view.focus, Focus::RestoreDeleted),
                     enabled,
                     ButtonStyle::Primary,
-                    d::DIALOG_BUTTON_RADIUS,
                 );
                 if deleted > rows {
                     self.page_arrows(l, view.focus, scroll, rows, deleted);
@@ -3692,7 +3705,7 @@ impl Paint<'_> {
         let p = self.colors.palette;
         let nav = layout.documents;
         let left = nav.x;
-        let ink = if layout.can_return_to_documents(view.workspace) {
+        let ink = if view.workspace.can_return_to_documents() {
             self.shaped(
                 nav,
                 "",
@@ -4704,8 +4717,37 @@ impl Paint<'_> {
             );
         }
     }
+    #[inline(never)]
+    fn named_button(
+        &mut self,
+        r: Rect,
+        key: Key,
+        focused: bool,
+        enabled: bool,
+        style: ButtonStyle,
+    ) {
+        self.button(r, UI.text(key), focused, enabled, style);
+    }
     fn button(&mut self, r: Rect, label: &str, focused: bool, enabled: bool, style: ButtonStyle) {
         self.shaped(r, label, focused, enabled, style, d::CONTROL_RADIUS);
+    }
+    #[inline(never)]
+    fn dialog_button(
+        &mut self,
+        r: Rect,
+        key: Key,
+        focused: bool,
+        enabled: bool,
+        style: ButtonStyle,
+    ) {
+        self.shaped(
+            r,
+            UI.text(key),
+            focused,
+            enabled,
+            style,
+            d::DIALOG_BUTTON_RADIUS,
+        );
     }
     /// A `button` with the corner of its board component (`.btn.lg`, `.row`).
     fn shaped(
@@ -5018,9 +5060,6 @@ impl Paint<'_> {
             rest = after;
             y = y.saturating_add(pitch);
         }
-    }
-    fn title(&mut self, x: u32, y: u32, title: &str) {
-        self.title_color(x, y, title, self.colors.palette.text);
     }
     fn title_color(&mut self, x: u32, y: u32, title: &str, color: u32) {
         self.ui_text(x, y, title, Size::Title, Weight::Semibold, color);
