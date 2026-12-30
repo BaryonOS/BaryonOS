@@ -23,7 +23,7 @@ use boot_protocol::acpi::Discovery;
 use boot_protocol::boot_disk::{Drive, Kind};
 use boot_protocol::{registers, MemoryMap};
 #[cfg(feature = "native-nvme-probe")]
-use core::sync::atomic::{fence, AtomicU64};
+use core::sync::atomic::AtomicU64;
 use core::{
     mem::MaybeUninit,
     ptr,
@@ -469,29 +469,47 @@ fn read_pair_at(at: usize) -> usize {
     }
 }
 
-/// Reads `sector` of 512 bytes to `address`, straight to the controller. The driver does not
-/// know of it, and its queue is of no use afterwards. It has no request on its way.
+/// Turns on the interrupt messages of the controller, which `Route::open` turned off. Its first
+/// message then goes to `address`, at the next command that ends. False when it has none.
 #[cfg(feature = "native-nvme-probe")]
-pub fn read_past_the_driver(sector: u64, address: u64) {
-    const READ: u32 = 2;
-    /// Of the queue for reads and writes, for a controller with doorbells next to each other.
-    const DOORBELL: u64 = 0x1008;
-    let queue = NVME_MEMORY.start + position(Page::Submission) as u64 * PAGE;
-    let mut command = [0_u32; 16];
-    command[0] = READ;
-    command[1] = 1;
-    (command[6], command[7]) = (address as u32, (address >> 32) as u32);
-    (command[10], command[11]) = (sector as u32, (sector >> 32) as u32);
-    // In every place, because only the driver knows which one is next.
-    for at in 0..PAGE / 4 {
-        // SAFETY: `memory_for` mapped this page for the disk until the restart. No request is on
-        // its way, so nothing else writes here, and each write is one aligned word in the page.
-        unsafe { ((queue + at * 4) as *mut u32).write_volatile(command[at as usize % 16]) };
+pub fn send_interrupts(requester: u16, address: u64) -> bool {
+    const MSI_X: u32 = 0x11;
+    const ENABLE: u32 = 1 << 31;
+    const MASK_ALL: u32 = 1 << 30;
+    let pci = &mut config();
+    let function = pci_core::PciAddress {
+        segment: 0,
+        bus: (requester >> 8) as u8,
+        device: (requester >> 3) as u8 & 31,
+        function: requester as u8 & 7,
+    };
+    let mut at = pci.read_u32(function, 0x34).unwrap_or(0) as u8 & !3;
+    for _ in 0..48 {
+        let head = pci.read_u32(function, at).unwrap_or(0);
+        if at >= 0x40 && head & 255 == MSI_X {
+            // The place of the table, and in the low three bits the BAR that it is in.
+            let table = u64::from(pci.read_u32(function, at + 4).unwrap_or(u32::MAX));
+            if table & 7 != 0 || table + 16 > NVME_BYTES {
+                return false;
+            }
+            for (word, value) in [address as u32, (address >> 32) as u32, 0, 0]
+                .into_iter()
+                .enumerate()
+            {
+                // SAFETY: `map_registers` mapped this aligned word of the controller, whose
+                // table no driver uses. The trial has the only processor.
+                unsafe {
+                    ((NVME_MMIO + table) as *mut u32)
+                        .add(word)
+                        .write_volatile(value)
+                };
+            }
+            let on = head & !MASK_ALL | ENABLE;
+            return pci.write_u32(function, at, on).is_ok() && pci.read_u32(function, at) == Ok(on);
+        }
+        at = (head >> 8) as u8 & !3;
     }
-    fence(Ordering::SeqCst);
-    // Right after a start the queue is still in its first places, so there is work up to here.
-    // SAFETY: `map_registers` mapped this aligned register of the controller.
-    unsafe { ((NVME_MMIO + DOORBELL) as *mut u32).write_volatile(7) };
+    false
 }
 
 /// When another page has the address, the two change places: the driver wants them to differ.

@@ -54,9 +54,9 @@ PASSING = {"bus-512": 0, "bus-4096": 1, "port-512": 2, "port-4096": 3, "flush-er
 # or reads (r) memory of the kernel, writes (o) its own page that it may only read, reads (n) an
 # address without a page, writes (W) or reads (R) a page of USB, loses its pages while it works (a),
 # or stops in order (c). With t it starts well, and only the second page of a read is not its own:
-# then nothing but the fault that the IOMMU recorded can close the disk. Its data (I) can also go to the
-# addresses of interrupts, as interrupts that name an entry of the table. QEMU lets those of the old form pass,
-# whatever the kernel sets, so that half is not tried here. With x the unit does not
+# then nothing but the fault that the IOMMU recorded can close the disk. With I it reaches only its own pages, but
+# sends an interrupt that names an entry of the table. QEMU lets interrupts of the old form pass, whatever the
+# kernel sets, so those are not tried here. With x the unit does not
 # confirm a command for the disk in time, which ends the disk, USB and every later device. On Intel it first loses its
 # pages and gets them back, except as in (a).
 ENDS = {f"{name}-{place}-{end}": (at, letter) for name in ("intel", "amd")
@@ -69,7 +69,7 @@ ENDS = {f"{name}-{place}-{end}": (at, letter) for name in ("intel", "amd")
 ENDS |= {"intel-port-512-write": (2, "w"), "intel-port-4096-no-page": (3, "n"),
          "intel-bus-512-interrupt": (0, "I"),
          "intel-port-512-interrupt": (2, "I"), "amd-bus-512-withheld": (0, "a"), "amd-bus-4096-withheld": (1, "a")}
-# On these the IOMMU has a table for interrupts, and the disk writes where a write is one.
+# On these the IOMMU has a table for interrupts.
 INTERRUPTS = tuple(case for case, (_, letter) in ENDS.items() if letter == "I")
 IOMMU = {case: at for case, (at, _) in ENDS.items()}
 PASSING |= IOMMU
@@ -166,7 +166,7 @@ def expected_lines(case: str) -> list[str]:
     if case in IOMMU:
         if case.startswith("intel-"):
             lines += ["NVME:WITHHELD:NO_ANSWER", "NVME:IDENTITY:OK", "NVME:RESTART:SAME_DISK"]
-        lines += ["NVME:IDENTITY:OK"] * (ENDS[case][1] in "tI")
+        lines += ["NVME:IDENTITY:OK"] * (ENDS[case][1] == "t")
         # An AMD IOMMU also records what a device without pages does, and that closes the disk.
         if ENDS[case][1] == "x":
             return [*lines, "NVME:USB_BESIDE:OK", "USB:STOPPED:0000000000000006", "USB:SUPPORT:U0",
