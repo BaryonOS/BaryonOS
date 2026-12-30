@@ -91,6 +91,7 @@ updates:
       - /crates/power-lifecycle-core
       - /crates/system-journal
       - /drivers/acpi-power
+      - /drivers/hda
       - /drivers/interrupt-remap
       - /drivers/ps2
       - /drivers/rtc
