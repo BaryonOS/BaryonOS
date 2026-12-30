@@ -404,7 +404,7 @@
    "status": "ai-verified"
   },
   "fs_no_versions": {
-   "text": "Nie ma jeszcze wcześniejszych wersji.",
+   "text": "Brak wcześniejszych wersji.",
    "source": "864fd57c",
    "status": "machine-translated"
   },
