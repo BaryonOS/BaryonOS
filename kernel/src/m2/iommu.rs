@@ -265,10 +265,13 @@ pub(super) fn establish<'a>(
         return Err(Error::Unsupported);
     }
     if unit().is_none() {
-        let device_table = match (amd, super::pci_root().amd_table()) {
-            (Some(_), None) => return Err(Error::Frame),
-            (_, table) => table.map_or(0, |table| table.start),
-        };
+        // The kernel can write only the memory that it manages.
+        let device_table = super::pci_root()
+            .amd_table()
+            .filter(|table| table.end <= PAGE * FRAME_COUNT as u64);
+        if amd.is_some() && device_table.is_none() {
+            return Err(Error::Frame);
+        }
         // A failure from here on uses the unit up. Trying again after an uncertain hardware
         // operation is forbidden, and so is the reuse of its memory.
         if TAKEN.swap(true, Ordering::AcqRel) {
@@ -294,7 +297,7 @@ pub(super) fn establish<'a>(
                     .ivrs
                     .iter()
                     .flat_map(|table| table.interrupt_sources()),
-                device_table,
+                device_table.map_or(0, |table| table.start),
                 frames,
                 cache_line,
             )?),
