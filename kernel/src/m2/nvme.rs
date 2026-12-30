@@ -23,7 +23,7 @@ use boot_protocol::acpi::Discovery;
 use boot_protocol::boot_disk::{Drive, Kind};
 use boot_protocol::{registers, MemoryMap};
 #[cfg(feature = "native-nvme-probe")]
-use core::sync::atomic::AtomicU64;
+use core::sync::atomic::{fence, AtomicU64};
 use core::{
     mem::MaybeUninit,
     ptr,
@@ -466,6 +466,33 @@ fn read_pair_at(at: usize) -> usize {
         first + (at - first + 1) % (PAGES - first)
     } else {
         at
+    }
+}
+
+/// Reads `sector` of 512 bytes to `address`, straight to the controller. The driver does not
+/// know of it, and its queue is of no use afterwards. It has no request on its way.
+#[cfg(feature = "native-nvme-probe")]
+pub fn read_past_the_driver(sector: u64, address: u64) {
+    const READ: u32 = 2;
+    /// Of the queue for reads and writes, for a controller with doorbells next to each other.
+    const DOORBELL: u64 = 0x1008;
+    let queue = NVME_MEMORY.start + position(Page::Submission) as u64 * PAGE;
+    let mut command = [0_u32; 16];
+    command[0] = READ;
+    command[1] = 1;
+    (command[6], command[7]) = (address as u32, (address >> 32) as u32);
+    (command[10], command[11]) = (sector as u32, (sector >> 32) as u32);
+    // In every place, because only the driver knows which one is next.
+    for at in 0..PAGE / 4 {
+        // SAFETY: `memory_for` mapped this page for the disk until the restart. No request is on
+        // its way, so nothing else writes here, and each write is one aligned word in the page.
+        unsafe { ((queue + at * 4) as *mut u32).write_volatile(command[at as usize % 16]) };
+    }
+    fence(Ordering::SeqCst);
+    // One of the two is not where the queue ends now, so the controller reads at least one.
+    for end in [0, 1] {
+        // SAFETY: `map_registers` mapped this aligned register of the controller.
+        unsafe { ((NVME_MMIO + DOORBELL) as *mut u32).write_volatile(end) };
     }
 }
 

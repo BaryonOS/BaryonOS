@@ -36,6 +36,8 @@ const LAST: u64 = 6144;
 /// In the page that the disk may not reach.
 const GUARD: u8 = 0x3c;
 /// Longest wait for a keyboard, in milliseconds.
+/// For the interrupts of one read.
+const INTERRUPT_MS: u64 = 1_000;
 const KEYBOARD_MS: u64 = 20_000;
 
 struct Trial {
@@ -291,14 +293,32 @@ impl Trial {
     /// A start does not use the second page of a read, so the disk starts and works. The controller
     /// reports the failed read as an error, and the driver would keep the disk after that. Only what
     /// the IOMMU recorded closes it.
-    fn outside_later(&mut self) {
-        nvme::astray_read_pair();
+    fn outside_later(&mut self, last: u8) {
+        let address = if last == b'I' {
+            iommu::INTERRUPTS
+        } else {
+            nvme::astray_read_pair();
+            nvme::seen(Page::Kept)
+        };
         let now = self.now();
         self.disk.restart(now);
         if self.start().is_err() {
             stop(b"LATER_START");
         }
         self.reaches(true);
+        if last == b'I' {
+            // The first of these writes is an interrupt that names an entry of the table. Later
+            // ones have the old form, which QEMU lets pass whatever the kernel sets. So the data
+            // is the erased token: zeros have no vector.
+            nvme::read_past_the_driver(2048 + install_plan::INBOX, iommu::INTERRUPTS | 1 << 4);
+            let end = self.clock.now() + INTERRUPT_MS;
+            while iommu::state(self.requester).is_some_and(|(_, fault)| fault == Ok(None)) {
+                if self.now() > end {
+                    stop(b"INTERRUPT_PASSED");
+                }
+                spin_loop();
+            }
+        }
         let read = Operation::Read {
             sector: FIRST,
             offset: 0,
@@ -312,9 +332,7 @@ impl Trial {
             stop(b"OPEN_WITH_FAULT");
         }
         serial::write(b"NVME:OUTSIDE:STOPPED\n");
-        self.closed_for(|fault| {
-            fault.address == nvme::seen(Page::Kept) && fault.write != Some(false)
-        });
+        self.closed_for(|fault| fault.address == address && fault.write != Some(false));
     }
 
     /// The unit does not confirm a command for the disk in time. It then refuses the disk, USB
@@ -587,7 +605,7 @@ fn with_disk(mut trial: Trial) {
         }
         match last {
             b'a' | b'c' => {}
-            b't' => trial.outside_later(),
+            b't' | b'I' => trial.outside_later(last),
             b'x' => trial.unconfirmed(),
             _ => trial.outside(last),
         }
