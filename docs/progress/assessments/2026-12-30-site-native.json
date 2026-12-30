@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "8856bdea55fc17ef68c66056b99ff260d0e8b294",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-site-native-30",
+  "task": "Apply the isolated visitor test exclusion to ten more native pull request workflows.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The planner retained all 65 merge group gates and the host site check on the #2194 replay. Selection alone provides no new native or hosted evidence."
+}
