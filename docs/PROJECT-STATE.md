@@ -22,6 +22,18 @@ Hosted integration remains pending; these runs do not establish per-account
 preference isolation or hardware acceptance.
 See the [assessment](progress/assessments/2026-12-30-settings-initial-read.json).
 
+The first hosted recovery run failed `storage-start-hang`: repeated unavailable
+reads requested full repaint even when the displayed notice did not change.
+Candidate `4ebe22421f8f` preserves the GET flow and reports repaint only for an
+actual notice or unsaved-state change. All 906 host tests pass (two existing
+ignores), with Clippy, formatting and progress validation passing. The unchanged
+240-second TEST case passes locally in 17.806 seconds on TCG: input advances
+from 0 to 2, the changed nonempty frame settles, and the complete seeded volume
+remains unchanged. Twelve retained artifacts, staged kernel/loader, source
+fingerprint and the canonical verdict are independently rechecked. The earlier
+hosted failure remains retained; a different local QEMU does not establish an
+exclusive timing cause. Final-head hosted acceptance remains pending.
+
 The preceding display and preferences deliveries are verified on main at
 `d9351e632379` (#2182) and `58e694ba8ea4` (#2164), respectively. Their source-bound
 flash and leaf-loss evidence remains separate from this Settings change.
