@@ -553,3 +553,54 @@ fn compact_desktop_arranges_running_windows_in_reading_order() {
         );
     }
 }
+
+#[test]
+fn desktop_arrows_follow_visible_rows_without_opening_a_window() {
+    use PhysicalKey::{Down, Enter, Left, Right, Tab, Up, D};
+    let (w, h) = (800, 500);
+    let mut scene = Scene::with_apps(w, h, 1, &[1, 2, 3, 4, 5]).unwrap();
+    let press = |scene: &mut Scene, key| {
+        let mut event = KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers {
+                left_super: key == D,
+                ..Default::default()
+            },
+        };
+        let effect = scene.shell.key(event, w, h, 1);
+        event.action = KeyAction::Release;
+        scene.shell.key(event, w, h, 1);
+        effect
+    };
+    assert!(press(&mut scene, D).consumed);
+    assert!(!press(&mut scene, Left).consumed);
+    for _ in 0..4 {
+        assert_eq!(press(&mut scene, Tab).command, Command::None);
+    }
+    // Three cards above two centered cards. Edges do not wrap.
+    for (key, target) in [
+        (Left, 0),
+        (Down, 3),
+        (Right, 4),
+        (Down, 4),
+        (Right, 4),
+        (Up, 1),
+        (Left, 0),
+        (Down, 3),
+    ] {
+        let effect = press(&mut scene, key);
+        assert!(effect.consumed, "{key:?}");
+        assert_eq!(effect.command, Command::None);
+        let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+        let n = scene.sem1_nodes(&mut nodes).unwrap();
+        assert!(
+            enabled_button(&nodes[..n], sem1::DESKTOP_WINDOW + target)
+                .states
+                .contains(States::FOCUSED),
+            "{key:?} to {target}"
+        );
+    }
+    assert!((0..5).all(|i| !scene.visible(i)));
+    assert_eq!(press(&mut scene, Enter).command, Command::Activate(3));
+}

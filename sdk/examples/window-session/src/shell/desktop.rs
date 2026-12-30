@@ -48,10 +48,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         height: u32,
         scale: u32,
     ) -> Option<Effect> {
-        use PhysicalKey::{Enter, Escape, KeypadEnter, Space, Tab};
+        use PhysicalKey::{Down, Enter, Escape, KeypadEnter, Left, Right, Space, Tab, Up};
         let m = key.modifiers;
-        if !matches!(key.key, Tab | Enter | KeypadEnter | Space | Escape)
-            || key.action != KeyAction::Press
+        if !matches!(
+            key.key,
+            Tab | Enter | KeypadEnter | Space | Escape | Left | Right | Up | Down
+        ) || key.action != KeyAction::Press
             || m.control()
             || m.alt()
             || m.super_key()
@@ -71,6 +73,29 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let first = ids.clone().next()?;
             ids.find(|&id| Some(id) == self.desktop_focus);
             self.desktop_focus = Some(ids.next().unwrap_or(first));
+        } else if matches!(key.key, Left | Right | Up | Down) {
+            let id = self.desktop_focus?;
+            let visible = actions.iter().flatten();
+            let from = visible.clone().find(|a| a.id == id)?.bounds;
+            let center = |r: Rect| r.x + (r.width / 2) as i32;
+            // Each row is centered independently. Prefer the closest column
+            // in the adjacent row, breaking ties in reading order.
+            let next = visible
+                .filter(|a| match key.key {
+                    Left => a.bounds.y == from.y && a.bounds.x < from.x,
+                    Right => a.bounds.y == from.y && a.bounds.x > from.x,
+                    Up => a.bounds.y < from.y,
+                    _ => a.bounds.y > from.y,
+                })
+                .min_by_key(|a| {
+                    (
+                        a.bounds.y.abs_diff(from.y),
+                        center(a.bounds).abs_diff(center(from)),
+                    )
+                });
+            if let Some(action) = next {
+                self.desktop_focus = Some(action.id);
+            }
         } else {
             let id = self.desktop_focus.take()?;
             if key.key != Escape && actions.iter().flatten().any(|a| a.id == id) {
