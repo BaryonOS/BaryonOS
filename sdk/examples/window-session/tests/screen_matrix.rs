@@ -137,6 +137,28 @@ fn every_text_is_whole_and_readable() {
                     }
                 }
             };
+            scene.shell.open(Page::Desktop);
+            for hidden in [true, false] {
+                for action in [KeyAction::Press, KeyAction::Release] {
+                    scene.shell.key(
+                        KeyboardEvent {
+                            key: PhysicalKey::D,
+                            action,
+                            modifiers: KeyboardModifiers {
+                                left_super: true,
+                                ..Default::default()
+                            },
+                        },
+                        w,
+                        h,
+                        s,
+                    );
+                }
+                assert_eq!(scene.visible(0), !hidden);
+                if hidden {
+                    look(&scene, "Desktop actions");
+                }
+            }
             for (label, _) in settings::categories(&UI) {
                 scene.shell.open(Page::Settings);
                 click(&mut scene, &[label]);
@@ -526,4 +548,62 @@ fn header_distinguishes_an_unresponsive_window_from_a_confirmed_exit() {
     check(&scene, UI.not_responding(), UI.app_stopped());
     scene.app_stopped(1);
     check(&scene, UI.app_stopped(), UI.not_responding());
+}
+
+#[test]
+fn partner_menu_and_both_axis_labels_fit_their_panel() {
+    // Four active surfaces at 1920 × 1080 with scale 2 exceed MAX_PIXELS.
+    // 1600 × 1000 admits the three resizable peers including the target.
+    for (w, h, s, count) in [
+        (800, 500, 1, 5),
+        (1280, 720, 1, 5),
+        (1920, 1080, 1, 5),
+        (1600, 1000, 2, 4),
+    ] {
+        for percent in [100, 125, 150, 200] {
+            let mut scene = Scene::with_apps(w, h, s, &[11, 12, 13, 14, 15][..count]).unwrap();
+            appearance(&mut scene, Theme::Dark, percent);
+            scene.shell.open(Page::Desktop);
+            for slot in (0..count).rev() {
+                scene.select(slot).unwrap();
+            }
+            let mut damage = Damage::new(w, h).unwrap();
+            let mut key = |scene: &mut Scene, key| {
+                for action in [KeyAction::Press, KeyAction::Release] {
+                    let event = KeyboardEvent {
+                        key,
+                        action,
+                        modifiers: KeyboardModifiers {
+                            left_alt: key == PhysicalKey::Space,
+                            ..Default::default()
+                        },
+                    };
+                    assert!(scene.palette_key(event, &mut damage).unwrap());
+                }
+            };
+            let under = drawn(&scene).len();
+            key(&mut scene, PhysicalKey::Space);
+            for chooser in [false, true] {
+                if chooser {
+                    for _ in 0..3 {
+                        key(&mut scene, PhysicalKey::Down);
+                    }
+                    key(&mut scene, PhysicalKey::Enter);
+                }
+                let area = scene.window_menu_bounds();
+                let texts = &drawn(&scene)[under..];
+                assert!(texts.iter().any(|t| t.text
+                    == if chooser {
+                        UI.windows_above()
+                    } else {
+                        UI.windows_choose()
+                    }));
+                assert!(inside(area, Rect::new(0, 0, w, h)));
+                assert!(texts.iter().all(|t| inside(t.ink, area)));
+                let mut faults = probe::faults(texts);
+                faults.extend(probe::overlaps(texts));
+                assert!(faults.is_empty(), "{w}x{h}@{s} {percent} {faults:?}");
+            }
+        }
+    }
 }

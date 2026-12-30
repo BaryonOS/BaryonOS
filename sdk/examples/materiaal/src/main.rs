@@ -50,11 +50,13 @@ unsafe impl Sync for CallerBuffers {}
 #[no_mangle]
 static materiaal_document_buffers: CallerBuffers =
     CallerBuffers(UnsafeCell::new([[0; CAPACITY]; 3]));
-// Files has no heap allocator. Reserve the start of its initial private heap
-// exclusively for tile digests. Any future allocator must exclude this range.
+// Files has no allocator. The first four private heap pages hold tile
+// digests. The linker places APP in the remaining twelve zeroed pages.
+const TILE_BYTES: u64 = 4 * memory::PAGE_BYTES;
 type DamageTiles = [u64; nieuw_os_materiaal_app::DAMAGE_TILES];
 const _: () = {
-    assert!(size_of::<DamageTiles>() as u64 <= memory::INITIAL_HEAP_BYTES);
+    assert!(size_of::<DamageTiles>() as u64 <= TILE_BYTES);
+    assert!(TILE_BYTES + size_of::<AppMemory>() as u64 <= memory::INITIAL_HEAP_BYTES);
     assert!(memory::HEAP_BASE.is_multiple_of(align_of::<DamageTiles>() as u64));
 };
 
@@ -152,6 +154,7 @@ impl Transport for StorageWait {
 struct AppMemory(UnsafeCell<MaybeUninit<FilesApp>>);
 // SAFETY: Same single-thread, acquire-once rule as `CallerBuffers`.
 unsafe impl Sync for AppMemory {}
+#[link_section = ".files.app"]
 static APP: AppMemory = AppMemory(UnsafeCell::new(MaybeUninit::uninit()));
 
 global_asm!(

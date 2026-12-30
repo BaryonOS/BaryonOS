@@ -1,0 +1,86 @@
+//! Language selection is process-wide. Keep this shell check in its own test binary.
+use nieuw_os_graphics::{probe, text::labels::UI, Canvas, Rect};
+use nieuw_os_settings_core::{Settings, Theme};
+use nieuw_os_settings_volume_example::{encode, proto};
+use nieuw_os_window_session::scene::{sem1, Scene};
+use ui_core::{
+    semantics::{Node, Role, States},
+    KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey,
+};
+
+fn desktop(scale: u32) -> Scene {
+    let (w, h) = (800 * scale, 500 * scale);
+    let mut scene = Scene::new(w, h, scale, [1, 2]).unwrap();
+    let shell = &mut scene.shell;
+    shell.connect_settings(31, 1, 100, 0);
+    let mut reply = shell.take_settings_request().unwrap();
+    let value = encode(Settings::new(Theme::Dark, 200, false).unwrap());
+    reply[6..8].copy_from_slice(&(proto::OP_GET | proto::REPLY).to_le_bytes());
+    reply[24..32].copy_from_slice(&proto::COMMITTED.to_le_bytes());
+    reply[32..40].copy_from_slice(&value.to_le_bytes());
+    assert!(shell.settings_reply(31, 0, proto::TAG, &reply));
+    assert_eq!(shell.text_percent(), 200);
+    let key = KeyboardEvent {
+        key: PhysicalKey::D,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers {
+            left_super: true,
+            ..Default::default()
+        },
+    };
+    assert!(shell.key(key, w, h, scale).changed);
+    scene
+}
+
+#[test]
+fn desktop_actions_fit_at_double_text_size_in_every_language() {
+    let scenes = [desktop(1), desktop(2)];
+    let mut faults = Vec::new();
+    probe::in_every_language(|tag| {
+        for scene in &scenes {
+            let (w, h, s) = (scene.width, scene.height, scene.scale);
+            let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+            let n = scene.sem1_nodes(&mut nodes).unwrap();
+            let mut pixels = vec![0; (w * h) as usize];
+            let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+            let drawn = probe::record(|| scene.shell.render(&mut canvas, w, h, s, scene.focused));
+            let mut seen: Vec<Rect> = Vec::new();
+            for (id, label) in [
+                (sem1::DESKTOP_SEARCH, UI.search()),
+                (sem1::DESKTOP_FILES, UI.files()),
+                (sem1::RESTORE_DESKTOP, UI.restore_windows()),
+            ] {
+                let Some(node) = nodes[..n].iter().find(|node| node.id == id) else {
+                    faults.push(format!("{tag} {s}x missing {label}"));
+                    continue;
+                };
+                assert_eq!(node.role, Role::Button);
+                assert!(node.states.contains(States::ENABLED));
+                assert_eq!(node.label, label);
+                let b = node.bounds;
+                let rect = Rect::new(b.x as i32, b.y as i32, b.width, b.height);
+                assert!(
+                    b.width > 0 && b.height > 0 && b.x + b.width <= w && b.y + b.height <= h,
+                    "{tag} {s}x {label}"
+                );
+                assert!(
+                    seen.iter().all(|other| !other.intersects(rect)),
+                    "{tag} {s}x {label}"
+                );
+                seen.push(rect);
+                if !drawn.iter().any(|d| {
+                    d.text == label
+                        && d.lost == 0
+                        && rect.contains(d.ink.x, d.ink.y)
+                        && rect.contains(
+                            d.ink.x + d.ink.width as i32 - 1,
+                            d.ink.y + d.ink.height as i32 - 1,
+                        )
+                }) {
+                    faults.push(format!("{tag} {s}x text outside {label}"));
+                }
+            }
+        }
+    });
+    assert!(faults.is_empty(), "{faults:?}");
+}
