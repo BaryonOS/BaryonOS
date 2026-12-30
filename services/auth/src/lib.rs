@@ -235,7 +235,7 @@ impl Service {
         }
     }
 
-    /// Every reply of a start that tries an update says so.
+    /// Every reply of a start that tries an update says so, until somebody signed in.
     pub fn in_update_trial(self, update_trial: bool) -> Self {
         Self {
             update_trial,
@@ -464,6 +464,8 @@ impl Service {
             return Step::Lock;
         }
         self.state = State::Unlocked;
+        // The kernel keeps the update now; a new screen must not ask for it again.
+        self.update_trial = false;
         self.keys_live = true;
         self.failures = 0;
         self.retry_at = 0;

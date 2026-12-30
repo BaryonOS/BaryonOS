@@ -5,5 +5,5 @@
   "branch": "claude/update-explained",
   "task": "Say at sign-in that an update is tried and how it is kept (#1905)",
   "previous_score": 49,
-  "summary": "49/100 unchanged. In a trial start the sign-in page says that Baryon OS was updated, that signing in keeps it, and how the previous version comes back without a keyboard or mouse. Shown on a virtual machine. No criterion gained formal acceptance."
+  "summary": "49/100 unchanged. In a trial start the sign-in page says that Baryon OS was updated and that signing in keeps it. Shown on a virtual machine. No criterion gained formal acceptance."
 }

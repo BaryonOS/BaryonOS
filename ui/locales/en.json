@@ -1169,11 +1169,6 @@
    "context": "Card beside the sign-in form",
    "critical": true
   },
-  "previous_by_starts": {
-   "text": "If no keyboard or mouse works: switch the computer off and on, up to three times. The previous version then comes back.",
-   "context": "Card beside the sign-in form",
-   "critical": true
-  },
   "signed_out": {
    "text": "Signed out",
    "critical": true

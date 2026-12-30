@@ -1098,3 +1098,15 @@ fn c3_list_is_paged_bounded_and_readable_while_locked() {
     let (status, _, _) = reply_of(send(&mut s, 0, wire::enrol(5, b"x", GOOD).unwrap()));
     assert_eq!(status, INVALID, "registry full");
 }
+
+#[test]
+fn the_screen_hears_of_an_update_until_somebody_signed_in() {
+    let mut s = svc().in_update_trial(true);
+    let told = |s: &Service| s.snapshot(0).flags & UPDATE_TRIAL != 0;
+    assert!(told(&s));
+    assert_eq!(attempt(&mut s, 0, b"wrong").0, DENIED);
+    assert!(told(&s));
+    s.retry_at = 0;
+    unlock(&mut s, 42);
+    assert!(!told(&s));
+}

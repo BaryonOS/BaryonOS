@@ -949,7 +949,6 @@ catalog! {
     after_update_group: "After the update", "Na de update";
     updated: "Baryon OS was updated.", "Baryon OS is bijgewerkt.";
     updated_keep: "Signing in keeps the update.", "Als je je aanmeldt, blijft de update behouden.";
-    previous_by_starts: "If no keyboard or mouse works: switch the computer off and on, up to three times. The previous version then comes back.", "Werkt geen toetsenbord of muis? Zet de computer uit en weer aan, hooguit drie keer. Dan komt de vorige versie terug.";
 }
 
 /// The words of the current language. Read them again for every frame.

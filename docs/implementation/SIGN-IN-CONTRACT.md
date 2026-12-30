@@ -83,10 +83,16 @@ request, not as a commit.
    desktop (ADR-B03-KERNEL-TRIAL-CONFIRM-20261222, amendment of 30 December 2026).
    The service tells it in one word whether people can sign in: 0 no, 1 yes, 2 yes
    and there is no account.
-   Every reply of the service in a trial start has the flag `UPDATE_TRIAL` (4). It only
-   tells the screen to say that the computer started after an update and that signing in
-   keeps it; it permits nothing. The card beside the form is left out when there is no
-   room for it, for example with the largest letters; the line above the name stays.
+   Until somebody signed in, every reply of the service in a trial start has the flag
+   `UPDATE_TRIAL` (4). It only tells the screen to say that the computer started after an
+   update and that signing in keeps it; it permits nothing. The card beside the form is
+   left out when there is no room for it or when it would cover a reason or a warning,
+   for example with large letters. The line above the name then says it, unless a low
+   screen has no room for that either; a screen reader still gets that line.
+   Limits: the kernel keeps the update 10 seconds after the desktop came. Who locks or
+   shuts down sooner sees no card at the lock page, and the next start tries again. The
+   card does not promise that the previous version comes back, because the loader does
+   not tell whether that one can still start.
    The kernel can confirm a trial during a later sign-in: it ends the running operation of
    the TPM, or the approval no longer fits. The service then reads PCR 13 again, and
    tries once more only when that went from the value of a trial start to the third one

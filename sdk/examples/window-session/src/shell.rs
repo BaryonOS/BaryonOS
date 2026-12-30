@@ -1629,7 +1629,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             at
         });
         let bounds = Rect::new(x, top, card, (y + 8 * s - top) as u32);
-        (y + 8 * s <= power_area(width, height, scale).y).then_some(UpdateCard { bounds, lines })
+        // A reason or a warning is more important, and larger letters make it wider.
+        let covered = [
+            (self.notice(), self.notice_bounds(p, scale)),
+            (self.lines()[0], self.line_bounds(0, p, scale)),
+        ]
+        .into_iter()
+        .any(|(text, at)| !text.is_empty() && at.intersects(bounds));
+        let fits = y + 8 * s <= power_area(width, height, scale).y;
+        (fits && !covered).then_some(UpdateCard { bounds, lines })
     }
     pub(crate) fn starts_with_update(&self) -> bool {
         #[cfg(test)]
@@ -5916,11 +5924,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 }
 
 /// The texts of the card, the strongest first.
-pub(crate) fn update_texts() -> [(&'static str, Size, Weight); 3] {
+pub(crate) fn update_texts() -> [(&'static str, Size, Weight); 2] {
     [
         (UI.updated(), Size::Body, Weight::Semibold),
         (UI.updated_keep(), Size::Body, Weight::Regular),
-        (UI.previous_by_starts(), Size::Small, Weight::Regular),
     ]
 }
 
@@ -5928,7 +5935,7 @@ pub(crate) fn update_texts() -> [(&'static str, Size, Weight); 3] {
 #[derive(Clone, Copy)]
 pub(crate) struct UpdateCard {
     pub bounds: Rect,
-    pub lines: [Rect; 3],
+    pub lines: [Rect; 2],
 }
 
 /// Where the power controls of the entry pages and their focus ring can be.
@@ -7203,6 +7210,43 @@ mod profile_input_tests {
     }
 
     #[test]
+    fn the_card_about_an_update_never_covers_a_reason_or_a_warning() {
+        let mut shown = [0; 2];
+        for (w, h, s) in [
+            (800, 600, 1),
+            (1280, 720, 1),
+            (1920, 1080, 1),
+            (1920, 1080, 2),
+        ] {
+            for percent in [100, 125, 150, 175, 200] {
+                let mut shell = entry();
+                shell.broker.update_trial = true;
+                shell.settings.text_percent = percent;
+                shell.notice.set("");
+                let alone = shell.update_card(w, h, s);
+                shown[0] += usize::from(alone.is_some());
+                for text in [
+                    UI.storage_unconfirmed(),
+                    UI.sign_in_chip_locked(),
+                    UI.sign_in_no_chip(),
+                    UI.sign_in_damaged(),
+                ] {
+                    shell.notice.set(text);
+                    let notice = shell.notice_bounds(shell.panel(w, h, s), s);
+                    let card = shell.update_card(w, h, s);
+                    shown[1] += usize::from(card.is_some());
+                    if let Some(card) = card {
+                        assert!(!card.bounds.intersects(notice), "{w} {percent} {text}");
+                    } else if let Some(card) = &alone {
+                        assert!(card.bounds.intersects(notice), "{w} {percent} {text}");
+                    }
+                }
+            }
+        }
+        assert!(shown.iter().all(|&n| n > 0), "{shown:?}");
+    }
+
+    #[test]
     fn the_card_about_an_update_is_a_group_with_its_texts() {
         use crate::scene::{sem1, Scene};
         use ui_core::semantics::{Node, Role};
@@ -7226,7 +7270,7 @@ mod profile_input_tests {
             let expected = update_texts().map(|(text, ..)| text);
             assert!(texts
                 .map(|n| n.label)
-                .eq(expected.into_iter().take(count * usize::from(update))));
+                .eq(expected.into_iter().filter(|_| update)));
         }
     }
 

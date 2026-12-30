@@ -58,7 +58,7 @@ pub const COUNTDOWN: u32 = 58;
 pub const RESTORE_DESKTOP: u32 = 59;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
-/// The card about an update beside the sign-in form; its three texts follow.
+/// The card about an update beside the sign-in form; its two texts follow.
 pub const UPDATE: u32 = 65;
 /// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
 pub const STICKY: u32 = 70;
