@@ -4,6 +4,7 @@
 //! is created only by one [`ProfileEnrolment::create`] call. Natively both are
 //! the fail-closed defaults until Specialist B's trusted adapters exist.
 mod blank;
+mod desktop;
 
 use crate::apps::{window_slot, APP_SLOTS, MAX_APPS};
 use crate::install::{self, Installer};
@@ -3000,6 +3001,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     pub(crate) fn set_run(&mut self, index: usize, run: Run) {
+        // A press to reveal Files must not start another process on release.
+        if index == 0
+            && self.run[0] != run
+            && self.page == Page::Desktop
+            && self.pressed == Some(desktop::FILES)
+        {
+            self.pressed = None;
+        }
         self.run[index] = run;
         if matches!(self.page, Page::Launcher | Page::Search) {
             if let Some(status) = self.run_status(index) {
@@ -3770,17 +3779,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         (0..self.app_count).any(|i| !self.closed[i] && !self.minimized(i))
     }
 
-    /// Only offer a return to windows that were visible and still exist.
-    pub(crate) fn desktop_return(&self, width: u32, height: u32, scale: u32) -> Option<Rect> {
-        if self.desktop_restore.is_none() || !self.has_desktop_windows() {
-            return None;
-        }
-        let font = self.font(Size::Body, Weight::Semibold, scale);
-        let w = font.measure(UI.restore_windows) + 60 * scale;
-        let h = self.row(scale) * scale;
-        let y = 68 * scale;
-        (w <= width && y + h <= Orbit::bounds(width, height, scale).y as u32)
-            .then(|| Rect::new(((width - w) / 2) as i32, y as i32, w, h))
+    /// Damage includes the old row even when a window has just been revealed.
+    pub(crate) fn desktop_row(&self, width: u32, scale: u32) -> Rect {
+        Rect::new(0, (68 * scale) as i32, width, self.row(scale) * scale)
     }
 
     fn toggle_desktop(&mut self) -> bool {
@@ -4038,12 +4039,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let caps_lock = key.modifiers.caps_lock;
         let toggled = core::mem::replace(&mut self.caps_lock, caps_lock) != caps_lock;
-        let cancel_restore = self.restoring() && key.action == KeyAction::Press;
-        if cancel_restore {
+        let cancel_desktop_press = self.desktop_action_pressed() && key.action == KeyAction::Press;
+        if cancel_desktop_press {
             self.pressed = None;
         }
         let mut effect = self.key_event(key, width, height, scale);
-        effect.changed |= cancel_restore;
+        effect.changed |= cancel_desktop_press;
         effect.changed |= toggled && self.sign_in_form();
         effect
     }
@@ -4448,21 +4449,34 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 &self.closed[..self.app_count],
             );
             let hit = |r: Rect| r.contains(x as i32, y as i32);
-            if self.restoring() {
-                if !held || down {
-                    self.pressed = None;
-                    if !held && self.desktop_return(width, height, scale).is_some_and(hit) {
-                        self.toggle_desktop();
+            if self.desktop_action_pressed() || down && self.keyboard.is_none() {
+                let action = self
+                    .desktop_actions(width, height, scale)
+                    .into_iter()
+                    .flatten()
+                    .find(|a| hit(a.bounds))
+                    .map(|a| a.id);
+                if self.desktop_action_pressed() {
+                    let mut command = Command::None;
+                    if !held || down {
+                        if !held && self.pressed == action {
+                            match action {
+                                Some(RESTORE_WINDOWS) => {
+                                    self.toggle_desktop();
+                                }
+                                Some(desktop::FIND) => self.open(Page::Search),
+                                Some(desktop::FILES) => command = self.activate_window(0),
+                                _ => {}
+                            }
+                        }
+                        self.pressed = None;
                     }
+                    return Effect::take(!held || down, command);
                 }
-                return Effect::take(!held || down, Command::None);
-            }
-            if down
-                && self.keyboard.is_none()
-                && self.desktop_return(width, height, scale).is_some_and(hit)
-            {
-                self.pressed = Some(RESTORE_WINDOWS);
-                return Effect::take(true, Command::None);
+                if action.is_some() {
+                    self.pressed = action;
+                    return Effect::take(true, Command::None);
+                }
             }
             if hit(orbit.bar) {
                 if !down {
@@ -4633,8 +4647,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn pressed_key_bounds(&self, width: u32, height: u32, scale: u32) -> Option<Rect> {
-        if self.restoring() {
-            return self.desktop_return(width, height, scale);
+        if self.desktop_action_pressed() {
+            return self
+                .desktop_actions(width, height, scale)
+                .into_iter()
+                .flatten()
+                .find(|a| Some(a.id) == self.pressed)
+                .map(|a| a.bounds);
         }
         if self.page == Page::Search && self.pressed == Some(0) {
             return Some(search_close(self.panel(width, height, scale), scale));
@@ -4692,12 +4711,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.front = front;
     }
-    fn restoring(&self) -> bool {
-        self.page == Page::Desktop && self.pressed == Some(RESTORE_WINDOWS)
+    fn desktop_action_pressed(&self) -> bool {
+        self.page == Page::Desktop
+            && matches!(
+                self.pressed,
+                Some(RESTORE_WINDOWS | desktop::FIND | desktop::FILES)
+            )
     }
     /// A press on a key or the restore button keeps its release, even over Orbit.
     pub(crate) fn holds_pointer(&self) -> bool {
-        self.pressed_key.is_some() || self.restoring()
+        self.pressed_key.is_some() || self.desktop_action_pressed()
     }
     pub(crate) fn front(&self) -> Option<usize> {
         self.front
@@ -4931,12 +4954,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 board.draw(c, self.settings.theme(), self.pressed_key);
                 return;
             }
-            if let Some(r) = self
-                .desktop_return(width, height, scale)
-                .filter(|r| r.intersects(c.bounds()))
+            for action in self
+                .desktop_actions(width, height, scale)
+                .into_iter()
+                .flatten()
             {
+                let r = action.bounds;
+                if !r.intersects(c.bounds()) {
+                    continue;
+                }
                 let mid = r.y + r.height as i32 / 2;
-                let fill = if self.restoring() {
+                let fill = if self.pressed == Some(action.id) {
                     k.dock_hover
                 } else {
                     k.dock_bar
@@ -4945,13 +4973,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 c.stroke_rounded_rect(r, 14 * scale, scale, k.dock_accent);
                 c.symbol(
                     Rect::new(r.x + 16 * s, mid - 10 * s, 20 * scale, 20 * scale),
-                    Symbol::Window,
+                    action.icon,
                     k.dock_accent,
                 );
                 c.text(
                     r.x + 44 * s,
                     mid - 10 * s - up(Size::Body),
-                    UI.restore_windows,
+                    action.label,
                     bold,
                     k.dock_text,
                 );

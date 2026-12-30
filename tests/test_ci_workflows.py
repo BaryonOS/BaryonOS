@@ -2967,6 +2967,8 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 mandatory = {job["id"] for job in ci["job"]
                              if job["class"] == "core" and job["activation"] == "automatic"}
                 self.assertLessEqual(set(core), mandatory)
+                required = {job["id"] for job in ci["job"] if job.get("ruleset_required")}
+                self.assertEqual(required, set(core))
                 scan, = [entry for entry in catalogue["workflow"] if entry["path"] == ".github/workflows/codeql.yml"]
                 self.assertLessEqual({"pull_request", "merge_group"}, set(scan["events"]))
                 analyze, = [job for job in scan["job"] if job["id"] == "analyze"]
@@ -4647,6 +4649,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         job = "normal-and-package"
         steps = self.jobs[job]["steps"]
         step = self.step(job, "--case settings-full")
+        self.assertIs(step, self.step(job, "--case relink"))
+        self.assertEqual(step["timeout-minutes"], "12")
         self.assertIn("matrix.scale == 1", step["if"])
         self.assertLess(steps.index(self.step(job, "--case settings-unavailable")), steps.index(step))
         self.assertLess(steps.index(step), steps.index(self.step(job, "tools/package_windows_qemu.py")))
@@ -4654,6 +4658,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         fixture = r'''
 python3() {
     case "$*" in
+        *"--kernel-feature test-window-session-net-relink"*) role=relink_build ;;
+        *"--case relink"*) role=relink ;;
         *"--case settings-full"*) role=full ;;
         *tools/run_session_stop.py*) role=stop ;;
         *"--case settings-write-fail"*) role=fault ;;
@@ -4661,11 +4667,16 @@ python3() {
         *) return 42 ;;
     esac
     printf '%s\n' "$NOS_BUILD_DIR" "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" > "$role"
+    # The relink build must overlap the product checks, and its status must be joined.
+    if [[ "$role" == relink_build || "$role" == full ]]; then
+        for i in {1..100}; do [[ -e full && -e relink_build ]] && break; sleep 0.02; done
+        [[ -e full && -e relink_build ]] || return 41
+    fi
     if [[ "$FAIL" == both && "$role" == fault ]]; then return 20; fi
     if [[ "$role" == "$FAIL" || ( "$FAIL" == both && "$role" == full ) ]]; then return 19; fi
 }
 '''
-        for fail in ("none", "full", "stop", "build", "fault", "both"):
+        for fail in ("none", "full", "stop", "build", "fault", "relink_build", "relink", "both"):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 env = dict(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, CI_EVIDENCE_DIR=directory,
@@ -4677,6 +4688,14 @@ python3() {
                     self.assertIn(b"settings-full=19 settings-write-fail=20", result.stdout)
                 for role in ("full", "stop"):
                     self.assertEqual((root / role).read_text().splitlines(), ["normal", "target", "host"])
+                relink = (root / "relink_build").read_text().splitlines()
+                self.assertEqual(relink, [str(root / name) for name in (
+                    "build/window-session-ci/net-relink", "target/window-session-ci-net-relink",
+                    "target/window-session-ci-net-relink-host")])
+                if fail == "relink_build":
+                    self.assertFalse((root / "relink").exists())
+                else:
+                    self.assertEqual((root / "relink").read_text().splitlines(), relink)
                 paths = (root / "build").read_text().splitlines()
                 self.assertTrue(all("net-settings-fault" in p for p in paths))
                 if fail == "build":
@@ -6044,7 +6063,7 @@ class MergeGroupGateTests(unittest.TestCase):
                 self.assertNotIn(record["class"], ("core", "publication"))
                 self.assertFalse(record.get("ruleset_required", False))
                 self.assertNotIn(self.workflows[key[0]]["jobs"][key[1]].get("name", key[1]),
-                                 ("host-quality", "qemu-smoke", "merge-hold"))
+                                 ("host-quality", "qemu-smoke", "merge-hold", "privacy-commits", "host-components"))
         required = {key for key, record in records.items() if record.get("ruleset_required")}
         self.assertTrue(required)
         self.assertFalse({path for path, _ in required} & self.gated)
