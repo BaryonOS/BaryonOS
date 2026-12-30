@@ -206,7 +206,8 @@ def main() -> int:
     except (OSError, RuntimeError, ValueError) as error:
         report["error"] = f"{error}"
     publish_json(path, report)
-    print(json.dumps({key: report[key] for key in ("passed", "error")} | dict(rounds=len(report["rounds"])), indent=1))
+    shown = {key: report[key] for key in ("passed", "error", "answers_ms")}
+    print(json.dumps(shown | dict(rounds=len(report["rounds"])), indent=1))
     return 0 if report["passed"] else 1
 
 

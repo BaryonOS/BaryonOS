@@ -180,6 +180,8 @@ pub(super) fn is_wake(message: &Received, binding: Binding) -> bool {
     message.tag() == WAKE_TAG && message.sender() == binding.service_pid && message.cap_count() == 0
 }
 
+/// Not inlined: that costs an app with a fixed code budget about 400 bytes.
+#[inline(never)]
 pub(super) fn decode(
     message: &Received,
     binding: Binding,

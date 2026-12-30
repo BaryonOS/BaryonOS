@@ -217,6 +217,9 @@ impl<T: Transport> Session<T> {
     pub fn cancel(&mut self) -> Result<(), RuntimeError> {
         self.close()
     }
+    /// One copy, not one per caller.
+    #[cold]
+    #[inline(never)]
     fn interrupted(
         &mut self,
         delivery: Delivery,
