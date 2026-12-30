@@ -1861,6 +1861,11 @@
    "text": "VM preview · Screen controls do not secure an account",
    "critical": true
   },
+  "sign_in_warning": {
+   "text": "Signing in does not encrypt your files yet",
+   "context": "Security: small line below the sign-in page. It must not promise that files are protected on the disk",
+   "critical": true
+  },
   "search_actions": {
    "text": "Search & actions"
   },

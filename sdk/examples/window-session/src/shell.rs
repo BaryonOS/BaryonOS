@@ -5844,6 +5844,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             c.text(at.x, at.y + n as i32 * line, text, body, ink);
         }
     }
+    /// Where a person really signs in, the line names what that does not do yet.
+    fn footer_text(&self) -> &'static str {
+        if self.broker.guest_allowed() {
+            UI.guest_warning()
+        } else {
+            UI.sign_in_warning()
+        }
+    }
     fn draw_footer(&self, c: &mut Canvas<'_>, p: Rect, height: u32, scale: u32, k: Chrome) {
         let s = scale as i32;
         let pal = k.palette;
@@ -5871,7 +5879,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         c.text(
             36 * s + sign as i32,
             height as i32 - 34 * s - (self.taller(Size::Small, scale) * scale) as i32 / 2,
-            UI.guest_warning(),
+            self.footer_text(),
             small,
             pal.muted,
         );
@@ -7069,7 +7077,7 @@ mod profile_input_tests {
                 for (action, command) in [(12, Command::Shutdown), (13, Command::Restart)] {
                     let b = at(action);
                     assert!(b.x - 5 * s as i32 >= area.x && b.y - 5 * s as i32 >= area.y);
-                    assert!(b.x as u32 > 52 * s + warning.measure(UI.guest_warning()));
+                    assert!(b.x as u32 > 52 * s + warning.measure(scene.shell.footer_text()));
                     assert!(controls.iter().all(|c| c.0 == action || !c.1.intersects(b)));
                     let hit = (b.x as u32 + 5, b.y as u32 + 5);
                     scene.shell.mouse(hit, true, true, w, h, s);
@@ -7147,6 +7155,17 @@ mod profile_input_tests {
         fn activate(&mut self, _: AuthRequest, _: &BrokerTicket) -> Result<(), AuthFailure> {
             Ok(())
         }
+    }
+
+    #[test]
+    fn the_line_below_a_sign_in_promises_nothing_about_files() {
+        let id = AccountId::new(1).unwrap();
+        for up in [true, false] {
+            let shell =
+                Shell::with_services(true, OneAccount { id, up }, UnavailableEnrolment, &[]);
+            assert_eq!(shell.footer_text(), UI.sign_in_warning());
+        }
+        assert_eq!(Shell::new(true).footer_text(), UI.guest_warning());
     }
 
     #[test]
@@ -7449,7 +7468,7 @@ mod profile_input_tests {
                         shell.render(&mut canvas, w, h, s, 0);
                     });
                     assert!(texts.iter().any(|t| t.text == UI.password()));
-                    assert!(board || texts.iter().any(|t| t.text == UI.guest_warning()));
+                    assert!(board || texts.iter().any(|t| t.text == shell.footer_text()));
                     let faults = probe::overlaps(&texts);
                     assert!(faults.is_empty(), "{percent} {board}: {faults:?}");
                     for t in texts {
