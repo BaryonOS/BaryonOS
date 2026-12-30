@@ -2587,10 +2587,14 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
 
     def test_every_host_test_file_runs(self):
         """A file in tests/ that no workflow names goes stale unseen (#2293)."""
+        # Only what a step runs counts: not a path filter, a comment or the tests/ of another directory.
+        scripts = [step["run"] for path in (ROOT / ".github/workflows").glob("*.yml")
+                   for job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].values()
+                   for step in job.get("steps", []) if "run" in step]
         patterns = set()
-        for path in (ROOT / ".github/workflows").glob("*.yml"):
-            text = path.read_text(encoding="utf-8")
-            patterns.update(re.findall(r"tests[./](test_\w+)", text))
+        for script in scripts:
+            text = re.sub(r"(?m)^\s*#.*$", "", script)
+            patterns.update(re.findall(r"(?<![\w./-])tests[./](test_\w+)", text))
             patterns.update(re.findall(r"-s tests -p ['\"]?(test_[^\s'\"]+)\.py", text))
             for names in re.findall(r"for pattern in(.*?); do\n\s*coverage run [^\n]* -s tests ", text, re.DOTALL):
                 patterns.update(re.findall(r"(test_[^\s'\"]+)\.py", names))
