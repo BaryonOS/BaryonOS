@@ -7,7 +7,7 @@
 ## What the desktop gets
 
 - At most six lines, each with a name of bounded length and a number that is valid only in that list. No content, path, document key or right to read.
-- The possibility to let Files open one of these six and bring it to the front. A misused desktop can do this without a click of the person.
+- The possibility to let Files open one of these six and bring it to the front. A misused desktop can do this without a click of the person. It then sees no content, but the document opens in Files on the screen of the person who is signed in.
 - No date and no "last opened": the store keeps only an order of change.
 
 The volume service and the kernel do not change. Files gets no `AUTH_QUERY` right, no user and no session number. From a request for a new list Files can conclude that the desktop is in view again, and so sometimes that the screen was unlocked. The owner accepted this signal.
@@ -21,7 +21,7 @@ The volume service and the kernel do not change. Files gets no `AUTH_QUERY` righ
 5. The number of accounts is the total in the account list that the authentication service already sends to the screen. Not exactly one, unknown or not read means no names.
 6. Names never appear on the lock screen. A setting turns them off.
 7. Names are drawn as plain text and never interpreted.
-8. Files leaves out what it knows to be part of a protected project. The list of the store has no such mark, so the name of a protected document can still appear.
+8. The name of a protected project never appears. Projects have their own storage domain and object numbers (`PROJECT_DOMAIN`), and Files takes the six names only from the list of ordinary documents. A project file can also lie among those as ordinary bytes, for example after a copy. So before Files sends a name, it reads the start of that revision and leaves the document out when the project signature is there (`byuf::is_project`, the first eight bytes). A document that cannot be read, or whose revision has changed since, is unknown and is left out too. The cost is at most six short reads for each new list.
 
 ## Limits accepted with this decision
 
@@ -42,6 +42,6 @@ The rules above are not enough for two people. Before the computer can have a se
 - A check that the existing messages have room for it.
 - An independent reading of the code.
 
-Tests: a list that arrives while the screen locks; a waiting click; a late answer; Files restarted; a foreign sender; names that are too long or hold unusual characters; zero and two accounts.
+Tests: a list that arrives while the screen locks; a waiting click; a late answer; Files restarted; a foreign sender; names that are too long or hold unusual characters; zero and two accounts; a protected project, project bytes in an ordinary document, and a document that cannot be read: none of these three gives a name.
 
 **Rollback:** Remove the messages and the list. The desktop then shows apps as before. Nothing about the list is stored on disk.
