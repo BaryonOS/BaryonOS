@@ -221,7 +221,7 @@ with `npm ci --ignore-scripts`. The lock records each package digest.
 The dependency ranges in test-exclude 8.0.0 omit the patched releases of
 [glob](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) and
 [minimatch](https://github.com/advisories/GHSA-c859-jr93-m5j4).
-CI pins glob 15.0.5 and minimatch 11.0.13 for test-exclude until its upstream
+CI pins glob 15.0.5 and minimatch 11.0.25 for test-exclude until its upstream
 ranges allow patched versions. The locked packages use ISC, MIT, BSD-3-Clause
 and BlueOak-1.0.0 licences.
 Recheck them on each weekly proposal with `npm audit`, `npm audit signatures`
