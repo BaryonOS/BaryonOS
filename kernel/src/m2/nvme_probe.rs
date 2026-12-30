@@ -288,6 +288,35 @@ impl Trial {
         });
     }
 
+    /// A start does not use the second page of a read, so the disk starts and works. The controller
+    /// reports the failed read as an error, and the driver would keep the disk after that. Only what
+    /// the IOMMU recorded closes it.
+    fn outside_later(&mut self) {
+        nvme::astray_read_pair();
+        let now = self.now();
+        self.disk.restart(now);
+        if self.start().is_err() {
+            stop(b"LATER_START");
+        }
+        self.reaches(true);
+        let read = Operation::Read {
+            sector: FIRST,
+            offset: 0,
+            length: 8192,
+        };
+        let mut bytes = [0; 8192];
+        if self.request(read, None, &mut bytes).is_ok()
+            || bytes != [0; 8192]
+            || self.disk.device().is_some()
+        {
+            stop(b"OPEN_WITH_FAULT");
+        }
+        serial::write(b"NVME:OUTSIDE:STOPPED\n");
+        self.closed_for(|fault| {
+            fault.address == nvme::seen(Page::Kept) && fault.write != Some(false)
+        });
+    }
+
     /// This fault closed the disk: neither a restart nor a new start opens it again.
     fn closed_for(&mut self, expected: impl Fn(&Fault) -> bool) {
         let fault = iommu::state(self.requester).and_then(|(_, fault)| fault.ok()?);
@@ -521,6 +550,7 @@ fn with_disk(mut trial: Trial) {
         }
         match last {
             b'a' | b'c' => {}
+            b't' => trial.outside_later(),
             _ => trial.outside(last),
         }
         if last != b'c' {

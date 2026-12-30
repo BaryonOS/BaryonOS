@@ -207,6 +207,8 @@ jobs:
             build/xhci-native/nvme/nvme-intel-bus-4096-no-page-report.json
             build/xhci-native/nvme/nvme-intel-bus-512-usb-write-report.json
             build/xhci-native/nvme/nvme-intel-bus-4096-usb-write-report.json
+            build/xhci-native/nvme/nvme-intel-bus-512-later-report.json
+            build/xhci-native/nvme/nvme-intel-bus-4096-later-report.json
             build/xhci-native/nvme/nvme-intel-bus-512-usb-read-report.json
             build/xhci-native/nvme/nvme-intel-bus-4096-usb-read-report.json
             build/xhci-native/nvme/nvme-intel-bus-512-stop-report.json
@@ -217,6 +219,8 @@ jobs:
             build/xhci-native/nvme/nvme-amd-bus-4096-no-page-report.json
             build/xhci-native/nvme/nvme-amd-bus-512-usb-write-report.json
             build/xhci-native/nvme/nvme-amd-bus-4096-usb-write-report.json
+            build/xhci-native/nvme/nvme-amd-bus-512-later-report.json
+            build/xhci-native/nvme/nvme-amd-bus-4096-later-report.json
             build/xhci-native/nvme/nvme-amd-bus-512-usb-read-report.json
             build/xhci-native/nvme/nvme-amd-bus-4096-usb-read-report.json
             build/xhci-native/nvme/nvme-amd-bus-512-stop-report.json

@@ -365,6 +365,8 @@ impl Host for Port {
         let pages = astray_pages(pages);
         let page = |page| {
             let at = position(page);
+            #[cfg(feature = "native-nvme-probe")]
+            let at = read_pair_at(at);
             let mapped = NVME_MEMORY.start + at as u64 * PAGE;
             (mapped as *mut u8, pages[at])
         };
@@ -447,6 +449,24 @@ static ASTRAY: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 pub fn astray(page: Page, address: u64) {
     ASTRAY[0].store(position(page) as u64, Ordering::Relaxed);
     ASTRAY[1].store(address, Ordering::Relaxed);
+}
+
+/// The two pages of a read move up one place. The first is still a page of the controller, and the
+/// second is now Kept, which the controller does not get. Kept takes the place that is free.
+#[cfg(feature = "native-nvme-probe")]
+static READ_PAIR_ASTRAY: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "native-nvme-probe")]
+pub fn astray_read_pair() {
+    READ_PAIR_ASTRAY.store(true, Ordering::Relaxed);
+}
+#[cfg(feature = "native-nvme-probe")]
+fn read_pair_at(at: usize) -> usize {
+    let first = position(Page::Data);
+    if READ_PAIR_ASTRAY.load(Ordering::Relaxed) && at >= first {
+        first + (at - first + 1) % (PAGES - first)
+    } else {
+        at
+    }
 }
 
 /// When another page has the address, the two change places: the driver wants them to differ.

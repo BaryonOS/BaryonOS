@@ -73,9 +73,11 @@ SETTINGS_SERVED = b"WINDOW:SETTINGS:SERVED:%020d" % 1
 
 
 class Person(net.RelinkFault):
-    """One key at a time, once the installer runs, with a picture before each."""
+    """One key at a time, once the installer runs, with a picture before each. A page that is still being
+    drawn ignores keys, and that can take longer than PAUSE_S, so a key waits until the picture stands still."""
 
     choice = KEYS
+    last = None
 
     def __call__(self, serial, process):
         if b"INSTALLER:START" not in serial:
@@ -94,6 +96,8 @@ class Person(net.RelinkFault):
         pressed = sum("key" in action for action in self.actions)
         keys = self.choice + SHUT_DOWN if "done" in taken else self.choice
         self.next = time.monotonic() + PAUSE_S
+        if not self.still():
+            return
         if pressed == len(keys):
             # An installation that still runs has more keys to come. The last picture is the one
             # that stays on a computer that cannot turn itself off.
@@ -102,6 +106,13 @@ class Person(net.RelinkFault):
             return
         self.picture(f"before-{pressed}", key=keys[pressed])
         self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": keys[pressed]}], "hold-time": 50})
+
+    def still(self):
+        self.qmp.command("screendump", {"filename": "now.ppm"})
+        now = self.directory / "now.ppm"
+        before, self.last = self.last, medium.digest(now)
+        now.unlink()
+        return before == self.last
 
     def picture(self, name, **more):
         self.qmp.command("screendump", {"filename": f"{name}.ppm"})
