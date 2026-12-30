@@ -6,6 +6,9 @@
 //! remapping of issue 1857.
 //!
 //! One processor, IF=0 in every function here. Off, all of it does nothing.
+//!
+//! Sleep (S3) clears the registers and can set the counter to zero. The product has no sleep
+//! yet; whoever adds it must start this clock again after the wake.
 use super::{
     arch,
     clock::{rdtsc, Clock},
@@ -97,15 +100,16 @@ pub fn start(
     if !steady && !cfg!(feature = "test-window-session-net-second-clock") {
         return Err(b"NO_CLOCK_TICK");
     }
-    let speeds = [
-        Clock::told(),
+    let speed = |clock: Option<Clock>| clock.map(|clock| clock.per_ms);
+    let measured = [
         Clock::measured(),
         Clock::by_power_timer(),
         // Once more: a pause of the whole computer would give a wrong speed.
         Clock::by_power_timer(),
     ]
-    .map(|clock| clock.map(|clock| clock.per_ms));
-    let per_ms = kernel_core::second_clock::agreed(&speeds).map_err(|refused| {
+    .map(speed);
+    let told = speed(Clock::told());
+    let per_ms = kernel_core::second_clock::agreed(told, &measured).map_err(|refused| {
         use kernel_core::second_clock::Refused;
         match refused {
             Refused::Unknown => b"NO_CLOCK_SPEED".as_slice(),

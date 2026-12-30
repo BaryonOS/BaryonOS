@@ -209,9 +209,12 @@ interrupt only wakes the kernel; the ticks are counted from the time stamp count
 a false interrupt from a device cannot move the time. A device that keeps sending them
 can still slow all apps down (issue 1857). The clock needs a counter that runs at a
 constant rate, a timer that goes on while the processor waits, and a speed from the
-processor, the timer chip or the power management timer of ACPI. Without a speed, or with
-two that differ by more than one percent, the start stops as above, with
-`NO_CLOCK_SPEED` or `CLOCKS_DISAGREE`.
+processor, the timer chip or the power management timer of ACPI. What the processor says
+goes first, then the shortest measurement, because a delay only lengthens one. Without a
+speed, or with two that differ by more than one percent, the start stops as above, with
+`NO_CLOCK_SPEED` or `CLOCKS_DISAGREE`. When only the ACPI timer tells the speed, it is
+measured twice and compared with itself. After sleep, which the product does not have yet,
+this clock must be started again.
 
 `tools/run_second_clock.py` starts the desktop on such machines. QEMU has the constant
 rate only with KVM, so without it the tool needs the profile
