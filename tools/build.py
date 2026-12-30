@@ -105,12 +105,15 @@ WINDOW_KEY_GATES_FEATURE = "test-window-session-key-gates"
 WINDOW_PROJECTS_FEATURES += (WINDOW_KEY_GATES_FEATURE,)
 # The release that the installation medium puts on the disk: the net profile behind a sign-in.
 WINDOW_PRODUCT_FEATURE = "native-window-session-product"
+# The desktop to try from a USB drive (#667): the net profile with its volume in memory. Only the
+# ordinary loader starts it, which knows no update store and no TPM.
+WINDOW_TRY_FEATURE = "native-window-session-try"
 # TEST leaf: that release with the orders of the runner, over a disposable virtual TPM.
 WINDOW_SIGN_IN_FEATURE = "test-window-session-sign-in"
 WINDOW_SIGN_IN_MARKER = b"TEST:SIGN_IN:ORDER:HERE:"
 # Issue 1623, TEST: an installer start with a probe in the place of the installer.
 WINDOW_INSTALLER_FEATURE = "test-window-session-installer"
-WINDOW_NET_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE, "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, WINDOW_SIGN_IN_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
+WINDOW_NET_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE, WINDOW_TRY_FEATURE, "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, WINDOW_SIGN_IN_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
                        WINDOW_RECOVERY_FEATURE, WINDOW_INSTALLER_FEATURE, *WINDOW_PROJECTS_FEATURES)
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE)
@@ -470,7 +473,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         # #1209 slice 1: the product image selects the best approved
         # mode; test profiles keep their fixed mode so their evidence is unchanged.
         wanted=("desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe")
-                else "desktop-product" if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_RECOVERY_FEATURE)
+                else "desktop-product" if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_TRY_FEATURE, WINDOW_RECOVERY_FEATURE)
                 else "desktop-phase-test" if kernel_feature == "test-window-session-auth-tpm"
                 else "desktop-mode")
         signed = (loader_feature == SIGNED_DESKTOP_LOADER
@@ -551,6 +554,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             auth_tpm_test=kernel_feature == "test-window-session-auth-tpm",
             assist=kernel_feature == "test-window-session-assist",
             sign_in=kernel_feature in (WINDOW_PRODUCT_FEATURE, WINDOW_SIGN_IN_FEATURE),
+            try_session=kernel_feature == WINDOW_TRY_FEATURE,
             project_keys=kernel_feature in WINDOW_PROJECTS_FEATURES and kernel_feature != WINDOW_KEY_GATES_FEATURE,
             installer=kernel_feature in WINDOW_NET_FEATURES and kernel_feature != WINDOW_INSTALLER_FEATURE,
             installer_test=kernel_feature == WINDOW_INSTALLER_FEATURE,

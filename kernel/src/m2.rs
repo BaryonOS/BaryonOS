@@ -194,6 +194,11 @@ extern "C" fn run() -> ! {
     }
     #[cfg(feature = "automatic-reset")]
     session::adopt(info);
+    // The start that tries the desktop belongs to a loader without a disk record.
+    #[cfg(feature = "native-window-session-try")]
+    if disk() != BootDisk::Unavailable {
+        serial::fail_in(b"WINDOW", b"TRY_WITH_DISK");
+    }
     // An installer start has no sign-in, key or project service: an image with
     // one of them stops before it makes any process.
     #[cfg(any(feature = "native-sign-in", feature = "test-window-session-projects"))]

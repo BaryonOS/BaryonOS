@@ -327,7 +327,12 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
     unsafe {
         ptr::addr_of_mut!(RUNTIME).write(Some(Runtime {
             transport: Transport::new(io),
-            step: Step::Fresh,
+            // The start that tries the desktop sends the TPM nothing.
+            step: if cfg!(feature = "native-window-session-try") {
+                Step::Absent
+            } else {
+                Step::Fresh
+            },
             orderly: Orderly::new(),
             #[cfg(feature = "native-tpm-s7-anchor")]
             mailboxes: Mailboxes::new(),

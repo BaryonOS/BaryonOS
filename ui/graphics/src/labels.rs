@@ -39,6 +39,13 @@ impl Labels {
     /// Not inlined: that would repeat it at every text.
     #[inline(never)]
     pub fn text(&self, key: Key) -> &'static str {
+        // The desktop to try keeps its storage in memory, so no text may promise more.
+        #[cfg(feature = "try-session")]
+        let key = match key {
+            Key::fs_saved_device => Key::try_saved,
+            Key::editor_on_device | Key::fs_item | Key::device_storage => Key::try_place,
+            other => other,
+        };
         let own = LANGUAGES[OWN];
         match (self, own) {
             (Self::BuiltIn(texts), _) => texts[key as usize],
@@ -976,6 +983,10 @@ catalog! {
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
     drive_silent: "The drive does not respond.", "De schijf reageert niet.";
+    try_nothing_kept: "Nothing is kept after you turn off", "Nothing is kept after you turn off";
+    try_nothing_kept_short: "Nothing is kept", "Nothing is kept";
+    try_saved: "Kept until you turn off.", "Kept until you turn off.";
+    try_place: "Until you turn off", "Until you turn off";
 }
 
 /// The words of the current language. Read them again for every frame.

@@ -80,6 +80,8 @@ pub(super) mod silence;
 #[path = "window_volume.rs"]
 mod volume;
 pub(super) use volume::select_volume;
+#[cfg(feature = "native-window-session-try")]
+pub(super) use volume::SECTORS as VOLUME_SECTORS;
 
 const INIT: usize = 0;
 const KEY: usize = 1;

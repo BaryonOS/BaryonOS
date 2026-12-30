@@ -16,6 +16,9 @@ use virtio_blk_driver::{Device, Discovery, DmaPool, ReadPairPages};
 mod nvme;
 #[cfg(feature = "native-window-session-net")]
 pub(in crate::m2) use nvme::open_nvme;
+#[cfg(feature = "native-window-session-try")]
+#[path = "volume_memory.rs"]
+mod memory;
 
 // The system harnesses put virtio-rng on 00:06.0, and power_gate and
 // broker_summary describe device 0 only.
@@ -188,6 +191,9 @@ impl Lane {
         if let Some(port) = &self.nvme {
             return Some(port.capacity);
         }
+        #[cfg(feature = "native-window-session-try")]
+        return Some(memory::capacity());
+        #[cfg(not(feature = "native-window-session-try"))]
         self.device.as_ref().map(|d| d.capacity)
     }
 
@@ -3041,6 +3047,10 @@ fn map_regions(
 }
 
 pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
+    #[cfg(feature = "native-window-session-try")]
+    if cfg!(feature = "native-window-session-try") {
+        return memory::prepare(&mut runtime().lanes[0]);
+    }
     #[cfg(feature = "native-window-session-installer")]
     if installing() {
         install::prepare_copy(&mut runtime().lanes[1]);
@@ -3908,6 +3918,10 @@ fn submit(
     #[cfg(feature = "native-window-session-installer")]
     if dev == 1 && installing() {
         return install::read_medium(lane, binding, op, s.ticks);
+    }
+    #[cfg(feature = "native-window-session-try")]
+    if dev == 0 {
+        return memory::submit(r, binding, op, input, s.ticks);
     }
     let Some(capacity) = lane.capacity() else {
         lane.policy.latch_operation(op);
