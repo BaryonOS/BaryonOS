@@ -14,6 +14,11 @@ clipboard/workspace/leaf-loss scenario passes with raw exit 33 in 47.790 seconds
 uses 2015/2016 compositor pages and 196536/196608 Files text bytes. These results
 are bound to source `797734a448` and its recorded fingerprint.
 
+The first hosted wave found one missed root-workspace formatting check in the
+TEST fixture. Pinned rustfmt folds a boolean expression without changing its
+tokens; the reproduced root fmt failure now passes. Earlier native timings
+remain bound to the recorded runtime source.
+
 A separate cumulative Horizon build stops before its VM at the Files data/BSS
 budget after additional labels; that component correction and installed check
 remain open. Standalone results do not accept that combination, physical scanout,
