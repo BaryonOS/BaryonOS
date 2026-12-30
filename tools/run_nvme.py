@@ -36,7 +36,7 @@ FEATURE = "native-nvme-probe"
 DISK_BYTES = 64 << 20
 GUID = b"synthetic-disk-1"
 FIRST = 4096
-# Only an inbox sector, not an installed system. Last 512 bytes of a 4096-byte sector.
+# Only an inbox sector, not an installed system. First 512 bytes of a 4096-byte sector.
 TOKEN = (2048 + INBOX_MANIFEST) * 512
 BRIDGE_DEPTH = 8
 # Place number of the kernel's table: device on bus 0, behind a root port, bytes per sector.
