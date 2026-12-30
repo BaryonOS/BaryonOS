@@ -525,6 +525,7 @@ catalog! {
     storage_scope: "Open your documents in Files.", "Open je documenten in Bestanden.";
     temporary: "These choices are lost after restart.", "Deze keuzes gaan verloren na een herstart.";
     saved: "These choices are kept after restart.", "Deze keuzes blijven na een herstart bewaard.";
+    none_saved: "No choices are saved yet.", "Er zijn nog geen keuzes bewaard.";
     no_access: "Access information is unavailable.", "Toegangsgegevens zijn nu niet beschikbaar.";
     identity: "Baryon OS · Orbital v2 · Native Rust", "Baryon OS · Orbital v2 · Native Rust";
     no_settings: "These settings are unavailable.", "Deze instellingen zijn nu niet beschikbaar.";

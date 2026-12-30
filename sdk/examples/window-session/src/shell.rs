@@ -30,8 +30,10 @@ use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use zeroize::Zeroize;
 
 pub(crate) fn desktop_shortcut(key: KeyboardEvent) -> bool {
-    matches!(key.key, PhysicalKey::D | PhysicalKey::E | PhysicalKey::I)
-        && key.modifiers.super_key()
+    matches!(
+        key.key,
+        PhysicalKey::D | PhysicalKey::E | PhysicalKey::I | PhysicalKey::S
+    ) && key.modifiers.super_key()
         && !key.modifiers.control()
         && !key.modifiers.alt()
         && !key.modifiers.shift()
@@ -656,6 +658,9 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     unsaved: bool,
     /// A save had no answer in time; it may still land.
     lost_set: bool,
+    /// Where the pointer changed the text size. All rows move, but another click
+    /// without moving the pointer is meant for the same control. A key ends this.
+    text_click: Option<(u32, u32)>,
     clock: [u8; 5],
     clock_valid: bool,
     date: [u8; 10],
@@ -765,6 +770,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             declined: false,
             unsaved: false,
             lost_set: false,
+            text_click: None,
             clock: *b"--:--",
             clock_valid: false,
             date: *b"----------",
@@ -1405,6 +1411,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 .service
                 .as_ref()
                 .is_some_and(settings::Client::persistent),
+            kept: self
+                .service
+                .as_ref()
+                .map_or(UI.temporary(), settings::Client::kept),
         }
     }
     /// Connection observations do not confer network or configuration rights.
@@ -1610,7 +1620,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Page::Settings => {
                 let view = self.settings_view();
-                self.settings.notes(view.query, view.persistent)
+                self.settings.notes(view.query, view.kept)
             }
             _ => ["", "", "", ""],
         }
@@ -1908,7 +1918,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.query(),
                 self.service
                     .as_ref()
-                    .is_some_and(settings::Client::persistent),
+                    .map_or(UI.temporary(), settings::Client::kept),
             ),
             Page::Session if self.authenticated_session() => self.account_name(),
             Page::Session => UI.public_session(),
@@ -2087,6 +2097,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         changed
     }
     pub fn open(&mut self, page: Page) {
+        self.text_click = None;
         let page = if self.installer.is_some() {
             Page::Installer
         } else if self.broker.recovery_copy() {
@@ -4031,6 +4042,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             UI.temporary(),
         );
     }
+    /// Quick controls at once, from their button in Orbit or with Super+S.
+    fn open_quick(&mut self) {
+        self.open(Page::Settings);
+        self.settings.select(0);
+        self.settings.quick_action(SettingTarget::Quick);
+        self.focus = self
+            .settings
+            .control_focus(SettingTarget::EditPins, self.settings_view())
+            .unwrap_or(0);
+    }
     fn activate_setting(&mut self, action: u8) -> Command {
         let Some(target) = SettingTarget::from_action(action) else {
             return Command::None;
@@ -4089,6 +4110,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.settings.region,
                     UI.theme_changed(),
                 );
+            }
+            SettingTarget::Notifications => {
+                self.open(Page::Desktop);
+                return Command::Notifications;
             }
             SettingTarget::Motion => return self.activate(9),
             SettingTarget::StopMotion => {
@@ -4243,6 +4268,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// erased after each turn.
     #[inline(never)]
     pub fn key(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
+        self.text_click = None;
         if let Some(installer) = &mut self.installer {
             let request = installer.key(key, self.service_now);
             return self.wished(request);
@@ -4322,6 +4348,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 match key.key {
                     PhysicalKey::E => return Effect::take(true, self.activate_window(0)),
                     PhysicalKey::D => return Effect::take(self.toggle_desktop(), Command::None),
+                    PhysicalKey::S => self.open_quick(),
                     _ => self.open(Page::Settings),
                 }
                 return Effect::take(true, Command::None);
@@ -4713,6 +4740,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     return Effect::take(self.toggle_desktop(), Command::None);
                 } else if hit(orbit.power) {
                     self.open(Page::Session);
+                } else if hit(orbit.quick) {
+                    self.open_quick();
+                    self.settings.set_focus_visible(false);
                 } else if hit(orbit.settings) {
                     self.open(Page::Settings);
                     self.settings.set_focus_visible(false);
@@ -4734,7 +4764,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.cancel_pointer();
             return Effect::take(down || !held, Command::None);
         }
-        if self.page == Page::Settings {
+        let near = |a: u32, b: u32| a.abs_diff(b) <= 4 * scale;
+        let text_size = SettingTarget::TextSize.action();
+        self.text_click = self.text_click.filter(|at| {
+            self.page == Page::Settings
+                && near(at.0, x)
+                && near(at.1, y)
+                && self
+                    .controls(width, height, scale)
+                    .iter()
+                    .flatten()
+                    .any(|c| c.action == text_size && c.bounds.width != 0)
+        });
+        if self.page == Page::Settings && self.text_click.is_none() {
             self.settle_settings(width, height, scale);
             let panel = self.panel(width, height, scale);
             let turns = self.settings.turns(panel, scale, self.settings_view());
@@ -4749,11 +4791,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         let controls = self.controls(width, height, scale);
-        let control = controls
-            .into_iter()
-            .flatten()
-            .enumerate()
-            .find(|(_, c)| c.bounds.contains(x as i32, y as i32));
+        let control = controls.into_iter().flatten().enumerate().find(|(_, c)| {
+            if self.text_click.is_some() {
+                c.action == text_size
+            } else {
+                c.bounds.contains(x as i32, y as i32)
+            }
+        });
         let hit = control.map(|(i, _)| i);
         if self.page == Page::Settings && hit.is_some_and(|i| !self.enabled(i)) {
             self.pressed = None;
@@ -4783,6 +4827,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let command = self.activate(action.unwrap());
                 if self.page == Page::Settings {
                     self.settings.set_focus_visible(false);
+                    if pressed == Some(text_size) {
+                        self.text_click.get_or_insert((x, y));
+                    }
                 }
                 return Effect::take(true, command);
             }
@@ -6974,7 +7021,7 @@ mod profile_input_tests {
         shell.open(Page::Settings);
         shell.settings.select(0);
         shell.settings.quick_action(SettingTarget::Quick);
-        shell.settings.pin_state = settings::PinState::Loading;
+        shell.settings.reset_personal(settings::PinState::Loading);
         let row = |s: &Shell<PendingBroker>, target: SettingTarget| {
             s.controls(1280, 720, 1)
                 .into_iter()
@@ -7060,7 +7107,7 @@ mod profile_input_tests {
         shell.reconcile_pin_focus(before);
         assert!(shell.pressed.is_none());
         shell.mouse(at, false, false, 800, 500, 1);
-        assert!(shell.settings.pins().is_empty());
+        assert_eq!(shell.settings.pins(), Settings::new().pins());
         press(&mut shell, SettingTarget::EditPins);
     }
 
@@ -7103,7 +7150,7 @@ mod profile_input_tests {
         shell.open(Page::Settings);
         shell.settings.select(0);
         shell.settings.quick_action(SettingTarget::Quick);
-        shell.settings.pin_state = settings::PinState::Loading;
+        shell.settings.reset_personal(settings::PinState::Loading);
         let row = |target| {
             shell
                 .settings
@@ -7111,19 +7158,19 @@ mod profile_input_tests {
                 .unwrap()
         };
         let edit = row(SettingTarget::EditPins);
-        let back = row(SettingTarget::Back);
+        let next = row(SettingTarget::Notifications);
         assert!(!shell.enabled(edit));
         let modifiers = KeyboardModifiers::default();
         shell.focus = edit - 1;
         type_key(&mut shell, PhysicalKey::Tab, modifiers);
-        assert_eq!(shell.focus, back);
+        assert_eq!(shell.focus, next);
         let b = shell.controls(1280, 720, 1)[edit].unwrap().bounds;
         assert!(b.width > 0 && b.height > 0);
         let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
         for down in [true, false] {
             shell.mouse(at, down, down, 1280, 720, 1);
             assert!(shell.pressed.is_none());
-            assert_eq!(shell.focus, back);
+            assert_eq!(shell.focus, next);
             assert_eq!(shell.settings.pin_state, settings::PinState::Loading);
         }
         for state in [settings::PinState::Ready, settings::PinState::Failed] {

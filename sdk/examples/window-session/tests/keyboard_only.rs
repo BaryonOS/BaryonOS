@@ -33,9 +33,10 @@
 //! bounds, so their pointer parity is out of scope; their keyboard routes and
 //! repeat ownership are covered in window_states.rs and workspace_v2.rs, and
 //! the Veld notification panel in notifications.rs.
-use nieuw_os_graphics::{Canvas, Rect};
+use nieuw_os_graphics::{text::labels::UI, Canvas, Rect};
 use nieuw_os_window_session::{
     clipboard::Notice,
+    orbit::Orbit,
     scene::{Damage, Scene, WindowState, MAX_PIXELS},
     shell::{Command, Page, Shell},
 };
@@ -672,7 +673,7 @@ fn desktop((w, h, sc): Display, notice: bool) -> Scene {
 }
 
 #[test]
-fn notifications_panel_opens_alike_by_alt_n_status_band_and_clock() {
+fn notifications_panel_opens_alike_by_alt_n_status_band_clock_and_quick_controls() {
     for d in DISPLAYS {
         let mut damage = Damage::new(d.0, d.1).unwrap();
         for notice in [false, true] {
@@ -693,6 +694,53 @@ fn notifications_panel_opens_alike_by_alt_n_status_band_and_clock() {
                     panel(&mut keyboard),
                     "{bounds:?} at {d:?}"
                 );
+            }
+
+            // The Orbit button and Super+S show the same Quick controls, which lead there too.
+            let quick = Orbit::new(d.0, d.1, d.2).quick;
+            let at = ((quick.x + 2) as u32, (quick.y + 2) as u32);
+            let mut by_click = desktop(d, notice);
+            assert!(!by_click.veld_owns_pointer(at.0, at.1));
+            for down in [true, false] {
+                by_click.shell.mouse(at, down, down, d.0, d.1, d.2);
+            }
+            let mut by_key = desktop(d, notice);
+            let modifiers = KeyboardModifiers {
+                left_super: true,
+                ..Default::default()
+            };
+            for action in [KeyAction::Press, KeyAction::Release] {
+                let key = KeyboardEvent {
+                    key: PhysicalKey::S,
+                    action,
+                    modifiers,
+                };
+                assert!(by_key.shell.key(key, d.0, d.1, d.2).consumed);
+            }
+            for scene in [&mut by_click, &mut by_key] {
+                assert_eq!(scene.shell.page(), Page::Settings);
+                assert_eq!(
+                    scene.shell.settings().heading(""),
+                    UI.quick_controls(),
+                    "{d:?}"
+                );
+                assert_eq!(scene.shell.settings().pins().len(), 4);
+                let row = scene
+                    .shell
+                    .controls(d.0, d.1, d.2)
+                    .into_iter()
+                    .flatten()
+                    .find(|c| c.label == UI.notifications())
+                    .unwrap()
+                    .bounds;
+                assert!(row.width > 0, "{d:?}");
+                let at = ((row.x + 2) as u32, (row.y + 2) as u32);
+                scene.shell.mouse(at, true, true, d.0, d.1, d.2);
+                let effect = scene.shell.mouse(at, false, false, d.0, d.1, d.2);
+                assert_eq!(effect.command, Command::Notifications);
+                assert_eq!(scene.shell.page(), Page::Desktop);
+                scene.open_notifications(&mut damage);
+                assert_eq!(panel(scene), panel(&mut keyboard));
             }
         }
     }

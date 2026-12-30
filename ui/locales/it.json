@@ -2763,6 +2763,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "none_saved": {
+   "text": "Nessuna scelta è ancora salvata.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
+  },
   "no_access": {
    "text": "Informazioni sugli accessi non disponibili.",
    "source": "70028601",
