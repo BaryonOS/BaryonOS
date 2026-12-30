@@ -270,6 +270,21 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn("/NATIVE-WINDOW-SESSION.md#L92-L", main[account:])
                 self.assertIn("/2026-12-30-sign-in-refusals.json", main[account:])
 
+    def test_resume_study_matches_phone_preferences_before_light_fallback(self):
+        for prefix in ("", "nl", "de", "fr", "es"):
+            for route in ("", "docs/design", "docs/mobile"):
+                with self.subTest(prefix=prefix, route=route):
+                    page = self.pages[SITE / prefix / route / "index.html"]
+                    picture, = (p for p in re.findall(r"<picture>(.*?)</picture>", page, re.S)
+                                if "h16-project-hervatten" in p)
+                    phone = "h16-project-hervatten-390-"
+                    self.assertLess(picture.index(phone + "donker-contrast.webp"),
+                                    picture.index(phone + "donker.webp"))
+                    self.assertLess(picture.index(phone + "donker.webp"),
+                                    picture.index(phone + "licht.webp"))
+                    if route == "docs/mobile":
+                        self.assertNotIn("-1366-", picture)
+
     def test_homepages_separate_responsive_study_from_native_evidence(self):
         for prefix in ("", "nl", "de", "fr", "es"):
             with self.subTest(prefix=prefix):
