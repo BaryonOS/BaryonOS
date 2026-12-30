@@ -142,12 +142,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         for i in running {
             let label = super::APP_SLOTS[i].label();
             let description = self.window_status(i);
-            minimum =
-                minimum.max(name.measure(label).max(status.measure(description)) + 60 * scale);
+            let required = (name.measure(label).max(status.measure(description)) + 60 * scale)
+                .max(160 * scale);
+            minimum = minimum.max(required);
             n += 1;
             actions[3 + i] = Some(Action {
                 id: WINDOW + i as u8,
-                bounds: band,
+                bounds: Rect {
+                    width: required,
+                    ..band
+                },
                 label,
                 icon: crate::apps::symbol(i),
                 description,
@@ -166,24 +170,39 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         } else {
             band.y
         };
-        // Leave the whole group to Orbit if even two rows would clip.
-        if n == 0
-            || columns * (minimum + gap) > room
-            || y < top.y + (top.height + 24 * scale) as i32
-        {
+        if n == 0 || y < top.y + (top.height + 24 * scale) as i32 {
             actions[3..].fill_with(|| None);
             return actions;
         }
-        let w = (room / columns - gap).min(minimum.max(208 * scale));
-        let mut cards = actions[3..].iter_mut().flatten();
+        // Keep equal columns where possible. A long label on the shorter
+        // second row need not force every card on the first row off screen.
+        let uniform = columns * (minimum + gap) <= room;
+        let w = (room / columns)
+            .saturating_sub(gap)
+            .min(minimum.max(208 * scale));
+        let mut offset = 0;
         while n > 0 {
-            let count = n.min(columns);
-            let mut x = (width - (count * (w + gap) - gap)) / 2;
-            for card in cards.by_ref().take(count as usize) {
+            let count = n.min(columns) as usize;
+            let card_width = |c: &Action| if uniform { w } else { c.bounds.width };
+            let used: u32 = actions[3..]
+                .iter()
+                .flatten()
+                .skip(offset)
+                .take(count)
+                .map(|c| card_width(c) + gap)
+                .sum();
+            if used > room {
+                actions[3..].fill_with(|| None);
+                return actions;
+            }
+            let mut x = (width - (used - gap)) / 2;
+            for card in actions[3..].iter_mut().flatten().skip(offset).take(count) {
+                let w = card_width(card);
                 card.bounds = Rect::new(x as i32, y, w, h);
                 x += w + gap;
             }
-            n -= count;
+            offset += count;
+            n -= count as u32;
             y += (h + gap) as i32;
         }
         actions

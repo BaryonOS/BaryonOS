@@ -2,14 +2,21 @@
 use nieuw_os_graphics::{probe, text::labels::UI, Canvas, Rect};
 use nieuw_os_settings_core::{Settings, Theme};
 use nieuw_os_settings_volume_example::{encode, proto};
-use nieuw_os_window_session::scene::{sem1, Scene};
+use nieuw_os_window_session::{
+    scene::{sem1, Scene},
+    shell::Command,
+};
 use ui_core::{
     semantics::{Node, Role, States},
     KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey,
 };
 
 fn desktop(scale: u32, apps: usize) -> Scene {
-    let (w, h) = (800 * scale, 500 * scale);
+    sized_desktop(800, 500, scale, apps)
+}
+
+fn sized_desktop(width: u32, height: u32, scale: u32, apps: usize) -> Scene {
+    let (w, h) = (width * scale, height * scale);
     let mut scene = Scene::with_apps(w, h, scale, &[1, 2, 3, 4, 5][..apps]).unwrap();
     let shell = &mut scene.shell;
     shell.connect_settings(31, 1, 100, 0);
@@ -34,7 +41,14 @@ fn desktop(scale: u32, apps: usize) -> Scene {
 
 #[test]
 fn desktop_actions_fit_at_double_text_size_in_every_language() {
-    let scenes = [desktop(1, 2), desktop(2, 2), desktop(1, 5)];
+    let scenes = [
+        desktop(1, 2),
+        desktop(2, 2),
+        desktop(1, 5),
+        sized_desktop(900, 540, 1, 5),
+    ];
+    // Constructing the settings fixture also installs its default language.
+    let mut pointer = sized_desktop(900, 540, 1, 5);
     let mut faults = Vec::new();
     let mut fallback = false;
     probe::in_every_language(|tag| {
@@ -47,9 +61,24 @@ fn desktop_actions_fit_at_double_text_size_in_every_language() {
                 .iter()
                 .filter(|node| (sem1::DESKTOP_WINDOW..sem1::DESKTOP_WINDOW + 5).contains(&node.id))
                 .count();
-            if i == 2 {
+            if i >= 2 {
                 assert!(cards == 0 || cards == 5, "{tag} partial group");
                 fallback |= cards == 0;
+                if w == 900 && tag == "es" {
+                    assert_eq!(cards, 5, "all five windows fit in two rows");
+                    // Reach the last card on the short row using its announced bounds.
+                    let b = nodes[..n]
+                        .iter()
+                        .find(|node| node.id == sem1::DESKTOP_WINDOW + 4)
+                        .unwrap()
+                        .bounds;
+                    let at = (b.x + b.width / 2, b.y + b.height / 2);
+                    pointer.shell.mouse(at, true, true, w, h, s);
+                    assert_eq!(
+                        pointer.shell.mouse(at, false, false, w, h, s).command,
+                        Command::Activate(4)
+                    );
+                }
             }
             let mut pixels = vec![0; (w * h) as usize];
             let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
