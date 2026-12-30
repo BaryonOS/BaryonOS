@@ -41,6 +41,9 @@ pub(super) mod language;
 #[cfg(feature = "native-window-session-net")]
 #[path = "window_net.rs"]
 mod net;
+#[cfg(feature = "native-sign-in")]
+#[path = "window_preferences.rs"]
+pub(super) mod preferences;
 #[cfg(feature = "test-window-session-projects")]
 #[path = "window_projects.rs"]
 mod projects;
@@ -64,6 +67,8 @@ pub(super) mod sign_in;
 pub(super) const PROJECTS: usize = projects::SLOT;
 #[cfg(feature = "native-key-gates")]
 pub(super) fn keys_ended(s: &State) {
+    #[cfg(feature = "native-sign-in")]
+    preferences::locked(s);
     keys::ended(s);
 }
 #[cfg(feature = "native-window-session-net")]
@@ -1712,6 +1717,8 @@ pub(super) fn poll(s: &mut State) {
     language::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
+    #[cfg(feature = "native-sign-in")]
+    preferences::poll(s);
     #[cfg(feature = "test-window-session-sign-in")]
     sign_in::poll(s);
     #[cfg(all(

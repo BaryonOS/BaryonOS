@@ -696,7 +696,7 @@ impl Region {
 }
 
 // Only value controls can be pinned. Keep their order stable for the pin buttons' SEM1 IDs.
-const PINNABLE: [Target; 12] = [
+pub(super) const PINNABLE: [Target; 12] = [
     Target::Theme,
     Target::Motion,
     Target::StopMotion,
@@ -718,9 +718,18 @@ enum Quick {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum PinState {
+    Local,
+    Loading,
+    Ready,
+    Saving,
+    Failed,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Settings {
+    pub(super) pin_state: PinState,
     quick: Quick,
-    pins: [u8; PINNABLE.len()],
+    pub(super) pins: [u8; PINNABLE.len()],
     pub(super) motion_stopped: bool,
     pub input: Input,
     pub timers: Timers,
@@ -747,6 +756,7 @@ impl Settings {
     pub const fn new() -> Self {
         Self {
             quick: Quick::Closed,
+            pin_state: PinState::Local,
             pins: [0; PINNABLE.len()],
             input: Input::DEFAULT,
             timers: Timers::DEFAULT,
@@ -783,18 +793,37 @@ impl Settings {
             .position(|&id| id == 0)
             .unwrap_or(self.pins.len())]
     }
+    pub(super) fn reset_personal(&mut self, state: PinState) {
+        self.pins.fill(0);
+        self.pin_state = state;
+        if self.quick != Quick::Closed {
+            self.quick = Quick::Controls;
+            self.show_start();
+        }
+    }
     pub(super) fn leave_quick(&mut self, forget: bool) {
         if forget {
+            self.pin_state = PinState::Local;
             self.pins.fill(0);
         }
         self.quick = Quick::Closed;
     }
+    pub(super) fn loading(&self, target: Target) -> bool {
+        target == Target::EditPins && self.pin_state == PinState::Loading
+    }
     pub(super) fn quick_action(&mut self, target: Target) {
         match (self.quick, target) {
             (Quick::Closed, Target::Quick) if self.category == 0 => self.quick = Quick::Controls,
+            (Quick::Controls, Target::EditPins) if self.pin_state == PinState::Failed => {
+                self.pin_state = PinState::Loading
+            }
+            _ if self.loading(target) => return,
             (Quick::Controls, Target::EditPins) => self.quick = Quick::Editing,
             (Quick::Editing, Target::EditPins) => self.quick = Quick::Controls,
             (Quick::Editing, Target::Pin(i)) => {
+                if self.pin_state == PinState::Ready {
+                    self.pin_state = PinState::Saving;
+                }
                 let id = PINNABLE[i].action();
                 if let Some(at) = self.pins.iter().position(|&pin| pin == id) {
                     self.pins.copy_within(at + 1.., at);
@@ -841,7 +870,13 @@ impl Settings {
         }
         match self.category {
             0 if self.quick == Quick::Editing => UI.choose_pins(),
-            0 if self.quick == Quick::Controls => UI.pins_scope(),
+            0 if self.quick == Quick::Controls => match self.pin_state {
+                PinState::Local => UI.pins_scope(),
+                PinState::Loading => UI.pins_loading(),
+                PinState::Ready => UI.pins_saved(),
+                PinState::Saving => UI.fs_saving(),
+                PinState::Failed => UI.pins_error(),
+            },
             0 => UI.session_controls(),
             DISPLAY => UI.display_scope(),
             4 => UI.apps_scope(),
@@ -857,6 +892,12 @@ impl Settings {
     /// Whether the choices outlive a restart, on a page whose `detail` does not say so.
     pub fn note(&self, query: &str, persistent: bool) -> &'static str {
         match self.category {
+            0 if query.is_empty()
+                && self.quick == Quick::Editing
+                && self.pin_state == PinState::Saving =>
+            {
+                UI.fs_saving()
+            }
             DISPLAY if !query.is_empty() => "",
             DISPLAY if persistent => UI.saved(),
             DISPLAY => UI.temporary(),
@@ -1194,9 +1235,10 @@ impl Settings {
         let row = (start..ROWS).find(|&i| flow.rows[i].width != 0);
         row.map_or(still, |row| before + row)
     }
-    /// Whether Tab passes this control: a page in a list that is closed.
+    /// Skip pending controls and hidden pages in a closed list.
     pub fn skips(&self, target: Target) -> bool {
-        self.compact && !self.list && target.is_navigation() && target != self.page()
+        self.loading(target)
+            || (self.compact && !self.list && target.is_navigation() && target != self.page())
     }
     /// The entry of the page that is open.
     fn page(&self) -> Target {
@@ -1253,10 +1295,15 @@ impl Settings {
             Rect::new(first.x, y, first.width, height)
         })
     }
+    /// Same tab order as controls(), including rows outside the viewport.
+    pub(super) fn targets<'a>(&'a self, view: View<'a>) -> impl Iterator<Item = Target> + 'a {
+        core::iter::once(Target::Search)
+            .chain(navigation_targets(view.query))
+            .chain(self.items(false, view))
+            .chain(core::iter::once(Target::Back))
+    }
     pub(super) fn control_focus(&self, target: Target, view: View<'_>) -> Option<usize> {
-        self.items(false, view)
-            .position(|item| item == target)
-            .map(|row| 1 + navigation_targets(view.query).count() + row)
+        self.targets(view).position(|item| item == target)
     }
     pub fn first_match(&self, query: &str) -> Option<usize> {
         navigation_matches(query).next()
@@ -1342,6 +1389,8 @@ impl Settings {
     }
     fn label(&self, target: Target, view: View<'_>) -> &'static str {
         match target {
+            _ if self.loading(target) => UI.pins_loading(),
+            Target::EditPins if self.pin_state == PinState::Failed => UI.pins_reload(),
             Target::EditPins if self.quick == Quick::Editing => UI.finish_pins(),
             Target::Pin(i) => self.label(PINNABLE[i], view),
             Target::PrimaryButton if self.input.right_primary => UI.primary_right(),
@@ -1557,7 +1606,7 @@ impl Settings {
             // The page that opens the list is a button.
             let opens = navigation && l.nav == 0 && !flow.list;
             let inset = !navigation || opens;
-            if inset || selected {
+            if (inset || selected) && !self.loading(entry.target) {
                 c.rounded_rect(b, 7 * scale, if selected { k.selection } else { k.inset });
             }
             if selected {
@@ -1575,6 +1624,7 @@ impl Settings {
                 _ if entry.icon == Icon::Check => Symbol::Check,
                 Target::Pin(_) => Symbol::Add,
                 Target::Quick => Symbol::Always,
+                _ if self.loading(entry.target) => Symbol::Clock,
                 Target::EditPins if self.quick == Quick::Editing => Symbol::Check,
                 Target::StickyKeys => Symbol::Keyboard,
                 Target::KeepPointer => Symbol::Visible,

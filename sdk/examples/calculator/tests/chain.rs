@@ -2166,6 +2166,24 @@ fn window_input(
 }
 
 #[test]
+fn only_a_window_compositor_is_asked_to_wake_the_calculator() {
+    let h = Host::new();
+    assert_eq!(app(&h, 1).wake_me(), None);
+
+    let h = Host::new();
+    let focus = Rc::new(Cell::new(true));
+    let input = window_input(&h, Rc::new(RefCell::new(None)), Some(focus));
+    let receive = input.binding().receive;
+    let mut a = app_with_input(&h, 1, input);
+    finish(&mut a);
+    assert!(a.can_idle());
+    assert_eq!(a.wake_me(), Some(receive));
+    // It asks for input as before.
+    finish(&mut a);
+    assert!(a.can_idle());
+}
+
+#[test]
 fn stationary_pointer_tracks_the_scaled_field_only_while_owned() {
     use input::Event;
     let h = Host::new();

@@ -97,6 +97,10 @@ impl<T: Transport> VolumeMedia<T> {
     pub fn object(&self, slot: usize) -> u64 {
         (self.domain * PER_DOMAIN + slot) as u64
     }
+    /// Another system writer must wait until uncertain publication is resolved.
+    pub fn settled(&self) -> bool {
+        !self.poisoned && self.log_write.is_none()
+    }
 
     fn slot(slot: usize) -> Result<(), MediaError> {
         if slot < NAMES.len() {

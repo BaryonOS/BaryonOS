@@ -2228,6 +2228,9 @@ sudo() { echo install; }
         self.assertIn("run run_installer_kernel i ", script)
         evidence, = [s["with"] for s in readonly["steps"] if s.get("uses") == "./.github/actions/preserve-evidence"]
         self.assertIn("build/run/window_*/*-report.json", evidence["path"].splitlines())
+        screen = "build/run/window_sheets/run/window-sheets-*/failed-screen.png"
+        self.assertIn(screen, evidence["path"].splitlines())
+        self.assertNotIn(screen, evidence["required-paths"].splitlines())
         workspace, env, _, _, combination = self.window_evidence_fixture("qsim")
         inputs = dict(self.window_evidence_callers(workspace, env, combination))["final"]
         report = "build/run/key/test-window-session-key-gates-report.json"
