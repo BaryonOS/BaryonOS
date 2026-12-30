@@ -612,6 +612,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     pub(crate) form_in_test: bool,
     #[cfg(test)]
     pub(crate) update_in_test: bool,
+    /// See `show_recovery_copy`.
+    recovery_shown: bool,
     caps_lock: bool,
     /// The account whose session was open last since the start.
     last_open: Option<AccountId>,
@@ -734,6 +736,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             form_in_test: false,
             #[cfg(test)]
             update_in_test: false,
+            recovery_shown: false,
             caps_lock: false,
             last_open: None,
             pressed: None,
@@ -1633,7 +1636,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// The password form for an account that the service can check.
     fn sign_in_form(&self) -> bool {
-        self.page == Page::Auth && self.password_available()
+        self.page == Page::Auth && !self.broker.recovery_copy() && self.password_available()
     }
     /// Index of the button that sends the password.
     fn submit_index(&self) -> usize {
@@ -1789,7 +1792,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Sign-in is over until a restart, so the page offers only that.
     pub(crate) fn ended(&self) -> bool {
-        self.page == Page::Auth && self.flow.phase() == Phase::Unavailable
+        self.page == Page::Auth
+            && (self.flow.phase() == Phase::Unavailable || self.broker.recovery_copy())
+    }
+    /// In a start of the recovery copy one page takes the place of all others, so that
+    /// nobody types a password that cannot work. Returns whether it came now.
+    pub fn show_recovery_copy(&mut self) -> bool {
+        let shows = self.broker.recovery_copy() && self.installer.is_none() && !self.recovery_shown;
+        if shows {
+            self.recovery_shown = true;
+            // With a password that was being typed.
+            self.withdraw();
+            self.open(Page::Auth);
+        }
+        shows
     }
     /// Whether the notice is the lockout time, which changes every second.
     pub(crate) fn counting_down(&self) -> bool {
@@ -1830,6 +1846,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn heading(&self) -> &str {
         match self.page {
             Page::Users => UI.select_user(),
+            Page::Auth if self.broker.recovery_copy() => UI.system_damaged(),
             Page::Auth if self.sign_in_form() => self.account_name(),
             Page::Auth => UI.sign_in(),
             Page::Unlocking => UI.open_desktop(),
@@ -1867,6 +1884,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn detail(&self) -> &str {
         match self.page {
             Page::Users => UI.pick_local_profile(),
+            Page::Auth if self.broker.recovery_copy() => UI.system_damaged_why(),
             Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => {
                 UI.guest_no_keys()
             }
@@ -2071,6 +2089,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn open(&mut self, page: Page) {
         let page = if self.installer.is_some() {
             Page::Installer
+        } else if self.broker.recovery_copy() {
+            Page::Auth
         } else {
             page
         };
@@ -2838,9 +2858,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         settings::row_height(self.font(Size::Body, Weight::Regular, scale), scale).max(44)
     }
     /// The lines of a text above the controls; one line, as drawn, at 100 percent.
+    /// Only the page of the recovery copy has more to say.
     fn wrapped<'a>(&self, text: &'a str, room: u32, scale: u32) -> impl Iterator<Item = &'a str> {
         let font = self.font(Size::Body, Weight::Regular, scale);
-        let room = if self.text_percent() <= 100 {
+        let room = if self.text_percent() <= 100 && !self.broker.recovery_copy() {
             u32::MAX / 64
         } else {
             room
@@ -2964,8 +2985,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 // even at the minimum 500 logical pixels of height.
                 let panel_height = match self.page {
                     Page::Users => self.users_back_y() as u32 + 72,
+                    // The long text leaves less room for a notice below the buttons.
+                    Page::Auth if self.broker.recovery_copy() => 304,
+                    Page::Auth if self.ended() => 376,
                     Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => 304,
-                    Page::Auth if self.ended() || self.sign_in_form() => 376,
+                    Page::Auth if self.sign_in_form() => 376,
                     // Without the two ways that do not exist yet, see `controls`.
                     _ if self.text_percent() > 100 && h < 600 => 296,
                     _ => 408,
@@ -6100,7 +6124,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let at = self.notice_bounds(p, scale);
             c.text(at.x, at.y, self.notice(), small, k.danger);
         }
-        if self.authenticated_session() || (setup_field_page(self.page) && self.keyboard.is_some())
+        // The line is about signing in, which the recovery copy does not offer.
+        if self.authenticated_session()
+            || self.broker.recovery_copy()
+            || (setup_field_page(self.page) && self.keyboard.is_some())
         {
             return;
         }
@@ -6566,11 +6593,15 @@ mod profile_input_tests {
         /// What asking for the accounts returns; `None` for no list.
         list: Option<Result<(), AuthFailure>>,
         update_trial: bool,
+        recovery_copy: bool,
     }
 
     impl AuthBroker for PendingBroker {
         fn update_trial(&self) -> bool {
             self.update_trial
+        }
+        fn recovery_copy(&self) -> bool {
+            self.recovery_copy
         }
         fn list_accounts(&mut self) -> Result<(), AuthFailure> {
             self.list.unwrap_or(Err(AuthFailure::Unavailable))
@@ -7720,6 +7751,92 @@ mod profile_input_tests {
                 .map(|n| n.label)
                 .eq(expected.into_iter().filter(|_| update)));
         }
+    }
+
+    #[test]
+    fn the_recovery_copy_shows_one_page_that_only_restarts_or_shuts_down() {
+        use nieuw_os_graphics::probe;
+        for (w, h, s) in [
+            (800, 500, 1),
+            (1024, 768, 1),
+            (1280, 720, 1),
+            (1920, 1080, 2),
+        ] {
+            for percent in [100, 150, 200] {
+                let mut shell = entry();
+                shell.settings.text_percent = percent;
+                shell.broker.recovery_copy = true;
+                // The person was typing when the answer came.
+                shell.broker.recovery_copy = false;
+                type_key(&mut shell, PhysicalKey::A, KeyboardModifiers::default());
+                assert_eq!(shell.flow.password_len(), 1);
+                shell.broker.recovery_copy = true;
+                let form = shell.controls(w, h, s);
+                assert!(form.iter().flatten().all(|c| matches!(c.action, 12 | 13)));
+                assert!((0..8).all(|index| shell.field(index).is_none()));
+                assert!(shell.show_recovery_copy());
+                assert_eq!((shell.flow.password_len(), shell.focus), (0, 3));
+                assert!(shell.local_account().is_none());
+                assert!(!shell.show_recovery_copy());
+                for page in [Page::Lock, Page::Users, Page::Welcome, Page::Desktop] {
+                    shell.open(page);
+                    assert!(shell.ended(), "{page:?}");
+                }
+                type_key(
+                    &mut shell,
+                    PhysicalKey::Escape,
+                    KeyboardModifiers::default(),
+                );
+                assert!(shell.ended());
+                assert_eq!(shell.heading(), UI.system_damaged());
+                assert_eq!(shell.detail(), UI.system_damaged_why());
+                assert_eq!(shell.notice(), "");
+                // Nothing to type in, and no control that a stray key presses.
+                assert!((0..8).all(|index| shell.field(index).is_none()));
+                let controls = shell.controls(w, h, s);
+                let actions = controls.iter().flatten().map(|c| c.action);
+                assert!(actions.eq([13, 12]));
+                assert!(controls[shell.focus].is_none());
+                let p = shell.panel(w, h, s);
+                let mut pixels = std::vec![0; (w * h) as usize];
+                let texts = probe::record(|| {
+                    let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+                    shell.render(&mut canvas, w, h, s, 0);
+                });
+                let all: std::string::String = texts.iter().map(|t| t.text.clone() + " ").collect();
+                assert!(all.contains(UI.system_damaged()), "{all}");
+                let words = |text: &str| {
+                    text.split_whitespace()
+                        .collect::<std::vec::Vec<_>>()
+                        .join(" ")
+                };
+                assert!(words(&all).contains(UI.system_damaged_why()), "{all}");
+                assert!(!all.contains(shell.footer_text()), "{all}");
+                // The text ends above the first button, and both are on the screen.
+                let rows = shell.wrapped(shell.detail(), p.width - 24 * s, s).count() as u32;
+                let font = shell.font(Size::Body, Weight::Regular, s);
+                let top = p.y + (shell.text_rows(p.width, s).0 * s) as i32;
+                let end = top + (rows * settings::line_height(font, s) * s) as i32;
+                let [restart, stop] = [0, 1].map(|i| controls[i].unwrap().bounds);
+                assert!(end <= restart.y, "{w} {percent}: {end} {}", restart.y);
+                assert!(p.y >= 0, "{w} {percent}: {}", p.y);
+                for text in [UI.storage_busy(), UI.storage_unconfirmed()] {
+                    shell.notice.set(text);
+                    let at = shell.notice_bounds(shell.panel(w, h, s), s);
+                    assert!(at.y >= stop.y + stop.height as i32, "{w} {percent}");
+                    assert!(at.y + at.height as i32 <= h as i32, "{w} {percent}: {at:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_start_that_installs_keeps_its_own_page() {
+        let mut shell = entry();
+        shell.connect_installer(720, 1);
+        shell.broker.recovery_copy = true;
+        assert!(!shell.show_recovery_copy());
+        assert_eq!(shell.page(), Page::Installer);
     }
 
     #[test]

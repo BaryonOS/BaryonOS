@@ -1197,6 +1197,16 @@
    "context": "Card beside the sign-in form",
    "critical": true
   },
+  "system_damaged": {
+   "text": "Baryon OS is damaged",
+   "context": "Title of the only page when the recovery copy started",
+   "critical": true
+  },
+  "system_damaged_why": {
+   "text": "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.",
+   "context": "Below that title; the buttons are Restart and Shut down",
+   "critical": true
+  },
   "signed_out": {
    "text": "Signed out",
    "critical": true
