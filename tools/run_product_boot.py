@@ -555,8 +555,9 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                 markers = evaluate(lines, code == RUNS, result["stdout"], result["raw_qemu_exit"],
                                    result["timed_out"], code)
                 screen(lines, code == RUNS, result["stdout"])
-                if UNCONFIRMED in lines and (drive.writes or drive.flushes != 1):
-                    raise ValueError("the disk was written, or not asked once to confirm")
+                # QEMU 11 also asks when it closes the disk. The marker shows that the loader asked and was refused.
+                if UNCONFIRMED in lines and (drive.writes or not drive.flushes):
+                    raise ValueError("the disk was written, or never asked to confirm")
                 facts = result["tpm"] = tpm_seed.snapshot(*swtpm, directory)
                 store = (state_dir / "store.img").read_bytes()
                 now = (live_floor((state_dir / "OVMF_VARS.fd").read_bytes()) or 0,
