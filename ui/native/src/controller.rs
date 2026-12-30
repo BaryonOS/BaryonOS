@@ -248,9 +248,9 @@ impl View<'_> {
     /// A save that is refused does not say Save (UX-SR06).
     pub(crate) fn save_label(&self) -> &'static str {
         if self.conflicted {
-            UI.conflict_choose
+            UI.conflict_choose()
         } else {
-            UI.editor_save
+            UI.editor_save()
         }
     }
     pub(crate) fn can_use_stored(&self) -> bool {
@@ -1521,7 +1521,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.dismiss_document_menu();
         if self.workspace.filter == ListFilter::Projects {
             self.document
-                .create_project(UI.new_document.as_bytes())
+                .create_project(UI.new_document().as_bytes())
                 .map_err(|e| self.storage_failed(e))?;
             return self.created();
         }
@@ -1537,7 +1537,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         if let Err(error) = self
             .document
-            .create_available(object, UI.new_document.as_bytes())
+            .create_available(object, UI.new_document().as_bytes())
         {
             return Err(self.storage_failed(error));
         }

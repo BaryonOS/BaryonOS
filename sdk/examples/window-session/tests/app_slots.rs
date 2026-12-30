@@ -358,7 +358,7 @@ fn third_app_owns_focus_search_switcher_and_semantics_without_inactive_slots() {
                 .find(|node| node.id == sem1::FRAME + 2)
                 .unwrap()
                 .label,
-            match nieuw_os_graphics::text::labels::UI.language_tag {
+            match nieuw_os_graphics::text::labels::UI.language_tag() {
                 "en" => "Photos",
                 "nl" => "Foto's",
                 tag => panic!("missing label for {tag}"),
@@ -504,7 +504,7 @@ fn orbit_routes_only_manifest_apps_and_keeps_search_separate() {
                     .iter()
                     .find(|node| node.id == sem1::DOCK_ITEM + 2)
                     .unwrap();
-                assert_eq!(search.label, UI.search);
+                assert_eq!(search.label, UI.search());
                 assert!(!search.states.contains(States::SELECTED));
                 let mut selected = buttons.iter().filter(|node| {
                     node.parent == sem1::DOCK && node.states.contains(States::SELECTED)
@@ -575,7 +575,7 @@ fn closing_an_earlier_tile_retains_photos_identity_and_the_fixed_glass() {
             .find(|node| node.id == sem1::EXTRA_DOCK_ITEM)
             .unwrap();
         assert_eq!(photos.bounds.x, r.x as u32);
-        assert_eq!(photos.label, nieuw_os_graphics::text::labels::UI.photos);
+        assert_eq!(photos.label, nieuw_os_graphics::text::labels::UI.photos());
     }
 }
 

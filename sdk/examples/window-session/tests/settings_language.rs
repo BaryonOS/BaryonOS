@@ -60,32 +60,32 @@ fn search_tracks_the_active_language_and_preserves_builtin_names() {
         search(
             &[S, E, T, T, I, N, G, S],
             "settings",
-            UI.settings,
+            UI.settings(),
             Command::None,
         )
     };
-    if UI.language_tag != "en" {
+    if UI.language_tag() != "en" {
         assert!(set_language(Some("en")));
     }
     english();
     assert!(set_language(Some("fr")));
-    assert_eq!(UI.language_tag, "fr");
+    assert_eq!(UI.language_tag(), "fr");
     search(
         &[P, A, R, A, M, E, T, R, E, S],
         "parametres",
-        UI.settings,
+        UI.settings(),
         Command::None,
     );
     search(
         &[F, I, C, H, I, E, R, S],
         "fichiers",
-        UI.files,
+        UI.files(),
         Command::Activate(0),
     );
     search(
         &[C, A, L, C, U, L, A, T, R, I, C, E],
         "calculatrice",
-        UI.calculator,
+        UI.calculator(),
         Command::Activate(1),
     );
     // Reopening the same page from global Search must not toggle the compact list.
@@ -97,7 +97,7 @@ fn search_tracks_the_active_language_and_preserves_builtin_names() {
     }
     assert_eq!(shell.text_percent(), 200);
     set_language(Some("fr"));
-    assert_eq!(UI.language_tag, "fr");
+    assert_eq!(UI.language_tag(), "fr");
     for key in [
         F3, R, E, D, U, I, R, E, Enter, Escape, F3, A, C, C, E, S, S, I, B, I, L, I, T, E, Enter,
     ] {
@@ -109,7 +109,7 @@ fn search_tracks_the_active_language_and_preserves_builtin_names() {
         .controls(800, 500, 1)
         .iter()
         .flatten()
-        .any(|c| c.label == UI.reduce_on && c.bounds.width > 0));
+        .any(|c| c.label == UI.reduce_on() && c.bounds.width > 0));
     assert_eq!(settings.first_match("accessibilite"), Some(8));
     assert_eq!(settings.first_match("reduire"), Some(8));
     assert_eq!(settings.first_match("affichage"), Some(3));

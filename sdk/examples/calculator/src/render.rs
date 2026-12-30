@@ -330,7 +330,7 @@ impl Layout {
         if index >= model.history_actions() {
             Rect::default()
         } else if model.clearing_history() && index == 0 {
-            self.warning(UI.sheets_no_undo, |_, _| {})
+            self.warning(UI.sheets_no_undo(), |_, _| {})
         } else if !model.clearing_history() && index < count {
             let height = (self.rows / count as u32).min(70);
             Rect {
@@ -599,7 +599,7 @@ pub fn render_tile(
             paint.text(
                 layout.x,
                 layout.result_y - 18,
-                UI.previous_result,
+                UI.previous_result(),
                 Size::Small,
                 Weight::Regular,
                 palette.muted,
@@ -618,7 +618,7 @@ pub fn render_tile(
     for (index, original_label) in LABELS.iter().enumerate() {
         // The model has no character for the key that deletes one.
         let original_label = &if original_label.is_empty() {
-            UI.delete
+            UI.delete()
         } else {
             original_label
         };
@@ -846,15 +846,15 @@ impl Paint<'_> {
         let value = answer.map(|a| a.value.format());
         let label = value
             .as_ref()
-            .map_or(UI.calculator_history_empty, |v| v.as_str());
+            .map_or(UI.calculator_history_empty(), |v| v.as_str());
         let prefix = if answer.is_some_and(|a| a.rounded) {
             "~"
         } else {
             ""
         };
         let left = right.saturating_sub(self.scale.cover(font.measure(label)));
-        self.small(x, y, UI.editor_history, self.palette.text);
-        x += self.scale.cover(font.measure(UI.editor_history)) + 8;
+        self.small(x, y, UI.editor_history(), self.palette.text);
+        x += self.scale.cover(font.measure(UI.editor_history())) + 8;
         self.small(x, y, "(H)", self.palette.muted);
         x += self.scale.cover(font.measure("(H)")) + 4;
         let offset = self.scale.cover(font.measure(prefix));
@@ -884,8 +884,8 @@ impl Paint<'_> {
                 self.small(x, r.y + 3, value.as_str(), self.palette.muted);
             }
         }
-        let label = if width(UI.calculator_memory) <= room {
-            UI.calculator_memory
+        let label = if width(UI.calculator_memory()) <= room {
+            UI.calculator_memory()
         } else {
             "M"
         };
@@ -896,9 +896,9 @@ impl Paint<'_> {
         let count = model.panel_rows();
         let memory = model.memory_open();
         let (title, empty) = if memory {
-            (UI.calculator_memory, UI.calculator_memory_empty)
+            (UI.calculator_memory(), UI.calculator_memory_empty())
         } else {
-            (UI.editor_history, UI.calculator_history_empty)
+            (UI.editor_history(), UI.calculator_history_empty())
         };
         let p = self.palette;
         // In a low window the buttons need this row, and name what is shown.
@@ -906,11 +906,11 @@ impl Paint<'_> {
             self.heading(layout.x, 1, title);
         }
         if model.clearing_history() {
-            let clear = layout.warning(UI.sheets_no_undo, |y, line| {
+            let clear = layout.warning(UI.sheets_no_undo(), |y, line| {
                 self.small(layout.x + 8, y, line, p.text);
             });
             let close = layout.history_action(model, 1);
-            for (id, (r, label)) in [(clear, UI.calculator_history_clear), (close, UI.close)]
+            for (id, (r, label)) in [(clear, UI.calculator_history_clear()), (close, UI.close())]
                 .into_iter()
                 .enumerate()
             {
@@ -924,7 +924,7 @@ impl Paint<'_> {
             // Longer than one line in some languages.
             let font = self.scale.font(Size::Small, Weight::Regular);
             let (room, mut y) = ((layout.width - 8) * self.scale, 70);
-            wrap(UI.calculator_history_session, font, room, |line| {
+            wrap(UI.calculator_history_session(), font, room, |line| {
                 self.small(layout.x + 8, y, line, p.muted);
                 y += 18;
             });
@@ -943,11 +943,11 @@ impl Paint<'_> {
             };
             let Some((formula, answer)) = row else {
                 let label = if memory && id + 1 < model.history_actions() {
-                    [UI.calculator_memory_store, "M+", "M-", "MC"][id - count]
+                    [UI.calculator_memory_store(), "M+", "M-", "MC"][id - count]
                 } else if !memory && count != 0 && id == count {
-                    UI.calculator_history_clear
+                    UI.calculator_history_clear()
                 } else {
-                    UI.close
+                    UI.close()
                 };
                 self.small(x, r.y + 3, label, p.text);
                 continue;
@@ -1057,7 +1057,7 @@ impl Paint<'_> {
         let label_x = layout.x + field::INSET;
         if !layout.compact
             || (label_x + 12) * self.scale
-                + label.measure(UI.calculator_expression)
+                + label.measure(UI.calculator_expression())
                 + font.measure("0")
                 <= origin
         {
@@ -1069,7 +1069,7 @@ impl Paint<'_> {
             self.canvas.text(
                 (label_x * self.scale) as i32,
                 label_y as i32,
-                UI.calculator_expression,
+                UI.calculator_expression(),
                 label,
                 self.palette.muted,
             );

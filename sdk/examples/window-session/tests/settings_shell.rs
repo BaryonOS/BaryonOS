@@ -14,7 +14,7 @@ use ui_core::{
 };
 
 fn expected(en: &'static str, nl: &'static str) -> &'static str {
-    match UI.language_tag {
+    match UI.language_tag() {
         "en" => en,
         "nl" => nl,
         tag => panic!("missing settings labels for {tag}"),
@@ -458,7 +458,7 @@ fn timer_review_exposes_both_choices_and_defaults_to_keep_at_double_text_size() 
         ] {
             key(&mut scene.shell, d, k);
         }
-        assert_eq!(scene.shell.heading(), UI.blank_proposal);
+        assert_eq!(scene.shell.heading(), UI.blank_proposal());
         for focus in [1, 2] {
             if focus == 2 {
                 key(&mut scene.shell, d, Tab);
@@ -467,7 +467,7 @@ fn timer_review_exposes_both_choices_and_defaults_to_keep_at_double_text_size() 
             let mut nodes = [Node::default(); MAX_SHELL_NODES];
             let count = scene.sem1_nodes(&mut nodes).unwrap();
             let rows = controls(&scene.shell, d);
-            for (index, label) in [(1, UI.keep_blank_never), (2, UI.apply_blank_5)] {
+            for (index, label) in [(1, UI.keep_blank_never()), (2, UI.apply_blank_5())] {
                 let id = scene.shell.control_id(index);
                 let node = nodes[..count]
                     .iter()
@@ -494,10 +494,10 @@ fn timer_review_exposes_both_choices_and_defaults_to_keep_at_double_text_size() 
         chord.modifiers.left_control = true;
         scene.shell.key(chord, d.0, d.1, d.2);
         assert!(scene.shell.take_settings_request().is_none());
-        assert_eq!(scene.shell.heading(), UI.blank_proposal);
+        assert_eq!(scene.shell.heading(), UI.blank_proposal());
         assert_eq!(scene.shell.focus(), 2);
         key(&mut scene.shell, d, Escape);
-        assert_eq!(scene.shell.heading(), UI.search_actions);
+        assert_eq!(scene.shell.heading(), UI.search_actions());
         assert_eq!(scene.shell.settings().timers, timers);
         assert!(scene.shell.take_settings_request().is_none());
     }
@@ -508,8 +508,8 @@ fn actual_scene_semantics_describe_settings_search_focus_and_notices_without_id_
     for d in DISPLAYS {
         let mut scene = Scene::new(d.0, d.1, d.2, [1, 2]).unwrap();
         scene.shell = enter(d);
-        click(&mut scene.shell, d, UI.display);
-        focus(&mut scene.shell, d, UI.dark);
+        click(&mut scene.shell, d, UI.display());
+        focus(&mut scene.shell, d, UI.dark());
         key(&mut scene.shell, d, PhysicalKey::Enter);
         let mut nodes = [Node::default(); MAX_SHELL_NODES];
         let count = scene.sem1_nodes(&mut nodes).unwrap();
@@ -525,7 +525,7 @@ fn actual_scene_semantics_describe_settings_search_focus_and_notices_without_id_
             .iter()
             .find(|n| n.states.contains(States::FOCUSED))
             .unwrap();
-        assert_eq!(focused.label, UI.light);
+        assert_eq!(focused.label, UI.light());
         let notice = nodes.iter().find(|n| n.role == Role::Status).unwrap();
         assert!(!notice.label.is_empty());
         assert_eq!(notice.label, scene.shell.notice());
@@ -548,8 +548,8 @@ fn network_observations_update_the_real_header_and_settings_without_internet_cla
         let mut shell = enter(d);
         assert_eq!(shell.network_status(), NetworkStatus::default());
         assert!(!shell.set_network_status(NetworkStatus::default()));
-        click(&mut shell, d, UI.display);
-        click(&mut shell, d, UI.dark);
+        click(&mut shell, d, UI.display());
+        click(&mut shell, d, UI.dark());
         let notice = shell.notice().to_string();
         assert!(!notice.is_empty());
         assert!(shell.set_network_status(without(State::NoCable)));
@@ -563,7 +563,7 @@ fn network_observations_update_the_real_header_and_settings_without_internet_cla
             d,
             expected("Network and internet", "Netwerk en internet"),
         );
-        assert_eq!(shell.detail(), UI.network_no_cable);
+        assert_eq!(shell.detail(), UI.network_no_cable());
         let no_network = render(&shell, d);
         let obtaining = without(State::Waiting);
         let focus = shell.focus();
@@ -599,7 +599,7 @@ fn network_observations_update_the_real_header_and_settings_without_internet_cla
         assert!(shell.detail().contains(" 1 h 29 min"));
         assert_ne!(online, render(&shell, d));
         assert!(shell.set_network_status(without(State::NoCable)));
-        assert_eq!(shell.detail(), UI.network_no_cable);
+        assert_eq!(shell.detail(), UI.network_no_cable());
         assert_eq!(shell.network_status().ipv4, 0);
         assert_eq!(no_network, render(&shell, d));
         assert!(shell.set_network_status(obtaining));
@@ -1023,7 +1023,7 @@ fn settings_search_edits_at_the_visible_caret_without_changing_the_zone() {
     assert_eq!(shell.page(), Page::Settings);
     assert!(shell.query().is_empty());
     let focused = controls(&shell, d)[shell.focus()];
-    assert_eq!(focused.label, UI.zone_utc);
+    assert_eq!(focused.label, UI.zone_utc());
     assert_ne!(focused.bounds.width, 0);
     assert_eq!(shell.settings().region, region);
 }
@@ -1057,11 +1057,11 @@ fn opening_a_setting_by_name_focuses_the_visible_row_without_applying_it() {
                     &[B, L, A, N, K],
                     expected("Blank screen · Never", "Zwart scherm · Nooit"),
                 ),
-                (&[L, A, N, G, U, A, G, E], UI.language),
-                (&[T, A, A, L], UI.language),
-                (&[T, I, M, E, Space, Z, O, N, E], UI.zone_utc),
-                (&[T, I, J, D, Z, O, N, E], UI.zone_utc),
-                (&[Z, O, N, E], UI.zone_utc),
+                (&[L, A, N, G, U, A, G, E], UI.language()),
+                (&[T, A, A, L], UI.language()),
+                (&[T, I, M, E, Space, Z, O, N, E], UI.zone_utc()),
+                (&[T, I, J, D, Z, O, N, E], UI.zone_utc()),
+                (&[Z, O, N, E], UI.zone_utc()),
                 (&[L, I, G, H, T], expected("Theme · Dark", "Thema · Donker")),
             ] {
                 let mut shell = enter(d);
@@ -1096,28 +1096,28 @@ fn quick_controls_use_real_settings_and_forget_the_selection_at_lock() {
     }
     for d in DISPLAYS {
         let mut shell = enter(d);
-        choose(&mut shell, d, UI.system);
-        choose(&mut shell, d, UI.quick_controls);
-        choose(&mut shell, d, UI.edit_pins);
-        choose(&mut shell, d, UI.keep_pointer);
-        choose(&mut shell, d, UI.dark);
+        choose(&mut shell, d, UI.system());
+        choose(&mut shell, d, UI.quick_controls());
+        choose(&mut shell, d, UI.edit_pins());
+        choose(&mut shell, d, UI.keep_pointer());
+        choose(&mut shell, d, UI.dark());
         assert_eq!(shell.settings().theme(), Theme::Dark);
-        choose(&mut shell, d, UI.finish_pins);
+        choose(&mut shell, d, UI.finish_pins());
         let entries = controls(&shell, d);
         let at = |label| entries.iter().position(|c| c.label == label).unwrap();
-        assert_eq!(at(UI.keep_pointer) + 1, at(UI.dark));
-        choose(&mut shell, d, UI.dark);
+        assert_eq!(at(UI.keep_pointer()) + 1, at(UI.dark()));
+        choose(&mut shell, d, UI.dark());
         assert_eq!(shell.settings().theme(), Theme::Light);
-        choose(&mut shell, d, UI.display);
-        choose(&mut shell, d, UI.light);
-        choose(&mut shell, d, UI.system);
-        choose(&mut shell, d, UI.quick_controls);
-        choose(&mut shell, d, UI.edit_pins);
-        choose(&mut shell, d, UI.keep_pointer);
-        choose(&mut shell, d, UI.finish_pins);
+        choose(&mut shell, d, UI.display());
+        choose(&mut shell, d, UI.light());
+        choose(&mut shell, d, UI.system());
+        choose(&mut shell, d, UI.quick_controls());
+        choose(&mut shell, d, UI.edit_pins());
+        choose(&mut shell, d, UI.keep_pointer());
+        choose(&mut shell, d, UI.finish_pins());
         assert!(!controls(&shell, d)
             .iter()
-            .any(|c| c.label == UI.keep_pointer));
+            .any(|c| c.label == UI.keep_pointer()));
         shell.lock();
         assert_eq!(shell.page(), Page::Lock);
         assert!(shell.settings().pins().is_empty());
@@ -1134,9 +1134,9 @@ fn pin_buttons_report_selection_and_share_the_text_size_control_at_two_hundred_p
             assert!(by_label(shell, d, label).bounds.width > 0);
             assert_eq!(click(shell, d, label), Command::None);
         };
-        activate(&mut scene.shell, UI.system);
-        activate(&mut scene.shell, UI.quick_controls);
-        activate(&mut scene.shell, UI.edit_pins);
+        activate(&mut scene.shell, UI.system());
+        activate(&mut scene.shell, UI.quick_controls());
+        activate(&mut scene.shell, UI.edit_pins());
         let identity = |shell: &Shell, label: &str| {
             shell.control_id(
                 controls(shell, d)
@@ -1145,29 +1145,29 @@ fn pin_buttons_report_selection_and_share_the_text_size_control_at_two_hundred_p
                     .unwrap(),
             )
         };
-        let pin = identity(&scene.shell, UI.text_size_100);
-        activate(&mut scene.shell, UI.text_size_100);
+        let pin = identity(&scene.shell, UI.text_size_100());
+        activate(&mut scene.shell, UI.text_size_100());
         let mut nodes = [Node::default(); MAX_SHELL_NODES];
         let count = scene.sem1_nodes(&mut nodes).unwrap();
         let pressed = nodes[..count].iter().find(|n| n.id == pin).unwrap();
         assert!(pressed.states.contains(States::PRESSED));
-        activate(&mut scene.shell, UI.finish_pins);
-        for label in [UI.text_size_100, UI.text_size_125, UI.text_size_150] {
+        activate(&mut scene.shell, UI.finish_pins());
+        for label in [UI.text_size_100(), UI.text_size_125(), UI.text_size_150()] {
             assert_ne!(identity(&scene.shell, label), pin);
             activate(&mut scene.shell, label);
         }
         assert_eq!(scene.shell.text_percent(), 200);
-        let size = by_label(&scene.shell, d, UI.text_size_200);
+        let size = by_label(&scene.shell, d, UI.text_size_200());
         assert!(size.bounds.width > 0);
-        let id = identity(&scene.shell, UI.text_size_200);
-        activate(&mut scene.shell, UI.quick_controls);
-        activate(&mut scene.shell, UI.display);
-        assert_eq!(identity(&scene.shell, UI.text_size_200), id);
-        activate(&mut scene.shell, UI.text_size_200);
+        let id = identity(&scene.shell, UI.text_size_200());
+        activate(&mut scene.shell, UI.quick_controls());
+        activate(&mut scene.shell, UI.display());
+        assert_eq!(identity(&scene.shell, UI.text_size_200()), id);
+        activate(&mut scene.shell, UI.text_size_200());
         assert_eq!(scene.shell.text_percent(), 100);
-        activate(&mut scene.shell, UI.system);
-        activate(&mut scene.shell, UI.quick_controls);
-        assert_eq!(identity(&scene.shell, UI.text_size_100), id);
+        activate(&mut scene.shell, UI.system());
+        activate(&mut scene.shell, UI.quick_controls());
+        assert_eq!(identity(&scene.shell, UI.text_size_100()), id);
     }
 }
 
@@ -1195,16 +1195,16 @@ fn keyboard_pins_all_controls_and_appends_a_reinstated_pin_at_double_text_size()
     for d in DISPLAYS {
         let mut shell = enter(d);
         for label in [
-            UI.display,
-            UI.text_size_100,
-            UI.text_size_125,
-            UI.text_size_150,
+            UI.display(),
+            UI.text_size_100(),
+            UI.text_size_125(),
+            UI.text_size_150(),
         ] {
             choose(&mut shell, d, label);
         }
         assert_eq!(shell.text_percent(), 200);
-        if by_label(&shell, d, UI.system).bounds.width == 0 {
-            choose(&mut shell, d, UI.display);
+        if by_label(&shell, d, UI.system()).bounds.width == 0 {
+            choose(&mut shell, d, UI.display());
             // In the compact category list System immediately precedes Display.
             shell.key(
                 event(PhysicalKey::Tab, KeyAction::Press, true),
@@ -1213,22 +1213,22 @@ fn keyboard_pins_all_controls_and_appends_a_reinstated_pin_at_double_text_size()
                 d.2,
             );
         }
-        for label in [UI.system, UI.quick_controls, UI.edit_pins] {
+        for label in [UI.system(), UI.quick_controls(), UI.edit_pins()] {
             choose(&mut shell, d, label);
         }
         let labels = [
-            UI.dark,
-            UI.reduce_on,
-            UI.motion_stop,
-            UI.text_size_200,
-            UI.pointer_standard,
-            UI.keep_pointer,
-            UI.primary_left,
-            UI.sticky_keys,
-            UI.blank_never,
-            UI.lock_5,
-            UI.language,
-            UI.zone_utc,
+            UI.dark(),
+            UI.reduce_on(),
+            UI.motion_stop(),
+            UI.text_size_200(),
+            UI.pointer_standard(),
+            UI.keep_pointer(),
+            UI.primary_left(),
+            UI.sticky_keys(),
+            UI.blank_never(),
+            UI.lock_5(),
+            UI.language(),
+            UI.zone_utc(),
         ];
         let values = |s: &Shell| {
             let state = s.settings();
@@ -1239,7 +1239,7 @@ fn keyboard_pins_all_controls_and_appends_a_reinstated_pin_at_double_text_size()
                 state.input,
                 state.timers,
                 state.region,
-                UI.language_tag,
+                UI.language_tag(),
             )
         };
         let initial = values(&shell);
@@ -1252,9 +1252,9 @@ fn keyboard_pins_all_controls_and_appends_a_reinstated_pin_at_double_text_size()
             assert_eq!(values(&shell), initial);
         }
         let check = |shell: &mut Shell, expected: &[&str]| {
-            choose(shell, d, UI.finish_pins);
+            choose(shell, d, UI.finish_pins());
             assert_eq!(shell.settings().pins().len(), expected.len());
-            reach(shell, d, UI.edit_pins);
+            reach(shell, d, UI.edit_pins());
             let first = shell.focus() + 1;
             for (i, &label) in expected.iter().enumerate() {
                 reach(shell, d, label);
@@ -1264,10 +1264,10 @@ fn keyboard_pins_all_controls_and_appends_a_reinstated_pin_at_double_text_size()
         };
         check(&mut shell, &order);
         let removed = order.remove(5);
-        choose(&mut shell, d, UI.edit_pins);
+        choose(&mut shell, d, UI.edit_pins());
         choose(&mut shell, d, removed);
         check(&mut shell, &order);
-        choose(&mut shell, d, UI.edit_pins);
+        choose(&mut shell, d, UI.edit_pins());
         choose(&mut shell, d, removed);
         order.push(removed);
         check(&mut shell, &order);

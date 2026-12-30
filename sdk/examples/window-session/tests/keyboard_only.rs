@@ -405,7 +405,7 @@ fn search_field_is_a_text_field_whose_enter_launches_the_first_result() {
 #[test]
 fn localized_sign_in_and_setup() {
     // Expected literals per active locale; any other tag is a failure.
-    let tag = nieuw_os_graphics::text::labels::UI.language_tag;
+    let tag = nieuw_os_graphics::text::labels::UI.language_tag();
     let (heading, warning, language) = match tag {
         "en" => (
             "Sign in",
@@ -434,7 +434,7 @@ fn localized_sign_in_and_setup() {
 
 #[test]
 fn session_and_onboarding_text_fields_focus_on_click_and_advance_on_enter() {
-    let dutch = match nieuw_os_graphics::text::labels::UI.language_tag {
+    let dutch = match nieuw_os_graphics::text::labels::UI.language_tag() {
         "en" => false,
         "nl" => true,
         tag => panic!("Missing session assertions for {tag}"),
