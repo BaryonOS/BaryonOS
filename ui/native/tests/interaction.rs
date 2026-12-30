@@ -2172,9 +2172,8 @@ fn files_versions_rejects_stale_then_opens_the_selected_revision_impl() {
         .all(|r| matches!(r.operation, wire::STAT | wire::READ | wire::VERSION_STAT)));
     ui.deliver(envelope(12, 1, key(PhysicalKey::Escape)))
         .unwrap();
-    assert_eq!(ui.view().screen, Screen::Editor);
-    assert_eq!(ui.view().focus, Focus::Document);
-    ui.request_back().unwrap();
+    // Opened from the list, so Escape leads back to the list.
+    assert_eq!(ui.view().screen, Screen::Material);
     // The host owns Ctrl+Alt+H. Alt+H acts on the current detail only.
     for (sequence, control) in [(13, true), (14, false)] {
         ui.deliver(envelope(
@@ -2198,8 +2197,8 @@ fn files_versions_rejects_stale_then_opens_the_selected_revision_impl() {
     assert_eq!(ui.view().screen, Screen::History);
     assert_eq!(ui.view().contents, Some("Other"));
     assert_eq!(ui.view().proposed, None);
-    assert_eq!(ui.view().status, Status::PreviewUnavailable);
-    assert_eq!(ui.view().focus, Focus::FormCancel);
+    assert_eq!(ui.view().status, Status::NoVersions);
+    assert_eq!(ui.view().focus, Focus::HistoryVersion(3));
 }
 scenario!(
     files_versions_rejects_stale_then_opens_the_selected_revision,

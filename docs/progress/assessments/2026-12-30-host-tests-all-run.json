@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "8ce18607079bdc0a747cfc0fd5b7eec81f3ca85d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/disk-record-test",
+  "task": "Run every host test in tests/ in CI (#2293)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. 48 test files in tests/ ran in no workflow and three had gone stale. The three are repaired, all run in ci.yml#host-quality, and a test fails when a file is forgotten. No criterion gained formal acceptance."
+}

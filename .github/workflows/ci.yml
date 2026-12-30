@@ -342,7 +342,14 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
-          for pattern in test_common.py test_preflight.py test_build_paths.py test_guest_harness.py test_m1_artifact_binding.py 'test_m6b_*.py' 'test_m6c_*.py'; do
+          # Every file in tests/ runs in one of the workflows; test_every_host_test_file_runs proves it (#2293).
+          for pattern in test_common.py test_preflight.py test_build_paths.py test_guest_harness.py test_m1_artifact_binding.py 'test_m6b_*.py' 'test_m6c_*.py' \
+              'test_capture_*.py' test_disk_record_gate.py test_ed25519_dependency_contract.py test_evidence_files.py test_gitignore_privacy.py \
+              'test_graphics_*.py' 'test_installer_*.py' 'test_keyring_*.py' test_m5_disk.py 'test_m6_*.py' test_m6d_m6b_audit.py test_net_peer.py \
+              test_privacy_artifact_scan.py test_product_boot.py 'test_public*.py' test_qsim_harness.py test_quality_runners.py test_quantum_verify.py \
+              'test_run_*.py' test_serial_product.py test_settings_service_readiness.py 'test_sign*.py' test_storage_backend_replay.py \
+              'test_supervisor_*.py' test_task_grant_fixture_profile.py 'test_tcp_*.py' test_tool_versions.py 'test_update_*.py' \
+              test_virtio_read_pair_admission.py test_window_session_build_flags.py; do
             coverage run --parallel-mode -m unittest discover -s tests -p "$pattern"
           done
       - name: Combine Python coverage and emit cobertura

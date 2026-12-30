@@ -214,6 +214,7 @@ pub struct Service {
     /// No Key Service exists, so no keys can live.
     keyless: bool,
     update_trial: bool,
+    recovery_copy: bool,
 }
 
 impl Service {
@@ -247,6 +248,7 @@ impl Service {
             recovery: false,
             keyless: false,
             update_trial: false,
+            recovery_copy: false,
         }
     }
 
@@ -263,6 +265,14 @@ impl Service {
     pub fn in_update_trial(self, update_trial: bool) -> Self {
         Self {
             update_trial,
+            ..self
+        }
+    }
+
+    /// Every reply says that the recovery copy runs. Only for the page that tells it.
+    pub fn in_recovery_copy(self, recovery_copy: bool) -> Self {
+        Self {
+            recovery_copy,
             ..self
         }
     }
@@ -319,7 +329,8 @@ impl Service {
                 } else {
                     0
                 }
-                | if self.update_trial { UPDATE_TRIAL } else { 0 },
+                | if self.update_trial { UPDATE_TRIAL } else { 0 }
+                | if self.recovery_copy { RECOVERY_COPY } else { 0 },
             failures: self.failures,
             retry_after_ms: self.retry_at.saturating_sub(now).saturating_mul(1000) / self.hz.max(1),
         }
