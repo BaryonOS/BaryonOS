@@ -3,10 +3,11 @@
 ## Shared virtio-snd controller — 30 December 2026
 
 Candidate `db86aff1f108` replaces the kernel audio executor with the shared
-`Controller<Access>`. PCI selection, mappings, six pinned pages, the independent
-RO used-ring alias and full fence/terminal error handling remain in the kernel
-adapter. No dependency or capture path is added; production audio rights and
-deadlines are unchanged.
+`Controller<Access>`. PCI selection, mappings, six pinned pages and the
+independent RO used-ring alias remain kernel-owned. The shared controller
+preserves the full fence; the kernel caller preserves fence-before-terminal
+error handling. No dependency or capture path is added; production audio
+rights and deadlines are unchanged.
 
 The driver passes 94 host tests, Clippy, formatting and bare x86/ARM builds.
 Four final kernel profiles and the five existing T3a plus two PCM guest cases
