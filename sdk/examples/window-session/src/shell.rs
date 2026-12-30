@@ -7830,7 +7830,9 @@ mod profile_input_tests {
                         .join(" ")
                 };
                 assert!(words(&all).contains(UI.system_damaged_why()), "{all}");
-                assert!(!all.contains(shell.footer_text()), "{all}");
+                // The bar of the start that tries the desktop says the same, and only the bar.
+                let said = all.matches(shell.footer_text()).count();
+                assert!(said <= usize::from(TRY), "{all}");
                 // The text ends above the first button, and both are on the screen.
                 let rows = shell.wrapped(shell.detail(), p.width - 24 * s, s).count() as u32;
                 let font = shell.font(Size::Body, Weight::Regular, s);
