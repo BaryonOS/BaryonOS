@@ -1415,10 +1415,16 @@ tar() { echo extracted; exit 99; }
         ])
         upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
         self.assertLess(steps.index(account), steps.index(upload))
-        report = "build/a/run/installer-kernel/account.json"
+        # One day of use on that same installation, with its own report.
+        day = steps[steps.index(account) + 1]
+        self.assertEqual(day["run"], "python3 -B -u tools/run_installed_day.py")
+        self.assertEqual(day["if"], "${{ !cancelled() && steps.account.outcome == 'success' }}")
+        self.assertFalse(day.get("continue-on-error"))
+        self.assertEqual(day["env"], {"NOS_BUILD_DIR": account["env"]["NOS_BUILD_DIR"]})
+        reports = [f"build/a/run/installer-kernel/{name}.json" for name in ("account", "day")]
         for key in ("path", "required-paths"):
             self.assertEqual([path for path in upload["with"][key].splitlines()
-                              if path.startswith("build/a/")], [report])
+                              if path.startswith("build/a/")], reports)
 
     def test_nightly_account_inventory_failure_stops_before_boot(self):
         job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["desktop"]
