@@ -1266,9 +1266,8 @@ mod tests {
         let known = discover(&handoff, &mut fixture);
         assert_eq!(known.tpm, TpmTable::Absent);
         let root = |tables: &[u64]| {
-            let body: Vec<u8> = [0x2000]
+            let body: Vec<u8> = tables
                 .iter()
-                .chain(tables)
                 .flat_map(|at: &u64| at.to_le_bytes())
                 .collect();
             table(b"XSDT", &body)
@@ -1278,7 +1277,7 @@ mod tests {
         body[4..12].copy_from_slice(&0x1_fd21_0040_u64.to_le_bytes());
         body[12..16].copy_from_slice(&7_u32.to_le_bytes());
         let good = table(b"TPM2", &body);
-        fixture.tables[0].1 = root(&[0x4000]);
+        fixture.tables[0].1 = root(&[0x2000, 0x4000]);
         fixture.tables.push((0x4000, good.clone()));
         let found = TpmTable::Found {
             start_method: 7,
@@ -1289,27 +1288,44 @@ mod tests {
         fixture.tables[last].1 = table(b"TPM2", &body[..16]);
         assert_eq!(discover(&handoff, &mut fixture).tpm, found);
 
+        // The kernel reuses one result: what an earlier search found does not count as a repeat.
+        let mut result = Discovery::empty(Availability::MissingHandoff);
+        for _ in 0..2 {
+            discover_into(&handoff, &mut fixture, &mut Scratch::new(), &mut result);
+            assert_eq!(result.tpm, found);
+        }
+
         let mut checksum = good.clone();
         checksum[45] ^= 1;
+        // Readable up to its header, and no further.
+        let mut cut = good.clone();
+        cut.truncate(ACPI_HEADER_SIZE);
         for bad in [
             checksum,
+            cut,
             table(b"TPM2", &body[..15]),
             table(b"TPM2", &[0; MAX_TABLE_SIZE]),
         ] {
             fixture.tables[last].1 = bad;
-            let result = discover(&handoff, &mut fixture);
-            assert_eq!(result.tpm, TpmTable::Unclear);
-            // All other inventory stays.
-            assert_eq!(
-                Discovery {
-                    tpm: known.tpm,
-                    ..result
-                },
-                known
-            );
+            // All other inventory stays, also that of a table that comes after it.
+            for order in [[0x2000, 0x4000], [0x4000, 0x2000]] {
+                fixture.tables[0].1 = root(&order);
+                let result = discover(&handoff, &mut fixture);
+                assert_eq!(result.tpm, TpmTable::Unclear);
+                assert_eq!(
+                    Discovery {
+                        tpm: known.tpm,
+                        ..result
+                    },
+                    known
+                );
+            }
         }
         fixture.tables[last].1 = good;
-        for repeated in [&[0x4000, 0x4000][..], &[0x4000; 3]] {
+        for repeated in [
+            &[0x2000, 0x4000, 0x4000][..],
+            &[0x2000, 0x4000, 0x4000, 0x4000],
+        ] {
             fixture.tables[0].1 = root(repeated);
             assert_eq!(discover(&handoff, &mut fixture).tpm, TpmTable::Unclear);
         }
