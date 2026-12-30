@@ -1,40 +1,27 @@
-<!-- source: 494475d7 status: ai-verified -->
+<!-- source: 72f51abd status: ai-verified -->
 <header class="wrap app-intro">
-<h1 id="h1">¿Puedo pasarme ya a Baryon OS?</h1>
-<p class="lead">Baryon OS funciona en una máquina virtual de pruebas. Todavía no hay una versión para usar a diario en tu PC.</p>
-<p>Conserva tu instalación actual. Una prueba virtual satisfactoria no garantiza que funcione tu equipo.</p>
-<p><a href="/docs/hardware/">Comprobar los requisitos de hardware [[i-fwd]]</a></p>
+<h1 id="h1">Lo que funciona y lo que no</h1>
+<p class="lead">Baryon OS funciona en máquinas virtuales, para pruebas. Todavía no hay una versión para el uso diario en tu PC.</p>
+<p>Conserva tu sistema actual. Una prueba en una máquina virtual no demuestra que tu propio equipo vaya a funcionar.</p>
+<p><a href="/docs/hardware/">Requisitos de hardware [[i-fwd]]</a></p>
 </header>
 <section id="parts" class="chap" aria-labelledby="h-parts">
-<div class="wrap"><div class="say">
-<h2 id="h-parts">¿Hasta dónde llega cada parte?</h2>
-<p>La captura de la prueba en QEMU muestra Archivos y Calculadora a la vez. En la versión de prueba, Archivos puede abrir todos los documentos y pasar una tabla a Hojas de cálculo. Esa aplicación solo recibe acceso a esa tabla.</p>
-<p><a href="/docs/testing/#example-2">Ver la captura de la prueba [[i-fwd]]</a> · <code>native-window-session-net</code> · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a> · 2026-12-24</p>
-<p>En una prueba independiente en una máquina virtual, Baryon OS se instaló en un disco virtual vacío y arrancó sin el medio de instalación.</p>
-<p>En una versión de prueba con un chip de seguridad virtual fue posible crear una cuenta, volver a iniciar sesión y abrir de nuevo el trabajo guardado.</p>
-<p>La prueba consistió en dañar el sistema instalado en una copia del disco virtual. Baryon OS arrancó desde la imagen de recuperación sin escribir en ese disco. La prueba no evaluó si era posible recuperar documentos perdidos.</p>
+<div class="wrap">
+<h2 id="h-parts">El estado de cada parte</h2>
+<p>Todos los resultados siguientes proceden de máquinas virtuales. <a href="/docs/testing/#example-2">Ver la captura de la prueba [[i-fwd]]</a></p>
+<dl class="home-facts"><div><dt>Instalación</dt><dd>Un medio USB instala el sistema en un disco virtual vacío. Después el sistema arranca desde ese disco, sin el medio. <span class="small">Informe de la prueba <a href="https://github.com/BaryonOS/BaryonOS/pull/1956">#1956</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/1957">#1957</a></span></dd></div><div><dt>Cuenta e inicio de sesión</dt><dd>En el primer arranque creas una cuenta con contraseña. Tras apagar, vuelves a iniciar sesión y encuentras tu documento guardado. Para ello hace falta un chip de seguridad; en las pruebas se usó uno virtual. <span class="small">Informe de la prueba <a href="https://github.com/BaryonOS/BaryonOS/pull/2044">#2044</a></span></dd></div><div><dt>Archivos</dt><dd>Escribir, organizar documentos de texto, buscar en ellos, comparar versiones anteriores y restaurar documentos eliminados. Guardas tú mismo. <span class="small">Informe de la prueba <a href="https://github.com/BaryonOS/BaryonOS/pull/1876">#1876</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/2127">#2127</a></span></dd></div><div><dt>Hojas de cálculo</dt><dd>Abrir una tabla (CSV) desde Archivos, calcular con fórmulas y guardar. La aplicación solo tiene acceso a esa tabla. <span class="small">Informe de la prueba <a href="https://github.com/BaryonOS/BaryonOS/pull/1794">#1794</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/1991">#1991</a></span></dd></div><div><dt>Escritorio</dt><dd>Barra de tareas, menú, ventanas móviles, temas claro y oscuro, texto más grande y teclado en pantalla. El nuevo diseño todavía no está incluido.</dd></div><div><dt>Idiomas</dt><dd>24 idiomas. La IA hizo y revisó las traducciones; ninguna persona las ha revisado.</dd></div><div><dt>Recuperación</dt><dd>Con una imagen del sistema dañada, el ordenador arrancó desde su copia de recuperación sin escribir en el disco. La prueba no incluyó documentos perdidos. <span class="small">Informe de la prueba <a href="https://github.com/BaryonOS/BaryonOS/pull/2079">#2079</a></span></dd></div><div><dt>Servicios que fallan</dt><dd>Los servicios de red, almacenamiento y pantalla se sustituyen cuando fallan, un número limitado de veces. <span class="small">Informe de la prueba <a href="https://github.com/BaryonOS/BaryonOS/pull/1898">#1898</a></span></dd></div><div><dt>Red</dt><dd>La versión de prueba obtiene una dirección de red en la máquina virtual. El permiso por aplicación solo existe en ensayos.</dd></div><div><dt>IA en tu propio dispositivo</dt><dd>Un pequeño cálculo se ejecutó en una versión de prueba. Todavía no funciona ningún modelo real en el sistema.</dd></div></dl>
 <p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Prueba de recuperación del sistema · 103fecbbef · 2026-12-28</a></p>
-<div id="parts7" class="say">
-<p><b>El kernel.</b> Las partes demostradas todavía no forman un sistema completo.</p>
-<p><b>Documentos.</b> Todavía guardas a mano. El texto sin guardar puede perderse si se va la luz.</p>
-<p><b>Después de un fallo.</b> Un servicio de red que falla se sustituye, con un límite de veces. Aún falta la recuperación completa que se exige para publicar una versión.</p>
-<p><b>Escritorio y ventanas.</b> El nuevo diseño todavía no está incluido.</p>
-<p><b>Red.</b> Esto se mostró en una versión de prueba. Las ventanas que te piden permiso solo existen en pruebas.</p>
-<p><b>Ajustes.</b> Aún no se ha mostrado del todo que se conserven tras un reinicio.</p>
-<p><b>Idiomas y teclado.</b> Probados en parte en un ordenador de pruebas. Ninguna persona ha revisado las traducciones.</p>
-<p><b>IA en tu propio dispositivo.</b> Una pequeña prueba de cálculo funcionó en una versión de prueba. Todavía no funciona ningún modelo real en el sistema.</p>
-</div>
-</div></div></section>
+</div></section>
 <section id="left" class="chap wide" aria-labelledby="h-left">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-left">¿Qué falta todavía para el uso diario?</h2>
-<p>Sin fecha: algo solo cuenta cuando está demostrado.</p></header>
+<h2 id="h-left">Lo que falta para el uso diario</h2>
+<p>No hay fecha. Una parte solo cuenta cuando está demostrada.</p></header>
 <ul class="plates six small">
 <li class="plan">[[i-device]]<b>Ordenadores reales</b></li>
 <li class="plan">[[i-apps]]<b>Aplicaciones cotidianas</b></li>
-<li class="plan">[[i-user]]<b>Inicio de sesión</b></li>
-<li class="plan">[[i-download]]<b>Instalación segura</b></li>
+<li class="plan">[[i-user]]<b>Varias personas en un ordenador</b></li>
+<li class="plan">[[i-download]]<b>Instalar en un PC real</b></li>
 <li class="plan">[[i-lock]]<b>Almacena­miento cifrado, en varios dispositivos</b></li>
 <li class="plan">[[try-undo]]<b>Recuperación completa</b></li>
 <li class="plan">[[v-mb-help]]<b>Que todo el mundo pueda usarlo</b></li>
@@ -46,7 +33,7 @@
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">A continuación</p><a class="go1" href="/docs/privacy/">
-<h2 id="h-next">¿Quién puede ver qué sobre ti?</h2><span>Una aplicación, el Asistente, el almacenamiento compartido y este sitio.</span>[[i-fwd]]</a>
+<h2 id="h-next">Quién puede ver qué sobre ti</h2><span>Una aplicación, el Asistente, el almacenamiento compartido y este sitio.</span>[[i-fwd]]</a>
 <div class="onward">
 <h3>Más sobre esto</h3>
 <ul>

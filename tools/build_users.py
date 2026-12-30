@@ -7,18 +7,34 @@ from pathlib import Path
 import re
 import shutil
 import struct
+import subprocess
 from common import ROOT, BUILD, environment, run_logged, save_json, sha256
 
 
-def path_remaps(env):
+def path_remaps(env, *, cargo=True):
     """B04: keep checkout, toolchain source and registry paths out of native ELFs."""
     home = Path(env.get("HOME") or Path.home())
     rustup_home = Path(env.get("RUSTUP_HOME") or home / ".rustup").absolute()
     cargo_home = Path(env.get("CARGO_HOME") or home / ".cargo").absolute()
+    flags = [f"--remap-path-prefix={ROOT}=/baryon-os",
+             f"--remap-path-prefix={rustup_home}=/rustup-home"]
+    if env.get("PATH"):
+        compiler = [env["RUSTC"]] if cargo and env.get("RUSTC") else ["rustc", "+1.100.0"]
+
+        def query(*args):
+            return subprocess.check_output([*compiler, *args], cwd=ROOT, env=env, text=True, timeout=15).strip()
+
+        # With rust-src installed, rustc can expand the standard library's virtual paths.
+        # Restore the same /rustc/<commit> prefix as a minimal toolchain.
+        source = Path(query("--print", "sysroot")) / "lib/rustlib/src/rust"
+        if source.is_dir():
+            commit = re.search(r"^commit-hash: ([0-9a-f]{40})$", query("-vV"), re.MULTILINE)
+            if not commit:
+                raise ValueError("Missing Rust compiler source revision")
+            flags.append(f"--remap-path-prefix={source}=/rustc/{commit[1]}")
     # rustc applies the last matching prefix. Keep Cargo last for nested registries.
-    return [f"--remap-path-prefix={ROOT}=/baryon-os",
-            f"--remap-path-prefix={rustup_home}=/rustup-home",
-            f"--remap-path-prefix={cargo_home}=/cargo-home"]
+    flags.append(f"--remap-path-prefix={cargo_home}=/cargo-home")
+    return flags
 
 
 SDK_DEPENDENCY_ID = "registry+https://github.com/rust-lang/crates.io-index#zeroize@1.9.2"
@@ -168,7 +184,7 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
     output.parent.mkdir(parents=True, exist_ok=True)
     source = ROOT / f"userspace/{source_stem}.rs"
     linker = ROOT / f"userspace/{linker_name}"
-    remaps = path_remaps(environment())
+    remaps = path_remaps(environment(), cargo=False)
     args = ["rustc", "+1.100.0", "--edition=2021", "--crate-type=bin", f"--crate-name=os_user_{stem}",
             "--target=x86_64-unknown-none", "-C", "panic=abort", "-C", "opt-level=2",
             "-C", "code-model=small", "-C", "relocation-model=static", "-C", "no-redzone=yes",

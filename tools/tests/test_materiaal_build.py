@@ -227,6 +227,39 @@ class DocumentAppBuild(unittest.TestCase):
                 self.assertEqual(fixture.exists(), app == "image-viewer")
 
 
+    def test_isolated_workspace_tracks_inputs_without_unrelated_kernel_edits(self):
+        with checkout_fixture() as tmp:
+            root = Path(tmp)
+            relative = Path("sdk/examples/calculator")
+            example = root / relative
+            example.mkdir(parents=True)
+            shared = Path("sdk/examples/window-session/src/probe.rs")
+            inputs = {relative / "Cargo.toml", relative / "linker.ld", shared}
+            for file in inputs | {relative / "Cargo.lock", Path(".cargo/config.toml"), Path("rust-toolchain.toml")}:
+                (root / file).parent.mkdir(parents=True, exist_ok=True)
+                (root / file).write_bytes((builder.ROOT / file).read_bytes())
+
+            def workspace():
+                with builder.native_workspace(example, {}, "native") as staged:
+                    return staged
+
+            with (patch.object(builder, "ROOT", root), patch.object(builder, "sources", return_value=inputs),
+                  patch.dict(os.environ, NOS_BUILD_DIR=str(root / "build"))):
+                before = workspace()
+                (root / "kernel").mkdir()
+                (root / "kernel/unrelated.rs").write_text("// unrelated")
+                self.assertEqual(workspace(), before)
+                for file in (shared, relative / "linker.ld", relative / "Cargo.lock", Path(".cargo/config.toml"),
+                             Path("rust-toolchain.toml")):
+                    path = root / file
+                    stamp = path.stat().st_mtime_ns
+                    original = path.read_bytes()
+                    path.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+                    os.utime(path, ns=(stamp, stamp))
+                    self.assertNotEqual(workspace(), before, file)
+                    path.write_bytes(original)
+                    self.assertEqual(workspace(), before, file)
+
     def test_document_workspace_changes_with_content_even_at_equal_timestamp(self):
         with checkout_fixture() as tmp:
             root = Path(tmp)
