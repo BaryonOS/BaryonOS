@@ -14,6 +14,9 @@ variables and the TPM of that start:
 - `tpm-lost` and `store-lost`: the TPM gives no answer to the password, or the settings service ends during the check
   of it. The kernel does not confirm the release and restarts; in the next start the password opens and it does.
 - `damaged`: release 3 does not match its signature. Release 1 starts and the password opens.
+- `both-damaged`: neither slot holds a release that matches its signature, so the recovery copy starts. The right
+  password opens nothing, and Restart and Shut down end it. Each start leaves every byte of the update store and of
+  the volume as it was. With the release back in its slot the password opens again.
 - `unsigned`: another loader starts the same kernel without the signed start. The right password opens nothing. The
   signed start afterwards opens with it.
 - `ended`, `settings-ended`, `unreadable` and `silent`: the desktop of release 3 is healthy, but its sign-in service
@@ -29,6 +32,7 @@ Nothing here shows encrypted files."""
 from __future__ import annotations
 import argparse
 import contextlib
+import itertools
 import re
 import shutil
 import sys
@@ -53,6 +57,8 @@ READ = 3  # `OP_READ` in sdk/examples/settings-volume/src/records.rs
 RELEASE = [rpb.EMPTY_B, *rpb.FLOOR_1]
 EXHAUSTED = "BOOT:TRIAL:EXHAUSTED:3"
 REFUSED = ["BOOT:TRIAL:REFUSED:3", *rpb.FLOOR_1]
+RECOVERS = [rpb.LOST_A, rpb.LOST_B, rpb.EMPTY_R1, *rpb.FLOOR_1[:2], "BOOT:FAIL:NO_VALID_SLOT",
+            "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"]
 DAMAGED = ["BOOT:SLOT:B:REJECTED:DIGEST", *rpb.FLOOR_1]
 
 
@@ -167,6 +173,30 @@ class Refused(rsi.Second):
                 raise RuntimeError(f"page {self.page} after a password in an unsigned start")
         self.note("right password refused")
         self.gone(rsi.SECRET)
+
+
+class Restarts(rsi.Look):
+    """Tries the right password in a start of the recovery copy, then presses Restart."""
+    power, ends = "restart", b"POWER:RESET:WRITE"
+
+    def steps(self):
+        yield from self.form()
+        self.type(rsi.SECRET)
+        self.press("ret")
+        yield from self.look("a password in the recovery copy", 60)
+        if self.page != rsi.AUTH:
+            raise RuntimeError(f"page {self.page} after a password in the recovery copy")
+        self.gone(rsi.SECRET)
+        # Nothing has the focus at first: Restart is the first control and Shut down the second.
+        for _ in range(1 if self.power == "restart" else 2):
+            self.press("tab")
+        self.note(f"asks to {self.power}")
+        self.press("ret")
+        yield lambda: self.ends in self.serial
+
+
+class ShutsDown(Restarts):
+    power, ends = "shut down", b"POWER:S5:WRITE"
 
 
 class NoAccount(rsi.Look):
@@ -410,6 +440,35 @@ def damaged(computer: Computer) -> None:
     expect("failed attempts in the TPM", result["tpm_failed_attempts"], 0)
 
 
+def both_damaged(computer: Computer) -> None:
+    whole = computer.state[0]
+    store = bytearray(whole)
+    rpb.place(store, "B", "d1")
+    rpb.ru.mutate(store, [("flip_image", "A", 1000), ("flip_image", "B", 1000)])
+    computer.state = bytes(store), computer.state[1]
+    before = computer.state[0], computer.volume
+    for person in (Restarts, ShutsDown):
+        result = computer.boot(person, RECOVERS, runs=False)
+        expect("the last step", result["actions"][-1]["step"], f"asks to {person.power}")
+        # The page tells the person that this start did not change the files.
+        for name, old, new in zip(("update store", "volume"), before, (computer.state[0], computer.volume)):
+            if changed := changes(old, new):
+                raise ValueError(f"the {name} changed in sectors {changed}")
+    expect("the version floor", rpb.live_floor(computer.state[1]), 1)
+    computer.state = whole, computer.state[1]
+    result = computer.boot(SignIn, RELEASE)
+    expect("failed attempts in the TPM", result["tpm_failed_attempts"], 0)
+
+
+def changes(old: bytes, new: bytes, most: int = 8) -> list[int]:
+    """The first sectors that differ; a changed length counts as its first extra or missing sector."""
+    if old == new:
+        return []
+    size = max(len(old), len(new))
+    found = (at // 512 for at in range(0, size, 512) if old[at:at + 512] != new[at:at + 512])
+    return list(itertools.islice(found, most))
+
+
 def unsigned(computer: Computer) -> None:
     computer.boot(Refused, [], signed=False)
     result = computer.boot(SignIn, RELEASE)
@@ -445,7 +504,7 @@ def without_accounts(volume: bytes) -> bytes:
     return bytes(changed)
 
 
-CASES = {"update": update, "fallback": fallback, "damaged": damaged, "unsigned": unsigned, "no-account": no_account,
+CASES = {"update": update, "fallback": fallback, "damaged": damaged, "both-damaged": both_damaged, "unsigned": unsigned, "no-account": no_account,
          "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent),
          "no-page": refused(NoPage), "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost)}
 
