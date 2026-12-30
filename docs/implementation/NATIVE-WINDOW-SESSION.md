@@ -209,7 +209,7 @@ later request of the app, another window size and the end of the app end the wai
 message can arrive when the app is awake already, so the input client passes over it. Only
 a message of the compositor itself counts.
 
-When the display ends, the kernel closes the channels of the app. The wait then returns
+When the display ends, init has the kernel close the channels of the app. The wait then returns
 an error, the next question shows the loss, and the app waits for its new channels.
 
 Diagnostics, Photos and Calculator sleep this way. Files and Spreadsheets still ask at every

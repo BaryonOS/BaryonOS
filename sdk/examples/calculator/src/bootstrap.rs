@@ -308,7 +308,7 @@ pub mod presentation {
 
     /// End one turn of a format app. A `quiet` turn found no input and has a
     /// complete frame on screen: it sleeps until init speaks or the next clock
-    /// tick, because input has no wake-up of its own (see `idle.rs`).
+    /// tick, because it did not ask the compositor to wake it (see `idle.rs`).
     pub fn end_turn(quiet: bool, control: ReceiveEndpoint) -> Result<(), Error> {
         if !quiet || !supports_ipc_wait(native::abi_info()?) {
             return native::yield_now();
