@@ -1723,7 +1723,9 @@ python3() {
                 for call in calls:
                     role, *paths = call.split()
                     folder = "system-ci" if role in lanes[0] else "tcp-loss-ci" if role == "loss" else "tcp-ci"
-                    self.assertEqual(paths, [f"{tmp}/{base}/{folder}" for base in ("build", "target", "target")])
+                    native = "tcp-ci" if role == "loss" else folder
+                    self.assertEqual(paths, [f"{tmp}/build/{folder}", f"{tmp}/target/{native}",
+                                             f"{tmp}/target/{folder}"])
 
     def test_native_system_fetches_independent_manifests_before_offline_tests(self):
         steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
@@ -1740,8 +1742,11 @@ python3() {
 
     def test_native_system_joins_independent_network_suites_before_capture(self):
         # CI-HOSTED: simulate each failure in the actual shell step, without running a guest.
-        steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
+        job = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]
+        steps = job["steps"]
         pair, = [s for s in steps if "tools/test_net_system.py" in s.get("run", "")]
+        tcp, = [s for s in steps if "tools/test_tcp_system.py" in s.get("run", "")]
+        self.assertLess(steps.index(tcp), steps.index(pair))
         self.assertNotIn("if", pair)
         fixture = r'''
 python3() {
@@ -1765,7 +1770,8 @@ python3() {
         for fail in ("none", "net", "capture", *roles):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
-                env = {k: v.replace("${{ github.workspace }}", directory) for k, v in pair["env"].items()}
+                settings = {**job["env"], **pair["env"]}
+                env = {k: v.replace("${{ github.workspace }}", directory) for k, v in settings.items()}
                 env.update(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, FAIL=fail)
                 result = subprocess.run(["bash", "-eo", "pipefail", "-c", fixture + pair["run"]],
                                         cwd=root, env=env, capture_output=True, timeout=10)
@@ -1775,10 +1781,12 @@ python3() {
                     expected = [*expected, "capture"]
                 self.assertEqual((root / "order").read_text().splitlines(), expected)
                 for role in ["net", *expected]:
-                    target = "system-net-ci" if role in ("net", "capture") else "net-link-ci"
-                    build = "net-link-storm-ci" if role in ("rebuild", "storm") else target
+                    network = role in ("net", "capture")
+                    native = "system-ci" if network else "tcp-ci"
+                    host = "system-net-ci" if network else "net-link-ci"
+                    build = "net-link-storm-ci" if role in ("rebuild", "storm") else host
                     self.assertEqual((root / role).read_text().splitlines(), [
-                        str(root / "build" / build), str(root / "target" / target), str(root / "target" / target)])
+                        str(root / "build" / build), str(root / "target" / native), str(root / "target" / host)])
 
     def test_public_prs_keep_minimal_token_permissions(self):
         """Allow narrowly scoped writes only for CodeQL, orphan-run cleanup, coverage uploads,
