@@ -1001,6 +1001,9 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
 
 if __name__ == "__main__":
     print("runner:", next((l.split(":")[1].strip() for l in open("/proc/cpuinfo") if l.startswith("vendor_id")), "?"), flush=True)
+    import os
+    if os.access("/dev/kvm", os.R_OK | os.W_OK) and "AuthenticAMD" not in open("/proc/cpuinfo").read():
+        raise SystemExit("runner is not AMD")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--loader-feature", choices=["test-ebs-retry", "graphics-g0", "framebuffer", "signed-boot-test", "signed-policy-probe-test", "signed-boot", "smp-handoff", "hw-inventory", "tpm-loader-probe-test", "tpm-hauth-verify-test", "tpm-hauth-provision-test", SIGNED_DESKTOP_LOADER, *PRODUCT_LOADERS, *POLICY_LOADERS])
     parser.add_argument("--image-version", type=int, help="B03: NOS_IMAGE_VERSION of an update kernel")
