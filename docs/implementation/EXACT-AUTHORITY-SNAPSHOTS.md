@@ -110,13 +110,16 @@ Three things together replace it:
 | What proves it | What it covers |
 |---|---|
 | The compiler | One function in `wait.rs`, `authority`, reaches the state and gives a shared `&Engine`. The code that decodes, evaluates, registers and wakes gets only that reference, so a change through it does not compile. A constant reference to an `Engine` in `capability-core` stops the build when a field gets interior mutability. |
-| `tests/test_wait_reads_authority.py` | `wait.rs` uses only a fixed list of names from the rest of the kernel, and no `unsafe`. None on the list changes the state. The check reads text: it cannot see what a name on the list does after a later change. It also adds twenty-four other ways in and expects a refusal of each. |
+| `tests/test_wait_reads_authority.py` | `wait.rs` uses only a fixed list of names from the rest of the kernel, and no `unsafe`. None on the list changes the state. The check reads text: it cannot see what a name on the list does after a later change. It also accepts a method on a field or a process of the state, a macro call, and an unusual spelling such as `state.r#cleanup(slot)`. It adds twenty-four other ways in and expects a refusal of each. |
 | The build `native-ipc-wait` | It keeps the complete copy, comparison and wipe for every result. `run_ipc_wait.py --fault` builds a wait that changes the state and expects the kernel to stop at exactly that comparison. |
 
 A build without `native-ipc-wait`, the product among them, no longer sees a write to the state from outside `wait.rs` during a wait
 request, by a wild pointer in the kernel for example. The old comparison could find it, and
 the build `native-ipc-wait` still can. Waking a waiting process was never compared: there
 only the first two rows count.
+
+The product also loses one check that came with the old comparison: every wait stopped the
+kernel when interrupts were on. Every other compared request still makes that check.
 
 ## Limits and rollback
 
