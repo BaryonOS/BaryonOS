@@ -201,6 +201,10 @@ class PagesSiteTests(unittest.TestCase):
             path = SITE / language.prefix.strip("/") / "docs/sources/index.html"
             main = self.pages[path].split("<main ", 1)[1].split("</main>", 1)[0]
             examples = main.split('id="part-1"', 1)[0]
+            desktop = examples.split('id="example-1"', 1)[1].split("</section>", 1)[0]
+            self.assertIn('src="/assets/native-desktop.png"', desktop)
+            self.assertIn('href="/assets/native-desktop.png"', desktop)
+            self.assertIn('datetime="2026-12-24"', desktop)
             for ref in (
                 "BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f",
                 "BaryonOS/blob/dbaa8fd1720437b940a723c193a4379e0468f8f6/docs/LOCAL-PRIVACY-CONTRACT.md",
