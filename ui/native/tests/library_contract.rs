@@ -565,6 +565,16 @@ fn closing_a_clean_session_discards_cached_search_results() {
     });
 }
 
+fn assert_history_help(view: nieuw_os_materiaal::controller::View<'_>, expected: &str) {
+    let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+    let count = Frame::new(view).semantics(&mut nodes).unwrap();
+    let heading = nodes[..count]
+        .iter()
+        .find(|node| node.id == SemanticId::Heading)
+        .unwrap();
+    assert_eq!(heading.value, Some(expected));
+}
+
 #[test]
 fn history_readonly_preview_does_not_advertise_or_perform_a_restore() {
     run(|| {
@@ -583,6 +593,7 @@ fn history_readonly_preview_does_not_advertise_or_perform_a_restore() {
         );
         ui.open(0).unwrap();
         ui.begin_history().unwrap();
+        assert_history_help(ui.view(), UI.editor_read_only());
         assert_eq!(ui.view().proposed, Some("Earlier"));
         let before = mutations(&host.borrow());
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
@@ -618,6 +629,7 @@ fn read_tool_history_preview_cannot_restore_through_semantics_or_direct_calls() 
         ui.switch_tool().unwrap();
         assert_eq!(ui.view().tool, DocumentTool::Read);
         ui.begin_history().unwrap();
+        assert_history_help(ui.view(), UI.editor_read_only());
         assert_eq!(ui.view().screen, Screen::History);
         assert_eq!(ui.view().proposed, Some("Earlier"));
         assert!(!ui.view().can_save);
@@ -730,8 +742,27 @@ fn history_arrows_preview_adjacent_versions_without_wrapping_or_restoring() {
         let mut seq = 0;
         ui.open(0).unwrap();
         ui.begin_history().unwrap();
+        let segment = |view: nieuw_os_materiaal::controller::View<'_>| {
+            let layout = Layout::for_screen(view.viewport, Screen::History);
+            let mut tile = [0; TILE_PIXELS];
+            Frame::new(view)
+                .render_tile(
+                    layout.preview.x + layout.preview.width / 2,
+                    layout.preview.y - 8,
+                    &mut tile,
+                )
+                .unwrap();
+            tile[0]
+        };
+        let muted = segment(ui.view());
+        // With only one older revision, selector two has no marker.
+        ui.select_history(2).unwrap();
+        assert_eq!(ui.view().status, Status::PreviewUnavailable);
+        assert_eq!(segment(ui.view()), muted);
+        ui.select_history(1).unwrap();
         let requests = host.borrow().requests.len();
         key(&mut ui, &mut seq, PhysicalKey::Right);
+        assert_ne!(segment(ui.view()), muted);
         assert_eq!(host.borrow().requests.len(), requests);
         key(&mut ui, &mut seq, PhysicalKey::Escape);
         host.borrow_mut().seed(0, b"Third");
@@ -744,6 +775,14 @@ fn history_arrows_preview_adjacent_versions_without_wrapping_or_restoring() {
             (PhysicalKey::Right, 3, None),
         ] {
             key(&mut ui, &mut seq, arrow);
+            assert_history_help(
+                ui.view(),
+                if text.is_some() {
+                    UI.editor_restore_help()
+                } else {
+                    UI.editor_read_only()
+                },
+            );
             assert_eq!(ui.view().focus, Focus::HistoryVersion(slot));
             assert_eq!(ui.view().proposed, text);
             if slot != 1 {
@@ -789,20 +828,75 @@ fn history_arrows_preview_adjacent_versions_without_wrapping_or_restoring() {
             tile[0]
         };
         let active = marker(ui.view(), 2);
+        let rail = |view: nieuw_os_materiaal::controller::View<'_>, at: usize| {
+            let mut tile = [0; TILE_PIXELS];
+            let x = (centers[at] + centers[at + 1]) / 2;
+            Frame::new(view).render_tile(x, y - 2, &mut tile).unwrap();
+            tile[0]
+        };
+        assert_eq!(rail(ui.view(), 1), active);
         key(&mut ui, &mut seq, PhysicalKey::Left);
         key(&mut ui, &mut seq, PhysicalKey::Tab);
         assert_eq!(ui.view().focus, Focus::HistoryVersion(3));
         assert_eq!(ui.view().proposed, Some("Second"));
         assert_eq!(marker(ui.view(), 1), active);
         assert_ne!(active, marker(ui.view(), 2));
+        assert_eq!(rail(ui.view(), 0), active);
+        assert_ne!(rail(ui.view(), 1), active);
+        // Focus is already on the right endpoint, but the preview is not.
+        for (endpoint, slot, preview) in [
+            (PhysicalKey::End, 3, None),
+            (PhysicalKey::Home, 2, Some("First")),
+            (PhysicalKey::End, 3, None),
+        ] {
+            key(&mut ui, &mut seq, endpoint);
+            assert_eq!(ui.view().focus, Focus::HistoryVersion(slot));
+            assert_eq!(ui.view().proposed, preview);
+            let requests = host.borrow().requests.len();
+            key(&mut ui, &mut seq, endpoint);
+            assert_eq!(host.borrow().requests.len(), requests);
+        }
         for (at, text) in [(0, Some("First")), (1, Some("Second")), (2, None)] {
             let x = centers[at];
             send(&mut ui, &mut seq, mouse(x, y, 1, 1));
             send(&mut ui, &mut seq, mouse(x, y, 0, 1));
             assert_eq!(ui.view().proposed, text);
             assert_eq!(marker(ui.view(), at), active);
+            for segment in 0..2 {
+                assert_eq!(rail(ui.view(), segment) == active, segment < at);
+            }
             assert_ne!(marker(ui.view(), (at + 1) % 3), active);
         }
+        // A release can carry the last movement across the revision track.
+        send(&mut ui, &mut seq, mouse(centers[2], y, 1, 1));
+        send(&mut ui, &mut seq, mouse(centers[1], y, 1, 0));
+        send(&mut ui, &mut seq, mouse(centers[0], y, 0, 1));
+        assert_eq!(ui.view().focus, Focus::HistoryVersion(2));
+        assert_eq!(ui.view().proposed, Some("First"));
+        for action in [SemanticId::RestoreHistory, SemanticId::DuplicateDocument] {
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+            let button = nodes[..count]
+                .iter()
+                .find(|n| n.id == action && n.enabled)
+                .unwrap()
+                .bounds;
+            let (x, row) = (button.x + button.width / 2, button.y + button.height / 2);
+            send(&mut ui, &mut seq, mouse(centers[1], y, 1, 1));
+            send(&mut ui, &mut seq, mouse(x, row, 0, 1));
+            send(&mut ui, &mut seq, mouse(x, row, 1, 1));
+            send(&mut ui, &mut seq, mouse(centers[1], y, 0, 1));
+            assert_eq!(ui.view().proposed, Some("First"));
+            assert_eq!(ui.view().screen, Screen::History);
+        }
+        send(&mut ui, &mut seq, mouse(centers[0], y, 1, 1));
+        send(&mut ui, &mut seq, Event::PointerLeave);
+        send(&mut ui, &mut seq, mouse(centers[2], y, 0, 1));
+        assert_eq!(ui.view().proposed, Some("First"));
+        send(&mut ui, &mut seq, mouse(centers[0], y, 1, 1));
+        send(&mut ui, &mut seq, mouse(centers[2], y, 0, 1));
+        assert_eq!(ui.view().focus, Focus::HistoryVersion(3));
+        assert_eq!(ui.view().proposed, None);
         key(&mut ui, &mut seq, PhysicalKey::Escape);
         assert_eq!(ui.view().contents, Some("Third"));
         assert_eq!(mutations(&host.borrow()), before);
