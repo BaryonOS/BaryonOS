@@ -153,8 +153,10 @@ fn a_read_error_never_allows_formatting_even_if_the_root_disappears() {
 
 #[test]
 fn markers_alone_cannot_cover_a_read_error() {
-    let mut disk = Sparse::default();
-    disk.never_resets = true;
+    let mut disk = Sparse {
+        never_resets: true,
+        ..Sparse::default()
+    };
     disk.unreadable.insert(address(1, 0));
     write_format_marker(&mut disk).unwrap();
     check(&mut disk, Err(Status::Io));

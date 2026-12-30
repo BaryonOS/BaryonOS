@@ -1315,6 +1315,20 @@ fn an_old_version_that_cannot_be_read_does_not_hold_the_document() {
     }
 }
 
+/// The old version becomes unreadable after the save began. The reset may have taken the new
+/// text, so this save fails; the next one knows, and counts.
+#[test]
+fn a_save_does_not_trust_its_text_after_the_reset_of_an_old_version() {
+    let (mut store, mut disk) = three_versions();
+    let old = store.record(&mut disk, 0).unwrap().0.history[1];
+    let mut upload = store.begin(&mut disk, &[], 0, 3, b"plan", 3).unwrap();
+    store.append(&mut disk, &mut upload, b"new").unwrap();
+    disk.unreadable.insert(store.layout().block(old.top));
+    assert_eq!(store.commit(&mut disk, &upload, 5), Err(Status::Io));
+    assert_eq!(store.record(&mut disk, 0).unwrap().0.revision, 3);
+    assert_eq!(save(&mut store, &mut disk, 0, 3, b"new"), Ok(4));
+}
+
 /// The repair stops with an error at every write in turn; the volume must not take a
 /// save before a repair has ended.
 #[test]
