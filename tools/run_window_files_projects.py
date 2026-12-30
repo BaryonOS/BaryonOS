@@ -551,7 +551,7 @@ def works(start, report: dict) -> None:
         expect("the exported text", bytes(v.content(volume, found[0]["current"])).strip(), b"winter plan")
         absent(recovered, "orchard notes", "moved", "meadow")
 
-    def searches() -> None:
+    def search() -> None:
         with start("search", saved) as files:
             files.ready(1)
             files.protected()
@@ -562,6 +562,8 @@ def works(start, report: dict) -> None:
             files.finds()
             files.opens(second)  # Enter opens the first file that was found.
             expect("disk after the search", files.stop() == saved, True)
+
+    def damaged_search() -> None:
         with start("damaged-search", damaged) as files:
             files.ready(1)
             files.protected()
@@ -593,9 +595,10 @@ def works(start, report: dict) -> None:
             image[damaged_copy + v.TRAILER:damaged_copy + v.SECTOR] = b"\xff" * (v.SECTOR - v.TRAILER)
             expect("disk after a lost change", files.stop() == image, True)
 
-    # Start the two-boot time zone check before the short lost-change check.
+    # Recovery can start immediately. The searches use independent copies of
+    # the saved and damaged images, so either can take the next free worker.
     together(older_version, lambda: one_key_at_a_time(start, saved), lambda: language(start, saved),
-             searches, recovery, damaged_keys, lambda: time_zone(start, saved), lost_change)
+             recovery, damaged_keys, search, damaged_search, lambda: time_zone(start, saved), lost_change)
 
 
 def language(start, image: bytes) -> None:

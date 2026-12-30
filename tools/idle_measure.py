@@ -10,7 +10,7 @@ def show(path):
     for part in (parts[-7], parts[-2]):
         print("SAMPLE", " ".join(l[4:] for l in part.splitlines() if l.startswith("PRB:")), flush=True)
 code = 0
-for step, name in enumerate(("after",)):
+for step, name in enumerate(("after", "before", "after", "before")):
     if step:
         subprocess.check_call(["git", "apply", *(["-R"] if name == "before" else []), "tools/sleep.patch"])
         code |= subprocess.call([sys.executable, "-B", "tools/build.py", "--kernel-feature", "native-window-session-net"], env=env, stdout=subprocess.DEVNULL)

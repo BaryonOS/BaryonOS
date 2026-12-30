@@ -165,6 +165,20 @@ struct World {
     noise: u64,
     seed: u64,
     commands: usize,
+    /// A failed split control occupies the nearest high-speed hub's shared TT.
+    tt_dirty: BTreeMap<usize, (u8, u8)>,
+    tt_clears: Vec<(usize, [u8; 8])>,
+    control_log: Vec<(usize, [u8; 8])>,
+    tt_resets: Vec<(usize, (u8, u8))>,
+    tt_assert_clean: bool,
+    clear_fault: Option<(u8, u8)>,
+    clear_wrong_slot: bool,
+    slot_context_override: Option<u32>,
+    stop_delay: u64,
+    stop_missing: bool,
+    stop_wrong_slot: bool,
+    stop_reply: Option<(u8, u32)>,
+    tt_stops: Vec<(usize, u32, u32, u64)>,
 }
 #[derive(Clone)]
 struct Model(Rc<RefCell<World>>);
@@ -216,6 +230,15 @@ impl World {
             let old = &mut self.memory[page][word];
             *old = *old & !(0xff << shift) | u32::from(*byte) << shift;
         }
+    }
+    fn endpoint_state_address(&self, slot: usize) -> u64 {
+        self.long(self.register64(OPERATIONAL + 0x30) + slot as u64 * 8) + 64
+    }
+    fn ep0_state(&self, slot: usize) -> u32 {
+        self.word(self.endpoint_state_address(slot)) & 7
+    }
+    fn ep0_set_state(&mut self, slot: usize, state: u32) {
+        self.bytes(self.endpoint_state_address(slot), &state.to_le_bytes());
     }
     fn register64(&self, offset: usize) -> u64 {
         u64::from(self.registers[offset / 4]) | u64::from(self.registers[offset / 4 + 1]) << 32
@@ -277,6 +300,44 @@ impl World {
     }
     /// The answer of a hub to a request of its own kind.
     fn hub_answer(&mut self, hub: usize, setup: [u8; 8]) -> Vec<u8> {
+        if setup[1] == 8 {
+            let active = self
+                .slots
+                .iter()
+                .flatten()
+                .any(|slot| slot.waiting[1].is_some() && is_behind(slot.port, hub));
+            // A live non-periodic TD can issue another split immediately after a clear.
+            if active {
+                if let Some((_, directions)) = self.tt_dirty.get_mut(&hub) {
+                    *directions = 0;
+                }
+            }
+            assert!(!active, "CLEAR_TT_BUFFER before active child EP0 stopped");
+            if self.tt_assert_clean {
+                let address = self.tt_dirty.get(&hub).map(|(address, _)| *address);
+                assert!(
+                    self.tt_stops.iter().any(|(slot, code, state, _)| {
+                        address == Some((36 + slot) as u8)
+                            && ((*code == 1 && *state == 3)
+                                || (*code == 19 && matches!(*state, 2..=4)))
+                    }),
+                    "CLEAR_TT_BUFFER before validated child STOP acknowledgement"
+                );
+            }
+            if let Some((address, directions)) = self.tt_dirty.get_mut(&hub) {
+                let [lo, hi] = (u16::from(*address) << 4).to_le_bytes();
+                assert!(
+                    setup == [0x23, 8, lo, hi, 1, 0, 0, 0]
+                        || setup == [0x23, 8, lo, hi | 0x80, 1, 0, 0, 0],
+                    "wrong TT request: {setup:?}"
+                );
+                *directions |= 1 << (setup[3] >> 7);
+                if *directions == 3 {
+                    self.tt_dirty.remove(&hub);
+                }
+            }
+            return Vec::new();
+        }
         let place = behind(hub, setup[4].into());
         let state = self.hub_ports.get_mut(&place);
         let bit = 1 << (setup[2] % 32);
@@ -368,6 +429,9 @@ impl World {
     }
     /// A hub that is reset or gone gives no power.
     fn unpower(&mut self, hub: usize) {
+        if let Some(dirty) = self.tt_dirty.remove(&hub) {
+            self.tt_resets.push((hub, dirty));
+        }
         self.hub_ports.retain(|place, _| !is_behind(*place, hub));
     }
     fn reset_done(&mut self, port: usize) {
@@ -425,8 +489,17 @@ impl World {
                 self.busy = self.clock + 3;
                 return self.event([at as u32, 24 << 24, 33 << 10]);
             }
+            let tt_stop =
+                entry[3] >> 10 & 63 == 15 && entry[3] >> 16 & 31 == 1 && !self.tt_dirty.is_empty();
+            if tt_stop && self.stop_delay != 0 {
+                self.busy = self.clock + std::mem::take(&mut self.stop_delay);
+                return;
+            }
             self.command = ring;
             self.commands += 1;
+            if tt_stop && std::mem::take(&mut self.stop_missing) {
+                continue;
+            }
             if self.dead_commands {
                 continue;
             }
@@ -439,6 +512,11 @@ impl World {
                 }
             }
             let (code, slot) = self.execute(entry);
+            let slot = if tt_stop && std::mem::take(&mut self.stop_wrong_slot) {
+                slot + 1
+            } else {
+                slot
+            };
             let slot = self.wrong_slot.unwrap_or(slot as u32);
             self.event([at as u32, code << 24, 33 << 10 | slot << 24]);
         }
@@ -503,11 +581,30 @@ impl World {
                 // Nothing is known here about a device that was just pulled.
                 let gone = !self.usb.contains_key(&state.port);
                 assert!(!strict || gone || translator == self.translator(state.port, speed));
+                if self.tt_assert_clean && translator & 0xff != 0 {
+                    let hub = self.slots[translator as usize & 0xff]
+                        .as_ref()
+                        .unwrap()
+                        .port;
+                    assert!(
+                        !self.tt_dirty.contains_key(&hub),
+                        "dirty TT reused before reset"
+                    );
+                }
                 if self.resetting.is_some() {
                     code = 4;
                 }
                 let dequeue = self.long(endpoint(1) + 8);
                 state.rings[1] = Some((dequeue & !1, dequeue as u32 & 1));
+                if code == 1 {
+                    let output = self.long(self.register64(OPERATIONAL + 0x30) + slot as u64 * 8);
+                    // Controller-assigned addresses deliberately differ from slot IDs.
+                    let context = self
+                        .slot_context_override
+                        .unwrap_or(2u32 << 27 | (36 + slot) as u32);
+                    self.bytes(output + 12, &context.to_le_bytes());
+                    self.ep0_set_state(slot, 1);
+                }
             }
             12 => {
                 let added = self.word(input + 4);
@@ -526,7 +623,7 @@ impl World {
                     let interval = self.word(endpoint(index)) >> 16;
                     if strict && !is_hub {
                         // bInterval 10 is an exponent at high speed, milliseconds otherwise.
-                        let high = self.usb[&state.port].speed == 7;
+                        let high = matches!(self.usb[&state.port].speed, 3 | 7);
                         assert_eq!(interval, if high { 9 } else { 6 });
                     }
                     state.rings[index as usize] = Some((dequeue & !1, dequeue as u32 & 1));
@@ -535,7 +632,31 @@ impl World {
             13 => assert!(!strict || self.word(endpoint(1) + 4) >> 16 == 64),
             15 => {
                 let index = (entry[3] >> 16 & 31) as usize;
-                if let Some((at, _, length)) = state.waiting[index].take() {
+                if index == 1 {
+                    let recovery = !self.tt_dirty.is_empty();
+                    let (reply, endpoint_state) = if recovery {
+                        self.stop_reply.take().unwrap_or_else(|| {
+                            let state = self.ep0_state(slot);
+                            if state == 1 {
+                                (1, 3)
+                            } else {
+                                (19, state)
+                            }
+                        })
+                    } else {
+                        (1, 3)
+                    };
+                    code = u32::from(reply);
+                    self.ep0_set_state(slot, endpoint_state);
+                    if recovery {
+                        self.tt_stops.push((slot, code, endpoint_state, self.clock));
+                    }
+                    if matches!(endpoint_state, 2..=4) {
+                        if let Some((at, _, length)) = state.waiting[index].take() {
+                            self.event([at as u32, 26 << 24 | length, transfer_event(slot, index)]);
+                        }
+                    }
+                } else if let Some((at, _, length)) = state.waiting[index].take() {
                     self.event([at as u32, 26 << 24 | length, transfer_event(slot, index)]);
                 }
             }
@@ -565,19 +686,48 @@ impl World {
             return;
         };
         let mut ring = state.rings[target].expect("a ring");
-        let event = transfer_event(slot, target);
+        let mut event = transfer_event(slot, target);
         let (mut length, mut fault, mut setup) = (0, None, [0; 8]);
         while let Some((at, entry)) = self.entry(&mut ring) {
             let buffer = u64::from(entry[0]) | u64::from(entry[1]) << 32;
+            let kind = entry[3] >> 10 & 63;
+            if kind == 2 {
+                self.ep0_set_state(slot, 1);
+            }
             let device = self.usb.get_mut(&state.port);
-            match entry[3] >> 10 & 63 {
+            match kind {
                 1 => state.waiting[target] = Some((at, buffer, entry[2] & 0x1_ffff)),
                 2 => {
                     setup = buffer.to_le_bytes();
+                    self.control_log.push((state.port, setup));
+                    if setup[1] == 8 {
+                        self.tt_clears.push((state.port, setup));
+                        if std::mem::take(&mut self.clear_wrong_slot) {
+                            event = transfer_event(slot + 1, target);
+                        }
+                    }
                     fault = Some(4);
                     if let Some(device) = device {
                         let found = device.faults.iter().position(|fault| fault.0 == setup[1]);
                         fault = found.map(|index| device.faults.remove(index).1);
+                        if self.clear_fault.is_some_and(|(direction, _)| {
+                            setup[1] == 8 && setup[3] >> 7 == direction
+                        }) {
+                            fault = self.clear_fault.take().map(|(_, code)| code);
+                        }
+                        let speed = device.speed;
+                        let translator = self.translator(state.port, speed) as usize & 0xff;
+                        if translator != 0 {
+                            let hub = self.slots[translator].as_ref().unwrap().port;
+                            match self.tt_dirty.entry(hub) {
+                                std::collections::btree_map::Entry::Occupied(_) => fault = Some(6),
+                                std::collections::btree_map::Entry::Vacant(entry) => {
+                                    if fault.is_some() {
+                                        entry.insert(((36 + slot) as u8, 0));
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 3 => {
@@ -600,8 +750,9 @@ impl World {
                     }
                 }
                 4 => match fault {
-                    Some(SILENT) => {}
+                    Some(SILENT) => state.waiting[1] = Some((at, 0, length as u32)),
                     Some(code) => {
+                        self.ep0_set_state(slot, 2);
                         self.event([at as u32, u32::from(code) << 24 | length as u32, event]);
                     }
                     None => {
@@ -753,6 +904,19 @@ impl Model {
             noise: 0,
             seed: 1,
             commands: 0,
+            tt_dirty: BTreeMap::new(),
+            tt_clears: Vec::new(),
+            control_log: Vec::new(),
+            tt_resets: Vec::new(),
+            tt_assert_clean: false,
+            clear_fault: None,
+            clear_wrong_slot: false,
+            slot_context_override: None,
+            stop_delay: 0,
+            stop_missing: false,
+            stop_wrong_slot: false,
+            stop_reply: None,
+            tt_stops: Vec::new(),
         })))
     }
     fn set<T>(&self, change: impl FnOnce(&mut World) -> T) -> T {
@@ -2399,4 +2563,388 @@ fn the_controller_runs_only_after_the_kernel_can_turn_on_bus_mastering() {
     assert_eq!(addresses, [0; 4], "it knows its memory already");
     run.controller.poll(run.now + 1).unwrap();
     assert!(!run.model.set(halted));
+}
+
+/// The TT's port is 3, not the single-TT request's index 1. Its child is two hubs deep.
+fn tt_recovery(speed: u32, request: u8, code: u8) -> (Run, usize, usize) {
+    let nested = behind(3, 3);
+    let child = behind(nested, 2);
+    let sibling = behind(3, 2);
+    let model = Model::new();
+    model.set(|w| {
+        w.tt_assert_clean = true;
+        w.plug(3, hub(3));
+        w.plug(sibling, keyboard());
+    });
+    let mut run = Run::new(model);
+    assert_eq!(ready(&run.events(3_000)), 1);
+    run.model.set(|w| {
+        let mut device = keyboard();
+        device.speed = speed;
+        device.faults.push((request, code));
+        w.plug(nested, hub(1));
+        w.plug(child, device);
+    });
+    (run, child, sibling)
+}
+
+#[test]
+fn split_enumeration_clears_both_ep0_directions_at_nearest_single_tt() {
+    for speed in [1, 2] {
+        for (request, completion) in [(6, 4), (6, 6), (6, SILENT), (9, 6), (11, 6)] {
+            let (mut run, child, sibling) = tt_recovery(speed, request, completion);
+            assert!(run.model.set(|w| w.report(sibling, 1, &KEY_A, 1, 0)));
+            let Event::Input { device: old, .. } = run.events(1)[0] else {
+                panic!("working input missing")
+            };
+            let events = run.events(5_000);
+            assert_eq!(ready(&events), 1, "{events:?}");
+            assert_eq!(
+                removed(&events),
+                0,
+                "working sibling was removed: {events:?}"
+            );
+            run.model.set(|w| {
+                assert_eq!(w.tt_clears.len(), 2);
+                assert!(w.tt_resets.is_empty(), "successful cleanup reset a hub");
+                assert!(w.tt_dirty.is_empty());
+                let [(first_hub, out), (second_hub, input)] = w.tt_clears[..] else {
+                    unreachable!()
+                };
+                assert_eq!((first_hub, second_hub), (3, 3));
+                assert_eq!(input[3], out[3] | 0x80);
+                let address = u16::from_le_bytes([out[2], out[3]]) >> 4;
+                assert!((37..=68).contains(&address), "slot ID used as USB address");
+                assert!(w.report(child, 1, &KEY_A, 1, 0));
+                assert!(w.report(sibling, 1, &[0; 8], 1, 0));
+            });
+            let events = run.events(1);
+            assert!(events
+                .iter()
+                .any(|e| matches!(e, Event::Input { device, .. } if *device == old)));
+        }
+    }
+}
+
+#[test]
+fn failed_or_missing_tt_cleanup_retires_the_hub_before_reusing_its_tt() {
+    for direction in [0, 1] {
+        for code in [6, SILENT] {
+            let (mut run, _, _) = tt_recovery(2, 6, 6);
+            run.model.set(|w| w.clear_fault = Some((direction, code)));
+            let events = run.events(8_000);
+            assert!(
+                removed(&events) >= 1,
+                "uncertain hub was reused: {events:?}"
+            );
+            run.model.set(|w| {
+                assert!(w
+                    .tt_resets
+                    .iter()
+                    .any(|(hub, (_, mask))| *hub == 3 && *mask == direction));
+                assert!(w.tt_dirty.is_empty());
+            });
+        }
+    }
+}
+
+#[test]
+fn wrong_slot_cleanup_completion_is_not_accepted() {
+    let (mut run, _, _) = tt_recovery(2, 6, 6);
+    run.model.set(|w| w.clear_wrong_slot = true);
+    let events = run.events(8_000);
+    assert!(removed(&events) >= 1);
+    assert!(run.model.set(|w| w
+        .tt_resets
+        .iter()
+        .any(|(hub, (_, mask))| *hub == 3 && *mask == 1)));
+}
+
+#[test]
+fn invalid_controller_assigned_address_or_slot_state_never_clears_another_buffer() {
+    for context in [2 << 27, 2 << 27 | 128, 2 << 27 | 255, 1 << 27 | 37] {
+        let (mut run, _, _) = tt_recovery(2, 6, 6);
+        run.model.set(|w| w.slot_context_override = Some(context));
+        run.events(5_000);
+        run.model.set(|w| {
+            assert!(w.tt_clears.is_empty());
+            assert!(!w.tt_resets.is_empty(), "uncertain translator was reused");
+        });
+    }
+}
+
+#[test]
+fn losing_the_tt_hub_during_cleanup_or_original_control_never_reuses_it() {
+    for during_cleanup in [false, true] {
+        let (mut run, child, _) = tt_recovery(2, 6, if during_cleanup { 6 } else { SILENT });
+        if during_cleanup {
+            run.model.set(|w| w.clear_fault = Some((0, SILENT)));
+        }
+        for _ in 0..3_000 {
+            run.events(1);
+            let pending = run.model.set(|w| {
+                if during_cleanup {
+                    !w.tt_clears.is_empty()
+                } else {
+                    !w.tt_dirty.is_empty()
+                }
+            });
+            if pending {
+                break;
+            }
+        }
+        run.model.set(|w| {
+            assert!(!w.tt_dirty.is_empty());
+            if !during_cleanup {
+                assert!(w.tt_clears.is_empty());
+            }
+            w.pull(3);
+        });
+        let events = run.events(5_000);
+        assert_eq!(ready(&events), 0, "{events:?}");
+        assert_eq!(
+            removed(&events),
+            1,
+            "working sibling was not removed: {events:?}"
+        );
+        run.model.set(|w| {
+            assert!(!w.tt_resets.is_empty());
+            assert!(!w.slots.iter().flatten().any(|s| s.port == child));
+        });
+    }
+}
+
+#[test]
+fn direct_full_speed_and_high_speed_failures_do_not_request_tt_cleanup() {
+    for (parent_speed, child_speed) in [(0, 2), (1, 2), (3, 3)] {
+        let model = Model::new();
+        model.set(|w| {
+            let mut device = keyboard();
+            device.speed = child_speed;
+            if child_speed == 3 {
+                device.device[7] = 64;
+            }
+            device.faults.push((6, 6));
+            if parent_speed == 0 {
+                w.plug(3, device);
+            } else {
+                w.plug(3, hub(parent_speed));
+                w.plug(behind(3, 2), device);
+            }
+        });
+        let mut run = Run::new(model);
+        assert_eq!(ready(&run.events(5_000)), 1);
+        assert!(run.model.set(|w| w.tt_clears.is_empty()));
+    }
+}
+
+#[test]
+fn descriptor_validation_and_periodic_interrupt_failure_do_not_clear_tt() {
+    let (mut run, child, _) = tt_recovery(2, 6, 6);
+    run.model.set(|w| {
+        let device = w.usb.get_mut(&child).unwrap();
+        device.faults.clear();
+        device.device[0] = 0;
+    });
+    assert_eq!(ready(&run.events(5_000)), 0);
+    assert!(run.model.set(|w| w.tt_clears.is_empty()));
+
+    let (mut run, child, _) = tt_recovery(2, 6, 6);
+    run.model
+        .set(|w| w.usb.get_mut(&child).unwrap().faults.clear());
+    assert_eq!(ready(&run.events(5_000)), 1);
+    assert!(run.model.set(|w| w.report(child, 1, &KEY_A, 6, 0)));
+    run.events(5_000);
+    assert!(run.model.set(|w| w.tt_clears.is_empty()));
+}
+
+#[test]
+fn alternate_zero_must_prove_single_tt_mode() {
+    for (speed, protocol, accepted) in [(3, 0, true), (3, 1, true), (3, 2, false), (1, 1, false)] {
+        let model = Model::new();
+        model.set(|w| {
+            let mut device = hub(speed);
+            device.configuration[16] = protocol;
+            w.plug(3, device);
+            w.plug(behind(3, 2), keyboard());
+        });
+        let mut run = Run::new(model);
+        assert_eq!(ready(&run.events(5_000)), usize::from(accepted));
+    }
+}
+
+#[test]
+fn a_completed_control_observed_after_the_deadline_is_not_a_transfer_timeout() {
+    let (mut run, child, _) = tt_recovery(2, 6, 6);
+    run.model
+        .set(|w| w.usb.get_mut(&child).unwrap().faults.clear());
+    let mut submitted = false;
+    for _ in 0..3_000 {
+        run.events(1);
+        submitted = run.model.set(|w| {
+            w.control_log
+                .last()
+                .is_some_and(|(place, setup)| *place == child && setup[1] == 6)
+        });
+        if submitted {
+            break;
+        }
+    }
+    assert!(submitted, "no child descriptor transfer was submitted");
+    run.now += 2_000; // Its successful status event is already in the controller's ring.
+    assert_eq!(ready(&run.events(3_000)), 1);
+    assert!(run.model.set(|w| w.tt_clears.is_empty()));
+}
+
+#[test]
+fn hidden_child_disconnect_can_finish_cleanup_without_claiming_ready() {
+    let (mut run, child, _) = tt_recovery(2, 6, SILENT);
+    for _ in 0..3_000 {
+        run.events(1);
+        if run.model.set(|w| !w.tt_dirty.is_empty()) {
+            break;
+        }
+    }
+    run.model.set(|w| {
+        assert!(!w.tt_dirty.is_empty());
+        w.pull(child);
+    });
+    assert_eq!(ready(&run.events(5_000)), 0);
+    run.model.set(|w| {
+        assert_eq!(w.tt_clears.len(), 2);
+        assert!(w.tt_dirty.is_empty());
+        assert!(w.tt_resets.is_empty());
+        assert!(!w.slots.iter().flatten().any(|s| s.port == child));
+    });
+}
+
+#[test]
+fn a_timed_out_td_stays_active_until_stop_executes_before_any_clear() {
+    let (mut run, child, sibling) = tt_recovery(2, 6, SILENT);
+    run.model.set(|w| w.stop_delay = 250);
+    let mut delayed = false;
+    for _ in 0..4_000 {
+        run.events(1);
+        delayed = run.model.set(|w| w.stop_delay == 0 && w.busy > w.clock);
+        if delayed {
+            break;
+        }
+    }
+    assert!(
+        delayed,
+        "the recovery Stop Endpoint command was never submitted"
+    );
+    run.model.set(|w| {
+        let slot = w.slots.iter().flatten().find(|s| s.port == child).unwrap();
+        assert!(
+            slot.waiting[1].is_some(),
+            "silent EP0 TD was prematurely consumed"
+        );
+        assert!(w.tt_stops.is_empty());
+        assert!(w.tt_clears.is_empty());
+        assert!(w.report(sibling, 1, &KEY_A, 1, 0));
+    });
+    let events = run.events(100);
+    assert!(events.iter().any(|e| matches!(e, Event::Input { .. })));
+    run.model.set(|w| {
+        assert!(
+            w.tt_clears.is_empty(),
+            "cleanup raced the delayed Stop Endpoint"
+        );
+        assert!(w
+            .slots
+            .iter()
+            .flatten()
+            .find(|s| s.port == child)
+            .unwrap()
+            .waiting[1]
+            .is_some());
+    });
+    assert_eq!(ready(&run.events(5_000)), 1);
+    run.model.set(|w| {
+        assert_eq!(w.tt_clears.len(), 2);
+        assert_eq!((w.tt_stops[0].1, w.tt_stops[0].2), (1, 3));
+        assert!(w.tt_resets.is_empty());
+        assert!(w.tt_dirty.is_empty());
+    });
+}
+
+#[test]
+fn context_state_error_requires_a_proven_quiescent_output_endpoint() {
+    for state in [2, 3, 4] {
+        let (mut run, _, _) = tt_recovery(2, 6, SILENT);
+        run.model.set(|w| w.stop_reply = Some((19, state)));
+        assert_eq!(ready(&run.events(5_000)), 1);
+        run.model.set(|w| {
+            assert_eq!(w.tt_clears.len(), 2);
+            assert!(w.tt_resets.is_empty());
+            assert!(w.tt_dirty.is_empty());
+            assert_eq!((w.tt_stops[0].1, w.tt_stops[0].2), (19, state));
+        });
+    }
+}
+
+#[test]
+fn failed_stop_or_inconsistent_endpoint_state_never_clears_the_tt() {
+    for (code, state) in [
+        (6, 1),
+        (6, 3),
+        (1, 2),
+        (1, 4),
+        (19, 0),
+        (19, 1),
+        (19, 5),
+        (19, 6),
+        (19, 7),
+    ] {
+        let (mut run, _, _) = tt_recovery(2, 6, SILENT);
+        run.model.set(|w| w.stop_reply = Some((code, state)));
+        let events = run.events(8_000);
+        assert!(
+            removed(&events) >= 1,
+            "unproven stop reused its TT: {code}/{state}: {events:?}"
+        );
+        run.model.set(|w| {
+            assert!(
+                w.tt_clears.is_empty(),
+                "invalid stop result caused cleanup: {code}/{state}"
+            );
+            assert!(!w.tt_resets.is_empty());
+            assert!(w.tt_dirty.is_empty());
+        });
+    }
+}
+
+#[test]
+fn wrong_slot_stop_acknowledgement_never_authorizes_tt_cleanup() {
+    let (mut run, _, _) = tt_recovery(2, 6, SILENT);
+    run.model.set(|w| w.stop_wrong_slot = true);
+    let events = run.events(8_000);
+    assert!(removed(&events) >= 1);
+    run.model.set(|w| {
+        assert!(w.tt_clears.is_empty());
+        assert!(!w.tt_resets.is_empty());
+    });
+}
+
+#[test]
+fn a_missing_stop_acknowledgement_retains_the_active_td_and_fails_the_controller() {
+    let (mut run, child, _) = tt_recovery(2, 6, SILENT);
+    run.model.set(|w| w.stop_missing = true);
+    // Enumeration's transfer timeout precedes the separate existing 5-second command bound.
+    assert_eq!(run.poll(10_000), Err(Error::Timeout));
+    assert_eq!(run.controller.poll(run.now), Err(Error::Stopped));
+    run.model.set(|w| {
+        assert!(w.tt_clears.is_empty());
+        assert!(w.tt_stops.is_empty());
+        assert!(w
+            .slots
+            .iter()
+            .flatten()
+            .find(|s| s.port == child)
+            .unwrap()
+            .waiting[1]
+            .is_some());
+        assert!(!w.tt_dirty.is_empty());
+    });
 }

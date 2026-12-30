@@ -1224,8 +1224,14 @@ impl<A: Access> Controller<A> {
         let elapsed = now.saturating_sub(job.since);
         let removing = matches!(
             job.step,
-            Step::Stop(_) | Step::Disable | Step::Hub(HubStep::Close)
+            Step::Stop(_)
+                | Step::Disable
+                | Step::Hub(HubStep::Close | HubStep::StopTt { .. } | HubStep::ClearTt { .. })
         );
+        let control_pending = matches!(job.wait, Wait::Control { .. });
+        let control_failed = control_pending
+            && (job.done.is_some_and(|done| done.code != SUCCESS)
+                || (job.done.is_none() && elapsed > TRANSFER_LIMIT));
         let done = match (job.wait, job.done.take()) {
             (Wait::Command(_), None) => {
                 // This command waits for the device, so a silent device can block it.
@@ -1257,7 +1263,14 @@ impl<A: Access> Controller<A> {
             (_, done) => done.unwrap_or(Done { code: 0, value: 0 }),
         };
         job.wait = Wait::Nothing;
+        if control_failed && self.clear_failed_control(&mut job, now) {
+            self.job = Some(job);
+            return Ok(None);
+        }
         if job.lost && !removing && job.step != Step::Slot {
+            if control_pending {
+                self.abandon_child_control(&job);
+            }
             return Ok(self.fail(job, Reason::Transfer, now));
         }
         let next = self.step(&mut job, done, elapsed, now)?;
@@ -1727,6 +1740,9 @@ impl Job {
     /// The device that gets the control transfers: its hub before it has a slot, and for
     /// the work with its port.
     fn target(&self) -> u8 {
+        if let Step::Hub(HubStep::ClearTt { hub, .. }) = self.step {
+            return hub;
+        }
         if self.slot == 0 || self.step == Step::Hub(HubStep::Close) {
             self.place.hub
         } else {

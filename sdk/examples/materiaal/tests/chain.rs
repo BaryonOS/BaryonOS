@@ -591,7 +591,7 @@ impl Transport for Port {
                 to.handle().raw(),
                 &Message::decode(m.as_bytes()).unwrap(),
             )
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         h.pump(self.1);
         Ok(())
     }
@@ -600,7 +600,7 @@ impl Transport for Port {
         let m = h
             .engine
             .receive(APP, from.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         if self.1 == 1
             && m.tag == iw::TAG
             && u16::from_le_bytes(m.data[6..8].try_into().unwrap())
@@ -639,7 +639,7 @@ impl Transport for Port {
         h.closed.push(handle.raw());
         h.engine
             .close(APP, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
     fn yield_now(&mut self) -> Result<(), RuntimeError> {
         Ok(())

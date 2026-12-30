@@ -1,18 +1,23 @@
-<!-- source: 2a10eb55 status: ai-verified -->
-<h2>Todavía no hay versión para tu propio ordenador</h2>
-<p>No hay disponible ninguna instalación con soporte en un PC o un teléfono físicos. La vía documentada es una máquina virtual aislada de QEMU para desarrollo y pruebas. No es una versión para el uso diario ni un instalador.</p>
+<!-- source: 2a1290a5 status: ai-verified -->
+<h2>¿Qué puedo ver en el navegador?</h2>
+<p>Puedes ampliar la captura del escritorio de arriba sin instalar nada.</p>
 
-<h2>Iniciar una compilación de desarrollo</h2>
-<p>Para compilar o ejecutar Baryon OS se necesita una licencia por escrito del propietario del proyecto; para leer el código fuente, no. Consulta primero las <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">condiciones de licencia</a>. Después sigue la <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">guía de desarrollo</a> actual para preparar las herramientas de compilación con versión fijada, el firmware y el anfitrión. Desde una copia de trabajo del repositorio, ejecuta las comprobaciones básicas en este orden:</p>
+<h2>¿Qué necesito para probar el arranque?</h2>
+<p>Todavía no hay una versión con soporte para el uso diario en un ordenador o teléfono. Los siguientes comandos comprueban si el núcleo arranca en una máquina virtual. No abren el escritorio.</p>
+<p>Puedes consultar el código fuente libremente. Para compilarlo o ejecutarlo necesitas una <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licencia por escrito del responsable del proyecto</a>. Sigue la <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">guía de desarrollo</a> para configurar QEMU, el firmware y las versiones de las herramientas que se indican en la guía.</p>
+<p>Usa solo discos virtuales que puedas descartar después de la prueba. Nunca conectes un disco físico. Ejecuta los comandos en orden desde la carpeta raíz del proyecto. Si falla algún paso, detente.</p>
 <ol class="guide-steps">
-  <li><code>python3 -B tools/preflight.py --strict</code></li>
-  <li><code>python3 -B tools/build.py</code></li>
-  <li><code>python3 -B tools/run.py --smoke</code></li>
+  <li>Comprobar las herramientas<br><code>python3 -B tools/preflight.py --strict</code></li>
+  <li>Crear la imagen de prueba<br><code>python3 -B tools/build.py</code></li>
+  <li>Iniciar la máquina virtual<br><code>python3 -B tools/run.py --smoke</code></li>
 </ol>
-<p>Utiliza únicamente imágenes virtuales desechables, nunca un disco real del anfitrión. El perfil de desarrollo seleccionado y su salida documentada determinan si se ha superado la prueba de humo. La comprobación previa verifica las herramientas; la compilación comprueba que el código compila; ninguna de las dos demuestra por sí sola el comportamiento en tiempo de ejecución.</p>
 
-<h2>Lo que muestra la prueba de humo</h2>
-<p>Una prueba de humo superada acredita una ruta nativa acotada en la configuración de QEMU registrada. No acredita un escritorio completo, hardware compatible, un uso seguro de datos personales ni la aceptación para publicar una versión. Consulta <a href="/docs/progress/">Hoja de ruta y evidencia</a> antes de interpretar un resultado.</p>
+<h2>¿Cómo sé si la prueba ha funcionado?</h2>
+<p>QEMU se cierra automáticamente. Busca <code>M1:PASS</code> en la salida del terminal. La última línea debe mostrar <code>QEMU raw=33</code> y <code>expectation_pass=True</code>. El propio script de prueba devuelve el código <code>0</code>.</p>
+<p>Si falla un comando, anota la revisión del código fuente y el comando. Si aparece una línea que comienza por <code>QEMU raw=</code>, al final de esa línea encontrarás la ruta del directorio de la prueba. Conserva el archivo <code>result.json</code> de ese directorio.</p>
+<p>Una prueba satisfactoria solo confirma que el sistema arrancó en la máquina virtual. No demuestra que el escritorio esté listo para el uso diario, que sea compatible con tu equipo ni que puedas usar datos personales de forma segura.</p>
+<p>Superar esta prueba no supone la aprobación de la versión. <a href="/docs/progress/">Consulta la hoja de ruta y las pruebas</a> para saber qué requisitos faltan para aprobar una versión.</p>
+<p><a href="/docs/testing/#example-2">Consulta qué acciones del escritorio se probaron por separado</a></p>
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Preparación del entorno de desarrollo <span aria-hidden="true">↗</span></a>
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Qué demuestran las pruebas <span aria-hidden="true">↗</span></a>

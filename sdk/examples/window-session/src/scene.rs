@@ -36,6 +36,7 @@ mod beside;
 mod board;
 mod notices;
 mod open;
+mod restyle;
 pub mod sem1;
 mod size;
 
@@ -320,6 +321,7 @@ pub struct Scene {
     order: [usize; WINDOWS],
     pub focused: usize,
     retired: [bool; WINDOWS],
+    restyles: [Option<restyle::Restyle>; WINDOWS],
     pub pointer: (u32, u32),
     /// Drawn cursor role; only `set_pointer_role` changes it.
     pointer_role: cursor::Role,
@@ -539,6 +541,7 @@ impl Scene {
             }),
             focused: 0,
             retired: [false; WINDOWS],
+            restyles: [None; WINDOWS],
             pointer: Cursor::new(width, height).ok_or(Invalid)?.position(),
             pointer_role: cursor::Role::Default,
             pointer_drawn_scale: scale * cursor::SCALE_ONE,
@@ -2022,6 +2025,10 @@ impl Scene {
         let empty = |items: &[bool]| !items[..self.active_count].contains(&false);
         if states != self.shell.hidden && empty(&states) != empty(&self.shell.hidden) {
             damage.mark(self.shell.desktop_row(self.width, self.scale));
+            damage.mark(
+                self.shell
+                    .desktop_windows_band(self.width, self.height, self.scale),
+            );
         }
         let raised = self.sizes.raised.take();
         for (index, frame) in frames.into_iter().take(self.active_count).enumerate() {
@@ -2398,6 +2405,10 @@ impl Scene {
     fn mark_leaves(&self, damage: &mut Damage) {
         // A change in leaf visibility can move or remove the row outside its frame.
         damage.mark(self.shell.desktop_row(self.width, self.scale));
+        damage.mark(
+            self.shell
+                .desktop_windows_band(self.width, self.height, self.scale),
+        );
         for leaf in 0..self.active_count {
             damage.mark(self.paint_bounds(leaf));
         }
@@ -3487,6 +3498,7 @@ impl Scene {
                 <= i64::from(body.y) + i64::from(body.height);
         if !self.focused_visible()
             || !inside
+            || self.is_restyling(self.focused)
             || self.shell.blocks_apps()
             || rect.intersects(self.dock())
             || self.app_board().is_some_and(|board| rect.intersects(board))
@@ -3740,7 +3752,7 @@ impl Scene {
             }
             for y in top..bottom {
                 for x in left..right {
-                    let color = if self.retired[index] {
+                    let color = if self.retired[index] || self.is_restyling(index) {
                         palette.background
                     } else {
                         let at = self.windows[index].offset
@@ -3760,12 +3772,15 @@ impl Scene {
             || rect.y < (44 * self.scale) as i32
             || self.dock().intersects(rect)
             || self.app_board().is_some()
-            || self
-                .shell
-                .desktop_actions(self.width, self.height, self.scale)
-                .into_iter()
-                .flatten()
-                .any(|action| action.bounds.intersects(rect))
+            || (!self.shell.hidden[..self.active_count].contains(&false)
+                && (self
+                    .shell
+                    .desktop_row(self.width, self.scale)
+                    .intersects(rect)
+                    || self
+                        .shell
+                        .desktop_windows_band(self.width, self.height, self.scale)
+                        .intersects(rect)))
         {
             self.shell.render_with_hover(
                 &mut c,
@@ -4013,6 +4028,8 @@ impl Scene {
                         p.text,
                     );
                 }
+            } else if self.is_restyling(index) {
+                c.fill_rect(preview, p.background);
             } else {
                 let bounds = c.bounds();
                 for y in preview.y.max(bounds.y)

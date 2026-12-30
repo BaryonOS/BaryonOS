@@ -679,12 +679,21 @@ impl Layout {
         &self,
         focus: Focus,
         scroll: usize,
-        searching: bool,
+        workspace: &crate::workspace::Workspace,
+        objects: &[ListEntry],
     ) -> Option<usize> {
         // With no side pane only the focused search result has inline details.
         let index = match focus {
-            Focus::Object(i) if searching => i,
+            Focus::Object(i) if workspace.query_len != 0 => i,
             _ if self.detail_x.is_none() => return None,
+            // Keep the action target when Tab moves to the footer. A new list
+            // without a prior detail still starts at the first visible row.
+            Focus::RecentlyDeleted => match &workspace.file_detail {
+                Some((object, revision, ..)) => objects
+                    .iter()
+                    .position(|row| row.object == *object && row.revision == *revision)?,
+                None => scroll,
+            },
             Focus::Object(i) | Focus::FileVersions(i) | Focus::FileOpen(i) => i,
             _ => scroll,
         };
@@ -708,9 +717,9 @@ impl Layout {
             return None;
         }
         let index =
-            self.detail_index(view.focus, view.list_scroll, view.workspace.query_len != 0)?;
+            self.detail_index(view.focus, view.list_scroll, view.workspace, view.objects)?;
         let row = view.objects.get(index)?;
-        if let Some((object, revision, _)) = &view.workspace.file_detail {
+        if let Some((object, revision, _, _)) = &view.workspace.file_detail {
             if *object != row.object || *revision != row.revision {
                 return None;
             }
@@ -719,16 +728,16 @@ impl Layout {
     }
 
     fn detail_text<'a>(&self, view: &View<'a>) -> Option<(usize, &'a str)> {
-        let (_, _, text) = view.workspace.file_detail.as_ref()?;
+        let (_, _, text, _) = view.workspace.file_detail.as_ref()?;
         Some((self.detail(view)?.0, text.as_str()))
     }
 
     /// Both actions belong to the same visible snapshot as the detail value.
     /// Each reads after the last visible row overlapping its vertical band.
-    pub(crate) fn file_actions(&self, view: View<'_>) -> Option<[FileAction; 2]> {
+    pub(crate) fn file_actions(&self, view: &View<'_>) -> Option<[FileAction; 2]> {
         let divider = self.detail_x?;
         view.workspace.file_detail.as_ref()?;
-        let (index, row) = self.detail(&view)?;
+        let (index, row) = self.detail(view)?;
         if matches!(row.revision, 0 | u64::MAX) {
             return None;
         }
@@ -915,7 +924,7 @@ impl<'a> Frame<'a> {
             status: ("", layout.status),
             view,
             layout,
-            file_actions: layout.file_actions(view),
+            file_actions: layout.file_actions(&view),
             rows: [None; MAX_TEXT_ROWS],
             caret: text::VisualPosition::default(),
         };
@@ -1063,6 +1072,21 @@ impl<'a> Frame<'a> {
     }
     pub fn layout(&self) -> Layout {
         self.layout
+    }
+
+    // Pixels and accessibility must stop at exactly the same visible row.
+    #[inline(never)]
+    fn visible_file(&self, index: usize) -> Option<(&'a ListEntry, Rect, &'a str)> {
+        let entry = self.view.objects.get(index)?;
+        let offset = index - self.view.list_scroll;
+        if offset >= self.layout.list_rows() {
+            return None;
+        }
+        let bounds = self.layout.object(offset);
+        if bounds.y + bounds.height > self.layout.list_bottom {
+            return None;
+        }
+        Some((entry, bounds, readable(entry.name.get(..entry.name_length))))
     }
 
     /// Produces tightly packed canonical 0x00RRGGBB pixels. Everything after
@@ -1290,33 +1314,19 @@ impl<'a> Frame<'a> {
                         );
                     }
                 } else {
-                    for (index, object) in self
-                        .view
-                        .objects
-                        .iter()
-                        .enumerate()
-                        .skip(self.view.list_scroll)
-                        .take(layout.list_rows())
-                    {
-                        let row = layout.object(index - self.view.list_scroll);
-                        if row.y + row.height > layout.list_bottom {
+                    for index in self.view.list_scroll..self.view.objects.len() {
+                        let Some((object, row, name)) = self.visible_file(index) else {
                             break;
-                        }
+                        };
                         let focused = matches!(self.view.focus, Focus::Object(at) if at == index);
-                        let hovered = paint.cursor.is_some_and(|(x, y)| row.contains(x, y));
+                        let hovered = paint.hovered(row);
                         let selected = focused
                             || hovered
                             || matches!(self.view.focus, Focus::FileVersions(at) if at == index)
                             || matches!(self.view.focus, Focus::FileOpen(at) if at == index);
                         if layout.detail_x.is_some() && !self.view.high_contrast {
                             if selected
-                                || (index == self.view.list_scroll
-                                    && !matches!(
-                                        self.view.focus,
-                                        Focus::Object(_)
-                                            | Focus::FileVersions(_)
-                                            | Focus::FileOpen(_)
-                                    ))
+                                || matches!(&self.view.workspace.file_detail, Some((id, revision, ..)) if *id == object.object && *revision == object.revision)
                             {
                                 paint.outlined(
                                     row,
@@ -1365,7 +1375,6 @@ impl<'a> Frame<'a> {
                             accent,
                             1,
                         );
-                        let name = readable(object.name.get(..object.name_length));
                         let room = row.width.saturating_sub(96);
                         if paint.file_name(
                             row.x + 56,
@@ -1993,19 +2002,10 @@ impl<'a> Frame<'a> {
                     true,
                 );
                 let detail = l.detail_text(&self.view);
-                for (index, entry) in self
-                    .view
-                    .objects
-                    .iter()
-                    .enumerate()
-                    .skip(self.view.list_scroll)
-                    .take(l.list_rows())
-                {
-                    let bounds = l.object(index - self.view.list_scroll);
-                    if bounds.y + bounds.height > l.list_bottom {
+                for index in self.view.list_scroll..self.view.objects.len() {
+                    let Some((entry, bounds, label)) = self.visible_file(index) else {
                         break;
-                    }
-                    let label = readable(entry.name.get(..entry.name_length));
+                    };
                     out.push(
                         &(
                             SemanticId::Object(entry.object),
@@ -3052,7 +3052,7 @@ pub(crate) fn deleted_title(entry: &nieuw_os_document_session::volume::Deleted) 
 }
 impl Label {
     #[inline(never)]
-    fn revision(&mut self, value: u64) -> &mut Self {
+    pub(crate) fn revision(&mut self, value: u64) -> &mut Self {
         self.text(UI.editor_revision()).text(" ").number(value)
     }
 }
@@ -3060,7 +3060,7 @@ pub(crate) fn file_metadata(revision: u64, length: Option<usize>) -> (Label, usi
     let ui: &'static Labels = &UI;
     let mut label = Label::new();
     label.text(ui.device()).text("  ·  ");
-    let start = label.as_str().len();
+    let start = usize::from(label.len);
     label.revision(revision);
     let Some(length) = length else {
         return (label, start);
@@ -3102,10 +3102,9 @@ impl Paint<'_> {
             return true;
         }
         // Keep the real final extension visible even when the stem ends in another one.
-        let Some(mut end) = name.bytes().rposition(|b| b == b'.').filter(|&i| {
-            let suffix = &name[i + 1..];
-            i > 0 && !suffix.is_empty() && !suffix.contains(char::is_whitespace)
-        }) else {
+        let Some(mut end) = crate::workspace::extension_start(name)
+            .filter(|&i| !name[i + 1..].chars().any(char::is_whitespace))
+        else {
             self.elided(x, y, name, width, style, color);
             return false;
         };
@@ -3671,6 +3670,10 @@ impl Paint<'_> {
     fn divider(&self) -> u32 {
         self.colors.palette.border
     }
+    #[inline(never)]
+    fn hovered(&self, r: Rect) -> bool {
+        self.cursor.is_some_and(|(x, y)| r.contains(x, y))
+    }
     fn selected(&self, selected: bool, normal: u32) -> u32 {
         if self.high_contrast && selected {
             self.colors.palette.background
@@ -3680,10 +3683,7 @@ impl Paint<'_> {
     }
     fn control_text(&self, r: Rect, enabled: bool) -> u32 {
         if enabled {
-            self.selected(
-                self.cursor.is_some_and(|(x, y)| r.contains(x, y)),
-                self.colors.palette.text,
-            )
+            self.selected(self.hovered(r), self.colors.palette.text)
         } else {
             self.colors.palette.muted
         }
@@ -3753,7 +3753,7 @@ impl Paint<'_> {
         let y = top + files::DETAIL_PAD;
         let width = layout.width - left - x;
         // Only the current authorised page may contribute metadata. Do not
-        // read object contents for a preview or keep a stale selection.
+        // fetch document contents when rendering the list.
         if let Some((_, item)) = layout.detail(view) {
             let (metadata, start) = file_metadata(item.revision, view.workspace.size(item));
             let mut shown = metadata.as_str();
@@ -3780,6 +3780,34 @@ impl Paint<'_> {
                 (Size::Body, Weight::Regular),
                 p.muted,
             );
+            // Reuse only the clean draft already opened by the person. The
+            // accessibility snapshot continues to contain metadata only.
+            let line_y = top
+                + files::ROW_HEIGHT
+                + files::LIST_GAP
+                + 2 * files::TARGET
+                + 3 * files::DETAIL_PAD;
+            let scale = self.scale.factor();
+            if self.rect.y < (line_y + 3 * d::LINE_HEIGHT) * scale
+                && self.rect.y + self.rect.height > line_y * scale
+                && matches!(view.workspace.file_detail, Some((_, _, _, true)))
+                && view.can_inspect
+                && !view.protected
+                && !view.document_dirty
+                && !view.saving
+                && view.revision == item.revision
+            {
+                let mut text = view.contents.unwrap_or("");
+                for i in 0..3 {
+                    let y = line_y + i * d::LINE_HEIGHT;
+                    if text.is_empty() || y + d::LINE_HEIGHT > bottom {
+                        break;
+                    }
+                    let (line, rest) = split_line(text, width, self.scale, BODY);
+                    self.label(x, y, line, p.text);
+                    text = rest;
+                }
+            }
             return;
         }
         self.medium(x, y, ui.device(), p.muted);
@@ -3794,7 +3822,7 @@ impl Paint<'_> {
             self.shaped(r, "", focused, true, ButtonStyle::Secondary, 7);
             self.control_text(r, true)
         } else {
-            let hovered = self.cursor.is_some_and(|(x, y)| r.contains(x, y));
+            let hovered = self.hovered(r);
             if open {
                 self.key_face(r, 7, hovered);
             } else {
@@ -4771,7 +4799,7 @@ impl Paint<'_> {
         if !paint_bounds.physical(self.scale).intersects(self.rect) {
             return;
         }
-        let hovered = enabled && self.cursor.is_some_and(|(x, y)| r.contains(x, y));
+        let hovered = enabled && self.hovered(r);
         let create = matches!(style, ButtonStyle::Create);
         let foreground = if create && enabled {
             self.key_face(r, radius, hovered);
@@ -4913,7 +4941,7 @@ impl Paint<'_> {
     }
     fn back_button(&mut self, r: Rect, focused: bool) {
         let p = self.colors.palette;
-        if self.cursor.is_some_and(|(x, y)| r.contains(x, y)) {
+        if self.hovered(r) {
             self.rounded(r, p.accent_soft, 6);
         }
         self.icon(
@@ -5073,12 +5101,23 @@ pub(crate) fn readable(name: Option<&[u8]>) -> &str {
     name.and_then(|name| core::str::from_utf8(name).ok())
         .unwrap_or(UI.fs_unreadable_name())
 }
-fn workspace_heading(view: &View<'_>) -> Option<(&'static str, &'static str)> {
+fn workspace_heading<'a>(view: &View<'a>) -> Option<(&'a str, &'static str)> {
     let ui: &'static Labels = &UI;
     Some(match view.screen {
         Screen::Rename => (rename_heading(view), ui.editor_rename_help()),
         Screen::Organize => (ui.save_project(), ui.pick_project()),
-        Screen::History => (ui.editor_versions(), ui.editor_restore_help()),
+        Screen::History => (
+            if view.workspace.history_heading.len == 0
+                || !view.can_inspect
+                || view.proposed.is_none()
+                || view.workspace.compared_names().0.as_bytes() != view.title
+            {
+                ui.editor_versions()
+            } else {
+                view.workspace.history_heading.as_str()
+            },
+            ui.editor_restore_help(),
+        ),
         Screen::Conflict => (ui.conflict_title(), ui.conflict_help()),
         Screen::Filter => (ui.projects(), ui.browse()),
         Screen::Deleted => (
