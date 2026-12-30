@@ -121,6 +121,31 @@ The levels come from changing the one number in `deflate`. The time to save at t
 was not measured in these runs. All other BYUF figures on this page use level 1. Only BYUF was encrypted. The archive comes from one compressor at level 3
 without a content checksum. Another archive format can have one.
 
+## A small change in a long text
+
+30 December 2026, on another day and a newer version of the code, so compare within this
+table only ([numbers](evidence/faster/partial-save.csv)). DEFLATE level 3, with the flush
+before the footer and large reads. The layout did not change.
+
+`replace_stream` compresses, encrypts and writes all 238 blocks again for one letter.
+`replace_blocks` leaves the blocks before the change where they are and writes the changed
+ones. It checks the blocks after them and seals them again, without compressing them. The
+records stay in the order that every reader demands. Blocks may differ in length, so inserted
+text moves no other block boundary.
+
+| One letter in 15.5 MB of text | Milliseconds | Bytes added |
+|---|---:|---:|
+| Plain file, all parts together | 67 | |
+| Folder, the text rewritten | 19.1 | |
+| BYUF, the whole part | 158 | 2,856,960 |
+| BYUF, change in the first block | 21.2 | 2,856,960 |
+| BYUF, change in the middle | 12.9 | 1,466,880 |
+| BYUF, change in the last block | 2.0 | 64,000 |
+
+At the start of a long text the folder stays ahead by 2 ms. The larger cost is growth: 2.9 MB
+per save there. Only another layout, and compaction, solve that. The caller has to know which
+blocks changed. A damaged block after the change stops the save.
+
 Where BYUF cannot win: reading plain bytes from memory costs almost nothing, and
 decryption and a check always cost something. A note of 100 bytes needs a header, a key
 envelope and check values. On a disk with blocks of 4 KiB both take one block.
@@ -129,9 +154,9 @@ envelope and check values. On a disk with blocks of 4 KiB both take one block.
 
 No layout change is needed for the recovery above. These points wait for one decision together.
 
-- **One changed block means a new copy of the whole part.** `validate` wants the records
+- **One changed block means a new copy of what follows it in the part.** `validate` wants the records
   of a kind in the order of their place in the file, so a new block cannot take the
-  number of an old one. One letter in the long text adds 4 MB to the file.
+  number of an old one. One letter at the start of the long text adds 2.9 MB to the file.
   A [trial](evidence/faster/one-block-trial.patch) that sorts the places before the overlap
   check took 1.0 ms and added 78 KB, against 79 ms in the
   [same run](evidence/faster/one-letter-trial.csv). An older reader refuses such a file as damaged.
