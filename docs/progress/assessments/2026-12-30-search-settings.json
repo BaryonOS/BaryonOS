@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "e3b4c00d068da02542786c4faea41f6051c5894d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/search-settings",
+  "task": "Show the setting itself in Search",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Search shows each matching setting with its value, such as Text size, and opens its page with the focus on it. It changes nothing. Pages with the typed name stay first. Other words, such as font, cursor and dark mode, find the setting in English and Dutch. Documents are not found by name; that needs a separate decision. The desktop host suite passed 934 tests. No virtual machine or installed trial yet."
+}

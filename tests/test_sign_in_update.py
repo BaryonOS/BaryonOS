@@ -79,6 +79,44 @@ class SignInUpdate(TestCase):
                     self.assertIs(computer.boot.call_args.kwargs["runs"], False)
                     self.assertEqual(computer.volume.count(rsu.RECORDS), 0 if name == "unreadable" else 2)
 
+    def damaged_start(self, spoil=None, power=None):
+        """`both_damaged` on a computer whose start changes one byte of `spoil`, or nothing.
+
+        Not run here: the loader's choice of the recovery copy, the TPM's refusal of the password,
+        the real disk writes and the real end of the start. `--case both-damaged` checks them in a
+        virtual machine.
+        """
+        computer = mock.Mock(state=(bytes(4096), b"variables"), volume=bytes(4096))
+
+        def boot(person, lines, **_):
+            if lines is rsu.RECOVERS and spoil:
+                changed = bytes(1025) + b"x" + bytes(3070)
+                if spoil == "store":
+                    computer.state = changed, computer.state[1]
+                else:
+                    computer.volume = changed
+            return dict(power=[power or getattr(person, "ends", b"").decode()], tpm_failed_attempts=0)
+        computer.boot.side_effect = boot
+        with mock.patch.object(rsu.rpb, "place"), mock.patch.object(rsu.rpb.ru, "mutate"), \
+                mock.patch.object(rsu.rpb, "live_floor", return_value=1):
+            rsu.both_damaged(computer)
+        return [call.args[0] for call in computer.boot.call_args_list]
+
+    def test_a_start_of_the_recovery_copy_may_not_change_the_disk(self):
+        self.assertEqual(self.damaged_start(), [rsu.Restarts, rsu.ShutsDown, rsu.SignIn])
+        for spoil, name in (("store", "update store"), ("volume", "volume")):
+            with self.subTest(spoil), self.assertRaisesRegex(ValueError, rf"the {name} changed in sectors \[2\]"):
+                self.damaged_start(spoil)
+
+    def test_the_start_must_end_as_the_person_asked(self):
+        self.assertRaises(ValueError, self.damaged_start, power="POWER:RESET:WRITE")
+
+    def test_changed_sectors_include_a_changed_length(self):
+        self.assertEqual(rsu.changes(b"a" * 1024, b"a" * 1024), [])
+        self.assertEqual(rsu.changes(b"a" * 1024, b"a" * 1025), [2])
+        self.assertEqual(rsu.changes(b"a" * 1024, b"a" * 512), [1])
+        self.assertEqual(rsu.changes(bytes(512 * 20), b"a" * 512 * 20), list(range(8)))
+
     def test_a_disk_without_account_records_cannot_show_unreadable_accounts(self):
         self.assertRaises(ValueError, rsu.without_accounts, b"empty")
 
