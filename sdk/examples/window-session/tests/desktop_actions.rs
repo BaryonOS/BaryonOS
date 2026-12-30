@@ -52,10 +52,17 @@ fn enabled_button<'a>(nodes: &'a [Node<'_>], id: u32) -> &'a Node<'a> {
 fn desktop_tab_tracks_announced_actions_only_without_visible_windows() {
     use sem1::{DESKTOP_FILES, DESKTOP_SEARCH, RESTORE_DESKTOP};
     let actions = [DESKTOP_SEARCH, DESKTOP_FILES, RESTORE_DESKTOP];
+    let cycle = [
+        DESKTOP_SEARCH,
+        DESKTOP_FILES,
+        RESTORE_DESKTOP,
+        sem1::DESKTOP_WINDOW,
+        sem1::DESKTOP_WINDOW + 1,
+    ];
     let check = |scene: &Scene, expected: Option<u32>| {
         let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
         let n = scene.sem1_nodes(&mut nodes).unwrap();
-        for id in actions {
+        for id in cycle {
             let node = enabled_button(&nodes[..n], id);
             assert_eq!(node.states.contains(States::FOCUSED), expected == Some(id));
         }
@@ -67,15 +74,18 @@ fn desktop_tab_tracks_announced_actions_only_without_visible_windows() {
     };
     let mut scene = desktop();
     check(&scene, None);
-    for id in actions.into_iter().chain([DESKTOP_SEARCH]) {
+    for id in cycle.into_iter().chain([DESKTOP_SEARCH]) {
         assert_eq!(tap(&mut scene, PhysicalKey::Tab, false), Command::None);
         check(&scene, Some(id));
     }
     tab.modifiers.left_shift = true;
-    assert!(scene.shell.key(tab, W, H, 1).consumed);
-    tab.action = KeyAction::Release;
-    assert_eq!(scene.shell.key(tab, W, H, 1).command, Command::None);
-    check(&scene, Some(RESTORE_DESKTOP));
+    for id in cycle.into_iter().rev() {
+        tab.action = KeyAction::Press;
+        assert!(scene.shell.key(tab, W, H, 1).consumed);
+        tab.action = KeyAction::Release;
+        assert_eq!(scene.shell.key(tab, W, H, 1).command, Command::None);
+        check(&scene, Some(id));
+    }
     assert_eq!(tap(&mut scene, PhysicalKey::Escape, false), Command::None);
     check(&scene, None);
     for (steps, id) in actions.into_iter().enumerate() {
@@ -249,7 +259,7 @@ fn desktop_tiles_match_full_paint_even_after_files_closes() {
             matches!(
                 node.id,
                 sem1::DESKTOP_SEARCH | sem1::DESKTOP_FILES | sem1::RESTORE_DESKTOP
-            )
+            ) || (sem1::DESKTOP_WINDOW..sem1::DESKTOP_WINDOW + 2).contains(&node.id)
         }) {
             let b = button.bounds;
             for y in (b.y / 8 * 8..b.y + b.height).step_by(8) {
@@ -413,4 +423,85 @@ fn closing_focused_files_requires_a_fresh_keyboard_selection() {
     assert_eq!(scene.shell.key(enter, W, H, 1).command, Command::None);
     enter.action = KeyAction::Release;
     assert!(scene.shell.key(enter, W, H, 1).consumed);
+}
+
+#[test]
+fn desktop_window_cards_restore_the_arrangement_and_reveal_only_the_chosen_peer() {
+    use nieuw_os_graphics::text::labels::UI;
+    let mut scene = Scene::new(W, H, 1, [1, 2]).unwrap();
+    let mut damage = nieuw_os_window_session::scene::Damage::new(W, H).unwrap();
+    scene.minimize(1, &mut damage).unwrap();
+    let calculator = |scene: &Scene| {
+        let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+        let n = scene.sem1_nodes(&mut nodes).unwrap();
+        let tree = &nodes[..n];
+        let files = enabled_button(tree, sem1::DESKTOP_WINDOW);
+        assert_eq!(files.description, Some(UI.switch_open()));
+        let calc = enabled_button(tree, sem1::DESKTOP_WINDOW + 1);
+        assert_eq!(calc.description, Some(UI.minimized()));
+        let b = calc.bounds;
+        (b.x + b.width / 2, b.y + b.height / 2)
+    };
+    tap(&mut scene, PhysicalKey::D, true);
+    calculator(&scene);
+    for _ in 0..4 {
+        tap(&mut scene, PhysicalKey::Tab, false);
+    }
+    assert_eq!(
+        tap(&mut scene, PhysicalKey::Enter, false),
+        Command::Activate(0)
+    );
+    assert!(scene.visible(0) && !scene.visible(1));
+    tap(&mut scene, PhysicalKey::D, true);
+    let at = calculator(&scene);
+    assert_eq!(
+        scene.shell.mouse(at, true, true, W, H, 1).command,
+        Command::None
+    );
+    assert_eq!(
+        scene.shell.mouse(at, false, false, W, H, 1).command,
+        Command::Activate(1)
+    );
+    assert!(scene.visible(0) && scene.visible(1));
+}
+
+#[test]
+fn closing_a_pressed_desktop_window_card_cancels_the_click() {
+    let mut scene = desktop();
+    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+    let n = scene.sem1_nodes(&mut nodes).unwrap();
+    let b = enabled_button(&nodes[..n], sem1::DESKTOP_WINDOW).bounds;
+    let at = (b.x + b.width / 2, b.y + b.height / 2);
+    assert!(scene.shell.mouse(at, true, true, W, H, 1).consumed);
+    scene
+        .close_leaf(
+            0,
+            &mut nieuw_os_window_session::scene::Damage::new(W, H).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(
+        scene.shell.mouse(at, false, false, W, H, 1).command,
+        Command::None
+    );
+    assert!(!scene.visible(1));
+}
+
+#[test]
+fn desktop_omits_window_cards_when_the_row_cannot_fit() {
+    let mut scene = Scene::with_apps(800, 500, 1, &[1, 2, 3, 4, 5]).unwrap();
+    let event = KeyboardEvent {
+        key: PhysicalKey::D,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers {
+            left_super: true,
+            ..Default::default()
+        },
+    };
+    assert!(scene.shell.key(event, 800, 500, 1).consumed);
+    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+    let n = scene.sem1_nodes(&mut nodes).unwrap();
+    enabled_button(&nodes[..n], sem1::RESTORE_DESKTOP);
+    assert!(!nodes[..n]
+        .iter()
+        .any(|node| (sem1::DESKTOP_WINDOW..sem1::DESKTOP_WINDOW + 5).contains(&node.id)));
 }

@@ -7,12 +7,14 @@ use super::{
 pub(super) const FIND: u8 = 46;
 pub(super) const FILES: u8 = 47;
 
+pub(super) const WINDOW: u8 = 128;
+
 pub(crate) struct Action {
     pub id: u8,
     pub bounds: Rect,
     pub label: &'static str,
     pub icon: Symbol,
-    pub shortcut: &'static str,
+    pub description: &'static str,
 }
 
 impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
@@ -23,6 +25,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             FILES => return self.activate_window(0),
             RESTORE_WINDOWS => {
                 self.toggle_desktop();
+            }
+            WINDOW.. => {
+                let index = usize::from(id - WINDOW);
+                if index < self.app_count && self.run[index] == Run::Running && !self.closed[index]
+                {
+                    if self.desktop_restore.is_some() {
+                        self.toggle_desktop();
+                    }
+                    return self.activate_window(index);
+                }
             }
             _ => {}
         }
@@ -69,16 +81,68 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Some(Effect::take(true, command))
     }
 
+    pub(crate) fn desktop_windows_band(&self, width: u32, height: u32, scale: u32) -> Rect {
+        let h = self.row(scale) * 2 * scale;
+        Rect::new(
+            0,
+            Orbit::bounds(width, height, scale).y - (h + 24 * scale) as i32,
+            width,
+            h,
+        )
+    }
+
     pub(crate) fn desktop_actions(
         &self,
         width: u32,
         height: u32,
         scale: u32,
-    ) -> [Option<Action>; 3] {
-        let mut actions = [None, None, None];
+    ) -> [Option<Action>; 3 + super::MAX_APPS] {
+        let mut actions = core::array::from_fn(|_| None);
         if self.hidden[..self.app_count].contains(&false) {
             return actions;
         }
+        let [search, files, restore] = self.desktop_controls(width, height, scale);
+        actions[0] = search;
+        actions[1] = files;
+        actions[2] = restore;
+        let band = self.desktop_windows_band(width, height, scale);
+        let top = self.desktop_row(width, scale);
+        if band.y < top.y + (top.height + 24 * scale) as i32 {
+            return actions;
+        }
+        // Keep the entire group or leave navigation to Orbit. Never expose document pixels.
+        let running =
+            (0..self.app_count).filter(|&i| !self.closed[i] && self.run[i] == Run::Running);
+        let n = running.clone().count() as u32;
+        let gap = 12 * scale;
+        if n == 0 || width < n * (160 * scale + gap) + 36 * scale {
+            return actions;
+        }
+        let w = ((width - 36 * scale) / n - gap).min(208 * scale);
+        let mut x = (width - (n * (w + gap) - gap)) / 2;
+        let name = self.font(Size::Body, Weight::Semibold, scale);
+        let status = self.font(Size::Small, Weight::Regular, scale);
+        for i in running {
+            let label = super::APP_SLOTS[i].label();
+            let description = self.window_status(i);
+            if name.measure(label).max(status.measure(description)) + 60 * scale > w {
+                actions[3..].fill_with(|| None);
+                break;
+            }
+            actions[3 + i] = Some(Action {
+                id: WINDOW + i as u8,
+                bounds: Rect::new(x as i32, band.y, w, band.height),
+                label,
+                icon: crate::apps::symbol(i),
+                description,
+            });
+            x += w + gap;
+        }
+        actions
+    }
+
+    fn desktop_controls(&self, width: u32, height: u32, scale: u32) -> [Option<Action>; 3] {
+        let mut actions = [None, None, None];
         let row = self.desktop_row(width, scale);
         if row.y + row.height as i32 > Orbit::bounds(width, height, scale).y {
             return actions;
@@ -98,7 +162,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 bounds: Rect::new(((width - w) / 2) as i32, row.y, w, row.height),
                 label: UI.restore_windows(),
                 icon: Symbol::Window,
-                shortcut: "Super+D",
+                description: "Super+D",
             });
         }
         // Keep the centred return button alone when space is limited.
@@ -126,7 +190,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 bounds: Rect::new(left, row.y, w, row.height),
                 label,
                 icon,
-                shortcut,
+                description: shortcut,
             });
         }
         if let Some(action) = &mut actions[2] {

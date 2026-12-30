@@ -58,6 +58,8 @@ pub const COUNTDOWN: u32 = 58;
 pub const RESTORE_DESKTOP: u32 = 59;
 pub const DESKTOP_SEARCH: u32 = 870;
 pub const DESKTOP_FILES: u32 = 871;
+/// Add the boot-image slot, independent of the visible card position.
+pub const DESKTOP_WINDOW: u32 = 872;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
@@ -511,6 +513,7 @@ impl Scene {
             }
             for (id, action) in [DESKTOP_SEARCH, DESKTOP_FILES, RESTORE_DESKTOP]
                 .into_iter()
+                .chain(DESKTOP_WINDOW..)
                 .zip(shell.desktop_actions(self.width, self.height, s))
             {
                 let Some(action) = action else {
@@ -526,7 +529,7 @@ impl Scene {
                         States::ENABLED
                     },
                     label: action.label,
-                    description: Some(action.shortcut),
+                    description: Some(action.description),
                     bounds: rect(action.bounds)?,
                     ..Node::default()
                 })?;

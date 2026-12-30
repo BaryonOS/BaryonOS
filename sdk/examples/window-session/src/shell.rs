@@ -3054,6 +3054,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     pub(crate) fn set_run(&mut self, index: usize, run: Run) {
+        if self.page == Page::Desktop && self.run[index] != run {
+            let card = Some(desktop::WINDOW + index as u8);
+            if self.pressed == card {
+                self.pressed = None;
+            }
+            if self.desktop_focus == card {
+                self.desktop_focus = None;
+            }
+        }
         // A press to reveal Files must not start another process on release.
         if index == 0 && self.run[0] != run && self.page == Page::Desktop {
             if self.pressed == Some(desktop::FILES) {
@@ -4798,7 +4807,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.page == Page::Desktop
             && matches!(
                 self.pressed,
-                Some(RESTORE_WINDOWS | desktop::FIND | desktop::FILES)
+                Some(RESTORE_WINDOWS | desktop::FIND | desktop::FILES | desktop::WINDOW..)
             )
     }
     /// A press on a key or the restore button keeps its release, even over Orbit.
@@ -5059,6 +5068,23 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     1
                 };
                 c.stroke_rounded_rect(r, 14 * scale, stroke * scale, k.dock_accent);
+                if action.id >= desktop::WINDOW {
+                    let y = mid - ((bold.height() + small.height() + 4 * scale) / 2) as i32;
+                    c.symbol(
+                        Rect::new(r.x + 12 * s, mid - 12 * s, 24 * scale, 24 * scale),
+                        action.icon,
+                        k.dock_accent,
+                    );
+                    c.text(r.x + 44 * s, y, action.label, bold, k.dock_text);
+                    c.text(
+                        r.x + 44 * s,
+                        y + bold.height() as i32 + 4 * s,
+                        action.description,
+                        small,
+                        k.dock_accent,
+                    );
+                    continue;
+                }
                 c.symbol(
                     Rect::new(r.x + 16 * s, mid - 10 * s, 20 * scale, 20 * scale),
                     action.icon,
