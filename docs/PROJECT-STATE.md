@@ -23,7 +23,8 @@ partial, the score remains 49/100, and P3 HOLD remains. See the
 The standalone High Definition Audio (HDA) component executes typed codec
 parameter queries through caller-owned CORB/RIRB rings. Controller setup mutates
 PCI, MMIO and ring memory; numeric layout checks confer no configuration or DMA
-rights. Returned errors retain resources and refuse reuse. Adapter I/O failure
+rights. Execution faults retain resources and refuse reuse; malformed requests
+are rejected before publication. Adapter I/O failure
 requires termination of the owning execution environment; observed stop is not
 proof of posted-DMA drain and provides no resource-release API.
 

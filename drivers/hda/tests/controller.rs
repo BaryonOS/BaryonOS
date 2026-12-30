@@ -26,6 +26,9 @@ struct World {
     burst: u16,
     corb_stall: bool,
     response_count: u16,
+    complete_after_read: Option<u64>,
+    deferred_wp: Option<u16>,
+    completion_edges: usize,
     lose_on_dma: bool,
     lose_on_stop: bool,
     ignore_stop: Option<u64>,
@@ -117,6 +120,9 @@ impl Model {
             burst: 1,
             corb_stall: false,
             response_count: 0,
+            complete_after_read: None,
+            deferred_wp: None,
+            completion_edges: 0,
             lose_on_dma: false,
             lose_on_stop: false,
             ignore_stop: None,
@@ -168,7 +174,16 @@ impl Access for Model {
             if o == 0x0e {
                 w.census_at.push(w.now);
             }
-            w.get16(o as usize)
+            let captured = w.get16(o as usize);
+            if let Some(wp) = w.deferred_wp.filter(|_| w.complete_after_read == Some(o)) {
+                // Hardware progresses after this MMIO read captured its value.
+                // Return that old value even though the other registers changed.
+                w.deferred_wp = None;
+                w.complete_after_read = None;
+                w.response(wp);
+                w.completion_edges += 1;
+            }
+            captured
         })
     }
     fn read32(&self, o: u64) -> u32 {
@@ -225,7 +240,11 @@ impl Access for Model {
             );
             if o == 0x48 {
                 w.queue_writes += 1;
-                w.response(v);
+                if w.complete_after_read.is_some() {
+                    assert!(w.deferred_wp.replace(v).is_none());
+                } else {
+                    w.response(v);
+                }
             }
         });
     }
@@ -455,6 +474,63 @@ fn typed_commands_wrap_without_touching_ring_canaries_and_stop_never_rearms() {
         );
     }
     assert_eq!(m.drops.get(), 0);
+}
+
+#[test]
+fn asynchronous_completion_between_pointer_reads_is_not_a_controller_fault() {
+    let mut failures = Vec::new();
+    for read_edge in [0x4a, 0x58] {
+        let m = Model::new();
+        {
+            let mut c = controller(&m);
+            ready(&m, &mut c);
+            let published = m.change(|w| {
+                w.complete_after_read = Some(read_edge);
+                w.queue_writes
+            });
+            c.get_parameter(0, 0, Parameter::VendorId, budget())
+                .unwrap();
+            m.change(|w| {
+                assert_eq!(w.deferred_wp, Some(1));
+                assert_eq!(w.completion_edges, 0, "completion happened at publication");
+                assert_eq!((w.get16(0x4a), w.get16(0x58), w.regs[0x5d]), (0, 0, 0));
+            });
+            let mut outcome = Ok(Progress::Pending);
+            for _ in 0..4 {
+                outcome = step(&m, &mut c);
+                if outcome != Ok(Progress::Pending) {
+                    break;
+                }
+            }
+            if outcome == Ok(Progress::Response(0x1234_5678)) {
+                assert_eq!(c.error(), None);
+                assert_eq!(c.poll(), Err(Error::State), "duplicate response delivery");
+                assert_eq!(c.error(), None);
+                c.stop(budget()).unwrap();
+                assert_eq!(step(&m, &mut c), Ok(Progress::Stopped));
+            } else {
+                // Collect both legitimate race edges before reporting the regression;
+                // a failed controller is retained, never caught and reused.
+                failures.push((read_edge, outcome, c.error()));
+            }
+            m.change(|w| {
+                assert_eq!(w.completion_edges, 1);
+                assert_eq!(w.deferred_wp, None);
+                assert_eq!(w.queue_writes, published + 1, "command was published again");
+                assert!(w.corb[1024..].iter().all(|b| *b == 0xa5));
+                assert!(w.rirb[2048..].iter().all(|b| *b == 0xa5));
+            });
+        }
+        assert_eq!(
+            m.drops.get(),
+            0,
+            "completion race released adapter ownership"
+        );
+    }
+    assert!(
+        failures.is_empty(),
+        "legitimate completion races: {failures:?}"
+    );
 }
 #[test]
 fn malformed_targets_do_not_publish_and_response_faults_are_terminal() {
