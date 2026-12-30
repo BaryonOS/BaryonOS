@@ -677,6 +677,7 @@ struct Process {
     pid: u64,
     status: Status,
     paging: Option<Paging>,
+    returns: user::ReturnPages,
     map_slot: usize,
     count: usize,
     kernel_frames: [u64; 4],
@@ -725,6 +726,7 @@ impl Process {
             pid: 0,
             status: Status::Dead,
             paging: None,
+            returns: user::ReturnPages::EMPTY,
             map_slot: MAX,
             count: 0,
             kernel_frames: [0; 4],
@@ -2003,20 +2005,28 @@ impl State {
                     (slot, continuing)
                 };
                 if self.processes[slot].status == Status::Ready {
-                    let p = &self.processes[slot];
+                    let p = &mut self.processes[slot];
                     let c = &p.context;
+                    let paging = p.paging.as_ref().unwrap();
+                    let code = || paging.permissions(c[17]).is_some_and(|x| x.2 && x.3);
+                    let stack = || {
+                        paging
+                            .permissions(c[20])
+                            .is_some_and(|x| x.1 && !x.2 && x.3)
+                    };
+                    let writes = super::paging::table_writes();
                     let valid =
                         user::valid_return_layout(c[17], c[20], c[18], c[21], STACK..STACK_END)
-                            && p.paging
-                                .as_ref()
-                                .unwrap()
-                                .permissions(c[17])
-                                .is_some_and(|x| x.2 && x.3)
-                            && p.paging
-                                .as_ref()
-                                .unwrap()
-                                .permissions(c[20])
-                                .is_some_and(|x| x.1 && !x.2 && x.3);
+                            && p.returns.allows(writes, c[17], user::ReturnUse::Code, code)
+                            && p.returns
+                                .allows(writes, c[20], user::ReturnUse::Stack, stack);
+                    // The gates of the kernel itself, and one of the desktop, compare every
+                    // remembered answer with the page tables.
+                    #[cfg(any(
+                        not(feature = "native-window-session"),
+                        feature = "test-window-session-net-recovery"
+                    ))]
+                    assert!(!valid || (code() && stack()), "stale return page");
                     if !valid {
                         // Invalid saved user state is a process failure, never a
                         // kernel assertion or an unchecked iretq to hostile state.
@@ -3432,6 +3442,18 @@ fn read_word(pa: u64) -> u64 {
             *byte = unsafe { p.add(offset + i).read_volatile() };
         }
         u64::from_le_bytes(bytes)
+    })
+}
+/// Whole words of one page, through one mapping.
+#[cfg(feature = "native-window-session-net")]
+fn read_words<const N: usize>(pa: u64) -> [u64; N] {
+    let offset = (pa & (PAGE - 1)) as usize;
+    assert!(offset.is_multiple_of(8) && offset + 8 * N <= PAGE as usize);
+    paging::physical(pa & !(PAGE - 1), |p| {
+        core::array::from_fn(|i| {
+            // SAFETY: Aligned and inside the validated owned page, both asserted above.
+            unsafe { p.add(offset).cast::<u64>().add(i).read_volatile() }
+        })
     })
 }
 fn write_word(pa: u64, value: u64) {
