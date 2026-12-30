@@ -19,6 +19,8 @@ mod nvme;
 #[cfg(feature = "native-nvme-probe")]
 mod nvme_probe;
 pub(crate) mod paging;
+#[cfg(feature = "nvme-disk")]
+mod ports;
 #[cfg(any(
     feature = "native-acpi-s5",
     feature = "native-system-power",

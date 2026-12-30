@@ -17,7 +17,7 @@
 //! Discovery without a boot record requires a single controller. For an installed disk the
 //! loader checks for copies and only the recorded path is eligible (issue 1755).
 use super::paging::{self, Paging, NVME_BYTES, NVME_MEMORY, NVME_MMIO};
-use super::{iommu, FRAME_COUNT};
+use super::{iommu, ports::Ports, FRAME_COUNT};
 use crate::serial;
 use boot_protocol::acpi::Discovery;
 use boot_protocol::boot_disk::{Drive, Kind};
@@ -92,6 +92,8 @@ pub struct Port {
     pages: [u64; PAGES],
     /// None on a machine without an IOMMU.
     domain: Option<iommu::Domain<'static>>,
+    /// The ports above the disk, as long as they check the numbers in requests.
+    ports: Option<Ports>,
     drive: Option<Drive>,
 }
 
@@ -226,19 +228,20 @@ impl Found {
         let opened = match self.route.open(&mut pci, free) {
             Ok(_) if OPENED.swap(true, Ordering::AcqRel) => Err(Refused::Route),
             Ok(registers) => map_registers(frames, paging, registers).and_then(|bytes| {
-                memory_for(&self.route, &mut pci, discovery, frames, paging)
-                    .map(|(pages, domain)| (bytes, pages, domain))
+                memory_for(&self.route, &mut pci, discovery, memory, frames, paging)
+                    .map(|memory| (bytes, memory))
             }),
             Err(RouteError::Place) => Err(Refused::Overlap),
             Err(_) => Err(Refused::Route),
         };
         match opened {
-            Ok((register_bytes, pages, domain)) => {
+            Ok((register_bytes, (pages, domain, ports))) => {
                 let port = Port {
                     route: self.route,
                     register_bytes,
                     pages,
                     domain,
+                    ports,
                     drive: self.drive,
                 };
                 Ok(Guarded::new(port, now_ms, START_LIMIT_MS))
@@ -258,15 +261,18 @@ fn close(route: &Route, pci: &mut Mechanism1) -> bool {
     closed
 }
 
+type Memory = ([u64; PAGES], Option<iommu::Domain<'static>>, Option<Ports>);
+
 /// Takes the pages for good, maps them and lets the IOMMU keep the controller to them. Gives
 /// their addresses as the controller sees them.
 fn memory_for(
     route: &Route,
     pci: &mut Mechanism1,
     discovery: &Discovery,
+    memory: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut Paging,
-) -> Result<([u64; PAGES], Option<iommu::Domain<'static>>), Refused> {
+) -> Result<Memory, Refused> {
     let address = route.function();
     let id = pci.read_u32(address, 0).map_err(|_| Refused::Route)?;
     let mut lease = lease(address, id).map_err(|_| Refused::Route)?;
@@ -291,11 +297,12 @@ fn memory_for(
     }
     if iommu::absent(discovery) {
         serial::write(b"IOMMU:DISK:ABSENT\n");
-        return Ok((pages, None));
+        return Ok((pages, None, None));
     }
     if route.keeps_requester(pci) != Ok(true) {
         return Err(Refused::Isolation);
     }
+    let ports = Ports::check(route, pci, discovery, memory, frames, paging);
     let bridge = route.root_bridge();
     let domain = iommu::establish(
         discovery,
@@ -317,7 +324,7 @@ fn memory_for(
     // Not a grant, so this address leads nowhere. The driver only wants it to differ.
     pages[PAGES - 1] = pages[PAGES - 2] + PAGE;
     serial::write(b"IOMMU:DISK:CONTAINED\n");
-    Ok((pages, Some(domain)))
+    Ok((pages, Some(domain), ports))
 }
 
 fn lease(address: pci_core::PciAddress, id: u32) -> Result<device::DeviceLease, device::Error> {
@@ -395,6 +402,13 @@ impl Host for Port {
             let off = self.route.set_bus_mastering(pci, false).is_ok();
             return self.deny() && off;
         }
+        #[cfg(feature = "native-nvme-probe")]
+        if FORGET_PORTS.swap(false, Ordering::Relaxed)
+            && !self.ports.as_ref().is_some_and(|ports| ports.forget(pci))
+        {
+            return false;
+        }
+        self.ports = self.ports.take().filter(|ports| ports.hold(pci));
         if let Some(domain) = &mut self.domain {
             if self.route.unchanged(pci) != Ok(true)
                 || domain.allow().is_err()
@@ -449,6 +463,14 @@ static ASTRAY: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 pub fn astray(page: Page, address: u64) {
     ASTRAY[0].store(position(page) as u64, Ordering::Relaxed);
     ASTRAY[1].store(address, Ordering::Relaxed);
+}
+
+/// The first port above the disk loses its check at the next start.
+#[cfg(feature = "native-nvme-probe")]
+static FORGET_PORTS: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "native-nvme-probe")]
+pub fn forget_ports() {
+    FORGET_PORTS.store(true, Ordering::Relaxed);
 }
 
 /// The two pages of a read move up one place. The first is still a page of the controller, and the

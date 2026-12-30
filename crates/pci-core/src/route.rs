@@ -118,7 +118,8 @@ impl Route {
         self.addresses[self.bridges]
     }
 
-    pub(crate) fn bridges(&self) -> &[PciAddress] {
+    /// The bridges above it, from bus 0 down.
+    pub fn bridges(&self) -> &[PciAddress] {
         &self.addresses[..self.bridges]
     }
 

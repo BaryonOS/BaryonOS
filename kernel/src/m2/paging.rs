@@ -305,6 +305,15 @@ static NATIVE_DEVICES: [AtomicU64; DEVICE_PAGES] = [const { AtomicU64::new(0) };
 pub(super) const IOMMU_MMIO: u64 = DEVICE_WINDOW;
 #[cfg(feature = "if0-device-window")]
 pub(super) const IOMMU_BYTES: u64 = 4 * PAGE;
+/// Configuration registers of the ports above the disk, at most `PORT_PAGES` pages.
+#[cfg(feature = "nvme-disk")]
+pub(super) const PORT_CONFIG: u64 = DEVICE_WINDOW + 0x8000;
+#[cfg(feature = "nvme-disk")]
+pub(super) const PORT_PAGES: usize = pci_core::bridge::MAX_PATH / 2;
+#[cfg(feature = "nvme-disk")]
+const _: () = assert!(
+    IOMMU_MMIO + IOMMU_BYTES <= PORT_CONFIG && PORT_CONFIG + PORT_PAGES as u64 * PAGE <= SND_MMIO
+);
 /// xHCI BAR0, at most `XHCI_BYTES`.
 #[cfg(feature = "if0-device-window")]
 pub(super) const XHCI_MMIO: u64 = DEVICE_WINDOW + 0x100000;

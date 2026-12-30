@@ -42,7 +42,6 @@ struct Trial {
     disk: NvmeDisk,
     clock: Clock,
     requester: u16,
-    index: usize,
     guard: u64,
     /// The IOMMU before the disk, and whether USB works beside it from the start.
     iommu: Iommu,
@@ -486,7 +485,6 @@ pub fn run(
                     disk,
                     clock,
                     requester,
-                    index,
                     guard,
                     iommu: match (iommu::absent(discovery), discovery.has_ivrs) {
                         (true, _) => Iommu::Absent,
@@ -587,11 +585,18 @@ fn with_disk(mut trial: Trial) {
         }
         match last {
             b'a' | b'c' => {}
+            // The disk is alone behind its port, so it goes on. The next start says nothing more.
+            b'p' => {
+                nvme::forget_ports();
+                trial.restart();
+                trial.restart();
+                trial.holds(FIRST, 3, 1);
+            }
             b't' => trial.outside_later(),
             b'x' => trial.unconfirmed(),
             _ => trial.outside(last),
         }
-        if last != b'c' {
+        if !matches!(last, b'c' | b'p') {
             if last != b'x' && (xhci::starting() || xhci::running()) {
                 trial.keyboard();
             }
@@ -612,7 +617,9 @@ fn with_disk(mut trial: Trial) {
     trial.reaches(false);
     if trial.iommu != Iommu::Absent {
         serial::write(b"NVME:STOPPED:NO_ACCESS\n");
-        trial.keyboard();
+        if xhci::starting() || xhci::running() {
+            trial.keyboard();
+        }
     }
     serial::write(b"NVME:CLOSED\n");
 }

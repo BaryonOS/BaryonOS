@@ -282,7 +282,9 @@ def either(case, serial, evidence):
 
 def beside(target: str) -> list[str]:
     """USB and the NVMe disk use one IOMMU. Behind a bridge the kernel cannot keep them apart, so USB stays off."""
-    return ["USB:SUPPORT:U10" if target == "nvme-bridge" else "USB:STARTED", "IOMMU:DISK:CONTAINED"]
+    if target == "nvme-bridge":
+        return ["USB:SUPPORT:U10", "IOMMU:DISK:PORTS:CHECKED", "IOMMU:DISK:CONTAINED"]
+    return ["USB:STARTED", "IOMMU:DISK:CONTAINED"]
 
 
 def disk_ready(serial: bytes, erase: bool, *, target: str = "virtio") -> bool:

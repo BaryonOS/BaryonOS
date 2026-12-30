@@ -6,7 +6,7 @@
 //! one safely only when each port checks it. A port checks the bus and not the device or
 //! function, so [`Route::new`] accepts one device on each bus.
 //!
-//! Nothing uses this yet. A caller finds the way anew with [`Route::new`], sets the bits before
+//! The kernel uses this for the ports above an NVMe disk. A caller finds the way anew with [`Route::new`], sets the bits before
 //! the first device behind the ports gets an entry, and asks [`Checked::holds`] after a
 //! reset and before each new entry. A port that lies about its settings is not found out.
 
