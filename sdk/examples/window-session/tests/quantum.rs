@@ -81,7 +81,7 @@ fn idle_retirement_cannot_be_undone_by_an_availability_notice() {
         assert_eq!(shell.controls(1280, 720, 1).iter().flatten().count(), 6);
         assert_eq!(
             shell.detail(),
-            nieuw_os_graphics::text::labels::UI.quantum_failed
+            nieuw_os_graphics::text::labels::UI.quantum_failed()
         );
     }
 }
@@ -139,7 +139,7 @@ fn launcher_has_no_job_until_init_advertises_and_never_opens_a_sixth_window() {
         assert_eq!(shell.hidden, hidden);
         assert_eq!(
             shell.detail(),
-            nieuw_os_graphics::text::labels::UI.quantum_busy
+            nieuw_os_graphics::text::labels::UI.quantum_busy()
         );
         for malformed in [
             &[RESULT; 8][..],
@@ -149,7 +149,7 @@ fn launcher_has_no_job_until_init_advertises_and_never_opens_a_sixth_window() {
             assert!(!shell.quantum_update(malformed));
             assert_eq!(
                 shell.detail(),
-                nieuw_os_graphics::text::labels::UI.quantum_failed
+                nieuw_os_graphics::text::labels::UI.quantum_failed()
             );
             assert_eq!(key(&mut shell, PhysicalKey::Enter), Command::RunQuantum);
         }
@@ -176,14 +176,14 @@ fn launcher_has_no_job_until_init_advertises_and_never_opens_a_sixth_window() {
         assert!(shell.quantum_update(&[RETIRED]));
         assert_eq!(
             shell.detail(),
-            nieuw_os_graphics::text::labels::UI.quantum_failed
+            nieuw_os_graphics::text::labels::UI.quantum_failed()
         );
         assert!(!shell.quantum_update(&[AVAILABLE]));
         let controls = shell.controls(w, h, scale);
         assert_eq!(controls.iter().flatten().count(), 6);
         assert_eq!(
             controls[shell.focus()].unwrap().label,
-            nieuw_os_graphics::text::labels::UI.back_desktop
+            nieuw_os_graphics::text::labels::UI.back_desktop()
         );
         assert_eq!(key(&mut shell, PhysicalKey::Enter), Command::None);
         assert_eq!(shell.page(), Page::Desktop);
@@ -266,7 +266,7 @@ fn repeated_start_keeps_focus_and_announces_the_named_simulation() {
             press(&mut scene, PhysicalKey::Down);
         }
         let hidden = scene.shell.hidden;
-        let (started, busy) = match UI.language_tag {
+        let (started, busy) = match UI.language_tag() {
             "nl" => ("Quantumsimulatie gestart", "Quantumsimulatie loopt al"),
             "en" => (
                 "Quantum simulation started",
@@ -286,7 +286,10 @@ fn repeated_start_keeps_focus_and_announces_the_named_simulation() {
                 .iter()
                 .find(|n| n.states.contains(States::FOCUSED))
                 .unwrap();
-            assert_eq!((button.role, button.label), (Role::Button, UI.quantum_run));
+            assert_eq!(
+                (button.role, button.label),
+                (Role::Button, UI.quantum_run())
+            );
             assert_eq!(scene.shell.detail(), label);
             let status = nodes.iter().find(|n| n.role == Role::Status).unwrap();
             let panel = scene.shell.panel(w, h, scale);
@@ -503,7 +506,7 @@ fn late_availability_keeps_back_focused() {
     let controls = shell.controls(w, h, scale);
     assert_eq!(
         controls[shell.focus()].unwrap().label,
-        nieuw_os_graphics::text::labels::UI.back_desktop
+        nieuw_os_graphics::text::labels::UI.back_desktop()
     );
     assert_eq!(key(&mut shell, PhysicalKey::Enter), Command::None);
     assert_eq!(shell.page(), Page::Desktop);

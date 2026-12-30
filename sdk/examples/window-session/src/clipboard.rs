@@ -19,11 +19,11 @@ impl Notice {
     pub fn label(self) -> &'static str {
         match self {
             Self::None => "",
-            Self::Copied => UI.clipboard_copy,
-            Self::Offered => UI.paste_offered,
-            Self::Cleared => UI.clipboard_cleared,
-            Self::Empty => UI.no_copy,
-            Self::Denied => UI.clipboard_cancelled,
+            Self::Copied => UI.clipboard_copy(),
+            Self::Offered => UI.paste_offered(),
+            Self::Cleared => UI.clipboard_cleared(),
+            Self::Empty => UI.no_copy(),
+            Self::Denied => UI.clipboard_cancelled(),
         }
     }
 }

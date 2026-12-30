@@ -326,7 +326,7 @@ fn sr06_failed_save_blocks_actions(modal: bool) {
             // It no longer says Save: it opens the choice between the versions.
             assert_eq!(
                 save.label,
-                nieuw_os_graphics::text::labels::UI.conflict_choose
+                nieuw_os_graphics::text::labels::UI.conflict_choose()
             );
             assert!(save.enabled && !save.focused);
         } else {
@@ -600,18 +600,18 @@ fn sr08_uncertain_semantics_never_offer_save_or_replay_impl() {
                 StorageError::Uncertain
             )))
         );
-        match UI.language_tag {
+        match UI.language_tag() {
             "nl" => assert_eq!(status.label, "Opslaan onzeker. Je tekst blijft open."),
             "en" => assert_eq!(status.label, "Save uncertain. Text stays open."),
             tag => panic!("Missing uncertain status for {tag}"),
         }
-        assert_eq!(status.label, UI.fs_storage_uncertain);
+        assert_eq!(status.label, UI.fs_storage_uncertain());
         assert_eq!(
-            ENGLISH.fs_storage_uncertain,
+            ENGLISH.fs_storage_uncertain(),
             "Save uncertain. Text stays open."
         );
         assert_eq!(
-            DUTCH.fs_storage_uncertain,
+            DUTCH.fs_storage_uncertain(),
             "Opslaan onzeker. Je tekst blijft open."
         );
         assert!(nodes[..count]
@@ -1995,8 +1995,8 @@ fn files_detail_follows_only_the_visible_authorised_item_impl() {
         let mut nodes = [sem::Node::default(); MAX_SEMANTIC_NODES];
         let count = sem::decode(&bytes[..len], sem1::surface(&view), &mut nodes).unwrap();
         for (id, label) in [
-            (SemanticId::History, UI.fs_view_versions),
-            (SemanticId::OpenDocument, UI.open_action),
+            (SemanticId::History, UI.fs_view_versions()),
+            (SemanticId::OpenDocument, UI.open_action()),
         ] {
             let mut matching = nodes[..count].iter().filter(|n| n.id == sem1::id(id));
             let action = matching.next();
@@ -2017,7 +2017,9 @@ fn files_detail_follows_only_the_visible_authorised_item_impl() {
             let node = details.next().expect("visible Files detail");
             let value = format!(
                 "{}  ·  {} {revision}  ·  {size} {}",
-                UI.device, UI.editor_revision, UI.fs_bytes
+                UI.device(),
+                UI.editor_revision(),
+                UI.fs_bytes()
             );
             assert_eq!(node.id, sem1::id(SemanticId::Object(object)));
             assert_eq!(node.value, Some(value.as_str()));
@@ -2204,8 +2206,8 @@ scenario!(
 
 fn files_versions_paints_and_hits_the_advertised_button_impl() {
     use nieuw_os_materiaal::{TILE_HEIGHT, TILE_WIDTH};
-    assert_eq!(ENGLISH.fs_view_versions, "View versions");
-    assert_eq!(DUTCH.fs_view_versions, "Versies bekijken");
+    assert_eq!(ENGLISH.fs_view_versions(), "View versions");
+    assert_eq!(DUTCH.fs_view_versions(), "Versies bekijken");
     for scale in [Scale::Percent100, Scale::Percent200] {
         let host = Host::new();
         host.borrow_mut().seed(0, b"First");
@@ -2230,7 +2232,7 @@ fn files_versions_paints_and_hits_the_advertised_button_impl() {
             .iter()
             .find(|n| n.id == SemanticId::History)
             .unwrap();
-        assert_eq!(action.label, UI.fs_view_versions);
+        assert_eq!(action.label, UI.fs_view_versions());
         assert!(action.enabled && action.actions.activate);
         let r = action.bounds;
         assert_eq!(r.height, 32 * f);
@@ -2306,8 +2308,8 @@ scenario!(
 fn files_open_uses_the_selected_revision_and_keeps_editor_rights_impl() {
     use nieuw_os_materiaal::sem1;
     use ui_core::semantics as sem;
-    assert_eq!(ENGLISH.open_action, "Open");
-    assert_eq!(DUTCH.open_action, "Openen");
+    assert_eq!(ENGLISH.open_action(), "Open");
+    assert_eq!(DUTCH.open_action(), "Openen");
     let id = SemanticId::OpenDocument;
     assert_eq!(sem1::id(id), 41 << 24);
     for (mode, scale) in [
@@ -2659,8 +2661,8 @@ fn vm_desktop_semantic_password_is_write_only_bounded_and_generation_bound_impl(
             .find(|node| node.id == password)
             .unwrap();
         assert_eq!(node.role, Role::TextEditor);
-        assert_eq!(node.label, UI.password);
-        let dutch = UI.language_tag == "nl";
+        assert_eq!(node.label, UI.password());
+        let dutch = UI.language_tag() == "nl";
         for (target, english, nl) in [
             (Target::Submit, "Sign in", "Inloggen"),
             (Target::Fingerprint, "Fingerprint", "Vingerafdruk"),
@@ -2731,7 +2733,7 @@ fn vm_desktop_guest_navigation_semantics_and_storage_impl() {
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
         assert_semantic_tree(&nodes, count);
-        let dutch = UI.language_tag == "nl";
+        let dutch = UI.language_tag() == "nl";
         for (target, english, nl) in [
             (Target::Guest, "Guest (VM test)", "Gast (VM-test)"),
             (Target::Personal, "Personal account", "Eigen gebruiker"),
@@ -2796,7 +2798,7 @@ fn vm_desktop_guest_navigation_semantics_and_storage_impl() {
         let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
         assert!(
             nodes[..count].iter().any(|n| {
-                n.id == SemanticId::Desktop(Target::Material) && n.label == UI.files && n.enabled
+                n.id == SemanticId::Desktop(Target::Material) && n.label == UI.files() && n.enabled
             }),
             "{query}"
         );
@@ -3590,10 +3592,10 @@ fn explicit_refresh_reports_only_authorized_personal_space_impl() {
     ui.deliver(envelope(2, 1, key(PhysicalKey::Enter))).unwrap();
     assert_eq!(requests(), 1);
     let ready: &'static str = Frame::new(ui.view()).status_text();
-    assert_eq!(ready, UI.ready);
+    assert_eq!(ready, UI.ready());
     check_status(
         Frame::new(ui.view()),
-        &format!("{} 0 KiB · {} 160 KiB", UI.space_used, UI.quota_left),
+        &format!("{} 0 KiB · {} 160 KiB", UI.space_used(), UI.quota_left()),
     );
 
     for scale in [Scale::Percent100, Scale::Percent200] {
@@ -3602,7 +3604,7 @@ fn explicit_refresh_reports_only_authorized_personal_space_impl() {
             Viewport::new(320 * scale.factor(), 240 * scale.factor(), scale, 2).unwrap();
         check_status(
             Frame::new(view),
-            &format!("{} 0 KiB · {} 160 KiB", UI.space_used, UI.quota_left),
+            &format!("{} 0 KiB · {} 160 KiB", UI.space_used(), UI.quota_left()),
         );
     }
 
@@ -3658,7 +3660,7 @@ fn explicit_refresh_reports_only_authorized_personal_space_impl() {
     assert_eq!(requests(), 4);
     check_status(
         Frame::new(ui.view()),
-        &format!("{} 0 KiB · {} 160 KiB", UI.space_used, UI.quota_left),
+        &format!("{} 0 KiB · {} 160 KiB", UI.space_used(), UI.quota_left()),
     );
 
     host.borrow_mut()
@@ -3792,7 +3794,10 @@ fn f5_replaces_the_restore_confirmation_with_current_usage_impl() {
         .unwrap();
     assert_eq!(ui.view().screen, Screen::Material);
     assert_eq!(ui.view().status, Status::Restored { revision: 3 });
-    assert_eq!(Frame::new(ui.view()).status_text(), UI.fs_restored_revision);
+    assert_eq!(
+        Frame::new(ui.view()).status_text(),
+        UI.fs_restored_revision()
+    );
     assert_eq!(requests(), 0);
     ui.deliver(envelope(3, 1, key(PhysicalKey::F5))).unwrap();
     assert_eq!(requests(), 1);
@@ -3815,9 +3820,9 @@ fn f5_replaces_the_restore_confirmation_with_current_usage_impl() {
         Frame::new(ui.view()).displayed_status_text(),
         format!(
             "{} {} KiB · {} {} KiB",
-            UI.space_used,
+            UI.space_used(),
             space.used_bytes / 1024,
-            UI.quota_left,
+            UI.quota_left(),
             (space.capacity_bytes - space.used_bytes) / 1024
         )
     );

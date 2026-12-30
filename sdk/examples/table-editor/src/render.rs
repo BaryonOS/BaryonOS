@@ -211,7 +211,7 @@ impl Shown {
             }
             Ok(Value::Empty) => {}
             Err(_) => {
-                let _ = line.write_str(UI.sheets_error);
+                let _ = line.write_str(UI.sheets_error());
             }
         }
         Self {
@@ -348,7 +348,7 @@ fn results(
         [first.0, first.1, visible.0, visible.1],
         room,
         font,
-        UI.language_tag,
+        UI.language_tag(),
     ));
     if results.key != key {
         // The old results free their memory first.
@@ -387,16 +387,16 @@ fn results(
 /// The words of a refusal on the line above the grid.
 pub fn reason(refusal: Refusal, l: &Labels) -> &'static str {
     match refusal {
-        Refusal::HeaderInUse => l.sheets_header_in_use,
-        Refusal::NotANumber => l.sheets_not_a_number,
-        Refusal::NumberTooLarge => l.sheets_number_too_large,
-        Refusal::Table(Error::RowLimit) => l.sheets_row_limit,
-        Refusal::Table(Error::ColumnLimit) => l.sheets_column_limit,
-        Refusal::Table(Error::FieldLimit) => l.sheets_cell_too_long,
-        Refusal::Table(Error::TextLimit) => l.sheets_text_limit,
-        Refusal::LastColumn => l.sheets_last_column,
-        Refusal::Table(Error::OutOfMemory) => l.sheets_out_of_memory,
-        Refusal::Table(_) => l.sheets_not_allowed,
+        Refusal::HeaderInUse => l.sheets_header_in_use(),
+        Refusal::NotANumber => l.sheets_not_a_number(),
+        Refusal::NumberTooLarge => l.sheets_number_too_large(),
+        Refusal::Table(Error::RowLimit) => l.sheets_row_limit(),
+        Refusal::Table(Error::ColumnLimit) => l.sheets_column_limit(),
+        Refusal::Table(Error::FieldLimit) => l.sheets_cell_too_long(),
+        Refusal::Table(Error::TextLimit) => l.sheets_text_limit(),
+        Refusal::LastColumn => l.sheets_last_column(),
+        Refusal::Table(Error::OutOfMemory) => l.sheets_out_of_memory(),
+        Refusal::Table(_) => l.sheets_not_allowed(),
     }
 }
 
@@ -552,7 +552,7 @@ impl<'a> Status<'a> {
             (Some(refusal), _) => {
                 status.warning = true;
                 let reason = reason(refusal, &UI);
-                write!(reason_line, "{}: {reason}", UI.sheets_refused)
+                write!(reason_line, "{}: {reason}", UI.sheets_refused())
             }
             (None, Some(draft)) => {
                 status.text = draft;
@@ -561,15 +561,17 @@ impl<'a> Status<'a> {
             }
             (None, None) if editor.is_unrecorded() => {
                 status.warning = true;
-                reason_line.write_str(UI.sheets_no_undo)
+                reason_line.write_str(UI.sheets_no_undo())
             }
-            (None, None) if editor.table().rows() == 0 => reason_line.write_str(UI.sheets_add_row),
+            (None, None) if editor.table().rows() == 0 => {
+                reason_line.write_str(UI.sheets_add_row())
+            }
             (None, None) => {
                 status.text = editor.table().cell(row, column).unwrap_or("");
                 // The reason comes first: the formula can be longer than the line.
                 let cell = result(results, (row, column));
                 match cell.and_then(|cell| cell.error) {
-                    _ if results.is_none() => reason_line.write_str(UI.sheets_out_of_memory),
+                    _ if results.is_none() => reason_line.write_str(UI.sheets_out_of_memory()),
                     Some(CalculationError::Cell { address, kind, .. })
                         if (address.row(), address.column()) == (row + 1, column) =>
                     {
@@ -580,7 +582,7 @@ impl<'a> Status<'a> {
                     }
                     Some(error) => write!(reason_line, "{error}"),
                     None if cell.is_some_and(|cell| cell.too_wide) => {
-                        reason_line.write_str(UI.sheets_too_wide)
+                        reason_line.write_str(UI.sheets_too_wide())
                     }
                     None => {
                         if cell.is_some_and(|cell| cell.number) {
@@ -688,7 +690,7 @@ impl<'a> Frame<'a> {
         let room = still
             .font(Size::Small, Weight::Regular)
             .measure(WIDEST)
-            .max(font.measure(UI.sheets_error));
+            .max(font.measure(UI.sheets_error()));
         let column = room + 2 * pad;
         let table = editor.table();
         let digits = (table.rows().max(1).ilog10() + 1).max(3) as usize;
@@ -777,7 +779,7 @@ impl<'a> Frame<'a> {
         let available = self
             .width
             .checked_sub(inset + x + font.measure(result.as_str()))?;
-        for (label, text) in labels.iter_mut().zip([UI.sheet_use, UI.sheet_leave]) {
+        for (label, text) in labels.iter_mut().zip([UI.sheet_use(), UI.sheet_leave()]) {
             label.write_str(text).ok()?;
         }
         let mut hints = labels;
@@ -1119,8 +1121,8 @@ mod tests {
                 scale,
             );
             let short = grid.gap(&proposal).unwrap();
-            assert_eq!(short.labels[0].as_str(), UI.sheet_use);
-            assert_eq!(short.labels[1].as_str(), UI.sheet_leave);
+            assert_eq!(short.labels[0].as_str(), UI.sheet_use());
+            assert_eq!(short.labels[1].as_str(), UI.sheet_leave());
             assert_eq!(short.result.as_str(), gap.result.as_str());
             assert!(short.x + grid.font.measure(short.result.as_str()) < short.buttons[0].x as u32);
             assert!(Frame::new(&editor, 180 * scale, 262 * scale, scale)

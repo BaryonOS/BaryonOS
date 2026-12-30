@@ -31,22 +31,22 @@ const TITLE_SYMBOL: u32 = 24;
 /// The words of Files where Files has them.
 pub fn words(notice: Notice, l: &Labels) -> &'static str {
     match notice {
-        Notice::ReadOnly => l.editor_read_only,
-        Notice::Unsaved => l.editor_unsaved,
-        Notice::Saving => l.fs_saving,
-        Notice::Saved => l.fs_saved_device,
-        Notice::Reopen => l.sheets_reopen,
-        Notice::Conflict => l.fs_conflict_compact,
-        Notice::Uncertain => l.fs_storage_uncertain,
-        Notice::NotText => l.fs_invalid_utf8_compact,
-        Notice::NoTable => l.sheets_no_table,
-        Notice::TooLarge => l.fs_content_too_large_compact,
-        Notice::Damaged => l.fs_protected_damaged_compact,
-        Notice::Failed(Error::Closed) => l.fs_storage_closed_compact,
-        Notice::Failed(Error::Service(Status::Full)) => l.fs_full_compact,
-        Notice::Failed(Error::Service(Status::Quota)) => l.fs_quota_compact,
-        Notice::Failed(Error::Service(Status::Io)) => l.fs_io_failed_compact,
-        Notice::Failed(_) => l.fs_failed_compact,
+        Notice::ReadOnly => l.editor_read_only(),
+        Notice::Unsaved => l.editor_unsaved(),
+        Notice::Saving => l.fs_saving(),
+        Notice::Saved => l.fs_saved_device(),
+        Notice::Reopen => l.sheets_reopen(),
+        Notice::Conflict => l.fs_conflict_compact(),
+        Notice::Uncertain => l.fs_storage_uncertain(),
+        Notice::NotText => l.fs_invalid_utf8_compact(),
+        Notice::NoTable => l.sheets_no_table(),
+        Notice::TooLarge => l.fs_content_too_large_compact(),
+        Notice::Damaged => l.fs_protected_damaged_compact(),
+        Notice::Failed(Error::Closed) => l.fs_storage_closed_compact(),
+        Notice::Failed(Error::Service(Status::Full)) => l.fs_full_compact(),
+        Notice::Failed(Error::Service(Status::Quota)) => l.fs_quota_compact(),
+        Notice::Failed(Error::Service(Status::Io)) => l.fs_io_failed_compact(),
+        Notice::Failed(_) => l.fs_failed_compact(),
     }
 }
 
@@ -65,28 +65,28 @@ fn symbol(notice: Notice) -> Symbol {
 pub fn choice(action: Action, ask: Option<Ask>, l: &Labels) -> (Option<Symbol>, &'static str) {
     match action {
         // In the title, the words about the file need the room of the symbol.
-        Action::Save if ask.is_none() => (None, l.editor_save),
-        Action::Save => (Some(Symbol::Check), l.editor_save),
-        Action::Keep if ask == Some(Ask::Conflict) => (Some(Symbol::Back), l.sheets_keep),
-        Action::Keep => (Some(Symbol::Back), l.editor_cancel),
-        Action::Discard => (None, l.editor_discard),
-        Action::ReadNew => (None, l.sheets_read_new),
+        Action::Save if ask.is_none() => (None, l.editor_save()),
+        Action::Save => (Some(Symbol::Check), l.editor_save()),
+        Action::Keep if ask == Some(Ask::Conflict) => (Some(Symbol::Back), l.sheets_keep()),
+        Action::Keep => (Some(Symbol::Back), l.editor_cancel()),
+        Action::Discard => (None, l.editor_discard()),
+        Action::ReadNew => (None, l.sheets_read_new()),
         // As in Files.
-        Action::Pin => (None, l.sheets_pin),
-        Action::Unpin => (None, l.sheets_unpin),
-        Action::PinsFull => (None, l.sheets_pins_full),
-        Action::NextMatch => (None, l.setup_next),
-        Action::Menu if ask == Some(Ask::Find) => (None, l.menu),
+        Action::Pin => (None, l.sheets_pin()),
+        Action::Unpin => (None, l.sheets_unpin()),
+        Action::PinsFull => (None, l.sheets_pins_full()),
+        Action::NextMatch => (None, l.setup_next()),
+        Action::Menu if ask == Some(Ask::Find) => (None, l.menu()),
         Action::Menu => (None, "···"),
-        Action::InsertRow => (None, l.sheets_insert_row),
-        Action::InsertColumn => (None, l.sheets_insert_column),
-        Action::DeleteRow => (None, l.sheets_delete_row),
-        Action::DeleteColumn => (None, l.sheets_delete_column),
-        Action::Target => (None, l.sheet_target),
-        Action::UseTarget => (Some(Symbol::Check), l.sheet_use),
-        Action::NextTarget => (None, l.setup_next),
-        Action::Undo => (None, l.undo),
-        Action::Redo => (None, l.redo),
+        Action::InsertRow => (None, l.sheets_insert_row()),
+        Action::InsertColumn => (None, l.sheets_insert_column()),
+        Action::DeleteRow => (None, l.sheets_delete_row()),
+        Action::DeleteColumn => (None, l.sheets_delete_column()),
+        Action::Target => (None, l.sheet_target()),
+        Action::UseTarget => (Some(Symbol::Check), l.sheet_use()),
+        Action::NextTarget => (None, l.setup_next()),
+        Action::Undo => (None, l.undo()),
+        Action::Redo => (None, l.redo()),
     }
 }
 
@@ -112,9 +112,9 @@ fn target_lines<T: Transport>(document: &Document<'_, T>) -> Option<[Line<96>; 3
             .write_str(if let Some(reason) = document.target_refusal() {
                 crate::render::reason(reason, &UI)
             } else if input.is_empty() {
-                UI.sheet_target_hint
+                UI.sheet_target_hint()
             } else {
-                UI.sheet_no_target
+                UI.sheet_no_target()
             })
             .ok()?;
     }
@@ -203,7 +203,7 @@ impl<'a> View<'a> {
             // Only the test profile has the sample, so its name is not translated.
             name: document
                 .name()
-                .unwrap_or(if sample { "Sample table" } else { UI.sheets }),
+                .unwrap_or(if sample { "Sample table" } else { UI.sheets() }),
             notice: document.notice(),
             ask: document.ask(),
             actions: document.actions(),
@@ -447,7 +447,7 @@ impl<'a> View<'a> {
     fn title_notice(&self) -> Option<&'static str> {
         match self.notice {
             Some(notice) => Some(words(notice, &UI)),
-            None if self.cells.is_none() && self.ask.is_none() => Some(UI.sheets_empty),
+            None if self.cells.is_none() && self.ask.is_none() => Some(UI.sheets_empty()),
             // Like its name: only in the test profile, so not translated.
             None => self.sample.then_some("Not saved after restart."),
         }
@@ -474,7 +474,7 @@ impl<'a> View<'a> {
         }
         // Keep pins stationary as the save status changes under the title.
         let small = self.font(Size::Small, Weight::Regular);
-        let reserved = [UI.editor_unsaved, UI.fs_saving, UI.fs_saved_device]
+        let reserved = [UI.editor_unsaved(), UI.fs_saving(), UI.fs_saved_device()]
             .into_iter()
             .fold(name.max(status), |width, text| {
                 width.max(small.measure(text))
@@ -520,8 +520,8 @@ impl<'a> View<'a> {
         let room = |x| self.title_end().saturating_sub(x) * self.scale;
         // The first word of the full text says something else in some languages.
         let status = match self.notice {
-            Some(Notice::Unsaved) if small.measure(UI.editor_unsaved) > room(x) => {
-                Some(UI.editor_unsaved_compact)
+            Some(Notice::Unsaved) if small.measure(UI.editor_unsaved()) > room(x) => {
+                Some(UI.editor_unsaved_compact())
             }
             _ => status,
         };
@@ -591,12 +591,12 @@ impl<'a> View<'a> {
     fn search_heading(&self, result: Option<Action>, labels: &Labels) -> &'static str {
         match result {
             Some(Action::Undo) if self.unavailable.contains(&result) => {
-                labels.sheets_nothing_to_undo
+                labels.sheets_nothing_to_undo()
             }
             Some(Action::Redo) if self.unavailable.contains(&result) => {
-                labels.sheets_nothing_to_redo
+                labels.sheets_nothing_to_redo()
             }
-            _ => labels.search,
+            _ => labels.search(),
         }
     }
 
@@ -608,11 +608,11 @@ impl<'a> View<'a> {
         let (x, top, width, height, pad, _) = self.panel();
         self.raised(canvas, self.physical(x, top, width, height));
         let (heading, body) = match (ask, self.notice) {
-            (Ask::Conflict, _) => (self.name, UI.fs_conflict),
+            (Ask::Conflict, _) => (self.name, UI.fs_conflict()),
             (Ask::Close, Some(notice)) if !self.actions.contains(&Action::Save) => {
-                (UI.editor_unsaved, words(notice, &UI))
+                (UI.editor_unsaved(), words(notice, &UI))
             }
-            _ => (UI.editor_unsaved, UI.editor_save_or_discard),
+            _ => (UI.editor_unsaved(), UI.editor_save_or_discard()),
         };
         let (left, mut y) = (x + pad, top + pad);
         let width = (width - 2 * pad) * self.scale;
@@ -635,7 +635,7 @@ impl<'a> View<'a> {
                     line(text.as_str(), if i == 0 { strong } else { plain });
                 }
             } else {
-                line(UI.sheets_too_wide, plain);
+                line(UI.sheets_too_wide(), plain);
             }
             return;
         }
@@ -643,7 +643,7 @@ impl<'a> View<'a> {
             line(self.search_heading(result, &UI), strong);
             line(query, plain);
             line(
-                result.map_or(UI.fs_no_matches, |action| {
+                result.map_or(UI.fs_no_matches(), |action| {
                     choice(action, Some(Ask::Menu), &UI).1
                 }),
                 strong,
@@ -770,8 +770,8 @@ mod tests {
         let font = Font::new(Size::Body, Weight::Regular, false);
         for l in [&ENGLISH, &DUTCH] {
             for text in [
-                l.fs_conflict,
-                l.editor_save_or_discard,
+                l.fs_conflict(),
+                l.editor_save_or_discard(),
                 words(Notice::Uncertain, l),
                 words(Notice::Conflict, l),
                 words(Notice::Reopen, l),
@@ -820,8 +820,8 @@ mod tests {
         use Action::*;
         for labels in [&ENGLISH, &DUTCH] {
             for (action, reason) in [
-                (Undo, labels.sheets_nothing_to_undo),
-                (Redo, labels.sheets_nothing_to_redo),
+                (Undo, labels.sheets_nothing_to_undo()),
+                (Redo, labels.sheets_nothing_to_redo()),
             ] {
                 for (width, height) in [(320, 183), (640, 360)] {
                     for display in [1, 2] {
@@ -839,10 +839,10 @@ mod tests {
                             let font = v.font(Size::Body, Weight::Semibold);
                             assert_eq!(fit(text, font, room * v.scale), (text, false));
                         }
-                        assert_eq!(v.search_heading(None, labels), labels.search);
-                        assert_eq!(v.search_heading(Some(InsertRow), labels), labels.search);
+                        assert_eq!(v.search_heading(None, labels), labels.search());
+                        assert_eq!(v.search_heading(Some(InsertRow), labels), labels.search());
                         v.unavailable = [None, None, Some(PinsFull)];
-                        assert_eq!(v.search_heading(Some(action), labels), labels.search);
+                        assert_eq!(v.search_heading(Some(action), labels), labels.search());
                     }
                 }
             }

@@ -143,7 +143,7 @@ impl Scene {
         Ok(geometry)
     }
     fn status_lines(&self, index: usize) -> impl Iterator<Item = &'static str> {
-        let text = self.shell.run_status(index).unwrap_or(UI.not_responding);
+        let text = self.shell.run_status(index).unwrap_or(UI.not_responding());
         settings::wrap(
             text,
             self.open_font(),
@@ -166,10 +166,10 @@ impl Scene {
         }
         let s = self.scale;
         let body = self.windows[index].body;
-        let width = self.open_font().measure(UI.app_open_again) + 32 * s;
+        let width = self.open_font().measure(UI.app_open_again()) + 32 * s;
         let extra = if self.shell.run[index] == Run::Ended {
             let font = self.shell.font(Size::Small, Weight::Regular, s);
-            let rows = settings::wrap(UI.app_loss, font, body.width - 32 * s).count();
+            let rows = settings::wrap(UI.app_loss(), font, body.width - 32 * s).count();
             rows.saturating_sub(1) as u32 * settings::line_height(font, s)
         } else {
             0
@@ -208,7 +208,7 @@ impl Scene {
             let font = self.shell.font(Size::Small, Weight::Regular, s);
             let mut y = body.y
                 + ((46 + self.status_extra(index) + self.shell.taller(Size::Body, s)) * s) as i32;
-            for line in settings::wrap(UI.app_loss, font, body.width - 32 * s) {
+            for line in settings::wrap(UI.app_loss(), font, body.width - 32 * s) {
                 c.text(body.x + 16 * s as i32, y, line, font, palette.muted);
                 y += (settings::line_height(font, s) * s) as i32;
             }
@@ -220,7 +220,7 @@ impl Scene {
         c.text(
             button.x + 16 * s as i32,
             button.y + (button.height as i32 - font.height() as i32) / 2,
-            UI.app_open_again,
+            UI.app_open_again(),
             font,
             palette.text,
         );

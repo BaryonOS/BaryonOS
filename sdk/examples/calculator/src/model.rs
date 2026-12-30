@@ -6,7 +6,7 @@ use crate::render::{Layout, Rect, Viewport};
 use nieuw_os_graphics::{text::labels::UI, Scale};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
-/// The word of key 9 depends on the language: `UI.delete`.
+/// The word of key 9 depends on the language: `UI.delete()`.
 pub const LABELS: [&str; 20] = [
     "7", "8", "9", "/", "C", "4", "5", "6", "*", "", "1", "2", "3", "-", "(", "0", ",", "=", "+",
     ")",
@@ -68,13 +68,13 @@ impl decimal::Error {
     pub fn label(self) -> &'static str {
         use decimal::Kind;
         match self.kind {
-            Kind::Empty => UI.calc_empty,
-            Kind::Syntax => UI.calc_syntax,
-            Kind::DivideByZero => UI.calc_zero,
-            Kind::Range => UI.calc_range,
-            Kind::TooLong => UI.calc_too_long,
-            Kind::Nesting => UI.calc_nesting,
-            Kind::Unsupported => UI.calc_invalid,
+            Kind::Empty => UI.calc_empty(),
+            Kind::Syntax => UI.calc_syntax(),
+            Kind::DivideByZero => UI.calc_zero(),
+            Kind::Range => UI.calc_range(),
+            Kind::TooLong => UI.calc_too_long(),
+            Kind::Nesting => UI.calc_nesting(),
+            Kind::Unsupported => UI.calc_invalid(),
         }
     }
 }
@@ -84,20 +84,20 @@ impl Notice {
         use decimal::Kind;
         match self {
             Self::None => "",
-            Self::TooLong => UI.calc_limit,
-            Self::InputLost => UI.calc_lost,
-            Self::ClipboardCopied => UI.clipboard_copied,
-            Self::ClipboardEmpty => UI.clipboard_empty,
-            Self::ClipboardSelection => UI.clipboard_selection,
-            Self::ClipboardTooLong => UI.clipboard_too_long,
-            Self::ClipboardUnavailable => UI.clipboard_unavailable,
-            Self::ClipboardUnsupported => UI.calc_paste,
-            Self::MemoryFull => UI.calculator_memory_full,
+            Self::TooLong => UI.calc_limit(),
+            Self::InputLost => UI.calc_lost(),
+            Self::ClipboardCopied => UI.clipboard_copied(),
+            Self::ClipboardEmpty => UI.clipboard_empty(),
+            Self::ClipboardSelection => UI.clipboard_selection(),
+            Self::ClipboardTooLong => UI.clipboard_too_long(),
+            Self::ClipboardUnavailable => UI.clipboard_unavailable(),
+            Self::ClipboardUnsupported => UI.calc_paste(),
+            Self::MemoryFull => UI.calculator_memory_full(),
             Self::Arithmetic(error) => match error.kind {
-                Kind::Range => UI.calc_digits,
-                Kind::Nesting => UI.calc_depth,
-                Kind::Unsupported => UI.calc_character,
-                Kind::TooLong => UI.calc_limit,
+                Kind::Range => UI.calc_digits(),
+                Kind::Nesting => UI.calc_depth(),
+                Kind::Unsupported => UI.calc_character(),
+                Kind::TooLong => UI.calc_limit(),
                 _ => error.label(),
             },
         }
@@ -641,20 +641,20 @@ impl Model {
         if self.notice != Notice::None {
             self.notice.label()
         } else if self.result_selected {
-            UI.copy_hint
+            UI.copy_hint()
         } else if self.answer.is_some_and(|answer| answer.rounded) && self.current {
-            UI.rounded
+            UI.rounded()
         } else if self.current {
-            UI.select_hint
+            UI.select_hint()
         } else if self.recalling() && self.focus == 0 {
-            UI.next
+            UI.next()
         } else if self.recent_count() != 0 && self.length == 0 {
-            UI.previous
+            UI.previous()
         } else {
             match (self.can_undo(), self.can_redo()) {
-                (true, true) => UI.undo_redo,
-                (true, false) => UI.undo,
-                (false, true) => UI.redo,
+                (true, true) => UI.undo_redo(),
+                (true, false) => UI.undo(),
+                (false, true) => UI.redo(),
                 (false, false) => "",
             }
         }
