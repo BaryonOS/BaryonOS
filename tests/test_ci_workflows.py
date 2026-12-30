@@ -1359,7 +1359,7 @@ tar() { echo extracted; exit 99; }
         steps = job["steps"]
         setup, = (step for step in steps if step.get("uses") == "./.github/actions/setup-qemu")
         self.assertEqual(setup["with"]["swtpm"], "true")
-        account, = (step for step in steps if "tools/run_installer_service.py" in step.get("run", ""))
+        account, = (step for step in steps if "run_installer_service.py --account" in step.get("run", ""))
         self.assertEqual(job["env"]["NOS_QEMU_ACCEL"], "kvm")
         self.assertEqual(account["if"], "${{ !cancelled() }}")
         self.assertFalse(account.get("continue-on-error"))
@@ -1392,7 +1392,7 @@ tar() { echo extracted; exit 99; }
 
     def test_nightly_account_inventory_failure_stops_before_boot(self):
         job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["desktop"]
-        account, = (step for step in job["steps"] if "tools/run_installer_service.py" in step.get("run", ""))
+        account, = (step for step in job["steps"] if "run_installer_service.py --account" in step.get("run", ""))
         script = """python3() {
     case "$*" in
         *--build) return 0 ;;
@@ -1406,6 +1406,25 @@ tar() { echo extracted; exit 99; }
                                     env=dict(os.environ, RUNNER_TEMP=root), capture_output=True)
         self.assertEqual(result.returncode, 42, result.stderr)
         self.assertEqual(result.stdout, b"")
+
+    def test_nightly_repeats_the_nvme_refusals_and_a_part_of_the_power_cuts(self):
+        job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["desktop"]
+        trial, = (step for step in job["steps"] if "--night" in step.get("run", ""))
+        self.assertEqual(trial["if"], "${{ !cancelled() }}")
+        self.assertFalse(trial.get("continue-on-error"))
+        # Not the directory of the account image: that is another build.
+        self.assertEqual(trial["env"]["NOS_BUILD_DIR"], "${{ github.workspace }}/build/n")
+        roms = '--bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"'
+        self.assertEqual(trial["run"].splitlines(), [
+            f"python3 -B -u tools/run_installer_service.py --build {roms}",
+            "python3 -B -u tools/run_installer_service.py --target nvme-bridge "
+            f'--night "$GITHUB_RUN_NUMBER" --timeout 900 {roms}'])
+        upload, = (step for step in job["steps"] if step.get("uses") == "./.github/actions/preserve-evidence")
+        self.assertLess(job["steps"].index(trial), job["steps"].index(upload))
+        for key in ("path", "required-paths"):
+            self.assertIn("build/n/run/installer-kernel/service.json", upload["with"][key].splitlines())
+        # service-<id>/<case>/start-<name>-serial.txt
+        self.assertIn("build/n/run/installer-kernel/*/*/*serial.txt", upload["with"]["path"].splitlines())
 
     def test_nightly_unlock_and_digest_preserve_their_reports(self):
         apps = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["apps"]
