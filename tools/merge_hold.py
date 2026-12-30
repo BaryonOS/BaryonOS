@@ -336,6 +336,10 @@ class LeftQueue(ValueError):
         self.replacement = replacement  # Empty for absence from the full queue listing.
 
 
+class OpenConversations(ValueError):
+    """A review conversation opened on this group's own pull request while its checks ran."""
+
+
 class GateFailed(Exception):
     """A gate of the queue commit has already failed; report is the full gate report that shows it."""
 
@@ -477,6 +481,7 @@ REPLACEMENT_QUERY = """query($owner: String!, $name: String!, $number: Int!, $re
     ref(qualifiedName: $ref) { id }
     pullRequest(number: $number) {
       number state baseRefName
+      reviewThreads(last: 100) { nodes { isResolved } }
       mergeQueueEntry { headCommit { oid } }
     }
   }
@@ -484,7 +489,10 @@ REPLACEMENT_QUERY = """query($owner: String!, $name: String!, $number: Int!, $re
 
 
 def check_replacement(token, repo, sha, number, queue_branch):
-    """During core checks, require both retirement of this ref and a built replacement."""
+    """During core checks, end a group that cannot merge: it was replaced, or its own pull request
+    has an open review conversation. The decision after the wait applies the same conversation rule,
+    so ending here only frees the runners and the groups behind sooner. It never authorizes a merge.
+    """
     owner, name = repo.split("/")
     variables = {"owner": owner, "name": name, "number": number, "ref": "refs/heads/" + queue_branch}
     answer = call(token, API + "/graphql", {"query": REPLACEMENT_QUERY, "variables": variables})
@@ -498,6 +506,11 @@ def check_replacement(token, repo, sha, number, queue_branch):
         if SHA.fullmatch(replacement or "") and replacement != sha:
             raise LeftQueue(f"merge group commit {sha} is no longer in the merge queue (rebuilt)",
                             replacement=replacement)
+    # Only while this commit is the queue entry: a replaced group says nothing about its successor.
+    if pull and pull["number"] == number and commit_oid(pull["mergeQueueEntry"] or {}) == sha:
+        if waiting := sum(thread["isResolved"] is False for thread in pull["reviewThreads"]["nodes"]):
+            raise OpenConversations(f"{waiting} review conversation(s) not resolved. Answer and resolve them, "
+                                    "then queue this pull request again")
 
 
 def still_running(token, repo, sha, number, plan, queue_branch, judged):
@@ -573,7 +586,9 @@ def wait_for_checks(token, repo, sha, number, plan, queue_branch, budget=WAIT_SE
     that leaves the queue (merged or removed) no longer counts. Two consecutive
     polls whose well-formed reads both show that this group itself has left the
     queue fail at once; any other poll in between resets that count, because a
-    single read may lag behind the queue. The deadline is checked after each poll,
+    single read may lag behind the queue. An open review conversation on this
+    group's own pull request, seen while its core checks run, fails at once.
+    The deadline is checked after each poll,
     so a budget of 0 or less still makes one poll: anything still open then fails
     closed without a sleep.
     """
@@ -592,6 +607,8 @@ def wait_for_checks(token, repo, sha, number, plan, queue_branch, budget=WAIT_SE
                 raise
             previous_absence = left.replacement
             pending = ["merge group commit not listed in the queue once; reading again"]
+        except OpenConversations:
+            raise
         except (KeyError, IndexError, ValueError, TypeError, AttributeError, OSError) as exc:
             previous_absence = None
             pending = [f"queue or check-run read failed: {exc}"]

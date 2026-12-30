@@ -84,8 +84,9 @@ changes.
 
 **Avoid a second group build.** Before adding a ready change, the ordinary Monitor
 snapshot can also show unresolved review conversations on entries ahead of it
-(`mergeQueue.entries.nodes.pullRequest.reviewThreads`). A late comment can still
-block an entry after its tests pass. For example, [two open conversations on
+(`mergeQueue.entries.nodes.pullRequest.reviewThreads`). A late comment ends
+its own group at the next poll of `merge-hold` while the core checks run, and otherwise
+blocks the entry after its tests pass. For example, [two open conversations on
 #2254](https://github.com/BaryonOS/BaryonOS/actions/runs/52792721843/job/163409869943)
 led to a [replacement group for #2241](https://github.com/BaryonOS/BaryonOS/actions/runs/52795670745).
 If a predecessor is about to leave, use that interval for independent work and

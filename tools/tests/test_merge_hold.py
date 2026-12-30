@@ -951,6 +951,27 @@ class MergeGroupTests(TestCase):
                 self.assertEqual(self.reviews, [])
                 self.assertFalse(any(c.endswith("/labels") for c in calls))
 
+    def test_an_open_conversation_ends_the_group_during_the_core_wait(self):
+        def read(threads, oid=GROUP, **change):
+            return {"data": {"repository": {"ref": {"id": "live"}, "pullRequest": {
+                "number": 8, "state": "OPEN", "baseRefName": "main", "reviewThreads": {"nodes": threads},
+                "mergeQueueEntry": {"headCommit": {"oid": oid}}, **change}}}}
+
+        done, still_open = {"isResolved": True}, {"isResolved": False}
+        running = [runs("in_progress"), runs("in_progress"), DONE]
+        code, out, calls = self.run_group(self.QUEUE, checks=running,
+                                          replacement=per_read(read([done]), read([done, still_open])))
+        self.assertEqual(code, 1, out)
+        self.assertIn("1 review conversation(s) not resolved", out)
+        self.assertEqual(calls.count("sleep"), 1)
+        # Nothing else ends the wait: resolved, another commit or pull request, or a read without an answer.
+        for answer in (read([done]), read([still_open], oid=E), read([still_open], number=7),
+                       read([{"isResolved": None}]), read(None), {"errors": [{}], **read([still_open])}):
+            with self.subTest(answer=answer):
+                code, out, calls = self.run_group(self.QUEUE, checks=running, replacement=per_read(answer))
+                self.assertEqual(code, 0, out)
+                self.assertEqual(calls.count("sleep"), 2)
+
     def test_retirement_requires_the_same_evidence_across_core_restarts(self):
         def retired(oid):
             return {"data": {"repository": {"ref": None, "pullRequest": {
