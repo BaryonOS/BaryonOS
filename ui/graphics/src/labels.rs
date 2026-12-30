@@ -525,6 +525,7 @@ catalog! {
     storage_scope: "Open your documents in Files.", "Open je documenten in Bestanden.";
     temporary: "These choices are lost after restart.", "Deze keuzes gaan verloren na een herstart.";
     saved: "These choices are kept after restart.", "Deze keuzes blijven na een herstart bewaard.";
+    none_saved: "No choices are saved yet.", "Er zijn nog geen keuzes bewaard.";
     no_access: "Access information is unavailable.", "Toegangsgegevens zijn nu niet beschikbaar.";
     identity: "Baryon OS · Orbital v2 · Native Rust", "Baryon OS · Orbital v2 · Native Rust";
     no_settings: "These settings are unavailable.", "Deze instellingen zijn nu niet beschikbaar.";
@@ -976,7 +977,6 @@ catalog! {
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
     drive_silent: "The drive does not respond.", "De schijf reageert niet.";
-    none_saved: "No choices are saved yet.", "Er zijn nog geen keuzes bewaard.";
     after_update: "Started after an update", "Gestart na een update";
     after_update_group: "After the update", "Na de update";
     updated: "Baryon OS was updated.", "Baryon OS is bijgewerkt.";
