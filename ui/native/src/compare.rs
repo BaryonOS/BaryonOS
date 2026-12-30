@@ -403,6 +403,38 @@ impl Page {
             }
         }
     }
+    /// One full-width column from the open text. There is no restore candidate.
+    pub(crate) fn current(
+        &mut self,
+        text: &str,
+        metrics: Proportional,
+        mut top: usize,
+        height: usize,
+    ) {
+        let height = height.clamp(1, LINES);
+        loop {
+            (self.count, self.top, self.total, self.differences) = (0, top, 0, 0);
+            self.push(Line::Differences, height);
+            for row in rows(text, text) {
+                for span in wrap(text, row.current, metrics) {
+                    self.push(
+                        Line::Text {
+                            row,
+                            current: Some(span),
+                            proposed: None,
+                        },
+                        height,
+                    );
+                }
+            }
+            let last = self.total.saturating_sub(height);
+            if top <= last {
+                break;
+            }
+            top = last;
+        }
+    }
+
     fn push(&mut self, line: Line, rows: usize) {
         if self.total >= self.top && self.count < rows {
             self.lines[self.count] = line;

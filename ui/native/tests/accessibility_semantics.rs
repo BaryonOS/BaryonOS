@@ -623,7 +623,7 @@ fn guard_state_in(w: u32, h: u32, scale: Scale, state: State, mode: EditMode) {
                     } else {
                         2
                     };
-                    assert_eq!(versions, expected, "seeded history depth");
+                    assert_eq!(versions, expected + 1, "retained versions and current text");
                 }
                 State::ConfirmClose => {
                     ui.insert("Mine ").unwrap();
