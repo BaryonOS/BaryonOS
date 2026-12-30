@@ -2286,6 +2286,16 @@ fn files_preview_belongs_only_to_the_opened_revision() {
         assert_eq!(host.borrow().requests.len(), requests);
         key(&mut ui, &mut seq, PhysicalKey::Down);
         assert_ne!(tile(ui.view()), empty);
+        let selected = tile(ui.view());
+        for focus in [Focus::FileVersions(1), Focus::FileOpen(1)] {
+            key(&mut ui, &mut seq, PhysicalKey::Tab);
+            assert_eq!(ui.view().focus, focus);
+            assert_eq!(tile(ui.view()), selected);
+        }
+        key(&mut ui, &mut seq, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, Focus::RecentlyDeleted);
+        assert_eq!(tile(ui.view()), empty);
+        assert_eq!(host.borrow().requests.len(), requests);
         // A newly typed query never inherits an excerpt from an earlier selection.
         ui.set_search_query("Match").unwrap();
         assert_eq!(ui.view().objects.len(), 1);

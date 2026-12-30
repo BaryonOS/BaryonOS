@@ -922,8 +922,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                 .detail_index(self.focus, self.list_scroll, self.workspace.query_len != 0)
                 .and_then(|i| self.objects[..self.object_count].get(i))
                 .map(|row| {
-                    let preview = (matches!(self.focus, Focus::Object(_))
-                        || (matches!(self.focus, Focus::Search) && self.workspace.returned_hit))
+                    // The row and both detail actions select the same list entry.
+                    let preview = (matches!(
+                        self.focus,
+                        Focus::Object(_) | Focus::FileVersions(_) | Focus::FileOpen(_)
+                    ) || (matches!(self.focus, Focus::Search)
+                        && self.workspace.returned_hit))
                         && self.workspace.filter != ListFilter::Projects
                         && self.opened_entry(row);
                     (
