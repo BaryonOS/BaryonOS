@@ -189,6 +189,15 @@ impl<'a> Out<'_, 'a> {
 impl Scene {
     /// The shell's SEM1 nodes for this screen, validated against it.
     pub fn sem1_nodes<'a>(&'a self, out: &mut [Node<'a>]) -> Result<usize, Error> {
+        let screen = (self.width, self.height, self.scale);
+        if let Some(reason) = self.no_input() {
+            let (nodes, count) = crate::no_input::semantics(reason, screen);
+            out.get_mut(..count)
+                .ok_or(Error::Capacity)?
+                .copy_from_slice(&nodes[..count]);
+            sem::validate(&out[..count], (self.width, self.height)).map_err(Error::Semantics)?;
+            return Ok(count);
+        }
         if (self.palette_is_open()
             && (self.shell.blocks_apps() || self.notifications_are_open() || self.window_menu_is_open()))
             || self.switcher.is_some_and(|chooser| {

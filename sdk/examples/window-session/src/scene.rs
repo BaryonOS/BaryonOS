@@ -309,6 +309,8 @@ pub struct Scene {
     sticky_page: crate::shell::Page,
     /// Every pixel is black until the next input. This never replaces the lock.
     blanked: bool,
+    /// Covers everything, also a dark screen: nobody can press a key to see it.
+    no_input: crate::no_input::NoInput,
     sticky: StickyKeys,
     dimmed: bool,
     discard_button_tail: bool,
@@ -524,6 +526,7 @@ impl Scene {
             cover: [true; 3],
             asker: 0,
             blanked: false,
+            no_input: Default::default(),
             sticky: StickyKeys::default(),
             dimmed: false,
             discard_button_tail: false,
@@ -3417,10 +3420,24 @@ impl Scene {
         ))
     }
 
+    /// Follows what the kernel says about input. Returns the report for the kernel when the
+    /// screen that explains it opens, changes or closes.
+    pub fn follow_input(&mut self, word: u64, now: u64, damage: &mut Damage) -> Option<u64> {
+        if !self.no_input.follow(word, now) {
+            return None;
+        }
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        Some(self.no_input.report())
+    }
+    pub fn no_input(&self) -> Option<u8> {
+        self.no_input.shown()
+    }
+
     /// A cover or brightness transition invalidates the entire staged image.
     pub fn needs_full_cover(&self) -> bool {
         use crate::shell::Page;
         self.blanked
+            || self.no_input.shown().is_some()
             || self.dimmed
             || self.shell.ended()
             || !matches!(self.shell.page(), Page::Desktop | Page::Search)
@@ -3438,7 +3455,7 @@ impl Scene {
     /// Render a viewport at the brightness that the idle timer asks for.
     pub fn render(&self, rect: Rect, pixels: &mut [u32], backing: &[u32]) -> Result<(), Invalid> {
         self.render_lit(rect, pixels, backing)?;
-        if self.dimmed {
+        if self.dimmed && self.no_input.shown().is_none() {
             for pixel in pixels {
                 *pixel = nieuw_os_graphics::blend(0, *pixel, 128);
             }
@@ -3465,6 +3482,12 @@ impl Scene {
             {
                 return Err(Invalid);
             }
+        }
+        if let Some(reason) = self.no_input.shown() {
+            let mut c = Canvas::new(rect, pixels).map_err(|_| Invalid)?;
+            let screen = (self.width, self.height, self.scale);
+            crate::no_input::draw(reason, &mut c, screen, self.shell.chrome());
+            return Ok(());
         }
         if self.blanked {
             pixels.fill(0);

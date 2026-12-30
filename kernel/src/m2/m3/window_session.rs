@@ -27,6 +27,9 @@ mod erased_stacks;
 #[cfg(feature = "test-window-session-net-recovery")]
 #[path = "window_faults.rs"]
 mod faults;
+#[cfg(feature = "usb-input")]
+#[path = "window_input.rs"]
+mod input;
 #[path = "window_installer.rs"]
 pub(super) mod installer;
 #[cfg(feature = "test-window-session-key-gates")]
@@ -1711,6 +1714,8 @@ pub(super) fn poll(s: &mut State) {
     installer::poll(s);
     #[cfg(feature = "native-window-session-net")]
     net::poll(s);
+    #[cfg(feature = "usb-input")]
+    input::poll(s);
     #[cfg(feature = "native-window-session-net")]
     silence::poll(s);
     #[cfg(feature = "native-window-session-net")]
