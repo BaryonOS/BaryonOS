@@ -7688,7 +7688,7 @@ Rollback: restore both limits and the address together with removal of the reade
 
 Amendment of 30 December 2026 (issue #1733): texts are read directly from the language
 file, so the 22 tables are gone. The data/BSS limit is 256 KiB again and the code starts
-at `0x400f0000` again. Files now uses 211,592 bytes of data/BSS instead of 525,584. The
+at `0x400f0000` again. Files now uses 211,592 bytes of data/BSS instead of 524,176. The
 code limit stays 192 KiB. Rollback: restore the tables, 512 KiB and `0x40130000` together.
 
 The native gate uses complete allocated app images and an independent disk

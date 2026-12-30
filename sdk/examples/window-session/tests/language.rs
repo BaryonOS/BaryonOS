@@ -36,15 +36,8 @@ fn click(shell: &mut Shell, label: &str) {
         .flatten()
         .find(|c| c.label == label)
         .unwrap_or_else(|| {
-            panic!(
-                "missing {label} in {:?}",
-                shell
-                    .controls(D.0, D.1, D.2)
-                    .map(|c| c.map(|c| c.label))
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>()
-            )
+            // Not the other labels: one of them is the name of the account.
+            panic!("missing {label} on page {}", shell.page() as u64)
         })
         .bounds;
     let p = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);

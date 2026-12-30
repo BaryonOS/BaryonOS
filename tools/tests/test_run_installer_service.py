@@ -604,6 +604,21 @@ class PowerCuts(unittest.TestCase):
         with self.assertRaises(ValueError):
             runner.moments(self.requests(log(WRITES[:3])))
 
+    def test_five_nights_take_every_cut_once_and_each_night_both_halves(self):
+        cuts = [(upto, odd) for upto in range(18) for odd in (0, 1)]
+        nights = [runner.tonight(cuts, night) for night in range(7, 12)]
+        self.assertEqual(sorted(cut for night in nights for cut in night), cuts)
+        for night in nights:
+            self.assertEqual({odd for _, odd in night}, {0, 1})
+
+    def test_a_night_is_a_run_on_nvme_without_an_account(self):
+        args = ["installer", "--bios-rom", "bios", "--vga-rom", "vga", "--night", "3"]
+        for invalid in ([], ["--target", "nvme", "--account"], ["--target", "nvme", "--night", "-1"]):
+            with unittest.mock.patch.object(sys, "argv", args + invalid), unittest.mock.patch.object(sys, "stderr"), \
+                    self.assertRaises(SystemExit) as exc:
+                runner.main()
+            self.assertEqual(exc.exception.code, 2)
+
     def test_another_log_or_request_is_refused(self):
         for data in (log(WRITES, magic=1), log(WRITES, flags=4)):
             with self.assertRaises(ValueError):

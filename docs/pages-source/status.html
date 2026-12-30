@@ -1,39 +1,26 @@
 <header class="wrap app-intro">
-<h1 id="h1">Can I switch yet?</h1>
-<p class="lead">Baryon OS runs in a virtual machine for testing. There is no release for everyday use on your PC yet.</p>
-<p>Keep your current installation. A successful virtual test cannot tell you whether your own hardware will work.</p>
-<p><a href="/docs/hardware/">Check the hardware requirements [[i-fwd]]</a></p>
+<h1 id="h1">What works and what does not</h1>
+<p class="lead">Baryon OS runs in virtual machines for testing. There is no release for everyday use on your PC yet.</p>
+<p>Keep your current system. A test in a virtual machine does not show whether it will work on your own hardware.</p>
+<p><a href="/docs/hardware/">Hardware requirements [[i-fwd]]</a></p>
 </header>
 <section id="parts" class="chap" aria-labelledby="h-parts">
-<div class="wrap"><div class="say">
-<h2 id="h-parts">How far is each part?</h2>
-<p>The QEMU test image shows Files and Calculator open together. In the test build, Files can open all documents and pass one table to Spreadsheets. Spreadsheets then has access only to that table.</p>
-<p><a href="/docs/testing/#example-2">See the test image [[i-fwd]]</a> · <code>native-window-session-net</code> · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a> · 2026-12-24</p>
-<p>A separate virtual machine test installed Baryon OS on an empty virtual disk and started it without the installation medium.</p>
-<p>A test version with a virtual security chip made it possible to create an account, sign in again and reopen saved work.</p>
-<p>On a copy of the virtual disk with a damaged installation, Baryon OS started from its recovery image without writing to the disk. This test did not cover recovering lost documents.</p>
+<div class="wrap">
+<h2 id="h-parts">The state of each part</h2>
+<p>All results below come from virtual machines. <a href="/docs/testing/#example-2">See the screenshot from the test [[i-fwd]]</a></p>
+<dl class="home-facts"><div><dt>Installation</dt><dd>A USB medium installs the system on an empty virtual disk. It then starts from that disk without the medium. <span class="small">Test report <a href="https://github.com/BaryonOS/BaryonOS/pull/1956">#1956</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/1957">#1957</a></span></dd></div><div><dt>Account and sign-in</dt><dd>You create an account with a password on the first start. After a shutdown you sign in again and find your saved document. This needs a security chip; the tests used a virtual one. <span class="small">Test report <a href="https://github.com/BaryonOS/BaryonOS/pull/2044">#2044</a></span></dd></div><div><dt>Files</dt><dd>Write, arrange and search text documents, compare earlier versions and restore deleted documents. You save by hand. <span class="small">Test report <a href="https://github.com/BaryonOS/BaryonOS/pull/1876">#1876</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/2127">#2127</a></span></dd></div><div><dt>Spreadsheets</dt><dd>Open one table (CSV) from Files, calculate with formulas and save. The app has access only to that table. <span class="small">Test report <a href="https://github.com/BaryonOS/BaryonOS/pull/1794">#1794</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/1991">#1991</a></span></dd></div><div><dt>Desktop</dt><dd>Taskbar, menu, movable windows, light and dark, larger text and an on-screen keyboard. The new design is not in it yet.</dd></div><div><dt>Languages</dt><dd>24 languages. AI made and checked the translations; no person has reviewed them.</dd></div><div><dt>Recovery</dt><dd>With a damaged system image, the computer started from its recovery copy without writing to the disk. The test did not cover lost documents. <span class="small">Test report <a href="https://github.com/BaryonOS/BaryonOS/pull/2079">#2079</a></span></dd></div><div><dt>Failed services</dt><dd>The network, storage and display services are replaced when they fail, a limited number of times. <span class="small">Test report <a href="https://github.com/BaryonOS/BaryonOS/pull/1898">#1898</a></span></dd></div><div><dt>Network</dt><dd>The test build gets a network address in the virtual machine. Permission per app exists only in trials.</dd></div><div><dt>AI on your own device</dt><dd>A small calculation ran in a test build. No real AI model runs in the system yet.</dd></div></dl>
 <p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Recovery test · 103fecbbef · 2026-12-28</a></p>
-<div id="parts7" class="say">
-<p><b>The kernel.</b> The proven parts do not yet form one complete system.</p>
-<p><b>Documents.</b> You still save by hand. Text you have not saved may be lost in a power cut.</p>
-<p><b>After a failure.</b> A failed network service is replaced, with a limit on how often. The full recovery that a release needs is still open.</p>
-<p><b>Desktop and windows.</b> The new design is not in it yet.</p>
-<p><b>Network.</b> This was shown in a test version. Windows that ask for your permission exist only in trials.</p>
-<p><b>Settings.</b> It has not been fully shown that they are kept after a restart.</p>
-<p><b>Languages and keyboard.</b> Tried in part in a test computer. No person has reviewed the translations.</p>
-<p><b>AI on your own device.</b> A small calculation test ran in a test version. No real model runs in the system yet.</p>
-</div>
-</div></div></section>
+</div></section>
 <section id="left" class="chap wide" aria-labelledby="h-left">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-left">What is still needed for daily use?</h2>
-<p>No date: something counts only once it is proven.</p></header>
+<h2 id="h-left">Still needed for daily use</h2>
+<p>There is no date. A part counts only when it has been proven to work.</p></header>
 <ul class="plates six small">
 <li class="plan">[[i-device]]<b>Real computers</b></li>
 <li class="plan">[[i-apps]]<b>Everyday apps</b></li>
-<li class="plan">[[i-user]]<b>Signing in</b></li>
-<li class="plan">[[i-download]]<b>Installing safely</b></li>
+<li class="plan">[[i-user]]<b>Several people on one computer</b></li>
+<li class="plan">[[i-download]]<b>Installing on a real PC</b></li>
 <li class="plan">[[i-lock]]<b>Encrypted storage, across several devices</b></li>
 <li class="plan">[[try-undo]]<b>Full recovery</b></li>
 <li class="plan">[[v-mb-help]]<b>Usable for everybody</b></li>
@@ -45,7 +32,7 @@
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Next</p><a class="go1" href="/docs/privacy/">
-<h2 id="h-next">Who can see what about you?</h2><span>An app, the Assistant, shared storage and this site.</span>[[i-fwd]]</a>
+<h2 id="h-next">Who can see what about you</h2><span>An app, the Assistant, shared storage and this site.</span>[[i-fwd]]</a>
 <div class="onward">
 <h3>More about this</h3>
 <ul>

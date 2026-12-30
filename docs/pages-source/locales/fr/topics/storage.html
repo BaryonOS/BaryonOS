@@ -1,37 +1,36 @@
-<!-- source: a71b39b8 status: ai-verified -->
-<header class="wrap app-intro" id="part-2">
-<h1 id="h1">Où conserver mon travail ?</h1>
-<p class="lead">Vous souhaitez peut-être garder une copie sur un deuxième appareil. Qui peut lire vos fichiers si cet appareil appartient à quelqu’un d’autre ?</p>
-<p class="label plan">Prévu. On ne peut pas encore associer des appareils</p>
-<p>Dans ce projet, votre ordinateur chiffrerait la copie avant de l’envoyer. Conservez une sauvegarde indépendante et vérifiez que vous pouvez la restaurer.</p>
-<p>Votre propre stockage à la maison s’appelle souvent un NAS : un ordinateur qui garde des fichiers pour d’autres appareils. Il peut aussi se trouver chez de la famille ou des amis.</p>
-<p>La personne qui s’en occupe peut limiter l’espace, mettre fin à l’accès et supprimer la copie. Elle ne reçoit pas de clés et ne peut pas effacer les fichiers de votre appareil.</p>
+<!-- source: b2dd880f status: ai-verified -->
+<header class="wrap app-intro" id="part-1">
+<h1 id="h1">Où se trouvent vos fichiers</h1>
+<p class="lead">Vos fichiers se trouvent sur le disque de votre propre ordinateur. Vous pouvez les ouvrir et les modifier sans Internet.</p>
+<p class="label is">Fonctionne en partie dans une machine virtuelle</p>
+<dl class="home-facts"><div><dt>Un seul service de stockage</dt><dd>Toutes les applications enregistrent par le même service. Il conserve le fichier, ses propriétés et les versions précédentes.</dd></div><div><dt>Versions précédentes</dt><dd>Fichiers conserve jusqu’à deux versions précédentes d’un document. Vous pouvez les comparer à la version actuelle et en restaurer une.</dd></div><div><dt>Supprimés récemment</dt><dd>Un document supprimé va dans la liste « Supprimés récemment ». Vous pouvez le restaurer tant que vous n’avez pas vidé cette liste.</dd></div><div><dt>Enregistrement</dt><dd>Vous enregistrez vous-même. L’application n’affiche « enregistré » qu’après confirmation par le disque.</dd></div><div><dt>Coupure pendant l’enregistrement</dt><dd>Vous gardez soit l’ancienne version complète, soit la nouvelle version complète. Le texte non enregistré est perdu.</dd></div></dl>
 </header>
-<section id="part-1" class="chap" aria-labelledby="h-part-1">
+<section id="part-2" class="chap" aria-labelledby="h-part-2">
 <div class="wrap"><div class="say">
-<h2 id="h-part-1">« Enregistré » seulement si c’est vrai</h2>
-<p>Votre travail est sur votre propre appareil. Vous devriez pouvoir continuer sans internet.</p>
-<p class="label is">Fonctionne en partie dans un ordinateur de test</p>
-<p>Un seul service de stockage pour toutes les applications, avec les propriétés et les versions antérieures. Si le courant est coupé en cours de route, l’ancien fichier devrait encore être là.</p>
+<h2 id="h-part-2">Une copie sur un deuxième appareil</h2>
+<p class="label plan">Conçu. Il n’est pas encore possible d’associer des appareils</p>
+<p>Votre ordinateur chiffre la copie avant de l’envoyer vers un appareil de stockage, souvent appelé NAS. Cet appareil peut se trouver chez vous ou chez des proches.</p>
+<p>La personne qui s’en occupe peut limiter l’espace, mettre fin à l’accès et supprimer la copie. Elle ne reçoit aucune clé et ne peut pas effacer les fichiers de votre propre appareil.</p>
+<p>Il vous faut toujours une sauvegarde indépendante. Vérifiez que vous pouvez la restaurer.</p>
 </div></div></section>
 <section id="part-3" class="chap" aria-labelledby="h-part-3">
 <div class="wrap"><div class="say">
-<h2 id="h-part-3">Ou chez un fournisseur que vous choisissez</h2>
-<p class="label plan">Conçu. Aucun fournisseur n’est encore relié</p>
-<p>Le fournisseur pourrait toujours voir la taille du fichier, l’heure du transfert et votre adresse IP. La clé resterait sur votre ordinateur.</p>
-<p>Si vous perdez toutes vos clés, personne ne peut plus lire la copie, y compris l’équipe de Baryon OS.</p>
-<p>Pas de solution de repli silencieuse : le système devrait vous dire qu’une copie a échoué.</p>
+<h2 id="h-part-3">Une copie chez un fournisseur de votre choix</h2>
+<p class="label plan">Conçu. Aucun fournisseur n’est encore connecté</p>
+<p>Le fournisseur voit la taille du fichier, l’heure du transfert et votre adresse IP. La clé reste sur votre ordinateur.</p>
+<p>Si vous perdez toutes vos clés, plus personne ne peut lire la copie, pas même l’équipe de Baryon OS.</p>
+<p>Si une copie échoue, le système le signale. Il ne passe jamais de lui-même à un autre fournisseur.</p>
 </div></div></section>
 <section id="part-4" class="chap" aria-labelledby="h-part-4">
 <div class="wrap"><div class="say">
-<h2 id="h-part-4">Modifié deux fois ? Vous choisissez</h2>
+<h2 id="h-part-4">Un fichier modifié sur deux appareils</h2>
 <p class="label plan">Prévu</p>
-<p>Votre ordinateur ne choisit pas pour vous en cachette. L’autre version est conservée.</p>
-<p>Si l’envoi est interrompu ou que l’espace est plein, votre appareil devrait le dire et reprendre plus tard. L’usage de plusieurs appareils ensemble n’est pas encore terminé.</p>
-<p>Lire les conceptions : <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS et internet</a>, <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">stockage d’objets chiffrés</a>.</p>
+<p>Les deux versions sont conservées et vous choisissez celle avec laquelle continuer. Si l’envoi est interrompu ou si l’espace est plein, votre appareil le signale et réessaie plus tard.</p>
+<p>Lire les documents de conception : <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS et Internet</a>, <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">stockage d’objets chiffré</a>.</p>
 </div></div></section>
 <section id="next" class="chap" aria-labelledby="h-next">
 <div class="wrap"><div class="say">
-<h2 id="h-next">Qui peut voir vos fichiers ?</h2>
-<p><a class="go1" href="/docs/privacy/">Qui peut voir vos fichiers ? [[i-fwd]]</a></p>
+<h2 id="h-next">Qui peut voir vos fichiers</h2>
+<p>Ce que voient une application, un fournisseur de stockage et ce site.</p>
+<p><a class="go1" href="/docs/privacy/">Qui peut voir vos fichiers [[i-fwd]]</a></p>
 </div></div></section>
