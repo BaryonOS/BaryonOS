@@ -1,5 +1,6 @@
 //! The whole screen when no keyboard or mouse works (#1854). It has no button, because
-//! nobody can press one, and closes by itself when input works.
+//! nobody can press one, and closes by itself when input works. When only USB is off, Settings
+//! gives the same reason.
 use crate::shell::Chrome;
 use nieuw_os_graphics::{
     text::{labels::UI, Font, Size, Weight},
@@ -8,11 +9,13 @@ use nieuw_os_graphics::{
 use ui_core::semantics::{Live, Node, Rect as Bounds, Role, States};
 
 /// Word of the startup page, written by the kernel (kernel/src/m2/m3/window_input.rs): zero, or
-/// [`MISSING`] with the number of the reason.
+/// [`MISSING`] or [`USB_OFF`] with the number of the reason.
 pub const FACT: u64 = 952;
 /// Report word: what this screen shows, in the same form. The kernel prints it.
 pub const REPORT: u64 = 960;
 pub const MISSING: u64 = 1 << 8;
+/// USB is off, but this screen is not needed for it.
+pub const USB_OFF: u64 = 1 << 9;
 /// USB works, but nothing usable is connected. The other numbers are the codes U0 to U11.
 pub const NOTHING_CONNECTED: u8 = 12;
 /// A keyboard at a USB port is found a moment after the older kind turned out to be absent.
@@ -45,15 +48,15 @@ impl NoInput {
     }
 }
 
-/// The title, why, what to do, how to turn the computer off, and the code.
-fn paragraphs(NoInput { shown, writing, .. }: NoInput) -> [&'static str; 6] {
+/// The number of the reason when USB is off, whatever else gives input.
+pub fn usb_off(word: u64) -> Option<u8> {
+    let off = matches!(word & !0xff, MISSING | USB_OFF);
+    Some(word as u8).filter(|reason| off && *reason < NOTHING_CONNECTED)
+}
+
+/// Why USB gives no input: the rule behind it, the reason, what to do, and the code.
+pub(crate) fn usb(reason: u8) -> [&'static str; 4] {
     let later = UI.usb_later();
-    let reason = shown.unwrap_or(0);
-    let off = if writing {
-        UI.ins_leave_on()
-    } else {
-        UI.no_input_off()
-    };
     let (why, what, code) = match reason {
         1 => (UI.usb_u1_why(), UI.usb_u1_do(), "U1"),
         2 => (UI.usb_u2_why(), later, "U2"),
@@ -69,16 +72,28 @@ fn paragraphs(NoInput { shown, writing, .. }: NoInput) -> [&'static str; 6] {
         NOTHING_CONNECTED => (UI.no_input_found(), UI.no_input_connect(), ""),
         _ => (UI.usb_u0_why(), UI.ins_off_and_on(), "U0"),
     };
+    // Not where the protection has nothing to do with it, or nobody knows.
+    let rule = match reason {
+        1..=6 | 10 => UI.usb_rule(),
+        _ => "",
+    };
+    [rule, why, what, code]
+}
+
+/// The title, why, what to do, how to turn the computer off, and the code.
+fn paragraphs(NoInput { shown, writing, .. }: NoInput) -> [&'static str; 6] {
+    let reason = shown.unwrap_or(0);
+    let off = if writing {
+        UI.ins_leave_on()
+    } else {
+        UI.no_input_off()
+    };
+    let [rule, why, what, code] = usb(reason);
     // Each step for USB needs a restart, which would break off the installation.
     let what = if writing && reason != NOTHING_CONNECTED {
         ""
     } else {
         what
-    };
-    // Not where the protection has nothing to do with it, or nobody knows.
-    let rule = match reason {
-        1..=6 | 10 => UI.usb_rule(),
-        _ => "",
     };
     [UI.no_input(), rule, why, what, off, code]
 }

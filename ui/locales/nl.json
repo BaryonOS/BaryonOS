@@ -2323,6 +2323,11 @@
    "source": "42766f65",
    "status": "machine-translated"
   },
+  "usb_off_compact": {
+   "text": "USB is uit. In Instellingen staat waarom.",
+   "source": "a3807e7a",
+   "status": "machine-translated"
+  },
   "usb_u0_why": {
    "text": "USB is uit. De reden is niet bekend.",
    "source": "bced3251",
