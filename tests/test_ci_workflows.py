@@ -3062,6 +3062,8 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         #494 phase 5 C2 (N12): a pull_request filter is METADATA or, for exactly the
         backstopped native workflows, NONNATIVE; a push filter is always METADATA."""
         filtered, nonnative, skipping = 0, set(), set()
+        site_workflows = {"native-smp", "signed-updates"}
+        site = ["tests/test_pages_site.py"]
         desktop = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))["policy"]["unrelated"]["desktop"]
         for path, workflow in self.workflows.items():
             for event in ("pull_request", "push"):
@@ -3069,6 +3071,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 if isinstance(trigger, dict) and "paths-ignore" in trigger:
                     filtered += 1
                     with self.subTest(path=path, event=event):
+                        if event == "pull_request" and Path(path).stem in site_workflows:
+                            self.assertEqual(trigger["paths-ignore"][-1:], site)
+                            trigger = {"paths-ignore": trigger["paths-ignore"][:-1]}
                         if event == "pull_request" and trigger["paths-ignore"][-len(desktop):] == desktop:
                             skipping.add(Path(path).stem)
                             trigger = {"paths-ignore": trigger["paths-ignore"][:-len(desktop)]}
@@ -3085,7 +3090,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         # A job of a workflow that skips the desktop checks its own build output for it
         # (ADR-CI-PR-SELECTION-20261223); only jobs that build nothing are left out.
         self.assertEqual(skipping, DESKTOP_SKIPPING_WORKFLOWS)
-        for stem in sorted(skipping):
+        for stem in sorted(skipping | site_workflows):
             for job_id, job in self.workflows[f".github/workflows/{stem}.yml"]["jobs"].items():
                 with self.subTest(workflow=stem, job=job_id):
                     steps = yaml.safe_dump(job["steps"])
@@ -3111,7 +3116,8 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                         backstopped.add(Path(entry["path"]).stem)
                         self.assertEqual(push, {"branches": ["main"], "paths-ignore": METADATA_PATHS_IGNORE})
                 else:
-                    skipped = desktop if Path(entry["path"]).stem in skipping else []
+                    stem = Path(entry["path"]).stem
+                    skipped = (desktop if stem in skipping else []) + (site if stem in site_workflows else [])
                     self.assertIn(trigger["paths-ignore"],
                                   (METADATA_PATHS_IGNORE + skipped, NONNATIVE_PATHS_IGNORE + skipped))
         self.assertEqual(allowlists, {"reproducibility", "storage-resilience", "volume-acceptance"})
@@ -5226,6 +5232,8 @@ class NativeCoreOnlyClosureTests(unittest.TestCase):
             checked.add(f"{stem}#{job['id']}")
             with self.subTest(job=f"{stem}#{job['id']}"):
                 self.assertEqual(self.violations(reached, job.get("inputs", [])), [])
+                if "site" in entry["trigger"]["pull_request"].get("unrelated", []):
+                    self.assertNotIn("tests/test_pages_site.py", reached)
                 if self.violations(reached, []):
                     users.add(stem)
                     self.assertNotIn(stem, NONNATIVE_WORKFLOWS)

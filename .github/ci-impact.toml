@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 61
+revision = 62
 
 [policy]
 mode = "select"
@@ -83,6 +83,8 @@ core_only = [
 # these files; the merge queue does not (ADR-CI-PR-SELECTION-20261223). List source files, never a
 # whole directory: a build file must run everything.
 [policy.unrelated]
+# host-quality runs the visitor site test. Native builds and harnesses do not.
+site = ["tests/test_pages_site.py"]
 desktop = [
   "ui/**.rs",
   "ui/**.json",
@@ -1138,7 +1140,7 @@ owner = "ci-owner"
 granularity = "workflow"
 events = ["workflow_dispatch", "schedule", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "docs/PROGRESS.md", anchor = "Multiple processor cores**" }, { cite = "userspace/AGENTS.md", anchor = "runs in `native-smp.yml`" }, { cite = "AGENTS.md", anchor = "**Merge conditions:**" }]
-trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop"] }
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["desktop", "site"] }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
 
@@ -1887,7 +1889,7 @@ owner = "ci-owner"
 granularity = "workflow"
 events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "docs/PROGRESS.md", anchor = "Signed updates and rollback**" }, { cite = "crates/AGENTS.md", anchor = "(`signed-updates.yml` for update policy)" }]
-trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative" }
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths_ignore = "@nonnative", unrelated = ["site"] }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
 
