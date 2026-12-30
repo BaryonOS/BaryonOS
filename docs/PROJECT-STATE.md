@@ -1,5 +1,16 @@
 # Current project status
 
+## Personal-preferences review isolation — 30 December 2026
+
+The build-flag host tests now stub the native-build adapter before importing the
+actual builder. Eight existing tests, including the compiler-failure case, pass;
+the initial import failure remains recorded. The display client documents its
+existing attempt-consumes-receipt contract: a failed presentation requires abort
+and rebuild, since the kernel invalidates the batch on failure. No runtime or API
+change is introduced. All 15 display-client tests pass. Existing native evidence
+retains its original source binding; current hosted checks and review are required.
+See the [assessment](progress/assessments/2026-12-30-ppr-review-isolation.json).
+
 ## Personal preferences with public integration prerequisites — 30 December 2026
 
 The producer-bound clock prerequisite is also joined; no production source changed

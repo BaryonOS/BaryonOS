@@ -83,8 +83,17 @@ class WindowSessionBuildFlagsTests(unittest.TestCase):
                 self.assertEqual(command[0], "cargo")
                 return subprocess.CompletedProcess(command, cargo_exit)
 
+            native = types.ModuleType("build_materiaal")
+
+            def run_native(example, command, environment, **details):
+                self.assertEqual(example, SCRIPT.parent)
+                print(json.dumps({"command": command, **details}))
+                return run(command, env=environment)
+
+            native.run_native = run_native
             output = io.StringIO()
-            with mock.patch.dict(sys.modules, {"common": common, "build_users": users}), \
+            with mock.patch.dict(sys.modules, {"common": common, "build_users": users,
+                                               "build_materiaal": native}), \
                     mock.patch.object(sys, "path", list(sys.path)), \
                     mock.patch.object(sys, "argv", [str(SCRIPT), *arguments]):
                 spec = importlib.util.spec_from_file_location("actual_window_build", SCRIPT)
