@@ -1,9 +1,9 @@
 {
   "date": "2026-12-30",
-  "source_commit": "3f6691de80e42001fe440e42aa58375c5c01811e",
+  "source_commit": "1563be998657d246fef956a57739eed526b07fcd",
   "assessment_basis": "parent_commit",
   "branch": "claude/files-room",
   "task": "Show a document without earlier versions, return from Versions to the list, and describe the controls of seven pages once",
   "previous_score": 49,
-  "summary": "49/100 unchanged. A document that was saved once shows its current text in Versions with the notice that there are no earlier versions yet, instead of a damage notice. Damage is still reported as damage. Escape leads back to the list when Versions was opened there. Seven pages describe each control once for pointer, Tab, assistive technology and drawing. A comparison of 8522 records before and after found equal semantic nodes and positions; the confirm button of an empty name is now disabled for the pointer too, and in low windows the focus outline is no longer partly covered. The new text is machine translated in 23 languages and not yet verified by a second model. The native UI host suite passed 420 tests and the app suite 91. The ordinary executable uses 193830 of 196608 code bytes. Not solved: with a wide window, Tab does not reach the detail actions from a row below the third. No installed trial, physical hardware or human accessibility evaluation yet."
+  "summary": "49/100 unchanged. A document that was saved once shows its current text in Versions with the notice that there are no earlier versions yet, instead of a damage notice. Damage is still reported as damage. Escape leads back to the list when Versions was opened there. Seven pages describe each control once for pointer, Tab, assistive technology and drawing. A comparison of more than 8000 records before and after found equal semantic nodes and positions; the confirm button of an empty name is now disabled for the pointer too, and in low windows the focus outline is no longer partly covered. The new text is machine translated in 23 languages and not yet verified by a second model. The native UI host suite passed 421 tests and the app suite 91. The ordinary executable uses 193933 of 196608 code bytes. Not solved: with a wide window, Tab does not reach the detail actions from a row below the third. No installed trial, physical hardware or human accessibility evaluation yet."
 }
