@@ -22,6 +22,7 @@ pub mod input;
 pub mod install;
 pub mod keyboard;
 pub mod network;
+pub mod no_input;
 pub mod orbit;
 pub mod personal_pins;
 #[cfg(any(test, feature = "session-issue"))]

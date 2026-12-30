@@ -946,6 +946,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         changed
     }
+    /// The settings service said that the last saved change may be missing.
+    pub fn change_lost(&self) -> bool {
+        self.service
+            .as_ref()
+            .is_some_and(settings::Client::change_lost)
+    }
     /// Advances the request deadline clock; true if the view changed.
     pub fn settings_tick(&mut self, now: u64) -> bool {
         self.set_time(now);
@@ -1208,26 +1214,32 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Outcome::Failed(Kind::Get) => {
                 // A lost read settles nothing: an unconfirmed choice stays unsaved.
-                self.unsaved = self.declined || self.wanted.is_some();
+                let unsaved = self.declined || self.wanted.is_some();
+                let changed = self.unsaved != unsaved;
+                self.unsaved = unsaved;
                 let text = if self.unsaved {
                     UI.settings_not_saved()
                 } else {
                     UI.no_settings()
                 };
-                self.set_settings_notice(text);
+                return self.set_settings_notice(text) || changed;
             }
         }
         true
     }
-    fn set_settings_notice(&mut self, text: &str) {
+    fn set_settings_notice(&mut self, text: &str) -> bool {
         // The lockout countdown owns the notice while it runs, and the user must be able
         // to read that a change may be lost before the session stops. Before a sign-in
         // the notice is the only answer to a stop.
         if !self.countdown
             && self.notice.as_str() != UI.storage_unconfirmed()
             && !(self.entry_page() && self.stop_notice())
+            && self.notice.as_str() != text
         {
             self.notice.set(text);
+            true
+        } else {
+            false
         }
     }
     /// Local mode applies at once; service mode only sends and waits.
@@ -3766,7 +3778,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     notice,
                 );
             }
-            10 => self.set_settings_notice(UI.service_missing()),
+            10 => {
+                self.set_settings_notice(UI.service_missing());
+            }
             11 => self.open(Page::Settings),
             12 => return Command::Shutdown,
             13 => return Command::Restart,
@@ -7370,10 +7384,10 @@ mod profile_input_tests {
         shell.advance_time(21_000);
         assert_eq!(shell.notice(), UI.storage_unconfirmed());
         assert!(!shell.counting_down());
-        shell.set_settings_notice(UI.no_settings());
+        assert!(!shell.set_settings_notice(UI.no_settings()));
         assert!(shell.storage_allows_stop(2));
         shell.app_stop_refused();
-        shell.set_settings_notice(UI.no_settings());
+        assert!(!shell.set_settings_notice(UI.no_settings()));
         assert!(!shell.advance_time(30_999));
         assert_eq!(shell.notice(), UI.app_stop_locked());
         // Then the wait shows again, and its end is never late.

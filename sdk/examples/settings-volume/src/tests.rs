@@ -290,6 +290,49 @@ mod service {
         service
     }
 
+    /// #1862: the answer to the desktop says that the last saved change may be missing.
+    #[test]
+    fn an_answer_says_that_a_saved_change_may_be_missing() {
+        let mut service = ready();
+        for (id, damage) in [(2, false), (3, true)] {
+            let mut local = service.into_media().client.transport;
+            if damage {
+                let table = volume_core::table::address(
+                    volume_core::table::Table::slot(local.service.table().generation),
+                    0,
+                );
+                local.disk.sectors[table as usize + 1][100] ^= 0x40;
+            }
+            local.service = super::Service::recover(super::EPOCH, false, &mut local.disk).unwrap();
+            let mut volume = VolumeMedia::new(super::Client::new(local, super::EPOCH, 100 * id), 0);
+            let lost = volume.change_lost();
+            service = Svc::new(volume, PEER);
+            assert!(service.is_readable());
+            service.set_change_lost(lost);
+            let request = Request {
+                op: OP_GET,
+                id,
+                epoch: 9,
+                value: 0,
+            };
+            let mut reply = service.handle(PEER, 0, TAG, &request.encode()).unwrap();
+            assert!(parse_reply(&reply, request).is_some());
+            assert_eq!(change_lost(&reply), damage);
+            for (at, value) in [(40, 2), (41, 1)] {
+                let old = core::mem::replace(&mut reply[at], value);
+                assert!(parse_reply(&reply, request).is_none());
+                reply[at] = old;
+            }
+        }
+        // Without an answer nothing is claimed.
+        service.media_mut().client.transport.lost = vec![(
+            volume_core::wire::DOMAIN_STAT,
+            false,
+            volume_core::Status::Io,
+        )];
+        assert!(!service.media_mut().change_lost());
+    }
+
     #[test]
     fn decode_round_trips_and_is_strict() {
         let pointer = first(1).with_pointer(PointerSize::ExtraLarge, true);

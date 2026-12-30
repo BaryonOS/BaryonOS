@@ -72,9 +72,9 @@ request, not as a commit.
    trial: PCR 13 then holds one of three values (`Branch::pcr13`). First use signs an
    approval of each, because the first start after an update is a trial. Any other
    start, also one for recovery or the installer, needs a value of its own there. The
-   loader does not give one yet: it hands a recovery image the value of an ordinary
-   start (`crates/update-core/src/trial.rs`). Until it does, no recovery image may have
-   the TPM call of this service.
+   loader gives a recovery image such a value (`P_RECOVERY`), and first use never
+   signs an approval of it: no password opens an account in a recovery start. No
+   recovery image has the TPM call of this service yet.
    Whoever later signs an approval for a state signs all three branches of that state
    and stores them in the same write. Approvals of another state stay beside them until
    the counter revokes them (ADR-O2-RECOVERY-20261210, item 4). The records of an
@@ -246,7 +246,7 @@ Limits the screen may rely on: a password of 1 to 128 bytes at sign-in and 8 to
 128 bytes at first use, no byte below 32 and not 127; a PIN of ASCII digits; an
 account name of 1 to 32 bytes of UTF-8; methods Password and LocalPin. No account has
 a PIN yet: the service refuses that method. The wire also has the method Recovery, with
-the 32 symbols of the key without spaces and hyphens; the service refuses it too.
+the 32 symbols of the key without spaces and hyphens; an ordinary start refuses it too.
 
 **A replaced screen** gets a new endpoint. The service answers only when the process that
 the kernel names as the screen is the one that asked, so no answer to an earlier screen
@@ -469,6 +469,32 @@ method is answered `INVALID` before any work on the key and without counting a f
 The service opens a recovery record in one case: at first use it checks the record that
 it just made.
 
+**A new password in a recovery start.** The state machine of the service has this part
+(`Service::for_recovery`); no image starts it yet, and nothing carries out its `Renew`
+step yet (issue #1832). In that start:
+
+1. `VERIFY` takes the recovery key only. A password, `ACTIVATE`, first use, `CONFIRM` and
+   `EXTEND` are answered `INVALID`, so no session opens.
+2. Every failure makes the next try wait at least 2 seconds, and later ones as long as a
+   wrong password does. The right key does not shorten a wait: during it `VERIFY` is
+   answered `THROTTLED` and the key is not examined. A right key does not reset the count.
+   A check that the screen withdrew waits as long as a wrong key; it counts as a failure
+   only when the key was wrong.
+3. A wrong key, an account that does not exist and a computer without an account get the
+   same answer: `DENIED` without a reason. The part that will check the key must keep this
+   true: it does the same work in each case, also without records, and reports each as a
+   wrong secret and not as a fault of the records.
+4. The right key gives a ticket for 600 seconds, the time to choose a password. `RENEW`
+   uses it once: `ticket[32] | secret_len u16 | secret (8..=128)`. A wrong ticket ends the
+   attempt and counts as a failure.
+5. `GRANTED` to `RENEW` means that the new password counts. Until that is known every
+   request except the first lock or cancel gets `BUSY`. `UNAVAILABLE`, with a reason where there
+   is one, means that the old password still counts. So does `LOCKED`: a lock came first.
+6. A lock, a cancel, another screen or 600 seconds without a `RENEW` erases the opened
+   secret at once. A renewal that runs has no deadline here: the part that stores the
+   password must end it within a time of its own. A write that was already sent completes; the lock is answered after it,
+   and that answer does not tell which password counts.
+
 **Rules for later changes of the records.** They keep room for several users,
 administrators and companies without a change of the format now.
 
@@ -488,7 +514,5 @@ administrators and companies without a change of the format now.
 
 ## 7. Not decided here
 
-Sign-in without a TPM. Fingerprint as a way to sign in. A new password after a sign-in
-with the recovery key.
-Several people signed in at once. Lockout that survives a restart is the TPM's;
+Sign-in without a TPM. Fingerprint as a way to sign in. Several people signed in at once. Lockout that survives a restart is the TPM's;
 the count of the service starts at 0 each time the service starts.

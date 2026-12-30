@@ -1,9 +1,13 @@
 //! Bounded presentation state for real volume objects; never an authority.
 use crate::compare::{Kind, Line, Page, LINES};
-use crate::render::Label;
+use crate::render::{Label, RevisionLabel};
 use nieuw_os_document_session::volume::{CollectionInfo, Deleted, ListFilter, Stat};
 use nieuw_os_graphics::text::labels::UI;
 use volume_core::{COLLECTIONS, NAME, PER_DOMAIN};
+
+// Storage selectors 1 and 2 run newest first. Zero denotes a lost selection.
+// This extra UI stop never goes to the storage service.
+pub(crate) const CURRENT: usize = 3;
 
 pub const QUERY: usize = 64;
 /// After every document, the unassigned ones and the collections.
@@ -38,6 +42,7 @@ pub struct Workspace {
     /// The selected version beside the current text.
     pub(crate) comparison: Page,
     pub(crate) history_heading: Label,
+    pub(crate) history_labels: [RevisionLabel; CURRENT],
     pub(crate) comparison_summary: Label,
     /// What differs, for each visual line that is a caption.
     pub(crate) comparison_captions: [Label; LINES],
@@ -97,6 +102,7 @@ impl Workspace {
             selected_history: 1,
             comparison: Page::EMPTY,
             history_heading: Label::new(),
+            history_labels: [RevisionLabel::new(); CURRENT],
             comparison_summary: Label::new(),
             comparison_captions: [Label::new(); LINES],
             comparison_sides: [Label::new(); 3],
@@ -242,15 +248,19 @@ impl Workspace {
         if !deciding && self.comparison.total != 0 {
             let name = compared_names(&self.metadata, &self.draft_name, &self.history_name).0;
             if !name.is_empty() {
+                // Keep the document name and copy number ahead of any ellipsis.
                 self.history_heading
-                    .text(UI.editor_versions())
+                    .text(name)
                     .text(" · ")
-                    .text(name);
+                    .text(UI.editor_versions());
             }
         }
         self.comparison_summary = Label::new();
         let summary = &mut self.comparison_summary;
         match self.comparison.differences {
+            _ if !deciding && self.selected_history == CURRENT => {
+                summary.text(UI.compare_current())
+            }
             _ if !readable => summary.text(UI.compare_unreadable()),
             0 => summary.text(UI.compare_none()),
             n => summary.text(UI.compare_count()).text(" ").number(n as u64),

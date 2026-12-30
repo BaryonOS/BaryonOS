@@ -273,7 +273,6 @@ pub mod presentation {
 
     /// Like `end_turn`, but a quiet app sleeps until init speaks or the window compositor
     /// has input for it. `shown` is the keyboard focus the app draws, if it draws it.
-    #[allow(dead_code)] // Shared with apps that still ask at every tick.
     pub fn end_turn_until_input(
         quiet: bool,
         control: ReceiveEndpoint,

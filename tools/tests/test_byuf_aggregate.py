@@ -27,7 +27,7 @@ def sample(suite):
 
 class AggregateTests(unittest.TestCase):
     def test_units_rank_and_missing_combinations(self):
-        for suite, timings, sizes in [("everyday", 35, 6), ("recovery", 10, 0)]:
+        for suite, timings, sizes in [("everyday", 38, 9), ("recovery", 10, 0)]:
             data = aggregate.aggregate(sample(suite), suite)
             self.assertEqual(len(data["timings_ns"]), timings)
             self.assertEqual(len(data["byte_measures"]), sizes)

@@ -3479,3 +3479,119 @@ fn explicitly_closed_initial_volume_cannot_be_activated() {
         assert_eq!(host.borrow().traffic, [0; 3]);
     });
 }
+
+#[test]
+fn copy_viewed_retains_the_original_until_the_copy_is_saved() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"earlier text");
+        host.borrow_mut().seed(0, b"now");
+        host.borrow_mut().seed(2, b"busy");
+        let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+        let mut e = editor(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        e.open(0).unwrap();
+        let writes = host.borrow().disk.writes;
+        e.read_history_prefix(2, 1, &mut [0; 2]).unwrap();
+        assert_eq!(e.copy_viewed_history(2, b"Copy"), Err(Error::Conflict));
+        assert_eq!(e.viewed_history(), Some("earlier text"));
+        e.copy_viewed_history(1, b"Copy").unwrap();
+        assert_eq!(e.draft().unwrap().contents, b"earlier text");
+        assert_eq!(e.viewed_history(), None);
+        assert!(e.is_copy() && e.discard_copy());
+        assert_eq!(e.draft().unwrap().contents, b"now");
+        assert_eq!(e.draft().unwrap().object, 0);
+        assert!(!e.is_dirty());
+        assert_eq!(host.borrow().disk.writes, writes);
+        e.read_history_prefix(2, 1, &mut []).unwrap();
+        e.copy_viewed_history(1, b"Copy").unwrap();
+        e.save().unwrap();
+        assert_eq!(stored(&host, 1), b"earlier text");
+        assert_eq!(stored(&host, 0), b"now");
+        assert_eq!(host.borrow().service.table().entries[0].revision, 2);
+    });
+}
+
+#[test]
+fn copy_viewed_requires_a_clean_live_writable_source() {
+    run(|| {
+        for mode in [EditMode::ReadOnly, EditMode::ReadWrite] {
+            let host = Host::new();
+            host.borrow_mut().seed(0, b"earlier");
+            host.borrow_mut().seed(0, b"now");
+            let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+            let mut e = editor(
+                &host,
+                mode,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            e.open(0).unwrap();
+            e.read_history_prefix(2, 1, &mut []).unwrap();
+            if mode == EditMode::ReadOnly {
+                assert_eq!(e.copy_viewed_history(1, b"Copy"), Err(Error::ReadOnly));
+                continue;
+            }
+            assert_eq!(
+                e.copy_viewed_history(0, b"Copy"),
+                Err(Error::InvalidRequest)
+            );
+            assert_eq!(
+                e.copy_viewed_history(PER_DOMAIN as u64, b"Copy"),
+                Err(Error::InvalidRequest)
+            );
+            e.replace_contents(b"mine").unwrap();
+            assert_eq!(
+                e.copy_viewed_history(1, b"Copy"),
+                Err(Error::UnsavedChanges)
+            );
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+            e.begin_save().unwrap();
+            assert_eq!(e.copy_viewed_history(1, b"Copy"), Err(Error::Busy));
+            e.cancel_save().unwrap();
+            e.discard_changes().unwrap();
+            e.open(0).unwrap();
+            e.read_history_prefix(2, 1, &mut []).unwrap();
+            let next = replacement(host.borrow().disk.sectors.clone());
+            host.borrow_mut().seed(0, b"newer");
+            let writes = host.borrow().disk.writes;
+            assert_eq!(e.copy_viewed_history(1, b"Copy"), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"now");
+            assert_eq!(host.borrow().disk.writes, writes);
+            e.replace_volume(connection(&next, EPOCH + 1)).unwrap();
+            assert_eq!(
+                e.copy_viewed_history(1, b"Copy"),
+                Err(Error::InvalidRequest)
+            );
+        }
+    });
+}
+
+#[test]
+fn copying_a_text_shaped_project_signature_is_refused() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().seed(0, b"BYUF\r\n\x1a\nPRV1");
+            host.borrow_mut().seed(0, b"Notes");
+            e.open(0).unwrap();
+            e.read_history_prefix(3, 1, &mut []).unwrap();
+            let writes = host.borrow().disk.writes;
+            assert_eq!(
+                e.copy_viewed_history(1, b"Copy"),
+                Err(Error::ProtectedProject)
+            );
+            assert_eq!(e.draft().unwrap().contents, b"Notes");
+            assert_eq!(host.borrow().disk.writes, writes);
+        })
+    });
+}

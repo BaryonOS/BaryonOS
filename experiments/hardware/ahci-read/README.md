@@ -67,7 +67,7 @@ A fixed 4096-byte staging buffer preserves caller output on incomplete loads.
 `finish` stops ST/CR then FRE/FR, disables BME, and rechecks PCI decoding, GHC
 and empty CI/SACT before returning the adapter. Errors retain ownership. Drop
 intentionally retains an unfinished adapter; recovery/poweroff belongs to the
-platform owner. The 1024-poll budget bounds callback attempts, not physical time;
+platform owner. Each wait ends after a time, by the clock of the adapter;
 callbacks must themselves be bounded and provide full DMA ordering. Hardware
 timing, kernel call-stack integration and IOMMU enforcement remain unverified.
 

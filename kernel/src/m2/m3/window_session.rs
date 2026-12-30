@@ -27,6 +27,9 @@ mod erased_stacks;
 #[cfg(feature = "test-window-session-net-recovery")]
 #[path = "window_faults.rs"]
 mod faults;
+#[cfg(feature = "usb-input")]
+#[path = "window_input.rs"]
+mod input;
 #[path = "window_installer.rs"]
 pub(super) mod installer;
 #[cfg(feature = "test-window-session-key-gates")]
@@ -1711,6 +1714,8 @@ pub(super) fn poll(s: &mut State) {
     installer::poll(s);
     #[cfg(feature = "native-window-session-net")]
     net::poll(s);
+    #[cfg(feature = "usb-input")]
+    input::poll(s);
     #[cfg(feature = "native-window-session-net")]
     silence::poll(s);
     #[cfg(feature = "native-window-session-net")]
@@ -1779,7 +1784,10 @@ pub(super) fn poll(s: &mut State) {
                 && word(s, VOLUME, 192) == 1
                 // `foreign::Content::Unreadable`: the disk did not answer, so no trial passes.
                 && word(s, VOLUME, 224) >> 8 & 0xff != 5;
-            // Otherwise an update that nobody can sign in to is kept, without a way back.
+            // Otherwise an update that turns the input of this computer off is kept, and nobody
+            // can choose the old one (#1854). A keyboard that is not connected is no fault of it.
+            let healthy = healthy && matches!(ps2::missing(), 0 | ps2::NOTHING_CONNECTED);
+            // The same for an update that nobody can sign in to.
             #[cfg(feature = "native-sign-in")]
             let healthy = healthy && up(AUTH_SLOT) && sign_in::works(s);
             super::tpm_fixture::trial::observe(s.ticks, healthy);

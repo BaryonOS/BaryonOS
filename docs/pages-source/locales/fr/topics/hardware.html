@@ -1,4 +1,4 @@
-<!-- source: 35bc4eba status: ai-verified -->
+<!-- source: ee6e4f1c status: ai-verified -->
 <h2>L’ordinateur pour lequel Baryon OS est conçu</h2>
 <p>Baryon OS est conçu pour les PC dotés d’un processeur Intel ou AMD 64 bits (x86_64) et d’un micrologiciel UEFI. L’installation nécessite une puce de sécurité TPM 2.0. Pour le moment, il n’est testé que dans QEMU, un programme qui imite un ordinateur. Cela ne montre pas qu’un portable, un PC, une carte graphique ou un adaptateur Wi-Fi donné fonctionne.</p>
 
@@ -14,7 +14,7 @@
 </ul>
 <p>Lors de tests ultérieurs, le support était une clé USB virtuelle et la cible un disque vide, y compris un disque NVMe émulé. Le système installé a démarré sans le support. Un compte a pu être créé et, après un arrêt, l’utilisateur a pu se connecter et rouvrir le document enregistré.</p>
 <p>Ces résultats ne démontrent pas que l’installation fonctionne sur un ordinateur physique. NVMe n’a été testé qu’avec des disques émulés. Pendant l’installation, c’est le micrologiciel qui lit le support USB ; le système lui-même n’a pas de pilote général pour le stockage USB. Aucun outil ne permet aux utilisateurs de créer un support d’installation.</p>
-<p>Les claviers et souris USB fonctionnent dans une machine virtuelle. Aucun contrôleur USB physique n’a encore été essayé et, sur de nombreux ordinateurs réels, l’USB reste désactivé, car le système ne peut pas encore l’isoler sur ces machines.</p>
+<p>Les claviers et souris USB fonctionnent dans une machine virtuelle. Aucun contrôleur USB physique n’a encore été essayé et, sur de nombreux ordinateurs réels, l’USB reste désactivé, car le système ne peut pas encore l’isoler sur ces machines. Si aucun clavier ni aucune souris ne fonctionne, l’écran explique pourquoi et ce que vous pouvez faire.</p>
 
 <h2>Ce qu’il faut pour qu’un appareil soit pris en charge</h2>
 <p>Pour une configuration de référence désignée, il faut consigner le micrologiciel et les composants exacts, tester les parcours normaux et les parcours d’échec, et publier les limites. Les preuves relatives à un appareil n’impliquent pas la prise en charge de tous les PC. L’installation sur un disque réel ou les opérations sur le micrologiciel nécessitent une autorisation explicite distincte et des procédures permettant la récupération.</p>

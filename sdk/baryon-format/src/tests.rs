@@ -151,6 +151,165 @@ fn unknown_optional_block_stays_byte_exact_and_old_handle_expires() {
     assert_eq!(&**q.read(&mut s, &mut k, TABLE, 1).unwrap(), b"c");
     q.verify(&mut s, &mut k).unwrap();
 }
+fn swap_blocks(
+    p: Project,
+    s: &mut impl Storage,
+    k: &mut Ring,
+    range: Range<u32>,
+    new: &[Vec<u8>],
+) -> Result<Project> {
+    let mut new = new.iter();
+    p.replace_blocks(s, k, TEXT, range, |b| {
+        Ok(new.next().map(|d| {
+            b[..d.len()].copy_from_slice(d);
+            d.len()
+        }))
+    })
+}
+/// A text of `n` blocks, some that compress and some that do not, and two other parts.
+fn long_text(n: usize, parity: bool) -> (Ram, Ring, Project, Vec<Vec<u8>>) {
+    let (mut s, mut k) = (Ram::default(), Ring::default());
+    let text: Vec<Vec<u8>> = (0..n)
+        .map(|i| match i % 3 {
+            0 => vec![b'a' + i as u8; 700],
+            1 => vec![i as u8; 5],
+            _ => (0..600).map(|j| (j * 7 + i) as u8).collect(),
+        })
+        .collect();
+    let parts = [(INDEX, b"i".to_vec())].into_iter();
+    let parts = parts.chain(text.iter().map(|d| (TEXT, d.clone())));
+    let mut parts = parts.chain([(TABLE, b"t".to_vec())]);
+    let p = Project::create(&mut s, &mut k, parity, |b| {
+        Ok(parts.next().map(|(t, d)| {
+            b[..d.len()].copy_from_slice(&d);
+            (t, d.len())
+        }))
+    })
+    .unwrap();
+    (s, k, p, text)
+}
+#[test]
+fn replacing_some_blocks_keeps_every_other_byte_of_the_part() {
+    for parity in [false, true] {
+        let mut seen = 0;
+        for from in 0..=5u32 {
+            for to in from..=5 {
+                for add in 0..3usize {
+                    if from == 0 && to == 5 && add == 0 {
+                        continue;
+                    }
+                    let (mut s, mut k, p, mut text) = long_text(5, parity);
+                    let new: Vec<_> = (0..add).map(|i| vec![b'N'; 300 + i]).collect();
+                    let places: Vec<_> = (0..from).map(|i| p.location(TEXT, i)).collect();
+                    let table = p.location(TABLE, 0);
+                    let before = s.0.clone();
+                    swap_blocks(p, &mut s, &mut k, from..to, &new).unwrap();
+                    text.splice(from as usize..to as usize, new);
+                    assert!(s.0.starts_with(&before));
+                    let p = Project::open(&mut s, &mut k).unwrap();
+                    p.verify(&mut s, &mut k).unwrap();
+                    assert_eq!(p.blocks(TEXT), text.len());
+                    for (i, d) in text.iter().enumerate() {
+                        assert_eq!(&*p.read(&mut s, &mut k, TEXT, i as u32).unwrap(), d);
+                    }
+                    // What precedes the change is not written again.
+                    for (i, at) in places.into_iter().enumerate() {
+                        assert_eq!(p.location(TEXT, i as u32), at);
+                    }
+                    assert_eq!(p.location(TABLE, 0), table);
+                    // A second change, now on a part that is spread over two saves.
+                    let last = text.len() as u32 - 1;
+                    let more = [b"end".to_vec()];
+                    let p = swap_blocks(p, &mut s, &mut k, last..last + 1, &more).unwrap();
+                    p.verify(&mut s, &mut k).unwrap();
+                    assert_eq!(&**p.read(&mut s, &mut k, TEXT, last).unwrap(), b"end");
+                    seen += 1;
+                }
+            }
+        }
+        assert_eq!(seen, 62);
+    }
+}
+#[test]
+fn a_damaged_block_after_the_change_is_never_sealed_again() {
+    for parity in [false, true] {
+        let (mut s, mut k, p, _) = long_text(5, parity);
+        let (at, _) = p.location(TEXT, 4).unwrap();
+        s.0[at as usize + 20] ^= 1;
+        let head = k.head;
+        let got = swap_blocks(p, &mut s, &mut k, 1..2, &[b"new".to_vec()]);
+        assert_eq!(got.err(), Some(Error::Integrity));
+        assert_eq!(k.head, head);
+        // The caller still has the whole text and can replace all of it.
+        s.0.truncate(head.unwrap().end as usize);
+        let p = Project::open(&mut s, &mut k).unwrap();
+        let p = swap_blocks(p, &mut s, &mut k, 0..5, &[b"all".to_vec()]).unwrap();
+        assert_eq!(&**p.read(&mut s, &mut k, TEXT, 0).unwrap(), b"all");
+    }
+}
+#[test]
+fn a_partial_save_stopped_anywhere_leaves_the_old_or_the_new_text() {
+    let changes = [
+        (0..1, 1),
+        (2..3, 1),
+        (4..5, 1),
+        (1..4, 0),
+        (2..2, 2),
+        (5..5, 1),
+    ];
+    let (mut kept, mut later) = (0, 0);
+    for (parity, (range, add)) in [false, true]
+        .into_iter()
+        .flat_map(|parity| changes.clone().map(|c| (parity, c)))
+    {
+        for steps in 0.. {
+            let (s, mut k, p, old) = long_text(5, parity);
+            let put: Vec<_> = (0..add).map(|i| vec![b'N'; 300 + i]).collect();
+            let mut new = old.clone();
+            new.splice(range.start as usize..range.end as usize, put.clone());
+            let head = k.head;
+            let flushed = s.0.clone();
+            let mut s = Stops(s, steps, Some(flushed));
+            let done = swap_blocks(p, &mut s, &mut k, range.clone(), &put).is_ok();
+            assert!(done || k.head == head);
+            // The disk as written, and the disk without anything after the last flush.
+            for file in [s.0 .0, s.2.unwrap()] {
+                let (mut s, mut k) = (Ram(file), ring(k.head));
+                let p = match Project::recover(&mut s, &mut k) {
+                    Err(Error::Later(_)) => {
+                        later += 1;
+                        let p = Project::last_complete(&mut s, &mut k).unwrap();
+                        p.accept(&mut s, &mut k, None, false).unwrap()
+                    }
+                    p => p.unwrap(),
+                };
+                let text: Vec<_> = (0..p.blocks(TEXT) as u32)
+                    .map(|i| p.read(&mut s, &mut k, TEXT, i).unwrap().to_vec())
+                    .collect();
+                assert!(text == new || !done && text == old, "{range:?} {steps}");
+                kept += usize::from(text == old);
+                let p = swap_blocks(p, &mut s, &mut k, 0..1, &[b"again".to_vec()]).unwrap();
+                p.verify(&mut s, &mut k).unwrap();
+            }
+            if done {
+                break;
+            }
+        }
+    }
+    assert!(kept > 100 && later > 0);
+}
+#[test]
+fn a_range_outside_the_part_writes_nothing() {
+    #[allow(clippy::reversed_empty_ranges)]
+    for (range, add) in [(0..6, 1), (6..6, 1), (3..2, 1), (0..5, 0)] {
+        let (mut s, mut k, p, _) = long_text(5, false);
+        let (before, head) = (s.0.clone(), k.head);
+        let new = vec![b"x".to_vec(); add];
+        let got = swap_blocks(p, &mut s, &mut k, range, &new);
+        assert_eq!(got.err(), Some(Error::Bounds));
+        assert_eq!((&s.0, k.head), (&before, head));
+    }
+}
 #[test]
 fn selected_blocks_require_the_entire_current_project() {
     let (mut s, mut k, p) = sample();
@@ -434,8 +593,8 @@ fn interrupted(cut: usize) -> (Vec<u8>, Option<Head>, usize) {
     (third.0 .0[..end + cut].to_vec(), second.1, end)
 }
 /// Stops working after a number of operations. The write that fails is half done.
-/// Also remembers whether everything so far was flushed.
-struct Stops(Ram, usize, bool);
+/// Also keeps the file as it was at the last flush.
+struct Stops(Ram, usize, Option<Vec<u8>>);
 impl Stops {
     fn step(&mut self) -> Result<()> {
         self.1 = self.1.checked_sub(1).ok_or(Error::Io)?;
@@ -463,7 +622,7 @@ impl Storage for Stops {
     }
     fn flush(&mut self) -> Result<()> {
         self.step()?;
-        self.2 = true;
+        self.2 = Some(self.0 .0.clone());
         Ok(())
     }
 }
@@ -491,7 +650,7 @@ fn the_check_can_run_in_pieces_and_be_stopped_and_continued() {
     let (file, head, end) = interrupted(PAGE + 7);
     let total = end as u64;
     for pages in [0, 1, 2, 3, 7, 16, 1000] {
-        let (mut s, mut k) = (Stops(Ram(file.clone()), usize::MAX, false), ring(head));
+        let (mut s, mut k) = (Stops(Ram(file.clone()), usize::MAX, None), ring(head));
         let mut open = Project::resume(&mut s, &mut k).unwrap();
         assert_eq!(open.progress(), (0, total));
         loop {
@@ -553,7 +712,7 @@ fn a_second_interruption_at_any_step_loses_nothing() {
     };
     let mut unpublished = false;
     for steps in 0.. {
-        let (mut s, mut k) = (Stops(Ram(file.clone()), steps, false), ring(head));
+        let (mut s, mut k) = (Stops(Ram(file.clone()), steps, None), ring(head));
         let done = save(&mut s, &mut k).is_ok();
         assert_eq!(s.0 .0[..end], *confirmed, "step {steps}");
         s.1 = usize::MAX;
@@ -810,13 +969,13 @@ fn an_interrupted_accept_never_trusts_what_was_not_flushed() {
     let (file, _, end) = interrupted(PAGE + 7);
     let mut adopted = false;
     for steps in 0.. {
-        let (mut s, mut k) = (Stops(Ram(file.clone()), usize::MAX, false), ring(None));
+        let (mut s, mut k) = (Stops(Ram(file.clone()), usize::MAX, None), ring(None));
         let found = Project::last_complete(&mut s, &mut k).unwrap();
         let newest = found.head();
         s.1 = steps;
-        s.2 = false;
+        s.2 = None;
         let done = found.accept(&mut s, &mut k, None, false).is_ok();
-        assert!(k.head.is_none() || s.2, "step {steps}");
+        assert!(k.head.is_none() || s.2.is_some(), "step {steps}");
         assert_eq!(s.0 .0[..end], file[..end]);
         adopted |= !done && k.head == Some(newest);
         s.1 = usize::MAX;

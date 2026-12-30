@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "2eaedb7e480e215d697932c4e3a48f63997a5813",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/cheaper-kernel-calls",
+  "task": "Issue 2195: make the checks in a kernel call cheaper without dropping one",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. 49/100 unchanged. The kernel remembers an allowed return page until a page table changes, resolves a waited handle once and reads the network report through one mapping. No criterion gained formal acceptance. No criterion gained formal acceptance."
+}

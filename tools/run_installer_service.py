@@ -40,6 +40,7 @@ import install_disk
 import run_disk_layouts as layouts
 import run_installer_kernel as medium
 import run_product_boot as rpb
+import run_settings
 import run_signed_desktop as signed
 import run_tpm
 from run_hw_inventory import IOMMU
@@ -607,7 +608,42 @@ def check_firmware(source_path: Path, disk: Path, firmware: tuple[int, int]) -> 
                 raise ValueError("the installed firmware differs from the installation medium")
 
 
-def first_starts(one: Bench, layout: dict, *, prefix: str = "", account: bool = False) -> str:
+def check_start_settings(serial: bytes) -> dict:
+    """Check a completed account boot, not the live desktop/settle predicate."""
+    served = 0
+    unavailable_at = None
+    confirmed = None
+    for line in serial.splitlines(keepends=True):
+        if not line.startswith((b"WINDOW:SETTINGS:SHOWN", b"WINDOW:SETTINGS:SERVED")):
+            continue
+        match = re.fullmatch(rb"WINDOW:SETTINGS:(SHOWN|SERVED):([0-9]{20})\r?\n", line)
+        if not match or (word := int(match[2])) >= 1 << 64:
+            raise ValueError("malformed settings report")
+        if match[1] == b"SERVED":
+            if word < served:
+                raise ValueError("settings service count regressed")
+            served = word
+            continue
+        # An early unavailable GET is legal. Its own service count cannot
+        # substantiate a later confirmation without another reply.
+        if word in (0, net.UNAVAILABLE):
+            if word == net.UNAVAILABLE:
+                unavailable_at = served
+            confirmed = None
+            continue
+        flags = word & ~(net.SHOWN - 1)
+        value = (word & (net.SHOWN - 1)).to_bytes(8, "little")
+        if flags not in (net.SHOWN, net.SHOWN | net.DEFAULTED) or run_settings.decode_settings(value) is None:
+            raise ValueError("invalid settings confirmation")
+        confirmed = flags if served > (unavailable_at or 0) else None
+    if confirmed is None:
+        raise ValueError("no final service-confirmed settings on the installed desktop")
+    return {"saw_unavailable": unavailable_at is not None,
+            "final": "defaulted" if confirmed & net.DEFAULTED else "committed"}
+
+
+def first_starts(one: Bench, layout: dict, *, prefix: str = "", account: bool = False,
+                 report: dict | None = None) -> str:
     """Two starts alone: exact recovery installation, token erasure, then unchanged recovery."""
     if not layout["token"]:
         raise ValueError("the installed disk has no token")
@@ -642,14 +678,27 @@ def first_starts(one: Bench, layout: dict, *, prefix: str = "", account: bool = 
 
     # A failed flush can leave the preceding zero write visible on retry.
     erase, wanted = checked()
-    for name in ("disk", "disk-again"):
-        name = prefix + name
+    names = (prefix + "disk", prefix + "disk-again")
+    for name in names:
         one.start(name, partial(started, erase=erase, target=one.transport), with_medium=False)
         erase = False
         with one.target.open("rb") as file:
             installed = install_disk._read(file, recovery, count)
         if installed != expected or checked() != (False, wanted):
             raise ValueError(f"{name}: recovery differs, the token remains or other bytes outside the data partition changed")
+    if account:
+        # The nightly account receipt is retained without the raw sign-in logs.
+        settings = {}
+        if report is not None:
+            report["start_settings"] = settings
+        for name in names:
+            try:
+                transcript = (one.directory / f"start-{name}-serial.txt").read_bytes()
+                settings[name] = check_start_settings(transcript)
+            except OSError as error:
+                raise ValueError(f"{name}: cannot read settings evidence") from error
+            except ValueError as error:
+                raise ValueError(f"{name}: {error}") from error
     return release["image_sha256"]
 
 
@@ -890,7 +939,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     report["disk"] = install_disk.check(first.target, store)
     if account:
         check_firmware(medium.OUT / "medium.img", first.target, report["disk"]["firmware"])
-    report["release_sha256"] = first_starts(first, report["disk"], account=account)
+    report["release_sha256"] = first_starts(first, report["disk"], account=account, report=report)
     log = first.directory / "target.log"
     requests = entries(log)
     report["requests"] = dict(writes=sum(not request[2] for request in requests),

@@ -4,7 +4,21 @@ use crate::command;
 use driver_core::PciDeviceDescriptor;
 
 const PAGE_BYTES: u64 = 4096;
-const POLLS: usize = 1024;
+/// AHCI 1.3.1 section 10.1.2: wait at least 500 ms for PxCMD.CR and for PxCMD.FR.
+const STOP_LIMIT_MS: u64 = 500;
+/// AHCI 1.3.1 section 10.1.1 leaves the time for a disk to become ready to ATA/ATAPI-7. A disk
+/// may have to spin up first; this limit is a choice.
+const READY_LIMIT_MS: u64 = 40_000;
+/// The ATA command set gives no limit for a transfer; a disk may retry a weak sector for long.
+const COMMAND_LIMIT_MS: u64 = 30_000;
+/// ATA8-ACS rev4a section 7.15: a flush may take longer than 30 seconds.
+const FLUSH_LIMIT_MS: u64 = 60_000;
+/// So many looks within one value of the clock mean that the clock stands still.
+const STILL_LOOKS: u32 = 1 << 20;
+/// Busy, data request and error. AHCI 1.3.1 section 10.1.1: ready when all three are 0.
+const NOT_READY: u8 = 0x89;
+/// After a command also device fault: the command failed, even without the error bit.
+const FAILED: u8 = NOT_READY | 0x20;
 const ENGINE: u32 = 0xc011;
 const ERRORS: u32 = 0x7d00_0000;
 
@@ -38,6 +52,10 @@ pub trait Access: Sized + 'static {
     fn load(&mut self, page: Page, offset: usize, out: &mut [u8]) -> bool;
     fn store(&mut self, page: Page, offset: usize, bytes: &[u8]) -> bool;
     fn publish(&mut self);
+    /// Milliseconds of a monotonic clock. It must advance on its own during a call into
+    /// this driver, also with interrupts off, in steps of at most a few milliseconds. A clock
+    /// that stands still or runs back ends a wait with a timeout.
+    fn now_ms(&mut self) -> u64;
 }
 /// Trusted adapter assertion for WRITE and FLUSH on the currently identified
 /// target, not an independent proof of permission. The caller must enforce the
@@ -120,6 +138,72 @@ fn register<A: Access>(a: &mut A, mapped: u64, offset: u32) -> Result<u32, Error
     Ok(value)
 }
 
+/// How the device ends a command. IDENTIFY DEVICE uses PIO data-in, the others DMA or no data.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Protocol {
+    PioIn,
+    Dma,
+}
+impl Protocol {
+    /// The Received FIS structure (AHCI 1.3.1 section 4.2.1) shows the good end of a command
+    /// that moved `bytes`. The caller cleared the page before it issued the command.
+    fn ended_well(self, received: &[u8; 0x54], bytes: usize) -> bool {
+        let register = &received[0x40..0x54];
+        let register_ok = register[0] == 0x34
+            && register[1] & 15 == 0
+            && register[2] & FAILED == 0
+            && register[3] == 0;
+        if self == Self::Dma {
+            return register_ok;
+        }
+        // Sections 5.3.9 and 5.6.3.3: PIO data-in has one PIO Setup FIS for each block and no
+        // register FIS after it. E_Status becomes the status when the data has arrived.
+        let setup = &received[0x20..0x34];
+        let setup_ok = setup[0] == 0x5f
+            && setup[1] & 15 == 0
+            && setup[2] & (FAILED & !8) == 0
+            && setup[3] == 0
+            && usize::from(u16::from_le_bytes([setup[16], setup[17]])) == bytes;
+        // Emulated controllers leave D clear and DRQ set in E_Status, but add a register FIS
+        // with the final status. Anything in the place of a register FIS must be a good one.
+        setup_ok
+            && if register.iter().all(|byte| *byte == 0) {
+                setup[1] & 0x20 != 0 && setup[15] & FAILED == 0
+            } else {
+                register_ok
+            }
+    }
+}
+
+/// The end of one wait. Ask [`Self::over`] before the look at the hardware and act on it after,
+/// so that a caller that was held up still looks once more.
+struct Deadline {
+    start: u64,
+    limit: u64,
+    last: u64,
+    still: u32,
+}
+impl Deadline {
+    fn new<A: Access>(access: &mut A, limit: u64) -> Self {
+        let start = access.now_ms();
+        Self {
+            start,
+            limit,
+            last: start,
+            still: 0,
+        }
+    }
+    fn over<A: Access>(&mut self, access: &mut A) -> bool {
+        let now = access.now_ms();
+        if now < self.last {
+            return true;
+        }
+        self.still = if now == self.last { self.still + 1 } else { 0 };
+        self.last = now;
+        self.still >= STILL_LOOKS || now - self.start > self.limit
+    }
+}
+
 impl<A: Access> Reader<A> {
     pub fn attach(
         mut access: A,
@@ -191,9 +275,12 @@ impl<A: Access> Reader<A> {
         let link = register(a, mapped, base + 0x28)?;
         let signature = register(a, mapped, base + 0x24)?;
         let task = register(a, mapped, base + 0x20)?;
-        // AHCI 1.3.1 sections 3.3.8–9 define this exact cold reset pair.
-        let cold = signature == u32::MAX && task == 0x7f;
-        let ready = signature == 0x101 && task & 0x89 == 0;
+        // AHCI 1.3.1: the reset pair (sections 3.3.8–9), or a disk that has announced itself
+        // while FRE is off. Then the status is 80h or FFh (5.3.2.4), the first frame may have
+        // set only the signature (5.3.2.7), and FRE brings the real status (5.3.2.8).
+        let cold = (signature == u32::MAX && task == 0x7f)
+            || (matches!(signature, u32::MAX | 0x101) && matches!(task & 0xff, 0x80 | 0xff));
+        let ready = signature == 0x101 && task & u32::from(NOT_READY) == 0;
         if link & 0xf0f != 0x103 || register(a, mapped, base + 0x28)? != link || (!cold && !ready) {
             return Err(Error::Preflight);
         }
@@ -274,7 +361,9 @@ impl<A: Access> Reader<A> {
         Ok(())
     }
     fn wait_ready(&mut self) -> Result<(), Error> {
-        for _ in 0..POLLS {
+        let mut deadline = Deadline::new(self.access(), READY_LIMIT_MS);
+        loop {
+            let over = deadline.over(self.access());
             if self.reg(4)? & 0x8000_0001 != 0x8000_0000
                 || self.reg(self.base + 0x28)? & 0xf0f != 0x103
                 || self.reg(self.base + 0x38)? != 0
@@ -286,15 +375,18 @@ impl<A: Access> Reader<A> {
             }
             let signature = self.reg(self.base + 0x24)?;
             let task = self.reg(self.base + 0x20)?;
-            if signature == 0x101 && task & 0x89 == 0 {
+            if signature == 0x101 && task & u32::from(NOT_READY) == 0 {
                 return Ok(());
             }
-            if !matches!(signature, 0x101 | u32::MAX) || (task & 1 != 0 && task != 0x7f) {
+            // While the disk is busy the other status bits have no meaning.
+            if !matches!(signature, 0x101 | u32::MAX) || (task & 0x81 == 1 && task != 0x7f) {
                 return Err(Error::Status);
+            }
+            if over {
+                return Err(Error::Timeout);
             }
             core::hint::spin_loop();
         }
-        Err(Error::Timeout)
     }
     fn layout(&self, bytes: usize) -> command::Layout {
         command::Layout {
@@ -315,11 +407,13 @@ impl<A: Access> Reader<A> {
         descriptor: command::Descriptor,
         bytes: usize,
         input: Option<&[u8]>,
+        protocol: Protocol,
+        limit_ms: u64,
     ) -> Result<(), Error> {
         if self.faulted {
             return Err(Error::Uncertain);
         }
-        let result = self.execute_inner(descriptor, bytes, input);
+        let result = self.execute_inner(descriptor, bytes, input, protocol, limit_ms);
         if result.is_err() {
             self.faulted = true;
         }
@@ -330,6 +424,8 @@ impl<A: Access> Reader<A> {
         descriptor: command::Descriptor,
         bytes: usize,
         input: Option<&[u8]>,
+        protocol: Protocol,
+        limit_ms: u64,
     ) -> Result<(), Error> {
         let expected = self.pci_command | 4;
         if self.access().command() != Some(expected)
@@ -337,7 +433,7 @@ impl<A: Access> Reader<A> {
             || self.reg(self.base + 0x18)? & 0x11 != 0x11
             || self.reg(self.base + 0x38)? != 0
             || self.reg(self.base + 0x34)? != 0
-            || self.reg(self.base + 0x20)? & 0x89 != 0
+            || self.reg(self.base + 0x20)? & u32::from(NOT_READY) != 0
             || self.reg(self.base + 0x28)? & 0xf0f != 0x103
             || self.reg(self.base + 0x24)? != 0x101
             || self.reg(self.base + 0x30)? != 0
@@ -359,8 +455,10 @@ impl<A: Access> Reader<A> {
         self.set(self.base + 0x10, u32::MAX)?;
         self.access().publish();
         self.active_control()?;
+        let mut deadline = Deadline::new(self.access(), limit_ms);
         self.set(self.base + 0x38, 1)?;
-        for _ in 0..POLLS {
+        loop {
+            let over = deadline.over(self.access());
             self.active_control()?;
             let ci = self.reg(self.base + 0x38)?;
             if ci & !1 != 0
@@ -371,31 +469,32 @@ impl<A: Access> Reader<A> {
                 return Err(Error::Status);
             }
             if ci == 0 {
-                if self.reg(self.base + 0x20)? & 0x89 != 0 || self.reg(self.base + 0x30)? != 0 {
+                if self.reg(self.base + 0x20)? & u32::from(FAILED) != 0
+                    || self.reg(self.base + 0x30)? != 0
+                {
                     return Err(Error::Status);
                 }
                 self.access().publish();
                 self.active_control()?;
                 let mut count = [0; 4];
-                let mut fis = [0; 20];
+                let mut received = [0; 0x54];
                 if !self.access().load(Page::List, 4, &mut count)
-                    || !self.access().load(Page::Fis, 0x40, &mut fis)
+                    || !self.access().load(Page::Fis, 0, &mut received)
                 {
                     return Err(Error::Io);
                 }
                 if u32::from_le_bytes(count) != bytes as u32
-                    || fis[0] != 0x34
-                    || fis[1] & 15 != 0
-                    || fis[2] & 0x89 != 0
-                    || fis[3] != 0
+                    || !protocol.ended_well(&received, bytes)
                 {
                     return Err(Error::Status);
                 }
                 return Ok(());
             }
+            if over {
+                return Err(Error::Timeout);
+            }
             core::hint::spin_loop();
         }
-        Err(Error::Timeout)
     }
     fn active_control(&mut self) -> Result<(), Error> {
         if self.access().command() != Some(self.pci_command | 4)
@@ -409,7 +508,7 @@ impl<A: Access> Reader<A> {
     pub fn identify(&mut self) -> Result<command::Geometry, Error> {
         self.geometry = None;
         let descriptor = command::identify(self.layout(512)).map_err(|_| Error::Request)?;
-        self.execute(descriptor, 512, None)?;
+        self.execute(descriptor, 512, None, Protocol::PioIn, COMMAND_LIMIT_MS)?;
         let mut bytes = [0; 512];
         if !self.access().load(Page::Data, 0, &mut bytes) {
             self.faulted = true;
@@ -429,7 +528,7 @@ impl<A: Access> Reader<A> {
         }
         let descriptor =
             command::read(self.layout(bytes), geometry, lba, count).map_err(|_| Error::Request)?;
-        self.execute(descriptor, bytes, None)?;
+        self.execute(descriptor, bytes, None, Protocol::Dma, COMMAND_LIMIT_MS)?;
         let mut data = [0; 4096];
         if !self.access().load(Page::Data, 0, &mut data[..bytes]) {
             self.faulted = true;
@@ -439,13 +538,17 @@ impl<A: Access> Reader<A> {
         Ok(())
     }
     fn wait_clear(&mut self, mask: u32) -> Result<(), Error> {
-        for _ in 0..POLLS {
+        let mut deadline = Deadline::new(self.access(), STOP_LIMIT_MS);
+        loop {
+            let over = deadline.over(self.access());
             if self.reg(self.base + 0x18)? & mask == 0 {
                 return Ok(());
             }
+            if over {
+                return Err(Error::Timeout);
+            }
             core::hint::spin_loop();
         }
-        Err(Error::Timeout)
     }
     fn quiesce(&mut self) -> Result<(), Error> {
         let pci = self.access().command().ok_or(Error::Io)?;
@@ -528,18 +631,24 @@ impl<A: WriteAccess> Writer<A> {
         let descriptor = command::write(self.reader.layout(bytes), geometry, lba, count)
             .map_err(|_| WriteError::Refused(Error::Request))?;
         self.reader
-            .execute(descriptor, bytes, Some(input))
+            .execute(
+                descriptor,
+                bytes,
+                Some(input),
+                Protocol::Dma,
+                COMMAND_LIMIT_MS,
+            )
             .map_err(WriteError::Uncertain)
     }
     /// Always issues a real FLUSH CACHE EXT; absence of a reported cache does not
-    /// silently turn this into a successful no-op. The existing poll bound may
-    /// expire on a slow device; that remains an uncertain outcome.
+    /// silently turn this into a successful no-op. A flush that
+    /// takes longer than its limit remains an uncertain outcome.
     pub fn flush(&mut self) -> Result<(), WriteError> {
         let geometry = Self::admission(&self.reader)?;
         let descriptor = command::flush(self.reader.layout(0), geometry)
             .map_err(|_| WriteError::Refused(Error::Request))?;
         self.reader
-            .execute(descriptor, 0, None)
+            .execute(descriptor, 0, None, Protocol::Dma, FLUSH_LIMIT_MS)
             .map_err(WriteError::Uncertain)
     }
     pub fn read(&mut self, lba: u64, count: u16, out: &mut [u8]) -> Result<(), Error> {

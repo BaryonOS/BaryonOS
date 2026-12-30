@@ -144,8 +144,8 @@ jobs:
             python3 -B -u tools/test_tcp_system.py
             python3 -B tools/capture_system.py --tcp --destination docs/verification/full-release-tcp-ci
             export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/tcp-loss-ci"
-            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/tcp-loss-ci"
-            export CARGO_TARGET_DIR="$NOS_TARGET_DIR"
+            # Reuse the native TCP target only after capture. Host tests and disks stay separate.
+            export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/tcp-loss-ci"
             python3 -B -u tools/test_tcp_system.py --scenario loss-backpressure
           ) &
           tcp_pid=$!
@@ -179,16 +179,15 @@ jobs:
       - name: Native ARP UDP DNS and cold recovery alongside independent link changes (H04-T3)
         env:
           NOS_BUILD_DIR: ${{ github.workspace }}/build/system-net-ci
-          NOS_TARGET_DIR: ${{ github.workspace }}/target/system-net-ci
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/system-net-ci
         run: |
           set -euo pipefail
-          # Each suite owns its images, Cargo outputs and loopback peer.
-          # Keep the link builds and their three guests in order.
+          # The earlier workers have joined. Reuse system-ci here and tcp-ci for link.
+          # Keep separate host targets, images and peers for the two concurrent suites.
           (
             export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/net-link-ci"
-            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/net-link-ci"
-            export CARGO_TARGET_DIR="$NOS_TARGET_DIR"
+            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/tcp-ci"
+            export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/net-link-ci"
             python3 -B -m unittest tools.tests.test_net_link
             python3 -B tools/build.py --kernel-feature test-system-net-link
             python3 -B -u tools/run_net_link.py --case normal

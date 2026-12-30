@@ -1,4 +1,4 @@
-<!-- source: 35bc4eba status: ai-verified -->
+<!-- source: ee6e4f1c status: ai-verified -->
 <h2>Der Computer, für den Baryon OS gebaut wird</h2>
 <p>Baryon OS wird für PCs mit einem 64-Bit-Prozessor von Intel oder AMD (x86_64) und UEFI-Firmware gebaut. Für die Installation ist ein TPM-2.0-Sicherheitschip nötig. Derzeit wird es nur in QEMU getestet, einem Programm, das einen Computer nachbildet. Das zeigt nicht, ob ein bestimmter Laptop oder PC, eine bestimmte Grafikkarte oder ein bestimmter WLAN-Adapter funktioniert.</p>
 
@@ -14,7 +14,7 @@
 </ul>
 <p>In späteren Tests war das Medium ein virtueller USB-Stick und das Ziel ein leerer Datenträger, auch ein emuliertes NVMe-Laufwerk. Das installierte System startete ohne das Medium. Ein Konto ließ sich anlegen, und nach dem Herunterfahren konnte sich der Benutzer anmelden und das gespeicherte Dokument wieder öffnen.</p>
 <p>Diese Ergebnisse zeigen nicht, dass die Installation auf einem physischen Computer funktioniert. NVMe wurde nur mit emulierten Laufwerken getestet. Während der Installation liest die Firmware das USB-Medium; das System selbst hat keinen allgemeinen Treiber für USB-Speicher. Es gibt kein Werkzeug, mit dem Benutzer ein Installationsmedium erstellen können.</p>
-<p>USB-Tastaturen und -Mäuse funktionieren in einer virtuellen Maschine. Ein physischer USB-Controller wurde noch nicht ausprobiert, und auf vielen echten Computern bleibt USB ausgeschaltet, weil das System es dort noch nicht abschirmen kann.</p>
+<p>USB-Tastaturen und -Mäuse funktionieren in einer virtuellen Maschine. Ein physischer USB-Controller wurde noch nicht ausprobiert, und auf vielen echten Computern bleibt USB ausgeschaltet, weil das System es dort noch nicht abschirmen kann. Funktioniert weder Tastatur noch Maus, steht auf dem Bildschirm, warum das so ist und was du tun kannst.</p>
 
 <h2>Was ein unterstütztes Gerät braucht</h2>
 <p>Für eine benannte Referenzkonfiguration müssen die genaue Firmware und die genauen Komponenten erfasst, die normalen Pfade und die Fehlerpfade getestet und die Einschränkungen veröffentlicht werden. Nachweise für ein Gerät bedeuten keine Unterstützung für jeden PC. Installationen auf echten Datenträgern oder Firmware-Operationen erfordern eine gesonderte ausdrückliche Genehmigung und Verfahren, die eine Wiederherstellung ermöglichen.</p>

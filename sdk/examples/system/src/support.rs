@@ -128,14 +128,15 @@ pub unsafe extern "C" fn memset(
     n: usize,
 ) -> *mut core::ffi::c_void {
     #[cfg(target_arch = "x86_64")]
-    // SAFETY: The caller supplies n writable bytes. STOSB repeats the low byte
-    // of value exactly n times, including no accesses for n = 0.
+    // SAFETY: The caller supplies n writable bytes. x86 permits unaligned stores;
+    // repeated low-byte words and the exact tail stay within n, including n = 0.
     unsafe {
         core::arch::asm!(
-            "cld", "rep stosb",
+            "cld", "rep stosq", "mov rcx, {tail}", "rep stosb",
+            tail = in(reg) n % 8,
             inout("rdi") dst => _,
-            in("al") value as u8,
-            inout("rcx") n => _,
+            in("rax") u64::from(value as u8) * 0x0101_0101_0101_0101,
+            inout("rcx") n / 8 => _,
             options(nostack),
         );
     }

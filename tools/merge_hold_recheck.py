@@ -969,12 +969,19 @@ def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, 
             if run["status"] == "queued":
                 if competing and run.get("path") == window and run["id"] not in idle_windows:
                     return 1
-                return 3
-            return 0 if run.get("path") == window else 2
+                return 4
+            if run.get("path") == window:
+                return 0
+            # Ordering hint only. Each of these workflows held 4–7 runners in the
+            # retired group of #2241. Listing their jobs would spend the read budget.
+            if run.get("path") in (".github/workflows/net-tls-quality.yml", ".github/workflows/milestone-acceptance.yml",
+                                   ".github/workflows/net-broker-quality.yml", ".github/workflows/signed-updates.yml"):
+                return 2
+            return 3
 
         order = sorted(groups, key=running_count, reverse=True)
         batches = ((rank, identity, [run for run in groups[identity] if retirement_rank(run) == rank])
-                   for rank in range(4) for identity in order)
+                   for rank in range(5) for identity in order)
         replacements = {}
         for rank, identity, batch in batches:
             if not batch:

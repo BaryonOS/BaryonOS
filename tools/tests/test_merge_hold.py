@@ -2332,6 +2332,40 @@ class GateTests(TestCase):
         self.assertFalse(passed, out)
         self.assertTrue(any("/check-runs?" in url for url in state["calls"]))
 
+    def test_double_dispatch_shares_the_discovery_budget_without_ignoring_the_newest_run(self):
+        # Two simultaneous dispatches on one head, with the older jobs cancelled.
+        for count in (26, 28):
+            selected, runs, jobs = [], [], {}
+            for i in range(count):
+                path = f".github/workflows/test-{i}.yml"
+                selected.append(row(f"test-{i}#gate", path, f"gate-{i}", "core"))
+                newer = 2 * i + 2
+                start = "2026-11-24T21:00:00Z"
+                runs.extend([wf_run(newer, path, run_started_at=start),
+                             wf_run(newer - 1, path, conclusion="cancelled", run_started_at=start)])
+                jobs[newer] = [job(10 * newer, newer, f"gate-{i}")]
+            evidence = dict(plan=plan_fixture(selected=selected, excluded=[]), runs_=runs, jobs=jobs)
+            passed, out, state = self.decide(**evidence)
+            self.assertTrue(passed, out)
+            for run in runs:
+                self.assertIn(f"{merge_hold.API}/repos/o/r/actions/runs/{run['id']}", state["calls"])
+
+        # Even unlisted workflows outside the plan cost a direct read. 56 + 8 fits.
+        direct = {n: wf_run(n, ".github/workflows/other.yml") for n in range(70, 79)}
+        checks = [self.action_check(n, n) for n in direct]
+        self.assertTrue(self.decide(**evidence, checks=checks[:-1], direct=direct)[0])
+        with self.assertRaisesRegex(ValueError, "too many competing"):
+            self.decide(**evidence, checks=checks, direct=direct)
+
+        runs[1]["conclusion"] = "success"
+        jobs[1] = [job(10, 1, "gate-0")]
+        for conclusion in ("cancelled", "failure"):
+            runs[0]["conclusion"] = conclusion
+            jobs[2] = [job(20, 2, "gate-0", conclusion)]
+            passed, out, _ = self.decide(**evidence)
+            self.assertFalse(passed, out)
+            self.assertIn(f"{conclusion} in run 2 attempt 1", out)
+
     def test_discovery_refuses_incomplete_or_misbound_records(self):
         check = self.action_check(2, 21)
         run = wf_run(2, LEAVES, check_suite_id=102)

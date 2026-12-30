@@ -16,25 +16,25 @@
 use super::clock::{rdtsc, Clock};
 use super::{paging, zero, FRAME_COUNT};
 use crate::serial;
-use core::{
-    hint::spin_loop,
-    sync::atomic::{fence, Ordering},
-};
-use kernel_core::{Frames, Owner, PAGE};
 #[cfg(feature = "native-virtio-snd-probe")]
-use nieuw_os_virtio_snd::queue::{Pattern, FIXTURE_PERIOD_FRAMES, FIXTURE_TOTAL_PERIODS};
+use core::hint::spin_loop;
+use core::sync::atomic::{fence, Ordering};
+use kernel_core::{Frames, Owner, PAGE};
+use nieuw_os_virtio_snd::controller::{
+    Access, Barrier, Controller, Fault, Region as MappedRegion, Regions as MappedRegions,
+};
+#[cfg(feature = "native-virtio-snd-probe")]
+use nieuw_os_virtio_snd::queue::{
+    Pattern, FIXTURE_PERIOD_BYTES, FIXTURE_PERIOD_FRAMES, FIXTURE_TOTAL_PERIODS, STATUS_LIVE,
+    STATUS_NEEDS_RESET,
+};
 use nieuw_os_virtio_snd::{
-    negotiate_features, pcm,
-    queue::{
-        self, Chain, FenceStep, Phase, Pool, Ring, ACTIVE, AVAIL_NO_INTERRUPT, EVENT_BUFFERS,
-        FIXTURE_PERIODS, FIXTURE_PERIOD_BYTES, QUEUES, QUEUE_SIZE, RXQ, STATUS_ACKNOWLEDGE,
-        STATUS_DRIVER, STATUS_DRIVER_OK, STATUS_FAILED, STATUS_FEATURES_OK, STATUS_LIVE,
-        STATUS_NEEDS_RESET, TX_SLOTS,
-    },
-    Config, Error as CodecError, MAX_RESPONSE_BYTES, VIRTIO_SND_PCI_DEVICE_ID,
+    pcm,
+    queue::{self, Phase, Pool, ACTIVE, TX_SLOTS},
+    VIRTIO_SND_PCI_DEVICE_ID,
 };
 use pci_core::{Mechanism1, PciAddress, PciConfigAccess};
-use virtio_core::{parse_capabilities_for, Bar, Region, Regions};
+use virtio_core::{parse_capabilities_for, Bar, Region};
 
 /// IF0 fixture MMIO window (`if0-device-window`); xHCI is excluded here.
 const WINDOW: u64 = super::paging::SND_MMIO;
@@ -51,92 +51,19 @@ const IO: u16 = 1;
 const MEMORY: u16 = 2;
 const BUS_MASTER: u16 = 4;
 const INT_DISABLE: u16 = 1 << 10;
-const NO_VECTOR: u16 = 0xffff;
-// struct virtio_pci_common_cfg (§4.1.4.3).
-const DEVICE_FEATURE_SELECT: u32 = 0x00;
-const DEVICE_FEATURE: u32 = 0x04;
-const DRIVER_FEATURE_SELECT: u32 = 0x08;
-const DRIVER_FEATURE: u32 = 0x0c;
-const CONFIG_MSIX_VECTOR: u32 = 0x10;
-const NUM_QUEUES: u32 = 0x12;
-const DEVICE_STATUS: u32 = 0x14;
-const CONFIG_GENERATION: u32 = 0x15;
-const QUEUE_SELECT: u32 = 0x16;
-const QUEUE_SIZE_REG: u32 = 0x18;
-const QUEUE_MSIX_VECTOR: u32 = 0x1a;
-const QUEUE_ENABLE: u32 = 0x1c;
-const QUEUE_NOTIFY_OFF: u32 = 0x1e;
-const QUEUE_DESC: u32 = 0x20;
-const QUEUE_DRIVER: u32 = 0x28;
-const QUEUE_DEVICE: u32 = 0x30;
 // Ring indices into `ACTIVE`.
 const CONTROL: usize = 0;
-const EVENTS: usize = 1;
 const TX: usize = 2;
 // Deadlines in milliseconds of the PIT-calibrated TSC (virtual time under
 // `-icount`). The drain lets QEMU's audio timer write the accepted samples.
-const RESET_MS: u64 = 100;
-const CONTROL_MS: u64 = 200;
 const TX_PROGRESS_MS: u64 = 500;
 const DRAIN_MS: u64 = 200;
 const FENCE_MS: u64 = 100;
-const STABLE_MS: u64 = 50;
 /// Fence and quarantine fixtures interrupt pattern A after this many periods.
 #[cfg(feature = "native-virtio-snd-probe")]
 const FENCE_AFTER: u32 = 10;
 #[cfg(feature = "native-virtio-snd-probe")]
 const LEAF_MASK: u64 = 0x000f_ffff_ffff_f000 | 1 | 2 | 4 | (1 << 63);
-
-#[derive(Clone, Copy, Debug)]
-enum Fault {
-    Pci,
-    Profile,
-    Mapping,
-    Timeout(&'static [u8]),
-    Status(u8),
-    State,
-    Queue(queue::Error),
-    Pcm(pcm::Error),
-    Codec,
-    TxIo,
-    Quarantined,
-}
-
-impl Fault {
-    fn code(self) -> &'static [u8] {
-        match self {
-            Self::Pci => b"PCI",
-            Self::Profile => b"PROFILE",
-            Self::Mapping => b"MAPPING",
-            Self::Timeout(what) => what,
-            Self::Status(_) => b"DEVICE_STATUS",
-            Self::State => b"STATE",
-            Self::Queue(error) if error.requires_fence() => b"USED_RING_VIOLATION",
-            Self::Queue(_) => b"QUEUE",
-            Self::Pcm(error) if error.requires_fence() => b"PCM_VIOLATION",
-            Self::Pcm(_) => b"PCM",
-            Self::Codec => b"CODEC",
-            Self::TxIo => b"TX_IO_ERROR",
-            Self::Quarantined => b"QUARANTINED",
-        }
-    }
-}
-
-impl From<queue::Error> for Fault {
-    fn from(error: queue::Error) -> Self {
-        Self::Queue(error)
-    }
-}
-impl From<pcm::Error> for Fault {
-    fn from(error: pcm::Error) -> Self {
-        Self::Pcm(error)
-    }
-}
-impl From<CodecError> for Fault {
-    fn from(_: CodecError) -> Self {
-        Self::Codec
-    }
-}
 
 fn decimal(label: &[u8], value: u64, suffix: &[u8]) {
     serial::write(label);
@@ -299,10 +226,6 @@ impl Pci {
         }
         Ok(())
     }
-    fn bus_master(&mut self) -> bool {
-        self.command()
-            .map_or(true, |command| command & BUS_MASTER != 0)
-    }
     /// MSI enable off and MSI-X off plus function mask, each read back. INTx is
     /// already disabled by command bit 10; IF stays 0 throughout.
     fn mask_interrupts(&mut self) -> Result<(), Fault> {
@@ -427,22 +350,127 @@ fn locate(pci: &mut Pci) -> Located {
     }
 }
 
-struct Device {
+/// Bound by attach to the same fixed function, validated mapped windows and pinned pool.
+struct Hardware {
     pci: Pci,
-    common: Window,
-    device_config: Window,
-    notify_window: Window,
-    notify: [u32; 3],
-    regions: Regions,
-    bars: [Bar; 6],
-    bar_base: u64,
+    windows: [Window; 3],
     pool: Pool,
     dma: Dma,
-    rings: [Ring; 3],
-    life: queue::Lifecycle,
-    config: Option<Config>,
+}
+impl Hardware {
+    fn mmio(&self, address: u64) -> (Window, u32) {
+        let window = self
+            .windows
+            .iter()
+            .copied()
+            .find(|window| {
+                address
+                    .checked_sub(window.base)
+                    .is_some_and(|offset| offset < u64::from(window.length))
+            })
+            .expect("virtio-snd MMIO address outside mapped capability regions");
+        (window, (address - window.base) as u32)
+    }
+}
+impl Access for Hardware {
+    fn pci_command(&mut self) -> Result<u16, Fault> {
+        self.pci.read(4).map(|value| value as u16)
+    }
+    fn pci_write_command(&mut self, value: u16) -> Result<(), Fault> {
+        self.pci
+            .0
+            .write_u16(FIXTURE, 4, value)
+            .map_err(|_| Fault::Pci)
+    }
+    fn read8(&self, address: u64) -> u8 {
+        let (window, offset) = self.mmio(address);
+        window.r8(offset)
+    }
+    fn read16(&self, address: u64) -> u16 {
+        let (window, offset) = self.mmio(address);
+        window.r16(offset)
+    }
+    fn read32(&self, address: u64) -> u32 {
+        let (window, offset) = self.mmio(address);
+        window.r32(offset)
+    }
+    fn write8(&self, address: u64, value: u8) {
+        let (window, offset) = self.mmio(address);
+        window.w8(offset, value);
+    }
+    fn write16(&self, address: u64, value: u16) {
+        let (window, offset) = self.mmio(address);
+        window.w16(offset, value);
+    }
+    fn write32(&self, address: u64, value: u32) {
+        let (window, offset) = self.mmio(address);
+        window.w32(offset, value);
+    }
+    fn dma_read8(&self, address: u64) -> u8 {
+        self.dma.r8(address)
+    }
+    fn dma_read16(&self, address: u64) -> u16 {
+        self.dma.r16(address)
+    }
+    fn dma_read32(&self, address: u64) -> u32 {
+        self.dma.r32(address)
+    }
+    fn dma_write8(&self, address: u64, value: u8) {
+        self.dma.w8(address, value);
+    }
+    fn dma_write16(&self, address: u64, value: u16) {
+        self.dma.w16(address, value);
+    }
+    fn dma_write32(&self, address: u64, value: u32) {
+        self.dma.w32(address, value);
+    }
+    fn dma_write64(&self, address: u64, value: u64) {
+        self.dma.w64(address, value);
+    }
+    fn barrier(&self, ordering: Barrier) {
+        fence(match ordering {
+            Barrier::Acquire => Ordering::Acquire,
+            Barrier::SeqCst => Ordering::SeqCst,
+        });
+    }
+    fn ticks(&self) -> u64 {
+        rdtsc()
+    }
+    fn used_snapshot(&self, used_page: u64, offsets: [u64; 3]) -> [u16; 3] {
+        assert_eq!(used_page, self.pool.used_page());
+        assert_eq!(
+            offsets,
+            ACTIVE.map(|queue| Pool::used_index_offset(queue).expect("fixed active queue"))
+        );
+        let mut used = [0; 3];
+        paging::physical_read(used_page, |page| {
+            for (value, offset) in used.iter_mut().zip(offsets) {
+                // SAFETY: exact owned used page and fixed aligned u16 offsets were checked.
+                // The independent supervisor RO/NX alias lives only in this IF0 callback;
+                // Controller brackets this snapshot with SeqCst fences as before.
+                *value = unsafe { page.add(offset as usize).cast::<u16>().read_volatile() };
+            }
+        });
+        used
+    }
+    fn trace(&self, bytes: &[u8]) {
+        serial::write(bytes);
+    }
+    fn trace_decimal(&self, value: u64) {
+        serial::decimal(value);
+    }
+    fn trace_hex(&self, label: &[u8], value: u64) {
+        serial::hex(label, value);
+    }
+}
+
+struct Device {
+    controller: Controller<Hardware>,
+    #[cfg(feature = "native-virtio-snd-probe")]
+    pool: Pool,
+    #[cfg(feature = "native-virtio-snd-probe")]
+    dma: Dma,
     clock: Clock,
-    budget: pcm::EventBudget,
 }
 
 impl Device {
@@ -501,416 +529,42 @@ impl Device {
             base: WINDOW + u64::from(region.offset),
             length: region.length,
         };
-        Ok(Self {
-            pci,
-            common: window(regions.common),
-            device_config: window(regions.device),
-            notify_window: window(regions.notify),
-            notify: [0; 3],
-            regions,
-            bars,
-            bar_base: bar.base,
+        let windows = [
+            window(regions.common),
+            window(regions.notify),
+            window(regions.device),
+        ];
+        let mapped = |window: Window| MappedRegion {
+            base: window.base,
+            length: window.length,
+        };
+        let dma = Dma {
+            pages: pool.pages(),
+        };
+        let controller = Controller::new(
+            Hardware {
+                pci,
+                windows,
+                pool,
+                dma,
+            },
+            MappedRegions {
+                common: mapped(windows[0]),
+                notify: mapped(windows[1]),
+                device: mapped(windows[2]),
+                notify_multiplier: regions.notify_multiplier,
+            },
             pool,
-            dma: Dma {
-                pages: pool.pages(),
-            },
-            rings: [Ring::new(); 3],
-            life: queue::Lifecycle::new(),
-            config: None,
+            clock.per_ms,
+        )?;
+        Ok(Self {
+            controller,
+            #[cfg(feature = "native-virtio-snd-probe")]
+            pool,
+            #[cfg(feature = "native-virtio-snd-probe")]
+            dma,
             clock,
-            budget: pcm::EventBudget::new(),
         })
-    }
-
-    fn status(&self) -> u8 {
-        self.common.r8(DEVICE_STATUS)
-    }
-
-    fn set_status(&self, value: u8) -> Result<(), Fault> {
-        self.common.w8(DEVICE_STATUS, value);
-        let status = self.status();
-        if status != value {
-            return Err(Fault::Status(status));
-        }
-        Ok(())
-    }
-
-    fn select(&self, queue: u16) -> Result<(), Fault> {
-        self.common.w16(QUEUE_SELECT, queue);
-        if self.common.r16(QUEUE_SELECT) != queue {
-            return Err(Fault::Profile);
-        }
-        Ok(())
-    }
-
-    fn write_address(&self, register: u32, address: u64) -> Result<(), Fault> {
-        self.common.w32(register, address as u32);
-        self.common.w32(register + 4, (address >> 32) as u32);
-        let read =
-            u64::from(self.common.r32(register)) | u64::from(self.common.r32(register + 4)) << 32;
-        if read != address {
-            return Err(Fault::Profile);
-        }
-        Ok(())
-    }
-
-    /// Zeroes every pool page. Only called with the device reset (status 0
-    /// read back) and bus mastering off, so no DMA can race the clearing.
-    fn clear_pool(&self) {
-        for page in self.pool.pages() {
-            for offset in (0..PAGE).step_by(8) {
-                self.dma.w64(page + offset, 0);
-            }
-        }
-        fence(Ordering::SeqCst);
-    }
-
-    /// §3.1.1 and §5.14.5. `Ok(false)`: the device offered a feature set the
-    /// policy refuses (F2); it stays offline without bus mastering.
-    fn initialize(&mut self) -> Result<bool, Fault> {
-        // Local guard, not call order: Offline and no control or TX request
-        // outstanding, so the ring reset below never forgets a live request.
-        if self
-            .life
-            .check_initialize(&self.rings[CONTROL], &self.rings[TX])
-            .is_err()
-        {
-            return Err(Fault::State);
-        }
-        self.pci.set_command(MEMORY | INT_DISABLE)?;
-        self.common.w8(DEVICE_STATUS, 0);
-        let deadline = after(self.clock, RESET_MS);
-        while self.status() != 0 {
-            if past(deadline) {
-                return Err(Fault::Timeout(b"RESET"));
-            }
-            spin_loop();
-        }
-        self.clear_pool();
-        self.rings = [Ring::new(); 3];
-        self.notify = [0; 3];
-        self.config = None;
-        self.set_status(STATUS_ACKNOWLEDGE)?;
-        self.set_status(STATUS_ACKNOWLEDGE | STATUS_DRIVER)?;
-        self.common.w32(DEVICE_FEATURE_SELECT, 0);
-        let low = self.common.r32(DEVICE_FEATURE);
-        self.common.w32(DEVICE_FEATURE_SELECT, 1);
-        let high = self.common.r32(DEVICE_FEATURE);
-        let offered = u64::from(low) | u64::from(high) << 32;
-        serial::hex(b"SND:FEATURES:", offered);
-        let Ok(negotiated) = negotiate_features(offered) else {
-            self.refuse_features()?;
-            return Ok(false);
-        };
-        serial::hex(b"SND:DRIVER_FEATURES:", negotiated.bits());
-        self.common.w32(DRIVER_FEATURE_SELECT, 0);
-        self.common.w32(DRIVER_FEATURE, negotiated.bits() as u32);
-        self.common.w32(DRIVER_FEATURE_SELECT, 1);
-        self.common
-            .w32(DRIVER_FEATURE, (negotiated.bits() >> 32) as u32);
-        self.set_status(STATUS_ACKNOWLEDGE | STATUS_DRIVER | STATUS_FEATURES_OK)?;
-        if self.common.r16(NUM_QUEUES) != QUEUES {
-            return Err(Fault::Profile);
-        }
-        let device = self.device_config;
-        let common = self.common;
-        let bytes = queue::stable_config(
-            || {
-                let before = common.r8(CONFIG_GENERATION);
-                let mut bytes = [0u8; queue::CONFIG_BYTES];
-                for (index, chunk) in bytes.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                    *chunk = device.r32(index as u32 * 4).to_le_bytes();
-                }
-                (before, bytes, common.r8(CONFIG_GENERATION))
-            },
-            16,
-        )?;
-        let config = Config::parse(negotiated, &bytes)?;
-        decimal(b"SND:CONFIG:JACKS=", config.jacks().into(), b"");
-        decimal(b":STREAMS=", config.streams().into(), b"");
-        decimal(b":CHMAPS=", config.chmaps().into(), b"\n");
-        self.config = Some(config);
-        for (index, queue) in ACTIVE.into_iter().enumerate() {
-            self.setup_queue(index, queue)?;
-        }
-        // B5: the capture queue is never enabled and never gets a buffer.
-        self.select(RXQ)?;
-        self.common.w16(QUEUE_MSIX_VECTOR, NO_VECTOR);
-        if self.common.r16(QUEUE_ENABLE) != 0 || self.common.r16(QUEUE_MSIX_VECTOR) != NO_VECTOR {
-            return Err(Fault::Profile);
-        }
-        serial::write(b"SND:RXQ:DISABLED\n");
-        self.common.w16(CONFIG_MSIX_VECTOR, NO_VECTOR);
-        if self.common.r16(CONFIG_MSIX_VECTOR) != NO_VECTOR {
-            return Err(Fault::Profile);
-        }
-        // Population before DRIVER_OK (§3.1.1 step 7). Bus mastering is still
-        // off and nothing is notified, so the device cannot touch them yet.
-        for buffer in 0..EVENT_BUFFERS {
-            let chain = queue::event_chain(&self.pool, buffer)?;
-            self.place(EVENTS, &chain)?;
-        }
-        fence(Ordering::SeqCst);
-        // Bus mastering only right before DRIVER_OK; both read back.
-        self.pci.set_command(MEMORY | BUS_MASTER | INT_DISABLE)?;
-        self.set_status(STATUS_LIVE)?;
-        self.life.go_live()?;
-        self.notify(EVENTS)?;
-        decimal(b"SND:DRIVER_OK:EPOCH=", self.life.epoch(), b"\n");
-        Ok(true)
-    }
-
-    /// F2: refuse without DRIVER_OK; bus mastering was never enabled.
-    fn refuse_features(&mut self) -> Result<(), Fault> {
-        self.common.w8(
-            DEVICE_STATUS,
-            STATUS_ACKNOWLEDGE | STATUS_DRIVER | STATUS_FAILED,
-        );
-        let status = self.status();
-        if self.pci.bus_master() || status & STATUS_DRIVER_OK != 0 {
-            return Err(Fault::Status(status));
-        }
-        serial::write(b"SND:OFFLINE:FEATURES\nSND:OFFLINE:BUS_MASTER=0:DRIVER_OK=0\n");
-        self.common.w8(DEVICE_STATUS, 0);
-        let deadline = after(self.clock, RESET_MS);
-        while self.status() != 0 {
-            if past(deadline) {
-                return Err(Fault::Timeout(b"RESET"));
-            }
-            spin_loop();
-        }
-        Ok(())
-    }
-
-    fn setup_queue(&mut self, index: usize, queue: u16) -> Result<(), Fault> {
-        self.select(queue)?;
-        if self.common.r16(QUEUE_SIZE_REG) < QUEUE_SIZE || self.common.r16(QUEUE_ENABLE) != 0 {
-            return Err(Fault::Profile);
-        }
-        self.common.w16(QUEUE_SIZE_REG, QUEUE_SIZE);
-        self.common.w16(QUEUE_MSIX_VECTOR, NO_VECTOR);
-        if self.common.r16(QUEUE_SIZE_REG) != QUEUE_SIZE
-            || self.common.r16(QUEUE_MSIX_VECTOR) != NO_VECTOR
-        {
-            return Err(Fault::Profile);
-        }
-        let available = self.pool.available(queue)?;
-        self.dma.w16(available, AVAIL_NO_INTERRUPT);
-        self.write_address(QUEUE_DESC, self.pool.descriptors(queue)?)?;
-        self.write_address(QUEUE_DRIVER, available)?;
-        self.write_address(QUEUE_DEVICE, self.pool.used(queue)?)?;
-        let notify = self
-            .regions
-            .notify_address(&self.bars, self.common.r16(QUEUE_NOTIFY_OFF))
-            .map_err(|_| Fault::Profile)?;
-        let start = self.bar_base + u64::from(self.regions.notify.offset);
-        self.notify[index] = u32::try_from(notify - start).map_err(|_| Fault::Profile)?;
-        self.common.w16(QUEUE_ENABLE, 1);
-        if self.common.r16(QUEUE_ENABLE) != 1 {
-            return Err(Fault::Profile);
-        }
-        Ok(())
-    }
-
-    fn notify(&self, index: usize) -> Result<(), Fault> {
-        if !self.life.may_publish() {
-            return Err(Fault::State);
-        }
-        self.notify_window.w16(self.notify[index], ACTIVE[index]);
-        Ok(())
-    }
-
-    /// Writes one chain and publishes its head. The bookkeeping is updated
-    /// first, so an outstanding head's descriptors are never rewritten.
-    ///
-    /// F8 before publication: the device's used index is read after the
-    /// earlier request/response/PCM stores and checked against the requests
-    /// outstanding before this one, so a stale completion that arrived while
-    /// the queue was idle cannot later pass as this request's completion. The
-    /// few instructions between that read and the available-index store remain
-    /// a window inherent to polling, which this check narrows but cannot close.
-    /// Used elements already visible at that read are validated (outstanding,
-    /// distinct heads with an acceptable length) before the new head is
-    /// registered, so none of them can later pass as its completion.
-    fn place<const N: usize>(&mut self, index: usize, chain: &Chain<N>) -> Result<(), Fault> {
-        let queue = ACTIVE[index];
-        fence(Ordering::SeqCst);
-        let device_index = self.used_index(index)?;
-        fence(Ordering::Acquire);
-        let elements = self.pool.used(queue)? + 4;
-        let dma = &self.dma;
-        self.rings[index]
-            .check_visible(device_index, |entry| {
-                let element = elements + u64::from(entry) * 8;
-                (dma.r32(element), dma.r32(element + 4))
-            })
-            .inspect_err(|_| {
-                // Every visible-element fault names its queue and device index.
-                decimal(b"SND:FAULT:USED:QUEUE=", index as u64, b"");
-                decimal(b":INDEX=", device_index.into(), b"\n");
-            })?;
-        let publication = self.rings[index].publish_checked(device_index, chain)?;
-        let table = self.pool.descriptors(queue)?;
-        for (slot, descriptor) in chain.entries {
-            let entry = table + u64::from(slot) * 16;
-            let bytes = descriptor.encode();
-            for (word, chunk) in bytes.as_chunks::<8>().0.iter().enumerate() {
-                self.dma
-                    .w64(entry + word as u64 * 8, u64::from_le_bytes(*chunk));
-            }
-        }
-        let available = self.pool.available(queue)?;
-        self.dma
-            .w16(available + 4 + u64::from(publication.entry) * 2, chain.head);
-        fence(Ordering::SeqCst);
-        self.dma.w16(available + 2, publication.index);
-        fence(Ordering::SeqCst);
-        Ok(())
-    }
-
-    fn used_index(&self, index: usize) -> Result<u16, Fault> {
-        Ok(self.dma.r16(self.pool.used(ACTIVE[index])? + 2))
-    }
-
-    /// Consumes one validated used element: a published head, an index move
-    /// bounded by the outstanding requests and the exact used length, except
-    /// for event heads published with `accept_short`, which may complete
-    /// shorter and are then counted by `pcm::handle_event`. Returns the head
-    /// and the reported used length.
-    fn take_used(&mut self, index: usize) -> Result<Option<(u16, u32)>, Fault> {
-        let device_index = self.used_index(index)?;
-        if self.rings[index].pending(device_index)? == 0 {
-            return Ok(None);
-        }
-        fence(Ordering::Acquire);
-        let element =
-            self.pool.used(ACTIVE[index])? + 4 + u64::from(self.rings[index].used_entry()) * 8;
-        let id = self.dma.r32(element);
-        let length = self.dma.r32(element + 4);
-        let head = self.rings[index].complete(id, length).inspect_err(|_| {
-            decimal(b"SND:FAULT:USED:QUEUE=", index as u64, b"");
-            decimal(b":ID=", id.into(), b"");
-            decimal(b":LEN=", length.into(), b"\n");
-        })?;
-        fence(Ordering::Acquire);
-        Ok(Some((head, length)))
-    }
-
-    /// F8/F10: any used-index move beyond the outstanding requests (also on
-    /// an idle queue) and any status other than live are violations.
-    fn check_device(&self) -> Result<(), Fault> {
-        let status = self.status();
-        if status != STATUS_LIVE {
-            return Err(Fault::Status(status));
-        }
-        for index in 0..ACTIVE.len() {
-            let device_index = self.used_index(index)?;
-            self.rings[index].pending(device_index).inspect_err(|_| {
-                decimal(b"SND:FAULT:USED:QUEUE=", index as u64, b"");
-                decimal(b":INDEX=", device_index.into(), b"\n");
-            })?;
-        }
-        Ok(())
-    }
-
-    /// One control request; `out` receives the whole zeroed-then-written
-    /// response buffer. Returns the used length the device reported.
-    fn control(
-        &mut self,
-        request: &[u8],
-        response_len: usize,
-        out: &mut [u8],
-        pcm_info: bool,
-    ) -> Result<usize, Fault> {
-        if !self.life.may_publish() {
-            return Err(Fault::State);
-        }
-        if self.rings[CONTROL].outstanding() != 0 || out.len() < response_len {
-            return Err(Fault::Queue(queue::Error::Busy));
-        }
-        let chain = if pcm_info {
-            queue::pcm_info_chain(&self.pool, request.len(), response_len)?
-        } else {
-            queue::control_chain(&self.pool, request.len(), response_len)?
-        };
-        for (offset, byte) in request.iter().enumerate() {
-            self.dma.w8(self.pool.request() + offset as u64, *byte);
-        }
-        for offset in 0..response_len as u64 {
-            self.dma.w8(self.pool.response() + offset, 0);
-        }
-        self.place(CONTROL, &chain)?;
-        self.notify(CONTROL)?;
-        let deadline = after(self.clock, CONTROL_MS);
-        loop {
-            self.check_device()?;
-            if let Some((_, reported)) = self.take_used(CONTROL)? {
-                for (offset, byte) in out[..response_len].iter_mut().enumerate() {
-                    *byte = self.dma.r8(self.pool.response() + offset as u64);
-                }
-                return Ok(reported as usize);
-            }
-            if past(deadline) {
-                return Err(Fault::Timeout(b"CONTROL_TIMEOUT"));
-            }
-            spin_loop();
-        }
-    }
-
-    fn stream_control(
-        &mut self,
-        stream: &mut pcm::Stream,
-        request: pcm::Request,
-    ) -> Result<(), Fault> {
-        let mut status = [0u8; pcm::CONTROL_STATUS_BYTES];
-        let length = self.control(
-            request.as_bytes(),
-            request.response_len(),
-            &mut status,
-            false,
-        )?;
-        stream.complete_control(&status[..length])?;
-        Ok(())
-    }
-
-    /// PCM_INFO for every advertised stream; B6: any capture stream rejects
-    /// the profile, and only an output stream with stereo S16 48 kHz is used.
-    fn open_stream(&mut self) -> Result<pcm::Stream, Fault> {
-        let config = self.config.ok_or(Fault::State)?;
-        let query = config.query_streams(0, config.streams())?;
-        let length = query.response_len()?;
-        let mut response = [0u8; MAX_RESPONSE_BYTES];
-        let reported = self.control(&query.encode(), length, &mut response, true)?;
-        decimal(b"SND:PCM_INFO:USED_LEN=", reported as u64, b"");
-        decimal(b":RECORDS_LEN=", length as u64, b"\n");
-        let infos = query.parse_response(&response[..length])?;
-        if infos.as_slice().iter().any(|info| !info.is_output()) {
-            return Err(Fault::Profile);
-        }
-        let selection = infos.first_stereo_s16_48000()?;
-        let info = infos
-            .as_slice()
-            .iter()
-            .find(|info| info.id() == selection.stream_id())
-            .copied()
-            .ok_or(Fault::Profile)?;
-        let stream = pcm::Stream::new(info)?;
-        decimal(b"SND:STREAM:", stream.id().into(), b":OUTPUT\n");
-        Ok(stream)
-    }
-
-    fn configure(&mut self, stream: &mut pcm::Stream) -> Result<(), Fault> {
-        let request = stream.set_params(FIXTURE_PERIODS, FIXTURE_PERIOD_BYTES)?;
-        self.stream_control(stream, request)?;
-        let params = stream.params().ok_or(Fault::State)?;
-        decimal(b"SND:PARAMS:BUFFER=", params.buffer_bytes().into(), b"");
-        decimal(b":PERIOD=", params.period_bytes().into(), b"");
-        decimal(b":FEATURES=", params.features().into(), b"");
-        serial::write(b":CHANNELS=2:FORMAT=S16:RATE=48000\n");
-        let request = stream.prepare()?;
-        self.stream_control(stream, request)?;
-        serial::write(b"SND:PREPARE:OK\n");
-        Ok(())
     }
 
     /// One period of `pattern` into `slot`, published on the TX queue.
@@ -922,55 +576,11 @@ impl Device {
         pattern: Pattern,
         period: u32,
     ) -> Result<(), Fault> {
-        if !self.life.may_publish() {
-            return Err(Fault::State);
-        }
-        let length = FIXTURE_PERIOD_BYTES as usize;
-        let header = stream.tx_header(length)?;
-        let chain = queue::tx_chain(&self.pool, slot, length)?;
-        let base = self.pool.tx_slot(slot)?;
-        self.dma.w32(base, u32::from_le_bytes(header));
         let first = period * FIXTURE_PERIOD_FRAMES;
-        for frame in 0..FIXTURE_PERIOD_FRAMES {
-            let value = u32::from_le_bytes(pattern.frame(first + frame));
-            self.dma.w32(base + 4 + u64::from(frame) * 4, value);
-        }
-        self.dma.w64(self.pool.tx_status(slot)?, 0);
-        self.place(TX, &chain)?;
-        self.notify(TX)
-    }
-
-    /// Re-posts consumed event buffers. F17 and the PR #197 advisory: every
-    /// invalid event, including CTL_NOTIFY (`Unsupported`, CTLS is never
-    /// negotiated) and a used length below 8, counts against the bound; the
-    /// bound itself fences (`pcm::handle_event`). At most `EVENTS_PER_POLL`
-    /// completions per call, so a device that keeps completing the re-posted
-    /// buffers cannot keep the caller from its TX-progress or drain deadline.
-    fn poll_events(&mut self, mut stream: Option<&mut pcm::Stream>) -> Result<(), Fault> {
-        let config = self.config.ok_or(Fault::State)?;
-        queue::bounded_poll(queue::EVENTS_PER_POLL, || -> Result<bool, Fault> {
-            let Some((head, length)) = self.take_used(EVENTS)? else {
-                return Ok(false);
-            };
-            let address = self.pool.event(head)?;
-            let mut bytes = [0u8; pcm::EVENT_BYTES];
-            for (offset, byte) in bytes.iter_mut().enumerate() {
-                *byte = self.dma.r8(address + offset as u64);
-            }
-            pcm::handle_event(
-                config,
-                stream.as_deref_mut(),
-                length,
-                &bytes,
-                &mut self.budget,
-            )?;
-            self.dma.w64(address, 0);
-            let chain = queue::event_chain(&self.pool, head)?;
-            self.place(EVENTS, &chain)?;
-            self.notify(EVENTS)?;
-            Ok(true)
-        })?;
-        Ok(())
+        self.controller
+            .publish_tx(stream, slot, FIXTURE_PERIOD_BYTES as usize, |offset| {
+                u32::from_le_bytes(pattern.frame(first + offset as u32 / 4))
+            })
     }
 
     /// Pre-queues while Prepared, STARTs, then refills each completed slot
@@ -992,27 +602,16 @@ impl Device {
             self.publish_tx(stream, slot, pattern, submitted)?;
             submitted += 1;
         }
-        let request = stream.start()?;
-        self.stream_control(stream, request)?;
+        self.controller.start_stream(stream)?;
         serial::write(b"SND:START:OK\n");
         let mut deadline = after(self.clock, TX_PROGRESS_MS);
         while completed < until {
-            self.check_device()?;
-            self.poll_events(Some(stream))?;
+            self.controller.check_device()?;
+            self.controller.poll_events(Some(stream))?;
             while completed < until {
-                let Some((head, _)) = self.take_used(TX)? else {
+                let Some(slot) = self.controller.poll_tx(stream)? else {
                     break;
                 };
-                let slot = head / 2;
-                let address = self.pool.tx_status(slot)?;
-                let mut status = [0u8; pcm::TX_STATUS_BYTES];
-                for (offset, byte) in status.iter_mut().enumerate() {
-                    *byte = self.dma.r8(address + offset as u64);
-                }
-                match stream.tx_completed(&status)? {
-                    pcm::TxCompletion::Ok { .. } => {}
-                    pcm::TxCompletion::IoError { .. } => return Err(Fault::TxIo),
-                }
                 completed += 1;
                 free |= 1 << slot;
                 deadline = after(self.clock, TX_PROGRESS_MS);
@@ -1038,13 +637,15 @@ impl Device {
     /// Bounded idle window: nothing outstanding, nothing may complete.
     #[cfg(feature = "native-virtio-snd-probe")]
     fn idle(&mut self, stream: &mut pcm::Stream) -> Result<(), Fault> {
-        if self.rings[TX].outstanding() != 0 || self.rings[CONTROL].outstanding() != 0 {
+        if self.controller.rings()[TX].outstanding() != 0
+            || self.controller.rings()[CONTROL].outstanding() != 0
+        {
             return Err(Fault::State);
         }
         let end = after(self.clock, DRAIN_MS);
         while !past(end) {
-            self.check_device()?;
-            self.poll_events(Some(stream))?;
+            self.controller.check_device()?;
+            self.controller.poll_events(Some(stream))?;
             spin_loop();
         }
         Ok(())
@@ -1061,26 +662,24 @@ impl Device {
         // bounded window in which the device must stay quiet.
         self.idle(stream)?;
         decimal(b"SND:DRAIN:", DRAIN_MS, b"MS:RUNNING\n");
-        let request = stream.stop()?;
-        self.stream_control(stream, request)?;
+        self.controller.stop_stream(stream)?;
         serial::write(b"SND:STOP:OK\n");
         self.idle(stream)?;
         decimal(b"SND:IDLE:", DRAIN_MS, b"MS:STOPPED\n");
-        let request = stream.release()?;
-        self.stream_control(stream, request)?;
+        self.controller.release_stream(stream)?;
         serial::write(b"SND:RELEASE:OK\n");
         // F19: refused by the driver state machine before encoding; nothing is
         // sent. The refusal is the driver's own contract: QEMU 8.2.2 never
         // clears a released stream (its virtio_error path covers only unknown
         // stream ids), so the device itself would not catch the duplicate.
-        let published = self.rings[CONTROL].available_index();
+        let published = self.controller.rings()[CONTROL].available_index();
         match stream.release() {
             Err(pcm::Error::DoubleRelease) => {}
             _ => return Err(Fault::State),
         }
         let in_memory = self.dma.r16(self.pool.available(ACTIVE[CONTROL])? + 2);
-        let status = self.status();
-        if self.rings[CONTROL].available_index() != published
+        let status = self.controller.status();
+        if self.controller.rings()[CONTROL].available_index() != published
             || in_memory != published
             || status & STATUS_NEEDS_RESET != 0
             || status != STATUS_LIVE
@@ -1089,101 +688,12 @@ impl Device {
         }
         serial::write(b"SND:RELEASE_TWICE:REFUSED:NOT_SENT\n");
         hex_byte(b"SND:DEVICE_STATUS:0x", status);
-        decimal(b"SND:EVENTS:INVALID=", self.budget.invalid().into(), b"\n");
+        decimal(
+            b"SND:EVENTS:INVALID=",
+            self.controller.invalid_events().into(),
+            b"\n",
+        );
         Ok(())
-    }
-
-    /// Used indices through a separate supervisor RO/NX alias of the used page.
-    fn used_snapshot(&self) -> [u16; 3] {
-        let mut used = [0u16; 3];
-        let mut offsets = [0usize; 3];
-        for (offset, queue) in offsets.iter_mut().zip(ACTIVE) {
-            *offset = Pool::used_index_offset(queue).unwrap_or(0) as usize;
-        }
-        fence(Ordering::SeqCst);
-        paging::physical_read(self.pool.used_page(), |page| {
-            for (value, offset) in used.iter_mut().zip(offsets) {
-                // SAFETY: Read-only alias of the pinned used page; `offset` is
-                // an aligned u16 inside that page (Pool layout).
-                *value = unsafe { page.add(offset).cast::<u16>().read_volatile() };
-            }
-        });
-        // Orders the sample before the status/BME read-back that follows.
-        fence(Ordering::SeqCst);
-        used
-    }
-
-    /// Fence (`TRANSPORT.md` §5 and its security correction): publication is
-    /// frozen first, then status 0 and BME off are both read back before the
-    /// deadline. The used-ring baseline is bracketed around that acknowledging
-    /// read-back (a sample before every read-back, one after the acknowledging
-    /// one; any difference is F11), the used rings stay unchanged for a
-    /// window, and a final observation after the window must still match
-    /// before the epoch advances. Every miss quarantines; nothing is released
-    /// selectively, and no acknowledgement marker is written for a fence that
-    /// quarantines.
-    fn fence(&mut self, budget_ms: u64, acknowledged: &[u8]) -> Result<u64, Fault> {
-        let budget = budget_ms.saturating_mul(self.clock.per_ms);
-        // Reset and bus mastering off before any bookkeeping, so even a
-        // quarantine from `begin_fence` leaves the device stopped. Raw write:
-        // the acknowledgement below reads it back (and retries it).
-        self.common.w8(DEVICE_STATUS, 0);
-        let _ = self.pci.0.write_u16(FIXTURE, 4, MEMORY | INT_DISABLE);
-        if self.life.begin_fence(rdtsc(), budget).is_err() {
-            self.life.quarantine();
-            return Err(Fault::Quarantined);
-        }
-        loop {
-            // Only after `poll_fence` is it known which read-back acknowledged,
-            // so every iteration samples first.
-            let before = self.used_snapshot();
-            let status = self.status();
-            let bus_master = self.pci.bus_master();
-            match self.life.poll_fence(rdtsc(), status, bus_master) {
-                FenceStep::Pending => {
-                    if bus_master {
-                        let _ = self.pci.0.write_u16(FIXTURE, 4, MEMORY | INT_DISABLE);
-                    }
-                    spin_loop();
-                }
-                FenceStep::Acknowledged => {
-                    let after = self.used_snapshot();
-                    if self.life.record_snapshot(before, after).is_err() {
-                        return Err(Fault::Quarantined);
-                    }
-                    break;
-                }
-                FenceStep::Quarantined => return Err(Fault::Quarantined),
-            }
-        }
-        let end = after(self.clock, STABLE_MS);
-        loop {
-            let used = self.used_snapshot();
-            let status = self.status();
-            let bus_master = self.pci.bus_master();
-            if self.life.check_snapshot(used, status, bus_master).is_err() {
-                return Err(Fault::Quarantined);
-            }
-            if past(end) {
-                break;
-            }
-            spin_loop();
-        }
-        // The final observation is read once the window has ended.
-        let used = self.used_snapshot();
-        let status = self.status();
-        let bus_master = self.pci.bus_master();
-        let epoch = self
-            .life
-            .finish_fence(used, status, bus_master)
-            .map_err(|_| Fault::Quarantined)?;
-        // The marker only after the stability check, never for a fence that
-        // quarantined in the window.
-        serial::write(acknowledged);
-        if !acknowledged.is_empty() {
-            serial::write(b"SND:USED:STABLE\n");
-        }
-        Ok(epoch)
     }
 
     /// Every pool page is still Kernel-owned and mapped identity RW/NX.
@@ -1211,8 +721,8 @@ impl Device {
         if let Fault::Status(status) = fault {
             hex_byte(b"SND:FAULT:DEVICE_STATUS:0x", status);
         }
-        if !matches!(self.life.phase(), Phase::Quarantined) {
-            let _ = self.fence(FENCE_MS, b"");
+        if !matches!(self.controller.life().phase(), Phase::Quarantined) {
+            let _ = self.controller.fence(FENCE_MS, b"");
         }
         serial::fail(b"SND")
     }
@@ -1224,8 +734,8 @@ fn normal(
     frames: &Frames<FRAME_COUNT>,
     paging: &paging::Paging,
 ) -> Result<(), Fault> {
-    let mut stream = device.open_stream()?;
-    device.configure(&mut stream)?;
+    let mut stream = device.controller.open_stream()?;
+    device.controller.configure(&mut stream)?;
     device.play(
         &mut stream,
         Pattern::A,
@@ -1233,7 +743,7 @@ fn normal(
         FIXTURE_TOTAL_PERIODS,
     )?;
     device.finish(&mut stream)?;
-    device.fence(FENCE_MS, b"SND:QUIESCE:ACK\n")?;
+    device.controller.fence(FENCE_MS, b"SND:QUIESCE:ACK\n")?;
     device.check_pages(frames, paging)
 }
 
@@ -1248,16 +758,16 @@ fn fence_reinit(
     frames: &Frames<FRAME_COUNT>,
     paging: &paging::Paging,
 ) -> Result<(), Fault> {
-    let mut stream = device.open_stream()?;
-    device.configure(&mut stream)?;
+    let mut stream = device.controller.open_stream()?;
+    device.controller.configure(&mut stream)?;
     device.play(&mut stream, Pattern::A, FENCE_AFTER, FENCE_AFTER)?;
-    let epoch = device.fence(FENCE_MS, b"SND:FENCE:ACK\n")?;
+    let epoch = device.controller.fence(FENCE_MS, b"SND:FENCE:ACK\n")?;
     decimal(b"SND:EPOCH:", epoch, b"\n");
-    if !device.initialize()? {
+    if !device.controller.initialize()? {
         return Err(Fault::Profile);
     }
-    let mut stream = device.open_stream()?;
-    device.configure(&mut stream)?;
+    let mut stream = device.controller.open_stream()?;
+    device.controller.configure(&mut stream)?;
     device.play(
         &mut stream,
         Pattern::B,
@@ -1265,7 +775,7 @@ fn fence_reinit(
         FIXTURE_TOTAL_PERIODS,
     )?;
     device.finish(&mut stream)?;
-    device.fence(FENCE_MS, b"SND:QUIESCE:ACK\n")?;
+    device.controller.fence(FENCE_MS, b"SND:QUIESCE:ACK\n")?;
     device.check_pages(frames, paging)
 }
 
@@ -1282,34 +792,34 @@ fn quarantine(
     frames: &Frames<FRAME_COUNT>,
     paging: &paging::Paging,
 ) -> Result<(), Fault> {
-    let mut stream = device.open_stream()?;
-    device.configure(&mut stream)?;
+    let mut stream = device.controller.open_stream()?;
+    device.controller.configure(&mut stream)?;
     device.play(&mut stream, Pattern::A, FIXTURE_TOTAL_PERIODS, FENCE_AFTER)?;
-    if device.rings[TX].outstanding() == 0 {
+    if device.controller.rings()[TX].outstanding() == 0 {
         return Err(Fault::State);
     }
-    match device.fence(0, b"SND:FENCE:ACK\n") {
-        Err(Fault::Quarantined) if device.life.phase() == Phase::Quarantined => {}
+    match device.controller.fence(0, b"SND:FENCE:ACK\n") {
+        Err(Fault::Quarantined) if device.controller.life().phase() == Phase::Quarantined => {}
         _ => return Err(Fault::State),
     }
     serial::write(b"SND:QUARANTINED\n");
     let mut published = [0u16; 3];
     for (index, value) in published.iter_mut().enumerate() {
-        *value = device.rings[index].available_index();
+        *value = device.controller.rings()[index].available_index();
     }
     let refused_tx = matches!(
         device.publish_tx(&stream, 0, Pattern::A, 0),
         Err(Fault::State)
     );
-    let mut status = [0u8; pcm::CONTROL_STATUS_BYTES];
+    // A valid same-stream STOP reaches the controller's lifecycle refusal before I/O.
     let refused_control = matches!(
-        device.control(&[0; 8], 4, &mut status, false),
+        device.controller.stop_stream(&mut stream),
         Err(Fault::State)
     );
     let mut unchanged = true;
     for (index, value) in published.iter().enumerate() {
         let available = device.pool.available(ACTIVE[index])?;
-        unchanged &= device.rings[index].available_index() == *value
+        unchanged &= device.controller.rings()[index].available_index() == *value
             && device.dma.r16(available + 2) == *value;
     }
     if !(refused_tx && refused_control && unchanged) {
@@ -1343,7 +853,7 @@ pub fn run(frames: &mut Frames<FRAME_COUNT>, paging: &mut paging::Paging, pool: 
         serial::write(b"\n");
         serial::fail(b"SND")
     });
-    match device.initialize() {
+    match device.controller.initialize() {
         Ok(true) => {}
         Ok(false) => return,
         Err(fault) => device.abort(fault),
@@ -1383,11 +893,11 @@ static mut PCM: Option<Pcm> = None;
 /// Retain the output stream for the broker instead of playing the T3a pattern.
 #[cfg(feature = "test-h03-audio-pcm")]
 fn retain_pcm(mut device: Device) {
-    let mut stream = match device.open_stream() {
+    let mut stream = match device.controller.open_stream() {
         Ok(stream) => stream,
         Err(fault) => device.abort(fault),
     };
-    if let Err(fault) = device.configure(&mut stream) {
+    if let Err(fault) = device.controller.configure(&mut stream) {
         device.abort(fault);
     }
     // SAFETY: single CPU, IF=0, before `m3::start`: no other access exists.
@@ -1418,7 +928,7 @@ pub fn attached() -> bool {
 
 #[cfg(feature = "test-h03-audio-pcm")]
 fn live_pcm() -> Option<&'static mut Pcm> {
-    pcm_state().filter(|pcm| pcm.device.life.may_publish())
+    pcm_state().filter(|pcm| pcm.device.controller.life().may_publish())
 }
 
 /// Row 6 timer-tick drain: the same bounded reclaim as `0xC1` (at most
@@ -1444,13 +954,13 @@ pub fn take_drain() -> bool {
     if !pcm.deadline.is_some_and(past) {
         return false;
     }
-    let tx = &pcm.device.rings[TX];
+    let tx = &pcm.device.controller.rings()[TX];
     if tx.outstanding() != 0 {
         pcm.device.abort(Fault::Timeout(b"TX_TIMEOUT"));
     }
     if tx.available_index() != 1
         || tx.used_index() != 1
-        || pcm.device.rings[CONTROL].outstanding() != 0
+        || pcm.device.controller.rings()[CONTROL].outstanding() != 0
         || pcm.stream.state() != pcm::State::Running
     {
         pcm.device.abort(Fault::State);
@@ -1493,22 +1003,12 @@ impl Pcm {
     /// Bounded: at most `TX_SLOTS` TX completions and `EVENTS_PER_POLL`
     /// events per call.
     fn reclaim(&mut self) -> Result<(), Fault> {
-        self.device.check_device()?;
-        self.device.poll_events(Some(&mut self.stream))?;
+        self.device.controller.check_device()?;
+        self.device.controller.poll_events(Some(&mut self.stream))?;
         for _ in 0..TX_SLOTS {
-            let Some((head, _)) = self.device.take_used(TX)? else {
+            let Some(slot) = self.device.controller.poll_tx(&mut self.stream)? else {
                 break;
             };
-            let slot = head / 2;
-            let address = self.device.pool.tx_status(slot)?;
-            let mut status = [0u8; pcm::TX_STATUS_BYTES];
-            for (offset, byte) in status.iter_mut().enumerate() {
-                *byte = self.device.dma.r8(address + offset as u64);
-            }
-            match self.stream.tx_completed(&status)? {
-                pcm::TxCompletion::Ok { .. } => {}
-                pcm::TxCompletion::IoError { .. } => return Err(Fault::TxIo),
-            }
             self.free |= 1 << slot;
             // A successful TX status acknowledges consumption, not WAV output.
             self.deadline = Some(after(self.device.clock, DRAIN_MS));
@@ -1524,34 +1024,24 @@ impl Pcm {
         if self.free == 0 {
             return Ok(false);
         }
-        if !self.device.life.may_publish() {
+        if !self.device.controller.life().may_publish() {
             return Err(Fault::State);
         }
         let slot = self.free.trailing_zeros() as u16;
         let length = len as usize;
-        let header = self.stream.tx_header(length)?;
-        let chain = queue::tx_chain(&self.device.pool, slot, length)?;
-        let base = self.device.pool.tx_slot(slot)?;
-        let dma = self.device.dma;
-        dma.w32(base, u32::from_le_bytes(header));
         paging::physical_read(pa, |page| {
-            for at in (0..len).step_by(4) {
-                // SAFETY: `offset + len <= PAGE` and 4-aligned (submit_window).
-                let word = unsafe {
-                    page.add((offset + at) as usize)
-                        .cast::<u32>()
-                        .read_volatile()
-                };
-                dma.w32(base + 4 + at, word);
-            }
-        });
-        dma.w64(self.device.pool.tx_status(slot)?, 0);
-        self.device.place(TX, &chain)?;
-        self.device.notify(TX)?;
+            self.device
+                .controller
+                .publish_tx(&self.stream, slot, length, |at| {
+                    // SAFETY: submit_window checked 4-byte alignment and offset+len <= PAGE.
+                    // The caller supplies its mapped broker page; the supervisor RO/NX alias
+                    // lives only for this synchronous IF0 operation, with one read per word.
+                    unsafe { page.add(offset as usize + at).cast::<u32>().read_volatile() }
+                })
+        })?;
         self.free &= !(1 << slot);
         if self.stream.state() == pcm::State::Prepared {
-            let request = self.stream.start()?;
-            self.device.stream_control(&mut self.stream, request)?;
+            self.device.controller.start_stream(&mut self.stream)?;
             serial::write(b"SND:START:OK\n");
         }
         self.deadline = Some(after(self.device.clock, TX_PROGRESS_MS));
@@ -1566,7 +1056,11 @@ pub fn exit_fence() {
     let Some(pcm) = live_pcm() else {
         return;
     };
-    pcm.reclaim_pending = pcm.device.fence(FENCE_MS, b"SND:EXIT:FENCE:ACK\n").is_ok();
+    pcm.reclaim_pending = pcm
+        .device
+        .controller
+        .fence(FENCE_MS, b"SND:EXIT:FENCE:ACK\n")
+        .is_ok();
     if !pcm.reclaim_pending {
         serial::write(b"SND:EXIT:QUARANTINED\n");
     }

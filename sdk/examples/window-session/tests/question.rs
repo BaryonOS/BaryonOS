@@ -1,7 +1,7 @@
 //! The question of the project service in the trusted shell, driven through the
 //! real scene, keys and pointer. Host evidence only.
 use byuf_client::wire::{ask, op, outcome, Header, HEADER, TAG};
-use nieuw_os_graphics::{text::labels::UI, Font, Size, Weight};
+use nieuw_os_graphics::{text::labels::UI, Font, Rect, Size, Weight};
 use nieuw_os_input_core::Event;
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 use nieuw_os_window_session::{
@@ -165,8 +165,19 @@ fn only_the_user_allows_and_only_after_a_second() {
     );
 }
 
-/// The screen turns black after a minute without input. Returns when `start` has drawn.
-fn return_from_black(d: &mut Desk, start: impl FnOnce(&mut Desk)) {
+fn idle(d: &mut Desk) -> bool {
+    (d.scene)
+        .lock_if_idle(
+            d.now,
+            &mut d.damage,
+            [&mut None, &mut None],
+            &mut d.queues,
+            &mut d.clipboard,
+        )
+        .unwrap()
+}
+
+fn turn_black_after_a_minute(d: &mut Desk) {
     d.scene.shell.open(Page::Settings);
     for label in [UI.display(), UI.blank_never()] {
         let topic = |l: &str| l.split(" · ").next().unwrap().to_owned();
@@ -175,18 +186,12 @@ fn return_from_black(d: &mut Desk, start: impl FnOnce(&mut Desk)) {
         d.click(index.unwrap());
     }
     d.scene.shell.open(Page::Desktop);
-    let idle = |d: &mut Desk| {
-        (d.scene)
-            .lock_if_idle(
-                d.now,
-                &mut d.damage,
-                [&mut None, &mut None],
-                &mut d.queues,
-                &mut d.clipboard,
-            )
-            .unwrap()
-    };
     assert!(!idle(d));
+}
+
+/// The screen turns black after a minute without input. Returns when `start` has drawn.
+fn return_from_black(d: &mut Desk, start: impl FnOnce(&mut Desk)) {
+    turn_black_after_a_minute(d);
     start(d);
     d.now += 60 * MONOTONIC_HZ;
     assert!(!idle(d));
@@ -222,6 +227,99 @@ fn a_permission_needs_a_second_after_a_black_screen() {
     d.wait(1);
     d.click(1);
     assert_eq!(d.sent(), [(1, outcome::ALLOWED)]);
+}
+
+#[test]
+fn a_permission_needs_a_second_after_the_page_without_input() {
+    let mut d = Desk::new();
+    let follow = |d: &mut Desk, word| d.scene.follow_input(word, d.now, &mut d.damage);
+    follow(&mut d, 0x10c);
+    // Long enough on the screen, and then the page covers it.
+    d.ask(ask::RESTORE, 1);
+    d.now += 2 * MONOTONIC_HZ;
+    assert_eq!(follow(&mut d, 0x10c), Some(0x10c));
+    d.wait(MONOTONIC_HZ);
+    assert_eq!(follow(&mut d, 0), Some(0));
+    d.click(1);
+    d.wait(0);
+    d.wait(MONOTONIC_HZ - 1);
+    d.click(1);
+    assert_eq!(d.sent(), [(1, outcome::WAITING)]);
+    d.wait(1);
+    d.click(1);
+    assert_eq!(d.sent(), [(1, outcome::ALLOWED)]);
+}
+
+/// A keyboard can work again before the next turn takes the page away.
+#[test]
+fn a_press_on_the_page_without_input_does_nothing_to_what_it_covers() {
+    let mut d = Desk::new();
+    let follow = |d: &mut Desk, word| d.scene.follow_input(word, d.now, &mut d.damage);
+    let send = |d: &mut Desk, action| {
+        let event = d.scene.prepare_input(Event::Key(KeyboardEvent {
+            key: PhysicalKey::Enter,
+            action,
+            modifiers: KeyboardModifiers::default(),
+        }));
+        let owners = [&mut None, &mut None];
+        let (queues, clipboard) = (&mut d.queues, &mut d.clipboard);
+        (d.scene)
+            .accept_acknowledged_input(d.now, event, &mut d.damage, owners, queues, clipboard)
+            .unwrap()
+    };
+    follow(&mut d, 0x10c);
+    d.now += 3 * MONOTONIC_HZ;
+    follow(&mut d, 0x10c);
+    assert_eq!(send(&mut d, KeyAction::Press), AckDecision::Ignored);
+    // Nor does its release, once the page is gone. The next press counts.
+    follow(&mut d, 0);
+    assert_eq!(send(&mut d, KeyAction::Release), AckDecision::Ignored);
+    assert!(matches!(
+        send(&mut d, KeyAction::Press),
+        AckDecision::Forward(_)
+    ));
+}
+
+#[test]
+fn the_page_without_input_is_bright_on_a_black_screen_and_closing_it_wakes_the_screen() {
+    let mut d = Desk::new();
+    let light = |d: &Desk| {
+        let all = Rect::new(0, 0, D.0, D.1);
+        let mut pixels = vec![0u32; (D.0 * D.1) as usize];
+        d.scene
+            .render(all, &mut pixels, &vec![0; 8_000_000])
+            .unwrap();
+        pixels.iter().filter(|p| **p & 0xffffff != 0).count()
+    };
+    turn_black_after_a_minute(&mut d);
+    d.now += 60 * MONOTONIC_HZ;
+    idle(&mut d);
+    assert_eq!(light(&d), 0);
+    let follow = |d: &mut Desk, word| d.scene.follow_input(word, d.now, &mut d.damage);
+    follow(&mut d, 0x10c);
+    d.now += 3 * MONOTONIC_HZ;
+    assert_eq!(follow(&mut d, 0x10c), Some(0x10c));
+    let page = light(&d);
+    assert!(page > 0);
+    assert_eq!(follow(&mut d, 0), Some(0));
+    assert!(light(&d) > 0);
+    assert!(!idle(&mut d));
+    assert!(light(&d) > 0);
+    // It goes dark again after a minute, and the page does not put off the lock.
+    d.now += 60 * MONOTONIC_HZ;
+    assert!(!idle(&mut d));
+    assert_eq!(light(&d), 0);
+    for _ in 0..60 {
+        let locked = idle(&mut d);
+        if locked {
+            return;
+        }
+        follow(&mut d, 0x10c);
+        d.now += 10 * MONOTONIC_HZ;
+        follow(&mut d, 0x10c);
+        follow(&mut d, 0);
+    }
+    panic!("a connection that comes and goes keeps the desktop unlocked");
 }
 
 #[test]

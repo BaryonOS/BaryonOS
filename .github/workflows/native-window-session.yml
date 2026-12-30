@@ -149,6 +149,11 @@ jobs:
           python3 -B tools/test_image_viewer.py 2>&1 | tee "$CI_EVIDENCE_DIR/viewer-runner-host.txt"
           python3 -B -m unittest tools.tests.test_package_windows_qemu 2>&1 | tee "$CI_EVIDENCE_DIR/package-host.txt"
       - name: Real scene and protocol host checks
+        # Cold host tests keep line information for backtraces. No later step
+        # consumes their incremental compilation data.
+        env:
+          CARGO_PROFILE_TEST_DEBUG: '1'
+          CARGO_PROFILE_TEST_INCREMENTAL: 'false'
         run: |
           # Run independent app and scene tests on this runner. Separate Cargo
           # outputs avoid build locks. Join all three before collecting evidence.
@@ -1369,7 +1374,8 @@ jobs:
           (
             export CARGO_NET_OFFLINE=true
             export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-relink"
-            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-relink"
+            # The resolve step joined its worker. Reuse its native target, never its ESP or reports.
+            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-resolve"
             export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-relink-host"
             CARGO_BUILD_JOBS=2 nice -n 10 python3 -B -u tools/build.py --kernel-feature test-window-session-net-relink \
               2>&1 | tee "$CI_EVIDENCE_DIR/network-relink-build.txt"
@@ -1458,7 +1464,8 @@ jobs:
             echo END; } >> "$GITHUB_OUTPUT"
           export CARGO_NET_OFFLINE=true
           export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-recovery"
-          export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-recovery"
+          # Both Projects builds and their boot checks have finished on this runner.
+          export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-projects"
           export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-recovery-host"
           python3 -B -u tools/build.py --kernel-feature test-window-session-net-recovery \
             2>&1 | tee "$CI_EVIDENCE_DIR/net-recovery-build.txt"

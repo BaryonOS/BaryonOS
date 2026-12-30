@@ -292,6 +292,8 @@ fn a_damaged_copy_does_not_come_back_without_its_content() {
         write(&mut service, &mut disk, first + 1, 0).unwrap();
         let generation = service.table().generation;
         let mut wrong = Vec::new();
+        // Keep one verified image per domain. A tear can leave every byte unchanged.
+        let mut verified = None;
         let last = table::copy_sectors(service.table().format) - 1;
         // The first extension sector is written before the base; domain 0 has none.
         for index in [0, TABLE_SECTORS.min(last)] {
@@ -329,7 +331,12 @@ fn a_damaged_copy_does_not_come_back_without_its_content() {
                         // 101 is just past the damaged byte.
                         for tear in [None, Some(101)] {
                             let image = disk.crash_image(keep, tear);
-                            if !whole(image, domain, first) {
+                            if verified.as_ref() == Some(&image) {
+                                continue;
+                            }
+                            if whole(image.clone(), domain, first) {
+                                verified = Some(image);
+                            } else {
                                 wrong.push((index, once, never, reset, crash_at, keep, tear));
                             }
                         }

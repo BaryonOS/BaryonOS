@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "f3c943cd4fcc0547d4e8296d314925228637acc0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-retire-order-30",
+  "task": "Order confirmed retired workflows by observed runner demand within the existing budget.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Only the order of cleanup candidates changes. All checks of the old run, queue references, replacement and open pull request remain mandatory. No product or acceptance change."
+}

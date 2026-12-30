@@ -266,7 +266,8 @@ def machine(directory: Path, state: tuple[bytes, bytes], volume: str | bytes, qe
 
 def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qemu: str, roms: tuple, timeout: int,
          report: dict, lines: list[str], trial: tuple[bytes, ...] = (), runs: bool = True,
-         control: Path | None = None, failure: str | None = None, disks=None, usb: bool = False) -> tuple[bytes, bytes]:
+         control: Path | None = None, failure: str | None = None, disks=None, usb: bool = False,
+         keyboard: bool = True) -> tuple[bytes, bytes]:
     """One boot of the update store and the UEFI variables in `state`; returns both as the boot left them.
     `disks` adds the test disks of run_install.py."""
     command = machine(directory, state, volume, qemu, roms, control)
@@ -278,6 +279,8 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
         # No PS/2 controller: a key can only come through USB, which needs an IOMMU.
         command[command.index("-machine") + 1] += ",i8042=off"
         command += ["-device", IOMMU, "-device", "qemu-xhci,id=xhci,addr=0xa", "-device", "usb-kbd,bus=xhci.0"]
+    if not keyboard:
+        command[command.index("-machine") + 1] += ",i8042=off"
     if directory.name in ("desktop-release", f"desktop-{TABLE_CASE}"):
         command += table_machine(directory)
     if failure in REFUSED_PORTS:
@@ -395,12 +398,27 @@ def run_trial(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> 
         raise ValueError("the confirmed update is not final")
 
 
+def run_trial_without_input(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> None:
+    """An update that turns the input off: this machine has no PS/2 controller and no USB. The services run, but
+    nobody could choose the old release (#1854)."""
+    swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
+    tpm_seed.seed(*swtpm, tpm, "update-provisioned")
+    state = registered(state, tpm)  # Before the machine: one swtpm at a time uses this directory.
+    _, lines, trial, runs = TRIAL[0]  # As unhealthy as a volume that cannot be served.
+    with run_tpm.backend(report, tpm) as control:
+        boot(rpb.OUT / "desktop-trial-input", state, "empty", env, *machine, report, lines, trial, runs,
+             control, keyboard=False)
+    report["tpm"] = tpm_seed.snapshot(*swtpm, tpm)
+    if report["tpm"]["confirm"].get("value") is not None:
+        raise ValueError("a trial without any input wrote CONFIRM")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=300)
-    parser.add_argument("--case", action="append", choices=("release", "usb", "recovery", "trial", *FAILURE_CASES, "display"))
+    parser.add_argument("--case", action="append", choices=("release", "usb", "recovery", "trial", "trial-input", *FAILURE_CASES, "display"))
     args = parser.parse_args()
     from build import SIGNED_DESKTOP_LOADER, build
     frozen, env = source_hash(), environment()
@@ -445,6 +463,7 @@ def main() -> int:
                  "usb": lambda report: run_case(report, "usb", (bytes(store), variables), *machine),
                  "recovery": lambda report: run_case(report, "recovery", (bytes(damaged), variables), *machine),
                  "trial": lambda report: run_trial(report, (bytes(update), variables), *machine),
+                 "trial-input": lambda report: run_trial_without_input(report, (bytes(update), variables), *machine),
                  "failure": lambda report: run_failure(report, "failure", (bytes(failing), variables), *machine),
                  "failure-alone": lambda report: run_failure(report, "failure-alone", (bytes(alone), variables),
                                                              *machine),

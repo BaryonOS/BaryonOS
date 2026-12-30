@@ -64,38 +64,42 @@ def parse(listing: str) -> tuple[dict, dict, dict, int]:
             continue
         if current is None:
             continue
-        line = line.split("#")[0].rstrip()
-        code = line.split("\t")[-1].strip()
+        line = line.partition("#")[0].rstrip()
+        code = line.rsplit("\t", 1)[-1].strip()
+        # Test literal requirements before searching every instruction. Unknown writes
+        # still reach WRITE, including enter and writes to narrower stack registers.
+        to_stack = line.endswith(",%rsp")
         # %r11 is a plain register too: only a copy of the stack pointer starts a loop.
-        copied, after = bool(re.search(r"\bmov\s+%rsp,%r11$", line)), copied
-        if (match := PROBE.search(line)) and (after or match[2]):
+        after = copied
+        copied = line.endswith("%rsp,%r11") and bool(re.search(r"\bmov\s+%rsp,%r11$", line))
+        if "%r11" in line and (match := PROBE.search(line)) and (after or match[2]):
             # The loop below it moves the stack pointer one page at a time.
             frames[current] += int(match[1] or match[2], 16)
             probing = known = True
-        elif LOOP.search(line):
+        elif to_stack and LOOP.search(line):
             if not known:
                 raise ValueError(
                     f"{names[current]}: a stack loop of unknown size; teach PROBE its form"
                 )
             # A probe names the size of one loop.
             known = False
-        elif match := FRAME.search(line):
+        elif to_stack and (match := FRAME.search(line)):
             if probing and int(match[1], 16) == PAGE:
                 probing = False
             else:
                 frames[current] += int(match[1], 16)
-        elif match := SMALL.search(line):
+        elif to_stack and (match := SMALL.search(line)):
             frames[current] += 0x100 - int(match[1], 16)
-        elif match := ALIGN.search(line):
+        elif to_stack and (match := ALIGN.search(line)):
             # Up to one byte less than the alignment.
             frames[current] += (1 << 64) - int(match[1], 16) - 1
         elif WRITE.search(code) and not BACK.search(code):
             raise ValueError(f"{names[current]}: `{code}` changes the stack in an unknown way")
-        elif re.match(r"pushf?\b", code):
+        elif code.startswith("push") and re.match(r"pushf?\b", code):
             frames[current] += 8
-        elif re.search(r"\bcall\s+\*", line):
+        elif "*" in line and re.search(r"\bcall\s+\*", line):
             indirect += 1
-        elif match := JUMP.search(line):
+        elif "<" in line and (match := JUMP.search(line)):
             target = int(match[1], 16)
             # A jump to its own start is a loop, and a call to it is recursion.
             if target != current or code.startswith("call"):

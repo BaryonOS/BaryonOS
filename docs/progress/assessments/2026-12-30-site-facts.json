@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "366e27d81520aceb2107bcfdf61d307a1c17b54a",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-fhmayr",
+  "task": "Bring website facts about sign-in, languages, USB and .byuf recovery up to date in five languages",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Website text and one phone layout value only. Statements about native functions refer to merged virtual-machine tests; the .byuf timings are host measurements. No new native function or physical-hardware result is established."
+}

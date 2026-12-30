@@ -1,5 +1,99 @@
 # Current project status
 
+## Scalar x86 word fill and bounded scan observations — 30 December 2026
+
+The kernel and native SDK `memset` fill complete words and an exact byte tail.
+The existing ABI, zero-length behavior, unaligned ranges, low-byte value,
+returned destination and cleared direction flag are preserved. No SIMD, memory
+permission, DMA contract, timeout, scan policy or admission limit is changed.
+
+The earlier paired TCG component passes both raw-33 cases with the original
+oracles and restored disk region. Its loaded kernel symbol changes from 15 to
+46 bytes. The separately signed TEST account candidate passes installation,
+cold saves and recovery at source `dfd535e7f809`; its SDK symbol is 48 bytes.
+These results retain their original source bindings and are not current-head
+product acceptance. See the [component](progress/assessments/2026-12-30-native-word-fill-component.json)
+and [account](progress/assessments/2026-12-30-native-word-fill-account.json) assessments.
+
+A paired canonical Files link on candidate `f6ae1e42b569` changes `.text` from
+196562 to 196594 of 196608 bytes, leaving 14 bytes. Both links and three
+actual-source boundary harness cases pass. This is a candidate-specific build
+result, not a general margin guarantee. The separate current product-input build
+at runtime `2bd6d2c992be` passes; retained release/recovery compositors use
+1935/2016 pages and Files executable loads use 193482/196608 bytes. These are
+build and embedded-byte checks, not a new native product pass. A bounded TCG scan with the
+retained word-fill account medium reads 564830208 bytes in 20.020937 seconds,
+with zero errors, writes or allocated target blocks. The guest source differs
+from the older R210 diagnostic, so no isolated speedup or complete installation
+pass is claimed. Whole R210, hardware and full-release acceptance remain open;
+the score remains 49/100 and P3 HOLD remains. See the
+[current assessment](progress/assessments/2026-12-30-native-word-fill-current-files.json).
+
+## Shared virtio-snd controller — 30 December 2026
+
+Candidate `db86aff1f108` replaces the kernel audio executor with the shared
+`Controller<Access>`. PCI selection, mappings, six pinned pages and the
+independent RO used-ring alias remain kernel-owned. The shared controller
+preserves the full fence; the kernel caller preserves fence-before-terminal
+error handling. No dependency or capture path is added; production audio
+rights and deadlines are unchanged.
+
+The driver passes 94 host tests, Clippy, formatting and bare x86/ARM builds.
+Four final kernel profiles and the five existing T3a plus two PCM guest cases
+pass at source `ecf510ade472` on QEMU 11.2.0, `pc-q35-8.2`, all raw exits 33.
+Retained manifests, firmware, ESP snapshots, serial and WAV data pass 67 hash
+observations and the original frozen oracles. Source reviews are AI reviews;
+selected emitted frames do not establish a complete stack bound. H03 remains
+partial, the score remains 49/100, and P3 HOLD remains. See the
+[assessment](progress/assessments/2026-12-30-shared-sound-controller.json).
+
+## Initial Settings read after delayed volume readiness — 30 December 2026
+
+The initial Settings GET could report unavailable before the volume mounted and
+never be repeated. The client now retries that initial read at the existing read
+interval, using a fresh request identity. Unavailable remains visible until a
+matching service confirmation; confirmed records and refused sends stop retries.
+SET requests are never replayed. Authentication, account binding, IPC, storage
+formats and admission limits are unchanged.
+
+Runtime `0dbdd706b8b6` passes 899 window-session host tests (two existing ignores),
+Clippy and formatting. The regression fails on the previous implementation.
+Combined KVM TEST candidate `155d95d14dd1` passes USB-to-NVMe account installation,
+two medium-free cold saves and recovery/refusal. Both cold starts show unavailable,
+then volume readiness and a confirmed defaulted read with the unavailable flag
+cleared. Manifest-matched release and recovery compositors use 1933/2016 pages.
+A separate positive copy stores SET1 generation 1 and confirms the same record
+after a cold start, preserving both documents and the outside region. The first
+save's factory System-to-Dark mapping follows the existing Shell regression.
+Hosted integration remains pending; these runs do not establish per-account
+preference isolation or hardware acceptance.
+See the [assessment](progress/assessments/2026-12-30-settings-initial-read.json).
+
+The first hosted recovery run failed `storage-start-hang`: repeated unavailable
+reads requested full repaint even when the displayed notice did not change.
+Candidate `4ebe22421f8f` preserves the GET flow and reports repaint only for an
+actual notice or unsaved-state change. All 906 host tests pass (two existing
+ignores), with Clippy, formatting and progress validation passing. The unchanged
+240-second TEST case passes locally in 17.806 seconds on TCG: input advances
+from 0 to 2, the changed nonempty frame settles, and the complete seeded volume
+remains unchanged. Twelve retained artifacts, staged kernel/loader, source
+fingerprint and the canonical verdict are independently rechecked. The earlier
+hosted failure remains retained; a different local QEMU does not establish an
+exclusive timing cause. Final-head hosted acceptance remains pending.
+
+The repaired hosted merge `08c94228ec48` also passes the same case in 37.687
+seconds; all 174 retained receipt entries and the raw UART verdict are rechecked.
+That artifact contains compact reports and UART, rather than independently
+rehashable disk, frame or staged image binaries. A subsequent conflict-free join
+of accepted main `0f90b9a97a` preserves the Settings client and repair while adopting
+the accepted SDK and Files changes. The integrated workspace passes 914 host tests
+(two existing ignores), Clippy, formatting and progress validation. Its final
+hosted checks and queue-tree acceptance are still required.
+
+The preceding display and preferences deliveries are verified on main at
+`d9351e632379` (#2182) and `58e694ba8ea4` (#2164), respectively. Their source-bound
+flash and leaf-loss evidence remains separate from this Settings change.
+
 ## Preferences and accepted UI catalog integration — 30 December 2026
 
 The actual preferences queue conflict is resolved by a normal join of accepted

@@ -210,6 +210,10 @@ pub fn nodes<'a>(
         .ok_or(Error::Semantics(sem::Error::Capacity))?;
     for (slot, node) in out.iter_mut().zip(&scratch[..count]) {
         *slot = convert(node).map_err(Error::Semantics)?;
+        // Tab moves focus independently of the version being previewed.
+        if node.id == SemanticId::HistoryVersion(view.workspace.selected_history()) {
+            slot.states = slot.states | States::SELECTED;
+        }
     }
     sem::validate(out, surface(&view)).map_err(Error::Semantics)?;
     Ok(count)

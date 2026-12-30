@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "03ae61a4d3b6351068f14416940d901e57dcb067",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-crash-images-30",
+  "task": "Reuse deterministic recovery checks only for identical sector images within a host test.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Each crash position and torn write is still generated. Identical images are counted as repeated inputs. No product, native or hardware acceptance change."
+}

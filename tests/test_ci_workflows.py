@@ -1723,7 +1723,9 @@ python3() {
                 for call in calls:
                     role, *paths = call.split()
                     folder = "system-ci" if role in lanes[0] else "tcp-loss-ci" if role == "loss" else "tcp-ci"
-                    self.assertEqual(paths, [f"{tmp}/{base}/{folder}" for base in ("build", "target", "target")])
+                    native = "tcp-ci" if role == "loss" else folder
+                    self.assertEqual(paths, [f"{tmp}/build/{folder}", f"{tmp}/target/{native}",
+                                             f"{tmp}/target/{folder}"])
 
     def test_native_system_fetches_independent_manifests_before_offline_tests(self):
         steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
@@ -1740,8 +1742,11 @@ python3() {
 
     def test_native_system_joins_independent_network_suites_before_capture(self):
         # CI-HOSTED: simulate each failure in the actual shell step, without running a guest.
-        steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
+        job = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]
+        steps = job["steps"]
         pair, = [s for s in steps if "tools/test_net_system.py" in s.get("run", "")]
+        tcp, = [s for s in steps if "tools/test_tcp_system.py" in s.get("run", "")]
+        self.assertLess(steps.index(tcp), steps.index(pair))
         self.assertNotIn("if", pair)
         fixture = r'''
 python3() {
@@ -1765,7 +1770,8 @@ python3() {
         for fail in ("none", "net", "capture", *roles):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
-                env = {k: v.replace("${{ github.workspace }}", directory) for k, v in pair["env"].items()}
+                settings = {**job["env"], **pair["env"]}
+                env = {k: v.replace("${{ github.workspace }}", directory) for k, v in settings.items()}
                 env.update(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, FAIL=fail)
                 result = subprocess.run(["bash", "-eo", "pipefail", "-c", fixture + pair["run"]],
                                         cwd=root, env=env, capture_output=True, timeout=10)
@@ -1775,10 +1781,12 @@ python3() {
                     expected = [*expected, "capture"]
                 self.assertEqual((root / "order").read_text().splitlines(), expected)
                 for role in ["net", *expected]:
-                    target = "system-net-ci" if role in ("net", "capture") else "net-link-ci"
-                    build = "net-link-storm-ci" if role in ("rebuild", "storm") else target
+                    network = role in ("net", "capture")
+                    native = "system-ci" if network else "tcp-ci"
+                    host = "system-net-ci" if network else "net-link-ci"
+                    build = "net-link-storm-ci" if role in ("rebuild", "storm") else host
                     self.assertEqual((root / role).read_text().splitlines(), [
-                        str(root / "build" / build), str(root / "target" / target), str(root / "target" / target)])
+                        str(root / "build" / build), str(root / "target" / native), str(root / "target" / host)])
 
     def test_public_prs_keep_minimal_token_permissions(self):
         """Allow narrowly scoped writes only for CodeQL, orphan-run cleanup, coverage uploads,
@@ -4533,7 +4541,10 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                     self.assertEqual(line.split()[0], "target-assist" if "--features assist-link" in line else target)
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
-        script = self.step("host-checks", "scene-host.txt")["run"]
+        step = self.step("host-checks", "scene-host.txt")
+        cold = {"CARGO_PROFILE_TEST_DEBUG": "1", "CARGO_PROFILE_TEST_INCREMENTAL": "false"}
+        self.assertEqual(step.get("env"), cold)
+        script = step["run"]
         lines = script.replace("\\\n", " ").splitlines()
         # The U04 assist link decode is tested with its feature on, under the same profile.
         scene = "sdk/examples/window-session/Cargo.toml"
@@ -4558,7 +4569,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 7 * len(CHECKED_HOST_PROFILE))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 7 * len(CHECKED_HOST_PROFILE) + len(cold))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]
@@ -4743,7 +4754,7 @@ python3() {
                     self.assertEqual((root / role).read_text().splitlines(), ["normal", "target", "host"])
                 relink = (root / "relink_build").read_text().splitlines()
                 self.assertEqual(relink, [str(root / name) for name in (
-                    "build/window-session-ci/net-relink", "target/window-session-ci-net-relink",
+                    "build/window-session-ci/net-relink", "target/window-session-ci-net-resolve",
                     "target/window-session-ci-net-relink-host")])
                 if fail == "relink_build":
                     self.assertFalse((root / "relink").exists())
@@ -4755,6 +4766,35 @@ python3() {
                     self.assertFalse((root / "fault").exists())
                 else:
                     self.assertEqual((root / "fault").read_text().splitlines(), paths)
+
+    def test_recovery_reuses_only_the_finished_projects_target_and_requires_a_new_build(self):
+        job = "normal-and-package"
+        steps = self.jobs[job]["steps"]
+        recovery = self.step(job, "--kernel-feature test-window-session-net-recovery")
+        projects = self.step(job, "tools/run_window_projects.py")
+        self.assertEqual(recovery["if"], "${{ success() && matrix.scale == 2 }}")
+        self.assertLess(steps.index(projects), steps.index(recovery))
+        # A previous kernel in the target cannot make a failed build bootable.
+        fixture = r'''
+python3() {
+    if [[ "$*" == *"import run_window_session_net"* ]]; then echo probe; return; fi
+    [[ "$*" == *"tools/build.py --kernel-feature test-window-session-net-recovery" ]] || return 42
+    printf '%s\n' "$NOS_BUILD_DIR" "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" > paths
+    return 19
+}
+xargs() { touch booted; return 43; }
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = dict(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, CI_EVIDENCE_DIR=directory,
+                       RUNNER_TEMP=directory, GITHUB_OUTPUT=str(root / "output"))
+            result = subprocess.run(["bash", "-eo", "pipefail", "-c", fixture + recovery["run"]],
+                                    cwd=root, env=env, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 19, result.stderr)
+            self.assertFalse((root / "booted").exists())
+            self.assertEqual((root / "paths").read_text().splitlines(), [str(root / name) for name in (
+                "build/window-session-ci/net-recovery", "target/window-session-ci-projects",
+                "target/window-session-ci-net-recovery-host")])
 
     def test_scale_one_network_checks_join_before_packaging(self):
         # CI-HOSTED: exercise the Bash join and build isolation with fake exit codes only.

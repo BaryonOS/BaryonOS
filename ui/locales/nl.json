@@ -2293,6 +2293,101 @@
    "source": "5b762ad5",
    "status": "ai-verified"
   },
+  "no_input": {
+   "text": "Geen toetsenbord of muis werkt",
+   "source": "a4d9d3d6",
+   "status": "machine-translated"
+  },
+  "no_input_found": {
+   "text": "Baryon OS heeft geen toetsenbord of muis gevonden die het kan gebruiken.",
+   "source": "14900b50",
+   "status": "machine-translated"
+  },
+  "no_input_connect": {
+   "text": "Sluit een toetsenbord of muis rechtstreeks aan op deze computer. Dit scherm sluit dan vanzelf.",
+   "source": "cfe93dac",
+   "status": "machine-translated"
+  },
+  "no_input_off": {
+   "text": "Houd de aan-uitknop ingedrukt tot het scherm donker wordt om de computer uit te zetten.",
+   "source": "da159f5b",
+   "status": "machine-translated"
+  },
+  "usb_rule": {
+   "text": "USB is uit. Baryon OS zet USB alleen aan als de computer USB-apparaten uit zijn geheugen kan houden.",
+   "source": "19ac3a28",
+   "status": "machine-translated"
+  },
+  "usb_later": {
+   "text": "Je kunt er nu niets aan veranderen. Een latere versie van Baryon OS ondersteunt deze computer misschien wel.",
+   "source": "42766f65",
+   "status": "machine-translated"
+  },
+  "usb_u0_why": {
+   "text": "USB is uit. De reden is niet bekend.",
+   "source": "bced3251",
+   "status": "machine-translated"
+  },
+  "usb_u1_why": {
+   "text": "Deze computer biedt die bescherming niet aan. Ze kan uit staan of ontbreken.",
+   "source": "840c8125",
+   "status": "machine-translated"
+  },
+  "usb_u1_do": {
+   "text": "Open de instellingen van de computer (firmware) en zet VT-d (Intel) of IOMMU (AMD) aan. Kun je dit niet vinden, vraag het dan aan de fabrikant van de computer.",
+   "source": "e0f31eaf",
+   "status": "machine-translated"
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS kent de bescherming in deze computer nog niet.",
+   "source": "fd8a6334",
+   "status": "machine-translated"
+  },
+  "usb_u3_why": {
+   "text": "In deze computer deelt USB die bescherming mogelijk met het scherm. Baryon OS kan ze nog niet scheiden.",
+   "source": "ad0d742d",
+   "status": "machine-translated"
+  },
+  "usb_u4_why": {
+   "text": "De firmware van deze computer houdt een deel van het geheugen vrij voor een ander apparaat of voor zichzelf. Baryon OS kan dat niet veilig scheiden.",
+   "source": "3c436b7a",
+   "status": "machine-translated"
+  },
+  "usb_u5_why": {
+   "text": "De bescherming in deze computer doet niet alles wat Baryon OS nodig heeft.",
+   "source": "e25616b8",
+   "status": "machine-translated"
+  },
+  "usb_u6_why": {
+   "text": "Die bescherming is al in gebruik en Baryon OS neemt haar niet over.",
+   "source": "6f51150d",
+   "status": "machine-translated"
+  },
+  "usb_u7_why": {
+   "text": "USB is uit, omdat de firmware de USB-poorten niet heeft vrijgegeven.",
+   "source": "fdec9731",
+   "status": "machine-translated"
+  },
+  "usb_u8_why": {
+   "text": "USB is uit. De USB-poorten van deze computer zijn aangesloten op een manier die Baryon OS nog niet ondersteunt.",
+   "source": "f183dd53",
+   "status": "machine-translated"
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS heeft geen USB-poorten gevonden van een soort die het ondersteunt.",
+   "source": "c6c260cc",
+   "status": "machine-translated"
+  },
+  "usb_u10_why": {
+   "text": "Dezelfde bescherming zou de schijf stoppen waarvan Baryon OS draait.",
+   "source": "4cfd9a49",
+   "status": "machine-translated"
+  },
+  "usb_u11_why": {
+   "text": "USB is uit. De USB-poorten gebruiken geheugenadressen die Baryon OS niet veilig kan bereiken.",
+   "source": "c1b2e9cd",
+   "status": "machine-translated"
+  },
   "notifications": {
    "text": "Meldingen · Alt+N",
    "source": "048f0339",

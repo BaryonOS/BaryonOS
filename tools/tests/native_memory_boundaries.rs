@@ -22,29 +22,37 @@ unsafe extern "C" {
 }
 struct Guarded {
     base: *mut u8,
+    writable: usize,
 }
 impl Guarded {
     fn new() -> Self {
+        Self::with_size(4096)
+    }
+    fn with_size(writable: usize) -> Self {
+        assert!(writable > 0 && writable.is_multiple_of(4096));
         // SAFETY: Anonymous private host-test allocation; only the middle page
-        // is writable. Both adjacent pages deliberately remain inaccessible.
-        let base = unsafe { mmap(ptr::null_mut(), 3 * 4096, 0, 2 | 0x20, -1, 0) };
+        // range is writable. Both adjacent pages remain inaccessible.
+        let base = unsafe { mmap(ptr::null_mut(), writable + 8192, 0, 2 | 0x20, -1, 0) };
         assert_ne!(base as usize, usize::MAX);
         assert_eq!(
-            unsafe { mprotect(base.cast::<u8>().add(4096).cast(), 4096, 3) },
+            unsafe { mprotect(base.cast::<u8>().add(4096).cast(), writable, 3) },
             0
         );
-        Self { base: base.cast() }
+        Self {
+            base: base.cast(),
+            writable,
+        }
     }
     fn start(&self) -> *mut u8 {
         unsafe { self.base.add(4096) }
     }
     fn end(&self) -> *mut u8 {
-        unsafe { self.base.add(8192) }
+        unsafe { self.base.add(4096 + self.writable) }
     }
 }
 impl Drop for Guarded {
     fn drop(&mut self) {
-        assert_eq!(unsafe { munmap(self.base.cast(), 3 * 4096) }, 0);
+        assert_eq!(unsafe { munmap(self.base.cast(), self.writable + 8192) }, 0);
     }
 }
 fn fill(p: *mut u8, n: usize, seed: usize) {
@@ -164,26 +172,31 @@ fn comparison_first_byte_unsigned_lexicographic_and_word_tail_boundaries() {
 }
 #[test]
 fn fill_exact_ends_canaries_low_byte_and_original_pointer() {
-    let page = Guarded::new();
-    for n in (0..=129).chain([511, 512, 513, 4095, 4096]) {
-        for value in [-1, 0, 0x1234] {
-            for at in [0, 4096 - n] {
-                // SAFETY: Only the middle page is accessed. At zero length the
-                // destination may point just beyond it and must not be touched.
-                unsafe {
-                    let p = page.start().add(at);
-                    let canary = !(value as u8);
-                    for i in 0..4096 {
-                        page.start().add(i).write_volatile(canary);
-                    }
-                    assert_eq!(memory::memset(p.cast(), value, n), p.cast());
-                    for i in 0..4096 {
-                        let expected = if (at..at + n).contains(&i) {
-                            value as u8
-                        } else {
-                            canary
-                        };
-                        assert_eq!(page.start().add(i).read_volatile(), expected);
+    for size in [4096, 8192] {
+        let page = Guarded::with_size(size);
+        for n in (0..=129)
+            .chain([511, 512, 513, 4095, 4096, 8191, 8192])
+            .filter(|&n| n <= size)
+        {
+            for value in [-1, 0, 0x1234] {
+                for at in [0, size - n] {
+                    // SAFETY: Only the middle page is accessed. At zero length the
+                    // destination may point just beyond it and must not be touched.
+                    unsafe {
+                        let p = page.start().add(at);
+                        let canary = !(value as u8);
+                        for i in 0..size {
+                            page.start().add(i).write_volatile(canary);
+                        }
+                        assert_eq!(memory::memset(p.cast(), value, n), p.cast());
+                        for i in 0..size {
+                            let expected = if (at..at + n).contains(&i) {
+                                value as u8
+                            } else {
+                                canary
+                            };
+                            assert_eq!(page.start().add(i).read_volatile(), expected);
+                        }
                     }
                 }
             }
