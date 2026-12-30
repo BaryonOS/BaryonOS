@@ -837,7 +837,8 @@ fn product(
         if recovery.is_none() && (halts || raises || waits || retire_open) {
             // An earlier start may have left a copy only in the write cache of the disk
             // (issue #2270). So the flush comes first, and only what is read after it
-            // lets the floor rise or a trial start. A refusal never stops a start.
+            // lets the floor rise or a trial start. After a refusal a release at the
+            // floor or an installed recovery image starts; nothing is installed.
             confirmed = store.flush();
             let mut slots = [None; 2];
             for slot in 0..2u8 {

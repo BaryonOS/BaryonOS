@@ -537,6 +537,16 @@ fn check_unconfirmed(c: &Case, confirmed: &Plan, plan: &Plan) {
         })
     };
     assert!(!raises(plan) && !trial(plan), "{}", ctx());
+    // The repair of a committed floor never waits for the disk.
+    let heals = |p: &Plan| {
+        p.writes
+            .iter()
+            .any(|w| *w == Write::UefiFloor(committed) && c.store.uefi < committed)
+    };
+    assert!(!heals(confirmed) || heals(plan), "{}", ctx());
+    if waits(plan) {
+        assert_eq!(heals(plan), c.store.uefi < committed, "{}", ctx());
+    }
     assert!(
         !plan
             .markers
@@ -700,6 +710,10 @@ fn product_marker_strings() {
         (
             Marker::RecoveryNotInstalled(2),
             "BOOT:RECOVERY:NOT_INSTALLED:2",
+        ),
+        (
+            Marker::RecoveryUnconfirmed(2),
+            "BOOT:RECOVERY:UNCONFIRMED:2",
         ),
     ];
     for (m, s) in cases {

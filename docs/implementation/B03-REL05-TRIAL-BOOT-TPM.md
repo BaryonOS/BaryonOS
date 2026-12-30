@@ -412,8 +412,15 @@ counts or exhausts. NV_Write atomicity for one command is assumed *[U4]*.
   holds while the disk refuses to confirm its write cache (30 December 2026,
   #2270): before a floor raise or a trial start the loader asks for a flush and
   reads the recovery slots after it. A refusal prints
-  `BOOT:RECOVERY:UNCONFIRMED:<v>`, writes nothing new, keeps a confirmation and
-  its attempts, and starts the release at the floor or a recovery image.
+  `BOOT:RECOVERY:UNCONFIRMED:<v>`, raises and installs nothing, and keeps a
+  confirmation and its attempts. The release at the floor starts, or a recovery
+  image that is already in a slot; without both this start stops. A disk whose
+  layout was rejected is not written and not asked, and gets the same marker.
+  The time between `CONFIRM` and the final floor can be long on such a disk, so
+  `CONFIRM` alone permits no irreversible change (I8), and the older release must
+  still read what was saved in that time. Limit: the answer is the one of the
+  firmware. The SATA and SCSI drivers of EDK2 report success for a flush without
+  sending one; its NVMe and virtio drivers send it.
 - I5 With a valid known-good slot, a failed candidate never prevents booting
   the known-good release (no floor raise without confirmation).
 - I6 No path boots an image that fails manifest/digest verification or is
