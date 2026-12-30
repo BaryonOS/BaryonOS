@@ -423,6 +423,25 @@ class RetiredQueueCleanupTests(TestCase):
                     self.apply(api)
                 self.assertEqual(api.posts, [f"{PREFIX}/actions/runs/{102 if live else 103}/cancel"])
 
+    def test_busy_matrices_precede_small_runs_only_after_retirement(self):
+        for workflow in ("net-tls-quality", "milestone-acceptance", "net-broker-quality", "signed-updates"):
+            for live in (False, True):
+                with self.subTest(workflow=workflow, live=live):
+                    api = FakeApi()
+                    if live:
+                        api.refs[OLD_BRANCH] = OLD_SHA
+                    api.runs["queued"] = []
+                    api.runs["in_progress"] = [
+                        run(102, status="in_progress", path=CI),
+                        run(103, status="in_progress", path=f".github/workflows/{workflow}.yml"),
+                    ]
+                    for item in api.runs["in_progress"]:
+                        api.overrides[f"{PREFIX}/actions/runs/{item['id']}"] = item
+                    api.post = api.posts.append
+                    with mock.patch.object(cleanup, "QUEUE_CANCEL_LIMIT", 1):
+                        self.apply(api)
+                    self.assertEqual(api.posts, [] if live else [f"{PREFIX}/actions/runs/103/cancel"])
+
     def test_queued_window_with_busy_jobs_keeps_priority_without_bypassing_retirement(self):
         jobs = DETAIL + "/jobs?per_page=100&page=1"
         for busy, live, expected in ((True, False, [101, 102]), (False, False, [102, 101]), (True, True, [])):

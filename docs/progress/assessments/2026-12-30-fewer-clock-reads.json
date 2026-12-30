@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "cab6f4a181cfa8f072a1fe0f2a5f5e3c89a2c1c5",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/fewer-clock-reads",
+  "task": "Read the clock once in a compositor turn that paints nothing (part of #2195)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The idle desktop used 7.7 and 7.6 % instead of 8.3 and 8.4 % of one processor, measured alternately with hardware acceleration. The target of 1 % is not met. No criterion changes. No criterion gained formal acceptance."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "61007510b610dff36787655d76b64fa8e088d8d0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-window-card-fit",
+  "task": "Keep translated window cards available on the desktop at large text sizes",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a 900 by 540 desktop with Spanish labels at 200 percent text size, all five cards were absent although the translated labels fit on two rows. The regression failed before the change. The layout now measures each card when equal columns would hide the group. The shared paint and accessibility bounds contain both lines and clicking the final card selects the fifth window. If either row cannot fit, Orbit remains available instead of showing an incomplete set. The host suite passed 911 tests with two existing exclusions. Clippy and formatting passed. No installed Spanish session, hardware or human evidence."
+}

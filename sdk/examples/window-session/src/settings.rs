@@ -1791,8 +1791,12 @@ pub struct Client {
     pending: Option<(proto::Request, Kind, u64)>,
     /// When the last request went out.
     sent: u64,
+    /// Retry an initial unavailable GET at the ordinary read interval.
+    retry_get: Option<u64>,
     /// The `REPORT` word of the last applied reply.
     shown: u64,
+    /// A reply said that the volume may miss the last saved change.
+    change_lost: bool,
 }
 
 impl Client {
@@ -1805,7 +1809,9 @@ impl Client {
             committed: None,
             pending: None,
             sent: 0,
+            retry_get: None,
             shown: 0,
+            change_lost: false,
         }
     }
     fn start(&mut self, now: u64, op: u16, kind: Kind, value: u64) -> Option<[u8; proto::SIZE]> {
@@ -1825,6 +1831,7 @@ impl Client {
         };
         self.pending = Some((request, kind, deadline));
         self.sent = now;
+        self.retry_get = None;
         Some(request.encode())
     }
     pub fn get(&mut self, now: u64) -> Option<[u8; proto::SIZE]> {
@@ -1967,6 +1974,7 @@ impl Client {
         }
         let (status, value) = proto::parse_reply(payload, request)?;
         self.pending = None;
+        self.change_lost |= proto::change_lost(payload);
         let confirmed = match (status, kind) {
             (proto::COMMITTED, _) | (proto::DEFAULTED, Kind::Get) => proto::decode(value),
             _ => None,
@@ -1974,6 +1982,7 @@ impl Client {
         let Some(settings) = confirmed else {
             if status == proto::UNAVAILABLE && kind == Kind::Get && self.committed.is_none() {
                 self.shown = UNAVAILABLE;
+                self.retry_get = self.sent.checked_add(self.timeout);
             }
             return Some(Outcome::Failed(kind));
         };
@@ -1993,6 +2002,9 @@ impl Client {
             defaulted: status == proto::DEFAULTED,
         })
     }
+    pub const fn change_lost(&self) -> bool {
+        self.change_lost
+    }
     /// True once the service has confirmed a stored record.
     pub const fn has_record(&self) -> bool {
         self.committed.is_some()
@@ -2005,10 +2017,15 @@ impl Client {
         if self.pending.is_some_and(|(_, _, deadline)| now >= deadline) {
             return self.abort();
         }
+        if self.retry_get.is_some_and(|at| now >= at) {
+            self.retry_get = None;
+            return Some(Outcome::Failed(Kind::Get));
+        }
         None
     }
     /// The request could not be delivered; a late reply can no longer match.
     pub fn abort(&mut self) -> Option<Outcome> {
+        self.retry_get = None;
         self.pending
             .take()
             .map(|(_, kind, _)| Outcome::Failed(kind))

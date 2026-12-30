@@ -1598,8 +1598,8 @@
       "status": "ai-verified"
     },
     "measure.scope": {
-      "text": "La prueba utilizó un proyecto sintético de unos 60 MB en un prototipo en el sistema anfitrión, fuera de Baryon OS. Los resultados incluyen 15 mediciones tras el calentamiento.",
-      "source": "9291d184",
+      "text": "La prueba utilizó un proyecto sintético de unos 60 MB en un prototipo en el sistema anfitrión, fuera de Baryon OS. Los resultados incluyen 15 mediciones tras el calentamiento. Las aplicaciones todavía no usan esta recuperación más rápida.",
+      "source": "9a65ed9b",
       "status": "ai-verified"
     },
     "measure.read": {
