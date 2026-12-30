@@ -6,7 +6,8 @@
 //! (auth → T5f-1 → UNLOCK → T5f-2), the per-boot rate limit and the secret
 //! buffer. [`Service`] verifies nothing itself: [`protector`] asks the TPM, which
 //! compares the user secret and returns `U`. `U` stays here with its ticket, for
-//! at most [`TICKET_SECS`]: it is wiped when the unlock ends, on a lock or a
+//! at most [`TICKET_SECS`], or [`RENEW_SECS`] and then until the outcome of the renewal in a
+//! recovery start: it is wiped when the unlock ends, on a lock or a
 //! cancel, when the surface exits before the unlock, and at the deadline. There is no partial unlock.
 //!
 //! # Migrating verifier callbacks
@@ -47,6 +48,10 @@ pub const MAX_DELAY_SECS: u64 = 300;
 pub const TICKET_SECS: u64 = 30;
 /// How long a recovery key waits for the copy that the person types.
 pub const OFFER_SECS: u64 = 600;
+/// In a recovery start: the wait after every failure, at least (ADR-O2-RECOVERY, item 5).
+pub const RECOVERY_DELAY_SECS: u64 = 2;
+/// How long an accepted recovery key waits for the new password.
+pub const RENEW_SECS: u64 = 600;
 
 /// Failures 1-3 have no delay; failure n waits 2^(n-3) s, capped at 300 s.
 pub fn delay_secs(failures: u32) -> u64 {
@@ -102,6 +107,13 @@ struct Draft {
     until: u64,
 }
 
+/// What the TPM and the disk make now. A lock waits for its outcome.
+#[derive(Clone, Copy)]
+enum Making {
+    Account(Name),
+    Password,
+}
+
 /// What the service knows of the stored accounts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Store {
@@ -131,7 +143,8 @@ pub enum Supply<'a> {
 
 pub enum Step {
     /// No reply now. The sender is not the bound surface, the outcome belongs to an
-    /// unlock that was withdrawn, or a lock waits for [`Service::enrolled`].
+    /// unlock that was withdrawn, or a lock waits for [`Service::enrolled`]
+    /// or [`Service::renewed`].
     Drop,
     Reply([u8; SIZE]),
     /// Run the verifier with equivalent work for unknown accounts, then
@@ -158,6 +171,14 @@ pub enum Step {
         name: Name,
         secret: Secret,
         key: RecoveryKey,
+    },
+    /// The recovery key of `account` was right. Store its records with `secret` as the new
+    /// password, then call [`Service::renewed`]. [`Service::renewal_secret`] gives `U`. Ask
+    /// [`Service::stopped`] after every operation of the TPM. A write that was sent
+    /// completes: call back only when it is known which password counts.
+    Renew {
+        account: u64,
+        secret: Secret,
     },
 }
 
@@ -186,8 +207,10 @@ pub struct Service {
     account_count: usize,
     store: Store,
     draft: Option<Draft>,
-    /// The account that the TPM and the disk are making. Its lock is LOCKING.
-    enrolling: Option<Name>,
+    /// Its lock is LOCKING.
+    making: Option<Making>,
+    /// This start is a recovery start.
+    recovery: bool,
     /// No Key Service exists, so no keys can live.
     keyless: bool,
 }
@@ -219,7 +242,8 @@ impl Service {
             account_count: 0,
             store: Store::Reading,
             draft: None,
-            enrolling: None,
+            making: None,
+            recovery: false,
             keyless: false,
         }
     }
@@ -230,6 +254,15 @@ impl Service {
         Self {
             keyless: true,
             ..self
+        }
+    }
+
+    /// For a recovery start. The service then accepts the recovery key and a new password,
+    /// and nothing else that needs a secret: no password, no session and no first use.
+    pub fn for_recovery(self) -> Self {
+        Self {
+            recovery: true,
+            ..self.without_keys()
         }
     }
 
@@ -295,8 +328,8 @@ impl Service {
     pub fn surface_exited(&mut self) {
         self.draft = None;
         self.pending.take_if(|(op, _)| *op == ENROL);
-        if self.enrolling.is_some() {
-            self.stop_enrolment();
+        if self.making.is_some() {
+            self.stop_making();
         }
         if self.state == State::Locking {
             self.pending = None;
@@ -403,7 +436,12 @@ impl Service {
         // Copied in place: a move would leave a copy on the stack.
         self.unsealed.copy_from_slice(&unsealed[..]);
         self.ticket = ticket;
-        self.expiry = Some(now.saturating_add(TICKET_SECS * self.hz));
+        let secs = if self.recovery {
+            RENEW_SECS
+        } else {
+            TICKET_SECS
+        };
+        self.expiry = Some(now.saturating_add(secs.saturating_mul(self.hz)));
         Some(self.reply(op, id, GRANTED, now, &ticket))
     }
 
@@ -432,8 +470,18 @@ impl Service {
         )
     }
 
+    /// Ticks to wait after failure number `failures`.
+    fn wait(&self, failures: u32) -> u64 {
+        let least = if self.recovery {
+            RECOVERY_DELAY_SECS
+        } else {
+            0
+        };
+        delay_secs(failures).max(least) * self.hz
+    }
+
     fn delay(&mut self, now: u64) {
-        let wait = delay_secs(self.failures.saturating_add(1)) * self.hz;
+        let wait = self.wait(self.failures.saturating_add(1));
         self.retry_at = self.retry_at.max(now.saturating_add(wait));
     }
 
@@ -481,8 +529,8 @@ impl Service {
     /// LOCK outcome. A failed LOCK cannot prove key erasure: UNAVAILABLE. The reply
     /// is for the request that waited: a sign-in that the LOCK ended gets LOCKED.
     pub fn lock_done(&mut self, now: u64, ok: bool) -> Option<[u8; SIZE]> {
-        // An enrolment first ends itself: `enrolled` completes its lock.
-        if self.state != State::Locking || self.enrolling.is_some() {
+        // An enrolment or a renewal first ends itself: its outcome completes the lock.
+        if self.state != State::Locking || self.making.is_some() {
             return None;
         }
         self.keys_live = !ok;
@@ -536,13 +584,13 @@ impl Service {
         self.draft.as_ref().is_some_and(|draft| draft.key.is_some())
     }
 
-    /// Whether the enrolment that runs must end: a lock, a cancel, or another screen.
-    /// Nothing may be stored after that; a write that was sent still completes.
+    /// Whether the enrolment or the renewal that runs must end: a lock, a cancel, or
+    /// another screen. Nothing may be stored after that; a write that was sent still completes.
     pub fn stopped(&self) -> bool {
-        self.enrolling.is_some() && self.state != State::Locked
+        self.making.is_some() && self.state != State::Locked
     }
 
-    /// Whether nobody waits for the check or the enrolment that runs.
+    /// Whether nobody waits for the check, the enrolment or the renewal that runs.
     pub fn withdrawn(&self) -> bool {
         self.stopped() || (self.checking.is_some() && self.state != State::Verifying)
     }
@@ -576,7 +624,8 @@ impl Service {
         fresh.zeroize();
     }
 
-    fn stop_enrolment(&mut self) {
+    fn stop_making(&mut self) {
+        self.wipe();
         if self.state == State::Locked {
             self.state = State::Locking;
         }
@@ -590,11 +639,10 @@ impl Service {
         now: u64,
         account: Result<u64, Option<Cause>>,
     ) -> Option<[u8; SIZE]> {
-        let name = self.enrolling.take()?;
-        let stopped = self.state == State::Locking;
-        if stopped {
-            self.state = self.locked();
-        }
+        let Making::Account(name) = self.making? else {
+            return None;
+        };
+        let stopped = self.made();
         let account = account.and_then(|account| {
             let added = self.add_account(account, name);
             added.then_some(account).ok_or(None)
@@ -606,6 +654,40 @@ impl Service {
             Err(_) if stopped => self.reply(op, id, LOCKED, now, &[]),
             Err(cause) => self.failed(op, id, UNAVAILABLE, now, cause),
         })
+    }
+
+    /// `U` for a renewal that runs, until a lock, a cancel or another screen ends it.
+    pub fn renewal_secret(&self) -> Option<&protector::Secret> {
+        let runs = matches!(self.making, Some(Making::Password)) && self.state == State::Locked;
+        runs.then_some(&self.unsealed)
+    }
+
+    /// The outcome of [`Step::Renew`]: `Ok` when the new password counts, or an error when
+    /// the old one still does. A lock that waited for it is complete now, and only that one
+    /// is answered then. The failures stay: neither this service nor the TPM forgets a
+    /// wrong password because a recovery key was right.
+    pub fn renewed(&mut self, now: u64, outcome: Result<(), Option<Cause>>) -> Option<[u8; SIZE]> {
+        let Making::Password = self.making? else {
+            return None;
+        };
+        self.wipe();
+        let stopped = self.made();
+        let (op, id) = self.pending.take()?;
+        Some(match outcome {
+            Err(_) if op == RENEW && stopped => self.reply(op, id, LOCKED, now, &[]),
+            Err(cause) if op == RENEW => self.failed(op, id, UNAVAILABLE, now, cause),
+            _ => self.reply(op, id, GRANTED, now, &[]),
+        })
+    }
+
+    /// Whether a lock waited for what was made.
+    fn made(&mut self) -> bool {
+        self.making = None;
+        let stopped = self.state == State::Locking;
+        if self.state != State::Unavailable {
+            self.state = self.locked();
+        }
+        stopped
     }
 
     fn dispatch(&mut self, pid: u32, now: u64, epoch: u64, msg: &[u8; SIZE]) -> Step {
@@ -623,19 +705,17 @@ impl Service {
             return Step::Reply(self.reply(op, id, UNAVAILABLE, now, &[]));
         }
         if self.pending.is_some() || self.state == State::Locking {
-            let enrolling = self.enrolling.is_some() && self.state == State::Locked;
+            let making = self.making.is_some() && self.state == State::Locked;
             let drawing =
                 self.state == State::Locked && self.pending.is_some_and(|(op, _)| op == ENROL);
             let withdraws = matches!(request, Request::Lock { .. } | Request::Cancel)
-                && (enrolling
-                    || drawing
-                    || matches!(self.state, State::Verifying | State::Unlocking));
+                && (making || drawing || matches!(self.state, State::Verifying | State::Unlocking));
             if !withdraws {
                 return Step::Reply(self.reply(op, id, BUSY, now, &[]));
             }
-            if enrolling {
-                // Answered by `enrolled`, when the running TPM command has ended.
-                self.stop_enrolment();
+            if making {
+                // Answered by the outcome, when the running TPM command has ended.
+                self.stop_making();
                 self.pending = Some((op, id));
                 return Step::Drop;
             }
@@ -657,16 +737,26 @@ impl Service {
         }
         let status = match request {
             Request::Status => GRANTED,
+            // Only the recovery environment accepts the key (ADR-O2-RECOVERY, item 5), and
+            // it opens no session. The secret is not examined, so this is no failure.
+            Request::Verify { method, .. } if self.recovery != (method == Method::Recovery) => {
+                INVALID
+            }
+            Request::Renew { .. } if !self.recovery => INVALID,
+            Request::Activate { .. }
+            | Request::Enrol { .. }
+            | Request::Confirm { .. }
+            | Request::Extend { .. }
+                if self.recovery =>
+            {
+                INVALID
+            }
             Request::Verify {
                 account,
                 method,
                 secret,
             } => {
-                if method == Method::Recovery {
-                    // Only the recovery environment accepts the key (ADR-O2-RECOVERY,
-                    // item 5). The secret is not examined, so this is no failure.
-                    INVALID
-                } else if self.state != State::Locked {
+                if self.state != State::Locked {
                     self.fail(now);
                     INVALID
                 } else if self.checking.is_some() || self.reading() {
@@ -714,6 +804,36 @@ impl Service {
                     self.account = None;
                     self.state = State::Locked;
                 }
+                self.fail(now);
+                DENIED
+            }
+            Request::Renew { .. }
+                if self.state == State::Authenticated && self.lock_epoch != epoch =>
+            {
+                // A lock began and its notice is still on its way.
+                self.wipe();
+                self.account = None;
+                self.state = State::Locked;
+                LOCKED
+            }
+            Request::Renew { ticket, secret } => {
+                let account = self.account.take();
+                // `expire` ran for this message: Authenticated means in time.
+                let current =
+                    self.state == State::Authenticated && bool::from(self.ticket.ct_eq(ticket));
+                self.state = State::Locked;
+                if let (Some(account), true) = (account, current) {
+                    // One use. `U` stays until the outcome, without a deadline.
+                    self.ticket.zeroize();
+                    self.expiry = None;
+                    self.making = Some(Making::Password);
+                    self.pending = Some((op, id));
+                    return Step::Renew {
+                        account,
+                        secret: Secret::copy(secret),
+                    };
+                }
+                self.wipe();
                 self.fail(now);
                 DENIED
             }
@@ -806,7 +926,7 @@ impl Service {
                             secret: Secret::copy(draft.secret.as_bytes()),
                             key,
                         };
-                        self.enrolling = Some(draft.name);
+                        self.making = Some(Making::Account(draft.name));
                         self.pending = Some((op, id));
                         // Dropped in place, which wipes it.
                         self.draft = None;
@@ -863,9 +983,11 @@ impl Service {
 
     fn fail(&mut self, now: u64) {
         self.failures = self.failures.saturating_add(1);
-        self.retry_at = now.saturating_add(delay_secs(self.failures) * self.hz);
-        // An unlocked session keeps its LOCK path; `locked` re-checks the budget.
+        self.retry_at = now.saturating_add(self.wait(self.failures));
+        // An unlocked session keeps its LOCK path, and so does what is being made;
+        // `locked` re-checks the budget.
         if self.failures >= MAX_FAILURES
+            && self.making.is_none()
             && !matches!(
                 self.state,
                 State::Unlocked | State::Unlocking | State::Locking

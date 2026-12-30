@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "8e640b0debb32bcbd48ad12e6d191439c39f8c60",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-settings-confirm",
+  "task": "Check the final Settings reply on both installed account starts without installation media.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The installer harness checks the completed serial logs for a service-confirmed saved value or service defaults. Retained logs reproduce the missing confirmation on both original starts and show recovery on both starts with the initial-read fix. This host replay does not establish hardware or release acceptance."
+}

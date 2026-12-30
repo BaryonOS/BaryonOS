@@ -1222,6 +1222,17 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// The decision for both: the draft becomes a new, unsaved document in the
     /// free slot `object`, and the stored version is left alone.
     pub fn keep_both(&mut self, object: u64, name: &[u8]) -> Result<(), Error> {
+        self.copy_to(object, name, false)
+    }
+
+    /// Start an unsaved personal copy of the complete verified text shown in
+    /// history, even if the caller requested only a short preview. The target
+    /// uses the usual free-slot and deletion checks and is not reserved.
+    pub fn copy_viewed_history(&mut self, object: u64, name: &[u8]) -> Result<(), Error> {
+        self.copy_to(object, name, true)
+    }
+
+    fn copy_to(&mut self, object: u64, name: &[u8], history: bool) -> Result<(), Error> {
         let loaded = self.loaded.ok_or(Error::NotLoaded)?;
         #[cfg(feature = "projects")]
         if self.routes(loaded.object) {
@@ -1229,17 +1240,48 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         }
         self.writable()?;
         let unchanged = !self.conflict && !self.is_dirty();
+        let length = if history {
+            if self.session.domain != 0
+                || object >= PER_DOMAIN as u64
+                || object == loaded.object
+                || self.stored.is_some()
+            {
+                return Err(Error::InvalidRequest);
+            }
+            if !unchanged {
+                return Err(Error::UnsavedChanges);
+            }
+            let text = self.viewed_history().ok_or(Error::InvalidRequest)?;
+            if crate::byuf::is_project(text.as_bytes())
+                || crate::byuf::is_project(&self.buffers.draft[..loaded.length])
+            {
+                return Err(Error::ProtectedProject);
+            }
+            let length = text.len();
+            if self.metadata()?.revision != loaded.revision {
+                return Err(Error::Conflict);
+            }
+            length
+        } else {
+            loaded.length
+        };
+        // Preserve the complete current draft until all fallible checks finish.
         self.start_draft(object, name, true, loaded.length)?;
         if unchanged {
             // What `discard_copy` puts back.
             self.buffers.original.copy_from_slice(self.buffers.draft);
             self.copied = Some(loaded);
         }
+        if history {
+            self.buffers.draft[..length].copy_from_slice(&self.buffers.staging[..length]);
+            self.buffers.draft[length..].fill(0);
+            self.loaded.as_mut().unwrap().length = length;
+        }
         self.forget_history();
         Ok(())
     }
 
-    /// The unsaved draft is a copy that `keep_both` made of an unchanged document.
+    /// The unsaved draft is a copy made from a clean document or its history.
     pub fn is_copy(&self) -> bool {
         self.copied.is_some()
     }
@@ -2301,6 +2343,11 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         let project = false;
         // The save of a project runs in the project service.
         if !project {
+            // A retained preview belongs to this volume connection. A conflict
+            // has a separate stored decision and must keep its comparison.
+            if self.stored.is_none() && self.viewed.is_some() {
+                self.forget_history();
+            }
             // The interrupted copy survives as an editable draft. A later
             // save failure must never roll those edits back to the source.
             self.copied = None;

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "7fad2633712c5c01b95ccffc71ba68cbb1bae003",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-history-copy",
+  "task": "Browse versions chronologically, save an earlier text separately and read a selected document",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Files keeps Current read-only and can duplicate an authorized earlier personal text without replacing the original. The KVM TEST installation on 5df8468e4c used the same Files executable (baac6fce5ec2, 196567 of 196608 executable bytes). Esc selected the saved copy on row three. Three Tabs reached Recently deleted and the editor wait failed. From a cold copy two Tabs reached Read through Open. Both sampled focus edges had contrast 11.25 to 1 against their adjacent background at 1280 by 720. Typing and Ctrl+S preserved the frame. F4 returned to writing. Esc preserved the list work area. No save acknowledgement occurred and the disk remained unchanged after shutdown. The copy at revision 1 matched revision 2 of the original, which retained revisions 3, 2 and 1. Host checks covered replacement rejection and the double-scale footer. The static stack estimate is 57136 of 57344 bytes with indirect calls excluded. The separate display probe stopped at step 104 on the initial hosted run. No new desktop document access or hardware evidence."
+}

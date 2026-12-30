@@ -909,10 +909,17 @@ fn run() -> ! {
         }
         .quiescent_with_apps(boot.app_count)
             && starts.due().is_none();
-        let resting = quiet.follow(quiescent, tick());
+        #[cfg(feature = "sign-in")]
+        let (busy, from) = (
+            sign_in.is_busy(),
+            [boot.registry, sign_in::SignIn::messages()],
+        );
+        #[cfg(not(feature = "sign-in"))]
+        let (busy, from) = (false, [boot.registry]);
+        let resting = quiet.follow(quiescent && !busy, tick());
         // A message wakes init at once; the end of a process shows at the next look.
         let ticks = if resting { REST_TICKS } else { 1 };
-        idle.rest(quiescent, &[boot.registry], ticks, &mut NativeIdle)
+        idle.rest(quiescent, &from, ticks, &mut NativeIdle)
             .unwrap_or_else(|_| fail(16));
     }
 }

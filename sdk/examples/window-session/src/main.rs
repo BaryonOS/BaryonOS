@@ -114,6 +114,8 @@ const INPUT_POLL_TICKS: u64 = 2;
 /// How often a desktop on which nothing happens looks at what comes without a message: its own
 /// slow timers, and the words that the kernel writes. Input and messages wake it at once.
 const REST_TICKS: u64 = 10;
+/// So long the compositor relies on the input service to call it.
+const CALL_TICKS: u64 = 100;
 /// Unanswered settings requests count as failed after this many ticks.
 const SETTINGS_TIMEOUT_TICKS: u64 = 300;
 
@@ -693,6 +695,8 @@ fn run() -> ! {
     let mut quiet = Quiet::default();
     // The input service promised to say when there is input, so asking for it can wait.
     let mut input_calls = false;
+    let mut called_at = 0;
+    let mut events_seen = 0;
     let mut app_pointer_capture: Option<usize> = None;
     let mut app_pointer_hover: Option<usize> = None;
     let mut input_backlog = false;
@@ -795,6 +799,10 @@ fn run() -> ! {
         }
         let mut ingress_empty = false;
         let mut received_this_pass = false;
+        // One look each second also ends a promise that got lost.
+        if input_calls && turn_now.saturating_sub(called_at) >= CALL_TICKS {
+            input_calls = false;
+        }
         if !input_calls && turn_now >= next_input_tick {
             next_input_tick = turn_now
                 .checked_add(INPUT_POLL_TICKS)
@@ -1309,6 +1317,7 @@ fn run() -> ! {
             let Some(reply) = services.and_then(service_reply) else {
                 break;
             };
+            received_this_pass = true;
             let message = (
                 reply.sender(),
                 reply.cap_count(),
@@ -1978,15 +1987,17 @@ fn run() -> ! {
             damage_pending: damage.has_pending() || scene.is_appearing(),
         }
         .quiescent();
+        let used = core::mem::replace(&mut events_seen, input_events) != input_events;
+        if !quiet.follow(quiescent && !used, now) {
+            input_calls = false;
+        } else if !input_calls {
+            input_calls = input.wake_me(None).unwrap_or_else(|_| fail(15));
+            called_at = now;
+        }
         #[cfg(feature = "sign-in")]
         {
             native::erase_stack();
             support::put(BETWEEN, 1);
-        }
-        if quiet.follow(quiescent, now) {
-            input_calls = input_calls || input.wake_me(None).unwrap_or_else(|_| fail(15));
-        } else {
-            input_calls = false;
         }
         if input_calls {
             let mut from = [boot.ingress, boot.input_reply, boot.ingress];
