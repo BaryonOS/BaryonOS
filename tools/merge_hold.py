@@ -127,6 +127,8 @@ RELEASE_PREFIX = "acceptance-released: "
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 SHA = re.compile(r"[0-9a-f]{40}")
 MAX_PAGES = 50
+MAX_UNLISTED_RUNS = 32
+MAX_DISCOVERY_READS = 64
 # Check runs of one commit (#494). Only Actions runs count (app_id filter): a queue commit gets
 # the jobs of every merge_group workflow, 77 on a comparable main push (25 Nov 2026) and at
 # most 158 with every matrix expanded. A commit that becomes main's head adds its push runs
@@ -864,7 +866,7 @@ def discover_unlisted_runs(token, repo, head_sha, listed):
         if suites.setdefault(run_id, suite) != suite:
             raise ValueError("inconsistent Actions check suites for one run")
     indexed = {run["id"]: run for run in listed}
-    if len(suites.keys() - indexed.keys()) > 32:
+    if len(suites.keys() - indexed.keys()) > MAX_UNLISTED_RUNS:
         raise ValueError("too many unlisted Actions runs to verify")
     for run_id, suite in sorted(suites.items()):
         run = indexed.get(run_id)
@@ -970,7 +972,8 @@ def gate_report(token, repo, pull, head_sha, plan, queue_branch=None):
     listed = fetch_listing(token, url, "workflow_runs", discovery=queue_branch is None)
     if queue_branch is None:
         # Even a complete set of workflow paths can omit a newer failed run (#1080).
-        listed.extend(discover_unlisted_runs(token, repo, head_sha, listed))
+        additional = list(discover_unlisted_runs(token, repo, head_sha, listed))
+        listed.extend(additional)
     candidates = {}
     passed, pending = [], []
     for run in listed:
@@ -985,8 +988,11 @@ def gate_report(token, repo, pull, head_sha, plan, queue_branch=None):
         if run_matches(run, repo, pull, head_sha, queue_branch):
             candidates.setdefault(path, []).append(run)
     newest = {}
-    if queue_branch is None and sum(len(runs) for runs in candidates.values() if len(runs) > 1) > 32:
-        raise ValueError("too many competing Actions runs to order")
+    if queue_branch is None:
+        # A double dispatch can need almost all direct reads for ordering alone.
+        refreshes = sum(len(runs) for runs in candidates.values() if len(runs) > 1)
+        if len(additional) + refreshes > MAX_DISCOVERY_READS:
+            raise ValueError("too many competing Actions runs to order")
     for path, runs in candidates.items():
         if queue_branch is None and len(runs) > 1:
             runs = [refresh_competitor(token, repo, pull, head_sha, run) for run in runs]

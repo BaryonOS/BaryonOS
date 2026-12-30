@@ -561,6 +561,21 @@ impl Layout {
             height: d::ROW_HEIGHT,
         }
     }
+    // Include each stop in its revision's pointer and accessibility target.
+    pub(crate) fn history_target(&self, selector: usize, count: usize) -> Rect {
+        let mut r = self.history_slot(selector);
+        if self.height >= 360 && count == 2 {
+            let half = d::GAP / 2;
+            if selector == 2 {
+                r.x -= half;
+                r.width += half;
+            } else {
+                r.width += d::GAP - half;
+            }
+            r.height = self.preview.y - r.y;
+        }
+        r
+    }
     pub(crate) fn for_workspace(viewport: Viewport, screen: Screen, deleted: usize) -> Self {
         let mut layout = Self::for_screen(viewport, screen);
         if screen == Screen::Deleted && deleted > layout.deleted_rows() {
@@ -725,6 +740,22 @@ impl Layout {
             }
         }
         Some((index, row))
+    }
+
+    // Only the matching clean draft may supply text, in either column.
+    fn excerpt<'a>(&self, view: &View<'a>, index: usize) -> Option<&'a str> {
+        if matches!(view.workspace.file_detail, Some((_, _, _, true)))
+            && view.can_inspect
+            && !view.protected
+            && !view.document_dirty
+            && !view.saving
+        {
+            let (selected, row) = self.detail(view)?;
+            if selected == index && row.revision == view.revision {
+                return view.contents;
+            }
+        }
+        None
     }
 
     fn detail_text<'a>(&self, view: &View<'a>) -> Option<(usize, &'a str)> {
@@ -1395,6 +1426,17 @@ impl<'a> Frame<'a> {
                                     self.view.workspace.size(object),
                                 );
                                 metadata.0.as_str()
+                            } else if layout.detail_x.is_some()
+                                && self.view.workspace.query_len == 0
+                                && row.physical(paint.scale).intersects(paint.rect)
+                            {
+                                let font = (Size::Small, Weight::Regular);
+                                match layout.excerpt(&self.view, index) {
+                                    Some(text) if !text.is_empty() && !text.starts_with('\n') => {
+                                        split_line(text, room, paint.scale, font).0
+                                    }
+                                    _ => ui.fs_item(),
+                                }
                             } else {
                                 ui.fs_item()
                             };
@@ -2230,21 +2272,18 @@ impl<'a> Frame<'a> {
                             self.view.can_use_stored(),
                         );
                     } else if let Some(stat) = workspace.metadata() {
-                        for i in 1..=stat.history_count.min(volume_core::HISTORY) {
+                        let count = stat.history_count.min(volume_core::HISTORY);
+                        for i in 1..=count {
                             out.push(
                                 &(
                                     SemanticId::HistoryVersion(i),
                                     Role::Button,
                                     Some(Focus::HistoryVersion(i)),
                                 ),
-                                if i == 1 {
-                                    ui.editor_previous()
-                                } else {
-                                    ui.editor_earlier()
-                                }, // The chosen version says which revision it is.
+                                workspace.history_labels[i - 1].as_str(),
                                 (i == workspace.selected_history())
                                     .then(|| workspace.comparison_sides[1].as_str()),
-                                &l.history_slot(i),
+                                &l.history_target(i, count),
                                 true,
                             );
                         }
@@ -2962,17 +3001,22 @@ enum ButtonStyle {
     Secondary,
     Danger,
 }
+pub(crate) type Label = LabelBuffer<112>;
+// The longest shipped revision prefix plus a space and 20 digits takes 41 bytes.
+// These labels live in every controller copy on the bounded Files startup stack.
+pub(crate) type RevisionLabel = LabelBuffer<48>;
+
 #[derive(Clone, Copy)]
-pub(crate) struct Label {
-    bytes: [u8; 112],
+pub(crate) struct LabelBuffer<const N: usize> {
+    bytes: [u8; N],
     // Small on purpose: the native 64 KiB stack holds many labels.
     len: u8,
     full: bool,
 }
-impl Label {
+impl<const N: usize> LabelBuffer<N> {
     pub(crate) const fn new() -> Self {
         Self {
-            bytes: [0; 112],
+            bytes: [0; N],
             len: 0,
             full: false,
         }
@@ -2982,7 +3026,7 @@ impl Label {
     }
 }
 // Labels need only text and whole numbers; `core::fmt` costs 3 KiB of code.
-impl Label {
+impl<const N: usize> LabelBuffer<N> {
     /// Adds the whole `value`. The first one without room ends the label.
     pub(crate) fn text(&mut self, value: &str) -> &mut Self {
         self.append(value.as_bytes())
@@ -3050,7 +3094,7 @@ pub(crate) fn deleted_title(entry: &nieuw_os_document_session::volume::Deleted) 
     label.text("#").number(entry.object).text(" · ").text(name);
     label
 }
-impl Label {
+impl<const N: usize> LabelBuffer<N> {
     #[inline(never)]
     pub(crate) fn revision(&mut self, value: u64) -> &mut Self {
         self.text(UI.editor_revision()).text(" ").number(value)
@@ -3139,6 +3183,9 @@ impl Paint<'_> {
             self.text_in(x, y, value, font, color);
             return;
         }
+        self.with_ellipsis(x, y, value, limit, font, color);
+    }
+    fn with_ellipsis(&mut self, x: u32, y: u32, value: &str, limit: u32, font: Font, color: u32) {
         let reserve = font.measure("…");
         let mut end = 0;
         for (at, ch) in value.char_indices() {
@@ -3507,15 +3554,47 @@ impl Paint<'_> {
                         d::ROW_RADIUS,
                     );
                 } else if let Some(stat) = &workspace.metadata {
-                    for i in 1..=stat.history_count {
-                        let mut label = Label::new();
-                        label.revision(stat.history[i - 1].revision);
-                        self.choice(
-                            l.history_slot(i),
-                            label.as_str(),
-                            matches!(view.focus, Focus::HistoryVersion(at) if at == i),
-                            workspace.selected_history() == i,
+                    let count = stat.history_count.min(volume_core::HISTORY);
+                    let first = l.history_slot(1);
+                    let track = l.history_target(1, count).height > first.height;
+                    let palette = self.colors.palette;
+                    if track {
+                        self.fill(
+                            Rect {
+                                x: first.x + first.width / 2,
+                                y: l.preview.y - 9,
+                                width: l.history_slot(2).x - first.x,
+                                height: 2,
+                            },
+                            palette.muted,
                         );
+                    }
+                    for i in 1..=count {
+                        let r = l.history_slot(i);
+                        let selected = workspace.selected_history() == i;
+                        self.choice(
+                            r,
+                            workspace.history_labels[i - 1].as_str(),
+                            matches!(view.focus, Focus::HistoryVersion(at) if at == i),
+                            selected,
+                        );
+                        if track {
+                            let radius = if selected { 5 } else { 3 };
+                            self.rounded(
+                                Rect {
+                                    x: r.x + r.width / 2 - radius,
+                                    y: l.preview.y - 8 - radius,
+                                    width: 2 * radius,
+                                    height: 2 * radius,
+                                },
+                                if selected {
+                                    palette.accent
+                                } else {
+                                    palette.muted
+                                },
+                                radius,
+                            );
+                        }
                     }
                 }
                 self.comparison(view, l);
@@ -3754,7 +3833,7 @@ impl Paint<'_> {
         let width = layout.width - left - x;
         // Only the current authorised page may contribute metadata. Do not
         // fetch document contents when rendering the list.
-        if let Some((_, item)) = layout.detail(view) {
+        if let Some((index, item)) = layout.detail(view) {
             let (metadata, start) = file_metadata(item.revision, view.workspace.size(item));
             let mut shown = metadata.as_str();
             let name = readable(item.name.get(..item.name_length));
@@ -3790,20 +3869,29 @@ impl Paint<'_> {
             let scale = self.scale.factor();
             if self.rect.y < (line_y + 3 * d::LINE_HEIGHT) * scale
                 && self.rect.y + self.rect.height > line_y * scale
-                && matches!(view.workspace.file_detail, Some((_, _, _, true)))
-                && view.can_inspect
-                && !view.protected
-                && !view.document_dirty
-                && !view.saving
-                && view.revision == item.revision
             {
-                let mut text = view.contents.unwrap_or("");
+                let mut text = layout.excerpt(view, index).unwrap_or("");
                 for i in 0..3 {
                     let y = line_y + i * d::LINE_HEIGHT;
                     if text.is_empty() || y + d::LINE_HEIGHT > bottom {
                         break;
                     }
                     let (line, rest) = split_line(text, width, self.scale, BODY);
+                    if !rest.is_empty() && (i == 2 || y + 2 * d::LINE_HEIGHT > bottom) {
+                        if self.rect.y + self.rect.height > y * scale
+                            && self.rect.x + self.rect.width > divider * scale
+                        {
+                            self.with_ellipsis(
+                                x,
+                                y,
+                                line,
+                                width * scale,
+                                self.font(BODY.0, BODY.1),
+                                p.text,
+                            );
+                        }
+                        break;
+                    }
                     self.label(x, y, line, p.text);
                     text = rest;
                 }
@@ -5269,6 +5357,15 @@ mod tests {
     use super::{lines_in, Label, Layout, Scale, Screen, Viewport, SMALL, SMALL_PITCH};
     extern crate std;
     use std::{format, string::String, vec::Vec};
+
+    #[test]
+    fn revision_button_keeps_all_digits() {
+        let mut label = super::RevisionLabel::new();
+        assert_eq!(
+            label.revision(u64::MAX).as_str(),
+            format!("{} {}", super::UI.editor_revision(), u64::MAX)
+        );
+    }
 
     #[test]
     fn space_readout_fits_one_compact_line() {
