@@ -112,6 +112,25 @@ pub(super) fn start(s: &mut State, epoch: u64) -> Result<(), i64> {
     Ok(())
 }
 
+/// The tick and the state of the link at the last sample.
+type Looked = (u64, Option<u64>, [bool; 3]);
+static mut LOOKED: Option<Looked> = None;
+/// This runs at every kernel entry, and reading a page of a process is slow. A sample can
+/// differ from the last one only when the service or the compositor just ran, the link
+/// changed or a tick passed. What the kernel itself does to these processes, such as an end,
+/// a replacement or giving up on the service, can wait for that tick.
+fn may_differ(s: &State) -> bool {
+    let link = [
+        network::online(),
+        network::cable_out(),
+        network::link_exhausted(),
+    ];
+    let now = (s.ticks, network::usable_link_epoch(), link);
+    // SAFETY: as for RECORD: KERNEL held with IF=0 in the nonreentrant poll, value only.
+    let before = unsafe { ptr::addr_of_mut!(LOOKED).replace(Some(now)) };
+    before != Some(now) || s.current == NET || s.current == COMP
+}
+
 /// Samples the service's lease report when it is consistent (even sequence)
 /// and prints the record on every change. Untrusted words may only change
 /// what is displayed and the address offered to a replacement of the same
@@ -119,6 +138,9 @@ pub(super) fn start(s: &mut State, epoch: u64) -> Result<(), i64> {
 /// kernel action.
 pub(super) fn poll(s: &mut State) {
     tick(s);
+    if !may_differ(s) {
+        return;
+    }
     if s.processes[NET].status == Status::Dead {
         if *record() != Some(DOWN) {
             *record() = Some(DOWN);

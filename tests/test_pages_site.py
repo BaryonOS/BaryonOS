@@ -256,12 +256,11 @@ class PagesSiteTests(unittest.TestCase):
         for prefix in ("", "nl", "de", "fr", "es"):
             with self.subTest(prefix=prefix):
                 page = self.pages[SITE / prefix / "index.html"]
-                lead, story = page.split('id="calculator"', 1)
+                lead, story = page.split('id="story"', 1)
                 self.assertIn("europ", lead.split('class="home-kicker"', 1)[1].casefold())
                 opening, evidence = lead.split('id="far"', 1)
                 self.assertIn('src="/assets/h16-desk-1366-licht.jpg"', opening)
                 self.assertIn('srcset="/assets/h16-desk-1366-donker.jpg"', opening)
-                self.assertIn('/docs/design/', opening)
                 self.assertIn('Horizon 1.6', opening)
                 self.assertIn('src="/assets/native-desktop.png"', evidence)
                 self.assertNotIn('study-windows.webp', evidence)
@@ -272,12 +271,18 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn('/docs/functions/', lead)
                 self.assertIn('/docs/apps/', lead)
                 self.assertIn('class="home-availability"', lead)
-                self.assertIn('/docs/future/#travel', lead)
+                self.assertIn('/docs/future/#travel', story)
                 self.assertIn('id="travel"', self.pages[SITE / prefix / 'docs/future/index.html'])
-                sections = ['daily', 'permission', 'story', 'far', 'calculator']
+                # The facts come first, in statements: no section opens with a question.
+                sections = ['facts', 'state', 'far', 'different', 'permission', 'daily', 'keep', 'story']
+                article = page.split('<article class="home-story"', 1)[1].split("</article>", 1)[0]
+                headings = re.findall(r"<h[1-3][^>]*>(.*?)</h[1-3]>", article)
+                self.assertEqual([heading for heading in headings if "?" in heading], [])
+                for column in ("is", "may", "plan"):
+                    self.assertRegex(article, rf'<div class="{column}"><h3>[^<]+</h3><ul><li>')
                 offsets = [page.index(f'id="{key}"') for key in sections]
                 self.assertEqual(offsets, sorted(offsets))
-                cover = opening.split('id="daily"', 1)[0]
+                cover = opening.split('id="facts"', 1)[0]
                 self.assertEqual(cover.count("<picture>"), 1)
                 self.assertNotIn("h16-now-", opening)
                 self.assertNotIn("study-windows", opening)

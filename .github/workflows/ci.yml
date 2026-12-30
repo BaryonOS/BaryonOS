@@ -247,8 +247,10 @@ jobs:
               cargo +1.100.0 llvm-cov nextest --locked -p boot-protocol -p elf-loader-core -p fill-once -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p nvme-driver -p baryon-os-ahci -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml \
                 --config-file "$config" --user-config-file "$config" --ignore-default-filter \
                 --test-threads=4 --retries 0 --no-fail-fast --status-level skip --no-tests=fail
-            # Over a third of the report is indentation, and it had grown to its size limit below.
-            sed -i 's/^ *//' build/coverage-raw/rust-cobertura.xml
+            # The report had grown to its size limit below (#1837). Indentation goes, and so does each
+            # method: its lines are also in its class, only the count per function is lost. The empty
+            # list stays, as in the Python report.
+            sed -i -e 's/^ *//' -e '/^<method .*[^/]>$/,/^<\/method>$/d' build/coverage-raw/rust-cobertura.xml
             # Thread contention for coverage counters made these crash tests take most of this step (#494).
             CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
               cargo +1.100.0 test --locked -p volume-core --test crash
@@ -491,7 +493,7 @@ jobs:
           if-no-files-found: error
           path: build/coverage-raw/rust-cobertura.xml
           required-paths: build/coverage-raw/rust-cobertura.xml
-          # main reached 6,197,910 bytes on 24 Dec 2026, about 4.0 million without indentation. Ceiling: 7 MiB
+          # main reached 5,751,769 bytes on 30 Dec 2026, about 2.0 million without methods. Ceiling: 7 MiB
           # (MAX_TOTAL_BYTES 8 MiB - MAX_FILE_BYTES 1 MiB in tools/ci_evidence.py).
           max-file-bytes: '6291456'
       - name: Preserve Python coverage artifact
