@@ -1512,7 +1512,8 @@ def press_drawn(qmp, directory: Path, key: str, deadline: float) -> None:
         if now == last != before:
             return
         if time.monotonic() >= deadline:
-            raise TimeoutError(f"the screen did not settle after the key {key}")
+            seen = b" ".join(FAILURE.findall(serial_head(directory / "serial.txt"))).decode()
+            raise TimeoutError(f"the screen did not settle after the key {key}; failures in the log: {seen or 'none'}")
         last = now
 
 

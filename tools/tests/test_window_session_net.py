@@ -1155,6 +1155,8 @@ class DrawingGuest:
 
     def command(self, name, arguments):
         if name == "send-key":
+            if self.waiting:
+                raise AssertionError("a key before the last one was drawn")
             self.sent.append(arguments)
             self.waiting += self.draws
         else:
@@ -1171,6 +1173,7 @@ class DrawingGuest:
 MOTION = [{"type": "qcode", "data": key} for key in runner.run_settings.MOTION_KEYS]
 MOTION_CONTROL = {"actions": [{"keys": list(runner.run_settings.MOTION_KEYS)}], "trace": [
     {"request": {"execute": "qmp_capabilities", "id": 1}, "response": {"return": {}, "id": 1}},
+    {"request": {"execute": "screendump", "arguments": {"filename": "key.ppm"}}, "response": {"return": {}}},
     *({"request": {"execute": "send-key", "arguments": {"keys": [key], "hold-time": 30}, "id": index},
        "response": {"return": {}, "id": index}} for index, key in enumerate(MOTION, 2))]}
 NOT_SAVED = SHOWN | runner.NOT_SAVED
@@ -1235,7 +1238,7 @@ class SettingsRecovery(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, "sleep"):
             hook = runner.SettingsInput(Path(temporary), float("inf"),
-                                        connect=lambda directory, *_: (DrawingGuest(directory, sent), None))
+                                        connect=lambda directory, *_: (DrawingGuest(directory, sent, 40), None))
             hook(MANIFESTS + window("SETTINGS:SHOWN", 0), None)
             self.assertEqual(sent, [])
             hook(BEFORE, None)
@@ -1251,12 +1254,12 @@ class SettingsRecovery(unittest.TestCase):
                 guest = DrawingGuest(Path(temporary), [], draws)
                 for key in runner.run_settings.MOTION_KEYS:
                     runner.press_drawn(guest, Path(temporary), key, 1)
-                    self.assertEqual(guest.waiting, 0)
                 self.assertEqual([arguments["keys"] for arguments in guest.sent], [[key] for key in MOTION])
 
     def test_a_key_that_changes_nothing_ends_at_the_deadline(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, "sleep"), \
-                self.assertRaisesRegex(TimeoutError, "after the key f3"):
+                self.assertRaisesRegex(TimeoutError, "after the key f3.*KERNEL:FAIL:PAGE"):
+            (Path(temporary) / "serial.txt").write_bytes(b"KERNEL:FAIL:PAGE\n")
             runner.press_drawn(DrawingGuest(Path(temporary), [], 0), Path(temporary), "f3", 0)
 
 
@@ -1401,7 +1404,7 @@ class SettingsFailurePaths(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, "sleep"):
             hook = runner.SettingsInput(Path(temporary), float("inf"),
-                                        connect=lambda directory, *_: (DrawingGuest(directory, sent), None),
+                                        connect=lambda directory, *_: (DrawingGuest(directory, sent, 40), None),
                                         case="settings-write-fail")
             hook(BEFORE, None)
             self.assertEqual(sent, [])
