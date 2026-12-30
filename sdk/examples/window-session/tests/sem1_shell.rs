@@ -552,7 +552,7 @@ fn orbit_power_opens_only_the_trusted_session_and_respects_lock() {
 }
 
 #[test]
-fn orbit_clock_tracks_utc_dates_and_moves_with_its_notification_target() {
+fn orbit_clock_tracks_utc_dates_and_leaves_its_click_to_the_shell() {
     use nieuw_os_graphics::text::labels::UI;
     use nieuw_os_window_session::orbit::Orbit;
 
@@ -560,7 +560,7 @@ fn orbit_clock_tracks_utc_dates_and_moves_with_its_notification_target() {
         let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
         let status = Orbit::new(w, h, s).status;
         assert_eq!(scene.clock_bounds(), status);
-        assert!(scene.desktop_control_at(status.x as u32 + 1, status.y as u32 + 1));
+        assert!(!scene.desktop_control_at(status.x as u32 + 1, status.y as u32 + 1));
         assert!(!scene.desktop_control_at(w - 100 * s, 12 * s));
         for (unix, en, nl) in [
             (0, "Thu 1 Jan", "do 1 jan"),

@@ -1,7 +1,7 @@
 //! Personal quick controls write only allowlisted action IDs, never values,
 //! arguments or capabilities. Unsupported records stay untouched until this UI
 //! understands their full contents; filtering unknown IDs would lose future pins.
-use crate::settings::{PinState, Settings, PINNABLE};
+use crate::settings::{PinState, Settings, DEFAULT_PINS, PINNABLE};
 use nieuw_os_sdk_runtime::preferences::{Binding, Client, Poll, Transport};
 use zeroize::Zeroize;
 
@@ -104,7 +104,8 @@ impl<T: Transport> PersonalPins<T> {
         let (revision, length) = self.client.take_read(&mut data[..]).ok()?;
         let mut pins = [0; PINNABLE.len()];
         if revision == 0 && length == 0 {
-            return Some((0, pins));
+            // Nothing was ever chosen. Without a single pin the record has its prefix.
+            return Some((0, DEFAULT_PINS));
         }
         let ids = data[..length].strip_prefix(PREFIX)?;
         for (i, &id) in ids.iter().enumerate() {

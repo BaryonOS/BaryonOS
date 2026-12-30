@@ -182,6 +182,7 @@ pub enum Target {
     StopMotion,
     Quick,
     EditPins,
+    Notifications,
     Pin(usize),
     TextSize,
     PointerSize,
@@ -215,6 +216,7 @@ impl Target {
             Self::StopMotion => 97,
             Self::Quick => 98,
             Self::EditPins => 99,
+            Self::Notifications => 80,
             Self::Pin(i) => 100 + i as u8,
             Self::TextSize => 79,
             Self::Lock => 81,
@@ -246,6 +248,7 @@ impl Target {
             97 => Self::StopMotion,
             98 => Self::Quick,
             99 => Self::EditPins,
+            80 => Self::Notifications,
             100..=111 => Self::Pin((action - 100) as usize),
             79 => Self::TextSize,
             81 => Self::Lock,
@@ -278,6 +281,7 @@ impl Target {
             Self::Search => UI.find_settings(),
             Self::Quick => UI.quick_controls(),
             Self::EditPins => UI.edit_pins(),
+            Self::Notifications => UI.notifications(),
             Self::Pin(i) => PINNABLE[i].label(theme, reduced_motion, pointer),
             Self::Category(i) => category_name(&UI, i),
             Self::About => UI.about(),
@@ -321,6 +325,7 @@ impl Target {
             Self::About
             | Self::Quick
             | Self::EditPins
+            | Self::Notifications
             | Self::Pin(_)
             | Self::Theme
             | Self::Motion
@@ -710,6 +715,15 @@ pub(super) const PINNABLE: [Target; 12] = [
     Target::Language,
     Target::TimeZone,
 ];
+/// Quick controls of a person who has not chosen any. They are stored only with a choice.
+pub(super) const DEFAULT_PINS: [u8; PINNABLE.len()] = {
+    let mut pins = [0; PINNABLE.len()];
+    pins[0] = Target::Theme.action();
+    pins[1] = Target::TextSize.action();
+    pins[2] = Target::Motion.action();
+    pins[3] = Target::BlankTimer.action();
+    pins
+};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Quick {
     Closed,
@@ -757,7 +771,7 @@ impl Settings {
         Self {
             quick: Quick::Closed,
             pin_state: PinState::Local,
-            pins: [0; PINNABLE.len()],
+            pins: DEFAULT_PINS,
             input: Input::DEFAULT,
             timers: Timers::DEFAULT,
             region: Region::DEFAULT,
@@ -794,7 +808,12 @@ impl Settings {
             .unwrap_or(self.pins.len())]
     }
     pub(super) fn reset_personal(&mut self, state: PinState) {
-        self.pins.fill(0);
+        // What was chosen is not known while it loads or cannot be read.
+        self.pins = if state == PinState::Local {
+            DEFAULT_PINS
+        } else {
+            [0; PINNABLE.len()]
+        };
         self.pin_state = state;
         if self.quick != Quick::Closed {
             self.quick = Quick::Controls;
@@ -804,7 +823,7 @@ impl Settings {
     pub(super) fn leave_quick(&mut self, forget: bool) {
         if forget {
             self.pin_state = PinState::Local;
-            self.pins.fill(0);
+            self.pins = DEFAULT_PINS;
         }
         self.quick = Quick::Closed;
     }
@@ -1320,8 +1339,10 @@ impl Settings {
                 for (slot, &id) in out[1..].iter_mut().zip(self.pins()) {
                     *slot = Target::from_action(id);
                 }
+                let after = 1 + self.pins().len();
+                out[after] = Some(Target::Notifications);
                 if self.changed.is_some() {
-                    out[1 + self.pins().len()] = Some(Target::UndoChange);
+                    out[after + 1] = Some(Target::UndoChange);
                 }
             }
             return out;
