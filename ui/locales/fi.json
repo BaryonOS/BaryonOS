@@ -403,6 +403,11 @@
    "source": "d4a64218",
    "status": "ai-verified"
   },
+  "fs_no_versions": {
+   "text": "Ei vielä aiempia versioita.",
+   "source": "864fd57c",
+   "status": "machine-translated"
+  },
   "fs_preview_unavailable_compact": {
    "text": "Ei esikatselua. Mitään ei palautettu.",
    "source": "2d76e57d",
@@ -2757,6 +2762,11 @@
    "text": "Nämä valinnat säilyvät uudelleenkäynnistyksen jälkeen.",
    "source": "8db08d78",
    "status": "ai-verified"
+  },
+  "none_saved": {
+   "text": "Valintoja ei ole vielä tallennettu.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
   },
   "no_access": {
    "text": "Käyttöoikeustiedot eivät ole käytettävissä.",

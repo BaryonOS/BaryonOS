@@ -403,6 +403,11 @@
    "source": "d4a64218",
    "status": "ai-verified"
   },
+  "fs_no_versions": {
+   "text": "Ancora nessuna versione precedente.",
+   "source": "864fd57c",
+   "status": "machine-translated"
+  },
   "fs_preview_unavailable_compact": {
    "text": "Nessuna anteprima. Nulla ripristinato.",
    "source": "2d76e57d",
@@ -2757,6 +2762,11 @@
    "text": "Queste scelte restano dopo il riavvio.",
    "source": "8db08d78",
    "status": "ai-verified"
+  },
+  "none_saved": {
+   "text": "Nessuna scelta è ancora salvata.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
   },
   "no_access": {
    "text": "Informazioni sugli accessi non disponibili.",

@@ -1302,10 +1302,10 @@ fn the_restart_label_follows_the_settings_service() {
     for status in [UNAVAILABLE, FAILED, REJECTED] {
         assert_eq!(connected(status, 0).detail(), UI.temporary(), "{status}");
     }
-    // A blank or corrupt store answers with defaults: nothing is stored until
-    // a SET is confirmed.
+    // An empty store and a damaged one both answer with defaults. Only the
+    // empty one takes a choice, so the page promises nothing before a SET.
     let mut shell = connected(DEFAULTED, encode(proto::defaults()));
-    assert_eq!(shell.detail(), UI.temporary());
+    assert_eq!(shell.detail(), UI.none_saved());
     click_theme(&mut shell);
     let (set, frame) = request(&mut shell);
     assert_eq!(set.op, proto::OP_SET);

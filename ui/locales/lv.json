@@ -403,6 +403,11 @@
    "source": "d4a64218",
    "status": "ai-verified"
   },
+  "fs_no_versions": {
+   "text": "Agrāku versiju vēl nav.",
+   "source": "864fd57c",
+   "status": "machine-translated"
+  },
   "fs_preview_unavailable_compact": {
    "text": "Nav priekšskatījuma; nav atjaunots",
    "source": "2d76e57d",
@@ -2757,6 +2762,11 @@
    "text": "Pēc restartēšanas šīs izvēles saglabājas.",
    "source": "8db08d78",
    "status": "ai-verified"
+  },
+  "none_saved": {
+   "text": "Vēl nav saglabātu izvēļu.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
   },
   "no_access": {
    "text": "Piekļuves informācija nav pieejama.",

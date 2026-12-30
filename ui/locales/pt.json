@@ -403,6 +403,11 @@
    "source": "d4a64218",
    "status": "ai-verified"
   },
+  "fs_no_versions": {
+   "text": "Ainda não há versões anteriores.",
+   "source": "864fd57c",
+   "status": "machine-translated"
+  },
   "fs_preview_unavailable_compact": {
    "text": "Sem pré-visualização. Nada reposto.",
    "source": "2d76e57d",
@@ -2757,6 +2762,11 @@
    "text": "Estas escolhas mantêm-se após reiniciar.",
    "source": "8db08d78",
    "status": "ai-verified"
+  },
+  "none_saved": {
+   "text": "Ainda não há escolhas guardadas.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
   },
   "no_access": {
    "text": "Informação de acesso indisponível.",

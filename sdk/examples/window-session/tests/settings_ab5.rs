@@ -1,6 +1,7 @@
 //! Orbitaal settings token and native raster contracts. The old illustrative
 //! permission matrix is deliberately absent: a product cannot display grants
 //! or recovery material that no trusted service supplied.
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::{tokens, Canvas, Font, Rect, Size, Weight};
 use nieuw_os_window_session::settings::{self, colors, Settings, Target, Theme, View, THEMES};
 
@@ -82,6 +83,7 @@ fn render(state: &Settings, scale: u32) -> Vec<u32> {
             app_count: 2,
             network_detail: "Netwerk niet beschikbaar",
             persistent: false,
+            kept: UI.temporary(),
         },
     );
     pixels
@@ -103,6 +105,7 @@ fn keyboard_focus_distinguishes_controls_from_rows() {
                 app_count: 2,
                 network_detail: "",
                 persistent: false,
+                kept: UI.temporary(),
             };
             let entries = state.controls(area, scale, view);
             for target in [
@@ -169,6 +172,7 @@ fn settings_use_orbital_symbols() {
                 app_count: 2,
                 network_detail: "",
                 persistent: false,
+                kept: UI.temporary(),
             },
         );
         let row = |target| {
@@ -273,6 +277,7 @@ fn raster_uses_the_selected_theme_in_both_columns_at_both_scales() {
                         app_count: 2,
                         network_detail: "Netwerk niet beschikbaar",
                         persistent: false,
+                        kept: UI.temporary(),
                     },
                 )
                 .into_iter()
@@ -390,6 +395,7 @@ fn settings_search_keeps_the_same_action_for_both_languages() {
                     app_count: 2,
                     network_detail: "",
                     persistent: false,
+                    kept: UI.temporary(),
                 },
             )[1]
             .unwrap();
@@ -439,6 +445,7 @@ fn about_aliases_keep_the_active_label_and_open_on_enter() {
                 app_count: 2,
                 network_detail: "",
                 persistent: false,
+                kept: UI.temporary(),
             },
         )[1]
         .unwrap();
@@ -529,6 +536,7 @@ fn action_aliases_follow_existing_matches_without_duplicate_categories() {
                 app_count: 5,
                 network_detail: "",
                 persistent: false,
+                kept: UI.temporary(),
             },
         );
         let rows: Vec<_> = entries.iter().flatten().map(|e| e.target).collect();
@@ -564,6 +572,7 @@ fn horizon_navigation_keeps_category_ids_and_uses_space_for_group_headings() {
         app_count: 2,
         network_detail: "",
         persistent: true,
+        kept: UI.saved(),
     };
     for scale in [1, 2] {
         for h in [456, 540, 610, 676, 690] {
@@ -611,6 +620,7 @@ fn rows_start_below_the_whole_explanation_and_close_keeps_its_text() {
                         app_count: 8,
                         network_detail,
                         persistent: true,
+                        kept: UI.saved(),
                     };
                     let [detail, note, ..] = state.text_bounds(area, scale, view);
                     let end = |b: Rect| b.y + b.height as i32;
@@ -662,6 +672,7 @@ fn a_row_shows_the_whole_value_of_its_setting() {
                 app_count: 2,
                 network_detail: "",
                 persistent: true,
+                kept: UI.saved(),
             };
             let mut pixels = vec![0; (area.width * area.height) as usize];
             let mut c = Canvas::new(area, &mut pixels).unwrap();
@@ -714,6 +725,7 @@ fn every_page_can_be_read_and_reached_at_every_text_size() {
                     app_count: 5,
                     network_detail: "",
                     persistent: true,
+                    kept: UI.saved(),
                 };
                 let count = state.controls(area, scale, view).iter().flatten().count();
                 for focus in 0..count {
@@ -759,6 +771,7 @@ fn settings_page_keys_move_only_when_another_page_is_available() {
         app_count: 5,
         network_detail: "",
         persistent: true,
+        kept: UI.saved(),
     };
     let area = Rect::new(0, 0, 800, 456);
     view.focus = state
@@ -789,6 +802,7 @@ fn compact_empty_search_on_a_small_panel_has_no_page() {
         app_count: 5,
         network_detail: "",
         persistent: true,
+        kept: UI.saved(),
     };
     for width in [800, 200] {
         assert!(state.turns(Rect::new(0, 0, width, 112), 1, view).is_none());

@@ -403,6 +403,11 @@
    "source": "d4a64218",
    "status": "ai-verified"
   },
+  "fs_no_versions": {
+   "text": "Inga tidigare versioner ännu.",
+   "source": "864fd57c",
+   "status": "machine-translated"
+  },
   "fs_preview_unavailable_compact": {
    "text": "Ingen förhandsvisning. Ej återställt.",
    "source": "2d76e57d",
@@ -2757,6 +2762,11 @@
    "text": "De här valen finns kvar efter omstart.",
    "source": "8db08d78",
    "status": "ai-verified"
+  },
+  "none_saved": {
+   "text": "Inga val har sparats än.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
   },
   "no_access": {
    "text": "Åtkomstinformationen är inte tillgänglig.",

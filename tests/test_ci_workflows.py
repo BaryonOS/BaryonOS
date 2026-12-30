@@ -2585,6 +2585,24 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
             with self.subTest(file=name):
                 self.assertEqual(sum(fnmatch.fnmatchcase(name, pattern) for pattern in patterns), 1)
 
+    def test_every_host_test_file_runs(self):
+        """A file in tests/ that no workflow names goes stale unseen (#2293)."""
+        # Only what a step runs counts: not a path filter, a comment or the tests/ of another directory.
+        scripts = [step["run"] for path in (ROOT / ".github/workflows").glob("*.yml")
+                   for job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].values()
+                   for step in job.get("steps", []) if "run" in step]
+        patterns = set()
+        for script in scripts:
+            text = re.sub(r"(?m)^\s*#.*$", "", script)
+            patterns.update(re.findall(r"(?<![\w./-])tests[./](test_\w+)", text))
+            patterns.update(re.findall(r"-s tests -p ['\"]?(test_[^\s'\"]+)\.py", text))
+            for names in re.findall(r"for pattern in(.*?); do\n\s*coverage run [^\n]* -s tests ", text, re.DOTALL):
+                patterns.update(re.findall(r"(test_[^\s'\"]+)\.py", names))
+        self.assertGreater(len(patterns), 40)
+        forgotten = [path.name for path in sorted((ROOT / "tests").glob("test*.py"))
+                     if not any(fnmatch.fnmatchcase(path.stem, pattern) for pattern in patterns)]
+        self.assertEqual(forgotten, [])
+
     def test_host_python_lane_contract_rejects_weakened_steps(self):
         """The lane pin fails for a dropped command, a backgrounded tools/tests run, a bare wait, a
         tools/tests failure that skips the lane waits and logs, a kept printed log or a lane that continues."""

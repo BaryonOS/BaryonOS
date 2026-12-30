@@ -2300,7 +2300,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         parked, app_keys = tuple(pointer), {
                             role: numbers(observed_serial(), f"WINDOW:{role}:KEYS")[-1]
                             for role in ("MATERIAL", "CALCULATOR")}
-                        tap(1064, 701)
+                        tap(1029, 701)
                         wait("board-open", lambda raw, s: comp(raw).get("SHELL_READY") == 1,
                              image_check=lambda image: crop(image, (0, 480, 1280, 240))
                              != crop(captured["board-before"], (0, 480, 1280, 240)))

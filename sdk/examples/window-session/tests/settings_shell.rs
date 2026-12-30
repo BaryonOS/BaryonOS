@@ -751,6 +751,7 @@ fn category_rows(query: &str) -> Vec<usize> {
         app_count: 2,
         network_detail: "",
         persistent: true,
+        kept: UI.saved(),
     };
     let entries = Settings::new().controls(Rect::new(0, 0, 960, 690), 1, view);
     let rows: Vec<_> = entries
@@ -1099,7 +1100,9 @@ fn quick_controls_use_real_settings_and_forget_the_selection_at_lock() {
         let mut shell = enter(d);
         choose(&mut shell, d, UI.system());
         choose(&mut shell, d, UI.quick_controls());
+        let usual = shell.settings().pins().to_vec();
         choose(&mut shell, d, UI.edit_pins());
+        choose(&mut shell, d, UI.dark());
         choose(&mut shell, d, UI.keep_pointer());
         choose(&mut shell, d, UI.dark());
         assert_eq!(shell.settings().theme(), Theme::Dark);
@@ -1121,7 +1124,7 @@ fn quick_controls_use_real_settings_and_forget_the_selection_at_lock() {
             .any(|c| c.label == UI.keep_pointer()));
         shell.lock();
         assert_eq!(shell.page(), Page::Lock);
-        assert!(shell.settings().pins().is_empty());
+        assert_eq!(shell.settings().pins(), usual);
     }
 }
 
@@ -1147,11 +1150,14 @@ fn pin_buttons_report_selection_and_share_the_text_size_control_at_two_hundred_p
             )
         };
         let pin = identity(&scene.shell, UI.text_size_100());
+        for on in [true, false, true] {
+            let mut nodes = [Node::default(); MAX_SHELL_NODES];
+            let count = scene.sem1_nodes(&mut nodes).unwrap();
+            let pressed = nodes[..count].iter().find(|n| n.id == pin).unwrap();
+            assert_eq!(pressed.states.contains(States::PRESSED), on);
+            activate(&mut scene.shell, UI.text_size_100());
+        }
         activate(&mut scene.shell, UI.text_size_100());
-        let mut nodes = [Node::default(); MAX_SHELL_NODES];
-        let count = scene.sem1_nodes(&mut nodes).unwrap();
-        let pressed = nodes[..count].iter().find(|n| n.id == pin).unwrap();
-        assert!(pressed.states.contains(States::PRESSED));
         activate(&mut scene.shell, UI.finish_pins());
         for label in [UI.text_size_100(), UI.text_size_125(), UI.text_size_150()] {
             assert_ne!(identity(&scene.shell, label), pin);
@@ -1246,6 +1252,14 @@ fn keyboard_pins_all_controls_and_appends_a_reinstated_pin_at_double_text_size()
         let initial = values(&shell);
         // Deliberately use a different order than the list in the editor.
         let mut order = labels.into_iter().rev().collect::<Vec<_>>();
+        for usual in [
+            UI.dark(),
+            UI.text_size_200(),
+            UI.reduce_on(),
+            UI.blank_never(),
+        ] {
+            choose(&mut shell, d, usual);
+        }
         assert!(shell.settings().pins().is_empty());
         for (i, &label) in order.iter().enumerate() {
             choose(&mut shell, d, label);
@@ -1272,5 +1286,73 @@ fn keyboard_pins_all_controls_and_appends_a_reinstated_pin_at_double_text_size()
         choose(&mut shell, d, removed);
         order.push(removed);
         check(&mut shell, &order);
+    }
+}
+
+#[test]
+fn another_click_after_a_text_size_change_never_reaches_another_setting() {
+    for d in DISPLAYS {
+        let mut shell = enter(d);
+        focus(&mut shell, d, UI.display());
+        key(&mut shell, d, PhysicalKey::Enter);
+        let r = by_label(&shell, d, UI.text_size_100()).bounds;
+        let at = (r.x as u32 + 40, r.y as u32 + r.height - 2);
+        let press = |shell: &mut Shell, at: (u32, u32)| {
+            shell.mouse(at, true, true, d.0, d.1, d.2);
+            shell.mouse(at, false, false, d.0, d.1, d.2);
+        };
+        let before = *shell.settings();
+        for percent in [125, 150, 200, 100, 125] {
+            press(&mut shell, at);
+            assert_eq!(shell.text_percent(), percent, "{d:?}");
+            assert_eq!(shell.settings().timers, before.timers, "{d:?}");
+            assert_eq!(shell.settings().theme(), before.theme(), "{d:?}");
+        }
+        // After the pointer moved, a click is for what is under it.
+        let theme = by_label(&shell, d, UI.dark()).bounds;
+        let to = (theme.x as u32 + 9, theme.y as u32 + 9);
+        shell.mouse(to, false, false, d.0, d.1, d.2);
+        press(&mut shell, to);
+        assert_eq!(shell.text_percent(), 125);
+        assert_eq!(shell.settings().theme(), Theme::Light);
+    }
+}
+
+#[test]
+fn a_key_a_new_page_or_a_hidden_row_ends_the_repeated_text_size_click() {
+    use PhysicalKey::*;
+    for d in DISPLAYS {
+        for step in ["key", "reopen", "scroll"] {
+            let mut shell = enter(d);
+            focus(&mut shell, d, UI.display());
+            key(&mut shell, d, Enter);
+            let r = by_label(&shell, d, UI.text_size_100()).bounds;
+            let at = (r.x as u32 + 40, r.y as u32 + r.height / 2);
+            let press = |shell: &mut Shell| {
+                shell.mouse(at, true, true, d.0, d.1, d.2);
+                shell.mouse(at, false, false, d.0, d.1, d.2);
+            };
+            press(&mut shell);
+            assert_eq!(shell.text_percent(), 125);
+            match step {
+                "key" => {
+                    key(&mut shell, d, Tab);
+                }
+                "reopen" => {
+                    shell.open(Page::Desktop);
+                    shell.open(Page::Settings);
+                }
+                _ => {
+                    key(&mut shell, d, PageUp);
+                }
+            }
+            let under = controls(&shell, d)
+                .iter()
+                .find(|c| c.bounds.contains(at.0 as i32, at.1 as i32))
+                .map(|c| c.label.to_string());
+            press(&mut shell);
+            let same = under.as_deref() == Some(UI.text_size_125());
+            assert_eq!(shell.text_percent() != 125, same, "{step} {d:?} {under:?}");
+        }
     }
 }

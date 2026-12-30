@@ -403,6 +403,11 @@
    "source": "d4a64218",
    "status": "ai-verified"
   },
+  "fs_no_versions": {
+   "text": "Ingen tidligere versioner endnu.",
+   "source": "864fd57c",
+   "status": "machine-translated"
+  },
   "fs_preview_unavailable_compact": {
    "text": "Kan ikke vises. Intet gendannet.",
    "source": "2d76e57d",
@@ -2757,6 +2762,11 @@
    "text": "Disse valg bevares efter genstart.",
    "source": "8db08d78",
    "status": "ai-verified"
+  },
+  "none_saved": {
+   "text": "Ingen valg er gemt endnu.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
   },
   "no_access": {
    "text": "Adgangsoplysninger er ikke tilgængelige.",
