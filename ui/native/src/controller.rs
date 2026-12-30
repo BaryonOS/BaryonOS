@@ -911,13 +911,13 @@ impl<'a, T: Transport> Controller<'a, T> {
             && !self.workspace.detail_needs_refresh
         {
             Layout::new(self.viewport)
-                .detail_index(self.focus, self.list_scroll)
+                .detail_index(self.focus, self.list_scroll, self.workspace.query_len != 0)
                 .and_then(|i| self.objects[..self.object_count].get(i))
                 .map(|row| {
                     (
                         row.object,
                         row.revision,
-                        crate::render::file_metadata(row.revision, self.workspace.size(row)),
+                        crate::render::file_metadata(row.revision, self.workspace.size(row)).0,
                     )
                 })
         } else {
@@ -2425,12 +2425,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             _ => return Err(Error::InvalidInput),
         };
-        self.apply_filter(filter)
+        self.apply_filter(filter, Focus::Filter)
     }
-    fn apply_filter(&mut self, filter: ListFilter) -> Result<(), Error> {
+    fn apply_filter(&mut self, filter: ListFilter, focus: Focus) -> Result<(), Error> {
         self.workspace.filter = filter;
         self.screen = Screen::Material;
-        self.focus = Focus::Filter;
+        self.focus = focus;
         self.refresh()
     }
     pub fn workspace_controls(&self, mut visit: impl FnMut(Focus, crate::Rect, bool)) {
@@ -3009,10 +3009,15 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.invalidate()
             }
             Focus::Documents => {
+                let focus = if self.workspace.query_len != 0 {
+                    Focus::Search
+                } else {
+                    Focus::Filter
+                };
                 self.workspace.query.fill(0);
                 self.workspace.query_len = 0;
                 self.list_scroll = 0;
-                self.apply_filter(ListFilter::All)
+                self.apply_filter(ListFilter::All, focus)
             }
             Focus::Filter => {
                 self.load_collections()?;

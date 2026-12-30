@@ -668,9 +668,16 @@ impl Layout {
         let (height, gap) = self.row_metrics();
         ((self.list_bottom.saturating_sub(self.list_top) + gap) / (height + gap)).max(1) as usize
     }
-    pub(crate) fn detail_index(&self, focus: Focus, scroll: usize) -> Option<usize> {
-        self.detail_x?;
+    pub(crate) fn detail_index(
+        &self,
+        focus: Focus,
+        scroll: usize,
+        searching: bool,
+    ) -> Option<usize> {
+        // With no side pane only the focused search result has inline details.
         let index = match focus {
+            Focus::Object(i) if searching => i,
+            _ if self.detail_x.is_none() => return None,
             Focus::Object(i) | Focus::FileVersions(i) | Focus::FileOpen(i) => i,
             _ => scroll,
         };
@@ -693,7 +700,8 @@ impl Layout {
         {
             return None;
         }
-        let index = self.detail_index(view.focus, view.list_scroll)?;
+        let index =
+            self.detail_index(view.focus, view.list_scroll, view.workspace.query_len != 0)?;
         let row = view.objects.get(index)?;
         if let Some((object, revision, _)) = &view.workspace.file_detail {
             if *object != row.object || *revision != row.revision {
@@ -703,9 +711,15 @@ impl Layout {
         Some((index, row))
     }
 
+    fn detail_text<'a>(&self, view: &View<'a>) -> Option<(usize, &'a str)> {
+        let (_, _, text) = view.workspace.file_detail.as_ref()?;
+        Some((self.detail(view)?.0, text.as_str()))
+    }
+
     /// Both actions belong to the same visible snapshot as the detail value.
     /// Each reads after the last visible row overlapping its vertical band.
     pub(crate) fn file_actions(&self, view: View<'_>) -> Option<[FileAction; 2]> {
+        let divider = self.detail_x?;
         view.workspace.file_detail.as_ref()?;
         let (index, row) = self.detail(&view)?;
         if matches!(row.revision, 0 | u64::MAX) {
@@ -719,7 +733,7 @@ impl Layout {
         .measure(UI.fs_view_versions())
         .div_ceil(self.scale.factor());
         let versions = Rect {
-            x: self.detail_left(self.detail_x?),
+            x: self.detail_left(divider),
             y: self.object(1).y + files::DETAIL_PAD,
             width: 130.max(43 + label),
             height: files::TARGET,
@@ -1339,10 +1353,16 @@ impl<'a> Frame<'a> {
                             (Size::Body, Weight::Regular),
                             paint.selected(selected, p.text),
                         );
-                        if paint.measure(name, Size::Body, Weight::Regular) <= room
-                            && paint.measure(ui.fs_item(), Size::Small, Weight::Regular) <= room
-                        {
-                            paint.small(row.x + 56, row.y + 36, ui.fs_item(), muted);
+                        if paint.measure(name, Size::Body, Weight::Regular) <= room {
+                            let mut subtitle = ui.fs_item();
+                            if focused && layout.detail_x.is_none() {
+                                if let Some((_, text)) = layout.detail_text(&self.view) {
+                                    subtitle = text;
+                                }
+                            }
+                            if paint.measure(subtitle, Size::Small, Weight::Regular) <= room {
+                                paint.small(row.x + 56, row.y + 36, subtitle, muted);
+                            }
                         }
                         paint.icon(
                             Rect {
@@ -1950,13 +1970,7 @@ impl<'a> Frame<'a> {
                     },
                     true,
                 );
-                let detail = l.detail(&self.view).and_then(|(i, _)| {
-                    self.view
-                        .workspace
-                        .file_detail
-                        .as_ref()
-                        .map(|(_, _, text)| (i, text.as_str()))
-                });
+                let detail = l.detail_text(&self.view);
                 for (index, entry) in self
                     .view
                     .objects
@@ -1977,7 +1991,7 @@ impl<'a> Frame<'a> {
                             Some(Focus::Object(index)),
                         ),
                         label,
-                        detail.filter(|(i, _)| *i == index).map(|(_, text)| text),
+                        detail.filter(|(i, ..)| *i == index).map(|(_, text)| text),
                         &bounds,
                         true,
                     );
@@ -3020,12 +3034,14 @@ impl Label {
         self.text(UI.editor_revision()).text(" ").number(value)
     }
 }
-pub(crate) fn file_metadata(revision: u64, length: Option<usize>) -> Label {
+pub(crate) fn file_metadata(revision: u64, length: Option<usize>) -> (Label, usize) {
     let ui: &'static Labels = &UI;
     let mut label = Label::new();
-    label.text(ui.device()).text("  ·  ").revision(revision);
+    label.text(ui.device()).text("  ·  ");
+    let start = label.as_str().len();
+    label.revision(revision);
     let Some(length) = length else {
-        return label;
+        return (label, start);
     };
     let (amount, unit) = match length {
         1 => (1, ui.fs_byte()),
@@ -3037,7 +3053,7 @@ pub(crate) fn file_metadata(revision: u64, length: Option<usize>) -> Label {
         .number(amount as u64)
         .text(" ")
         .text(unit);
-    label
+    (label, start)
 }
 struct Paint<'a> {
     colors: FileColors,
@@ -3715,16 +3731,13 @@ impl Paint<'_> {
         // Only the current authorised page may contribute metadata. Do not
         // read object contents for a preview or keep a stale selection.
         if let Some((_, item)) = layout.detail(view) {
-            let metadata = file_metadata(item.revision, view.workspace.size(item));
+            let (metadata, start) = file_metadata(item.revision, view.workspace.size(item));
             let mut shown = metadata.as_str();
             let name = readable(item.name.get(..item.name_length));
             self.file_name(x, y, name, width, (Size::Title, Weight::Semibold), p.text);
             // A narrow pane shows the revision and the size.
             if self.measure(shown, Size::Body, Weight::Regular) > width - 14 {
-                shown = shown
-                    .strip_prefix(ui.device())
-                    .and_then(|rest| rest.strip_prefix("  ·  "))
-                    .unwrap_or(shown);
+                shown = &shown[start..];
             }
             self.fill(
                 Rect {

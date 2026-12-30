@@ -1069,6 +1069,8 @@ fn growing_the_window_moves_the_focus_from_a_page_button_that_disappears() {
 
 #[test]
 fn arrows_browse_read_only_search_results_without_opening_or_reading_again() {
+    use nieuw_os_materiaal::sem1;
+    use ui_core::semantics as sem;
     use PhysicalKey::{Down, Up};
     run(|| {
         let host = Host::new();
@@ -1076,6 +1078,7 @@ fn arrows_browse_read_only_search_results_without_opening_or_reading_again() {
             host.borrow_mut()
                 .seed_named(i, format!("Reis {i}").as_bytes(), b"Duinen");
         }
+        host.borrow_mut().seed_named(1, b"Reis 1", b"Zand");
         let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
         let mut ui = controller(
             &host,
@@ -1109,6 +1112,55 @@ fn arrows_browse_read_only_search_results_without_opening_or_reading_again() {
                 assert_eq!(host.borrow().requests.len(), requests);
             }
         }
+        // The narrow list describes the focused match without adding detail-pane actions.
+        ui.resize(Viewport::new(720, 510, Scale::Percent100, 3).unwrap())
+            .unwrap();
+        ui.set_search_query("reis").unwrap();
+        let requests = host.borrow().requests.len();
+        let mut bytes = vec![0; sem::MAX_SNAPSHOT_BYTES];
+        for (direction, object, revision, size) in [(Down, 0, 1, 6), (Down, 1, 2, 4), (Up, 0, 1, 6)]
+        {
+            key(&mut ui, &mut seq, direction);
+            let view = ui.view();
+            let len = sem1::encode(view, &mut bytes).unwrap();
+            let mut nodes = [sem::Node::default(); MAX_SEMANTIC_NODES];
+            let n = sem::decode(&bytes[..len], sem1::surface(&view), &mut nodes).unwrap();
+            let tree = &nodes[..n];
+            for action in [SemanticId::History, SemanticId::OpenDocument] {
+                assert!(!tree.iter().any(|node| node.id == sem1::id(action)));
+            }
+            let mut details = tree
+                .iter()
+                .filter(|node| node.role == sem::Role::ListItem && node.value.is_some());
+            let row = details.next().unwrap();
+            assert!(details.next().is_none());
+            assert_eq!(row.id, sem1::id(SemanticId::Object(object)));
+            assert!(row.states.contains(sem::States::FOCUSED));
+            let expected = format!(
+                "{}  ·  {} {revision}  ·  {size} {}",
+                UI.device(),
+                UI.editor_revision(),
+                UI.fs_bytes()
+            );
+            assert_eq!(row.value, Some(expected.as_str()));
+            // A stale row keeps its name and focus but loses the revision subtitle.
+            let frame = Frame::new(view);
+            let bounds = frame.layout().object(object as usize);
+            let mut stale = view.objects.to_vec();
+            stale[object as usize].revision += 1;
+            let mut hidden = view;
+            hidden.objects = &stale;
+            let stale_frame = Frame::new(hidden);
+            let subtitle = |frame: &Frame<'_>| {
+                let mut tile = [0; TILE_PIXELS];
+                frame
+                    .render_tile(bounds.x + 56, bounds.y + 40, &mut tile)
+                    .unwrap();
+                tile
+            };
+            assert_ne!(subtitle(&frame), subtitle(&stale_frame));
+        }
+        assert_eq!(host.borrow().requests.len(), requests);
         ui.set_search_query("onbekend").unwrap();
         assert!(ui.view().objects.is_empty());
         let requests = host.borrow().requests.len();
@@ -1200,8 +1252,21 @@ fn documents_returns_to_the_full_read_only_list_by_semantics_pointer_and_tab() {
             assert!(ui.view().workspace.query().is_empty());
             assert_eq!(ui.view().objects.len(), 2);
             assert!(!ui.editable());
+            assert_eq!(ui.view().focus, Focus::Search);
+            let before = host.borrow().requests.len();
+            key(&mut ui, &mut seq, PhysicalKey::Down);
+            assert_eq!(ui.view().focus, Focus::Object(0));
+            assert_eq!(host.borrow().requests.len(), before);
             assert!(button(&ui).is_none());
         }
+        for id in [
+            SemanticId::CollectionFilter,
+            SemanticId::FilterSlot(1),
+            Documents,
+        ] {
+            ui.activate_semantic(id, ui.view().generation).unwrap();
+        }
+        assert_eq!(ui.view().focus, Focus::Filter);
         ui.set_search_query("reis").unwrap();
         ui.resize(Viewport::new(600, 500, Scale::Percent100, 2).unwrap())
             .unwrap();
