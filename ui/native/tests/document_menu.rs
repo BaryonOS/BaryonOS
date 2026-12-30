@@ -1855,3 +1855,28 @@ fn modified_enter_does_not_confirm_the_selected_delete_action() {
         assert!(host.borrow().sends > sends);
     });
 }
+
+#[test]
+fn releasing_a_table_leaves_the_next_table_reachable_from_the_list_start() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        host.borrow_mut().seed_named(0, b"first.csv", b"a;b\n1;2\n");
+        host.borrow_mut().seed_named(1, b"next.csv", b"a;b\n3;4\n");
+        ui.offer_sheets();
+        ui.refresh().unwrap();
+        ui.open(0).unwrap();
+        activate(ui, SemanticId::DocumentMenu);
+        activate(ui, SemanticId::OpenInSheets);
+        let notice = ui.take_handover().unwrap();
+        ui.handed_over(notice, true).unwrap();
+        assert_eq!(ui.view().focus, Focus::New);
+        let mut seq = 0;
+        for _ in 0..5 {
+            send(ui, &mut seq, key(PhysicalKey::Tab, false, false));
+        }
+        assert_eq!(ui.view().focus, Focus::Object(1));
+        send(ui, &mut seq, key(PhysicalKey::Enter, false, false));
+        assert_eq!(ui.document().draft().unwrap().object, 1);
+        assert_eq!(ui.view().contents, Some("a;b\n3;4\n"));
+        assert!(!ui.view().document_dirty);
+    });
+}

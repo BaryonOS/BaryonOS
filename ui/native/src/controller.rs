@@ -725,6 +725,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.document
                 .release()
                 .map_err(|e| self.storage_failed(e))?;
+            // Files no longer owns this draft or its return position.
+            self.place = None;
             self.workspace.metadata = None;
             self.history.clear();
             self.request_back()?;
@@ -903,6 +905,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate()
     }
 
+    #[inline(never)]
+    fn opened_entry(&self, row: &ListEntry) -> bool {
+        self.place == Some((row.object, row.revision))
+    }
+
     fn invalidate(&mut self) -> Result<(), Error> {
         // SEM1 borrows its strings from the immutable view. Bind this one to
         // the current list snapshot without opening or reading a document.
@@ -915,10 +922,15 @@ impl<'a, T: Transport> Controller<'a, T> {
                 .detail_index(self.focus, self.list_scroll, self.workspace.query_len != 0)
                 .and_then(|i| self.objects[..self.object_count].get(i))
                 .map(|row| {
+                    let preview = (matches!(self.focus, Focus::Object(_))
+                        || (matches!(self.focus, Focus::Search) && self.workspace.returned_hit))
+                        && self.workspace.filter != ListFilter::Projects
+                        && self.opened_entry(row);
                     (
                         row.object,
                         row.revision,
                         crate::render::file_metadata(row.revision, self.workspace.size(row)).0,
+                        preview,
                     )
                 })
         } else {
@@ -1072,7 +1084,7 @@ impl<'a, T: Transport> Controller<'a, T> {
 
     #[inline(never)]
     fn file_actions(&self, layout: &Layout) -> Option<[crate::render::FileAction; 2]> {
-        layout.file_actions(self.view())
+        layout.file_actions(&self.view())
     }
 
     pub fn view(&self) -> View<'_> {
@@ -1539,10 +1551,14 @@ impl<'a, T: Transport> Controller<'a, T> {
             Ok(_) | Err(StorageError::Service(volume_core::Status::NoSys)) => {}
             Err(error) => return Err(self.storage_failed(error)),
         }
-        if let Err(error) = self
-            .document
-            .create_available(object, UI.new_document().as_bytes())
-        {
+        // A suggestion within the loaded scope, including rows hidden by search.
+        let mut name = [0; volume_core::NAME];
+        let name = crate::workspace::suggested_name(
+            None,
+            &self.unfiltered[..self.unfiltered_count],
+            &mut name,
+        );
+        if let Err(error) = self.document.create_available(object, name) {
             return Err(self.storage_failed(error));
         }
         self.created()?;
@@ -1574,6 +1590,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.place = None;
         self.workspace.clear_space();
         self.workspace.file_detail = None;
+        self.workspace.history_heading = crate::render::Label::new();
         self.workspace
             .deleted
             .fill(nieuw_os_document_session::volume::Deleted::EMPTY);
@@ -1596,6 +1613,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.list_scroll = 0;
     }
     fn filter_query(&mut self) -> Result<(), Error> {
+        self.workspace.returned_hit = false;
         self.objects.fill(ListEntry::EMPTY);
         self.object_count = 0;
         if self.document.is_closed() {
@@ -1668,7 +1686,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.close_menu();
         if self.screen != Screen::Material
             || value.len() > crate::workspace::QUERY
-            || value.chars().any(char::is_control)
+            || crate::workspace::has_control(value)
         {
             return Err(Error::InvalidInput);
         }
@@ -2909,12 +2927,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             .map_err(|e| self.storage_failed(e))?;
         let object = self.free_object()?;
         let mut name = [0; volume_core::NAME];
-        let length = match self.document.draft() {
-            Some(draft) => crate::workspace::copy_name(draft.name, &all[..count], &mut name),
-            None => return Err(Error::InvalidInput),
-        };
+        let draft = self.document.draft().ok_or(Error::InvalidInput)?;
+        let name = crate::workspace::suggested_name(Some(draft.name), &all[..count], &mut name);
         self.document
-            .keep_both(object, &name[..length])
+            .keep_both(object, name)
             .map_err(|e| self.storage_failed(e))
     }
     pub fn cancel_save(&mut self) -> Result<(), Error> {
@@ -2993,13 +3009,15 @@ impl<'a, T: Transport> Controller<'a, T> {
             // Preserve an explicit choice among matches even if it is now the only one.
             let was_multiple = self.object_count > 1;
             self.refresh()?;
-            // Search can move a result. Never restore focus by its old row number.
-            if self.editable && self.workspace.query_len != 0 {
+            // A refresh can move a document even without a search. Match its revision.
+            if self.editable && (was_multiple || self.workspace.query_len != 0) {
                 for (index, entry) in self.objects[..self.object_count].iter().enumerate() {
-                    if self.place == Some((entry.object, entry.revision)) {
+                    if self.opened_entry(entry) {
                         if was_multiple {
                             self.focus = Focus::Object(index);
                         } else if self.object_count == 1 {
+                            // Keep typing focus without losing the explicitly opened result.
+                            self.workspace.returned_hit = true;
                             self.focus = Focus::Search;
                         }
                         break;

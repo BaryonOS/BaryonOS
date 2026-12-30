@@ -2114,3 +2114,189 @@ fn matching_names_show_listed_sizes_before_selection_without_extra_reads() {
         assert_eq!(host.borrow().requests.len(), requests);
     });
 }
+
+#[test]
+fn versions_return_to_the_same_unfiltered_document() {
+    run(|| {
+        for replaced in [false, true] {
+            let host = Host::new();
+            host.borrow_mut().seed(0, b"Other");
+            host.borrow_mut().seed_named(1, b"Minutes", b"Earlier");
+            host.borrow_mut().seed_named(1, b"Minutes", b"Current");
+            let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadWrite,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.refresh().unwrap();
+            ui.activate_semantic(SemanticId::Object(1), ui.view().generation)
+                .unwrap();
+            ui.begin_history().unwrap();
+            assert_eq!(ui.view().proposed, Some("Earlier"));
+            fn heading(view: nieuw_os_materiaal::controller::View<'_>) -> &str {
+                let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+                let count = Frame::new(view).semantics(&mut nodes).unwrap();
+                nodes[..count]
+                    .iter()
+                    .find(|node| node.id == SemanticId::Heading)
+                    .unwrap()
+                    .label
+            }
+            assert_eq!(
+                heading(ui.view()),
+                format!("{} · Minutes", UI.editor_versions())
+            );
+            let mut stale = ui.view();
+            stale.title = b"Another";
+            assert_eq!(heading(stale), UI.editor_versions());
+            let mut unavailable = ui.view();
+            unavailable.can_inspect = false;
+            assert_eq!(heading(unavailable), UI.editor_versions());
+            let mut seq = 0;
+            key(&mut ui, &mut seq, PhysicalKey::Escape);
+            assert_eq!(ui.view().contents, Some("Current"));
+            if replaced {
+                host.borrow_mut().seed(1, b"Replacement");
+            }
+            let before = mutations(&host.borrow());
+            key(&mut ui, &mut seq, PhysicalKey::Escape);
+            assert_eq!(ui.view().screen, Screen::Material);
+            if replaced {
+                assert_eq!(ui.view().focus, Focus::New);
+            } else {
+                assert_eq!(ui.view().focus, Focus::Object(1));
+                ui.activate_semantic(SemanticId::History, ui.view().generation)
+                    .unwrap();
+                assert_eq!(ui.view().contents, Some("Current"));
+                assert_eq!(ui.view().proposed, Some("Earlier"));
+            }
+            assert_eq!(mutations(&host.borrow()), before);
+        }
+    });
+}
+
+#[test]
+fn files_preview_belongs_only_to_the_opened_revision() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"Other");
+        host.borrow_mut()
+            .seed_named(1, b"Match", b"Read this line\nSecond line");
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.refresh().unwrap();
+        fn tile(view: nieuw_os_materiaal::controller::View<'_>) -> [u32; TILE_PIXELS] {
+            let frame = Frame::new(view);
+            let layout = frame.layout();
+            let mut pixels = [0; TILE_PIXELS];
+            frame
+                .render_tile(layout.search.x + 19, layout.object(1).y + 100, &mut pixels)
+                .unwrap();
+            pixels
+        }
+        let empty = tile(ui.view());
+        ui.activate_semantic(SemanticId::Object(1), ui.view().generation)
+            .unwrap();
+        ui.request_back().unwrap();
+        let requests = host.borrow().requests.len();
+        let view = ui.view();
+        assert_ne!(tile(view), empty);
+        let mut other = view;
+        other.protected = true;
+        assert_eq!(tile(other), empty);
+        other = view;
+        other.document_dirty = true;
+        assert_eq!(tile(other), empty);
+        other = view;
+        other.saving = true;
+        assert_eq!(tile(other), empty);
+        other = view;
+        other.can_inspect = false;
+        assert_eq!(tile(other), empty);
+        other = view;
+        other.contents = Some("ZZZZZZZZ");
+        assert_ne!(tile(view), tile(other));
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(other).semantics(&mut nodes).unwrap();
+        for node in &nodes[..count] {
+            assert!(!node.label.contains("ZZZZ"));
+            assert!(!node.value.unwrap_or("").contains("ZZZZ"));
+        }
+        let mut rows = view.objects.to_vec();
+        rows[1].revision += 1;
+        other = view;
+        other.objects = &rows;
+        assert_eq!(tile(other), empty);
+        assert_eq!(host.borrow().requests.len(), requests);
+        let mut seq = 0;
+        key(&mut ui, &mut seq, PhysicalKey::Up);
+        assert_eq!(ui.view().focus, Focus::Object(0));
+        assert_eq!(tile(ui.view()), empty);
+        assert_eq!(host.borrow().requests.len(), requests);
+        key(&mut ui, &mut seq, PhysicalKey::Down);
+        assert_ne!(tile(ui.view()), empty);
+        // A newly typed query never inherits an excerpt from an earlier selection.
+        ui.set_search_query("Match").unwrap();
+        assert_eq!(ui.view().objects.len(), 1);
+        assert_eq!(tile(ui.view()), empty);
+        key(&mut ui, &mut seq, PhysicalKey::Enter);
+        assert_eq!(ui.view().screen, Screen::Editor);
+        ui.request_back().unwrap();
+        assert_eq!(ui.view().focus, Focus::Search);
+        let requests = host.borrow().requests.len();
+        assert_ne!(tile(ui.view()), empty);
+        assert_eq!(host.borrow().requests.len(), requests);
+        ui.set_search_query("Mat").unwrap();
+        assert_eq!(ui.view().objects.len(), 1);
+        assert_eq!(tile(ui.view()), empty);
+        key(&mut ui, &mut seq, PhysicalKey::Down);
+        assert_ne!(tile(ui.view()), empty);
+        ui.volume_ended();
+        let disconnected = ui.view();
+        let mut hidden = disconnected;
+        hidden.contents = None;
+        assert_eq!(tile(disconnected), tile(hidden));
+    });
+}
+
+#[test]
+fn the_next_default_title_accounts_for_names_hidden_by_search() {
+    run(|| {
+        let host = Host::new();
+        let base = UI.new_document();
+        host.borrow_mut().seed_named(0, base.as_bytes(), b"First");
+        host.borrow_mut()
+            .seed_named(1, format!("{base} 2").as_bytes(), b"Second");
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.refresh().unwrap();
+        ui.set_search_query("zzq").unwrap();
+        assert!(ui.view().objects.is_empty());
+        let before = mutations(&host.borrow());
+        ui.create().unwrap();
+        assert_eq!(ui.view().title, format!("{base} 3").as_bytes());
+        assert_eq!(mutations(&host.borrow()), before);
+        assert_eq!(ui.document().draft().unwrap().object, 2);
+    });
+}
