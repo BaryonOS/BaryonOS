@@ -612,7 +612,9 @@ fn with_disk(mut trial: Trial) {
     trial.reaches(false);
     if trial.iommu != Iommu::Absent {
         serial::write(b"NVME:STOPPED:NO_ACCESS\n");
-        trial.keyboard();
+        if xhci::starting() || xhci::running() {
+            trial.keyboard();
+        }
     }
     serial::write(b"NVME:CLOSED\n");
 }
