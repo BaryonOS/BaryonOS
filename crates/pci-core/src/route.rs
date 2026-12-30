@@ -24,6 +24,10 @@ const BUS_NUMBERS: u8 = 0x18;
 const EXPRESS: u8 = 0x10;
 const ENDPOINT: u8 = 0;
 const LEGACY_ENDPOINT: u8 = 1;
+const INTEGRATED_ENDPOINT: u8 = 9;
+const INTEL: u16 = 0x8086;
+/// Class, subclass and interface.
+const XHCI: u32 = 0x0c_0330;
 const ROOT_PORT: u8 = 4;
 const UPSTREAM_PORT: u8 = 5;
 const DOWNSTREAM_PORT: u8 = 6;
@@ -205,6 +209,25 @@ impl Route {
             ))
     }
 
+    /// The function is an xHCI controller that is part of an Intel chipset or processor. The
+    /// project owner lets the kernel rely on the number of such a controller, and of no other
+    /// (issue 667). It is on bus 0, and it has no capability of PCI Express or says that it is
+    /// integrated. The values come from the function itself. An old PCI card directly on bus 0
+    /// looks the same; Intel computers with PCI Express have no such place.
+    pub fn built_in_usb<A: PciConfigAccess>(&self, access: &mut A) -> Result<bool, RouteError> {
+        let place = self.function();
+        if self.bridges != 0 || (place.segment, place.bus) != (0, 0) {
+            return Ok(false);
+        }
+        let vendor = access.read_u32(place, 0)? as u16;
+        let class = access.read_u32(place, 8)? >> 8;
+        Ok((vendor, class) == (INTEL, XHCI)
+            && matches!(
+                express_types(access, place)?,
+                (_, 0) | (INTEGRATED_ENDPOINT, 1)
+            ))
+    }
+
     /// Every bridge still passes the same buses on as when the way was found.
     pub fn unchanged<A: PciConfigAccess>(&self, access: &mut A) -> Result<bool, RouteError> {
         for (&bridge, &buses) in self.bridges().iter().zip(&self.buses) {
@@ -326,6 +349,15 @@ fn express_type<A: PciConfigAccess>(
     access: &mut A,
     address: PciAddress,
 ) -> Result<Option<u8>, RouteError> {
+    let (kind, count) = express_types(access, address)?;
+    Ok((count == 1).then_some(kind))
+}
+
+/// The kind in the last capability of PCI Express, and how many there are.
+fn express_types<A: PciConfigAccess>(
+    access: &mut A,
+    address: PciAddress,
+) -> Result<(u8, u32), RouteError> {
     let (mut kind, mut count) = (0, 0);
     capabilities(access, address, |_, _, head| {
         if head as u8 == EXPRESS {
@@ -333,7 +365,7 @@ fn express_type<A: PciConfigAccess>(
         }
         Ok(())
     })?;
-    Ok((count == 1).then_some(kind))
+    Ok((kind, count))
 }
 
 /// Place and size of BAR 0. Memory decoding is off, so the probe moves nothing.
