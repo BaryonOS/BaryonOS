@@ -1,9 +1,9 @@
 {
   "date": "2026-12-30",
-  "source_commit": "390dd364bf3e5d82bfdb4ebce23f0b536b986434",
+  "source_commit": "a639668847640dd1a6073d5191bf0c9cd6faa4fd",
   "branch": "claude/random-on-hardware",
   "task": "Random bytes on a physical computer (issue #2288)",
   "previous_score": 49,
-  "summary": "49/100 unchanged. On a machine without virtio-rng the kernel hands on two labelled raw sources, RDSEED and TPM2_GetRandom, and every seed needs a tested share of both; one source, a repeated, empty or partial answer gives no key. The loader follows the same rule for the installation token and its TPM sessions, and the network service has a generator of its own with one seed. In QEMU with TCG and swtpm, without virtio-rng, the product was installed from USB on NVMe, an account was made and both later starts signed in; the loader refused in five starts with a failing source and changed neither disk, firmware variables nor TPM indices. B01 stays accepted for its virtual device and gains no points. No physical processor, TPM or firmware was tested, nothing is said about the quality of the bytes, and the product kernel with sign-in still stops on a machine that names no hypervisor. An AI security reading found no blocking fault; it is not a human audit.",
+  "summary": "49/100 unchanged. On a machine without virtio-rng the kernel hands on two labelled raw sources, RDSEED and TPM2_GetRandom, and every seed needs a tested share of both; one source, a repeated, empty or partial answer gives no key. The loader follows the same rule for the installation token and its TPM sessions, and the network service has a generator of its own with one seed. In QEMU with TCG and swtpm, without virtio-rng, the product was installed from USB on NVMe, an account was made and both later starts signed in; the loader refused in five starts with a failing source and changed neither disk, firmware variables nor TPM indices. B01 stays accepted for its virtual device and gains no points. No physical processor, TPM or firmware was tested, nothing is said about the quality of the bytes, and the product kernel with sign-in still stops on a machine that names no hypervisor. Two AI readings found no blocking fault; they are not a human audit.",
   "assessment_basis": "tested_commit"
 }
