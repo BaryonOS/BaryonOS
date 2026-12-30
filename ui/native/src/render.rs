@@ -561,6 +561,21 @@ impl Layout {
             height: d::ROW_HEIGHT,
         }
     }
+    // Include each stop in its revision's pointer and accessibility target.
+    pub(crate) fn history_target(&self, selector: usize, count: usize) -> Rect {
+        let mut r = self.history_slot(selector);
+        if self.height >= 360 && count == 2 {
+            let half = d::GAP / 2;
+            if selector == 2 {
+                r.x -= half;
+                r.width += half;
+            } else {
+                r.width += d::GAP - half;
+            }
+            r.height = self.preview.y - r.y;
+        }
+        r
+    }
     pub(crate) fn for_workspace(viewport: Viewport, screen: Screen, deleted: usize) -> Self {
         let mut layout = Self::for_screen(viewport, screen);
         if screen == Screen::Deleted && deleted > layout.deleted_rows() {
@@ -2257,7 +2272,8 @@ impl<'a> Frame<'a> {
                             self.view.can_use_stored(),
                         );
                     } else if let Some(stat) = workspace.metadata() {
-                        for i in 1..=stat.history_count.min(volume_core::HISTORY) {
+                        let count = stat.history_count.min(volume_core::HISTORY);
+                        for i in 1..=count {
                             out.push(
                                 &(
                                     SemanticId::HistoryVersion(i),
@@ -2271,7 +2287,7 @@ impl<'a> Frame<'a> {
                                 }, // The chosen version says which revision it is.
                                 (i == workspace.selected_history())
                                     .then(|| workspace.comparison_sides[1].as_str()),
-                                &l.history_slot(i),
+                                &l.history_target(i, count),
                                 true,
                             );
                         }
@@ -3534,15 +3550,49 @@ impl Paint<'_> {
                         d::ROW_RADIUS,
                     );
                 } else if let Some(stat) = &workspace.metadata {
-                    for i in 1..=stat.history_count {
+                    let count = stat.history_count.min(volume_core::HISTORY);
+                    let first = l.history_slot(1);
+                    let track = l.history_target(1, count).height > first.height;
+                    let palette = self.colors.palette;
+                    if track {
+                        self.fill(
+                            Rect {
+                                x: first.x + first.width / 2,
+                                y: l.preview.y - 9,
+                                width: l.history_slot(2).x - first.x,
+                                height: 2,
+                            },
+                            palette.muted,
+                        );
+                    }
+                    for i in 1..=count {
+                        let r = l.history_slot(i);
+                        let selected = workspace.selected_history() == i;
                         let mut label = Label::new();
                         label.revision(stat.history[i - 1].revision);
                         self.choice(
-                            l.history_slot(i),
+                            r,
                             label.as_str(),
                             matches!(view.focus, Focus::HistoryVersion(at) if at == i),
-                            workspace.selected_history() == i,
+                            selected,
                         );
+                        if track {
+                            let radius = if selected { 5 } else { 3 };
+                            self.rounded(
+                                Rect {
+                                    x: r.x + r.width / 2 - radius,
+                                    y: l.preview.y - 8 - radius,
+                                    width: 2 * radius,
+                                    height: 2 * radius,
+                                },
+                                if selected {
+                                    palette.accent
+                                } else {
+                                    palette.muted
+                                },
+                                radius,
+                            );
+                        }
                     }
                 }
                 self.comparison(view, l);

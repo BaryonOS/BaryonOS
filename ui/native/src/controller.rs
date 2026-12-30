@@ -2495,8 +2495,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                 } else {
                     // history_count is a decoded reply byte; never exceed the two slots.
                     let stat = self.workspace.metadata.as_ref();
-                    for i in 1..=stat.map_or(0, |s| s.history_count.min(volume_core::HISTORY)) {
-                        visit(Focus::HistoryVersion(i), l.history_slot(i), true);
+                    let count = stat.map_or(0, |s| s.history_count.min(volume_core::HISTORY));
+                    for i in 1..=count {
+                        visit(Focus::HistoryVersion(i), l.history_target(i, count), true);
                     }
                     confirm = Some((Focus::RestoreHistory, view.can_restore()));
                 }

@@ -746,6 +746,31 @@ fn history_arrows_preview_adjacent_versions_without_wrapping_or_restoring() {
             key(&mut ui, &mut seq, arrow);
             assert_eq!(host.borrow().requests.len(), requests);
         }
+        let layout = Layout::for_screen(ui.view().viewport, Screen::History);
+        let y = layout.preview.y - 8;
+        let marker = |view: nieuw_os_materiaal::controller::View<'_>, slot| {
+            let r = layout.history_slot(slot);
+            let mut tile = [0; TILE_PIXELS];
+            Frame::new(view)
+                .render_tile(r.x + r.width / 2, y - 4, &mut tile)
+                .unwrap();
+            tile[0]
+        };
+        let active = marker(ui.view(), 1);
+        key(&mut ui, &mut seq, PhysicalKey::Tab);
+        assert_eq!(ui.view().focus, Focus::HistoryVersion(2));
+        assert_eq!(ui.view().proposed, Some("Second"));
+        assert_eq!(marker(ui.view(), 1), active);
+        assert_ne!(active, marker(ui.view(), 2));
+        for (slot, text) in [(2, "First"), (1, "Second")] {
+            let r = layout.history_slot(slot);
+            let x = r.x + r.width / 2;
+            send(&mut ui, &mut seq, mouse(x, y, 1, 1));
+            send(&mut ui, &mut seq, mouse(x, y, 0, 1));
+            assert_eq!(ui.view().proposed, Some(text));
+            assert_eq!(marker(ui.view(), slot), active);
+            assert_ne!(marker(ui.view(), 3 - slot), active);
+        }
         key(&mut ui, &mut seq, PhysicalKey::Escape);
         assert_eq!(ui.view().contents, Some("Third"));
         assert_eq!(mutations(&host.borrow()), before);
