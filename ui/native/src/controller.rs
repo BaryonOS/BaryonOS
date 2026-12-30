@@ -1139,6 +1139,11 @@ impl<'a, T: Transport> Controller<'a, T> {
     pub fn viewport(&self) -> Viewport {
         self.viewport
     }
+    /// The window as the current page divides it.
+    #[inline(never)]
+    fn page(&self) -> Viewport {
+        self.viewport.for_screen(self.screen)
+    }
 
     pub fn toggle_high_contrast(&mut self) -> Result<(), Error> {
         self.set_high_contrast(!self.high_contrast)
@@ -1167,7 +1172,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             high_contrast: self.high_contrast,
             #[cfg(not(target_os = "none"))]
             desktop: self.desktop.as_ref(),
-            viewport: self.viewport,
+            viewport: self.page(),
             generation: self.generation,
             dirty: self.dirty,
             screen: self.screen,
@@ -2139,7 +2144,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn compare(&mut self, top: usize) {
         let layout = self.screen_layout();
         let (stacked, rows, width) = layout.comparison();
-        let scale = self.viewport.scale();
+        let scale = self.page().scale();
         let font = layout.comparison_font();
         let current = self
             .document
@@ -2154,14 +2159,14 @@ impl<'a, T: Transport> Controller<'a, T> {
                     &self.workspace.draft_name,
                     &self.workspace.history_name,
                 ),
-                text::Proportional::new(font, width * scale.factor()),
+                text::Proportional::new(font, width * scale),
                 stacked,
                 top,
                 rows,
             ),
             None if self.view().showing_current() => self.workspace.comparison.current(
                 current.unwrap_or(""),
-                text::Proportional::new(font, (layout.preview.width - 24) * scale.factor()),
+                text::Proportional::new(font, (layout.preview.width - 24) * scale),
                 top,
                 rows,
             ),
@@ -3443,7 +3448,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.caret_trailing,
             );
             (
-                layout.text_left() + (at.x_64 / 64) as u32 / self.viewport.scale().factor(),
+                layout.text_left() + (at.x_64 / 64) as u32 / self.page().scale(),
                 layout.text_top()
                     + at.row.saturating_sub(self.scroll).min(layout.rows()) as u32
                         * layout.line_height()
@@ -3452,8 +3457,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         });
         self.document_menu = Some(DocumentMenu {
             bounds: Rect {
-                x: x.clamp(8, self.viewport.logical_width() - 256),
-                y: y.clamp(8, self.viewport.logical_height() - 216),
+                x: x.clamp(8, self.page().logical_width() - 256),
+                y: y.clamp(8, self.page().logical_height() - 216),
                 width: 248,
                 height: 208,
             },
@@ -3640,7 +3645,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     width: layout.editor.width,
                     ..layout.status
                 }
-                .physical(self.viewport.scale()),
+                .physical(self.page().scale()),
             );
         }
         // Keep the union until the whole current frame has been acknowledged.
@@ -3653,7 +3658,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     width: layout.editor.width,
                     height: (bottom - top) as u32 * layout.line_height(),
                 }
-                .physical(self.viewport.scale()),
+                .physical(self.page().scale()),
             );
         }
         self.invalidate_generation()
@@ -4479,8 +4484,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Some(contents) = self.contents() {
             let layout = self.screen_layout();
             let x_64 = u64::from(x.saturating_sub(layout.text_left()))
-                * u64::from(self.viewport.scale().factor())
-                * 64;
+                * u64::from(4 * self.page().scale())
+                * 16;
             let row = y.saturating_sub(layout.text_top()) as usize / layout.line_height() as usize
                 + self.scroll;
             let next = layout
@@ -4604,8 +4609,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                     matches!(self.screen, Screen::Conflict | Screen::Kept)
                         && at.0.abs_diff(x).max(at.1.abs_diff(y)) <= 8
                 });
-                let x = x / self.viewport.scale().factor();
-                let y = y / self.viewport.scale().factor();
+                let x = x / self.page().scale();
+                let y = y / self.page().scale();
                 if let Some(menu) = self.document_menu {
                     let hit = (0..6).find(|i| menu.item(*i).contains(x, y));
                     let left = input.changed.left() && input.buttons.left();

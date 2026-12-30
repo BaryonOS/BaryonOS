@@ -783,9 +783,9 @@ fn wide_editor_keeps_one_line_inside_the_box_at_every_height() {
 
 /// Independent of the renderer's own counter: the break rules of
 /// `Paint::wrapped` for body text.
-fn wrapped_lines(label: &str, width: u32, scale: Scale) -> u32 {
-    let font = Font::new(Size::Body, Weight::Regular, scale == Scale::Percent200);
-    let measure = |s: &str| font.measure(s).div_ceil(scale.factor());
+fn wrapped_lines(label: &str, width: u32, scale: nieuw_os_graphics::scale::Scale) -> u32 {
+    let font = Font::new(Size::Body, Weight::Regular, scale.display() == 2);
+    let measure = |s: &str| font.measure(s).div_ceil(scale.display());
     let (mut rest, mut lines) = (label, 0);
     while !rest.is_empty() {
         let mut take = rest.len();
@@ -854,7 +854,7 @@ const COMPACT: [(u32, u32, Scale); 4] = [
 /// outside its divider and text band compared with a one-line failure.
 fn assert_status_fits(state: View<'_>, x: u32, floor: u32) {
     let viewport = state.viewport;
-    let factor = viewport.scale().factor();
+    let factor = viewport.scale().display();
     let (width, height) = (viewport.width(), viewport.height());
     let base = Layout::for_screen(viewport, state.screen).status;
     let mut one_line = state;
@@ -1144,7 +1144,7 @@ fn sr11_every_status_fits_on_every_compact_screen() {
                     let small = Font::new(
                         Size::Small,
                         Weight::Regular,
-                        viewport.scale() == Scale::Percent200,
+                        viewport.scale().display() == 2,
                     );
                     assert_eq!(
                         (area.x, area.y, area.width, area.height),
@@ -1152,12 +1152,12 @@ fn sr11_every_status_fits_on_every_compact_screen() {
                             24,
                             viewport.logical_height() - 40,
                             viewport.logical_width() - 48,
-                            small.height().div_ceil(viewport.scale().factor())
+                            small.height().div_ceil(viewport.scale().display())
                         ),
                         "{at}"
                     );
                     let fits = |label: &str| {
-                        small.measure(label).div_ceil(viewport.scale().factor())
+                        small.measure(label).div_ceil(viewport.scale().display())
                             <= viewport.logical_width() - 48
                     };
                     assert!(fits(text), "{at}: elided");
@@ -1205,7 +1205,11 @@ fn sr07_compact_copy_stays_distinct_and_fits_one_line() {
     for status in every_status() {
         for scale in [Scale::Percent100, Scale::Percent200] {
             let label = compact_status_label(status);
-            assert_eq!(wrapped_lines(label, 272, scale), 1, "{status:?}: {label:?}");
+            assert_eq!(
+                wrapped_lines(label, 272, scale.into()),
+                1,
+                "{status:?}: {label:?}"
+            );
         }
     }
 }
@@ -1246,7 +1250,7 @@ fn sr11_save_progress_bar_stays_inside_the_viewport() {
             };
             let at = format!("{width}x{height} {screen:?}");
             assert!(bar + 4 <= viewport.logical_height(), "{at}: bar off screen");
-            let text_lines = wrapped_lines(half.status_text(), area.width, *scale);
+            let text_lines = wrapped_lines(half.status_text(), area.width, (*scale).into());
             let text = area.y..area.y + text_lines * design::LINE_HEIGHT;
             assert!(!text.contains(&bar) && !text.contains(&(bar + 3)), "{at}");
             let factor = scale.factor();
@@ -1471,7 +1475,7 @@ fn editor_position_yields_to_messages_and_save_progress() {
             let multiline = every_status()
                 .find(|status| {
                     state.status = *status;
-                    wrapped_lines(Frame::new(state).status_text(), width, scale) > 1
+                    wrapped_lines(Frame::new(state).status_text(), width, scale.into()) > 1
                 })
                 .unwrap();
             for status in [

@@ -18,6 +18,7 @@ pub mod session;
 pub mod text;
 pub mod undo;
 pub mod workspace;
+use nieuw_os_graphics::scale::Scale as Zoom;
 pub use nieuw_os_graphics::text::labels::open_languages;
 
 pub const TILE_WIDTH: u32 = 32;
@@ -38,6 +39,12 @@ impl Scale {
     }
 }
 
+impl From<Scale> for Zoom {
+    fn from(scale: Scale) -> Self {
+        scale.factor().into()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GeometryError {
     Invalid,
@@ -50,15 +57,21 @@ pub struct Viewport {
     text_percent: u16,
     width: u32,
     height: u32,
-    scale: Scale,
+    scale: Zoom,
     epoch: u64,
 }
 impl Viewport {
-    pub fn new(width: u32, height: u32, scale: Scale, epoch: u64) -> Result<Self, GeometryError> {
+    pub fn new(
+        width: u32,
+        height: u32,
+        scale: impl Into<Zoom>,
+        epoch: u64,
+    ) -> Result<Self, GeometryError> {
+        let scale = scale.into();
         if epoch == 0 || width > ui_core::MAX_WIDTH || height > ui_core::MAX_HEIGHT {
             return Err(GeometryError::Invalid);
         }
-        if width / scale.factor() < 320 || height / scale.factor() < 240 {
+        if width / scale < 320 || height / scale < 240 {
             return Err(GeometryError::TooSmall);
         }
         Ok(Self {
@@ -75,17 +88,30 @@ impl Viewport {
     pub const fn height(self) -> u32 {
         self.height
     }
-    pub const fn scale(self) -> Scale {
+    pub const fn scale(self) -> Zoom {
         self.scale
+    }
+    /// The pages with one task, such as Rename and Versions, grow as a whole: their
+    /// layout already fits the smallest window, so larger text only makes it narrower.
+    pub(crate) fn for_screen(mut self, screen: controller::Screen) -> Self {
+        if render::is_workspace(screen) {
+            let size = (self.width, self.height);
+            if let Some(scale) =
+                Zoom::fitting(self.scale.display(), self.text_percent, size, (320, 240))
+            {
+                (self.scale, self.text_percent) = (scale, 100);
+            }
+        }
+        self
     }
     pub const fn epoch(self) -> u64 {
         self.epoch
     }
-    pub const fn logical_width(self) -> u32 {
-        self.width / self.scale.factor()
+    pub fn logical_width(self) -> u32 {
+        self.width / self.scale
     }
-    pub const fn logical_height(self) -> u32 {
-        self.height / self.scale.factor()
+    pub fn logical_height(self) -> u32 {
+        self.height / self.scale
     }
     pub const fn bounds(self) -> Rect {
         Rect {
@@ -121,13 +147,13 @@ impl Rect {
             && u64::from(self.y) < u64::from(other.y) + u64::from(other.height)
             && u64::from(other.y) < u64::from(self.y) + u64::from(self.height)
     }
-    pub fn physical(self, scale: Scale) -> Self {
-        let factor = scale.factor();
+    pub fn physical(self, scale: impl Into<Zoom>) -> Self {
+        let scale = scale.into();
         Self {
-            x: self.x.saturating_mul(factor),
-            y: self.y.saturating_mul(factor),
-            width: self.width.saturating_mul(factor),
-            height: self.height.saturating_mul(factor),
+            x: self.x * scale,
+            y: self.y * scale,
+            width: scale.span(self.x, self.width),
+            height: scale.span(self.y, self.height),
         }
     }
 }

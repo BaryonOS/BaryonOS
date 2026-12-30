@@ -288,7 +288,7 @@ fn contrast(a: u32, b: u32) -> f64 {
 }
 
 fn at(image: &[u32], viewport: Viewport, x: u32, y: u32) -> u32 {
-    let f = viewport.scale().factor();
+    let f = viewport.scale().display();
     image[(y * f * viewport.width() + x * f) as usize]
 }
 
@@ -421,7 +421,7 @@ fn actual_frame_role_pairs_focus_selection_menu_and_dialog_at_100_and_200() {
                 }
                 "write" | "selection" | "read" => {
                     let r = layout.editor;
-                    let factor = viewport.scale().factor();
+                    let factor = viewport.scale().display();
                     let selection_width = layout.text_font().measure("WWW").div_ceil(factor);
                     let unselected_x =
                         layout.text_left() + layout.text_font().measure("WWW ").div_ceil(factor);
@@ -705,7 +705,7 @@ fn disabled_hover_status_and_tile_bounds_are_role_based() {
         state.editable = false;
         state.focus = Focus::Refresh;
         let layout = Frame::new(state).layout();
-        let f = viewport.scale().factor();
+        let f = viewport.scale().display();
         state.cursor = Some(((layout.refresh.x + 8) * f, (layout.refresh.y + 8) * f));
         let image = pixels(state);
         pair(
