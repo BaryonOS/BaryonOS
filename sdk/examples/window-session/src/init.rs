@@ -576,7 +576,7 @@ fn run() -> ! {
             // The first link can already have handles while the volume is
             // mounting. Even an early app exit must not start an exchange yet.
             if now.there.is_some() {
-                documents.end_rights(gone, tick());
+                documents.end_rights(gone, seen);
             }
             if running && !stopping {
                 // One that does not fit goes again after the next tick.
@@ -714,7 +714,11 @@ fn run() -> ! {
         // keeps the registry full does not hold it up. The kernel counts and delays the
         // attempts (recovery contract, rule 7). Past the limit init ends, and the
         // machine restarts.
-        let paused = settled(&[Bond::Stale, Bond::Pausing], start);
+        let paused = if recovery.is_some() {
+            settled(&[Bond::Stale, Bond::Pausing], start)
+        } else {
+            0
+        };
         let replaced = recovery
             .as_ref()
             .is_some_and(|state| (registry_empty || late(start)) && state.can_restart(paused))
