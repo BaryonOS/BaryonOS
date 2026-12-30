@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "eef88930eacfc401f3d2823abdcbcaf7b7d4daba",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-card-rows",
+  "task": "Keep Desktop window cards usable with enlarged translated labels",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Desktop uses measured widths before wrapping window cards and reserves damage for up to three rows. At 200% text the old layout hid all five cards in Bulgarian at 800 by 540 and wrapped Dutch at 1280 by 720 despite sufficient space. Both regressions failed before the respective changes. Host tests cover all 24 languages, keyboard and pointer activation, semantic focus and the small-screen fallback. An additional host check compared incremental repaint after closing the fifth window with a full render in Bulgarian. The window suite passed 914 tests with two existing exclusions. Clippy, formatting and the signed TEST product build passed. The compositor used 1935 of 2016 pages. Installed interaction and hardware were not assessed by these checks."
+}
