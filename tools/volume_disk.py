@@ -699,6 +699,7 @@ def encode_table(generation: int, request_id: int, entries, collections=None, cl
 # Kernel features whose window session grants VOLUME_SECTORS_V4: every one that
 # enables native-window-session-settings (kernel/Cargo.toml, #1198 part D).
 SETTINGS_FEATURES = ("native-window-session-net", "native-window-session-product", "native-window-session-qsim",
+                     "native-window-session-try",
                      "test-window-session-net-resolve", "test-window-session-net-link",
                      "test-window-session-net-relink", "test-window-session-net-settings-fault",
                      "test-window-session-net-failure", "test-window-session-net-recovery",

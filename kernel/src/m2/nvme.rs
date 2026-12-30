@@ -2,59 +2,68 @@
 //! `nvme_driver` start it. It takes requests only while it is the recorded disk.
 //!
 //! Trust model: every value from the controller, the bridges and the disk is untrusted.
-//! There is no IOMMU here, so a controller with bus mastering reaches all memory; the checks
-//! bound what this driver asks for, not what a malicious controller does. That right exists
-//! only between a confirmed stop and the next stop. A bridge or controller that keeps it after
-//! a close is reported on the serial port; nothing more can be done about it.
+//! With an IOMMU the controller reaches six pages: two that it only reads, two that it only
+//! writes and two for sectors. It has them only between a confirmed stop and the next stop,
+//! and never again after it tried to reach anything else. An IOMMU that cannot do this is a
+//! refusal. A machine without one still starts, because only emulated controllers are
+//! accepted: there a controller with bus mastering reaches all memory. A bridge or controller
+//! that keeps its access after a close is reported on the serial port.
 //!
-//! All seven pages belong to the kernel until the computer restarts, also after the disk
-//! was closed: a controller that did not confirm its stop may still write to them.
+//! All seven pages belong to this disk until the computer restarts, also after it was
+//! closed: a controller that did not confirm its stop may still write to them.
 //!
 //! The GUID, the model and the serial number of the disk are never logged.
 //!
 //! Discovery without a boot record requires a single controller. For an installed disk the
 //! loader checks for copies and only the recorded path is eligible (issue 1755).
-use super::paging::{Paging, NVME_BYTES, NVME_MMIO};
-use super::FRAME_COUNT;
+use super::paging::{self, Paging, NVME_BYTES, NVME_MEMORY, NVME_MMIO};
+use super::{iommu, FRAME_COUNT};
+use crate::serial;
+use boot_protocol::acpi::Discovery;
 use boot_protocol::boot_disk::{Drive, Kind};
 use boot_protocol::{registers, MemoryMap};
-use kernel_core::{Frames, Owner, PAGE};
+#[cfg(feature = "native-nvme-probe")]
+use core::sync::atomic::AtomicU64;
+use core::{
+    mem::MaybeUninit,
+    ptr,
+    sync::atomic::{AtomicBool, Ordering},
+};
+use kernel_core::{device_execution as device, Frames, Owner, PAGE};
 use nvme_driver::{Disk, Guarded, Host, Mapped, Page, DMA_PAGES};
 use pci_core::bridge::PciPath;
 use pci_core::route::{Registers, Route, RouteError};
-use pci_core::Mechanism1;
+use pci_core::{Mechanism1, PciConfigAccess};
 
 /// Mass storage, non-volatile memory, NVM Express.
 const CLASS: [u8; 3] = [1, 8, 2];
 /// Longest start, whatever the controller asks for.
 pub const START_LIMIT_MS: u64 = 30_000;
 
-/// Six required pages and a read tail, mapped at their physical address.
-pub struct Pages {
-    required: [u64; DMA_PAGES],
-    read_tail: u64,
+/// The pages in the order of [`NVME_MEMORY`]: two for each grant, which lie next to each
+/// other, and then the one that the controller may not reach.
+const GRANTS: [device::DmaDirection; 3] = [
+    device::DmaDirection::DeviceReads,
+    device::DmaDirection::DeviceWrites,
+    device::DmaDirection::DeviceReadsWrites,
+];
+const PAGES: usize = DMA_PAGES + 1;
+const fn position(page: Page) -> usize {
+    match page {
+        Page::AdminSubmission => 0,
+        Page::Submission => 1,
+        Page::AdminCompletion => 2,
+        Page::Completion => 3,
+        Page::Data => 4,
+        Page::ReadTail => 5,
+        Page::Kept => 6,
+    }
 }
+const _: () = assert!(NVME_MEMORY.end - NVME_MEMORY.start == PAGES as u64 * PAGE);
 
-/// Takes the pages for good. `zero` clears a new page through the mapping of this moment.
-pub fn reserve(frames: &mut Frames<FRAME_COUNT>, paging: &mut Paging, zero: fn(u64)) -> Pages {
-    let [data, read_tail] = frames.allocate_kernel_pair(zero).expect("disk read pages");
-    for page in [data, read_tail] {
-        paging.map(frames, page, page, true, false);
-    }
-    let required = Page::ALL.map(|kind| {
-        if kind == Page::Data {
-            data
-        } else {
-            let page = frames.allocate(Owner::Kernel, zero).expect("disk pages");
-            paging.map(frames, page, page, true, false);
-            page
-        }
-    });
-    Pages {
-        required,
-        read_tail,
-    }
-}
+static mut LEASE: MaybeUninit<device::DeviceLease> = MaybeUninit::uninit();
+/// The one window and the one lease are for one disk.
+static OPENED: AtomicBool = AtomicBool::new(false);
 
 /// Why the recorded disk cannot be started. Nothing was sent to the controller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +78,8 @@ pub enum Refused {
     Route,
     /// The registers touch RAM, firmware or the platform.
     Overlap,
+    /// The IOMMU cannot keep the controller to its own memory.
+    Isolation,
     /// Refused for any of these reasons, and the bridges or the controller did not close.
     StillOpen,
 }
@@ -77,8 +88,10 @@ pub enum Refused {
 pub struct Port {
     route: Route,
     register_bytes: u64,
-    pages: [u64; DMA_PAGES],
-    read_tail: u64,
+    /// Each page of [`NVME_MEMORY`] as the controller sees it.
+    pages: [u64; PAGES],
+    /// None on a machine without an IOMMU.
+    domain: Option<iommu::Domain<'static>>,
     drive: Option<Drive>,
 }
 
@@ -133,8 +146,8 @@ pub fn find(last_bus: u8, drive: Drive) -> Result<Found, Refused> {
 #[cfg(feature = "native-window-session-net")]
 const QEMU_NVME: u32 = 0x0010_1b36;
 #[cfg(feature = "native-window-session-net")]
-pub fn vm_slot(last_bus: u8) -> bool {
-    use pci_core::{PciAddress, PciConfigAccess};
+pub fn vm_slot(last_bus: u8) -> Option<iommu::Place> {
+    use pci_core::PciAddress;
     const QEMU_ROOT_PORT: u32 = 0x000c_1b36;
     let slot = PciAddress {
         segment: 0,
@@ -144,14 +157,24 @@ pub fn vm_slot(last_bus: u8) -> bool {
     };
     let mut pci = config();
     match pci.read_u32(slot, 0) {
-        Ok(QEMU_NVME) => true,
+        Ok(QEMU_NVME) => Some(place(&[5 << 3])),
         // A root port by itself is not a disk. Keep the ordinary no-target refusal.
         Ok(QEMU_ROOT_PORT) => {
             let path = PciPath::new(&[5 << 3, 0]).unwrap();
             pci_core::bridge::resolve(&mut pci, last_bus, &path, CLASS)
                 .is_ok_and(|endpoint| pci.read_u32(endpoint, 0) == Ok(QEMU_NVME))
+                .then(|| place(path.steps()))
         }
-        _ => false,
+        _ => None,
+    }
+}
+
+/// Where a disk with this path is. The first step is on bus 0.
+#[cfg(any(feature = "native-window-session-net", feature = "usb-input"))]
+pub fn place(steps: &[u8]) -> iommu::Place {
+    iommu::Place {
+        root: [steps[0] >> 3, steps[0] & 7],
+        bridged: steps.len() > 1,
     }
 }
 
@@ -172,37 +195,50 @@ pub fn target(last_bus: u8) -> Result<Found, Refused> {
     Ok(Found { route, drive: None })
 }
 impl Found {
+    /// How the controller names itself in its requests.
+    #[cfg(feature = "native-nvme-probe")]
+    pub fn requester(&self) -> u16 {
+        let place = self.route.function();
+        u16::from(place.bus) << 8 | u16::from(place.device) << 3 | u16::from(place.function)
+    }
+
     #[cfg(feature = "native-window-session-net")]
     pub fn vm_endpoint(&self) -> bool {
-        use pci_core::PciConfigAccess;
         config().read_u32(self.route.function(), 0) == Ok(QEMU_NVME)
     }
 
-    /// Opens the way to the controller. `reserve` gives the pages for one disk only, and the
-    /// window for the registers takes one disk too.
+    /// Opens the way to the controller, for one disk only. The scratch mapping is on. Bus
+    /// mastering stays off until the first start.
     pub fn open(
         self,
+        discovery: &Discovery,
         frames: &mut Frames<FRAME_COUNT>,
         paging: &mut Paging,
-        pages: Pages,
         memory: &MemoryMap,
         now_ms: u64,
     ) -> Result<NvmeDisk, Refused> {
         let mut pci = config();
         // `open` itself checks the windows of the other PCI devices.
-        let free = |place: &Registers| registers::free(memory, place.base, place.size);
+        let free = |place: &Registers| {
+            registers::free(memory, place.base, place.size)
+                && !discovery.names(place.base, place.size)
+        };
         let opened = match self.route.open(&mut pci, free) {
-            Ok(registers) => map_registers(frames, paging, registers),
+            Ok(_) if OPENED.swap(true, Ordering::AcqRel) => Err(Refused::Route),
+            Ok(registers) => map_registers(frames, paging, registers).and_then(|bytes| {
+                memory_for(&self.route, &mut pci, discovery, frames, paging)
+                    .map(|(pages, domain)| (bytes, pages, domain))
+            }),
             Err(RouteError::Place) => Err(Refused::Overlap),
             Err(_) => Err(Refused::Route),
         };
         match opened {
-            Ok(register_bytes) => {
+            Ok((register_bytes, pages, domain)) => {
                 let port = Port {
                     route: self.route,
                     register_bytes,
-                    pages: pages.required,
-                    read_tail: pages.read_tail,
+                    pages,
+                    domain,
                     drive: self.drive,
                 };
                 Ok(Guarded::new(port, now_ms, START_LIMIT_MS))
@@ -217,9 +253,93 @@ impl Found {
 fn close(route: &Route, pci: &mut Mechanism1) -> bool {
     let closed = route.close(pci).is_ok();
     if !closed {
-        crate::serial::write(b"NVME:ROUTE_STILL_OPEN\n");
+        serial::write(b"NVME:ROUTE_STILL_OPEN\n");
     }
     closed
+}
+
+/// Takes the pages for good, maps them and lets the IOMMU keep the controller to them. Gives
+/// their addresses as the controller sees them.
+fn memory_for(
+    route: &Route,
+    pci: &mut Mechanism1,
+    discovery: &Discovery,
+    frames: &mut Frames<FRAME_COUNT>,
+    paging: &mut Paging,
+) -> Result<([u64; PAGES], Option<iommu::Domain<'static>>), Refused> {
+    let address = route.function();
+    let id = pci.read_u32(address, 0).map_err(|_| Refused::Route)?;
+    let mut lease = lease(address, id).map_err(|_| Refused::Route)?;
+    let mut grant =
+        |direction| lease.allocate_dma(frames, 2 * PAGE as usize, direction, paging::zero_dynamic);
+    let mut grants = || Ok([grant(GRANTS[0])?, grant(GRANTS[1])?, grant(GRANTS[2])?]);
+    // The grants are never given back, so the pages stay with the lease.
+    let grants = grants().map_err(|_: device::Error| Refused::Route)?;
+    let kept = frames
+        .allocate(Owner::Kernel, paging::zero_dynamic)
+        .map_err(|_| Refused::Route)?;
+    // SAFETY: OPENED admits this once, on one processor with IF=0; the slot is never written
+    // or moved again.
+    let lease = unsafe { (*ptr::addr_of_mut!(LEASE)).write(lease) };
+    let mut pages = [kept; PAGES];
+    for (grant, pages) in grants.iter().zip(pages.chunks_exact_mut(2)) {
+        let start = lease.dma_range(grant).map_err(|_| Refused::Route)?.start;
+        pages.copy_from_slice(&[start, start + PAGE]);
+    }
+    for (at, page) in NVME_MEMORY.step_by(PAGE as usize).zip(pages) {
+        paging.map(frames, at, page, true, false);
+    }
+    if iommu::absent(discovery) {
+        serial::write(b"IOMMU:DISK:ABSENT\n");
+        return Ok((pages, None));
+    }
+    if route.keeps_requester(pci) != Ok(true) {
+        return Err(Refused::Isolation);
+    }
+    let bridge = route.root_bridge();
+    let domain = iommu::establish(
+        discovery,
+        frames,
+        paging,
+        lease,
+        bridge.map(|bridge| [bridge.device, bridge.function]),
+        &grants.each_ref(),
+    )
+    .map_err(|error| {
+        serial::hex(b"IOMMU:DISK:REFUSED:", error as u64);
+        Refused::Isolation
+    })?;
+    for (index, pages) in pages.chunks_exact_mut(2).enumerate() {
+        for (page, address) in pages.iter_mut().enumerate() {
+            *address = domain.iova(index, page).map_err(|_| Refused::Isolation)?;
+        }
+    }
+    // Not a grant, so this address leads nowhere. The driver only wants it to differ.
+    pages[PAGES - 1] = pages[PAGES - 2] + PAGE;
+    serial::write(b"IOMMU:DISK:CONTAINED\n");
+    Ok((pages, Some(domain)))
+}
+
+fn lease(address: pci_core::PciAddress, id: u32) -> Result<device::DeviceLease, device::Error> {
+    let (vendor, product) = (id as u16, (id >> 16) as u16);
+    let [class, subclass, interface] = CLASS;
+    let function = device::PciFunction::from_kernel_probe(device::KernelPciSnapshot {
+        address: device::PciAddress::new(0, address.bus, address.device, address.function)?,
+        vendor_id: vendor,
+        device_id: product,
+        class,
+        subclass,
+        programming_interface: interface,
+        generation: 1,
+        // The route opens the registers; this lease is for memory only.
+        bars: [device::PciBar::NONE; 6],
+    })?;
+    let driver = device::DriverId::new(0x4e4f_0005)?;
+    let wanted = device::DriverMatch::new(driver, vendor, product, class, subclass, interface);
+    let mut lease = device::LeaseRegistry::<1>::new().lease(function, wanted)?;
+    lease.authorize(driver, 1)?;
+    lease.begin_initialization()?;
+    Ok(lease)
 }
 
 /// Maps the registers and gives the mapped length.
@@ -240,26 +360,59 @@ fn map_registers(
 impl Host for Port {
     type Access = Mapped;
     fn access(&mut self) -> Mapped {
-        let pages = self.pages.map(|page| (page as *mut u8, page));
+        let pages = self.pages;
+        #[cfg(feature = "native-nvme-probe")]
+        let pages = astray_pages(pages);
+        let page = |page| {
+            let at = position(page);
+            #[cfg(feature = "native-nvme-probe")]
+            let at = read_pair_at(at);
+            let mapped = NVME_MEMORY.start + at as u64 * PAGE;
+            (mapped as *mut u8, pages[at])
+        };
         // SAFETY: `map_registers` mapped this many bytes of BAR 0 of this controller at
-        // NVME_MMIO, supervisor, uncached and never executable, and the window takes
-        // one disk, so nothing else has them. `reserve` took all seven pages for this disk alone, mapped
-        // at their physical address, which is the address that the controller uses without
-        // an IOMMU. Both stay until the restart. `Guarded` asks for a new value only when
-        // it no longer uses the one before, and gives it to `Device::start`. Data and
-        // ReadTail are adjacent; the separate Kept frame is never their tail.
+        // NVME_MMIO, supervisor, uncached and never executable, and OPENED admits one disk,
+        // so nothing else has them. `memory_for` took all seven pages for this disk alone and
+        // mapped them in this order. The second address is the one at which the controller
+        // reaches the same page: through the IOMMU, or the physical one without an IOMMU.
+        // Both stay until the restart. `Guarded` asks for a new value only when it no longer
+        // uses the one before, and gives it to `Device::start`. Data and ReadTail are one
+        // grant and lie next to each other; the separate Kept page is never their tail.
         unsafe {
-            Mapped::new(NVME_MMIO as *mut u8, self.register_bytes, pages)
-                .expect("checked disk pages")
-                .with_read_page((self.read_tail as *mut u8, self.read_tail))
+            Mapped::new(
+                NVME_MMIO as *mut u8,
+                self.register_bytes,
+                Page::ALL.map(page),
+            )
+            .expect("checked disk pages")
+            .with_read_page(page(Page::ReadTail))
         }
         .expect("checked disk read pages")
     }
     fn bus_mastering(&mut self, on: bool) -> bool {
-        self.route.set_bus_mastering(&mut config(), on).is_ok()
+        let pci = &mut config();
+        if !on {
+            let off = self.route.set_bus_mastering(pci, false).is_ok();
+            return self.deny() && off;
+        }
+        if let Some(domain) = &mut self.domain {
+            if self.route.unchanged(pci) != Ok(true)
+                || domain.allow().is_err()
+                || !domain.translation_enabled()
+            {
+                return false;
+            }
+        }
+        self.route.set_bus_mastering(pci, true).is_ok()
+    }
+    fn contained(&mut self) -> bool {
+        self.domain
+            .as_ref()
+            .is_none_or(|domain| domain.fault() == Ok(None))
     }
     fn close(&mut self) -> bool {
-        close(&self.route, &mut config())
+        let closed = close(&self.route, &mut config());
+        self.deny() && closed
     }
     fn expected(&mut self, disk: &Disk, namespace: u32, header: &[u8]) -> bool {
         match self.drive {
@@ -279,5 +432,62 @@ impl Host for Port {
             #[cfg(not(feature = "native-window-session-net"))]
             None => false,
         }
+    }
+}
+
+/// For the trial: the number that the controller has for a page, with an IOMMU.
+#[cfg(feature = "native-nvme-probe")]
+pub fn seen(page: Page) -> u64 {
+    iommu::IOVA_BASE + position(page) as u64 * PAGE
+}
+
+/// For the trial: the position of a page and the address that the controller gets for it at
+/// the next start. For the IOMMU this is the same as a controller that goes there by itself.
+#[cfg(feature = "native-nvme-probe")]
+static ASTRAY: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+#[cfg(feature = "native-nvme-probe")]
+pub fn astray(page: Page, address: u64) {
+    ASTRAY[0].store(position(page) as u64, Ordering::Relaxed);
+    ASTRAY[1].store(address, Ordering::Relaxed);
+}
+
+/// The two pages of a read move up one place. The first is still a page of the controller, and the
+/// second is now Kept, which the controller does not get. Kept takes the place that is free.
+#[cfg(feature = "native-nvme-probe")]
+static READ_PAIR_ASTRAY: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "native-nvme-probe")]
+pub fn astray_read_pair() {
+    READ_PAIR_ASTRAY.store(true, Ordering::Relaxed);
+}
+#[cfg(feature = "native-nvme-probe")]
+fn read_pair_at(at: usize) -> usize {
+    let first = position(Page::Data);
+    if READ_PAIR_ASTRAY.load(Ordering::Relaxed) && at >= first {
+        first + (at - first + 1) % (PAGES - first)
+    } else {
+        at
+    }
+}
+
+/// When another page has the address, the two change places: the driver wants them to differ.
+#[cfg(feature = "native-nvme-probe")]
+fn astray_pages(mut pages: [u64; PAGES]) -> [u64; PAGES] {
+    let [at, address] = ASTRAY.each_ref().map(|value| value.load(Ordering::Relaxed));
+    let own = pages[at as usize];
+    if address != 0 {
+        for other in pages.iter_mut().filter(|other| **other == address) {
+            *other = own;
+        }
+        pages[at as usize] = address;
+    }
+    pages
+}
+
+impl Port {
+    /// Takes the pages away from the controller, after its bus mastering went off.
+    fn deny(&mut self) -> bool {
+        self.domain
+            .as_mut()
+            .is_none_or(|domain| domain.deny().is_ok())
     }
 }
