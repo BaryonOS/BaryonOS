@@ -7,7 +7,7 @@
 use crate::apps::window_slot;
 use crate::shell::entry_label;
 use nieuw_os_graphics::icon::orbital::Symbol;
-use nieuw_os_graphics::text::labels::{Labels, DUTCH, ENGLISH, UI};
+use nieuw_os_graphics::text::labels::{Key, Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_settings_core as record;
 use nieuw_os_settings_volume_example::proto;
@@ -145,20 +145,25 @@ pub(super) fn category_focus(category: usize) -> usize {
 
 pub const CATEGORIES: usize = 11;
 
+const CATEGORY: [(Key, Icon); CATEGORIES] = [
+    (Key::system, Icon::Settings),
+    (Key::devices, Icon::Apps),
+    (Key::internet, Icon::Network),
+    (Key::display, Icon::Maximize),
+    (Key::settings_apps, Icon::Apps),
+    (Key::users, Icon::User),
+    (Key::storage, Icon::Folder),
+    (Key::time_language, Icon::Refresh),
+    (Key::accessibility, Icon::User),
+    (Key::privacy, Icon::Shield),
+    (Key::settings_updates, Icon::Refresh),
+];
+/// The name of one category. A text is looked up each time, so ask only for the one needed.
+fn category_name(labels: &Labels, index: usize) -> &'static str {
+    labels.text(CATEGORY[index].0)
+}
 pub fn categories(labels: &Labels) -> [(&'static str, Icon); CATEGORIES] {
-    [
-        (labels.system(), Icon::Settings),
-        (labels.devices(), Icon::Apps),
-        (labels.internet(), Icon::Network),
-        (labels.display(), Icon::Maximize),
-        (labels.settings_apps(), Icon::Apps),
-        (labels.users(), Icon::User),
-        (labels.storage(), Icon::Folder),
-        (labels.time_language(), Icon::Refresh),
-        (labels.accessibility(), Icon::User),
-        (labels.privacy(), Icon::Shield),
-        (labels.settings_updates(), Icon::Refresh),
-    ]
+    CATEGORY.map(|(key, icon)| (labels.text(key), icon))
 }
 pub(super) const DISPLAY: usize = 3;
 const TIME_LANGUAGE: usize = 7;
@@ -274,7 +279,7 @@ impl Target {
             Self::Quick => UI.quick_controls(),
             Self::EditPins => UI.edit_pins(),
             Self::Pin(i) => PINNABLE[i].label(theme, reduced_motion, pointer),
-            Self::Category(i) => categories(&UI)[i].0,
+            Self::Category(i) => category_name(&UI, i),
             Self::About => UI.about(),
             Self::Theme => match theme {
                 Theme::Dark => UI.dark(),
@@ -312,7 +317,7 @@ impl Target {
     pub fn icon(self) -> Icon {
         match self {
             Self::Search => Icon::Search,
-            Self::Category(i) => categories(&UI)[i].1,
+            Self::Category(i) => CATEGORY[i].1,
             Self::About
             | Self::Quick
             | Self::EditPins
@@ -460,7 +465,7 @@ fn category_matches(index: usize, query: &str) -> bool {
     // Keep the built-in names searchable when a language file supplies the visible text.
     [&ENGLISH, &DUTCH, &*UI]
         .iter()
-        .any(|labels| matches(categories(labels)[index].0, query))
+        .any(|labels| matches(category_name(labels, index), query))
 }
 /// Match the name of an action, independent of its current value.
 fn action_name(label: &str) -> &str {
@@ -826,7 +831,7 @@ impl Settings {
         } else if self.category == CATEGORIES {
             UI.about()
         } else {
-            categories(&UI)[self.category].0
+            category_name(&UI, self.category)
         }
     }
     /// `persistent`: a settings service keeps the choices across a restart.
