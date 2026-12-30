@@ -223,12 +223,12 @@ pub fn subsystem_label(subsystem: Subsystem) -> &'static str {
     }
 }
 
-/// The compact layout preserves two list rows or one complete body
-/// line, including its heading/back target and the footer.
+/// The compact layout holds one complete body line, with its heading/back target and
+/// the footer, in what a screen of 800x500 has free for letters of 200 percent.
 fn fitting(geometry: Geometry, display: u32, percent: u16) -> Result<Scale, Error> {
     let r = geometry.assigned;
     let size = (r.width.into(), r.height.into());
-    let scale = Scale::fitting(display, percent, size, (320, CONTENT + ROW + FOOTER));
+    let scale = Scale::fitting(display, percent, size, (320, 112 + LINE + FOOTER));
     match geometry.validate() {
         Ok(()) => scale.ok_or(Error::Configuration),
         Err(_) => Err(Error::Configuration),

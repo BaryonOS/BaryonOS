@@ -40,8 +40,8 @@ fn every_text_is_whole_and_readable() {
         .collect();
     let mut wrong = BTreeSet::new();
     probe::in_every_language(|tag| {
-        // The size of its window on every screen, larger with the text.
-        for (scale, percent) in SCALES {
+        // The size of its window, larger with the text, and what a low screen has room for.
+        for ((scale, percent), high) in SCALES.into_iter().flat_map(|s| [(s, 260), (s, 183)]) {
             // Letters and room grow together, so between the steps only the rounding
             // differs: every language at one step, English and German at all.
             let one = percent == 100 || (scale, percent) == (1, 150);
@@ -49,7 +49,7 @@ fn every_text_is_whole_and_readable() {
                 continue;
             }
             let grown = |length: u16| (length * scale * (percent / 25)).div_ceil(4);
-            let (width, height) = (grown(320), grown(260));
+            let (width, height) = (grown(320), grown(high));
             let geometry = Geometry {
                 width: width.into(),
                 height: height.into(),
@@ -81,7 +81,7 @@ fn every_text_is_whole_and_readable() {
                         faults.extend(probe::overlaps(&drawn));
                         for text in faults {
                             wrong.insert(format!(
-                                "{tag} @{scale}x{percent} {high_contrast} {name} {down}: {text}"
+                                "{tag} {high}@{scale}x{percent} {high_contrast} {name} {down}: {text}"
                             ));
                         }
                         // The lines of a topic break by width, so its first and last page
@@ -130,7 +130,8 @@ fn every_text_is_whole_and_readable() {
                                 app.render_tile(index, &mut [0; 256]).unwrap();
                             }
                         });
-                        for entry in &page[..2] {
+                        // The lowest window shows one line at a time.
+                        for entry in &page[..if high == 260 { 2 } else { 1 }] {
                             for word in [
                                 &*entry.sequence.to_string(),
                                 severity_label(entry.severity),

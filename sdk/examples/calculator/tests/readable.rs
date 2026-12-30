@@ -7,9 +7,10 @@ use nieuw_os_calculator::{
 use nieuw_os_graphics::probe;
 use std::collections::BTreeSet;
 
-/// The smallest size, a taller one that has room at both scales, the sizes where the
+/// The least size, the one below which the keys stand at the side, a taller one that has room at both scales, the sizes where the
 /// layout changes, that of a large screen and a wider one.
-const SIZES: [(u32, u32); 6] = [
+const SIZES: [(u32, u32); 7] = [
+    (320, 183),
     (320, 240),
     (320, 500),
     (320, 268),
@@ -173,8 +174,8 @@ fn every_text_is_whole_and_readable() {
     let states = states();
     let mut wrong = BTreeSet::new();
     probe::in_every_language(|tag| {
-        // The width decides whether a word fits: the narrowest in both layouts.
-        for (width, height) in &SIZES[..if tag == "en" { 6 } else { 2 }] {
+        // The width decides whether a word fits: the narrowest in all three layouts.
+        for (width, height) in &SIZES[..if tag == "en" { 7 } else { 3 }] {
             for (display, percent) in SCALES {
                 // Letters and room grow together, so between the steps only the rounding
                 // differs: every language at one step, English and German at all.

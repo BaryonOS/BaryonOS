@@ -67,6 +67,8 @@ pub(super) struct Sizes {
 #[derive(Clone, Copy)]
 struct Grown {
     percent: u16,
+    /// The step that there was room for.
+    reached: u16,
     /// The text size and the body from before, and what the text made of it. As long as
     /// the person leaves that alone, a way back is exact.
     from: (u16, Rect),
@@ -148,11 +150,18 @@ impl Scene {
         }
         body
     }
+    /// The smallest body: it holds as much at every size of the text.
+    pub fn least_body(&self) -> (u32, u32) {
+        let grown = |length| length * self.scale * u32::from(self.shell.text_percent()) / 100;
+        let work = self.work_body();
+        (grown(MIN.0).min(work.width), grown(MIN.1).min(work.height))
+    }
     /// Within the limits of an app and on the desktop.
     pub(super) fn fit_body(&self, body: Rect) -> Rect {
         let work = self.work_body();
-        let width = body.width.max(MIN.0 * self.scale).min(work.width);
-        let height = body.height.max(MIN.1 * self.scale).min(work.height);
+        let least = self.least_body();
+        let width = body.width.max(least.0).min(work.width);
+        let height = body.height.max(least.1).min(work.height);
         Rect::new(
             body.x.clamp(work.x, work.x + (work.width - width) as i32),
             body.y.clamp(work.y, work.y + (work.height - height) as i32),
@@ -511,8 +520,11 @@ impl Scene {
         // Files comes last: it is the largest and has the most use of a small window.
         for index in (1..self.active_count).chain([0]) {
             let grown = self.sizes.grown[index];
-            if grown.map_or(100, |g| g.percent) == percent
-                || self.shell.closed[index]
+            let now = self.windows[index].body;
+            // One that got less room asks again, unless the person changed its size.
+            if grown.map_or(percent == 100, |g| {
+                g.percent == percent && (g.reached == percent || g.to != now)
+            }) || self.shell.closed[index]
                 || !self.holds_pixels(index)
                 || !resizable(index)
                 || self.retired[index]
@@ -521,7 +533,6 @@ impl Scene {
             {
                 continue;
             }
-            let now = self.windows[index].body;
             let from = match grown {
                 Some(grown) if grown.to == now => grown.from,
                 grown => (grown.map_or(100, |g| g.percent), now),
@@ -535,17 +546,23 @@ impl Scene {
                     ..from.1
                 })
             };
-            // shortcut: a window that got less room does not ask again when there is more.
             let steps = TEXT_STEPS.map(to).into_iter().zip(TEXT_STEPS).rev();
-            let mut to = now;
-            for (body, _) in steps.filter(|step| place.is_none() && step.1 <= percent) {
+            let (mut to, mut reached) = (now, if place.is_none() { 0 } else { percent });
+            for (body, step) in steps.filter(|step| place.is_none() && step.1 <= percent) {
                 if body == now || self.want_body(index, body, None) {
-                    to = body;
+                    (to, reached) = (body, step);
                     break;
                 }
             }
-            self.sizes.grown[index] = Some(Grown { percent, from, to });
-            damage.mark(Rect::new(0, 0, self.width, self.height));
+            self.sizes.grown[index] = Some(Grown {
+                percent,
+                reached,
+                from,
+                to,
+            });
+            if to != now || grown.is_none_or(|g| g.percent != percent) {
+                damage.mark(Rect::new(0, 0, self.width, self.height));
+            }
         }
     }
     /// Where the pixels of the app go: its size and its part of the backing store.
@@ -796,7 +813,7 @@ impl Scene {
             }
             (first, (last - first).max(0) as u32)
         };
-        let (w, h) = (MIN.0 * self.scale, MIN.1 * self.scale);
+        let (w, h) = self.least_body();
         let (x, width) = along(o.x, o.width, sizing.edge.0, dx, work.x, work.width, w);
         let (y, height) = along(o.y, o.height, sizing.edge.1, dy, work.y, work.height, h);
         sizing.body = Rect::new(x, y, width, height);

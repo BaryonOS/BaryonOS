@@ -1053,3 +1053,50 @@ fn a_window_in_a_half_stays_there_when_the_text_grows() {
     assert_eq!(desk.scene.coming_body(0), desk.scene.windows[0].body);
     assert_eq!(half.0, desk.scene.windows[0].body.width);
 }
+
+/// What Calculator, Diagnostics and Sheets draw in at least, in letters of the chosen size.
+const LEAST: (u32, u32) = (320, 183);
+
+#[test]
+fn the_least_window_holds_the_chosen_letters_on_every_screen() {
+    for (width, height, scale) in [
+        (800, 500, 1),
+        (800, 600, 1),
+        (1024, 600, 1),
+        (1280, 720, 1),
+        (1920, 1080, 1),
+        (1920, 1080, 2),
+    ] {
+        for percent in [100, 125, 150, 200] {
+            let mut desk = Desk::new(width, height, scale);
+            desk.scene.shell.set_text_percent(percent);
+            let least = desk.scene.least_body();
+            let logical = |length: u32| length * 100 / (scale * u32::from(percent));
+            assert!(
+                logical(least.0) >= LEAST.0 && logical(least.1) >= LEAST.1,
+                "{width}x{height}@{scale} {percent}: {least:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_window_without_room_grows_when_another_one_closes() {
+    // The largest picture: Files keeps the room that Calculator needs at 200 percent.
+    let mut desk = Desk::new(1920, 1080, 2);
+    let asks = |desk: &mut Desk| {
+        desk.scene.settle_board(false, &mut desk.damage);
+        settle(desk);
+        desk.scene.windows[1].body
+    };
+    desk.scene.shell.set_text_percent(200);
+    let small = asks(&mut desk);
+    assert_eq!(asks(&mut desk), small, "it asks, and nothing changes");
+    desk.scene.close_leaf(0, &mut desk.damage).unwrap();
+    let grown = asks(&mut desk);
+    let least = desk.scene.least_body();
+    assert!(
+        (small.width, small.height) != least && grown.width >= least.0 && grown.height >= least.1
+    );
+    assert_eq!(asks(&mut desk), grown);
+}

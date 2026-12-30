@@ -4,7 +4,6 @@
 //! however they got there. Moving that line sizes all of them.
 use super::size::Place;
 use super::*;
-use crate::window_size::MIN;
 
 /// The line stays between 30 and 70 percent of the desktop.
 const FIFTH: u32 = 5;
@@ -14,10 +13,10 @@ impl Scene {
     /// Negative when two windows do not fit.
     fn split_limit(&self) -> (i32, i32) {
         let s = self.scale;
-        let work = self.work_body();
+        let (work, least) = (self.work_body(), self.least_body());
         let edges = (TITLE_HEIGHT + FRAME_BOTTOM) * s;
-        let wide = (self.width / 2) as i32 - ((2 * FRAME_SIDE + MIN.0) * s) as i32;
-        let high = ((work.height + edges) / 2) as i32 - (edges + MIN.1 * s) as i32;
+        let wide = (self.width / 2) as i32 - (2 * FRAME_SIDE * s + least.0) as i32;
+        let high = ((work.height + edges) / 2) as i32 - (edges + least.1) as i32;
         (
             wide.min((self.width / FIFTH) as i32),
             high.min((work.height / FIFTH) as i32),

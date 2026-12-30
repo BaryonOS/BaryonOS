@@ -1,6 +1,7 @@
 //! Bounded Orbital v2 calculator surface. The immutable proportional UI atlas is
 //! shared with the compositor; no parser, device, allocator or model mutation.
 use crate::model::{Model, Notice, HISTORY_BUTTON, LABELS, MEMORY_BUTTON};
+use nieuw_os_graphics::icon::orbital::Symbol;
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{self, Palette};
 use nieuw_os_graphics::tokens::{
@@ -68,7 +69,7 @@ impl Viewport {
     }
     /// With letters of `percent`, or the largest step below it that this size holds.
     pub fn with_text(width: u32, height: u32, display: u32, percent: u16) -> Option<Self> {
-        let scale = Scale::fitting(display, percent, (width, height), (320, 240))?;
+        let scale = Scale::fitting(display, percent, (width, height), (320, LOW))?;
         (width <= 1920 && height <= 1080).then_some(Self {
             width,
             height,
@@ -76,10 +77,23 @@ impl Viewport {
         })
     }
 }
+/// The least height: what a screen of 800x500 has free for letters of 200 percent.
+const LOW: u32 = 183;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
     pub expression: Rect,
+    /// The bar with the last result; in a low window it is left of the keys.
     pub history: Rect,
+    /// The row with the buttons of the history and the memory, which cover the whole
+    /// window: the lowest row, or in a low window the first, in the place of the title.
+    panel: Rect,
+    /// Where the keys start, and how wide they are together.
+    keys: (u32, u32),
+    /// The height that the rows of the history and the memory share.
+    rows: u32,
+    /// Below 240 the keys stand beside the message and the two bars.
+    low: bool,
     pub title_y: u32,
     pub result_y: u32,
     pub status_y: u32,
@@ -100,14 +114,31 @@ impl Layout {
         let x = (w - width) / 2;
         // The narrow app stacks History below the grid. Even 320x240 keeps
         // five 24px keys, a selectable result and a separate notice line.
-        let history = Rect {
+        let low = h < 240;
+        let panel = Rect {
             x,
-            y: h - 24,
+            y: if low { 0 } else { h - 24 },
             width,
-            height: 24,
+            height: if low { 22 } else { 24 },
+        };
+        let keys = if low {
+            (x + width - width * 9 / 20, width * 9 / 20)
+        } else {
+            (x, width)
+        };
+        let history = if low {
+            Rect {
+                y: h - 28,
+                width: width - width * 9 / 20 - 8,
+                height: 24,
+                ..panel
+            }
+        } else {
+            panel
         };
         let (y, field_height, grid_y, gap) = match h {
-            ..268 => (6, 26, 88, 2),
+            ..240 => (2, 26, 57, 1),
+            240..268 => (6, 26, 88, 2),
             268..360 => (8, field::HEIGHT, 108, 4),
             _ => (12, calculator::FIELD_HEIGHT, 158, calculator::GAP),
         };
@@ -118,17 +149,22 @@ impl Layout {
             height: field_height,
         };
         let result_y = expression.y + field_height + if compact { 4 } else { 22 };
-        let status_y = result_y + 34;
-        let button_height = ((history.y - grid_y - 4 * gap) / 5).min(calculator::KEY_HEIGHT);
+        let status_y = if low { grid_y } else { result_y + 34 };
+        let end = if low { h - 2 } else { history.y };
+        let button_height = ((end - grid_y - 4 * gap) / 5).min(calculator::KEY_HEIGHT);
         Self {
             expression,
             history,
+            panel,
+            keys,
+            rows: h - if low { panel.height } else { 2 * panel.height },
+            low,
             title_y: pad,
             result_y,
             status_y,
             grid_y,
             gap,
-            button_width: (width - 3 * gap) / 4,
+            button_width: (keys.1 - 3 * gap) / 4,
             button_height,
             x,
             width,
@@ -142,7 +178,7 @@ impl Layout {
         let slot = (TAB_POSITION[index + 1] - 1) as u32;
         let column = slot % 4;
         // Round column boundaries, keeping the final edge flush with the field.
-        let edge = |i| self.x + i * (self.width + self.gap) / 4;
+        let edge = |i| self.keys.0 + i * (self.keys.1 + self.gap) / 4;
         Rect {
             x: edge(column),
             y: self.grid_y + (slot / 4) * (self.button_height + self.gap),
@@ -155,12 +191,21 @@ impl Layout {
     }
     /// The bar below the keys: the last result, and beside it the memory.
     pub fn history_button(self) -> Rect {
+        if self.low {
+            return self.history;
+        }
         Rect {
             width: self.width - 80,
             ..self.history
         }
     }
     pub fn memory_button(self) -> Rect {
+        if self.low {
+            return Rect {
+                y: self.history.y - self.history.height - self.gap,
+                ..self.history
+            };
+        }
         Rect {
             x: self.x + self.width - 76,
             width: 76,
@@ -175,9 +220,17 @@ impl Layout {
         .into_iter()
         .find_map(|(button, rect)| rect.contains(x, y).then_some(button))
     }
+    /// The room for the buttons of the panel; in a low window Close stands beside them.
+    fn actions(self) -> Rect {
+        Rect {
+            width: self.width - if self.low { 84 } else { 0 },
+            ..self.panel
+        }
+    }
     /// Store has a word and gets two of the five parts; M+, M- and MC get one each.
     fn memory_action(self, button: usize) -> Rect {
-        let edge = |part: usize| self.x + part as u32 * (self.width + 4) / 5;
+        let row = self.actions();
+        let edge = |part: usize| row.x + part as u32 * (row.width + 4) / 5;
         let (from, to) = if button == 0 {
             (0, 2)
         } else {
@@ -186,7 +239,7 @@ impl Layout {
         Rect {
             x: edge(from),
             width: edge(to) - edge(from) - 4,
-            ..self.history
+            ..row
         }
     }
     pub fn history_action(self, model: &Model, index: usize) -> Rect {
@@ -194,22 +247,22 @@ impl Layout {
         if index >= model.history_actions() {
             Rect::default()
         } else if index < count {
-            let height = ((self.history.y - self.history.height) / count as u32).min(70);
+            let height = (self.rows / count as u32).min(70);
             Rect {
-                y: self.history.height + index as u32 * height,
+                y: self.panel.height + index as u32 * height,
                 height,
-                ..self.history
+                ..self.panel
             }
         } else if model.memory_open() && index + 1 < model.history_actions() {
             self.memory_action(index - count)
         } else if index == count && count != 0 && !model.memory_open() {
-            self.history
+            self.actions()
         } else {
             Rect {
                 x: self.x + self.width - 80,
                 y: 0,
                 width: 80,
-                height: self.history.height,
+                height: self.panel.height,
             }
         }
     }
@@ -228,6 +281,13 @@ impl Layout {
     }
     pub fn status_bounds(self, scale: impl Into<Scale>) -> Rect {
         let scale = scale.into();
+        if self.low {
+            return Rect {
+                y: self.status_y,
+                height: self.memory_button().y - self.status_y,
+                ..self.history
+            };
+        }
         Rect {
             x: self.x,
             y: self.status_y,
@@ -301,7 +361,8 @@ pub fn expression_caret_at(
 ) -> usize {
     let scale = scale.into();
     let (start, end, origin) = formula_span(model, layout, scale);
-    let pointer = (u64::from(logical_x * scale)).saturating_sub(u64::from(origin));
+    let view_end = layout.expression.x + layout.expression.width;
+    let pointer = (u64::from(logical_x.min(view_end) * scale)).saturating_sub(u64::from(origin));
     let font = formula_font(scale);
     let mut advance = 0u64;
     for index in start..end {
@@ -364,12 +425,12 @@ pub fn render_tile(
         paint.history(model, layout);
         return Ok(());
     }
-    if paint
-        .physical(layout.history)
-        .intersects(paint.canvas.bounds())
-    {
-        paint.history_summary(model, layout.history_button());
-        paint.memory_summary(model, layout.memory_button());
+    let (history, memory) = (layout.history_button(), layout.memory_button());
+    if paint.physical(history).intersects(paint.canvas.bounds()) {
+        paint.history_summary(model, history);
+    }
+    if paint.physical(memory).intersects(paint.canvas.bounds()) {
+        paint.memory_summary(model, memory);
     }
     let field = paint.physical(layout.expression);
     if field.intersects(paint.canvas.bounds()) {
@@ -534,9 +595,34 @@ pub fn render_tile(
         } else {
             palette.text
         };
+        if font.measure(label) + 4 * view.scale > physical.width {
+            // The word that deletes is the only one that can be too long.
+            let size = 20 * view.scale;
+            let x = physical.x + (physical.width.saturating_sub(size) / 2) as i32;
+            let y = physical.y + (physical.height.saturating_sub(size) / 2) as i32;
+            let sign = GraphicRect::new(x, y, size, size);
+            paint.canvas.symbol(sign, Symbol::Back, color);
+            continue;
+        }
         paint.canvas.text(x as i32, y as i32, label, font, color);
     }
     Ok(())
+}
+/// The lines of a text this wide. `false` when one word is wider.
+fn wrap(text: &str, font: Font, width: u32, mut line: impl FnMut(&str)) -> bool {
+    let (mut rest, mut whole) = (text, true);
+    while !rest.is_empty() {
+        let ends = rest.match_indices(' ').map(|(at, _)| at);
+        let end = ends
+            .chain([rest.len()])
+            .take_while(|&end| font.measure(&rest[..end]) <= width)
+            .last();
+        whole &= end.is_some();
+        let end = end.unwrap_or(rest.len());
+        line(&rest[..end]);
+        rest = rest[end..].trim_start();
+    }
+    whole
 }
 struct Paint<'a> {
     canvas: Canvas<'a>,
@@ -705,24 +791,19 @@ impl Paint<'_> {
             (UI.editor_history, UI.calculator_history_empty)
         };
         let p = self.palette;
-        self.heading(layout.x, 1, title);
+        // In a low window the buttons need this row, and name what is shown.
+        if !layout.low || model.history_actions() == 1 {
+            self.heading(layout.x, 1, title);
+        }
         if count == 0 {
             self.heading(layout.x + 8, 44, empty);
             // Longer than one line in some languages.
             let font = self.scale.font(Size::Small, Weight::Regular);
-            let (mut rest, mut y) = (UI.calculator_history_session, 70);
-            while !rest.is_empty() {
-                let ends = rest.match_indices(' ').map(|(at, _)| at);
-                let fits =
-                    |end: &usize| font.measure(&rest[..*end]) <= (layout.width - 8) * self.scale;
-                let end = ends
-                    .chain([rest.len()])
-                    .take_while(fits)
-                    .last()
-                    .unwrap_or(rest.len());
-                self.small(layout.x + 8, y, &rest[..end], p.muted);
-                (rest, y) = (rest[end..].trim_start(), y + 18);
-            }
+            let (room, mut y) = ((layout.width - 8) * self.scale, 70);
+            wrap(UI.calculator_history_session, font, room, |line| {
+                self.small(layout.x + 8, y, line, p.muted);
+                y += 18;
+            });
         }
         for id in 0..model.history_actions() {
             let r = layout.history_action(model, id);
@@ -749,7 +830,11 @@ impl Paint<'_> {
             };
             let value = answer.value.format();
             let stacked = r.height >= 48 && !memory;
-            let y = r.y + (r.height - if stacked { 44 } else { 22 }) / 2;
+            let y = match r.height {
+                _ if stacked => r.y + r.height / 2 - 22,
+                ..22 => r.y - 2,
+                height => r.y + height / 2 - 11,
+            };
             let body = self.scale.font(Size::Body, Weight::Semibold);
             let offset = if answer.rounded {
                 self.heading(x, y, "~");
@@ -918,11 +1003,23 @@ impl Paint<'_> {
         if value.is_empty() || !area.intersects(self.canvas.bounds()) {
             return;
         }
+        let lines = (area.height / font.height()).max(1);
         // Without room for all of it, only the whole sentences that fit.
         let ends = value.match_indices(". ").map(|(at, _)| at + 1);
-        let fits = |end: &usize| font.measure(&value[..*end]) <= area.width;
+        let fits = |end: &usize| {
+            let mut count = 0;
+            wrap(&value[..*end], font, area.width, |_| count += 1) && count <= lines
+        };
         let end = ends.chain([value.len()]).take_while(fits).last();
-        let text = end.map_or(value, |end| &value[..end]);
-        self.canvas.text(area.x, area.y, text, font, color);
+        let mut y = area.y;
+        wrap(
+            &value[..end.unwrap_or(value.len())],
+            font,
+            area.width,
+            |line| {
+                self.canvas.text(area.x, y, line, font, color);
+                y += font.height() as i32;
+            },
+        );
     }
 }
