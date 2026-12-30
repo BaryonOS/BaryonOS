@@ -1734,8 +1734,43 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Aanmelden kan niet. De beveiligingschip reageert niet.",
-   "source": "9f7ae3dd",
+   "text": "De beveiligingschip reageert niet. Probeer het opnieuw of herstart.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Beveiligingschip geblokkeerd. Probeer het over 10 minuten. Niet herstarten.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Deze computer is opgestart op een manier die niet is goedgekeurd.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Aanmeldgegevens beschadigd of niet van deze computer.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "setup_no_chip": {
+   "text": "Een profiel heeft een beveiligingschip nodig die reageert.",
+   "source": "10c97081",
+   "status": "ai-verified"
+  },
+  "setup_start_changed": {
+   "text": "Na deze start kan geen profiel worden gemaakt. Start opnieuw vanaf de schijf.",
+   "source": "68788a11",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "De schijf reageert niet.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {

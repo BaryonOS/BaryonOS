@@ -1629,8 +1629,43 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Η σύνδεση δεν είναι διαθέσιμη. Το τσιπ ασφαλείας δεν αποκρίνεται.",
-   "source": "9f7ae3dd",
+   "text": "Το τσιπ ασφαλείας δεν απαντά. Δοκιμάστε ξανά ή επανεκκινήστε.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Τσιπ ασφαλείας κλειδωμένο. Δοκιμάστε σε 10 λεπτά. Μην επανεκκινήσετε.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Αυτός ο υπολογιστής ξεκίνησε με τρόπο που δεν έχει εγκριθεί.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Στοιχεία σύνδεσης κατεστραμμένα ή από άλλον υπολογιστή.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Δοκιμάζεται ενημέρωση. Επανεκκινήστε και μετά δημιουργήστε προφίλ.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "setup_no_chip": {
+   "text": "Ένα προφίλ χρειάζεται τσιπ ασφαλείας που αποκρίνεται.",
+   "source": "10c97081",
+   "status": "ai-verified"
+  },
+  "setup_start_changed": {
+   "text": "Αυτή η εκκίνηση δεν επιτρέπει νέο προφίλ. Επανεκκινήστε από τον δίσκο.",
+   "source": "68788a11",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Ο δίσκος δεν αποκρίνεται.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {

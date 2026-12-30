@@ -1629,8 +1629,43 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Logowanie jest niedostępne. Chip zabezpieczający nie odpowiada.",
-   "source": "9f7ae3dd",
+   "text": "Chip zabezpieczający nie odpowiada. Ponów próbę lub zrestartuj.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Chip zabezpieczający jest zablokowany. Spróbuj za 10 minut. Nie restartuj.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Ten komputer uruchomiono w niezatwierdzony sposób.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Dane logowania są uszkodzone lub nie z tego komputera.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Trwa próba aktualizacji. Uruchom ponownie, a potem utwórz profil.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "setup_no_chip": {
+   "text": "Profil wymaga chipu zabezpieczającego, który odpowiada.",
+   "source": "10c97081",
+   "status": "ai-verified"
+  },
+  "setup_start_changed": {
+   "text": "Po tym uruchomieniu nie można utworzyć profilu. Uruchom ponownie z dysku.",
+   "source": "68788a11",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Dysk nie odpowiada.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
