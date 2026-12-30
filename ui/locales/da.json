@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Indlæser knapper…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Dine fastgjorte knapper er gemt på din konto.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Fastgjorte knapper er ikke bekræftet. Indlæs dem igen.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Indlæs igen",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Vælg, hvilke indstillinger du vil fastgøre eller frigøre. Værdierne ændres ikke.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "VM-forhåndsvisning · Skærmstyring sikrer ikke en konto",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Login krypterer endnu ikke dine filer",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {

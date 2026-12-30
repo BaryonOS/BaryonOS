@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Qed jitgħabbew…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Il-kontrolli mwaħħla huma ssejvjati fil-kont tiegħek.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Kontrolli mwaħħla mhux ikkonfermati. Erġa' għabbihom.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Erġa' għabbi",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Agħżel liema issettjar twaħħal jew tneħħi. Il-valuri ma jinbidlux.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "Preview tal-VM · Il-kontrolli tal-iskrin ma jipproteġux kont",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Id-dħul għadu ma jikkriptax il-fajls tiegħek",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {

@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Wczytywanie…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Przypięte ustawienia są zapisane na Twoim koncie.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Nie potwierdzono przypiętych ustawień. Wczytaj ponownie.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Wczytaj ponownie",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Wybierz, które ustawienia przypiąć lub odpiąć. Wartości się nie zmienią.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "Podgląd VM · Sterowanie ekranem nie zabezpiecza konta",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Logowanie nie szyfruje jeszcze Twoich plików",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {
