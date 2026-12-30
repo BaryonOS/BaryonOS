@@ -7,7 +7,7 @@
 ## What the desktop gets
 
 - At most six lines, each with a name of bounded length and a number that is valid only in that list. No content, path, document key or right to read.
-- The possibility to let Files open one of these six and bring it to the front. A misused desktop can do this without a click of the person. It then sees no content, but the document opens in Files on the screen of the person who is signed in.
+- The possibility to let Files open one of these six and bring it to the front. A misused desktop can do this without a click of the person. The display service draws every window, so a misused one can then also see the text that Files shows of that document. Today it sees only what the person opens.
 - No date and no "last opened": the store keeps only an order of change.
 
 The volume service and the kernel do not change. Files gets no `AUTH_QUERY` right, no user and no session number. From a request for a new list Files can conclude that the desktop is in view again, and so sometimes that the screen was unlocked. The owner accepted this signal.
