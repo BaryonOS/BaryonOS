@@ -132,6 +132,7 @@ fn a_request_from_before_a_lock_of_init_does_not_end_the_next_sign_in() {
     // One of the present epoch locks.
     init.message(AUTH, &Message::Lock { epoch: 4 }.encode(), 4);
     assert!(!init.lock_turn(|| false));
+    assert!(init.is_busy());
 }
 
 #[test]
@@ -159,8 +160,10 @@ fn a_full_queue_keeps_the_message() {
     let mut init = init(3);
     init.message(AUTH, &open(3), 3);
     init.send(|_| false, |_| false);
+    assert!(init.is_busy());
     let (service, screen) = heard(&mut init);
     assert_eq!((service, screen.len()), (opened(3, true), 1));
+    assert!(!init.is_busy());
 }
 
 #[test]

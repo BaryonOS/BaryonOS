@@ -358,10 +358,23 @@ impl<T: Transport> Session<T> {
     /// `shown`. The next exchange takes that message away. `false` when nothing was asked,
     /// so the app may sleep only shortly.
     pub fn wake_me(&mut self, shown: Option<bool>) -> Result<bool, Error> {
+        if !self.closed && !self.peek_operation.is_window() {
+            return Ok(false);
+        }
+        self.wait(shown.map_or(ANY_FOCUS, u64::from))
+    }
+
+    /// `wake_me` for the window compositor itself, which the input service wakes when input
+    /// waits. No app may use it: a profile without the compositor does not know the request.
+    pub fn wake_compositor(&mut self) -> Result<bool, Error> {
+        self.wait(ANY_FOCUS)
+    }
+
+    fn wait(&mut self, focus: u64) -> Result<bool, Error> {
         if self.closed {
             return Err(Error::Closed);
         }
-        if self.outstanding.is_some() || !self.peek_operation.is_window() {
+        if self.outstanding.is_some() {
             return Ok(false);
         }
         let Some(next) = self.next_id.checked_add(1) else {
@@ -371,7 +384,7 @@ impl<T: Transport> Session<T> {
             operation: Operation::Wait,
             id: self.next_id,
             epoch: self.binding.epoch,
-            arg0: shown.map_or(ANY_FOCUS, u64::from),
+            arg0: focus,
             arg1: 0,
         };
         let sent = Outgoing::new(TAG, &request.encode())
