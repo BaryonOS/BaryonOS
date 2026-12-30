@@ -4746,7 +4746,7 @@ python3() {
                     self.assertEqual((root / role).read_text().splitlines(), ["normal", "target", "host"])
                 relink = (root / "relink_build").read_text().splitlines()
                 self.assertEqual(relink, [str(root / name) for name in (
-                    "build/window-session-ci/net-relink", "target/window-session-ci-net-relink",
+                    "build/window-session-ci/net-relink", "target/window-session-ci-net-resolve",
                     "target/window-session-ci-net-relink-host")])
                 if fail == "relink_build":
                     self.assertFalse((root / "relink").exists())
@@ -4758,6 +4758,35 @@ python3() {
                     self.assertFalse((root / "fault").exists())
                 else:
                     self.assertEqual((root / "fault").read_text().splitlines(), paths)
+
+    def test_recovery_reuses_only_the_finished_projects_target_and_requires_a_new_build(self):
+        job = "normal-and-package"
+        steps = self.jobs[job]["steps"]
+        recovery = self.step(job, "--kernel-feature test-window-session-net-recovery")
+        projects = self.step(job, "tools/run_window_projects.py")
+        self.assertEqual(recovery["if"], "${{ success() && matrix.scale == 2 }}")
+        self.assertLess(steps.index(projects), steps.index(recovery))
+        # A previous kernel in the target cannot make a failed build bootable.
+        fixture = r'''
+python3() {
+    if [[ "$*" == *"import run_window_session_net"* ]]; then echo probe; return; fi
+    [[ "$*" == *"tools/build.py --kernel-feature test-window-session-net-recovery" ]] || return 42
+    printf '%s\n' "$NOS_BUILD_DIR" "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" > paths
+    return 19
+}
+xargs() { touch booted; return 43; }
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = dict(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, CI_EVIDENCE_DIR=directory,
+                       RUNNER_TEMP=directory, GITHUB_OUTPUT=str(root / "output"))
+            result = subprocess.run(["bash", "-eo", "pipefail", "-c", fixture + recovery["run"]],
+                                    cwd=root, env=env, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 19, result.stderr)
+            self.assertFalse((root / "booted").exists())
+            self.assertEqual((root / "paths").read_text().splitlines(), [str(root / name) for name in (
+                "build/window-session-ci/net-recovery", "target/window-session-ci-projects",
+                "target/window-session-ci-net-recovery-host")])
 
     def test_scale_one_network_checks_join_before_packaging(self):
         # CI-HOSTED: exercise the Bash join and build isolation with fake exit codes only.
