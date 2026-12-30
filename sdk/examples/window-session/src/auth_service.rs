@@ -364,10 +364,13 @@ pub struct AuthService<R, S, I, M> {
 
 impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     /// `hz`: the ticks in a second.
-    pub fn new(hz: u64, records: R, screen: S, session: I, machine: M) -> Self {
+    pub fn new(hz: u64, records: R, screen: S, session: I, mut machine: M) -> Self {
+        let trial = machine.branch() == Some(Branch::Open);
         Self {
             desk: Desk {
-                service: Service::new(hz, 0, false).without_keys(),
+                service: Service::new(hz, 0, false)
+                    .without_keys()
+                    .in_update_trial(trial),
                 records,
                 screen,
                 session,

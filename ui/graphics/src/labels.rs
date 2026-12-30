@@ -901,6 +901,7 @@ catalog! {
     fs_copy_ungrouped: "Copy saved, but it may not be in the same project.", "Kopie opgeslagen, maar misschien niet in hetzelfde project.";
     fs_copy_ungrouped_compact: "Copy saved. Check its project.", "Kopie bewaard. Controleer project.";
     fs_answer_unknown: "It is not known whether the last change was stored.", "Het is onbekend of de laatste wijziging is opgeslagen.";
+    fs_no_versions: "No earlier versions yet.", "Nog geen eerdere versies.";
     calculator_memory: "Memory", "Geheugen";
     calculator_memory_empty: "Nothing in memory", "Niets in het geheugen";
     calculator_memory_store: "Store", "Opslaan";
@@ -976,7 +977,10 @@ catalog! {
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
     drive_silent: "The drive does not respond.", "De schijf reageert niet.";
-    fs_no_versions: "No earlier versions yet.", "Nog geen eerdere versies.";
+    after_update: "Started after an update", "Gestart na een update";
+    after_update_group: "After the update", "Na de update";
+    updated: "Baryon OS was updated.", "Baryon OS is bijgewerkt.";
+    updated_keep: "Signing in keeps the update.", "Als je je aanmeldt, blijft de update behouden.";
 }
 
 /// The words of the current language. Read them again for every frame.
