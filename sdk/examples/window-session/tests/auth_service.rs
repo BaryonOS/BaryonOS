@@ -542,7 +542,7 @@ impl<T: Chip> Computer<T> {
         let decoded = replies.iter().map(|reply| {
             let (_, id, status, seen, extra) = wire::decode_reply(reply).expect("a reply");
             // This service has no Key Service and no public secret.
-            assert_eq!(seen.flags, 0);
+            assert_eq!(seen.flags & !wire::UPDATE_TRIAL, 0);
             let extra = extra.to_vec();
             Answer {
                 id,
@@ -764,12 +764,15 @@ fn a_trial_start_signs_in_and_makes_no_account() {
     computer.tpm.phase = None;
     let (account, _) = computer.first_use();
     for phase in [Branch::Open, Branch::Sealed, Branch::Closed] {
+        computer.world.borrow_mut().branch = Some(phase);
         computer.restart();
         computer.tpm.phase = Some(phase.pcr13());
-        computer.world.borrow_mut().branch = Some(phase);
         assert_eq!(computer.list(), Ok(vec![(account, NAME.to_vec())]));
         let answer = computer.verify(account, Method::Password, b"wrong");
         assert_eq!((answer.status, answer.seen.failures), (wire::DENIED, 1));
+        // The screen tells that an update is tried.
+        let told = answer.seen.flags & wire::UPDATE_TRIAL != 0;
+        assert_eq!(told, phase == Branch::Open);
         computer.world.borrow_mut().now += 100 * HZ;
         computer.sign_in(account, Method::Password, PASSWORD);
     }

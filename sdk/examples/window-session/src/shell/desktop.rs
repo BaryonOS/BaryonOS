@@ -1,6 +1,6 @@
 //! Desktop actions share their geometry with hit testing and SEM1.
 use super::{
-    AuthBroker, Command, Effect, KeyAction, KeyboardEvent, Orbit, Page, PhysicalKey,
+    AuthBroker, Command, Effect, Font, KeyAction, KeyboardEvent, Orbit, Page, PhysicalKey,
     ProfileEnrolment, Rect, Run, Shell, Size, Symbol, Weight, RESTORE_WINDOWS, UI,
 };
 
@@ -222,6 +222,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         actions
     }
 
+    /// The title left of the first control: the chosen size, or the largest that fits there.
+    pub(super) fn desktop_title(&self, first: Rect, scale: u32) -> Option<Font> {
+        nieuw_os_input_core::wire::TEXT_STEPS
+            .into_iter()
+            .rev()
+            .filter(|&percent| percent <= self.text_percent())
+            .map(|percent| Font::new(Size::Title, Weight::Semibold, scale == 2).percent(percent))
+            .find(|font| {
+                font.height() <= first.height
+                    && font.measure(UI.desktop()) + 48 * scale <= first.x as u32
+            })
+    }
+
     fn desktop_controls(&self, width: u32, height: u32, scale: u32) -> [Option<Action>; 3] {
         let mut actions = [None, None, None];
         let row = self.desktop_row(width, scale);
@@ -292,4 +305,45 @@ fn project_files_needs_fresh_links_before_it_can_restart() {
     assert!(scene.shell.desktop_actions(1280, 720, 1)[1].is_some());
     scene.close_leaf(0, &mut damage).unwrap();
     assert!(scene.shell.desktop_actions(1280, 720, 1)[1].is_none());
+}
+
+#[test]
+fn the_title_stays_at_every_text_size_and_costs_no_window_card() {
+    use crate::scene::Scene;
+    for (w, h, s) in [
+        (800, 500, 1),
+        (1024, 768, 1),
+        (1280, 720, 1),
+        (1920, 1080, 1),
+        (1920, 1080, 2),
+    ] {
+        // The window store holds five apps at display scale 1 only.
+        let apps: &[u64] = if s == 1 { &[1, 2, 3, 4, 5] } else { &[1, 2] };
+        for percent in nieuw_os_input_core::wire::TEXT_STEPS {
+            for restore in [false, true] {
+                let mut scene = Scene::with_apps(w, h, s, apps).unwrap();
+                scene.shell.settings.text_percent = percent;
+                if restore {
+                    assert!(scene.shell.toggle_desktop());
+                } else {
+                    scene.shell.hidden.fill(true);
+                }
+                let at = (w, h, s, percent, restore);
+                let row = scene.shell.desktop_row(w, s);
+                let actions = scene.shell.desktop_actions(w, h, s);
+                let first = actions[..3].iter().flatten().next().unwrap().bounds;
+                let title = scene.shell.desktop_title(first, s).expect("a title");
+                // Only the smallest screen with all three controls has no room for 200 percent.
+                let narrow = (w, percent, restore) == (800, 200, true);
+                let full = scene.shell.font(Size::Title, Weight::Semibold, s);
+                assert_eq!(title.height() < full.height(), narrow, "{at:?}");
+                assert_eq!(first.height, row.height, "{at:?}");
+                // A card needs this much room above it; the taller row must not take it.
+                let band = scene.shell.desktop_windows_band(w, h, s);
+                let plain = row.y + (scene.shell.row(s) * s + 24 * s) as i32;
+                let cards = actions[3..].iter().flatten().count();
+                assert!(cards > 0 || band.y < plain, "{at:?}");
+            }
+        }
+    }
 }
