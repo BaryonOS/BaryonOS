@@ -782,13 +782,13 @@ fn an_update_works_once_the_accounts_are_read_and_the_tpm_answers() {
         let mut computer = new(Model::default());
         computer.world.borrow_mut().branch = Some(Branch::Open);
         computer.tpm.phase = Some(Branch::Open.pcr13());
-        assert!(!computer.service.works());
+        assert_eq!(computer.service.works(), 0);
         computer
     };
     // No account yet is a good answer.
     let mut computer = trial();
     computer.turns(3);
-    assert!(computer.service.works());
+    assert_eq!(computer.service.works(), 2);
     assert_eq!(computer.world.borrow().operations, 1);
 
     // No answer of the TPM, and then one for a start that has no approval.
@@ -800,23 +800,23 @@ fn an_update_works_once_the_accounts_are_read_and_the_tpm_answers() {
     computer.world.borrow_mut().now += HZ;
     computer.turns(3);
     assert_eq!(computer.world.borrow().operations, 2);
-    assert!(!computer.service.works());
+    assert_eq!(computer.service.works(), 0);
     computer.tpm.phase = Some(Branch::Sealed.pcr13());
     computer.world.borrow_mut().now += HZ;
     computer.turns(3);
-    assert!(computer.service.works());
+    assert_eq!(computer.service.works(), 2);
 
     // The disk does not tell the accounts.
     let mut computer = trial();
     computer.world.borrow_mut().failing = true;
     computer.turns(3);
-    assert!(!computer.service.works());
+    assert_eq!(computer.service.works(), 0);
 
     // No random numbers: no password can be checked.
     let mut computer = trial();
     computer.world.borrow_mut().entropy = None;
     computer.turns(3);
-    assert!(!computer.service.works());
+    assert_eq!(computer.service.works(), 0);
 
     // What failed at a password after a good answer counts until the next good answer.
     let mut computer = new(Model::default());
@@ -825,9 +825,9 @@ fn an_update_works_once_the_accounts_are_read_and_the_tpm_answers() {
     computer.world.borrow_mut().branch = Some(Branch::Open);
     computer.tpm.phase = Some(Branch::Open.pcr13());
     computer.turns(3);
-    assert!(computer.service.works());
+    assert_eq!(computer.service.works(), 1);
     computer.verify(account, Method::Password, b"wrong");
-    assert!(computer.service.works());
+    assert_eq!(computer.service.works(), 1);
     for disk in [false, true] {
         computer.world.borrow_mut().now += 100 * HZ;
         computer.world.borrow_mut().failing = disk;
@@ -835,18 +835,18 @@ fn an_update_works_once_the_accounts_are_read_and_the_tpm_answers() {
         let answer = computer.verify(account, Method::Password, PASSWORD);
         assert_eq!(answer.status, wire::LOCKED);
         computer.turns(3);
-        assert!(!computer.service.works());
+        assert_eq!(computer.service.works(), 0);
         computer.world.borrow_mut().failing = false;
         computer.tpm.lost = None;
         computer.world.borrow_mut().now += HZ;
         computer.turns(3);
-        assert!(computer.service.works());
+        assert_eq!(computer.service.works(), 1);
     }
 
     // An ordinary start has nothing to confirm.
     let mut computer = new(Model::default());
     computer.turns(3);
-    assert!(!computer.service.works());
+    assert_eq!(computer.service.works(), 0);
     assert_eq!(computer.world.borrow().operations, 0);
 }
 

@@ -73,7 +73,7 @@ words! {
     /// 1 while the service waits between two turns, not in the middle of one. The kernel of a
     /// TEST image then looks at the stack (`window_erased_stacks.rs`).
     BETWEEN: 1 = 976;
-    /// 1 while the kernel may confirm an update that is on trial.
+    /// Not 0 while an update on trial can sign people in: 1 with an account, 2 without one.
     WORKS: 1 = 984;
 }
 /// Ticks of the kernel's clock in a second.
@@ -300,7 +300,7 @@ pub fn run() -> ! {
     support::put(RUNS, 1);
     loop {
         turn(service);
-        support::put(WORKS, u64::from(service.works()));
+        support::put(WORKS, service.works());
         native::erase_stack();
         support::put(BETWEEN, 1);
     }
