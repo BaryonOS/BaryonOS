@@ -357,44 +357,52 @@ pub(crate) fn extension_start(name: &str) -> Option<usize> {
         .filter(|&i| i > 0 && i + 1 < name.len())
 }
 
-/// The name of a second file: a mark before the extension, with a number when a
-/// file in `present` has that name. Only the part before the mark is shortened.
-pub(crate) fn copy_name(
-    name: &[u8],
+/// Suggest a localised title or mark a copy before its extension.
+/// Only the stem is shortened to leave room for a number.
+#[inline(never)]
+pub(crate) fn suggested_name<'a>(
+    original: Option<&[u8]>,
     present: &[volume_core::wire::ListEntry],
-    out: &mut [u8; NAME],
-) -> usize {
-    let mark = UI.conflict_copy();
-    let name = core::str::from_utf8(name).unwrap_or("");
-    // An extension leaves room for the numbered mark and one character.
-    let dot = extension_start(name).filter(|dot| {
-        let extension = &name[dot + 1..];
-        !extension.contains(' ') && extension.len() + mark.len() + 7 <= NAME
-    });
-    let (stem, extension) = name.split_at(dot.unwrap_or(name.len()));
-    // A copy of a copy counts on instead of getting a second mark.
-    let open_mark = mark.strip_suffix(')');
-    let stem = open_mark
-        .and_then(|open| {
-            let body = stem.strip_suffix(')')?;
-            body.strip_suffix(open).or_else(|| {
-                let space = body.bytes().rposition(|b| b == b' ')?;
-                let (prefix, suffix) = body.split_at(space);
-                let number = &suffix[1..];
-                if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
-                    return None;
-                }
-                prefix.strip_suffix(open)
+    out: &'a mut [u8; NAME],
+) -> &'a [u8] {
+    const { assert!(volume_core::PER_DOMAIN < 9) }
+    let (stem, extension, mark, open_mark) = if let Some(name) = original {
+        let mark = UI.conflict_copy();
+        let name = core::str::from_utf8(name).unwrap_or("");
+        // An extension leaves room for the numbered mark and one character.
+        let dot = extension_start(name).filter(|dot| {
+            let extension = &name[dot + 1..];
+            !extension.contains(' ') && extension.len() + mark.len() + 7 <= NAME
+        });
+        let (stem, extension) = name.split_at(dot.unwrap_or(name.len()));
+        // A copy of a copy counts on instead of getting a second mark.
+        let open_mark = mark.strip_suffix(')');
+        let stem = open_mark
+            .and_then(|open| {
+                let body = stem.strip_suffix(')')?;
+                body.strip_suffix(open).or_else(|| {
+                    let space = body.bytes().rposition(|b| b == b' ')?;
+                    let (prefix, suffix) = body.split_at(space);
+                    let number = &suffix[1..];
+                    if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+                        return None;
+                    }
+                    prefix.strip_suffix(open)
+                })
             })
-        })
-        .filter(|first| !first.is_empty())
-        .unwrap_or(stem);
+            .filter(|first| !first.is_empty())
+            .unwrap_or(stem);
+        (stem, extension, mark, open_mark)
+    } else {
+        (UI.new_document(), "", "", None)
+    };
     // Fewer than ten files are present, so one digit is enough.
     let mut number = b'1';
     loop {
         let digits = [b' ', number, b')'];
         let (mark, digits) = match open_mark {
             Some(open) if number > b'1' => (open, &digits[..]),
+            None if original.is_none() && number > b'1' => (mark, &digits[..2]),
             _ => (mark, &[][..]),
         };
         let mut length = stem
@@ -417,7 +425,7 @@ pub(crate) fn copy_name(
             .iter()
             .any(|entry| entry.name[..entry.name_length] == out[..end]);
         if !taken || number == b'9' {
-            return end;
+            return &out[..end];
         }
         number += 1;
     }

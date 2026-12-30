@@ -1543,10 +1543,14 @@ impl<'a, T: Transport> Controller<'a, T> {
             Ok(_) | Err(StorageError::Service(volume_core::Status::NoSys)) => {}
             Err(error) => return Err(self.storage_failed(error)),
         }
-        if let Err(error) = self
-            .document
-            .create_available(object, UI.new_document().as_bytes())
-        {
+        // A suggestion within the loaded scope, including rows hidden by search.
+        let mut name = [0; volume_core::NAME];
+        let name = crate::workspace::suggested_name(
+            None,
+            &self.unfiltered[..self.unfiltered_count],
+            &mut name,
+        );
+        if let Err(error) = self.document.create_available(object, name) {
             return Err(self.storage_failed(error));
         }
         self.created()?;
@@ -2914,12 +2918,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             .map_err(|e| self.storage_failed(e))?;
         let object = self.free_object()?;
         let mut name = [0; volume_core::NAME];
-        let length = match self.document.draft() {
-            Some(draft) => crate::workspace::copy_name(draft.name, &all[..count], &mut name),
-            None => return Err(Error::InvalidInput),
-        };
+        let draft = self.document.draft().ok_or(Error::InvalidInput)?;
+        let name = crate::workspace::suggested_name(Some(draft.name), &all[..count], &mut name);
         self.document
-            .keep_both(object, &name[..length])
+            .keep_both(object, name)
             .map_err(|e| self.storage_failed(e))
     }
     pub fn cancel_save(&mut self) -> Result<(), Error> {

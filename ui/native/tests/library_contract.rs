@@ -2254,3 +2254,32 @@ fn files_preview_belongs_only_to_the_opened_revision() {
         assert_eq!(tile(disconnected), tile(hidden));
     });
 }
+
+#[test]
+fn the_next_default_title_accounts_for_names_hidden_by_search() {
+    run(|| {
+        let host = Host::new();
+        let base = UI.new_document();
+        host.borrow_mut().seed_named(0, base.as_bytes(), b"First");
+        host.borrow_mut()
+            .seed_named(1, format!("{base} 2").as_bytes(), b"Second");
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.refresh().unwrap();
+        ui.set_search_query("zzq").unwrap();
+        assert!(ui.view().objects.is_empty());
+        let before = mutations(&host.borrow());
+        ui.create().unwrap();
+        assert_eq!(ui.view().title, format!("{base} 3").as_bytes());
+        assert_eq!(mutations(&host.borrow()), before);
+        assert_eq!(ui.document().draft().unwrap().object, 2);
+    });
+}
