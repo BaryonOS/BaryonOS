@@ -701,7 +701,14 @@ fn an_older_version_comes_back_only_after_the_user_allowed_it() {
         ui.advance_question().unwrap();
         assert_eq!(text(host, 24), "two three secret");
 
+        // Opening the versions gives up an export, and its notice goes too.
+        ui.begin_organize().unwrap();
+        assert_eq!(ui.view().status, Status::Asking);
         ui.begin_history().unwrap();
+        assert_eq!(ui.view().status, Status::Opened);
+        answer(outcome::REFUSED);
+        ui.advance_question().unwrap();
+        assert_eq!(ui.view().status, Status::Opened);
         ui.select_history(2).unwrap();
         ui.restore_selected_history().unwrap();
         answer(outcome::ALLOWED);

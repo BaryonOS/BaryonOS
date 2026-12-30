@@ -2010,7 +2010,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn show_history(&mut self, from_list: bool) -> Result<(), Error> {
         self.screen = Screen::History;
         self.versions_from_list = from_list;
-        self.asking = None;
+        self.drop_question();
         if self
             .workspace
             .metadata
@@ -2027,6 +2027,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             return self.invalidate();
         }
         self.select_history(1)
+    }
+    /// A question about another page is over, and so is its notice.
+    fn drop_question(&mut self) {
+        if self.asking.take().is_some() {
+            self.status = Status::Opened;
+        }
     }
     fn show_current(&mut self) -> Result<(), Error> {
         self.end_press();
@@ -2055,9 +2061,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Err(Error::InvalidInput);
         }
         let stat = self.workspace.metadata.ok_or(Error::InvalidInput)?;
-        if self.asking.take().is_some() {
-            self.status = Status::Opened;
-        }
+        self.drop_question();
         self.workspace.selected_history = selector;
         self.forget_comparison();
         self.focus = Focus::HistoryVersion(selector);

@@ -3715,7 +3715,9 @@ impl Paint<'_> {
         let deleted = workspace.deleted().len();
         match view.screen {
             Screen::History | Screen::Conflict => {
-                self.timeline(view, l);
+                if view.screen == Screen::History {
+                    self.timeline(view, l);
+                }
                 self.comparison(view, l);
             }
             Screen::Deleted if deleted == 0 => {

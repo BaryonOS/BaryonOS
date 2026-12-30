@@ -527,3 +527,39 @@ fn the_question_about_an_unknown_answer_fits_the_smallest_window() {
         }
     });
 }
+
+#[test]
+fn the_version_line_does_not_appear_under_the_conflict_choice() {
+    run(EditMode::ReadWrite, |host, ui| {
+        for text in [b"Second".as_slice(), b"Third"] {
+            host.borrow_mut().seed(0, text);
+        }
+        ui.open(0).unwrap();
+        ui.insert("Mine ").unwrap();
+        host.borrow_mut().seed(0, b"Other revision");
+        assert!(ui.save().and_then(|()| finish_save(ui)).is_err());
+        assert_eq!(ui.view().screen, Screen::Conflict);
+        assert!(ui.view().workspace.metadata().unwrap().history_count > 1);
+        ui.resize(Viewport::new(1120, 900, Scale::Percent100, 9).unwrap())
+            .unwrap();
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let frame = Frame::new(ui.view());
+        let count = frame.semantics(&mut nodes).unwrap();
+        let bounds = |id| nodes[..count].iter().find(|n| n.id == id).unwrap().bounds;
+        let choice = bounds(SemanticId::UseStored);
+        let (top, end) = (
+            choice.y + choice.height + 4,
+            bounds(SemanticId::HistoryPreview).y - 1,
+        );
+        assert!(end > top + 5, "{top} {end}");
+        let mut tile = [0; TILE_PIXELS];
+        let mut panel = None;
+        for y in top..end {
+            let r = frame.render_tile(choice.x, y, &mut tile).unwrap();
+            let at = ((y - r.y) * r.width) as usize;
+            let row = &tile[at + (choice.x - r.x) as usize..at + r.width as usize];
+            let panel = *panel.get_or_insert(row[0]);
+            assert!(row.iter().all(|&p| p == panel), "{y}");
+        }
+    });
+}
