@@ -20,7 +20,7 @@
 //! slot or a restricted recovery image ([`select_recovery`]), or halts.
 use core::fmt;
 
-use crate::{sha256, Manifest};
+use crate::{sha256, Manifest, Reject};
 
 pub const RECORD_LEN: usize = 64;
 pub const TRIAL_MAGIC: [u8; 8] = *b"BOSTRL01";
@@ -1108,6 +1108,48 @@ pub fn retire_target(slots: &[Option<SlotView>; 2], uefi_floor: Option<u64>) -> 
     (0..2u8).find(|&i| {
         at(i).is_some_and(|s| s.version < floor) && at(i ^ 1).is_some_and(|s| s.version >= floor)
     })
+}
+
+/// The slot that takes a second copy of the release this start hands over to
+/// (issue #1845), or `None`. Only a confirmed release is copied: a proven TPM
+/// names it in `FLOOR` (the digest only after the first confirmed update), the
+/// UEFI floor equals it, and this start writes no record. So no trial, abandon
+/// or raise of the floor is open.
+///
+/// `slots` holds what verification said of each slot before any was skipped.
+/// An unreadable slot is unknown and stays. A verified release at or above the
+/// floor stays too: it is this copy, or one the update service would install
+/// again after every start.
+pub fn copy_target(
+    obs: &Observation,
+    plan: &Plan,
+    slots: &[core::result::Result<SlotView, Reject>; 2],
+) -> Option<u8> {
+    let Outcome::Handover(Handover {
+        slot,
+        version,
+        digest,
+        mode: Mode::KnownGood,
+        ..
+    }) = plan.outcome
+    else {
+        return None;
+    };
+    let Tpm::Ready(anchor) = obs.tpm else {
+        return None;
+    };
+    let record = FloorRecord::decode(&anchor.floor?)?;
+    let confirmed = anchor.identity == Identity::Verified
+        && plan.writes.is_empty()
+        && record.floor == version
+        && (record.last_generation == 0 || record.last_digest == digest)
+        && obs.uefi_floor == version;
+    let target = slot ^ 1;
+    let free = match slots[usize::from(target)] {
+        Ok(view) => view.version < version,
+        Err(reject) => reject != Reject::Read,
+    };
+    (confirmed && free).then_some(target)
 }
 
 /// The UEFI floor may be raised to `to` (F1) only without lowering it and only

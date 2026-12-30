@@ -765,8 +765,12 @@ fn product(
     // `SlotView` means manifest and image verified, so verify both images.
     let mut manifests = [None; 2];
     let mut printed = [false; 2];
+    // What each slot held before any was skipped, for the second copy.
+    let mut found = [Err(Reject::Read); 2];
     for slot in 0..2u8 {
-        match verified(&store, slot, false, scratch, file_address) {
+        let result = verified(&store, slot, false, scratch, file_address);
+        found[usize::from(slot)] = result.map(|m| update_core::trial::SlotView::of(&m));
+        match result {
             Ok(m) => manifests[usize::from(slot)] = Some(m),
             Err(reject) => report(slot, reject, &mut printed),
         }
@@ -801,6 +805,7 @@ fn product(
     let mut recovery_printed = [false; 2];
     let mut confirmed = false;
     let mut install_open = true;
+    let mut copy_open = true;
     // A verified recovery manifest below the floor: a Retire is unfinished.
     let mut retire_open = (0..2u8).any(|slot| {
         manifest(&store, recovery_manifest_sector(slot), scratch, verify_recovery)
@@ -866,6 +871,28 @@ fn product(
                 }
                 Err(reason) => {
                     serial::write(b"BOOT:RECOVERY:INBOX:REJECTED:");
+                    serial::write(reason);
+                    serial::write(b"\n");
+                }
+            }
+            continue;
+        }
+        if let (true, Some(slot)) = (
+            core::mem::take(&mut copy_open),
+            update_core::trial::copy_target(&observation, &plan, &found),
+        ) {
+            let copied = second_copy(&store, slot, scratch, file_address);
+            serial::write(b"BOOT:SLOT:");
+            serial::write(slot_name(slot));
+            match copied {
+                Ok(m) => {
+                    manifests[usize::from(slot)] = Some(m);
+                    serial::write(b":COPIED\n");
+                }
+                // The other slot is untouched and starts, whatever the reason.
+                Err(reason) => {
+                    manifests[usize::from(slot)] = None;
+                    serial::write(b":COPY_FAILED:");
                     serial::write(reason);
                     serial::write(b"\n");
                 }
@@ -1078,6 +1105,34 @@ fn install(
     cut();
     slots[usize::from(slot)] = Some(verified(store, slot, true, scratch, file_address).map_err(reject_name)?);
     Ok(slot)
+}
+
+/// Give the release of the other slot a second copy in `target` (issue #1845). The
+/// source is only read. Its old manifest goes first, so a power cut leaves a slot
+/// without a release and never the manifest of one with the image of another.
+#[cfg(feature = "product-boot-test")]
+fn second_copy(
+    store: &Store,
+    target: u8,
+    scratch: u64,
+    file_address: u64,
+) -> core::result::Result<Manifest, &'static [u8]> {
+    let write = |lba, count, buffer| {
+        let written = store.write(lba, count, buffer);
+        cut();
+        written.then_some(()).ok_or(b"WRITE" as &[u8])
+    };
+    let source = target ^ 1;
+    let sector = manifest_sector(target);
+    // SAFETY: Our own 4 KiB scratch page; the view ends before the next read into it.
+    unsafe { core::ptr::write_bytes(scratch as *mut u8, 0, MANIFEST_SECTORS as usize * SECTOR) };
+    write(sector, MANIFEST_SECTORS, scratch)?;
+    // This leaves the image in the file buffer and the manifest in the scratch page.
+    let m = verified(store, source, false, scratch, file_address).map_err(reject_name)?;
+    write(image_sector(target), image_sectors(m.image_length), file_address)?;
+    write(sector, MANIFEST_SECTORS, scratch)?;
+    let copy = verified(store, target, false, scratch, file_address).map_err(reject_name)?;
+    (copy == m).then_some(copy).ok_or(b"DIGEST")
 }
 
 /// Retire (the same item): erase the verified manifest of a recovery image below

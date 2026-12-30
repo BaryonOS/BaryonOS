@@ -53,6 +53,7 @@ FLOOR_NAME = "BaryonOsMinVersion\0".encode("utf-16-le")
 FLOOR_GUID = uuid.UUID("50402e54-a387-47bc-8f75-dcd79cd0a603").bytes_le
 VAR_HEADER = 60  # edk2 AUTHENTICATED_VARIABLE_HEADER
 VAR_ADDED = 0x3F
+EMPTY_A = "BOOT:SLOT:A:REJECTED:FORMAT"
 EMPTY_B = "BOOT:SLOT:B:REJECTED:FORMAT"
 LOST_A = "BOOT:SLOT:A:REJECTED:DIGEST"
 EMPTY_R0, EMPTY_R1 = ("BOOT:RECOVERY:0:REJECTED:FORMAT", "BOOT:RECOVERY:1:REJECTED:FORMAT")
@@ -189,7 +190,11 @@ def final(generation):
 CUT, HALT, RUNS = 37, 35, 33
 START = (None, (*INSTALLED, *trial(2, 1)), RUNS)
 FINISH = (None, (RETIRED, *final(2)), RUNS)
-PLAIN = (None, KNOWN_3, RUNS)
+# The first start that writes no record gives the confirmed release its second copy.
+COPIED_A, COPIED_B = "BOOT:SLOT:A:COPIED", "BOOT:SLOT:B:COPIED"
+PLAIN = (None, (COPIED_A, *KNOWN_3), RUNS)
+TWICE = (None, KNOWN_3, RUNS)
+FROM_A = (*KNOWN_3[:2], "BOOT:SLOT:A:VERSION:3")
 # The disk refuses to confirm the new recovery image, and later anything at all: then nothing rises.
 UNWRITTEN = (None, (EMPTY_R1, "BOOT:RECOVERY:INBOX:REJECTED:WRITE", *FLOOR_1, "BOOT:RECOVERY:NOT_INSTALLED:3"), RUNS)
 UNCONFIRMED = "BOOT:RECOVERY:UNCONFIRMED:3"
@@ -246,7 +251,22 @@ CHAINS = {
     # The start of the trial confirms the copy, so a power failure right after the floor rises costs nothing.
     "disk-cut-after": ["refuse-copy", UNWRITTEN, "allow", (None, trial(2, 1), RUNS), "confirm",
                        ("1P", ("BOOT:CUT",), CUT), "power-cut", FINISH, PLAIN, "damage-B",
-                       (None, (LOST_B, EMPTY_R0, *NO_RELEASE, "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3"), RUNS)],
+                       (None, (LOST_B, COPIED_B, *FROM_A), RUNS)],
+    # Both copies are damaged: only the recovery image is left.
+    "copy-both-lost": [START, "confirm", FINISH, PLAIN, TWICE, "damage-A", "damage-B",
+                       (None, (LOST_A, LOST_B, EMPTY_R0, *NO_RELEASE, "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3"), RUNS)],
+    # Either copy is damaged: the other starts and repairs it.
+    "copy-repair": [START, "confirm", FINISH, PLAIN, "damage-A", (None, (LOST_A, COPIED_A, *KNOWN_3), RUNS), TWICE,
+                    "damage-B", (None, (LOST_B, COPIED_B, *FROM_A), RUNS), TWICE],
+    # The copy: 1 the old manifest goes, 2 the image, 3 the manifest. The good slot starts after each cut.
+    "copy-cut-1": [START, "confirm", FINISH, ("1P", ("BOOT:CUT",), CUT, "A"),
+                   (None, (EMPTY_A, COPIED_A, *KNOWN_3), RUNS), TWICE],
+    "copy-cut-2": [START, "confirm", FINISH, ("2P", ("BOOT:CUT",), CUT, "A"),
+                   (None, (EMPTY_A, COPIED_A, *KNOWN_3), RUNS), TWICE],
+    "copy-cut-3": [START, "confirm", FINISH, ("3P", ("BOOT:CUT",), CUT, "A"), TWICE],
+    # A disk that refuses to write stops the copy, never the start.
+    "disk-copy-refused": [START, "confirm", FINISH, "refuse",
+                          (None, ("BOOT:SLOT:A:COPY_FAILED:WRITE", *KNOWN_3), RUNS, "A"), "power-cut", "allow", PLAIN],
     # A confirmed trial waits as long as the disk refuses, and the old release runs.
     "disk-refused-raise": [START, "confirm", "refuse", WAITS, WAITS, "allow", FINISH, PLAIN],
     # A refusal never stops a recovery image, also not one that is only in the write cache.
@@ -545,7 +565,7 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
             elif step == "unenroll":
                 enrollment = None
             else:
-                cut, lines, code = step
+                cut, lines, code, *partial = step
                 result = dict(expected=list(lines), cut=cut)
                 report["boots"].append(result)
                 with run_tpm.backend(result, directory) if present else nullcontext() as control, \
@@ -567,13 +587,21 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                 if now[0] < floors[0] or now[1] < floors[1] or (now[0] < now[1] and floors[0] != 0):
                     raise ValueError(f"floors went from {floors} to {now}")
                 floors = now
+                # Only a slot that is reported as copied, or cut on the way, may change.
+                for line, slot, source in ((COPIED_A, "A", "B"), (COPIED_B, "B", "A")):
+                    if line in lines and bundle(store, slot) != bundle(start, source):
+                        raise ValueError(f"slot {slot} is no copy of slot {source}")
+                    if line in lines or slot in partial:
+                        first, image = (sector * disk.SECTOR for sector in disk.REGIONS[slot])
+                        last = image + disk.MAX_IMAGE_LEN
+                        start[first:last] = store[first:last]
                 same = [r for r in ("A", "B", "inbox", "recovery-inbox") if bundle(store, r) != bundle(start, r)]
                 if same or store[:disk.SECTOR] != start[:disk.SECTOR]:
                     raise ValueError(f"the loader changed {same or 'the header'}")
                 if floors[0] == 1 and bundle(store, "recovery-0") != bundle(start, "recovery-0"):
                     raise ValueError("the selected recovery image changed before the commit point")
         record = bytes.fromhex(facts["floor"]["value"])
-        if CHAINS[name][-1] == PLAIN and (
+        if CHAINS[name][-1] in (PLAIN, TWICE) and (
                 floors != (3, 3) or record[32:] != digest or bytes.fromhex(facts["trial"]["value"])[8] != 0
                 or any(bundle(store, "recovery-0")[:disk.MANIFEST_SECTORS * disk.SECTOR])
                 or bundle(store, "recovery-1") != bundle(start, "recovery-inbox")):

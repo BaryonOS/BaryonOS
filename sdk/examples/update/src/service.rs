@@ -192,6 +192,22 @@ fn done(disk: &Disk, result: u64) -> ! {
     }
 }
 
+/// The release in this slot verifies, image included.
+fn intact(disk: &mut Disk, slot: u8) -> Result<bool, i64> {
+    let mut bytes = [0u8; MANIFEST_LEN];
+    disk.read_manifest(manifest_sector(slot), &mut bytes)?;
+    let Ok(manifest) = verify_manifest(&bytes) else {
+        return Ok(false);
+    };
+    let mut digest = ImageDigest::new(&manifest);
+    let mut sector = [0u8; SECTOR];
+    for index in 0..image_sectors(manifest.image_length) {
+        disk.read(image_sector(slot) + index, &mut sector)?;
+        digest.update(&sector);
+    }
+    Ok(digest.finish(&manifest).is_ok())
+}
+
 /// Two-phase install: digest pass over the inbox image without writing,
 /// then image copy, FLUSH, manifest, FLUSH, header, FLUSH.
 fn install(
@@ -337,8 +353,23 @@ pub extern "C" fn _start() -> ! {
             done(&disk, RESULT_REJECTED);
         }
         Decision::UpToDate => done(&disk, RESULT_UP_TO_DATE),
-        Decision::Install { target, version } => {
+        Decision::Install {
+            mut target,
+            version,
+        } => {
             let manifest = inbox.unwrap_or_else(|_| fail(7, -1));
+            // Two copies of the running release (issue #1845): the header may name a
+            // damaged one, and then the slot to write would be the only good copy.
+            if versions == [Some(current); 2] && !intact(&mut disk, running).unwrap_or(false) {
+                target = running;
+                if !intact(&mut disk, update_core::other(running)).unwrap_or(false) {
+                    fail(8, -19);
+                }
+            }
+            let effective = Header {
+                active: update_core::other(target),
+                ..effective
+            };
             support::put(TARGET_SLOT, u64::from(target));
             match install(&mut disk, &effective, &manifest_bytes, &manifest, target) {
                 Err(code) => fail(support::word(STEP), code),
