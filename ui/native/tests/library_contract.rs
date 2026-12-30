@@ -1214,6 +1214,19 @@ fn arrows_browse_read_only_search_results_without_opening_or_reading_again() {
         ui.resize(Viewport::new(800, 400, Scale::Percent100, 2).unwrap())
             .unwrap();
         ui.refresh().unwrap();
+        // A lone match already has its revision in the side pane.
+        let wide_subtitle = |frame: Frame<'_>| {
+            let bounds = frame.layout().object(0);
+            let mut tile = [0; TILE_PIXELS];
+            frame
+                .render_tile(bounds.x + 56, bounds.y + 40, &mut tile)
+                .unwrap();
+            tile
+        };
+        let original = wide_subtitle(Frame::new(ui.view()));
+        ui.set_search_query("reis 0").unwrap();
+        assert_eq!(ui.view().objects.len(), 1);
+        assert_eq!(wide_subtitle(Frame::new(ui.view())), original);
         ui.set_search_query("reis").unwrap();
         assert_eq!(ui.view().focus, Focus::Search);
         assert_eq!(ui.view().objects.len(), 6);

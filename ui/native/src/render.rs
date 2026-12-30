@@ -1377,7 +1377,8 @@ impl<'a> Frame<'a> {
                         ) {
                             let metadata;
                             let subtitle = if self.view.workspace.query_len != 0
-                                && (focused || layout.detail_x.is_some())
+                                && (focused
+                                    || (layout.detail_x.is_some() && self.view.objects.len() > 1))
                                 && layout.detail(&self.view).is_some()
                             {
                                 metadata = file_metadata(
