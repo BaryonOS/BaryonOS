@@ -39,8 +39,9 @@ HEAD = re.compile(r"^([0-9a-f]+) <(.*)>:$")
 PROBE = re.compile(r"\bsub\s+\$0x([0-9a-f]+),%r11|\blea\s+-0x([0-9a-f]+)\(%rsp\),%r11")
 LOOP = re.compile(r"\bcmp\s+%\w+,%rsp$")
 FRAME = re.compile(r"\bsub\s+\$0x([0-9a-f]{1,8}),%rsp$")
-# -128 fits in one byte and 128 does not, so 128 bytes are taken by adding -128.
-SMALL = re.compile(r"\badd\s+\$0xffffffffffffff80,%rsp$")
+# -128 fits in one byte and 128 does not, so 128 bytes are taken by adding -128. The
+# space that aligns a call with arguments on the stack is also taken by an addition.
+SMALL = re.compile(r"\badd\s+\$0xf{14}([89a-f][0-9a-f]),%rsp$")
 ALIGN = re.compile(r"\band\s+\$0x(f{8}[0-9a-f]{8}),%rsp$")
 WRITE = re.compile(r"^(?!cmp|test).*,%[er]?spl?$|^(?:pop\s+%rsp|enter)\b")
 # These only give stack back.
@@ -83,8 +84,8 @@ def parse(listing: str) -> tuple[dict, dict, dict, int]:
                 probing = False
             else:
                 frames[current] += int(match[1], 16)
-        elif SMALL.search(line):
-            frames[current] += 128
+        elif match := SMALL.search(line):
+            frames[current] += 0x100 - int(match[1], 16)
         elif match := ALIGN.search(line):
             # Up to one byte less than the alignment.
             frames[current] += (1 << 64) - int(match[1], 16) - 1
