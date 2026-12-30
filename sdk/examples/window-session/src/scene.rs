@@ -36,6 +36,7 @@ mod beside;
 mod board;
 mod notices;
 mod open;
+mod restyle;
 pub mod sem1;
 mod size;
 
@@ -320,6 +321,7 @@ pub struct Scene {
     order: [usize; WINDOWS],
     pub focused: usize,
     retired: [bool; WINDOWS],
+    restyles: [Option<restyle::Restyle>; WINDOWS],
     pub pointer: (u32, u32),
     /// Drawn cursor role; only `set_pointer_role` changes it.
     pointer_role: cursor::Role,
@@ -539,6 +541,7 @@ impl Scene {
             }),
             focused: 0,
             retired: [false; WINDOWS],
+            restyles: [None; WINDOWS],
             pointer: Cursor::new(width, height).ok_or(Invalid)?.position(),
             pointer_role: cursor::Role::Default,
             pointer_drawn_scale: scale * cursor::SCALE_ONE,
@@ -3495,6 +3498,7 @@ impl Scene {
                 <= i64::from(body.y) + i64::from(body.height);
         if !self.focused_visible()
             || !inside
+            || self.is_restyling(self.focused)
             || self.shell.blocks_apps()
             || rect.intersects(self.dock())
             || self.app_board().is_some_and(|board| rect.intersects(board))
@@ -3748,7 +3752,7 @@ impl Scene {
             }
             for y in top..bottom {
                 for x in left..right {
-                    let color = if self.retired[index] {
+                    let color = if self.retired[index] || self.is_restyling(index) {
                         palette.background
                     } else {
                         let at = self.windows[index].offset
@@ -4024,6 +4028,8 @@ impl Scene {
                         p.text,
                     );
                 }
+            } else if self.is_restyling(index) {
+                c.fill_rect(preview, p.background);
             } else {
                 let bounds = c.bounds();
                 for y in preview.y.max(bounds.y)

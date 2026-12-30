@@ -261,6 +261,12 @@ impl Queue {
         self.push_appearance(theme, look, previous, true)
     }
 
+    /// The app has not taken every change of its look yet.
+    pub fn look_waits(&self) -> bool {
+        (0..self.length)
+            .filter_map(|n| self.items[(self.head + n) % CAPACITY])
+            .any(|item| matches!(item.event, Event::Appearance { .. }))
+    }
     pub fn push_look(&mut self, shown: Shown, previous: Option<Shown>) -> Result<(), Error> {
         let look = Look {
             light: shown.theme == Theme::Light,
@@ -601,6 +607,7 @@ mod tests {
             let mut q = Queue::new(42, 1, 7).unwrap();
             q.push_look(start, None).unwrap();
             q.push_look(larger, Some(start)).unwrap();
+            assert!(q.look_waits());
             if matches!(op, Operation::PeekLook | Operation::PeekLookFocus) {
                 assert_eq!(Request::decode(&req(op, 1, 0), 7), Err(Error::Malformed));
                 assert_eq!(q.handle(42, &req(op, 1, 1)), Err(Error::Malformed));
@@ -614,8 +621,11 @@ mod tests {
             }
             q.handle(42, &req(Operation::Ack, 2, word(&first, 48)))
                 .unwrap();
+            assert!(!q.look_waits());
             let empty = q.handle(42, &req(op, 3, 0)).unwrap();
             q.push_look(start, Some(larger)).unwrap();
+            let follows = matches!(op, Operation::PeekLook | Operation::PeekLookFocus);
+            assert_eq!(q.look_waits(), follows);
             let fresh = q.refresh_for_window(&empty, false).unwrap();
             if matches!(op, Operation::PeekLook | Operation::PeekLookFocus) {
                 assert_eq!(&fresh[Look::AT], &[1, 8, 1, 0, b'n', b'l', 100, 0]);
