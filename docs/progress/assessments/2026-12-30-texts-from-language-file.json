@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "87b85d1d0ee50e24f99df169892d4fa8a0a56022",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/texts-from-file",
+  "task": "Read each interface text from the language file instead of a table per program (#1733)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The compositor, Files, Calculator, Diagnostics and other programs that draw text use about 313 KB less memory each, and the data limit of Files is 256 KiB again. All 24 languages were chosen one after another on a virtual machine. No criterion gained formal acceptance."
+}

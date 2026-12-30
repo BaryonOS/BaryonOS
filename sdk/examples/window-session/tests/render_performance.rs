@@ -358,11 +358,11 @@ fn what_a_window_hides_changes_no_pixel() {
                 click(&mut scene, &[accessibility]);
                 // A small page has one button that goes to the next theme.
                 let next = if theme == Theme::Light {
-                    UI.light
+                    UI.light()
                 } else {
-                    UI.contrast
+                    UI.contrast()
                 };
-                click(&mut scene, &[next, UI.dark, UI.light]);
+                click(&mut scene, &[next, UI.dark(), UI.light()]);
                 scene.shell.open(Page::Desktop);
             }
             assert_eq!(scene.shell.settings().theme(), theme);

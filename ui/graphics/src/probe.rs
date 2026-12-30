@@ -71,7 +71,7 @@ pub fn in_every_language(mut draw: impl FnMut(&'static str)) {
     assert_eq!(labels::languages().count(), 24);
     for tag in labels::languages() {
         labels::set_language(Some(tag));
-        assert_eq!(labels::UI.language_tag, tag);
+        assert_eq!(labels::UI.language_tag(), tag);
         draw(tag);
     }
 }
