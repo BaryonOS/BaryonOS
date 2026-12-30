@@ -2153,8 +2153,8 @@
       "status": "ai-verified"
     },
     "study.resume": {
-      "text": "Cuatro documentos de ayer. Tú eliges cuáles se abren de nuevo, y el acceso se comprueba otra vez.",
-      "source": "f32cdd8e",
+      "text": "Eliges qué partes del proyecto de exposición quieres volver a abrir. El sistema vuelve a comprobar los permisos de acceso.",
+      "source": "025a5919",
       "status": "ai-verified"
     },
     "study.sheets": {

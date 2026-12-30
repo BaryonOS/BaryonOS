@@ -270,48 +270,68 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn("/NATIVE-WINDOW-SESSION.md#L92-L", main[account:])
                 self.assertIn("/2026-12-30-sign-in-refusals.json", main[account:])
 
+    def test_resume_study_matches_phone_preferences_before_light_fallback(self):
+        for prefix in ("", "nl", "de", "fr", "es"):
+            for route in ("", "docs/design", "docs/mobile"):
+                with self.subTest(prefix=prefix, route=route):
+                    page = self.pages[SITE / prefix / route / "index.html"]
+                    picture, = (p for p in re.findall(r"<picture>(.*?)</picture>", page, re.S)
+                                if "h16-project-hervatten" in p)
+                    phone = "h16-project-hervatten-390-"
+                    self.assertLess(picture.index(phone + "donker-contrast.webp"),
+                                    picture.index(phone + "donker.webp"))
+                    self.assertLess(picture.index(phone + "donker.webp"),
+                                    picture.index(phone + "licht.webp"))
+                    if route == "docs/mobile":
+                        self.assertNotIn("-1366-", picture)
+
     def test_homepages_separate_responsive_study_from_native_evidence(self):
         for prefix in ("", "nl", "de", "fr", "es"):
             with self.subTest(prefix=prefix):
                 page = self.pages[SITE / prefix / "index.html"]
-                lead, story = page.split('id="story"', 1)
-                self.assertIn("europ", lead.split('class="home-kicker"', 1)[1].casefold())
-                opening, evidence = lead.split('id="far"', 1)
+                article = page.split('<article class="home-story"', 1)[1].split("</article>", 1)[0]
+                lead, rest = article.split('id="story"', 1)
+                story, proof = rest.split('id="far"', 1)
+                evidence, calculator = proof.split('id="calculator"', 1)
+                opening = lead.split('id="daily"', 1)[0]
+                self.assertIn("europ", opening.split('class="home-kicker"', 1)[1].casefold())
+                self.assertIn('h16-graph-390-donker.webp', calculator)
+                self.assertIn('/docs/functions/#graph', calculator)
+                self.assertIn('id="graph"', self.pages[SITE / prefix / 'docs/functions/index.html'])
                 self.assertIn('src="/assets/h16-desk-1366-licht.jpg"', opening)
                 self.assertIn('srcset="/assets/h16-desk-1366-donker.jpg"', opening)
                 self.assertIn('Horizon 1.6', opening)
                 self.assertIn('src="/assets/native-desktop.png"', evidence)
                 self.assertNotIn('study-windows.webp', evidence)
                 self.assertNotIn("h16-vensters-met-reden", evidence)
-                self.assertIn('href="/assets/native-desktop.png"', lead)
-                self.assertIn('/commit/', lead)
-                self.assertIn('/pull/1911', lead)
+                self.assertIn('href="/assets/native-desktop.png"', evidence)
+                self.assertIn('/commit/', evidence)
+                self.assertIn('/pull/1911', evidence)
                 self.assertIn('/docs/functions/', lead)
                 self.assertIn('/docs/apps/', lead)
                 self.assertIn('class="home-availability"', lead)
                 self.assertIn('/docs/future/#travel', story)
                 self.assertIn('id="travel"', self.pages[SITE / prefix / 'docs/future/index.html'])
-                # The facts come first, in statements: no section opens with a question.
-                sections = ['facts', 'state', 'far', 'different', 'permission', 'daily', 'keep', 'story']
-                article = page.split('<article class="home-story"', 1)[1].split("</article>", 1)[0]
+                # Keep the factual overview before the budget, access, resumption and evidence.
+                sections = ['facts', 'state', 'daily', 'permission', 'different', 'keep', 'story',
+                            'far', 'calculator']
                 headings = re.findall(r"<h[1-3][^>]*>(.*?)</h[1-3]>", article)
                 self.assertEqual([heading for heading in headings if "?" in heading], [])
                 for column in ("is", "may", "plan"):
                     self.assertRegex(article, rf'<div class="{column}"><h3>[^<]+</h3><ul><li>')
-                offsets = [page.index(f'id="{key}"') for key in sections]
+                offsets = [article.index(f'id="{key}"') for key in sections]
                 self.assertEqual(offsets, sorted(offsets))
                 cover = opening.split('id="facts"', 1)[0]
                 self.assertEqual(cover.count("<picture>"), 1)
-                self.assertNotIn("h16-now-", opening)
-                self.assertNotIn("study-windows", opening)
-                self.assertNotIn("h16-vensters-met-reden", opening)
+                self.assertNotIn("h16-now-", article)
+                self.assertNotIn("study-windows", article)
+                self.assertNotIn("h16-vensters-met-reden", article)
                 self.assertNotIn("data-scene-file", page)
-                promise = story
-                story = self.pages[SITE / prefix / "docs/future/index.html"]
-                self.assertGreaterEqual(story.count("<mark>42</mark>"), 2)
-                self.assertIn("19102614", story)
+                future = self.pages[SITE / prefix / "docs/future/index.html"]
+                self.assertGreaterEqual(future.count("<mark>42</mark>"), 2)
+                self.assertIn("19102614", future)
                 if prefix == "nl":
-                    self.assertEqual(promise.count("Zodat we samen ongestoord in verbinding kunnen blijven."), 1)
+                    self.assertEqual(article.count("Zodat we samen ongestoord in verbinding kunnen blijven."), 1)
 
     def test_installer_design_and_native_capture_keep_distinct_evidence(self):
         for prefix in ("", "nl", "de", "fr", "es"):
