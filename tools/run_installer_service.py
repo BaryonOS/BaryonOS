@@ -40,6 +40,7 @@ import install_disk
 import run_disk_layouts as layouts
 import run_installer_kernel as medium
 import run_product_boot as rpb
+import run_settings
 import run_signed_desktop as signed
 import run_tpm
 from run_hw_inventory import IOMMU
@@ -589,6 +590,38 @@ def check_firmware(source_path: Path, disk: Path, firmware: tuple[int, int]) -> 
                 raise ValueError("the installed firmware differs from the installation medium")
 
 
+def check_start_settings(serial: bytes) -> None:
+    """Check a completed account boot, not the live desktop/settle predicate."""
+    served = 0
+    unavailable_at = 0
+    confirmed = False
+    for line in serial.splitlines(keepends=True):
+        if not line.startswith((b"WINDOW:SETTINGS:SHOWN", b"WINDOW:SETTINGS:SERVED")):
+            continue
+        match = re.fullmatch(rb"WINDOW:SETTINGS:(SHOWN|SERVED):([0-9]{20})\r?\n", line)
+        if not match or (word := int(match[2])) >= 1 << 64:
+            raise ValueError("malformed settings report")
+        if match[1] == b"SERVED":
+            if word < served:
+                raise ValueError("settings service count regressed")
+            served = word
+            continue
+        # An early unavailable GET is legal. Its own service count cannot
+        # substantiate a later confirmation without another reply.
+        if word in (0, net.UNAVAILABLE):
+            if word == net.UNAVAILABLE:
+                unavailable_at = served
+            confirmed = False
+            continue
+        flags = word & ~(net.SHOWN - 1)
+        value = (word & (net.SHOWN - 1)).to_bytes(8, "little")
+        if flags not in (net.SHOWN, net.SHOWN | net.DEFAULTED) or run_settings.decode_settings(value) is None:
+            raise ValueError("invalid settings confirmation")
+        confirmed = served > unavailable_at
+    if not confirmed:
+        raise ValueError("no final service-confirmed settings on the installed desktop")
+
+
 def first_starts(one: Bench, layout: dict, *, prefix: str = "", account: bool = False) -> str:
     """Two starts alone: exact recovery installation, token erasure, then unchanged recovery."""
     if not layout["token"]:
@@ -624,14 +657,17 @@ def first_starts(one: Bench, layout: dict, *, prefix: str = "", account: bool = 
 
     # A failed flush can leave the preceding zero write visible on retry.
     erase, wanted = checked()
-    for name in ("disk", "disk-again"):
-        name = prefix + name
+    names = (prefix + "disk", prefix + "disk-again")
+    for name in names:
         one.start(name, partial(started, erase=erase, nvme=one.transport != "virtio"), with_medium=False)
         erase = False
         with one.target.open("rb") as file:
             installed = install_disk._read(file, recovery, count)
         if installed != expected or checked() != (False, wanted):
             raise ValueError(f"{name}: recovery differs, the token remains or other bytes outside the data partition changed")
+    if account:
+        for name in names:
+            check_start_settings((one.directory / f"start-{name}-serial.txt").read_bytes())
     return release["image_sha256"]
 
 
