@@ -183,3 +183,35 @@ fn desktop_tiles_match_full_paint_even_after_files_closes() {
         }
     }
 }
+
+#[test]
+fn closing_files_repaints_actions_outside_both_window_frames() {
+    use nieuw_os_graphics::Rect;
+    use nieuw_os_window_session::scene::{Damage, MAX_PIXELS};
+
+    let mut scene = desktop();
+    for window in &mut scene.windows[..2] {
+        window.body.y = 220;
+        window.body.height = 300;
+    }
+    let backing = vec![0; MAX_PIXELS];
+    let screen = Rect::new(0, 0, W, H);
+    let mut painted = vec![0; (W * H) as usize];
+    scene
+        .render_reference(screen, &mut painted, &backing)
+        .unwrap();
+    let mut damage = Damage::new(W, H).unwrap();
+    while damage.next_tile().is_some() {}
+    scene.close_leaf(0, &mut damage).unwrap();
+    while let Some(tile) = damage.next_tile() {
+        let mut pixels = vec![0; (tile.width * tile.height) as usize];
+        scene.render(tile, &mut pixels, &backing).unwrap();
+        for (dy, row) in pixels.chunks_exact(tile.width as usize).enumerate() {
+            let at = (tile.y as usize + dy) * W as usize + tile.x as usize;
+            painted[at..at + row.len()].copy_from_slice(row);
+        }
+    }
+    let mut full = vec![0; painted.len()];
+    scene.render_reference(screen, &mut full, &backing).unwrap();
+    assert_eq!(painted.iter().zip(full).position(|(a, b)| *a != b), None);
+}

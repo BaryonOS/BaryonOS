@@ -2303,6 +2303,14 @@ impl Scene {
             damage.mark(self.switcher_bounds());
             self.switcher = None;
         }
+        // A close can move Search or remove the entire desktop row. Both
+        // layouts share its vertical bounds, even with centred Restore alone.
+        if let Some(row) = self
+            .shell
+            .desktop_return(self.width, self.height, self.scale)
+        {
+            damage.mark(Rect::new(0, row.y, self.width, row.height));
+        }
         // Mark the old frame before it stops painting.
         self.mark_leaves(damage);
         self.retired[index] = true;
