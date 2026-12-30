@@ -133,6 +133,14 @@ pub enum AuthFailure {
     Cancelled,
     HardwareUnavailable,
     HardwareRemoved,
+    /// The security chip takes no password for now.
+    ChipLocked,
+    /// The computer started from a release or in a way that nobody approved.
+    StartChanged,
+    /// The stored sign-in data does not match its account.
+    RecordsDamaged,
+    /// The drive with the sign-in data does not answer.
+    DriveUnavailable,
     ServiceFailure,
 }
 
@@ -718,17 +726,16 @@ impl SessionFlow {
         Ok(())
     }
 
-    /// A refusal by the service. One that stopped, or that lost its chip,
-    /// ends sign-in until a restart.
+    /// A refusal by the service. One that stopped, or that has no chip, ends
+    /// sign-in until a restart. A chip or drive that is silent or locked may
+    /// answer the next attempt.
     fn refuse(&mut self, account: AccountId, failure: AuthFailure) -> Error {
         if let Err(error) = self.record_failure(account, failure) {
             return error;
         }
         if matches!(
             failure,
-            AuthFailure::Unavailable
-                | AuthFailure::HardwareUnavailable
-                | AuthFailure::HardwareRemoved
+            AuthFailure::Unavailable | AuthFailure::HardwareRemoved | AuthFailure::StartChanged
         ) {
             self.account = None;
             self.phase = Phase::Unavailable;
