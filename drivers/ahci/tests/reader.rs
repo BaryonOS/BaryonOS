@@ -51,12 +51,16 @@ struct State {
     flushes: usize,
     clock: i64,
     step: i64,
+    /// Looks at the clock before it moves by one step.
+    looks_for_step: usize,
     /// Milliseconds that the controller needs for a command, for a stop and for the first frame.
     command_ms: i64,
     stop_ms: i64,
     ready_ms: i64,
     due: Vec<(i64, Event)>,
     looks: usize,
+    /// PxTFD shows a device fault after the command.
+    fault_at_end: bool,
     /// Change the received frames after a good end.
     frames: Option<fn(&mut [u8; 4096])>,
 }
@@ -86,7 +90,8 @@ impl State {
                     0x101
                 };
                 self.regs.insert(0x124, signature);
-                self.regs.insert(0x120, 0);
+                // A device fault from before the first command does not say that it is busy.
+                self.regs.insert(0x120, 0x170);
             }
         }
     }
@@ -109,6 +114,7 @@ impl State {
             assert_eq!(&self.pages[0][..4], &[flags, 0, 1, 0]);
             u32::from_le_bytes(self.pages[2][140..144].try_into().unwrap()) as usize + 1
         };
+        self.regs.insert(0x120, 0x50);
         assert!(n <= 4096);
         match opcode {
             0xec => {
@@ -162,6 +168,9 @@ impl State {
         }
         if self.mode == Mode::Sact {
             self.regs.insert(0x134, 1);
+        }
+        if self.fault_at_end {
+            self.regs.insert(0x120, 0x70);
         }
         self.regs.insert(0x138, 0);
         if self.mode == Mode::CompletionDecode {
@@ -309,7 +318,9 @@ impl Access for Fake {
     fn now_ms(&mut self) -> u64 {
         let mut s = self.state.borrow_mut();
         s.looks += 1;
-        s.clock += s.step;
+        if s.looks.is_multiple_of(s.looks_for_step) {
+            s.clock += s.step;
+        }
         let now = s.clock;
         while let Some(at) = s.due.iter().position(|(due, _)| *due <= now) {
             let (_, event) = s.due.remove(at);
@@ -366,11 +377,13 @@ fn model() -> (Fake, Rc<RefCell<State>>, Rc<Cell<usize>>) {
         flushes: 0,
         clock: 5_000_000,
         step: 1,
+        looks_for_step: 1,
         command_ms: 0,
         stop_ms: 0,
         ready_ms: 0,
         due: vec![],
         looks: 0,
+        fault_at_end: false,
         frames: None,
     }));
     let drops = Rc::new(Cell::new(0));
@@ -908,7 +921,7 @@ fn identify_accepts_the_extra_register_frame_of_an_emulated_controller() {
 }
 #[test]
 fn a_wrong_or_missing_frame_ends_no_command() {
-    let bad_pio: [fn(&mut [u8; 4096]); 17] = [
+    let bad_pio: [fn(&mut [u8; 4096]); 22] = [
         |f| f[0x20..0x34].fill(0),
         |f| f[0x20] = 0x34,
         |f| f[0x20] = 0x41,
@@ -931,6 +944,13 @@ fn a_wrong_or_missing_frame_ends_no_command() {
         |f| f[0x40..0x44].copy_from_slice(&[0x34, 0x40, 0x51, 4]),
         |f| f[0x40..0x44].copy_from_slice(&[0x34, 0x40, 0x58, 0]),
         |f| f[0x40] = 0x5f,
+        // Something in the place of a register frame is not "no frame".
+        |f| f[0x40..0x44].copy_from_slice(&[0, 0x40, 0x51, 4]),
+        |f| f[0x53] = 1,
+        // Device fault without an error bit.
+        |f| f[0x22] |= 0x20,
+        |f| f[0x2f] |= 0x20,
+        |f| f[0x40..0x44].copy_from_slice(&[0x34, 0x40, 0x70, 0]),
     ];
     for (case, change) in bad_pio.into_iter().enumerate() {
         let (a, state, drops) = model();
@@ -942,7 +962,7 @@ fn a_wrong_or_missing_frame_ends_no_command() {
         drop(r);
         assert_eq!(drops.get(), 0);
     }
-    let bad_dma: [fn(&mut [u8; 4096]); 6] = [
+    let bad_dma: [fn(&mut [u8; 4096]); 7] = [
         |f| f[0x40..0x54].fill(0),
         // A PIO Setup frame does not end a DMA command.
         |f| {
@@ -955,6 +975,7 @@ fn a_wrong_or_missing_frame_ends_no_command() {
         |f| f[0x42] |= 8,
         |f| f[0x42] |= 0x80,
         |f| f[0x43] = 4,
+        |f| f[0x42] |= 0x20,
     ];
     for (case, change) in bad_dma.into_iter().enumerate() {
         let (a, state, _) = model();
@@ -964,6 +985,56 @@ fn a_wrong_or_missing_frame_ends_no_command() {
         let mut out = [0xcc; 512];
         assert_eq!(r.read(0, 1, &mut out), Err(Error::Status), "case {case}");
         assert_eq!(out, [0xcc; 512]);
+    }
+}
+#[test]
+fn a_device_fault_never_reports_a_flush_or_a_write_as_done() {
+    for in_register in [false, true] {
+        for flush in [false, true] {
+            let (a, state, _) = model();
+            state.borrow_mut().authorized = true;
+            state.borrow_mut().flush_supported = true;
+            let mut w = writer(a);
+            if in_register {
+                state.borrow_mut().fault_at_end = true;
+            } else {
+                state.borrow_mut().frames = Some(|f| f[0x42] = 0x70);
+            }
+            let result = if flush {
+                w.flush()
+            } else {
+                w.write(0, 1, &[1; 512])
+            };
+            assert_eq!(result, Err(WriteError::Uncertain(Error::Status)));
+        }
+    }
+}
+#[test]
+fn a_disk_that_announced_itself_before_fis_reception_is_not_refused() {
+    // AHCI 1.3.1 sections 5.3.2.4, 5.3.2.7 and 5.3.2.8.
+    for signature in [u32::MAX, 0x101] {
+        for task in [0x80, 0xff] {
+            let (a, state, _) = model();
+            {
+                let mut s = state.borrow_mut();
+                s.mode = Mode::ColdReady;
+                s.ready_ms = 100;
+                s.regs.insert(0x124, signature);
+                s.regs.insert(0x120, task);
+            }
+            assert!(attach(a).identify().is_ok());
+        }
+    }
+    // Another kind of device and an error stay refused before any change.
+    for (signature, task) in [(0xeb14_0101, 0x80), (0x101, 0x51)] {
+        let (a, state, _) = model();
+        state.borrow_mut().regs.insert(0x124, signature);
+        state.borrow_mut().regs.insert(0x120, task);
+        assert!(matches!(
+            Reader::attach(a, device(), 0),
+            Err(InitError::Refused(Error::Preflight, _))
+        ));
+        assert_eq!(state.borrow().mutations, 0);
     }
 }
 #[test]
@@ -980,6 +1051,12 @@ fn a_wait_ends_by_time_and_not_by_the_number_of_looks() {
         assert_eq!(result, if ok { Ok(()) } else { Err(Error::Timeout) });
         assert!(state.borrow().looks - looks > 1024);
     }
+    let (a, state, _) = model();
+    let mut r = attach(a);
+    r.identify().unwrap();
+    state.borrow_mut().command_ms = 5;
+    state.borrow_mut().looks_for_step = 10_000;
+    r.read(0, 1, &mut [0; 512]).unwrap();
     // ATA8-ACS section 7.15: a flush may take longer than 30 seconds.
     for (wait, ok) in [(45_000, true), (60_010, false)] {
         let (a, state, _) = model();
@@ -1004,7 +1081,7 @@ fn a_wait_ends_by_time_and_not_by_the_number_of_looks() {
             Err((error, _)) => assert!(!ok && error == Error::Timeout),
         }
     }
-    for (wait, ok) in [(20_000, true), (30_010, false)] {
+    for (wait, ok) in [(35_000, true), (40_010, false)] {
         let (a, state, _) = model();
         {
             let mut s = state.borrow_mut();
@@ -1032,4 +1109,15 @@ fn a_caller_that_was_held_up_looks_once_more_and_a_clock_that_runs_back_ends_the
     assert_eq!(out, [0x6a; 512]);
     state.borrow_mut().step = -1;
     assert_eq!(r.read(0, 1, &mut out), Err(Error::Timeout));
+}
+#[test]
+fn a_clock_that_stands_still_ends_the_wait() {
+    let (a, state, drops) = model();
+    let mut r = attach(a);
+    r.identify().unwrap();
+    state.borrow_mut().mode = Mode::Timeout;
+    state.borrow_mut().step = 0;
+    assert_eq!(r.read(0, 1, &mut [0; 512]), Err(Error::Timeout));
+    drop(r);
+    assert_eq!(drops.get(), 0);
 }
