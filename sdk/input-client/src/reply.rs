@@ -710,7 +710,7 @@ mod tests {
         assert!(other.is_closed());
         // A session that peeks without the look has no compositor that would wake it.
         let mut plain = Session::new(Window::default(), binding(), 4).unwrap();
-        assert_eq!(plain.wake_me(None), Ok(false));
+        assert_eq!(plain.wake_me(Some(true)), Ok(false));
         assert!(plain.transport.sent.is_empty());
     }
     #[test]

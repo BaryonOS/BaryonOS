@@ -353,15 +353,15 @@ impl<T: Transport> Session<T> {
         self
     }
 
-    /// Before the app sleeps on this session's receive endpoint, after an empty peek: the
+    /// Before the caller sleeps on this session's receive endpoint, after an empty peek: the
     /// window compositor sends one message there when input waits, or a focus other than
-    /// `shown`. The next exchange takes that message away. `false` when nothing was asked,
+    /// `shown`. The input service does the same for the compositor; it knows no shown focus. The next exchange takes that message away. `false` when nothing was asked,
     /// so the app may sleep only shortly.
     pub fn wake_me(&mut self, shown: Option<bool>) -> Result<bool, Error> {
         if self.closed {
             return Err(Error::Closed);
         }
-        if self.outstanding.is_some() || !self.peek_operation.is_window() {
+        if self.outstanding.is_some() || shown.is_some() && !self.peek_operation.is_window() {
             return Ok(false);
         }
         let Some(next) = self.next_id.checked_add(1) else {

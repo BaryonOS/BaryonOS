@@ -26,7 +26,7 @@ use nieuw_os_window_session::{
     apps::MAX_APPS,
     boot::CONTROL,
     consent::Consent,
-    idle::{Idle, InitState, NativeIdle},
+    idle::{Idle, InitState, NativeIdle, Quiet},
     install,
     quantum::{self, Jobs},
     recovery::{
@@ -135,6 +135,8 @@ fn read() -> Boot {
     }
     boot
 }
+/// How often init looks at its processes while nothing happens.
+const REST_TICKS: u64 = 5;
 fn tick() -> u64 {
     native::monotonic_ticks().unwrap_or_else(|_| fail(4))
 }
@@ -259,6 +261,7 @@ fn run() -> ! {
     }
     let mut idle =
         Idle::new(native::abi_info().unwrap_or_else(|_| fail(7))).unwrap_or_else(|_| fail(7));
+    let mut quiet = Quiet::default();
     let mut boot = read();
     #[cfg(feature = "project-keys")]
     let mut projects: Option<projects::Projects> = None;
@@ -906,7 +909,10 @@ fn run() -> ! {
         }
         .quiescent_with_apps(boot.app_count)
             && starts.due().is_none();
-        idle.pause(quiescent, boot.registry, &mut NativeIdle)
+        let resting = quiet.follow(quiescent, tick());
+        // A message wakes init at once; the end of a process shows at the next look.
+        let ticks = if resting { REST_TICKS } else { 1 };
+        idle.rest(quiescent, &[boot.registry], ticks, &mut NativeIdle)
             .unwrap_or_else(|_| fail(16));
     }
 }

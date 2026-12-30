@@ -123,6 +123,10 @@ impl Policy {
                     .map_err(|_| Fatal::Configuration)?;
             }
         }
+        for slot in (3..ROUTES).filter(|slot| self.calls(*slot)) {
+            plan.add(Interest::Send(self.endpoint(slot)))
+                .map_err(|_| Fatal::Configuration)?;
+        }
         Ok(Action::Park(plan))
     }
     /// A closed/revoked app reply may wake a multi-condition wait with an
@@ -220,6 +224,10 @@ impl Policy {
             self.counts.pipelined = self.counts.pipelined.saturating_add(1);
             return Ok(());
         }
+        if slot >= 3 && self.core.sleep(ingress, &message) {
+            self.counts.handled = self.counts.handled.saturating_add(1);
+            return Ok(());
+        }
         let reply = match self.core.handle(ingress, &message) {
             Ok(reply) => {
                 self.counts.handled = self.counts.handled.saturating_add(1);
@@ -296,6 +304,33 @@ impl Policy {
         }
         Ok(())
     }
+    /// The client behind this slot sleeps and has input.
+    fn calls(&self, slot: usize) -> bool {
+        slot >= 3
+            && !self.disabled[slot - 3]
+            && self.clients[slot - 3].is_some_and(|c| self.core.must_wake(c.binding.id))
+    }
+    /// Tells a client that sleeps to ask again. The message carries no event.
+    fn wake(&mut self, io: &mut impl Ipc, slot: usize) -> Result<(), Fatal> {
+        if !self.calls(slot) {
+            return Ok(());
+        }
+        let message =
+            Outgoing::new(nieuw_os_input_core::wire::WAKE_TAG, &[]).map_err(|_| Fatal::Message)?;
+        match io.send(self.endpoint(slot), &message) {
+            Ok(()) => {
+                if let Some(client) = self.clients[slot - 3] {
+                    self.core.woken(client.binding.id);
+                }
+                self.counts.sent = self.counts.sent.saturating_add(1);
+            }
+            Err(error) if error.is_again() => {
+                self.counts.reply_again = self.counts.reply_again.saturating_add(1);
+            }
+            Err(_) => self.retire(io, slot),
+        }
+        Ok(())
+    }
     /// One bounded pass: protected ingress first, apps at fixed budget, each
     /// retained response attempted once. It never sleeps/retries inside a call.
     pub fn step(&mut self, io: &mut impl Ipc) -> Result<(), Fatal> {
@@ -319,6 +354,9 @@ impl Policy {
             self.flush(io, (self.rotation + offset) % ROUTES)?;
         }
         self.rotation = (self.rotation + 1) % ROUTES;
+        for slot in 3..ROUTES {
+            self.wake(io, slot)?;
+        }
         self.waitable = true;
         Ok(())
     }
