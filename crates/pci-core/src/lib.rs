@@ -3,6 +3,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 //! Bounded PCI configuration access, enumeration and inventory.
 
+pub mod acs;
 pub mod bridge;
 pub mod route;
 pub mod windows;
