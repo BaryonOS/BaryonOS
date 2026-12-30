@@ -200,7 +200,22 @@ everything else counts on, because programming it can give one by itself. Withou
 them it writes `M1:FAIL:NO_CLOCK_TICK`,
 shows on the screen that the clock of the computer gives no signal, and restarts
 until the limit for restarts. The case `no-clock` of the same tool shows this on a
-machine without the timer chip. There is no second time source yet (issue 2287).
+machine without the timer chip.
+
+Before it stops, the kernel tries a second clock: the timer in the interrupt
+controller of the processor itself (`kernel/src/m2/second_clock.rs`, issue 2287). It
+serves a computer whose timer chip is off, or whose old interrupt controller is. Its
+interrupt only wakes the kernel; the ticks are counted from the time stamp counter, so
+a false interrupt from a device cannot move the time. It needs a counter that runs at a
+constant rate, and a speed from the processor, the timer chip or the power management
+timer of ACPI. Without a speed, or with two that differ by more than one percent, the
+start stops as above, with `NO_CLOCK_SPEED` or `CLOCKS_DISAGREE`. A USB keyboard does
+not work yet without the timer chip, because its driver still waits with that chip.
+
+`tools/run_second_clock.py` starts the desktop on such machines. QEMU has the constant
+rate only with KVM, so without it the tool needs the profile
+`test-window-session-net-second-clock`. That one also gives the kernel a false interrupt
+after each tick, and the tool compares the time of the kernel with that of the host.
 
 The next record describes the behaviour before 23 December 2026, when a value
 other than 1 kept the session open.

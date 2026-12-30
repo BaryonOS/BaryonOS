@@ -23,8 +23,10 @@ fn outb(port: u16, value: u8) {
 }
 
 /// One-shot PIT channel 2 wait (the native-smp profile has its own calibration).
-/// A spin bound turns a missing PIT into a failure instead of a hang.
+/// A bound turns a missing PIT into a failure instead of a hang: 1.4 s at 6 GHz.
 fn wait_us(us: u32) -> bool {
+    const LIMIT: u64 = 1 << 33;
+    let start = rdtsc();
     let ticks = (u64::from(us) * 1_193_182)
         .div_ceil(1_000_000)
         .clamp(2, 0xffff) as u16;
@@ -37,10 +39,15 @@ fn wait_us(us: u32) -> bool {
         return false;
     }
     outb(0x61, control | 0x01);
-    let expired = (0..20_000_000u32).any(|_| {
+    let expired = loop {
+        if inb(0x61) & 0x20 != 0 {
+            break true;
+        }
+        if rdtsc().wrapping_sub(start) > LIMIT {
+            break false;
+        }
         spin_loop();
-        inb(0x61) & 0x20 != 0
-    });
+    };
     outb(0x61, control);
     expired
 }
@@ -53,19 +60,57 @@ pub struct Clock {
 impl Clock {
     /// Keep the measured rate when available. Without a PIT, never guess a crystal frequency.
     pub fn calibrate() -> Option<Self> {
-        Self::measured().or_else(|| {
-            use core::arch::x86_64::__cpuid;
-            if __cpuid(0).eax < 0x15 {
+        let found = Self::measured().or_else(Self::told);
+        #[cfg(feature = "second-clock")]
+        let found = found.or_else(Self::by_power_timer);
+        found
+    }
+
+    /// What the processor says about itself. Many leave it out.
+    pub fn told() -> Option<Self> {
+        use core::arch::x86_64::__cpuid;
+        if __cpuid(0).eax < 0x15 {
+            return None;
+        }
+        let rate = __cpuid(0x15);
+        let per_ms = kernel_core::tsc_ticks_per_ms(rate.eax, rate.ebx, rate.ecx)?;
+        Some(Self { per_ms })
+    }
+
+    /// Against the power management timer of ACPI, over 50 ms.
+    #[cfg(feature = "second-clock")]
+    pub fn by_power_timer() -> Option<Self> {
+        use boot_protocol::pm_timer::{port, HZ, MASK};
+        const STEPS: u32 = (HZ / 20) as u32;
+        /// Cycles for 50 ms, and for the first step: 0.7 s and 11 ms at 6 GHz.
+        const LIMIT: u64 = 1 << 32;
+        const FIRST: u64 = 1 << 26;
+        let port = port(super::power::fadt())?;
+        let read = || {
+            let value: u32;
+            // SAFETY: CPL0 read of the counter that the FADT names; reading changes nothing.
+            unsafe { asm!("in eax, dx", in("dx") port, out("eax") value, options(nomem, nostack)) };
+            value & MASK
+        };
+        let (start, first) = (rdtsc(), read());
+        loop {
+            let steps = read().wrapping_sub(first) & MASK;
+            let cycles = rdtsc().wrapping_sub(start);
+            if steps >= STEPS {
+                let per_ms = u128::from(cycles) * u128::from(HZ) / (u128::from(steps) * 1000);
+                return Some(Self {
+                    per_ms: per_ms as u64,
+                });
+            }
+            if cycles > LIMIT || steps == 0 && cycles > FIRST {
                 return None;
             }
-            let rate = __cpuid(0x15);
-            let per_ms = kernel_core::tsc_ticks_per_ms(rate.eax, rate.ebx, rate.ecx)?;
-            Some(Self { per_ms })
-        })
+            spin_loop();
+        }
     }
 
     /// Minimum of ten 10 ms PIT samples: delays only lengthen a sample.
-    fn measured() -> Option<Self> {
+    pub fn measured() -> Option<Self> {
         let mut per_ms = u64::MAX;
         for _ in 0..10 {
             let start = rdtsc();
