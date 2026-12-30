@@ -141,6 +141,35 @@ class FlashTests(unittest.TestCase):
         self.assertGreaterEqual(result["frames_per_second"], flashes.FEWEST)
         self.assertEqual(result["longest_interval_ms"], 86.0)
 
+    def test_input_that_runs_past_the_scene_end_still_has_a_photo(self):
+        class Camera:
+            now = 0.0
+            colour = BLACK
+
+            def advance(self, seconds):
+                self.now += seconds
+
+            def serial(self):
+                pass
+
+            def frame(self):
+                return frame(self.colour)
+
+            def press(self, now, frames):
+                if len(frames) == 2:
+                    self.colour = WHITE
+                    self.advance(0.1)
+
+        camera = Camera()
+        with patch.object(flashes.time, "monotonic", lambda: camera.now), \
+                patch.object(flashes.time, "sleep", camera.advance):
+            frames = flashes.Watched.photograph(camera, 0.08, camera.press)
+
+        self.assertEqual(len(frames), 3)
+        self.assertEqual(frames[-1][1], flashes.measured(frame(WHITE)))
+        self.assertAlmostEqual(frames[-1][0], 1 / flashes.PHOTOS + 0.1)
+        self.assertLess(flashes.judge(frames)["frames_per_second"], flashes.FEWEST)
+
     def test_the_next_key_waits_until_the_last_one_is_seen(self) -> None:
         class Keyboard:
             sent: list = []

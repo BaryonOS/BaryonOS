@@ -156,7 +156,8 @@ class Watched(Desktop):
             if frames:
                 time.sleep(max(0.0, start + due - time.monotonic()))
             taken = time.monotonic()
-            if len(frames) >= 2 and taken - start >= seconds:
+            # A slow input may have changed the screen. Keep its photo and actual delay.
+            if act is None and len(frames) >= 2 and taken - start >= seconds:
                 break
             frames.append((taken - start, measured(self.frame())))
         return frames
