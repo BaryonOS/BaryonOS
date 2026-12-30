@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "61aa15a6b1ffb110eafa73af0bb491c0a2dd3dec",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/usb-reason-settings",
+  "task": "Say in Settings why USB is off (#1854)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Settings names the reason and one notification points to it when another keyboard works; host tests in 24 languages and starts in a virtual machine. No criterion gained formal acceptance."
+}

@@ -1,5 +1,6 @@
 //! The messages of the system in the panel at the top: what the clipboard did, which
-//! app stopped by itself and that a saved change may be missing. Apps cannot post here.
+//! app stopped by itself, that a saved change may be missing and that USB is off. Apps
+//! cannot post here.
 use super::*;
 use notification_core::{
     MessageReference, Notification, NotificationCore, NotificationId, Priority, ProducerIdentity,
@@ -13,6 +14,7 @@ const CLIPBOARD: u32 = 1;
 /// The message of the first app; the next numbers are the other apps.
 const APP: u32 = 2;
 pub(super) const LOST_CHANGE: u32 = APP + WINDOWS as u32;
+pub(super) const USB_OFF: u32 = LOST_CHANGE + 1;
 
 pub(super) struct NoticeRow {
     pub source: u32,
@@ -22,7 +24,7 @@ pub(super) struct NoticeRow {
 }
 
 pub(super) struct Notices {
-    core: NotificationCore<{ WINDOWS + 2 }>,
+    core: NotificationCore<{ WINDOWS + 3 }>,
     /// The id of the last message, and the clock: messages do not expire.
     pub(super) last: u64,
     /// Absolute newest-first index, or Close after the last available message.
@@ -282,6 +284,17 @@ impl Scene {
         self.change_notices(|notices| notices.post(LOST_CHANGE, Visibility::Private));
         true
     }
+    /// Say that USB is off. Not where the computer has no USB ports of a kind that is
+    /// supported: nothing was turned off there, so only Settings tells it.
+    pub(super) fn note_usb_off(&mut self) {
+        let said = self.shell.usb_off().is_some_and(|reason| reason != 9);
+        self.change_notices(|notices| {
+            notices.withdraw(USB_OFF);
+            if said {
+                notices.post(USB_OFF, Visibility::Private);
+            }
+        });
+    }
     /// Where a message comes from and what it says, the newest first.
     pub(super) fn notification(&self, row: usize) -> Option<NoticeRow> {
         let view = self.notices.core.newest(row, self.shell.blocks_apps())?;
@@ -289,6 +302,7 @@ impl Scene {
         let (from, text) = match source {
             CLIPBOARD => (UI.clipboard_title(), self.clipboard_notice.label()),
             LOST_CHANGE => (UI.files(), UI.fs_change_lost_compact()),
+            USB_OFF => (UI.devices(), UI.usb_off_compact()),
             app => {
                 let index = (app - APP) as usize;
                 let text = match self.shell.run.get(index)? {

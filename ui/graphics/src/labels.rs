@@ -438,6 +438,7 @@ catalog! {
     no_input_off: "To turn the computer off, hold the power button until the screen goes dark.", "Houd de aan-uitknop ingedrukt tot het scherm donker wordt om de computer uit te zetten.";
     usb_rule: "USB is off. Baryon OS turns USB on only when the computer can keep USB devices out of its memory.", "USB is uit. Baryon OS zet USB alleen aan als de computer USB-apparaten uit zijn geheugen kan houden.";
     usb_later: "There is nothing you can change now. A later version of Baryon OS may support this computer.", "Je kunt er nu niets aan veranderen. Een latere versie van Baryon OS ondersteunt deze computer misschien wel.";
+    usb_off_compact: "USB is off. Settings tells you why.", "USB is uit. In Instellingen staat waarom.";
     usb_u0_why: "USB is off. The reason is not known.", "USB is uit. De reden is niet bekend.";
     usb_u1_why: "This computer does not offer that protection. It may be turned off, or it may be missing.", "Deze computer biedt die bescherming niet aan. Ze kan uit staan of ontbreken.";
     usb_u1_do: "Open the settings of the computer (firmware) and turn on VT-d for Intel, or IOMMU for AMD. If you cannot find it, ask the maker of the computer.", "Open de instellingen van de computer (firmware) en zet VT-d (Intel) of IOMMU (AMD) aan. Kun je dit niet vinden, vraag het dan aan de fabrikant van de computer.";
