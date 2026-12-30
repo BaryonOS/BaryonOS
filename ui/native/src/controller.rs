@@ -80,6 +80,7 @@ pub enum Focus {
     FilterSlot(usize),
     HistoryVersion(usize),
     RestoreHistory,
+    CopyHistory,
     /// Conflict: put the draft on top of the stored version.
     KeepMine,
     /// Conflict: the stored version replaces the draft.
@@ -264,6 +265,17 @@ impl View<'_> {
     #[inline(never)]
     pub(crate) fn can_restore(&self) -> bool {
         self.proposed.is_some() && self.can_save && !self.workspace.choose_again
+    }
+    pub(crate) fn can_copy_history(&self) -> bool {
+        self.screen == Screen::History
+            && self.can_restore()
+            && !self
+                .proposed
+                .is_some_and(|text| is_project(text.as_bytes()))
+            && !self.protected
+            && !self.document_dirty
+            && !self.saving
+            && self.can_inspect
     }
     /// The button in the place of Save does something.
     pub(crate) fn save_works(&self) -> bool {
@@ -459,6 +471,7 @@ const CONTROLS: &[(SemanticId, Focus)] = &[
     (SemanticId::FormConfirm, Focus::FormConfirm),
     (SemanticId::FormCancel, Focus::FormCancel),
     (SemanticId::RestoreHistory, Focus::RestoreHistory),
+    (SemanticId::DuplicateDocument, Focus::CopyHistory),
     (SemanticId::KeepMine, Focus::KeepMine),
     (SemanticId::UseStored, Focus::UseStored),
     (SemanticId::DocumentTool, Focus::Tool),
@@ -1039,7 +1052,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                 || (!can_save && matches!(self.focus, Focus::Save | Focus::SaveAndBack))
             {
                 self.focus = Focus::Document;
-            } else if !can_save && matches!(self.focus, Focus::RestoreHistory) {
+            } else if !can_save && matches!(self.focus, Focus::RestoreHistory | Focus::CopyHistory)
+            {
                 self.focus = Focus::FormCancel;
             } else if matches!(self.focus, Focus::SaveAndBack)
                 && self.screen != Screen::ConfirmClose
@@ -2582,6 +2596,13 @@ impl<'a, T: Transport> Controller<'a, T> {
         visit(Focus::FormCancel, l.form_cancel, true);
         if let Some((focus, enabled)) = confirm {
             visit(focus, l.form_confirm, enabled);
+            if focus == Focus::RestoreHistory && !self.document.is_project() {
+                visit(
+                    Focus::CopyHistory,
+                    l.form_restore,
+                    self.view().can_copy_history(),
+                );
+            }
         }
     }
     // Inspect the same tree once without copying every node onto the input stack.
@@ -2947,7 +2968,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.screen != Screen::Conflict {
             return Err(Error::InvalidInput);
         }
-        self.copy_draft()?;
+        self.copy_draft(false)?;
         self.history.clear();
         self.workspace.metadata = None;
         self.decided();
@@ -2959,7 +2980,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if !self.clean_operation(true)? {
             return Ok(());
         }
-        self.copy_draft()?;
+        self.copy_draft(false)?;
         self.save()
     }
     /// The stored copy gets the groups of the file it was made of.
@@ -2981,7 +3002,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
         }
     }
-    fn copy_draft(&mut self) -> Result<(), Error> {
+    fn copy_draft(&mut self, history: bool) -> Result<(), Error> {
         let mut all = [ListEntry::EMPTY; PER_DOMAIN];
         let count = self
             .document
@@ -2990,10 +3011,17 @@ impl<'a, T: Transport> Controller<'a, T> {
         let object = self.free_object()?;
         let mut name = [0; volume_core::NAME];
         let draft = self.document.draft().ok_or(Error::InvalidInput)?;
-        let name = crate::workspace::suggested_name(Some(draft.name), &all[..count], &mut name);
-        self.document
-            .keep_both(object, name)
-            .map_err(|e| self.storage_failed(e))
+        let source = match &self.workspace.history_name {
+            Some((bytes, len)) if history => &bytes[..*len as usize],
+            _ => draft.name,
+        };
+        let name = crate::workspace::suggested_name(Some(source), &all[..count], &mut name);
+        if history {
+            self.document.copy_viewed_history(object, name)
+        } else {
+            self.document.keep_both(object, name)
+        }
+        .map_err(|e| self.storage_failed(e))
     }
     pub fn cancel_save(&mut self) -> Result<(), Error> {
         // Even a refused/failed ABORT must not leave an automatic app close armed.
@@ -3163,6 +3191,17 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             Focus::HistoryVersion(i) => self.select_history(i),
             Focus::RestoreHistory => self.restore_selected_history(),
+            Focus::CopyHistory => {
+                if !self.view().can_copy_history() {
+                    return Err(Error::InvalidInput);
+                }
+                self.copy_draft(true)?;
+                self.forget_comparison();
+                self.workspace.metadata = None;
+                self.history.clear();
+                self.show_draft();
+                self.save()
+            }
             Focus::KeepMine => self.keep_mine(),
             Focus::UseStored => self.use_stored(),
             Focus::New => self.create(),

@@ -463,6 +463,16 @@ impl Layout {
             width: half,
             height: d::DIALOG_BUTTON_HEIGHT,
         };
+        if screen == Screen::History {
+            let third = (panel.width - 2 * (d::PANEL_INSET + d::BUTTON_GAP)) / 3;
+            layout.form_cancel.width = third;
+            layout.form_confirm.x = layout.form_cancel.x + third + d::BUTTON_GAP;
+            layout.form_confirm.width = third;
+            layout.form_restore = Rect {
+                x: layout.form_confirm.x + third + d::BUTTON_GAP,
+                ..layout.form_confirm
+            };
+        }
         if screen == Screen::Deleted {
             // Two-row footer: the selection's actions, then Terug at full width.
             layout.form_restore = Rect {
@@ -2472,6 +2482,21 @@ impl<'a> Frame<'a> {
                         &l.form_confirm,
                         self.view.can_restore(),
                     );
+                    if !self.view.protected {
+                        out.push(
+                            &(
+                                SemanticId::DuplicateDocument,
+                                Role::Button,
+                                Some(Focus::CopyHistory),
+                            ),
+                            ui.fs_duplicate(),
+                            self.view
+                                .proposed
+                                .map(|_| workspace.comparison_sides[1].as_str()),
+                            &l.form_restore,
+                            self.view.can_copy_history(),
+                        );
+                    }
                 }
                 if self.view.screen == Screen::Conflict {
                     out.push(
@@ -3621,6 +3646,16 @@ impl Paint<'_> {
                 let page = workspace.comparison();
                 if page.top > 0 || page.more() {
                     self.page_arrows(l, view.focus, page.top, page.lines().len(), page.total);
+                }
+                if !conflict && !view.protected {
+                    self.shaped(
+                        l.form_restore,
+                        ui.fs_duplicate(),
+                        view.focus == Focus::CopyHistory,
+                        view.can_copy_history(),
+                        ButtonStyle::Secondary,
+                        d::DIALOG_BUTTON_RADIUS,
+                    );
                 }
                 Some(if conflict {
                     (
@@ -5217,7 +5252,7 @@ fn workspace_heading<'a>(view: &View<'a>) -> Option<(&'a str, &'static str)> {
         Screen::History => (
             if view.workspace.history_heading.len == 0
                 || !view.can_inspect
-                || view.proposed.is_none()
+                || (view.proposed.is_none() && !view.showing_current())
                 || view.workspace.compared_names().0.as_bytes() != view.title
             {
                 ui.editor_versions()

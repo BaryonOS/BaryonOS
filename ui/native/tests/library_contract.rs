@@ -591,6 +591,9 @@ fn history_readonly_preview_does_not_advertise_or_perform_a_restore() {
             .iter()
             .any(|n| n.id == SemanticId::RestoreHistory && !n.enabled && !n.actions.activate));
         assert!(ui.restore_selected_history().is_err());
+        assert!(ui
+            .activate_semantic(SemanticId::DuplicateDocument, ui.view().generation)
+            .is_err());
         assert_eq!(mutations(&host.borrow()), before);
     });
 }
@@ -2274,6 +2277,15 @@ fn versions_return_to_the_same_unfiltered_document() {
                 heading(ui.view()),
                 format!("{} · Minutes", UI.editor_versions())
             );
+            ui.activate_semantic(SemanticId::HistoryVersion(3), ui.view().generation)
+                .unwrap();
+            assert_eq!(
+                heading(ui.view()),
+                format!("{} · Minutes", UI.editor_versions())
+            );
+            assert!(ui
+                .activate_semantic(SemanticId::DuplicateDocument, ui.view().generation)
+                .is_err());
             let mut stale = ui.view();
             stale.title = b"Another";
             assert_eq!(heading(stale), UI.editor_versions());
@@ -2540,5 +2552,68 @@ fn the_next_default_title_accounts_for_names_hidden_by_search() {
         assert_eq!(ui.view().title, format!("{base} 3").as_bytes());
         assert_eq!(mutations(&host.borrow()), before);
         assert_eq!(ui.document().draft().unwrap().object, 2);
+    });
+}
+
+#[test]
+fn duplicate_from_history_saves_only_the_selected_text_as_a_new_document() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Minutes", b"Earlier");
+        host.borrow_mut().seed_named(0, b"Minutes", b"Current");
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.open(0).unwrap();
+        ui.begin_history().unwrap();
+        let generation = ui.view().generation;
+        let before = mutations(&host.borrow());
+        ui.activate_semantic(SemanticId::DuplicateDocument, generation)
+            .unwrap();
+        assert_eq!(ui.view().contents, Some("Earlier"));
+        ui.cancel_save().unwrap();
+        assert_eq!(mutations(&host.borrow()), before + 1); // BEGIN only, then ABORT
+        assert!(!host
+            .borrow()
+            .requests
+            .iter()
+            .any(|h| h.operation == wire::COMMIT));
+        assert_eq!(ui.document().draft().unwrap().object, 0);
+        assert_eq!(ui.view().contents, Some("Current"));
+        ui.begin_history().unwrap();
+        assert!(ui
+            .activate_semantic(SemanticId::DuplicateDocument, generation)
+            .is_err());
+        let mut seq = 0;
+        for _ in 0..4 {
+            key(&mut ui, &mut seq, PhysicalKey::Tab);
+        }
+        assert_eq!(ui.view().focus, Focus::CopyHistory);
+        key(&mut ui, &mut seq, PhysicalKey::Enter);
+        assert!(ui.view().saving);
+        ui.cancel_save().unwrap();
+        ui.begin_history().unwrap();
+        let rect = Layout::for_screen(ui.view().viewport, Screen::History).form_restore;
+        let (x, y) = (rect.x + rect.width / 2, rect.y + rect.height / 2);
+        send(&mut ui, &mut seq, mouse(x, y, 1, 1));
+        send(&mut ui, &mut seq, mouse(x, y, 0, 1));
+        assert!(ui.view().saving);
+        while !ui.advance_save().unwrap() {}
+        assert_eq!(ui.view().screen, Screen::Editor);
+        assert_eq!(ui.document().draft().unwrap().object, 1);
+        assert_ne!(ui.view().title, b"Minutes");
+        ui.open(0).unwrap();
+        assert_eq!(ui.view().revision, 2);
+        assert_eq!(ui.view().contents, Some("Current"));
+        ui.open(1).unwrap();
+        assert_eq!(ui.view().revision, 1);
+        assert_eq!(ui.view().contents, Some("Earlier"));
     });
 }
