@@ -27,7 +27,7 @@ pub struct Workspace {
     pub(crate) space: Label,
     pub(crate) allocation: Option<volume_core::client::Space>,
     /// Only the visible list row, keyed by its listed object and revision.
-    pub(crate) file_detail: Option<(u64, u64, Label)>,
+    pub(crate) file_detail: Option<(u64, u64, Label, bool)>,
     pub(crate) detail_needs_refresh: bool,
     pub(crate) filter: ListFilter,
     /// The app was given a channel to the service of protected files.
@@ -262,12 +262,7 @@ impl Workspace {
                 label.text(side);
                 continue;
             };
-            label
-                .text(side)
-                .text(" · ")
-                .text(UI.editor_revision())
-                .text(" ")
-                .number(revision);
+            label.text(side).text(" · ").revision(revision);
         }
         self.comparison_sides[2]
             .number((page.top + page.lines().len().min(1)) as u64)
@@ -305,7 +300,7 @@ impl Workspace {
         }
     }
     pub(crate) fn set_form(&mut self, value: &str) -> bool {
-        if value.len() > NAME || value.chars().any(char::is_control) {
+        if value.len() > NAME || has_control(value) {
             return false;
         }
         self.fill_form(value.as_bytes());
@@ -341,6 +336,18 @@ pub(crate) fn no_preview(deciding: bool) -> &'static str {
         UI.editor_no_preview()
     }
 }
+#[inline(never)]
+pub(crate) fn has_control(value: &str) -> bool {
+    value.chars().any(char::is_control)
+}
+
+#[inline(never)]
+pub(crate) fn extension_start(name: &str) -> Option<usize> {
+    name.bytes()
+        .rposition(|b| b == b'.')
+        .filter(|&i| i > 0 && i + 1 < name.len())
+}
+
 /// The name of a second file: a mark before the extension, with a number when a
 /// file in `present` has that name. Only the part before the mark is shortened.
 pub(crate) fn copy_name(
@@ -351,17 +358,14 @@ pub(crate) fn copy_name(
     let mark = UI.conflict_copy();
     let name = core::str::from_utf8(name).unwrap_or("");
     // An extension leaves room for the numbered mark and one character.
-    let dot = name.bytes().rposition(|b| b == b'.').filter(|dot| {
+    let dot = extension_start(name).filter(|dot| {
         let extension = &name[dot + 1..];
-        *dot > 0
-            && !extension.is_empty()
-            && !extension.contains(' ')
-            && extension.len() + mark.len() + 7 <= NAME
+        !extension.contains(' ') && extension.len() + mark.len() + 7 <= NAME
     });
     let (stem, extension) = name.split_at(dot.unwrap_or(name.len()));
     // A copy of a copy counts on instead of getting a second mark.
-    let stem = mark
-        .strip_suffix(')')
+    let open_mark = mark.strip_suffix(')');
+    let stem = open_mark
         .and_then(|open| {
             let body = stem.strip_suffix(')')?;
             body.strip_suffix(open).or_else(|| {
@@ -380,7 +384,7 @@ pub(crate) fn copy_name(
     let mut number = b'1';
     loop {
         let digits = [b' ', number, b')'];
-        let (mark, digits) = match mark.strip_suffix(')') {
+        let (mark, digits) = match open_mark {
             Some(open) if number > b'1' => (open, &digits[..]),
             _ => (mark, &[][..]),
         };

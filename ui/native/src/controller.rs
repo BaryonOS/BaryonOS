@@ -914,10 +914,14 @@ impl<'a, T: Transport> Controller<'a, T> {
                 .detail_index(self.focus, self.list_scroll, self.workspace.query_len != 0)
                 .and_then(|i| self.objects[..self.object_count].get(i))
                 .map(|row| {
+                    let preview = matches!(self.focus, Focus::Object(_))
+                        && self.workspace.filter != ListFilter::Projects
+                        && self.place == Some((row.object, row.revision));
                     (
                         row.object,
                         row.revision,
                         crate::render::file_metadata(row.revision, self.workspace.size(row)).0,
+                        preview,
                     )
                 })
         } else {
@@ -1071,7 +1075,7 @@ impl<'a, T: Transport> Controller<'a, T> {
 
     #[inline(never)]
     fn file_actions(&self, layout: &Layout) -> Option<[crate::render::FileAction; 2]> {
-        layout.file_actions(self.view())
+        layout.file_actions(&self.view())
     }
 
     pub fn view(&self) -> View<'_> {
@@ -1667,7 +1671,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.close_menu();
         if self.screen != Screen::Material
             || value.len() > crate::workspace::QUERY
-            || value.chars().any(char::is_control)
+            || crate::workspace::has_control(value)
         {
             return Err(Error::InvalidInput);
         }

@@ -2160,3 +2160,78 @@ fn versions_return_to_the_same_unfiltered_document() {
         }
     });
 }
+
+#[test]
+fn files_preview_belongs_only_to_the_opened_revision() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"Other");
+        host.borrow_mut().seed(1, b"Read this line\nSecond line");
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.refresh().unwrap();
+        fn tile(view: nieuw_os_materiaal::controller::View<'_>) -> [u32; TILE_PIXELS] {
+            let frame = Frame::new(view);
+            let layout = frame.layout();
+            let mut pixels = [0; TILE_PIXELS];
+            frame
+                .render_tile(layout.search.x + 19, layout.object(1).y + 100, &mut pixels)
+                .unwrap();
+            pixels
+        }
+        let empty = tile(ui.view());
+        ui.activate_semantic(SemanticId::Object(1), ui.view().generation)
+            .unwrap();
+        ui.request_back().unwrap();
+        let requests = host.borrow().requests.len();
+        let view = ui.view();
+        assert_ne!(tile(view), empty);
+        let mut other = view;
+        other.protected = true;
+        assert_eq!(tile(other), empty);
+        other = view;
+        other.document_dirty = true;
+        assert_eq!(tile(other), empty);
+        other = view;
+        other.saving = true;
+        assert_eq!(tile(other), empty);
+        other = view;
+        other.can_inspect = false;
+        assert_eq!(tile(other), empty);
+        other = view;
+        other.contents = Some("ZZZZZZZZ");
+        assert_ne!(tile(view), tile(other));
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(other).semantics(&mut nodes).unwrap();
+        for node in &nodes[..count] {
+            assert!(!node.label.contains("ZZZZ"));
+            assert!(!node.value.unwrap_or("").contains("ZZZZ"));
+        }
+        let mut rows = view.objects.to_vec();
+        rows[1].revision += 1;
+        other = view;
+        other.objects = &rows;
+        assert_eq!(tile(other), empty);
+        assert_eq!(host.borrow().requests.len(), requests);
+        let mut seq = 0;
+        key(&mut ui, &mut seq, PhysicalKey::Up);
+        assert_eq!(ui.view().focus, Focus::Object(0));
+        assert_eq!(tile(ui.view()), empty);
+        assert_eq!(host.borrow().requests.len(), requests);
+        key(&mut ui, &mut seq, PhysicalKey::Down);
+        assert_ne!(tile(ui.view()), empty);
+        ui.volume_ended();
+        let disconnected = ui.view();
+        let mut hidden = disconnected;
+        hidden.contents = None;
+        assert_eq!(tile(disconnected), tile(hidden));
+    });
+}
