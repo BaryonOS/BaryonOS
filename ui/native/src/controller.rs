@@ -919,11 +919,20 @@ impl<'a, T: Transport> Controller<'a, T> {
             && !self.workspace.detail_needs_refresh
         {
             Layout::new(self.viewport)
-                .detail_index(self.focus, self.list_scroll, self.workspace.query_len != 0)
+                .detail_index(
+                    self.focus,
+                    self.list_scroll,
+                    &self.workspace,
+                    &self.objects[..self.object_count],
+                )
                 .and_then(|i| self.objects[..self.object_count].get(i))
                 .map(|row| {
-                    let preview = (matches!(self.focus, Focus::Object(_))
-                        || (matches!(self.focus, Focus::Search) && self.workspace.returned_hit))
+                    // The row and both detail actions select the same list entry.
+                    let preview = (matches!(
+                        self.focus,
+                        Focus::Object(_) | Focus::FileVersions(_) | Focus::FileOpen(_)
+                    ) || (matches!(self.focus, Focus::Search)
+                        && self.workspace.returned_hit))
                         && self.workspace.filter != ListFilter::Projects
                         && self.opened_entry(row);
                     (
@@ -3994,6 +4003,23 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         if event.key == PhysicalKey::Escape && press && is_workspace(self.screen) {
             return self.cancel_workspace();
+        }
+        if press && self.screen == Screen::History && !(shift || control || alt || logo) {
+            // The two visible slots run from the newest retained version to the older one.
+            let count = self
+                .workspace
+                .metadata
+                .as_ref()
+                .map_or(0, |s| s.history_count);
+            match (self.focus, event.key) {
+                (Focus::HistoryVersion(1), PhysicalKey::Right) if count >= 2 => {
+                    return self.activate_focus_semantically(Focus::HistoryVersion(2));
+                }
+                (Focus::HistoryVersion(2), PhysicalKey::Left) => {
+                    return self.activate_focus_semantically(Focus::HistoryVersion(1));
+                }
+                _ => {}
+            }
         }
         if matches!(self.screen, Screen::History | Screen::Conflict)
             && matches!(event.key, PhysicalKey::PageUp | PhysicalKey::PageDown)

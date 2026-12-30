@@ -679,12 +679,21 @@ impl Layout {
         &self,
         focus: Focus,
         scroll: usize,
-        searching: bool,
+        workspace: &crate::workspace::Workspace,
+        objects: &[ListEntry],
     ) -> Option<usize> {
         // With no side pane only the focused search result has inline details.
         let index = match focus {
-            Focus::Object(i) if searching => i,
+            Focus::Object(i) if workspace.query_len != 0 => i,
             _ if self.detail_x.is_none() => return None,
+            // Keep the action target when Tab moves to the footer. A new list
+            // without a prior detail still starts at the first visible row.
+            Focus::RecentlyDeleted => match &workspace.file_detail {
+                Some((object, revision, ..)) => objects
+                    .iter()
+                    .position(|row| row.object == *object && row.revision == *revision)?,
+                None => scroll,
+            },
             Focus::Object(i) | Focus::FileVersions(i) | Focus::FileOpen(i) => i,
             _ => scroll,
         };
@@ -708,7 +717,7 @@ impl Layout {
             return None;
         }
         let index =
-            self.detail_index(view.focus, view.list_scroll, view.workspace.query_len != 0)?;
+            self.detail_index(view.focus, view.list_scroll, view.workspace, view.objects)?;
         let row = view.objects.get(index)?;
         if let Some((object, revision, _, _)) = &view.workspace.file_detail {
             if *object != row.object || *revision != row.revision {
@@ -1317,13 +1326,7 @@ impl<'a> Frame<'a> {
                             || matches!(self.view.focus, Focus::FileOpen(at) if at == index);
                         if layout.detail_x.is_some() && !self.view.high_contrast {
                             if selected
-                                || (index == self.view.list_scroll
-                                    && !matches!(
-                                        self.view.focus,
-                                        Focus::Object(_)
-                                            | Focus::FileVersions(_)
-                                            | Focus::FileOpen(_)
-                                    ))
+                                || matches!(&self.view.workspace.file_detail, Some((id, revision, ..)) if *id == object.object && *revision == object.revision)
                             {
                                 paint.outlined(
                                     row,
@@ -3784,17 +3787,26 @@ impl Paint<'_> {
                 + files::LIST_GAP
                 + 2 * files::TARGET
                 + 3 * files::DETAIL_PAD;
-            if matches!(view.workspace.file_detail, Some((_, _, _, true)))
+            let scale = self.scale.factor();
+            if self.rect.y < (line_y + 3 * d::LINE_HEIGHT) * scale
+                && self.rect.y + self.rect.height > line_y * scale
+                && matches!(view.workspace.file_detail, Some((_, _, _, true)))
                 && view.can_inspect
                 && !view.protected
                 && !view.document_dirty
                 && !view.saving
                 && view.revision == item.revision
-                && line_y + d::LINE_HEIGHT <= bottom
             {
-                let text = view.contents.unwrap_or("");
-                let (line, _) = split_line(text, width, self.scale, BODY);
-                self.label(x, line_y, line, p.text);
+                let mut text = view.contents.unwrap_or("");
+                for i in 0..3 {
+                    let y = line_y + i * d::LINE_HEIGHT;
+                    if text.is_empty() || y + d::LINE_HEIGHT > bottom {
+                        break;
+                    }
+                    let (line, rest) = split_line(text, width, self.scale, BODY);
+                    self.label(x, y, line, p.text);
+                    text = rest;
+                }
             }
             return;
         }
