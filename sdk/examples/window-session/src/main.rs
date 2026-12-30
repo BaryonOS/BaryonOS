@@ -1325,6 +1325,7 @@ fn run() -> ! {
                 project_question!(Some(message));
             } else {
                 changed |= (scene.shell).settings_reply(message.0, message.1, message.2, message.3);
+                changed |= scene.note_lost_change();
             }
         }
         if changed {
