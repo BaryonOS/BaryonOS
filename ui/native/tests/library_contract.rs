@@ -1068,6 +1068,62 @@ fn growing_the_window_moves_the_focus_from_a_page_button_that_disappears() {
 }
 
 #[test]
+fn listed_search_results_require_a_fresh_selection_after_replacement() {
+    run(|| {
+        for route in 0..3 {
+            let host = Host::new();
+            host.borrow_mut().seed_named(0, b"Report", b"Original");
+            let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadOnly,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.refresh().unwrap();
+            ui.set_search_query("Report").unwrap();
+            let mut seq = 0;
+            if route == 1 {
+                key(&mut ui, &mut seq, PhysicalKey::Down);
+                assert_eq!(ui.view().focus, Focus::Object(0));
+            }
+            host.borrow_mut().seed_named(0, b"Report", b"Replacement");
+            host.borrow_mut().requests.clear();
+            let result = if route == 2 {
+                ui.activate_semantic(SemanticId::Object(0), ui.view().generation)
+            } else {
+                ui.deliver(InputEnvelope {
+                    epoch: INPUT_EPOCH,
+                    sequence: seq + 1,
+                    generation: 1,
+                    event: Event::Key(KeyboardEvent {
+                        key: PhysicalKey::Enter,
+                        action: KeyAction::Press,
+                        modifiers: KeyboardModifiers::default(),
+                    }),
+                })
+            };
+            assert_eq!(
+                result,
+                Err(Error::Storage(StorageError::Conflict)),
+                "route {route}"
+            );
+            assert_eq!(ui.view().screen, Screen::Material);
+            assert_eq!(host.borrow().requests.len(), 1);
+            assert_eq!(host.borrow().requests[0].operation, wire::STAT);
+            ui.refresh().unwrap();
+            ui.activate_semantic(SemanticId::Object(0), ui.view().generation)
+                .unwrap();
+            assert_eq!(ui.view().contents, Some("Replacement"));
+            assert!(!ui.editable());
+        }
+    });
+}
+
+#[test]
 fn arrows_browse_read_only_search_results_without_opening_or_reading_again() {
     use nieuw_os_materiaal::sem1;
     use ui_core::semantics as sem;

@@ -3031,7 +3031,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Rename => self.begin_rename(),
             Focus::Organize => self.begin_organize(),
             Focus::History => self.begin_history(),
-            Focus::FileVersions(index) | Focus::FileOpen(index) => {
+            Focus::Object(index) | Focus::FileVersions(index) | Focus::FileOpen(index) => {
                 let entry = *self.objects[..self.object_count]
                     .get(index)
                     .ok_or(Error::InvalidInput)?;
@@ -3124,13 +3124,6 @@ impl<'a, T: Transport> Controller<'a, T> {
                 };
                 self.invalidate()
             }
-            Focus::Object(index) => self
-                .objects
-                .get(index)
-                .filter(|_| index < self.object_count)
-                .map(|e| e.object)
-                .ok_or(Error::InvalidInput)
-                .and_then(|id| self.open(id)),
             Focus::Back => self.request_back(),
             Focus::Document => Ok(()),
             Focus::Save => self.save(),
@@ -4014,8 +4007,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         if self.screen == Screen::Material && matches!(self.focus, Focus::Search) {
             if matches!(event.key, PhysicalKey::Enter | PhysicalKey::KeypadEnter) {
-                if let Some(entry) = self.objects.first().filter(|_| self.object_count > 0) {
-                    return self.open(entry.object);
+                if self.object_count > 0 {
+                    return self.activate(Focus::Object(0));
                 }
                 return self.invalidate();
             }
