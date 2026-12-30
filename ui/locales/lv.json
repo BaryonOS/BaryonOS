@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Ielādē vadīklas…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Piespraustās vadīklas ir saglabātas jūsu kontā.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Piespraustās vadīklas nav apstiprinātas. Ielādējiet vēlreiz.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Ielādēt vēlreiz",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Izvēlieties, kurus iestatījumus piespraust vai atspraust. Vērtības nemainās.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "VM priekšskatījums · Ekrāna vadība neaizsargā kontu",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Pierakstīšanās vēl nešifrē jūsu failus",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {

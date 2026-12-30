@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Įkeliami valdikliai…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Prisegti valdikliai įrašyti jūsų paskyroje.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Nepavyko patvirtinti prisegtų valdiklių. Įkelkite juos iš naujo.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Įkelti iš naujo",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Pasirinkite, kuriuos nustatymus prisegti arba atsegti. Reikšmės nesikeičia.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "VM peržiūra · Ekrano valdikliai neapsaugo paskyros",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Prisijungimas dar nešifruoja jūsų failų",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {

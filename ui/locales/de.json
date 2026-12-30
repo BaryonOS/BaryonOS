@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Auswahl wird geladen…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Deine Auswahl ist in deinem Konto gespeichert.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Angeheftete Einstellungen nicht bestätigt. Lade sie neu.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Neu laden",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Wähle, welche Einstellungen du anheftest oder löst. Die Werte bleiben gleich.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "VM-Vorschau · Bildschirmsteuerung schützt kein Konto",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Die Anmeldung verschlüsselt deine Dateien noch nicht",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {

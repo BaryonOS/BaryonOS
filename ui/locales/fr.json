@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Chargement des réglages…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Vos réglages épinglés sont enregistrés dans votre compte.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Réglages épinglés non confirmés. Rechargez-les.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Recharger",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Choisissez les réglages à épingler ou à détacher. Les valeurs ne changent pas.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "Aperçu VM · Les commandes d'écran ne protègent pas un compte",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "La connexion ne chiffre pas encore vos fichiers",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {

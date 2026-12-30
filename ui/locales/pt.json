@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "A carregar controlos…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Os controlos afixados estão guardados na sua conta.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Controlos afixados não confirmados. Carregue-os de novo.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Carregar de novo",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Escolha as definições a afixar ou a soltar. Os valores não mudam.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "Pré-visualização em VM · Os controlos do ecrã não protegem uma conta",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Iniciar sessão ainda não encripta os seus ficheiros",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {
