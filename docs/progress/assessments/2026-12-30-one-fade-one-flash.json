@@ -5,5 +5,5 @@
   "branch": "claude/one-fade-one-flash",
   "task": "Count one fade as one flash in the nightly flash check",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The nightly check counted the closing of a panel as up to three flashes, because a fade reaches one pixel after another. Real flashes that move or overlap still count apart. No criterion gained formal acceptance."
+  "summary": "49/100 unchanged. The nightly check counted the closing of a panel as up to three flashes, because a fade reaches one pixel after another. A later end counts as a new flash only after a large enough change the other way. No criterion gained formal acceptance."
 }

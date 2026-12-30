@@ -96,9 +96,28 @@ class FlashTests(unittest.TestCase):
 
     def test_flashes_close_behind_each_other_are_not_all_one(self) -> None:
         # Seven hundredths apart: every second one is more than a tenth after the start.
-        ends = flashes.Counter({at * 0.07: flashes.AREA for at in range(8)})
-        begins = flashes.Counter({at * 0.07 - 0.03: flashes.AREA for at in range(8)})
-        self.assertEqual(len(flashes.flashes_together(ends, begins)), 4)
+        ends = flashes.Counter({(at * 0.07, False): flashes.AREA for at in range(8)})
+        changes = ends + flashes.Counter({(at * 0.07 - 0.03, True): flashes.AREA for at in range(8)})
+        self.assertEqual(len(flashes.flashes_together(ends, changes)), 4)
+
+    def test_only_a_large_change_the_other_way_starts_another_flash(self) -> None:
+        ends = flashes.Counter({(0.5, False): flashes.AREA, (0.7, False): flashes.AREA})
+        for at, up, size, count in ((0.6, True, flashes.AREA, 2), (0.6, True, flashes.AREA - 1, 1),
+                                    (0.6, False, flashes.AREA, 1), (0.5, True, flashes.AREA, 2),
+                                    (0.7, True, flashes.AREA, 2), (0.4, True, flashes.AREA, 1)):
+            with self.subTest(at=at, up=up, size=size):
+                changes = ends + flashes.Counter({(at, up): size})
+                self.assertEqual(len(flashes.flashes_together(ends, changes)), count)
+
+    def test_what_a_place_did_before_hides_no_flash(self) -> None:
+        # Two of the four places were lit before, so for them a flash ends when they light up.
+        def lit(place: int, at: int) -> bool:
+            return place in (1, 3) and at < 10 or at >= 15 and (at - 15) // 6 % 4 == place and (at - 15) % 6 < 2
+
+        frames = [(at / 30, (b"".join((b"\xff" if lit(place, at) else b"\0") * 400 for place in range(4)),) * 3)
+                  for at in range(120)]
+        result = flashes.judge(frames)
+        self.assertEqual((result["pixels_too_often"], result["passed"]), (0, False))
 
     def test_a_panel_that_fades_away_in_parts_is_one_flash(self) -> None:
         # Shown twice a second; every tenth of a second another quarter of it is dark again.

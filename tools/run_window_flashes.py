@@ -62,16 +62,16 @@ def levels(point: tuple[int, int, int]) -> tuple[float, float]:
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue, float(saturated)
 
 
-def turns(values: list[tuple[float, float]], bright: float) -> list[float]:
-    """When a value began to go the other way by a tenth; a flash is two of these."""
+def turns(values: list[tuple[float, float]], bright: float) -> list[tuple[float, bool]]:
+    """When a value began to go the other way by a tenth, and if that is up; a flash is two of these."""
     found, low, high, direction = [], values[0][1], values[0][1], 0
     for moment, value in values[1:]:
         low, high = min(low, value), max(high, value)
         if direction <= 0 and value - low >= 0.1 and low < bright:
-            found.append(moment)
+            found.append((moment, True))
             direction, high = 1, value
         elif direction >= 0 and high - value >= 0.1 and value < bright:
-            found.append(moment)
+            found.append((moment, False))
             direction, low = -1, value
     return found
 
@@ -86,17 +86,24 @@ def most_flashes(times: list[float]) -> int:
     return most // 2
 
 
-def flashes_together(ends: Counter, begins: Counter) -> list[float]:
-    """When flashes ended that together cover enough. What ends within a tenth of a second is one,
-    and so is what ends later while no other flash began: a fade reaches one pixel after another."""
-    found, begin, area = [], float("-inf"), 0
-    for moment in sorted(ends):
+def flashes_together(ends: Counter, changes: Counter) -> list[float]:
+    """When flashes ended that together cover enough; both count (moment, brighter) for each pixel.
+
+    What ends within a tenth of a second is one. So is what ends later, as long as nothing large
+    enough changed the other way since: a fade reaches one pixel after another. Of flashes that
+    overlap, the last two can therefore count as one: the screen got brighter and darker once.
+    """
+    found, begin, area, way = [], float("-inf"), 0, Counter()
+    for moment in sorted({at for at, _ in ends}):
         if moment - begin > 0.1 and (area < AREA or AREA <= sum(
-                size for at, size in begins.items() if begin <= at <= moment)):
-            begin, area = moment, 0
-        if area < AREA <= area + ends[moment]:
+                size for (at, up), size in changes.items()
+                if begin <= at <= moment and up != (way[True] > way[False]))):
+            begin, area, way = moment, 0, Counter()
+        here = Counter({up: ends[moment, up] for up in (True, False)})
+        if area < AREA <= area + here.total():
             found.append(begin)
-        area += ends[moment]
+        area += here.total()
+        way += here
     return found
 
 
@@ -107,7 +114,7 @@ def judge(frames: list[tuple[float, tuple[bytes, bytes, bytes]]]) -> dict:
     changed += [frame for before, frame in zip(frames, frames[1:]) if frame[1] != before[1]]
     moments = [moment for moment, _ in changed]
     worst = too_often = 0
-    ends, begins = (Counter(), Counter()), (Counter(), Counter())
+    ends, changes = (Counter(), Counter()), (Counter(), Counter())
     for history in zip(*(zip(*channels) for _, channels in changed)):
         if len(set(history)) == 1:
             continue
@@ -115,13 +122,13 @@ def judge(frames: list[tuple[float, tuple[bytes, bytes, bytes]]]) -> dict:
         most = 0
         for kind, bright in ((0, 0.8), (1, float("inf"))):
             times = turns(list(zip(moments, (value[kind] for value in values))), bright)
-            most = max(most, most_flashes(times))
-            begins[kind].update(times[::2])
-            ends[kind].update(end for start, end in zip(times[::2], times[1::2]) if end - start <= 1)
+            most = max(most, most_flashes([moment for moment, _ in times]))
+            changes[kind].update(times)
+            ends[kind].update(end for start, end in zip(times[::2], times[1::2]) if end[0] - start[0] <= 1)
         worst = max(worst, most)
         too_often += most > LIMIT
     # Two photos cannot tell a whole second from one that is half a photo shorter.
-    groups = dict(luminance=flashes_together(ends[0], begins[0]), red=flashes_together(ends[1], begins[1]))
+    groups = dict(luminance=flashes_together(ends[0], changes[0]), red=flashes_together(ends[1], changes[1]))
     anywhere = max(sum(0 <= end - start < 1 - 0.5 / PHOTOS for end in together)
                    for together in groups.values() for start in together or [0.0])
     seconds = frames[-1][0] - frames[0][0]
