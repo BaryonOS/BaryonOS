@@ -37,6 +37,11 @@ Loss of A before such an update therefore left no independent recovery image.
 5. The update-service grant still ends before the recovery slots. Only the loader
    writes them. No additional application, kernel or service permission is granted.
 
+**Amendment of 30 December 2026 (Builder workstream):** the last sentence of item 4 is
+replaced for a computer that completed its registration. The loader may restore a missing
+recovery image from the recovery inbox, under the conditions of item 10 of
+ADR-B03-RECOVERY-SLOTS-20261222. During registration item 4 stays as it is.
+
 ## Verification requirements
 
 Preserve classification of complete, interrupted and foreign installations. Test

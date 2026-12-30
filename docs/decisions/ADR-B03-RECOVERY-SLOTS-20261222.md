@@ -81,6 +81,38 @@ profiles only: no product profile, production key or real disk uses it.
    `a_held_trial_start_abandons_nothing` in
    `crates/update-core/tests/trial_product.rs`.
 
+10. **The loader restores a missing recovery image** (amendment of 30 December 2026,
+    Builder workstream, [#2276](https://github.com/BaryonOS/BaryonOS/pull/2276#issuecomment-8232620097);
+    decided, not built). A disk that confirmed a write and lost it, or a slot that
+    became unreadable later, leaves a computer without recovery until its next update,
+    while a signed copy is still in the recovery inbox. The loader then installs that
+    copy with the operation of item 8:
+    - only a role-2 image from the recovery inbox, with a version at or above the
+      committed floor, verified as at an update;
+    - only into a slot that holds no valid image at or above the floor. A slot that
+      cannot be read is unknown, not empty, and is left alone;
+    - it counts only after a flush that succeeded and a new reading of the whole slot;
+    - only with an existing UEFI floor and a Verified TPM; not during a first
+      registration, a trial, a held trial or an unfinished raise of the floor, which
+      have their own rule;
+    - at an ordinary start when neither recovery manifest is valid, which costs no
+      extra image reading; and when recovery is needed and no slot qualifies.
+
+    A failure is reported and changes nothing: the ordinary start continues. The restore
+    writes no TPM record and no floor. It checks the same signature, role and floor as an
+    update, so it gives nobody a new right. Required tests: a cut after each write, a
+    refused flush, an unreadable slot, an inbox below the floor, a wrong role, and no
+    write at all when one slot is valid.
+
+11. **A flush that the firmware only reports** (amendment of 30 December 2026,
+    [#2285](https://github.com/BaryonOS/BaryonOS/issues/2285); decided, not built).
+    EDK2 returns success for a flush on SATA and SCSI without sending it. Before the
+    product supports such a disk, the kernel sends one flush through its own driver
+    after the start and writes `CONFIRM` only when the disk confirmed it. That flush also
+    covers what the loader wrote before in the same start. Until then installation on such a
+    disk stays refused. The first registration has no kernel before it; item 10 covers a
+    recovery image that is lost there.
+
 **Not decided or built here:**
 
 - The recovery environment. The TEST recovery image is the ordinary M1 test
