@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "880c949b4d5ed8925fe5e9fcbc0f994f159345d4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-actions",
+  "task": "Expose desktop actions through consistent rendering, input and accessibility bounds",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Super+D exposes Search, Files when running and Restore windows. The compact Inter atlas preserves all 1836 glyphs. The original tile comparison failed at (832,64) and an installed 1280 by 720 TEST desktop showed none of the three buttons. Correcting the tile filter passed the comparison before and after Files closed. Five window suites passed 68 host tests. The extended text check then passed 30 screen, theme and text-size combinations. On installed KVM TEST source 0c3cbdef1267 at 1280 by 720, all three buttons appeared. Search by pointer matched F3, Escape returned to the desktop and both Files and Restore windows returned to the original Files work area. The dock and clock are excluded from work area comparisons. A second regression reproduced stale pixels when a hidden Files window closed below the controls. Marking the action row on close passed 43 desktop and lifecycle tests, including a comparison of the damaged tiles against a full frame. That close-path change has host and link evidence only. Clippy and formatting passed. The combined compositor linked within 2010 of 2016 pages. No hardware or release acceptance claim."
+}
