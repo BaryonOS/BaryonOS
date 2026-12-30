@@ -540,7 +540,7 @@ const CONTROLS: [(usize, Target, &str); 13] = [
     (TIME_LANGUAGE, Target::Language, "translation,vertaling"),
     (TIME_LANGUAGE, Target::TimeZone, "clock,summer time,klok,zomertijd"),
     (DISPLAY, Target::BlankTimer, "screen off,turn off screen,scherm uit"),
-    (DISPLAY, Target::LockTimer, "screen lock,schermvergrendeling"),
+    (DISPLAY, Target::LockTimer, "screen lock,lock screen,schermvergrendeling"),
     (DISPLAY, Target::TextSize, "font size,larger text,bigger text,zoom,lettergrootte,grotere tekst"),
     (ACCESSIBILITY, Target::Theme, "appearance,dark mode,light mode,night,colors,colours,uiterlijk,donkere modus,lichte modus,nacht,kleuren"),
     (ACCESSIBILITY, Target::Motion, "animations,animaties"),

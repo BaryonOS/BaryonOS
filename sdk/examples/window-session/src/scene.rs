@@ -2252,6 +2252,11 @@ impl Scene {
                 self.height,
                 self.scale,
             ));
+            // The card about an update, or the place where it was.
+            if self.shell.starts_with_update() {
+                let p = self.shell.panel(self.width, self.height, self.scale);
+                damage.mark(Rect::new(p.x, 0, self.width - p.x as u32, self.height));
+            }
         }
     }
     /// The clock is also visible in the lock panel, independently of page changes.

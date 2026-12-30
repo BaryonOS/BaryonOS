@@ -66,6 +66,9 @@ jobs:
       - name: Leaks over ten rounds of work
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 -B -u tools/run_idle_rounds.py --rounds 10 --timeout 2700 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
+      - name: Start without the timer chip or its interrupt controller (#2287)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: python3 -B -u tools/run_second_clock.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
       - name: Closed and stopped apps open again
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
@@ -77,6 +80,13 @@ jobs:
           python3 -B -u tools/build.py --kernel-feature test-window-session-net-recovery
           python3 -B -u tools/run_reopen_app.py --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM" || code=1
           exit "$code"
+      - name: The time stays right with false clock interrupts (#2287)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          python3 -B -u tools/build.py --kernel-feature test-window-session-net-second-clock
+          python3 -B -u tools/run_second_clock.py --seconds 60 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
       - name: Install from USB, sign back in on NVMe and check the recovery copy
         if: ${{ !cancelled() }}
         env:
@@ -128,6 +138,7 @@ jobs:
             build/desktop-nightly/manifest.json
             build/desktop-nightly/idle-rounds-report.json
             build/desktop-nightly/reopen-app-*-report.json
+            build/desktop-nightly/second-clock-*.json
             build/desktop-nightly/window-flashes-*-report.json
             build/desktop-nightly/run/*/*/serial.txt
             build/desktop-nightly/run/*/*/stderr.txt

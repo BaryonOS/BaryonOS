@@ -123,8 +123,8 @@ impl Orbit {
         // Compact targets keep their full accessible names and manifest indices. Only
         // as many words go as the room asks: Desktop first, then from the last app.
         let mut desktop_width = desktop_width;
-        let widths = core::iter::once(&mut desktop_width)
-            .chain(apps.iter_mut().rev().map(|r| &mut r.width));
+        let widths =
+            core::iter::once(&mut desktop_width).chain(apps.iter_mut().rev().map(|r| &mut r.width));
         for width in widths.filter(|width| **width != 0) {
             if end > limit {
                 end = end + compact - *width;
