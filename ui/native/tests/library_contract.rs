@@ -2238,17 +2238,22 @@ fn a_small_screen_still_says_what_use_stored_does() {
 #[test]
 fn returning_to_multiple_matches_restores_only_the_same_document_revision() {
     run(|| {
-        for (initial, remaining, replaced, expected_row) in [
-            (0..6, 4, false, Some(2)),
-            (0..6, 4, true, None),
-            (0..6, 1, false, Some(0)),
-            (4..5, 2, false, None),
+        for (initial, remaining, replaced, expected_row, namesakes) in [
+            (0..6, 4, false, Some(2), false),
+            (0..6, 4, false, Some(2), true),
+            (0..6, 4, true, None, false),
+            (0..6, 4, true, None, true),
+            (0..6, 1, false, Some(0), false),
+            (4..5, 2, false, None, false),
         ] {
             let host = Host::new();
             let growing = initial.end - initial.start == 1;
             for index in initial {
-                host.borrow_mut()
-                    .seed_named(index, format!("Report {index}").as_bytes(), b"text");
+                host.borrow_mut().seed_named(
+                    index,
+                    format!("Report {}", if namesakes { 0 } else { index }).as_bytes(),
+                    format!("text {index}").as_bytes(),
+                );
             }
             let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
             let mut ui = controller(
@@ -2273,6 +2278,9 @@ fn returning_to_multiple_matches_restores_only_the_same_document_revision() {
             let selected = ui.view().objects[row].object;
             key(&mut ui, &mut seq, PhysicalKey::Enter);
             assert_eq!(ui.view().screen, Screen::Editor);
+            if namesakes {
+                assert_eq!(ui.view().contents, Some("text 4"));
+            }
             // A new match can precede the only result, or earlier matches can disappear.
             if growing {
                 host.borrow_mut().seed_named(0, b"Report 0", b"text");
@@ -2286,8 +2294,15 @@ fn returning_to_multiple_matches_restores_only_the_same_document_revision() {
                 }
             }
             if replaced {
-                host.borrow_mut()
-                    .seed_named(selected, b"Report changed", b"replacement");
+                host.borrow_mut().seed_named(
+                    selected,
+                    if namesakes {
+                        b"Report 0"
+                    } else {
+                        b"Report changed"
+                    },
+                    b"replacement",
+                );
             }
             key(&mut ui, &mut seq, PhysicalKey::Escape);
             let view = ui.view();
@@ -2326,31 +2341,68 @@ fn matching_names_show_listed_sizes_before_selection_without_extra_reads() {
         ui.resize(Viewport::new(1024, 600, Scale::Percent100, 2).unwrap())
             .unwrap();
         ui.refresh().unwrap();
-        ui.set_search_query("report").unwrap();
-        let requests = host.borrow().requests.len();
+        for filtered in [false, true] {
+            if filtered {
+                ui.set_search_query("report").unwrap();
+            }
+            let requests = host.borrow().requests.len();
+            let view = ui.view();
+            if filtered {
+                assert_eq!(view.focus, Focus::Search);
+            }
+            assert_eq!(view.objects.len(), 2);
+            let mut other = view.objects.to_vec();
+            other[1].length = other[0].length;
+            let mut equal = view;
+            equal.objects = &other;
+            let row = Layout::new(view.viewport).object(1);
+            let frame = Frame::new(view);
+            let reference = Frame::new(equal);
+            assert!((0..256)
+                .step_by(nieuw_os_materiaal::TILE_WIDTH as usize)
+                .any(|dx| {
+                    let paint = |frame: &Frame<'_>| {
+                        let mut tile = [0; TILE_PIXELS];
+                        frame
+                            .render_tile(row.x + 56 + dx, row.y + 40, &mut tile)
+                            .unwrap();
+                        tile
+                    };
+                    paint(&frame) != paint(&reference)
+                }));
+            assert_eq!(host.borrow().requests.len(), requests);
+        }
+
+        // Even the revisions match. The name and row number cannot identify the document.
+        let mut seq = 0;
+        for _ in 0..2 {
+            key(&mut ui, &mut seq, PhysicalKey::Down);
+        }
         let view = ui.view();
-        assert_eq!(view.focus, Focus::Search);
-        assert_eq!(view.objects.len(), 2);
-        let mut other = view.objects.to_vec();
-        other[1].length = other[0].length;
-        let mut equal = view;
-        equal.objects = &other;
-        let row = Layout::new(view.viewport).object(1);
-        let frame = Frame::new(view);
-        let reference = Frame::new(equal);
-        assert!((0..256)
-            .step_by(nieuw_os_materiaal::TILE_WIDTH as usize)
-            .any(|dx| {
-                let paint = |frame: &Frame<'_>| {
-                    let mut tile = [0; TILE_PIXELS];
-                    frame
-                        .render_tile(row.x + 56 + dx, row.y + 40, &mut tile)
-                        .unwrap();
-                    tile
-                };
-                paint(&frame) != paint(&reference)
-            }));
-        assert_eq!(host.borrow().requests.len(), requests);
+        assert_eq!(view.objects[0].revision, view.objects[1].revision);
+        assert_eq!(view.focus, Focus::Object(1));
+        key(&mut ui, &mut seq, PhysicalKey::Enter);
+        assert_eq!(ui.view().contents, Some("seven!!"));
+        host.borrow_mut().seed_named(0, b"Other", b"four");
+        key(&mut ui, &mut seq, PhysicalKey::Escape);
+        let view = ui.view();
+        assert_eq!(view.focus, Focus::Refresh);
+        assert_eq!(view.objects.len(), 1);
+        // Read-only Back must not arm a match. Enter refreshes the list.
+        key(&mut ui, &mut seq, PhysicalKey::Enter);
+        assert_eq!(ui.view().screen, Screen::Material);
+        ui.set_search_query("repor").unwrap();
+        key(&mut ui, &mut seq, PhysicalKey::Down);
+        let view = ui.view();
+        assert_eq!(view.focus, Focus::Object(0));
+        assert_eq!(view.objects[0].object, 1);
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(view).semantics(&mut nodes).unwrap();
+        assert!(nodes[..count]
+            .iter()
+            .any(|node| node.focused && node.id == SemanticId::Object(1) && node.value.is_some()));
+        key(&mut ui, &mut seq, PhysicalKey::Enter);
+        assert_eq!(ui.view().contents, Some("seven!!"));
     });
 }
 
