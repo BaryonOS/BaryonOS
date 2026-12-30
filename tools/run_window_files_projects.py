@@ -625,8 +625,10 @@ def language(start, image: bytes) -> None:
 
 def time_zone(start, image: bytes) -> None:
     """The clock at the bottom follows the chosen zone, and still does after the next start."""
-    def hours(files) -> str:
-        return fingerprint(files.frame(), HOURS)
+    def hours(files) -> str | None:
+        frame = files.frame()
+        # Settings and the lock screen can leave the desktop clock entirely covered.
+        return fingerprint(frame, HOURS) if any(lit(frame, HOURS)) else None
 
     def zone(files) -> int | None:
         """The zone in the last record that the service stored and the desktop shows."""
@@ -640,7 +642,7 @@ def time_zone(start, image: bytes) -> None:
         def observe():
             nonlocal previous
             current = hours(files)
-            if zone(files) != number or not matches(current):
+            if zone(files) != number or current is None or not matches(current):
                 previous = None
                 return None
             if previous == current:
@@ -655,7 +657,7 @@ def time_zone(start, image: bytes) -> None:
     with start("time zone", image, *clock) as files:
         files.ready(1)
         files.settle()  # the clock is painted last
-        universal = hours(files)
+        universal = files.until("universal hour", lambda: hours(files))
         files.keys(*run_settings.ZONE_KEYS)
         files.until("Azores", lambda: zone(files) == 2)
         for number, city in enumerate(("Lisbon", "Berlin", "Athens"), 3):

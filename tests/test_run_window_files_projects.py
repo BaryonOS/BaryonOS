@@ -144,10 +144,32 @@ class WaitTests(unittest.TestCase):
 
         first.serial.side_effect = [shown(n) for n in (2, 3, 4, 5, 4, 5, 5, 5, 5, 5)]
         second.serial.side_effect = [b"", shown(0), shown(5), shown(5), shown(1), shown(1)]
-        with mock.patch.object(files, "fingerprint", side_effect=lambda frame, box: frame):
+        with (mock.patch.object(files, "fingerprint", side_effect=lambda frame, box: frame),
+              mock.patch.object(files, "lit", return_value=b"\x01")):
             files.time_zone(mock.Mock(side_effect=[first, second]), b"")
         self.assertEqual(first.frame.call_count, 5)
         self.assertEqual(second.frame.call_count, 6)
+
+    def test_clock_rejects_blank_regions_before_reference_and_after_cold_start(self):
+        first, second = mock.MagicMock(), mock.MagicMock()
+        for desktop in (first, second):
+            desktop.__enter__.return_value = desktop
+            desktop.until.side_effect = lambda name, check: next(
+                value for _ in range(20) if (value := check()))
+        blank = screen()
+        utc = screen((1199, 695))
+        local = screen((1201, 695))
+        first.frame.side_effect = [blank, utc, blank, blank, utc, local, local]
+        second.frame.side_effect = [blank, local, local, utc, utc]
+
+        def shown(zone):
+            return f"WINDOW:SETTINGS:SHOWN:{zone << 9:020d}\r\n".encode()
+
+        first.serial.side_effect = [shown(n) for n in (2, 3, 4, 5, 4, 5)] + [shown(5)] * 10
+        second.serial.side_effect = [shown(5)] * 3 + [shown(1)] * 2
+        files.time_zone(mock.Mock(side_effect=[first, second]), b"")
+        self.assertEqual(first.frame.call_count, 7)
+        self.assertEqual(second.frame.call_count, 5)
 
     def test_expired_wait_identifies_the_pending_step_without_claiming_it(self):
         desktop = object.__new__(files.Desktop)

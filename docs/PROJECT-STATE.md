@@ -18,6 +18,71 @@ kernel and loader match their manifest. Native Sheets and installed preference
 checks remain required on this exact combination; earlier results keep their
 original source bindings. No criterion or score is accepted by this source join.
 See the [assessment](progress/assessments/2026-12-29-personal-preferences-accepted-main.json).
+
+## Bounded display integration — 30 December 2026
+
+The current display candidate retains accepted main changes, a finite repaint
+budget, direct interactive movement and a pre-stage framebuffer baseline. Built-in
+glyph metadata is packed losslessly; external fonts and all image quotas remain
+unchanged. Current source validation passes 867 compositor tests (two ignored),
+19 probe cases, 18 Files harness cases, targeted Clippy and formatting.
+
+All 24 native KVM flash scenes pass across three themes. The original selected
+clipboard/workspace/leaf-loss scenario passes with raw exit 33 in 47.790 seconds;
+166 retained artifacts and frozen bindings were rehashed. The signed TEST build
+uses 2015/2016 compositor pages and 196536/196608 Files text bytes. These results
+are bound to source `797734a448` and its recorded fingerprint.
+
+The first hosted wave found one missed root-workspace formatting check in the
+TEST fixture. Pinned rustfmt folds a boolean expression without changing its
+tokens; the reproduced root fmt failure now passes. Earlier native timings
+remain bound to the recorded runtime source.
+
+A separate cumulative Horizon build stops before its VM at the Files data/BSS
+budget after additional labels; that component correction and installed check
+remain open. Standalone results do not accept that combination, physical scanout,
+hardware or the complete release. See the [assessment](progress/assessments/2026-12-30-display-final.json).
+
+## Display integration and qualified clock evidence — 29 December 2026
+
+The display candidate now joins accepted shared-divider changes from main. The
+sole scene conflict preserves the staged outer structure and the divider-specific
+size hint. Current host validation passes 861 compositor tests (two ignored),
+Clippy, formatting and 18 protected-Files harness tests.
+
+The earlier hosted protected-Files failure occurs during the second time-zone
+start. An empty clock crop could count as a changed hour and later match the
+covered lock screen. Empty crops are now rejected without changing the displayed
+time comparison, automatic lock or per-boot deadline. The initial reference crop
+was not retained, so the exact historical repaint cause remains unproved. A new
+full native build/gate was refused before execution by storage admission; the
+combined source is not accepted by the earlier native results below.
+See the [assessment](progress/assessments/2026-12-29-display-standalone.json).
+
+## Dirty-frame standalone integration candidate — 29 December 2026
+
+The display batch implementation and its compositor consumer have been combined
+on public main without the unrelated personal-preferences implementation. The
+existing display authority, epoch checks, prepublication validation, abort and
+late-reply rules remain required. SMP recovery now passes its existing frame
+allocator to the updated authority-retirement interface; scheduling and recovery
+state transitions are unchanged.
+
+The standalone source passes 13 actual-source staging cases, 17 probe host tests,
+15 display-client tests and 851 compositor tests, with two existing ignored tests.
+Both targeted Clippy checks, four formatter checks and the diff check pass.
+On source `64fa2c4309`, the canonical display component build and QEMU probe
+pass with raw exit 33; 22 retained artifacts and ten frozen input bindings were
+rehashed. The SMP recovery cross-build also passes with manifest-bound outputs,
+without an SMP execution claim. The signed TEST product build subsequently
+passed: the compositor uses 2014/2016 pages and Files text uses 196500/196608
+bytes; all 13 app ELFs and kernel/loader match their manifest. All 24 original
+flash scenes subsequently passed in three themes, with at least 28.9 photos per
+second. The original clipboard/workspace/leaf-loss gate also passed with raw
+exit 33, including lock/unlock. Sixty flash artifacts and 100 leaf-loss artifacts
+were rehashed. Standalone installed-account and required hosted checks remain
+open; physical scanout and full release acceptance are not established.
+See the [assessment](progress/assessments/2026-12-29-display-standalone.json).
 ## AHCI write/flush component — 29 December 2026
 
 The separate opt-in AHCI `Writer` adds bounded WRITE DMA EXT and real FLUSH CACHE
