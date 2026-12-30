@@ -63,6 +63,8 @@ const BACK: u64 = ENTRIES + 1;
 pub const MIN_TARGET_SECTORS: u64 = DATA_AT + MIN_DATA_SECTORS + BACK;
 
 const _: () = assert!(FRONT <= FIRMWARE_AT && ALIGN.is_multiple_of(CHUNK as u64));
+// The store starts on 4096 bytes too, so its ranges share no block of the disk.
+const _: () = assert!(STORE_AT.is_multiple_of(8));
 
 /// The two ranges of the medium that are read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
