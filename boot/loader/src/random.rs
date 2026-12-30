@@ -46,7 +46,7 @@ fn from_tpm(tpm: &Tpm, out: &mut [u8; SECOND_ENTROPY]) -> Result<(), Fail> {
     const FAILED: Fail = (b"RNG_TPM", 0);
     let mut gather = Gather::new(SECOND_ENTROPY).ok_or(FAILED)?;
     loop {
-        let count = gather.ask(MAX_RANDOM as usize) as u8;
+        let count = gather.ask(MAX_RANDOM) as u8;
         let mut command = [0; MAX_COMMAND];
         let command = encode(Request::GetRandom { count }, &mut command).map_err(|_| FAILED)?;
         let mut response = Wiped([0; MAX_RESPONSE]);

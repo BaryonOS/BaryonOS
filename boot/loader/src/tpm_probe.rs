@@ -212,7 +212,7 @@ impl<const N: usize> Drop for Wiped<N> {
 #[cfg(feature = "product-boot-test")]
 pub(super) use super::random::secret as random;
 /// The TEST loaders run on QEMU only.
-#[cfg(not(feature = "product-boot-test"))]
+#[cfg(all(feature = "tpm-hauth-verify-test", not(feature = "product-boot-test")))]
 pub(super) fn random(fw: &Firmware, _purpose: &[u8], out: &mut [u8]) -> Result<(), Fail> {
     firmware_random(fw, out)
 }
