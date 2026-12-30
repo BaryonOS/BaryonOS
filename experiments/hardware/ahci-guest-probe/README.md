@@ -3,6 +3,17 @@
 Goal: execute the existing controller-local Reader/Writer APIs inside the existing
 M6 UEFI guest with a fresh, synthetic virtual HBA. This is an opt-in TEST fixture.
 It grants no product, IOMMU, firmware or physical-device authority. P3 remains held.
+
+Status: **BLOCKED; incomplete experimental source, not a passing native fixture.**
+The first QEMU 10.2.1 guest attempt reached ABSENT and READY, paused successfully,
+and created the HBA. Adding its `ide-hd` child then failed with
+`Bus 'ahci-test-hba.0' does not support hotplugging`, before guest disk commands.
+The separate preexisting-controller case passed its refusal oracle with raw exit
+35. Both disposable disks remained byte-identical to their initial contents.
+The positive READ/WRITE/FLUSH path and composite gate have not passed. A supported
+controller-and-disk creation or ownership handoff must be designed and reviewed
+before another positive attempt; no firmware-controller or QOM bypass is implied.
+
 The host runner requires Linux with mounted procfs; Windows is not supported by
 this fixture. QMP connects through a held `/proc/self/fd/<directory-fd>/qmp.sock`
 path to avoid the AF_UNIX pathname limit in long build paths. The directory fd
@@ -55,7 +66,9 @@ python3 -B tools/run_m6.py --case ahci-guest --smoke
 Use the required SSD admission wrapper and coordinated heavy-test window for the
 build and VM commands. This implementation's host tests use synthetic transcripts,
 mocked QMP and a bounded host child. They do not prove guest execution or hardware
-compatibility. Native build/VM acceptance remains NOT RUN until separately executed.
+compatibility. The native build passed; native execution is limited to the failed
+positive setup and passing negative refusal described above. No product or physical
+hardware acceptance follows from those results.
 Raw serial, stderr, QMP trace, manifest, ESP and firmware/disk hashes are retained
 in a fresh `build/**/run/ahci-guest-*` directory for each case.
 Each case also retains the runner's before/after SHA256 because this experiment
