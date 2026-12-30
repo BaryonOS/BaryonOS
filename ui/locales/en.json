@@ -527,17 +527,17 @@
    "critical": true
   },
   "kept_why": {
-   "text": "Files stopped before this was saved. Discarding is permanent.",
+   "text": "Files stopped before this was saved. Discarding cannot be undone.",
    "context": "Files is the app. Below the name of the file, above the choices Restore and Discard text",
    "critical": true
   },
   "kept_changed": {
-   "text": "The saved file was changed later. Discarding is permanent.",
+   "text": "The saved file was changed later. Discarding cannot be undone.",
    "context": "In place of the reason: the saved file is newer than the unsaved text. Above the choices Restore and Discard text",
    "critical": true
   },
   "kept_missing": {
-   "text": "This text has no saved file. Discarding is permanent.",
+   "text": "This text has no saved file. Discarding cannot be undone.",
    "context": "In place of the reason: the file was never saved, or was deleted. Above the choices Restore and Discard text",
    "critical": true
   },

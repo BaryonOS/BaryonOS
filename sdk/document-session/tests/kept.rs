@@ -2,7 +2,7 @@
 //! power at every write and flush. Host evidence only.
 use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::{
-    volume::{Buffers, DocumentSession, Error, SaveProgress, VolumeSession},
+    volume::{Buffers, DocumentSession, Error, ListFilter, SaveProgress, VolumeSession},
     EditMode,
 };
 use nieuw_os_sdk_runtime::{
@@ -528,6 +528,72 @@ fn nobody_else_finds_kept_text() {
             assert_ne!(host.borrow_mut().ask(binding, &ask, &[]).status, 0);
         }
     }
+}
+
+/// ADR-VOLUME-PARTITION-20261227, amendment of 30 December 2026: these numbers are on
+/// disks, so they never move, and no document, list or other client may take one.
+#[test]
+fn numbers_32_to_39_belong_to_kept_text_alone() {
+    assert_eq!(KEPT, 32..40);
+    let host = Host::on(Image::new());
+    let mut run = files(&host);
+    // Every document that Files can add. A longer list must pass these numbers over.
+    let mut documents = 0;
+    while let Some(object) = run.first_free_object().unwrap() {
+        assert!(!KEPT.contains(&object), "{object} is for kept text");
+        run.create_available(object, b"Letter").unwrap();
+        type_over(&mut run, b"stored");
+        run.save().unwrap();
+        documents += 1;
+    }
+    assert!(documents >= PER_DOMAIN);
+    type_over(&mut run, b"kept");
+    keep(&mut run).unwrap();
+    let mut rows = [volume_core::wire::ListEntry::EMPTY; PER_DOMAIN];
+    for count in [
+        run.list(&mut rows).unwrap(),
+        run.search_filtered(ListFilter::All, b"Letter", &mut rows)
+            .unwrap(),
+    ] {
+        assert_eq!(count, documents);
+        assert!(rows[..count].iter().all(|row| !KEPT.contains(&row.object)));
+    }
+
+    // Nobody but Files gets a place, whether it is in use or free.
+    let begin = |object| {
+        let mut begin = wire::Header::new(wire::BEGIN, 900, EPOCH, object);
+        (begin.aux, begin.name_length, begin.length) = (6, 5, 5);
+        wire::encode(&begin, b"Other")
+    };
+    let portal = host.borrow_mut().service.open_create_only(0).unwrap();
+    for object in KEPT {
+        for (domain, binding) in [
+            (0, Binding::ReadOnly),
+            (0, Binding::CreateOnly(portal)),
+            (0, Binding::Object(0)),
+            (0, Binding::Object(1)),
+            (1, Binding::Full),
+            (2, Binding::Full),
+            (3, Binding::Full),
+        ] {
+            let host = &mut *host.borrow_mut();
+            let reply = host
+                .service
+                .handle_bound(domain, binding, &begin(object), &mut host.disk);
+            let status = wire::header(&reply).status;
+            assert!(
+                status == Status::Access as i32 || status == Status::Range as i32,
+                "{object} {domain} {binding:?}: {status}"
+            );
+        }
+    }
+    // The same request is a good one from Files.
+    let host = &mut *host.borrow_mut();
+    let good = begin(KEPT.start);
+    let reply = host
+        .service
+        .handle_bound(0, Binding::Full, &good, &mut host.disk);
+    assert_eq!(wire::header(&reply).status, 0);
 }
 
 #[test]

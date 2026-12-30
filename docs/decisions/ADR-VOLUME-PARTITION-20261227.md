@@ -10,4 +10,12 @@ In the window session, call `0x55` exchanges the designated read handle for the 
 
 Verify refusal on a used head and on unclaimed nonzero data, preservation outside both scope sizes, recovery with one surviving copy, power loss, exhaustion, process replacement and denial for other callers. Capacity does not provide authentication, encryption or rollback protection.
 
-**Rollback:** There is no automatic conversion of existing volumes. Preserve version 7 media and reopen them with a compatible reader to export the data before downgrading. Keep a verified independent copy. Never format an unrecognised disk to make an older system start. Roll back loader, kernel and service together.
+**Amendment of 30 December 2026 (#2258, #1658) — numbers 32 to 39 are reserved.** In the personal domain of a version 7 volume, record 32 + *n* holds the text of document *n* (0 to 7) that Files keeps for a person who has not saved it. It is an ordinary record, so the format does not change. These numbers are now on disks and stay reserved for good, also when a volume holds more than eight documents:
+
+- No document, list, search or free place uses 32 to 39. A longer list of documents passes them over.
+- Only Files, through the full client of the personal domain, can address them. Document apps, the restore portal, a read-only client and the other domains are refused.
+- A document with another number than 0 to 7 needs its own decision on where its unsaved text goes.
+
+`numbers_32_to_39_belong_to_kept_text_alone` in `sdk/document-session/tests/kept.rs` fails when Files offers one of these numbers for a document, when a list shows one, or when the service lets another client use one. Removal is DELETE and PURGE. Neither overwrites the old bytes, as for every document.
+
+**Rollback:** There is no automatic conversion of existing volumes. Preserve version 7 media and reopen them with a compatible reader to export the data before downgrading. Keep a verified independent copy. Never format an unrecognised disk to make an older system start. Roll back loader, kernel and service together. A system from before the amendment does not show the records 32 to 39 and leaves them on the disk.
