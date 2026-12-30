@@ -37,7 +37,7 @@ profiles. One driver then covers QEMU, VMware and most physical PCs.
 | Networking | Intel e1000e (82574/I219 family) | `e1000e` | `e1000e` | Intel Ethernet | next step (H04) |
 | Audio | Intel HD Audio | `intel-hda` | `hdaudio` | yes | next step (H03) |
 | Power | ACPI (FADT/DSDT, S5, later S3, `_BST`) | yes | yes | yes | S5 and S3 native on QEMU only (S3 woken by QMP `system_wakeup` under the QEMU/OVMF extended-vector policy); no physical evidence (H05) |
-| Entropy | RDRAND/RDSEED | yes | yes | yes | virtio-rng present |
+| Entropy | RDSEED and TPM 2.0 together; virtio-rng in a virtual machine | virtio-rng | not demonstrated | yes, both required | virtio-rng present; the other two run with an emulated processor and swtpm only, no physical evidence |
 | DMA boundary | Intel VT-d (DMAR) | QEMU `intel-iommu` optional; guest isolation not demonstrated | vIOMMU depends on the VM configuration; not demonstrated | only with suitable VT-d hardware | open (H06) |
 
 VirtIO (blk/net/rng/snd) remains the fast CI route, but does not count as coverage

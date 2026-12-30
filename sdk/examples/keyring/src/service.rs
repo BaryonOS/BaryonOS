@@ -23,8 +23,8 @@ use keyring_core::{
     EntropySource, Service, State, Status, SECOND_ENTROPY,
 };
 use nieuw_os_sdk_runtime::{
-    native, supports_ipc_wait, EntropyOrigin, EntropySource as EntropyHandle, EntropySources, Error, Handle, Outgoing,
-    ReceiveEndpoint, SendEndpoint, WaitCondition, IPC_WAIT_HORIZON_TICKS,
+    native, supports_ipc_wait, EntropyOrigin, EntropySource as EntropyHandle, EntropySources,
+    Error, Handle, Outgoing, ReceiveEndpoint, SendEndpoint, WaitCondition, IPC_WAIT_HORIZON_TICKS,
 };
 
 const POLL_LIMIT: usize = 200_000;
@@ -328,9 +328,7 @@ impl EntropySource for Broker {
     fn second(&mut self, out: &mut [u8; SECOND_ENTROPY]) -> Result<bool, Status> {
         match self.sources()? {
             EntropySources::Platform => Ok(false),
-            EntropySources::ProcessorAndTpm => {
-                self.request(EntropyOrigin::Tpm, out).map(|()| true)
-            }
+            EntropySources::ProcessorAndTpm => self.request(EntropyOrigin::Tpm, out).map(|()| true),
         }
     }
 }

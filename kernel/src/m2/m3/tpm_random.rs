@@ -135,9 +135,7 @@ pub(super) fn advance(
                     fault: Fault::Tpm(_),
                     ..
                 }) => &[],
-                Err(error)
-                    if error.fault == Fault::Timeout && !r.transport.is_quarantined() =>
-                {
+                Err(error) if error.fault == Fault::Timeout && !r.transport.is_quarantined() => {
                     finish(Err(-13));
                     &[]
                 }

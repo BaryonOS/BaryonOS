@@ -7254,6 +7254,11 @@ byte-for-byte oracle; the three consumer lockgraphs contain 0.10.2 only.
 Cold recovery and persistent restore remain part of the locked regression
 suite. This amendment does not itself constitute native B01/RANDOM evidence.
 
+**Source amendment (30 December 2026, [ADR-ENTROPY-SOURCES-20261230](decisions/ADR-ENTROPY-SOURCES-20261230.md)):**
+points 1 and 2 describe a virtual machine with virtio-rng. In every other case the broker
+hands on two labelled raw sources, the processor and the TPM, and a service becomes ready
+only with a tested share of both. The kernel still mixes and stores nothing.
+
 **Security invariant:** no key generation before `READY`; no bytes from a
 rejected, short-delivering or timed-out request; `entropy_poll` writes only
 after validating the entire output buffer and wipes the broker copy; a dead

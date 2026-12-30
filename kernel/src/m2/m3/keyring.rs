@@ -1760,7 +1760,9 @@ pub(super) fn broker_summary() -> (u64, u64, bool) {
         r.delivered_bytes,
         r.denied,
         (r.offline == 0 || r.required != entropy::PLATFORM)
-            && r.pending.is_none() && r.completed.is_none() && !r.resetting,
+            && r.pending.is_none()
+            && r.completed.is_none()
+            && !r.resetting,
     )
 }
 
