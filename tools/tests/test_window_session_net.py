@@ -1149,11 +1149,14 @@ class DrawingGuest:
     """A QMP peer whose screen needs `draws` pictures to show each key."""
     trace = []
 
-    def __init__(self, directory, sent, draws=1):
-        self.directory, self.sent, self.draws = directory, sent, draws
+    def __init__(self, directory, sent, draws=1, answers=10_000):
+        self.directory, self.sent, self.draws, self.answers = directory, sent, draws, answers
         self.waiting = self.drawn = 0
 
     def command(self, name, arguments):
+        self.answers -= 1
+        if self.answers < 0:  # as run_graphics does for every command after the deadline
+            raise TimeoutError("G0 QMP exceeded the shared deadline before send")
         if name == "send-key":
             if self.waiting:
                 raise AssertionError("a key before the last one was drawn")
@@ -1250,17 +1253,19 @@ class SettingsRecovery(unittest.TestCase):
     def test_the_next_key_waits_until_a_slow_guest_has_drawn_the_last_one(self):
         for draws in (1, 40):  # 40 pictures: far longer than the 16 events that the input service holds
             with self.subTest(draws=draws), tempfile.TemporaryDirectory() as temporary, \
-                    patch.object(runner.time, "sleep"), patch.object(runner.time, "monotonic", return_value=0):
+                    patch.object(runner.time, "sleep"):
                 guest = DrawingGuest(Path(temporary), [], draws)
                 for key in runner.run_settings.MOTION_KEYS:
-                    runner.press_drawn(guest, Path(temporary), key, 1)
+                    runner.press_drawn(guest, Path(temporary), key)
                 self.assertEqual([arguments["keys"] for arguments in guest.sent], [[key] for key in MOTION])
 
-    def test_a_key_that_changes_nothing_ends_at_the_deadline(self):
-        with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, "sleep"), \
-                self.assertRaisesRegex(TimeoutError, "after the key f3.*KERNEL:FAIL:PAGE"):
-            (Path(temporary) / "serial.txt").write_bytes(b"KERNEL:FAIL:PAGE\n")
-            runner.press_drawn(DrawingGuest(Path(temporary), [], 0), Path(temporary), "f3", 0)
+    def test_the_deadline_names_the_key_and_the_failure_of_the_guest(self):
+        for answers in (0, 1, 2, 50):  # at the first picture, at the key, and during the wait
+            with self.subTest(answers=answers), tempfile.TemporaryDirectory() as temporary, \
+                    patch.object(runner.time, "sleep"), \
+                    self.assertRaisesRegex(TimeoutError, "after the key f3.*KERNEL:FAIL:PAGE.*shared deadline"):
+                (Path(temporary) / "serial.txt").write_bytes(b"KERNEL:FAIL:PAGE\n")
+                runner.press_drawn(DrawingGuest(Path(temporary), [], 0, answers), Path(temporary), "f3")
 
 
 def served(serving: int, count: int) -> bytes:

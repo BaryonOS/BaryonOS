@@ -132,7 +132,7 @@ def drive(case: str, directory: Path, process, deadline: float) -> int:
                 if not wait(lambda: len(SHOWN.findall(serial())) >= count, deadline):
                     raise RuntimeError("the refused change was not shown")
                 for key in keys:
-                    net.press_drawn(qmp, directory, key, deadline)
+                    net.press_drawn(qmp, directory, key)
         once, request = CASES[case][0] == 1, 0
         while time.monotonic() < deadline and process.poll() is None:
             press("f10")

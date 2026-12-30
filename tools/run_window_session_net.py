@@ -1494,27 +1494,30 @@ class StartHangInput(RelinkFault):
                     trace=list(self.qmp.trace) if self.qmp is not None else [])
 
 
-def press_drawn(qmp, directory: Path, key: str, deadline: float) -> None:
+def press_drawn(qmp, directory: Path, key: str) -> None:
     """One key, then wait until the screen changed and stood still. The input service holds 16 events
-    and drops all of them when more wait, so a run of keys must not get ahead of a slow guest."""
+    and drops all of them when more wait, so a run of keys must not get ahead of a slow guest.
+    `qmp` ends the wait at the deadline of the case."""
     def screen() -> bytes:
         if qmp.command("screendump", {"filename": "key.ppm"}) != {}:
             raise RuntimeError("failed key screenshot")
         return (directory / "key.ppm").read_bytes()
 
-    before = last = screen()
-    reply = qmp.command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 30})
-    if reply != {}:
-        raise RuntimeError(f"unexpected send-key reply {reply!r}")
-    while True:
-        time.sleep(0.2)
-        now = screen()
-        if now == last != before:
-            return
-        if time.monotonic() >= deadline:
-            seen = b" ".join(FAILURE.findall(serial_head(directory / "serial.txt"))).decode()
-            raise TimeoutError(f"the screen did not settle after the key {key}; failures in the log: {seen or 'none'}")
-        last = now
+    try:
+        before = last = screen()
+        reply = qmp.command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 30})
+        if reply != {}:
+            raise RuntimeError(f"unexpected send-key reply {reply!r}")
+        while True:
+            time.sleep(0.2)
+            now = screen()
+            if now == last != before:
+                return
+            last = now
+    except TimeoutError as error:
+        seen = b" ".join(FAILURE.findall(serial_head(directory / "serial.txt"))).decode()
+        raise TimeoutError(f"the screen did not settle after the key {key}; "
+                           f"failures in the log: {seen or 'none'}; {error}") from error
 
 
 class SettingsInput(RelinkFault):
@@ -1530,7 +1533,7 @@ class SettingsInput(RelinkFault):
             return
         self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
         for key in run_settings.MOTION_KEYS:
-            press_drawn(self.qmp, self.run_dir, key, self.deadline)
+            press_drawn(self.qmp, self.run_dir, key)
         self.actions.append(dict(keys=list(run_settings.MOTION_KEYS),
                                  completed_s=round(time.monotonic() - self.started, 3)))
 
