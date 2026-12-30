@@ -1204,7 +1204,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let frame = Frame::new(ui.view());
         let count = frame.semantics(&mut nodes).unwrap();
-        assert_eq!(count, 11 + volume_core::PER_DOMAIN);
+        assert_eq!(count, 12 + volume_core::PER_DOMAIN);
         assert_semantic_tree(&nodes, count);
         assert_eq!(
             nodes[..count]
@@ -1223,7 +1223,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         assert!(short.iter().all(|node| node.id == SemanticId::Empty));
     }
 
-    // Six visible entries, pagination, search, filter, View versions, Open and
+    // Six visible entries, pagination, search, filter, View versions, Open, Read and
     // Recently deleted. Short output remains untouched on failure.
     ui.resize(Viewport::new(800, 600, Scale::Percent100, 3).unwrap())
         .unwrap();
@@ -1232,7 +1232,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
         assert_eq!(frame.layout().list_rows(), 6);
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = frame.semantics(&mut nodes).unwrap();
-        assert_eq!(count, 19);
+        assert_eq!(count, 20);
         assert_semantic_tree(&nodes, count);
         assert_eq!(
             nodes[..count]
@@ -1246,6 +1246,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
             SemanticId::NextPage,
             SemanticId::History,
             SemanticId::OpenDocument,
+            SemanticId::DocumentTool,
             SemanticId::Status,
         ] {
             assert!(nodes[..count].iter().any(|node| node.id == id));
@@ -1997,6 +1998,7 @@ fn files_detail_follows_only_the_visible_authorised_item_impl() {
         for (id, label) in [
             (SemanticId::History, UI.fs_view_versions()),
             (SemanticId::OpenDocument, UI.open_action()),
+            (SemanticId::DocumentTool, UI.editor_read()),
         ] {
             let mut matching = nodes[..count].iter().filter(|n| n.id == sem1::id(id));
             let action = matching.next();
@@ -2354,6 +2356,14 @@ fn files_open_uses_the_selected_revision_and_keeps_editor_rights_impl() {
                 .unwrap()
         };
         let r = node(id).bounds;
+        let read = node(SemanticId::DocumentTool).bounds;
+        assert_eq!((read.x, read.y), (r.x + r.width + 10 * f, r.y));
+        assert_eq!((read.width, read.height), (r.width, r.height));
+        assert!(read.x + read.width <= 880 * f);
+        assert_eq!(
+            node(SemanticId::DocumentTool).actions,
+            sem::Actions::ACTIVATE
+        );
         let versions = node(SemanticId::History).bounds;
         assert_eq!(r.x, versions.x);
         assert_eq!(r.y, versions.y + versions.height + 10 * f);
@@ -2372,6 +2382,13 @@ fn files_open_uses_the_selected_revision_and_keeps_editor_rights_impl() {
             assert!(
                 tile.iter().any(|pixel| pixel >> 16 > 160),
                 "missing Open ink"
+            );
+            frame
+                .render_tile(read.x + read.width / 2, read.y + 14 * f, &mut tile)
+                .unwrap();
+            assert!(
+                tile.iter().any(|pixel| pixel >> 16 > 160),
+                "missing Read ink"
             );
         }
         assert_eq!(ui.activate_semantic(id, old), Err(Error::StaleInput));
