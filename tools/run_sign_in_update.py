@@ -109,7 +109,7 @@ class NoAccount(rsi.Look):
         yield lambda: self.page == rsi.RECOVERY_KEY or self.waited(30)
         if self.page == rsi.RECOVERY_KEY or self.key() is not None:
             raise RuntimeError(f"page {self.page} for a new account in a trial start")
-        self.told(rsi.ENROL, rsi.UNAVAILABLE)
+        self.told(rsi.ENROL, rsi.UNAVAILABLE, rsi.TRIAL_START)
         self.note("new account refused")
         yield lambda: CONFIRMED in self.serial
         self.note("release confirmed")

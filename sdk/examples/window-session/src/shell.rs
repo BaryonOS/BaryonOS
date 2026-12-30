@@ -249,6 +249,27 @@ pub enum EnrolFailure {
     Rejected,
     /// This group of the typed recovery key, 1 to 8, is not right.
     Group(u8),
+    /// An update is being tried: a profile can be made after a restart.
+    TrialStart,
+    /// This computer has no security chip.
+    NoChip,
+    /// The security chip does not answer.
+    ChipSilent,
+    /// Nobody approved the way in which the computer started.
+    StartChanged,
+    /// The security chip takes no secret for now.
+    ChipLocked,
+    /// The drive with the sign-in data does not answer.
+    DriveUnavailable,
+}
+/// Why the accounts could not be read, for [`Shell::accounts_unknown`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Unread {
+    Unknown,
+    /// The drive does not answer.
+    Drive,
+    /// The stored data is damaged, or not of this computer.
+    Damaged,
 }
 /// What the enrolment service answers, for [`Shell::enrolment_reply`].
 pub enum EnrolReply<'a> {
@@ -2231,27 +2252,35 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         {
             self.broker.lock();
         }
+        // The person can type the next attempt at once.
+        if matches!(
+            error,
+            FlowError::Auth(
+                AuthFailure::TemporarilyLocked(_)
+                    | AuthFailure::Denied
+                    | AuthFailure::TimedOut
+                    | AuthFailure::HardwareUnavailable
+                    | AuthFailure::ChipLocked
+                    | AuthFailure::DriveUnavailable
+            )
+        ) && self.page == Page::Auth
+        {
+            self.focus = 0;
+        }
         let text = match error {
             FlowError::Auth(AuthFailure::TemporarilyLocked(_)) => {
-                if self.page == Page::Auth {
-                    self.focus = 0;
-                }
                 self.countdown = true;
                 return self.refresh_countdown();
             }
-            FlowError::Auth(failure @ (AuthFailure::Denied | AuthFailure::TimedOut)) => {
-                if self.page == Page::Auth {
-                    self.focus = 0;
-                }
-                if failure == AuthFailure::Denied {
-                    UI.wrong_password
-                } else {
-                    UI.sign_in_timeout
-                }
-            }
+            FlowError::Auth(AuthFailure::Denied) => UI.wrong_password,
+            FlowError::Auth(AuthFailure::TimedOut) => UI.sign_in_timeout,
             FlowError::Auth(AuthFailure::Cancelled) => "",
             FlowError::Auth(AuthFailure::HardwareUnavailable) => UI.sign_in_no_chip,
             FlowError::Auth(AuthFailure::HardwareRemoved) => UI.sign_in_chip_removed,
+            FlowError::Auth(AuthFailure::ChipLocked) => UI.sign_in_chip_locked,
+            FlowError::Auth(AuthFailure::StartChanged) => UI.sign_in_start_changed,
+            FlowError::Auth(AuthFailure::RecordsDamaged) => UI.sign_in_damaged,
+            FlowError::Auth(AuthFailure::DriveUnavailable) => UI.drive_silent,
             // A flow that ended accepts no new attempt, so it must not ask for one.
             FlowError::Auth(AuthFailure::ServiceFailure | AuthFailure::InvalidReply)
                 if self.flow.phase() != Phase::Unavailable =>
@@ -2529,9 +2558,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.notice.set(match failure {
             EnrolFailure::Unavailable => UI.setup_unavailable,
+            // The service has these reasons only before it saves.
+            EnrolFailure::TrialStart => UI.setup_after_restart,
+            EnrolFailure::NoChip => UI.sign_in_chip_removed,
+            EnrolFailure::ChipSilent => UI.sign_in_no_chip,
+            EnrolFailure::StartChanged => UI.sign_in_start_changed,
+            EnrolFailure::ChipLocked => UI.sign_in_chip_locked,
             // A save without an answer can still land: the list that is read now decides.
             _ if saving && self.listing != Listing::Read => UI.setup_unknown,
-            _ => UI.setup_failed,
+            EnrolFailure::DriveUnavailable => UI.drive_silent,
+            EnrolFailure::Rejected | EnrolFailure::Group(_) => UI.setup_failed,
         });
         true
     }
@@ -2581,6 +2617,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.page == Page::Users {
             self.notice.set(UI.accounts_unread);
         }
+    }
+    /// Delivers that the list could not be read, and why.
+    pub fn accounts_unknown(&mut self, why: Unread) -> bool {
+        let changed = self.accounts_reply(None);
+        if changed && self.page == Page::Users {
+            self.notice.set(match why {
+                Unread::Unknown => UI.accounts_unread,
+                Unread::Drive => UI.drive_silent,
+                Unread::Damaged => UI.sign_in_damaged,
+            });
+        }
+        changed
     }
     /// Delivers the answer to `list_accounts`: every account, or `None` when
     /// the list could not be read. Returns whether the shell changed; an answer
@@ -6459,12 +6507,17 @@ mod profile_input_tests {
             (AuthFailure::TimedOut, UI.sign_in_timeout, 0),
             (AuthFailure::Cancelled, "", SUBMIT),
             (AuthFailure::Unavailable, UI.sign_in_unavailable, SUBMIT),
-            (AuthFailure::HardwareUnavailable, UI.sign_in_no_chip, SUBMIT),
+            (AuthFailure::HardwareUnavailable, UI.sign_in_no_chip, 0),
+            (AuthFailure::ChipLocked, UI.sign_in_chip_locked, 0),
+            (AuthFailure::DriveUnavailable, UI.drive_silent, 0),
+            // Another account may still be whole.
+            (AuthFailure::RecordsDamaged, UI.sign_in_damaged, SUBMIT),
             (
                 AuthFailure::HardwareRemoved,
                 UI.sign_in_chip_removed,
                 SUBMIT,
             ),
+            (AuthFailure::StartChanged, UI.sign_in_start_changed, SUBMIT),
             (AuthFailure::ServiceFailure, UI.sign_in_failed, SUBMIT),
             (AuthFailure::InvalidReply, UI.sign_in_failed, SUBMIT),
         ] {
@@ -6485,7 +6538,7 @@ mod profile_input_tests {
                 assert_eq!(shell.notice(), text, "{failure:?}");
                 let ends = match failure {
                     AuthFailure::Unavailable => !at_once,
-                    AuthFailure::HardwareUnavailable | AuthFailure::HardwareRemoved => true,
+                    AuthFailure::HardwareRemoved | AuthFailure::StartChanged => true,
                     _ => false,
                 };
                 assert_eq!(shell.flow.phase() == Phase::Unavailable, ends);
@@ -8034,6 +8087,16 @@ mod profile_input_tests {
             assert!(shell.accounts_reply(Some(&[listed(9, "Anna")])));
             assert_eq!(rows(&shell)[0], (30, "Anna".into()));
         }
+        for (why, text) in [
+            (Unread::Unknown, UI.accounts_unread),
+            (Unread::Drive, UI.drive_silent),
+            (Unread::Damaged, UI.sign_in_damaged),
+        ] {
+            let mut shell = list_shell();
+            assert!(shell.accounts_unknown(why));
+            assert_eq!((shell.notice(), rows(&shell)[0].0), (text, 35));
+            assert!(!shell.accounts_unknown(why), "nobody asked");
+        }
         // A service that cannot even take the question.
         let mut shell = list_shell();
         shell.broker.list = Some(Err(AuthFailure::ServiceFailure));
@@ -8550,6 +8613,12 @@ mod profile_input_tests {
         for (failure, notice) in [
             (EnrolFailure::Rejected, UI.setup_failed),
             (EnrolFailure::Unavailable, UI.setup_unavailable),
+            (EnrolFailure::TrialStart, UI.setup_after_restart),
+            (EnrolFailure::NoChip, UI.sign_in_chip_removed),
+            (EnrolFailure::ChipSilent, UI.sign_in_no_chip),
+            (EnrolFailure::StartChanged, UI.sign_in_start_changed),
+            (EnrolFailure::ChipLocked, UI.sign_in_chip_locked),
+            (EnrolFailure::DriveUnavailable, UI.drive_silent),
         ] {
             let mut shell = ask_for_profile(Enrolment {
                 refused: Some(failure),

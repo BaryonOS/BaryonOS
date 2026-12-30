@@ -36,6 +36,7 @@ execution result.
 |---|---|
 | PR opened, changed or reopened, including drafts | Required `host-quality` and `qemu-smoke`; applicable specialist workflows also run |
 | PR that changes only desktop sources (`policy.unrelated.desktop` in `.github/ci-impact.toml`) | Eleven native workflows that do not build the desktop do not start. The merge queue runs them all before the change reaches main ([ADR-CI-PR-SELECTION-20261223](decisions/ADR-CI-PR-SELECTION-20261223.md)) |
+| Visitor site regression test (`tests/test_pages_site.py`) | `host-quality` runs the site check. The `@nonnative` workflows except `nas-core` and `native-system` add this exact file to their PR exclusions through `policy.unrelated.site`. Any path outside the respective list starts that workflow. The queue ignores this exclusion. |
 | PR opened or changed, or its text, labels or milestone changed | `label-and-milestone` names a missing label or milestone, and an older open PR that closes the same issue. It starts no other test and is not required for a merge |
 | Draft PR marked ready for review | No rerun of the same source |
 | Interim push to a draft PR with `[skip ci]` in the head commit message | No workflow runs; the required checks stay unreported, so the PR cannot merge |

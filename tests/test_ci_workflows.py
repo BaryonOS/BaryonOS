@@ -736,11 +736,41 @@ tar() { echo extracted; exit 99; }
         # #730 (run 46891930968) exceeded the old 4 MiB cap (main was already 4,168,034 bytes);
         # one byte over it must now be retained.
         self.assert_coverage_report_retained("Rust", 4 * 1024 * 1024 + 1, 6 * 1024 * 1024)
-        # The report leaves the step without indentation, which was over a third of it.
+        # The report leaves the step without indentation and without the methods, whose lines are
+        # also in their class. Every line of a class stays (#1837).
         report = "build/coverage-raw/rust-cobertura.xml"
         run, = (step["run"] for step in self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
                 if f"--output-path {report}" in step.get("run", ""))
-        self.assertLess(run.index(f"--output-path {report}"), run.index(f"sed -i 's/^ *//' {report}"))
+        shorten, = (line.strip() for line in run.splitlines() if line.strip().startswith("sed -i"))
+        self.assertTrue(shorten.endswith(f" {report}"))
+        self.assertLess(run.index(f"--output-path {report}"), run.index(shorten))
+        full = """<class filename="a.rs">
+                    <methods>
+                        <method name="one">
+                            <lines>
+                                <line hits="1" number="2"/>
+                            </lines>
+                        </method>
+                        <method name="two">
+                            <lines>
+                            </lines>
+                        </method>
+                        <method name="three"/>
+                    </methods>
+                    <lines>
+                        <line hits="1" number="2"/>
+                        <line hits="0" number="3"/>
+                    </lines>
+                </class>
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, report)
+            path.parent.mkdir(parents=True)
+            path.write_text(full)
+            subprocess.run(["bash", "-euc", shorten], cwd=directory, check=True)
+            self.assertEqual(path.read_text().split("\n"), [
+                '<class filename="a.rs">', "<methods>", '<method name="three"/>', "</methods>", "<lines>", '<line hits="1" number="2"/>',
+                '<line hits="0" number="3"/>', "</lines>", "</class>", ""])
 
     def test_net_tls_feature_suites_run_in_the_hosted_gate(self):
         """p3-test suites (loopback, TLS1) exist only behind the feature; without these steps no gate runs them."""
@@ -2345,15 +2375,21 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         cargo = command.index("cargo")
         self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]), CHECKED_HOST_PROFILE)
         self.assertEqual(command[cargo:cargo + 5], ["cargo", "+1.100.0", "llvm-cov", "nextest", "--locked"])
-        # The runner must see all packages without default filters, config overrides or retries.
+        # The only override changes order. All packages still run without default filters or retries.
         packages = command[cargo + 5:command.index("--cobertura")]
         self.assertEqual(packages[::2], ["-p"] * len(packages[1::2]))
         clippy, = (shlex.split(line) for line in lines if "clippy --locked -p boot-protocol" in line)
         self.assertEqual(packages, clippy[clippy.index("--locked") + 1:clippy.index("--all-targets")])
         self.assertIn("config=$(mktemp --suffix=.toml)", step["run"])
+        marker = """cat >"$config" <<'PRIORITY'"""
+        self.assertIn(marker, step["run"])
+        config = step["run"].split(marker, 1)[1].split("\nPRIORITY", 1)[0]
+        self.assertEqual(tomllib.loads(config), {"profile": {"default": {"overrides": [
+            {"filter": "package(=update-core) | package(=volume-core)", "priority": 1},
+        ]}}})
         self.assertEqual(command[command.index("--cobertura"):], [
             "--cobertura", "--output-path", "build/coverage-raw/rust-cobertura.xml",
-            "--config-file", "$config", "--user-config-file", "$config", "--ignore-default-filter",
+            "--config-file", "$config", "--user-config-file", "none", "--ignore-default-filter",
             "--test-threads=4", "--retries", "0", "--no-fail-fast", "--status-level", "skip", "--no-tests=fail",
         ])
         # tests/crash.rs is compiled out of the coverage run, so this step must run it with the same checks.
@@ -3032,6 +3068,8 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         #494 phase 5 C2 (N12): a pull_request filter is METADATA or, for exactly the
         backstopped native workflows, NONNATIVE; a push filter is always METADATA."""
         filtered, nonnative, skipping = 0, set(), set()
+        site_workflows = NONNATIVE_WORKFLOWS - {"nas-core", "native-system"}
+        site = ["tests/test_pages_site.py"]
         desktop = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))["policy"]["unrelated"]["desktop"]
         for path, workflow in self.workflows.items():
             for event in ("pull_request", "push"):
@@ -3039,6 +3077,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 if isinstance(trigger, dict) and "paths-ignore" in trigger:
                     filtered += 1
                     with self.subTest(path=path, event=event):
+                        if event == "pull_request" and Path(path).stem in site_workflows:
+                            self.assertEqual(trigger["paths-ignore"][-1:], site)
+                            trigger = {"paths-ignore": trigger["paths-ignore"][:-1]}
                         if event == "pull_request" and trigger["paths-ignore"][-len(desktop):] == desktop:
                             skipping.add(Path(path).stem)
                             trigger = {"paths-ignore": trigger["paths-ignore"][:-len(desktop)]}
@@ -3055,7 +3096,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         # A job of a workflow that skips the desktop checks its own build output for it
         # (ADR-CI-PR-SELECTION-20261223); only jobs that build nothing are left out.
         self.assertEqual(skipping, DESKTOP_SKIPPING_WORKFLOWS)
-        for stem in sorted(skipping):
+        for stem in sorted(skipping | site_workflows):
             for job_id, job in self.workflows[f".github/workflows/{stem}.yml"]["jobs"].items():
                 with self.subTest(workflow=stem, job=job_id):
                     steps = yaml.safe_dump(job["steps"])
@@ -3081,7 +3122,8 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                         backstopped.add(Path(entry["path"]).stem)
                         self.assertEqual(push, {"branches": ["main"], "paths-ignore": METADATA_PATHS_IGNORE})
                 else:
-                    skipped = desktop if Path(entry["path"]).stem in skipping else []
+                    stem = Path(entry["path"]).stem
+                    skipped = (desktop if stem in skipping else []) + (site if stem in site_workflows else [])
                     self.assertIn(trigger["paths-ignore"],
                                   (METADATA_PATHS_IGNORE + skipped, NONNATIVE_PATHS_IGNORE + skipped))
         self.assertEqual(allowlists, {"reproducibility", "storage-resilience", "volume-acceptance"})
@@ -5196,6 +5238,8 @@ class NativeCoreOnlyClosureTests(unittest.TestCase):
             checked.add(f"{stem}#{job['id']}")
             with self.subTest(job=f"{stem}#{job['id']}"):
                 self.assertEqual(self.violations(reached, job.get("inputs", [])), [])
+                if "site" in entry["trigger"]["pull_request"].get("unrelated", []):
+                    self.assertNotIn("tests/test_pages_site.py", reached)
                 if self.violations(reached, []):
                     users.add(stem)
                     self.assertNotIn(stem, NONNATIVE_WORKFLOWS)

@@ -1298,11 +1298,6 @@
    "source": "3278cbc5",
    "status": "ai-verified"
   },
-  "window_unavailable": {
-   "text": "Fereastră indisponibilă",
-   "source": "83fc6616",
-   "status": "ai-verified"
-  },
   "switch_unavailable": {
    "text": "Indisponibilă",
    "source": "ca184496",
@@ -1629,8 +1624,33 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Conectarea nu este disponibilă. Cipul de securitate nu răspunde.",
-   "source": "9f7ae3dd",
+   "text": "Cipul de securitate nu răspunde. Încercați din nou sau reporniți.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Cipul de securitate este blocat. Încercați peste 10 minute. Nu reporniți.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Acest calculator a pornit într-un mod care nu este aprobat.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Date de conectare deteriorate sau de pe alt calculator.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Se încearcă o actualizare. Reporniți, apoi creați-vă profilul.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Discul nu răspunde.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -3296,11 +3316,6 @@
   "downloads_fetch": {
    "text": "Preluați",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Anulați",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {
