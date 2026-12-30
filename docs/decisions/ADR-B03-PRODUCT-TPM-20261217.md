@@ -442,6 +442,15 @@ disk that the loader recorded, never on the medium or another disk. A start afte
 a power cut in between does it again. When a step fails, no process starts, the
 screen says so, and the next start tries again.
 
+After a refused flush the next start can read the zeros from the write cache of
+the disk. It then goes on without a new flush (30 December 2026, #2275). This is
+accepted: without `PENDING`, which is gone before the kernel starts, the token
+counts for nothing. A start that finds it back after a power failure erases it
+again. Personal data that reached the disk lies outside the copy, so such a disk is
+not offered as one that never ran, also when the token is back. A flush at every
+start would stop a computer whose disk refuses it, for a token that has no use any
+more.
+
 **A disk that never ran is offered again** (`crates/install-plan`). A complete
 installation counts as unfinished while it has the token in its place, its own
 partition table, and nothing outside the copy, so also no personal data. The
