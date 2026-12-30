@@ -530,7 +530,7 @@ pub(super) fn tick(now: u64) {
             if let Err(error) = result {
                 serial::hex(b"USB:STOPPED:", error as u64);
                 #[cfg(feature = "usb-input")]
-                serial::write(b"USB:SUPPORT:U0\n");
+                support(0);
                 live.stop(now);
             }
         }
@@ -567,6 +567,28 @@ pub(super) fn running() -> bool {
 #[cfg(feature = "usb-input")]
 pub(super) fn input_ready() -> bool {
     live().is_some_and(|live| live.state == State::Run && live.present != 0)
+}
+/// Why there is no USB: the number of the last `USB:SUPPORT` line (#1854).
+#[cfg(feature = "usb-input")]
+static SUPPORT: AtomicU8 = AtomicU8::new(0);
+#[cfg(feature = "usb-input")]
+fn support(code: u8) {
+    SUPPORT.store(code, Ordering::Relaxed);
+    serial::write(b"USB:SUPPORT:U");
+    if code >= 10 {
+        serial::write(b"1");
+    }
+    serial::write(&[b'0' + code % 10, b'\n']);
+}
+/// Why USB gives no input now: that number, or 12 when USB works and nothing usable is
+/// connected.
+#[cfg(feature = "usb-input")]
+pub(super) fn missing() -> u8 {
+    if running() {
+        12
+    } else {
+        SUPPORT.load(Ordering::Relaxed)
+    }
 }
 /// Before the computer turns off or restarts.
 #[cfg(feature = "usb-input")]
@@ -764,24 +786,24 @@ pub(super) fn start_session(
             // A damaged IVRS still has an entry in the ACPI root.
             let missing =
                 discovery.availability == Availability::MissingDmar && !discovery.has_ivrs;
-            serial::write(match error {
-                Error::Table if missing => b"USB:SUPPORT:U1\n",
+            support(match error {
+                Error::Table if missing => 1,
                 Error::Table
                 | Error::Width
                 | Error::Structure
                 | Error::Unit
                 | Error::UnitRegisters
-                | Error::Special => b"USB:SUPPORT:U2\n",
-                Error::Picture => b"USB:SUPPORT:U3\n",
-                Error::Reserved | Error::Protected => b"USB:SUPPORT:U4\n",
-                Error::Hardware => b"USB:SUPPORT:U5\n",
-                Error::InUse => b"USB:SUPPORT:U6\n",
-                Error::Firmware => b"USB:SUPPORT:U7\n",
-                Error::Bridge => b"USB:SUPPORT:U8\n",
-                Error::None => b"USB:SUPPORT:U9\n",
-                Error::Disk => b"USB:SUPPORT:U10\n",
-                Error::Registers => b"USB:SUPPORT:U11\n",
-                _ => b"USB:SUPPORT:U0\n",
+                | Error::Special => 2,
+                Error::Picture => 3,
+                Error::Reserved | Error::Protected => 4,
+                Error::Hardware => 5,
+                Error::InUse => 6,
+                Error::Firmware => 7,
+                Error::Bridge => 8,
+                Error::None => 9,
+                Error::Disk => 10,
+                Error::Registers => 11,
+                _ => 0,
             });
         }
     }

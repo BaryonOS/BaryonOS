@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from itertools import pairwise
 import json
 from pathlib import Path
 import shutil
@@ -122,8 +123,10 @@ def judge(frames: list[tuple[float, tuple[bytes, bytes, bytes]]]) -> dict:
     anywhere = max(sum(0 <= end - start < 1 - 0.5 / PHOTOS for end in together)
                    for together in groups.values() for start in together or [0.0])
     seconds = frames[-1][0] - frames[0][0]
+    longest = max((b - a for (a, _), (b, _) in pairwise(frames)), default=0.0)
     return dict(frames=len(frames), changed=len(changed) - 1, seconds=round(seconds, 2),
                 frames_per_second=round((len(frames) - 1) / seconds, 1) if seconds else 0.0,
+                longest_interval_ms=round(longest * 1000, 2),
                 most_flashes=worst, pixels_too_often=too_often,
                 flash_groups_seconds=groups, most_flashes_anywhere=anywhere,
                 passed=too_often < AREA and anywhere <= LIMIT)
@@ -131,6 +134,8 @@ def judge(frames: list[tuple[float, tuple[bytes, bytes, bytes]]]) -> dict:
 
 def differs(one: tuple[bytes, bytes, bytes], other: tuple[bytes, bytes, bytes]) -> float:
     """The share of the measured pixels that is not the same."""
+    if one == other and one[0]:
+        return 0.0
     return sum(a != b for a, b in zip(zip(*one), zip(*other))) / len(one[0])
 
 
@@ -139,13 +144,20 @@ class Watched(Desktop):
         """Photos for `seconds`; `act` gets the time that has passed and the photos so far."""
         frames, start = [], time.monotonic()
         while (now := time.monotonic() - start) < seconds or len(frames) < 2:
+            # Do not send another key when the next photo is already out of time.
+            due = frames[-1][0] + 1 / PHOTOS if frames else 0.0
+            if len(frames) >= 2 and due >= seconds:
+                break
             self.serial()
             if act and act(now, frames):
                 break
+            # Input and comparisons share the interval. Always pace from the last
+            # actual capture so a slow frame cannot cause a burst of catch-up shots.
+            if frames:
+                time.sleep(max(0.0, start + due - time.monotonic()))
             taken = time.monotonic()
+            # Count a late wakeup or slow input against the rate of the scheduled scene.
             frames.append((taken - start, measured(self.frame())))
-            # Photos without a pause leave the virtual machine no time to draw.
-            time.sleep(max(0.0, 1 / PHOTOS - (time.monotonic() - taken)))
         return frames
 
     def send(self, code: str) -> None:

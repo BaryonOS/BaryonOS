@@ -366,6 +366,39 @@ fn stopped_window_warning_fits_and_precedes_open_again() {
 }
 
 #[test]
+fn desktop_snapshot_keeps_open_and_minimized_windows_distinct() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    scene.shell.open(Page::Desktop);
+    scene.minimize(1, &mut damage).unwrap();
+    let mut key = KeyboardEvent {
+        key: PhysicalKey::D,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers {
+            left_super: true,
+            ..Default::default()
+        },
+    };
+    assert!(scene.shell.key(key, 1280, 720, 1).changed);
+    assert!(!scene.visible(0) && !scene.visible(1));
+    scene.shell.open(Page::Launcher);
+    assert!(drawn(&scene).iter().any(|t| t.text == UI.switch_open()));
+    scene.shell.open(Page::Desktop);
+    key.key = PhysicalKey::Tab;
+    assert!(scene.switcher_key(key, &mut damage).unwrap());
+    let texts = drawn(&scene);
+    for index in 0..2 {
+        let card = scene.switcher_card(index);
+        assert_eq!(
+            texts
+                .iter()
+                .any(|t| t.text == UI.minimized() && t.ink.intersects(card)),
+            index == 1
+        );
+    }
+}
+
+#[test]
 fn unavailable_text_stays_inside_the_switcher_card() {
     let mut scene = Scene::with_apps(800, 500, 1, &[1, 2, 3, 4, 5]).unwrap();
     appearance(&mut scene, Theme::Dark, 200);

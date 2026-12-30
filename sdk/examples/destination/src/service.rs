@@ -65,7 +65,7 @@ fn handle(raw: u64) -> Handle {
 
 fn code(error: Error) -> i64 {
     match error {
-        Error::Kernel(code) => code,
+        Error::Kernel(code) => code.into(),
         _ => -12,
     }
 }

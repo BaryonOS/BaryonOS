@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "38f221da386c578b932a244712f65a08e290d3a1",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-window-replay-30",
+  "task": "Detect incomplete window session runs when checking the queue result and repeating omitted tests on main.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The full round now recognises a partial set of automatic window jobs. No accelerator, release requirement or product acceptance changes."
+}

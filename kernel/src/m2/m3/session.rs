@@ -161,6 +161,12 @@ pub(super) fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6
         Ok(value) => (0, value),
         Err(error) => (error.code(), 0),
     };
+    // Every attempted mutation is checked in this same KERNEL hold, including
+    // a switch by another issuer and any engine refusal that changed lifetime.
+    #[cfg(feature = "native-sign-in")]
+    if matches!(number, SESSION_OPEN | SESSION_SET_STATE | SESSION_RETIRE) {
+        super::window_session::preferences::poll(state);
+    }
     count(slot, number, rax);
     #[cfg(feature = "test-window-session-assist")]
     super::window_session::assist_seen(state, slot, number, args, rax, record);
@@ -290,6 +296,8 @@ fn call(
             let key = m4::engine().session_open(pid, args[0], args[1])?;
             #[cfg(feature = "native-sign-in")]
             super::window_session::sign_in::opened(state);
+            #[cfg(feature = "native-sign-in")]
+            super::window_session::preferences::opened(state, slot, key);
             reap(state);
             Ok(key)
         }
@@ -299,6 +307,7 @@ fn call(
             #[cfg(feature = "native-sign-in")]
             if next == 1 {
                 super::window_session::sign_in::opened(state);
+                super::window_session::preferences::opened(state, slot, args[1]);
             } else {
                 super::window_session::sign_in::closed();
             }

@@ -149,6 +149,11 @@ jobs:
           python3 -B tools/test_image_viewer.py 2>&1 | tee "$CI_EVIDENCE_DIR/viewer-runner-host.txt"
           python3 -B -m unittest tools.tests.test_package_windows_qemu 2>&1 | tee "$CI_EVIDENCE_DIR/package-host.txt"
       - name: Real scene and protocol host checks
+        # Cold host tests keep line information for backtraces. No later step
+        # consumes their incremental compilation data.
+        env:
+          CARGO_PROFILE_TEST_DEBUG: '1'
+          CARGO_PROFILE_TEST_INCREMENTAL: 'false'
         run: |
           # Run independent app and scene tests on this runner. Separate Cargo
           # outputs avoid build locks. Join all three before collecting evidence.
@@ -1189,6 +1194,7 @@ jobs:
             build/window-session-ci/readonly-compile/manifest.json
             build/window-session-ci/readonly-compile/logs/
             build/run/window_*/*-report.json
+            build/run/window_sheets/run/window-sheets-*/failed-screen.png
             build/i/run/installer-kernel/*.json
 
   normal-and-package:
@@ -1364,12 +1370,14 @@ jobs:
         # before packaging the normal image, even if a product check fails.
         run: |
           set -eo pipefail
+          # Leave CPU time for the foreground VM while it receives the Motion keys.
           (
             export CARGO_NET_OFFLINE=true
             export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-relink"
-            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-relink"
+            # The resolve step joined its worker. Reuse its native target, never its ESP or reports.
+            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-resolve"
             export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-relink-host"
-            python3 -B -u tools/build.py --kernel-feature test-window-session-net-relink \
+            CARGO_BUILD_JOBS=2 nice -n 10 python3 -B -u tools/build.py --kernel-feature test-window-session-net-relink \
               2>&1 | tee "$CI_EVIDENCE_DIR/network-relink-build.txt"
             python3 -B -u tools/run_window_session_net.py --case relink \
               --bios-rom /usr/share/seabios/bios-256k.bin \
@@ -1382,7 +1390,7 @@ jobs:
             export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-settings-fault"
             export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-settings-fault"
             export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-settings-fault-host"
-            python3 -B -u tools/build.py --kernel-feature test-window-session-net-settings-fault \
+            CARGO_BUILD_JOBS=2 nice -n 10 python3 -B -u tools/build.py --kernel-feature test-window-session-net-settings-fault \
               2>&1 | tee "$CI_EVIDENCE_DIR/settings-write-fail-build.txt"
             python3 -B -u tools/run_window_session_net.py --case settings-write-fail \
               --bios-rom /usr/share/seabios/bios-256k.bin \
@@ -1417,12 +1425,26 @@ jobs:
         run: |
           set -eo pipefail
           export CARGO_NET_OFFLINE=true
+          project_paths() {
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/$1"
+            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-$1"
+            export CARGO_TARGET_DIR="$NOS_TARGET_DIR-host"
+          }
+          # Split four CPUs between isolated builds. The first boot series needs all four.
+          pids=()
           for case in projects projects-end; do
-            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/$case"
-            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-$case"
-            export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-$case-host"
-            python3 -B -u tools/build.py --kernel-feature "test-window-session-$case" \
-              2>&1 | tee "$CI_EVIDENCE_DIR/$case-build.txt"
+            (
+              project_paths "$case"
+              CARGO_BUILD_JOBS=2 python3 -B -u tools/build.py --kernel-feature "test-window-session-$case" \
+                2>&1 | tee "$CI_EVIDENCE_DIR/$case-build.txt"
+            ) &
+            pids+=("$!")
+          done
+          status=0
+          for pid in "${pids[@]}"; do wait "$pid" || status=$?; done
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
+          for case in projects projects-end; do
+            project_paths "$case"
             python3 -B -u tools/run_window_projects.py \
               --bios-rom /usr/share/seabios/bios-256k.bin \
               --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
@@ -1442,7 +1464,8 @@ jobs:
             echo END; } >> "$GITHUB_OUTPUT"
           export CARGO_NET_OFFLINE=true
           export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-recovery"
-          export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-recovery"
+          # Both Projects builds and their boot checks have finished on this runner.
+          export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-projects"
           export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-recovery-host"
           python3 -B -u tools/build.py --kernel-feature test-window-session-net-recovery \
             2>&1 | tee "$CI_EVIDENCE_DIR/net-recovery-build.txt"

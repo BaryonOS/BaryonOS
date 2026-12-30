@@ -6,7 +6,7 @@ No stock photograph, no picture of a third party and no picture from an image ge
 |---|---|---|
 | `h16-desk-*`, `h16-now-*` | Desktop and Now | Horizon 1.6 desktop studies, light and dark exports from Studio 3.1 |
 | `h16-sheets*`, `h16-graph-*`, `h16-data-*` | Five-item budget, graph and table of values | Studio 3.1 exports of the Horizon 1.6 applications. The figures are examples. |
-| `h16-project-hervatten-*` | Resuming a project | Studio 3.1 exports of the Horizon 1.6 proposal, including its high-contrast desktop version |
+| `h16-project-hervatten-*` | Resuming a project | Horizon 1.6 project proposal, captured from the original Baryon.html (SHA-256 a8b5ed874bef6e1eb61a78e2cb62da167821574d67ce7bbbbcec0ee7666c0ac2) with the project sequence from pakket/beelden.cjs at 390 × 844 and 1366 × 768 in light, dark and high contrast |
 | `study-camera*`, `study-motion*` | Camera access and motion preferences | Horizon 1.6 permission and settings studies. Light images use the original PNGs encoded as WebP. Dark images are the Studio 3.1 exports. |
 | `study-writer*`, `study-haven*`, `study-layers*`, `study-slides*` | Application studies | Horizon 1.6 artwork, encoded as WebP from the original Studio PNGs |
 | `study-document*`, `study-power*` | Document access and interrupted installation | Horizon design studies matching the Studio 3.1 WebP files |

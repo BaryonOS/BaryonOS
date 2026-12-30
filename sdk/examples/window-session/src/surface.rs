@@ -26,6 +26,9 @@ impl TrackedReceiver {
         !self.inner.is_closed()
             && (self.staged || (self.frame_started && self.inner.completed_frame().is_none()))
     }
+    pub fn frame(&self) -> u64 {
+        self.inner.frame()
+    }
     pub fn completed_frame(&self) -> Option<u64> {
         self.inner.completed_frame()
     }

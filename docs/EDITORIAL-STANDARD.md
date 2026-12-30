@@ -61,6 +61,15 @@ introduction. Every paragraph carries information. Headings organise the content
 they are not decoration. Use a list when the items are parallel and a reader will
 scan them, and prose when the items depend on each other.
 
+The main pages of the website follow stricter rules, because visitors come for
+concrete information:
+
+- The page and each section open with a fact. A question or a scene from someone's
+  day is not an opening or a heading. An example may follow the fact it explains.
+- What works, what is designed and what is missing stay apart, each with its status.
+- A change to the text covers all five website languages in one pull request.
+- Before editing, check the open pull requests that touch the same pages.
+
 ## Evidence before persuasion
 
 Explain the mechanism. A statement that something is faster, safer or more private
@@ -135,7 +144,8 @@ Some constructions may fit occasionally and must not become a formula: "not just
 but Y", "it's not about X, it's about Y", "whether you are X, Y or Z", "from X to Y
 and everything in between". Rhetorical questions, dramatic one-line paragraphs and
 motivational conclusions are not introduced for effect. A heading that poses the
-question its section answers is not a rhetorical question. Sentence openings and
+question its section answers is not a rhetorical question; the main pages of the
+website use statements instead. Sentence openings and
 paragraph shapes vary.
 
 ## Product communication

@@ -286,6 +286,8 @@ impl<T: Transport> Session<T> {
         let cleanup = self.close().err();
         Error::Protocol { cleanup }
     }
+    // Share teardown across the many failure sites in size-limited native apps.
+    #[inline(never)]
     fn interrupted(&mut self, delivery: Delivery, runtime: Option<RuntimeError>) -> Error {
         let cleanup = self.close().err();
         Error::Interrupted {

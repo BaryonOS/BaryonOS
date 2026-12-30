@@ -267,3 +267,40 @@ fn equal_texts_have_no_differences_and_a_page_stays_bounded() {
     assert_eq!(page.lines()[1], Line::Whole);
     assert_eq!(page.lines().len(), LINES);
 }
+
+#[test]
+fn a_complete_change_is_shown_once_in_both_layouts() {
+    for stacked in [false, true] {
+        let page = Page::new(
+            ("Today", "Yesterday"),
+            ("Note", Some("Note")),
+            metrics(300),
+            stacked,
+            0,
+            9,
+        );
+        assert_eq!(page.differences, 1);
+        assert!(!page.lines().contains(&Line::Whole));
+        for current in [true, false] {
+            let spans: Vec<_> = page
+                .lines()
+                .iter()
+                .filter_map(|line| match line {
+                    Line::Text {
+                        current: left,
+                        proposed: right,
+                        ..
+                    } => {
+                        if current {
+                            *left
+                        } else {
+                            *right
+                        }
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(spans, [(0, if current { 5 } else { 9 })]);
+        }
+    }
+}

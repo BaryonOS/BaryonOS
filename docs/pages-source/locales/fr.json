@@ -438,8 +438,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Comment Baryon OS est testé, et ce qu’un résultat montre ou ne montre pas.",
-      "source": "a59bae9d",
+      "text": "Que mesurent les tests, sur quelle version et que reste-t-il à démontrer ?",
+      "source": "00e912a3",
       "status": "ai-verified"
     },
     "group.project": {
@@ -1598,8 +1598,8 @@
       "status": "ai-verified"
     },
     "measure.scope": {
-      "text": "Le test portait sur un projet synthétique d’environ 60 Mo dans un prototype sur le système hôte, en dehors de Baryon OS. Les résultats couvrent 15 mesures après la phase de chauffe.",
-      "source": "9291d184",
+      "text": "Le test portait sur un projet synthétique d’environ 60 Mo dans un prototype sur le système hôte, en dehors de Baryon OS. Les résultats couvrent 15 mesures après la phase de chauffe. Les applications n’utilisent pas encore cette récupération plus rapide.",
+      "source": "9a65ed9b",
       "status": "ai-verified"
     },
     "measure.read": {
@@ -2153,8 +2153,8 @@
       "status": "ai-verified"
     },
     "study.resume": {
-      "text": "Quatre documents de la veille. Vous choisissez ceux à rouvrir, et l’accès est vérifié de nouveau.",
-      "source": "f32cdd8e",
+      "text": "Vous choisissez les éléments du projet d’exposition à rouvrir. Le système vérifie à nouveau les droits d’accès.",
+      "source": "025a5919",
       "status": "ai-verified"
     },
     "study.sheets": {
@@ -2213,8 +2213,8 @@
       "status": "ai-verified"
     },
     "study.sum": {
-      "text": "La calculatrice reste à côté du document pendant que vous vérifiez un montant.",
-      "source": "943d1361",
+      "text": "L’écran affiche 0. Aucun calcul n’a encore été saisi.",
+      "source": "feb595e0",
       "status": "ai-verified"
     },
     "study.group": {

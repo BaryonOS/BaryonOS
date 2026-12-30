@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Questo file è di una versione più recente di Baryon OS. Non è stato aperto.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Questo nome è troppo lungo.",
    "source": "8a4da0ea",
@@ -453,6 +458,11 @@
    "source": "05f0217e",
    "status": "ai-verified"
   },
+  "fs_protected_newer_compact": {
+   "text": "Versione più recente. Non aperto.",
+   "source": "dfa8b7b3",
+   "status": "ai-verified"
+  },
   "fs_invalid_utf8_compact": {
    "text": "Testo UTF-8 non valido.",
    "source": "3ea70867",
@@ -528,6 +538,16 @@
    "source": "40b732c9",
    "status": "ai-verified"
   },
+  "show_desktop": {
+   "text": "Mostra Scrivania",
+   "source": "9ecd6894",
+   "status": "ai-verified"
+  },
+  "restore_windows": {
+   "text": "Ripristina finestre",
+   "source": "774434d4",
+   "status": "ai-verified"
+  },
   "desktop": {
    "text": "Scrivania",
    "source": "9bd88f24",
@@ -576,6 +596,16 @@
   "new_document": {
    "text": "Nuovo documento",
    "source": "1b268440",
+   "status": "ai-verified"
+  },
+  "editor_column": {
+   "text": "Colonna",
+   "source": "3fdc9a58",
+   "status": "ai-verified"
+  },
+  "editor_characters": {
+   "text": "Caratteri",
+   "source": "6fac39e2",
    "status": "ai-verified"
   },
   "editor_back": {
@@ -698,6 +728,16 @@
    "source": "2e516d68",
    "status": "ai-verified"
   },
+  "fs_byte": {
+   "text": "byte",
+   "source": "1c31626f",
+   "status": "ai-verified"
+  },
+  "fs_bytes": {
+   "text": "byte",
+   "source": "277089d9",
+   "status": "ai-verified"
+  },
   "editor_discard": {
    "text": "Scarta modifiche",
    "source": "f9bfa3dc",
@@ -798,6 +838,21 @@
    "source": "42b4896d",
    "status": "ai-verified"
   },
+  "fs_purge_all": {
+   "text": "Elimina tutto",
+   "source": "97811183",
+   "status": "ai-verified"
+  },
+  "fs_purge_count": {
+   "text": "File da eliminare:",
+   "source": "849f4b13",
+   "status": "ai-verified"
+  },
+  "fs_purge_all_warning": {
+   "text": "Non si può annullare. Possono restare tracce sul disco.",
+   "source": "fbc6f2b2",
+   "status": "ai-verified"
+  },
   "fs_erase": {
    "text": "Cancella",
    "source": "511a2da0",
@@ -806,6 +861,11 @@
   "fs_delete": {
    "text": "Elimina",
    "source": "e2d0a549",
+   "status": "ai-verified"
+  },
+  "fs_duplicate": {
+   "text": "Duplica",
+   "source": "02cdaabf",
    "status": "ai-verified"
   },
   "fs_moved_to_deleted": {
@@ -1168,6 +1228,21 @@
    "source": "d514d2b2",
    "status": "ai-verified"
   },
+  "fs_answer_unknown": {
+   "text": "Non si sa se l'ultima modifica è stata memorizzata.",
+   "source": "3130dc90",
+   "status": "ai-verified"
+  },
+  "fs_copy_ungrouped": {
+   "text": "Copia salvata, ma forse non è nello stesso progetto.",
+   "source": "97b301ad",
+   "status": "ai-verified"
+  },
+  "fs_copy_ungrouped_compact": {
+   "text": "Copia salvata. Controlla il progetto.",
+   "source": "8652a8b4",
+   "status": "ai-verified"
+  },
   "assignment_failed": {
    "text": "Progetto salvato. Documento invariato. Riaprilo prima di riprovare.",
    "source": "639756a9",
@@ -1351,6 +1426,41 @@
   "arrange_windows": {
    "text": "Disponi finestre",
    "source": "6f0c2063",
+   "status": "ai-verified"
+  },
+  "windows_beside": {
+   "text": "Affiancate",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Una sopra l'altra",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_swap": {
+   "text": "Scambia i posti",
+   "source": "ea996f3a",
+   "status": "ai-verified"
+  },
+  "windows_choose": {
+   "text": "Scegli una finestra…",
+   "source": "3b2ee498",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "Nessun'altra finestra",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Dimensione fissa",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "Non c'è posto per due",
+   "source": "f7b7d79f",
    "status": "ai-verified"
   },
   "show_windows": {
@@ -1758,6 +1868,16 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "setup_slow": {
+   "text": "Il salvataggio richiede più tempo del solito. Lascia acceso il computer.",
+   "source": "4606c961",
+   "status": "ai-verified"
+  },
+  "setup_unknown": {
+   "text": "Non si sa se il profilo è stato salvato.",
+   "source": "dad6792d",
+   "status": "ai-verified"
+  },
   "recovery_key": {
    "text": "La tua chiave di recupero",
    "source": "d419d274",
@@ -1771,6 +1891,21 @@
   "recovery_key_once": {
    "text": "Nessuno potrà mostrarti di nuovo questa chiave.",
    "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_extend": {
+   "text": "Tempo quasi scaduto. F3: +10 min",
+   "source": "2b3f36e0",
+   "status": "ai-verified"
+  },
+  "recovery_extended": {
+   "text": "10 minuti aggiunti.",
+   "source": "f5b20265",
+   "status": "ai-verified"
+  },
+  "recovery_retry": {
+   "text": "Nessun tempo extra. Riprova.",
+   "source": "826d6ff9",
    "status": "ai-verified"
   },
   "recovery_making": {
@@ -1864,9 +1999,9 @@
    "status": "ai-verified"
   },
   "undo_change": {
-   "text": "Annulla l’ultima modifica",
+   "text": "Annulla l'ultima modifica",
    "source": "1095dd19",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_already_default": {
    "text": "Predefinite già in uso.",
@@ -1958,9 +2093,54 @@
    "source": "c3c5db6b",
    "status": "ai-verified"
   },
+  "divider_hint": {
+   "text": "Divisore · Frecce 5% · Maiusc: piccoli passi · Home/Fine: limiti · Invio: mantieni · Esc: annulla",
+   "source": "32404a2e",
+   "status": "ai-verified"
+  },
+  "divider_hint_short": {
+   "text": "Divisore · Home/Fine · Invio · Esc",
+   "source": "b432b89a",
+   "status": "ai-verified"
+  },
   "size_hint_short": {
    "text": "Dimensioni · Invio: mantieni · Esc: annulla",
    "source": "d3024bfe",
+   "status": "ai-verified"
+  },
+  "app_stopped": {
+   "text": "Questa app si è fermata.",
+   "source": "b18e1419",
+   "status": "ai-verified"
+  },
+  "app_loss": {
+   "text": "Le modifiche non salvate potrebbero essere perse.",
+   "source": "23b152c8",
+   "status": "ai-verified"
+  },
+  "app_open_again": {
+   "text": "Apri di nuovo",
+   "source": "ecae00bf",
+   "status": "ai-verified"
+  },
+  "app_starting": {
+   "text": "Avvio…",
+   "source": "bbe5fc3b",
+   "status": "ai-verified"
+  },
+  "app_not_started": {
+   "text": "Questa app non si è avviata.",
+   "source": "82bd2841",
+   "status": "ai-verified"
+  },
+  "app_too_often": {
+   "text": "Troppi avvii. Aspetta un minuto.",
+   "source": "800c59f3",
+   "status": "ai-verified"
+  },
+  "app_no_room": {
+   "text": "Prima riduci un'altra finestra.",
+   "source": "b0c7d5ca",
    "status": "ai-verified"
   },
   "quantum_run": {
@@ -2228,6 +2408,51 @@
    "source": "255b076d",
    "status": "ai-verified"
   },
+  "quick_controls": {
+   "text": "Controlli rapidi",
+   "source": "4b79a9d9",
+   "status": "ai-verified"
+  },
+  "edit_pins": {
+   "text": "Scegli controlli",
+   "source": "1f6956ed",
+   "status": "ai-verified"
+  },
+  "finish_pins": {
+   "text": "Fine",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "pins_scope": {
+   "text": "Fissati finché non blocchi lo schermo o ti disconnetti.",
+   "source": "6835cd69",
+   "status": "ai-verified"
+  },
+  "pins_loading": {
+   "text": "Caricamento controlli…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "I controlli fissati sono salvati nel tuo account.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Controlli fissati non confermati. Ricaricali.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Ricarica",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
+  "choose_pins": {
+   "text": "Scegli quali impostazioni fissare o sbloccare. I valori non cambiano.",
+   "source": "c5782d40",
+   "status": "ai-verified"
+  },
   "about": {
    "text": "Informazioni su Baryon OS",
    "source": "4195dcee",
@@ -2251,6 +2476,21 @@
   "contrast": {
    "text": "Tema · Contrasto elevato",
    "source": "b017ac11",
+   "status": "ai-verified"
+  },
+  "motion_normal": {
+   "text": "Usa movimento normale",
+   "source": "067a6c95",
+   "status": "ai-verified"
+  },
+  "motion_stop": {
+   "text": "Ferma animazioni",
+   "source": "1c509382",
+   "status": "ai-verified"
+  },
+  "motion_stopped": {
+   "text": "Animazioni disattivate",
+   "source": "37a8b9e7",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2316,6 +2556,61 @@
   "sticky_locked": {
    "text": "Resta premuto finché non lo premi di nuovo",
    "source": "64a7e51d",
+   "status": "ai-verified"
+  },
+  "review_blank": {
+   "text": "Controlla il timer dello schermo",
+   "source": "9ae436d8",
+   "status": "ai-verified"
+  },
+  "blank_proposal": {
+   "text": "Schermo spento",
+   "source": "d658cfab",
+   "status": "ai-verified"
+  },
+  "keep_blank_never": {
+   "text": "Mantieni · Mai",
+   "source": "6630225d",
+   "status": "ai-verified"
+  },
+  "keep_blank_1": {
+   "text": "Mantieni · 1 min",
+   "source": "6abe9446",
+   "status": "ai-verified"
+  },
+  "keep_blank_5": {
+   "text": "Mantieni · 5 min",
+   "source": "e15ddc65",
+   "status": "ai-verified"
+  },
+  "keep_blank_15": {
+   "text": "Mantieni · 15 min",
+   "source": "bd9a5453",
+   "status": "ai-verified"
+  },
+  "keep_blank_60": {
+   "text": "Mantieni · 60 min",
+   "source": "0176714a",
+   "status": "ai-verified"
+  },
+  "apply_blank_1": {
+   "text": "Applica · 1 min",
+   "source": "3afdaa05",
+   "status": "ai-verified"
+  },
+  "apply_blank_5": {
+   "text": "Applica · 5 min",
+   "source": "3c894fe8",
+   "status": "ai-verified"
+  },
+  "apply_blank_15": {
+   "text": "Applica · 15 min",
+   "source": "683d463a",
+   "status": "ai-verified"
+  },
+  "apply_blank_60": {
+   "text": "Applica · 60 min",
+   "source": "4f8ddef8",
    "status": "ai-verified"
   },
   "blank_never": {
@@ -2488,6 +2783,31 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "zone_utc": {
+   "text": "Fuso orario · Ora universale (UTC)",
+   "source": "122d69d9",
+   "status": "ai-verified"
+  },
+  "zone_azores": {
+   "text": "Fuso orario · Azzorre",
+   "source": "b98229b4",
+   "status": "ai-verified"
+  },
+  "zone_western": {
+   "text": "Fuso orario · Lisbona, Londra",
+   "source": "2568147f",
+   "status": "ai-verified"
+  },
+  "zone_central": {
+   "text": "Fuso orario · Berlino, Parigi",
+   "source": "fb12fdf3",
+   "status": "ai-verified"
+  },
+  "zone_eastern": {
+   "text": "Fuso orario · Atene, Helsinki",
+   "source": "91a08fdb",
+   "status": "ai-verified"
+  },
   "input": {
    "text": "Tastiera e mouse",
    "source": "91f8fd1b",
@@ -2496,6 +2816,11 @@
   "guest_warning": {
    "text": "Anteprima VM · I comandi dello schermo non proteggono un account",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "L'accesso non cifra ancora i tuoi file",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {
@@ -2526,6 +2851,26 @@
   "hide_keyboard": {
    "text": "Nascondi tastiera",
    "source": "f6b0718e",
+   "status": "ai-verified"
+  },
+  "move_up": {
+   "text": "Sposta su",
+   "source": "c66feb5e",
+   "status": "ai-verified"
+  },
+  "move_down": {
+   "text": "Sposta giù",
+   "source": "40bb50da",
+   "status": "ai-verified"
+  },
+  "tab_key": {
+   "text": "Tab",
+   "source": "90ddf196",
+   "status": "ai-verified"
+  },
+  "escape_key": {
+   "text": "Esc",
+   "source": "037c9684",
    "status": "ai-verified"
   },
   "move_left": {
@@ -2608,6 +2953,16 @@
    "source": "668139c9",
    "status": "ai-verified"
   },
+  "fs_change_lost": {
+   "text": "L'ultima modifica salvata potrebbe mancare. Controlla i tuoi file più recenti.",
+   "source": "c1e2fe35",
+   "status": "ai-verified"
+  },
+  "fs_change_lost_compact": {
+   "text": "L'ultima modifica potrebbe mancare.",
+   "source": "0ba3b147",
+   "status": "ai-verified"
+  },
   "ask_restore": {
    "text": "Ripristinare una versione anteriore?",
    "source": "aba86fcc",
@@ -2683,6 +3038,31 @@
    "source": "b91e1dc0",
    "status": "ai-verified"
   },
+  "sheets_nothing_to_undo": {
+   "text": "Niente da annullare",
+   "source": "83290078",
+   "status": "ai-verified"
+  },
+  "sheets_nothing_to_redo": {
+   "text": "Niente da ripetere",
+   "source": "4aaf2710",
+   "status": "ai-verified"
+  },
+  "sheets_pin": {
+   "text": "Fissa",
+   "source": "ff1cee74",
+   "status": "ai-verified"
+  },
+  "sheets_unpin": {
+   "text": "Sblocca",
+   "source": "ee3c7161",
+   "status": "ai-verified"
+  },
+  "sheets_pins_full": {
+   "text": "3 fissati",
+   "source": "ac95d81a",
+   "status": "ai-verified"
+  },
   "sheets_keep": {
    "text": "Tieni aperto il mio testo",
    "source": "12ffdc75",
@@ -2726,6 +3106,31 @@
   "sheets_cell_too_long": {
    "text": "testo della cella troppo lungo",
    "source": "2077d47c",
+   "status": "ai-verified"
+  },
+  "sheet_target": {
+   "text": "Imposta obiettivo",
+   "source": "8e331a71",
+   "status": "ai-verified"
+  },
+  "sheet_target_hint": {
+   "text": "Scrivi il risultato che vuoi.",
+   "source": "a0793d1c",
+   "status": "ai-verified"
+  },
+  "sheet_no_target": {
+   "text": "Nessun valore più vicino.",
+   "source": "d4f0b979",
+   "status": "ai-verified"
+  },
+  "sheet_use": {
+   "text": "Usa",
+   "source": "c36d819e",
+   "status": "ai-verified"
+  },
+  "sheet_leave": {
+   "text": "Lascia",
+   "source": "77096d02",
    "status": "ai-verified"
   },
   "sheets_text_limit": {
@@ -3018,6 +3423,136 @@
    "source": "18bcf363",
    "status": "ai-verified"
   },
+  "ins_cannot": {
+   "text": "Ora non è possibile installare Baryon OS",
+   "source": "41923bbd",
+   "status": "ai-verified"
+  },
+  "ins_do": {
+   "text": "Che cosa puoi fare",
+   "source": "f42148c5",
+   "status": "ai-verified"
+  },
+  "ins_keep_code": {
+   "text": "Conserva il codice",
+   "source": "ece16815",
+   "status": "ai-verified"
+  },
+  "ins_code": {
+   "text": "Codice per l'assistenza:",
+   "source": "0961fa85",
+   "status": "ai-verified"
+  },
+  "ins_photo": {
+   "text": "Fotografa la pagina, annota il codice o leggilo ad alta voce. Questa pagina non contiene identificativi del dispositivo.",
+   "source": "f3831a5e",
+   "status": "ai-verified"
+  },
+  "ins_off_and_on": {
+   "text": "Spegni completamente il computer, aspetta un momento e riaccendilo.",
+   "source": "d73ca7aa",
+   "status": "ai-verified"
+  },
+  "ins_ask_help": {
+   "text": "Conserva il codice e chiedi aiuto se non riesci ancora a installare Baryon OS.",
+   "source": "5324a313",
+   "status": "ai-verified"
+  },
+  "ins_keep_chip": {
+   "text": "Non cancellare il chip di sicurezza. Può contenere l'unica chiave per i file di questo computer.",
+   "source": "7c9bbd4e",
+   "status": "ai-verified"
+  },
+  "ins_chip_why": {
+   "text": "Baryon OS conserva la chiave dei tuoi file nel chip di sicurezza.",
+   "source": "5f3d89a5",
+   "status": "ai-verified"
+  },
+  "ins_c0_why": {
+   "text": "L'installazione non può iniziare. Il motivo non è noto.",
+   "source": "e3f29f56",
+   "status": "ai-verified"
+  },
+  "ins_c1_do": {
+   "text": "Attiva il chip di sicurezza nelle impostazioni del computer (firmware). Può chiamarsi TPM 2.0, PTT o fTPM. Se non c'è, chiedi al produttore del computer.",
+   "source": "f974acb1",
+   "status": "ai-verified"
+  },
+  "ins_c1_why": {
+   "text": "Il firmware non offre alcun chip di sicurezza (TPM 2.0). Potrebbe essere disattivato o mancare.",
+   "source": "c45976fb",
+   "status": "ai-verified"
+  },
+  "ins_c2_do": {
+   "text": "Per usare il Baryon OS presente su questo computer, togli il disco di installazione e riavvia.",
+   "source": "a62c780a",
+   "status": "ai-verified"
+  },
+  "ins_c2_why": {
+   "text": "Baryon OS è già stato installato su questo computer. Non si sa se quel disco c'è ancora.",
+   "source": "c08153cc",
+   "status": "ai-verified"
+  },
+  "ins_c3_do": {
+   "text": "Se hai ancora un disco con Baryon OS, avvia il computer da quel disco.",
+   "source": "c9fc4ca8",
+   "status": "ai-verified"
+  },
+  "ins_c3_why": {
+   "text": "Il chip di sicurezza contiene ancora dati di un'installazione precedente. Non si sa a quale disco appartengono.",
+   "source": "b843ef6b",
+   "status": "ai-verified"
+  },
+  "ins_c4_why": {
+   "text": "Il chip di sicurezza non fa ciò che serve all'installazione. La causa può essere una password, un'impostazione o troppo poco spazio. Non si sa quale.",
+   "source": "eeb24e9e",
+   "status": "ai-verified"
+  },
+  "ins_c5_why": {
+   "text": "Il firmware non ha eseguito un passaggio che serve all'installazione. Non si sa perché.",
+   "source": "00bd9e15",
+   "status": "ai-verified"
+  },
+  "ins_c6_do": {
+   "text": "Crea di nuovo il disco di installazione con la versione più recente. Usa un altro computer per farlo.",
+   "source": "6333bce8",
+   "status": "ai-verified"
+  },
+  "ins_c6_why": {
+   "text": "Questo disco di installazione non ha una versione installabile qui. Può essere troppo vecchio, danneggiato o modificato.",
+   "source": "7724897a",
+   "status": "ai-verified"
+  },
+  "ins_d1_do": {
+   "text": "Controlla che il disco sia collegato. Spegni il computer prima di aprirlo. Baryon OS potrebbe non supportare ancora questo disco.",
+   "source": "1e93da05",
+   "status": "ai-verified"
+  },
+  "ins_d1_why": {
+   "text": "Baryon OS non ha trovato in questo computer un disco che può usare.",
+   "source": "f97b38d0",
+   "status": "ai-verified"
+  },
+  "ins_d2_do": {
+   "text": "Usa un altro disco con settori logici da 512 byte. Non formattare questo disco.",
+   "source": "d7bc9c1c",
+   "status": "ai-verified"
+  },
+  "ins_d2_why": {
+   "text": "Questo disco usa settori logici da 4096 byte. Baryon OS non può ancora essere installato qui.",
+   "source": "acd31334",
+   "status": "ai-verified"
+  },
+  "ins_d3_do": {
+   "text": "Spegni il computer e collega un altro disco, vuoto. Non cancellare nessuno dei due dischi.",
+   "source": "af775336",
+   "status": "ai-verified"
+  },
+  "ins_d3_why": {
+   "text": "Un altro disco ha lo stesso ID del disco di installazione. Le copie hanno lo stesso ID.",
+   "source": "4d4e6a3b",
+   "status": "ai-verified"
+  },
   "ins_part_scan": {
    "text": "Lettura dell'intero disco",
    "source": "42fc4ebb",
@@ -3159,14 +3694,14 @@
    "status": "ai-verified"
   },
   "sheets_saving": {
-   "text": "Fogli di calcolo non può aprire un altro file ora. Controlla prima lì.",
+   "text": "Fogli di calcolo non può aprire un altro file ora. Guarda prima lì.",
    "source": "6b8bd9cc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_saving_compact": {
-   "text": "Fogli di calcolo elabora un file.",
+   "text": "Fogli di calcolo è occupato.",
    "source": "d57bb59b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_closed_compact": {
    "text": "Fogli di calcolo è chiuso.",
@@ -3191,6 +3726,26 @@
   "calculator_history_clear": {
    "text": "Cancella cronologia",
    "source": "49612149",
+   "status": "ai-verified"
+  },
+  "calculator_memory": {
+   "text": "Memoria",
+   "source": "c3963aed",
+   "status": "ai-verified"
+  },
+  "calculator_memory_empty": {
+   "text": "Niente in memoria",
+   "source": "6060092d",
+   "status": "ai-verified"
+  },
+  "calculator_memory_store": {
+   "text": "Salva",
+   "source": "ee7da936",
+   "status": "ai-verified"
+  },
+  "calculator_memory_full": {
+   "text": "La memoria è piena. Prima svuotala.",
+   "source": "dfbce41e",
    "status": "ai-verified"
   },
   "photos_denied": {
@@ -3266,22 +3821,22 @@
   "photos_zoom_in": {
    "text": "Ingrandisci",
    "source": "0e47f09a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "photos_zoom_out": {
    "text": "Riduci",
    "source": "bc7b631a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "photos_rotate": {
    "text": "Ruota",
    "source": "c3613b17",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "photos_fit": {
    "text": "Adatta",
    "source": "9f872ed4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "downloads_title": {
    "text": "Portale di download",
@@ -3896,22 +4451,37 @@
   "text_size_100": {
    "text": "Dimensione testo · 100%",
    "source": "93bc5daa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "text_size_125": {
    "text": "Dimensione testo · 125%",
    "source": "47ff7fe6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "text_size_150": {
    "text": "Dimensione testo · 150%",
    "source": "c41a41cd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "text_size_200": {
    "text": "Dimensione testo · 200%",
    "source": "1343b88a",
-   "status": "machine-translated"
+   "status": "ai-verified"
+  },
+  "space_used": {
+   "text": "Usato",
+   "source": "ae7d8dfa",
+   "status": "ai-verified"
+  },
+  "space_free": {
+   "text": "Libero",
+   "source": "f411a1fb",
+   "status": "ai-verified"
+  },
+  "quota_left": {
+   "text": "Quota rimasta",
+   "source": "2c338e96",
+   "status": "ai-verified"
   }
  }
 }

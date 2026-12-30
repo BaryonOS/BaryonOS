@@ -405,7 +405,7 @@ pub mod native {
     }
     fn refusal(error: Error) -> Refusal {
         match error {
-            Error::Kernel(code) => Refusal::from_code(code),
+            Error::Kernel(code) => Refusal::from_code(code.into()),
             // A zero key or another ABI violation: fail closed, never bind.
             _ => Refusal::Other(0),
         }

@@ -80,6 +80,8 @@ pub struct Queue {
     generation: u64,
     offered: Option<u64>,
     peek: Option<Operation>,
+    /// The app sleeps until something waits for it.
+    sleeps: Option<u64>,
     items: [Option<Item>; CAPACITY],
     head: usize,
     length: usize,
@@ -144,6 +146,7 @@ impl Queue {
             generation: 1,
             offered: None,
             peek: None,
+            sleeps: None,
             items: [None; CAPACITY],
             head: 0,
             length: 0,
@@ -166,6 +169,7 @@ impl Queue {
         self.epoch += nieuw_os_surface_protocol::RESIZE_EPOCH;
         self.last_request = 0;
         self.offered = None;
+        self.sleeps = None;
     }
     pub fn cancel(&mut self, reason: CancelReason) -> Result<(), Error> {
         self.reset(reason, None)
@@ -261,6 +265,12 @@ impl Queue {
         self.push_appearance(theme, look, previous, true)
     }
 
+    /// The app has not taken every change of its look yet.
+    pub fn look_waits(&self) -> bool {
+        (0..self.length)
+            .filter_map(|n| self.items[(self.head + n) % CAPACITY])
+            .any(|item| matches!(item.event, Event::Appearance { .. }))
+    }
     pub fn push_look(&mut self, shown: Shown, previous: Option<Shown>) -> Result<(), Error> {
         let look = Look {
             light: shown.theme == Theme::Light,
@@ -393,6 +403,7 @@ impl Queue {
             return Ok(wire::failure(request, self.id, Error::StaleRequest));
         }
         self.last_request = request.id;
+        self.sleeps = None;
         match request.operation {
             Operation::Peek
             | Operation::PeekTheme
@@ -415,6 +426,31 @@ impl Queue {
             }
             _ => Err(Error::WrongRole),
         }
+    }
+    /// Takes the message of an app that goes to sleep. It has no answer now. `false` for
+    /// every other message, and for one that belongs to another app or an older epoch.
+    pub fn sleep(&mut self, sender: u64, bytes: &[u8]) -> bool {
+        let request = Request::decode_window(bytes, self.epoch).ok().filter(|r| {
+            r.operation == Operation::Wait
+                && sender == self.pid
+                && !self.retired
+                && r.id > self.last_request
+        });
+        if let Some(request) = request {
+            self.last_request = request.id;
+            self.sleeps = Some(request.arg0);
+        }
+        request.is_some()
+    }
+    /// The app sleeps and something waits for it. `woken` ends the sleep; until then a full
+    /// queue is tried again.
+    pub fn must_wake(&self, focused: bool) -> bool {
+        self.sleeps.is_some_and(|shown| {
+            self.length != 0 || shown != wire::ANY_FOCUS && shown != u64::from(focused)
+        })
+    }
+    pub fn woken(&mut self) {
+        self.sleeps = None;
     }
     fn offer(&mut self, request: Request) -> [u8; wire::SIZE] {
         let item = self.items[self.head];
@@ -440,6 +476,7 @@ impl Queue {
     }
     pub fn retire(&mut self) {
         self.retired = true;
+        self.sleeps = None;
         self.items = [None; CAPACITY];
         self.head = 0;
         self.length = 0;
@@ -601,6 +638,7 @@ mod tests {
             let mut q = Queue::new(42, 1, 7).unwrap();
             q.push_look(start, None).unwrap();
             q.push_look(larger, Some(start)).unwrap();
+            assert!(q.look_waits());
             if matches!(op, Operation::PeekLook | Operation::PeekLookFocus) {
                 assert_eq!(Request::decode(&req(op, 1, 0), 7), Err(Error::Malformed));
                 assert_eq!(q.handle(42, &req(op, 1, 1)), Err(Error::Malformed));
@@ -614,8 +652,11 @@ mod tests {
             }
             q.handle(42, &req(Operation::Ack, 2, word(&first, 48)))
                 .unwrap();
+            assert!(!q.look_waits());
             let empty = q.handle(42, &req(op, 3, 0)).unwrap();
             q.push_look(start, Some(larger)).unwrap();
+            let follows = matches!(op, Operation::PeekLook | Operation::PeekLookFocus);
+            assert_eq!(q.look_waits(), follows);
             let fresh = q.refresh_for_window(&empty, false).unwrap();
             if matches!(op, Operation::PeekLook | Operation::PeekLookFocus) {
                 assert_eq!(&fresh[Look::AT], &[1, 8, 1, 0, b'n', b'l', 100, 0]);
@@ -1048,5 +1089,43 @@ mod tests {
         let key = q.refresh_for_window(&empty, false).unwrap();
         assert_eq!(key[40], 1);
         assert!(word(&key, 56) > word(&fresh, 56));
+    }
+
+    #[test]
+    fn a_sleeping_app_is_woken_once_by_input_or_another_focus() {
+        let peek = Operation::PeekLookFocus;
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        q.handle(42, &req(peek, 1, 0)).unwrap();
+        // Another app, an old request and an old epoch put nobody to sleep.
+        assert!(!q.sleep(41, &req(Operation::Wait, 2, 0)));
+        assert!(!q.sleep(42, &req(Operation::Wait, 1, 0)));
+        assert!(!q.sleep(42, &req(peek, 2, 0)));
+        assert!(!q.must_wake(true));
+
+        assert!(q.sleep(42, &req(Operation::Wait, 2, 0)));
+        assert!(!q.must_wake(false));
+        assert!(q.must_wake(true));
+        q.push(Event::PointerLeave).unwrap();
+        assert!(q.must_wake(false));
+        q.woken();
+        assert!(!q.must_wake(true));
+
+        // Input that came before the app went to sleep wakes it too.
+        assert!(q.sleep(42, &req(Operation::Wait, 3, wire::ANY_FOCUS)));
+        assert!(q.must_wake(true));
+        // Every other request ends the sleep, and so do another size and the end of the app.
+        q.handle(42, &req(peek, 4, 0)).unwrap();
+        assert!(!q.must_wake(true));
+        assert!(q.sleep(42, &req(Operation::Wait, 5, 0)));
+        q.renew();
+        assert!(!q.must_wake(true));
+        let epoch = 7 + nieuw_os_surface_protocol::RESIZE_EPOCH;
+        let mut later = req(Operation::Wait, 1, 0);
+        assert!(!q.sleep(42, &later));
+        later[16..24].copy_from_slice(&epoch.to_le_bytes());
+        assert!(q.sleep(42, &later));
+        q.retire();
+        assert!(!q.must_wake(true));
+        assert!(!q.sleep(42, &later));
     }
 }

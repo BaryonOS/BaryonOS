@@ -1,18 +1,23 @@
-<!-- source: 2a10eb55 status: ai-verified -->
-<h2>Pas encore de version pour votre propre ordinateur</h2>
-<p>Aucune installation prise en charge sur un PC ou un téléphone physique n’est disponible. La voie documentée est une machine virtuelle QEMU isolée, destinée au développement et aux tests. Il ne s’agit ni d’une version publiée pour un usage quotidien ni d’un programme d’installation.</p>
+<!-- source: 2a1290a5 status: ai-verified -->
+<h2>Que puis-je voir dans le navigateur ?</h2>
+<p>Vous pouvez agrandir la capture du bureau ci-dessus sans rien installer.</p>
 
-<h2>Démarrer une version de développement</h2>
-<p>Compiler ou exécuter Baryon OS nécessite une licence écrite du propriétaire du projet ; lire le code source n’en nécessite pas. Consultez d’abord les <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">conditions de licence</a>. Suivez ensuite le <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">guide de développement</a> actuel pour la chaîne d’outils dont la version est figée, le micrologiciel et la configuration de l’hôte. Depuis une copie de travail du dépôt, exécutez les contrôles de base dans l’ordre :</p>
+<h2>De quoi ai-je besoin pour tester le démarrage ?</h2>
+<p>Aucune version destinée à un usage quotidien sur ordinateur ou téléphone n’est encore prise en charge. Les commandes suivantes vérifient que le noyau démarre dans une machine virtuelle. Elles n’ouvrent pas le bureau.</p>
+<p>Vous pouvez consulter librement le code source. Pour le compiler ou l’exécuter, il vous faut une <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licence écrite du responsable du projet</a>. Suivez le <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">guide de développement</a> pour configurer QEMU, le micrologiciel et les versions des outils indiquées dans le guide.</p>
+<p>Utilisez uniquement des disques virtuels que vous pouvez supprimer après le test. Ne connectez jamais de disque physique. Exécutez ces commandes dans l’ordre à la racine du projet. Arrêtez-vous dès qu’une étape échoue.</p>
 <ol class="guide-steps">
-  <li><code>python3 -B tools/preflight.py --strict</code></li>
-  <li><code>python3 -B tools/build.py</code></li>
-  <li><code>python3 -B tools/run.py --smoke</code></li>
+  <li>Vérifier les outils<br><code>python3 -B tools/preflight.py --strict</code></li>
+  <li>Créer l’image de test<br><code>python3 -B tools/build.py</code></li>
+  <li>Démarrer la machine virtuelle<br><code>python3 -B tools/run.py --smoke</code></li>
 </ol>
-<p>Utilisez uniquement des images virtuelles jetables, jamais un disque réel de l’hôte. Le profil de développement sélectionné et sa sortie documentée déterminent si le smoke test a réussi. Le contrôle préalable vérifie les outils ; la compilation vérifie qu’une version se compile ; aucun des deux ne prouve à lui seul le comportement à l’exécution.</p>
 
-<h2>Ce que montre le test de démarrage rapide</h2>
-<p>Un smoke test réussi établit un parcours natif délimité dans la configuration QEMU consignée. Il n’établit ni un bureau complet, ni du matériel pris en charge, ni une utilisation sûre avec des données personnelles, ni l’acceptation pour la publication. Consultez <a href="/docs/progress/">Feuille de route et preuves</a> avant d’interpréter un résultat.</p>
+<h2>Comment savoir si le test a réussi ?</h2>
+<p>QEMU se ferme automatiquement. Cherchez <code>M1:PASS</code> dans la sortie du terminal. La dernière ligne doit afficher <code>QEMU raw=33</code> et <code>expectation_pass=True</code>. Le script de test lui-même renvoie le code <code>0</code>.</p>
+<p>En cas d’échec, notez la révision du code source et la commande qui a échoué. Si une ligne commence par <code>QEMU raw=</code>, le chemin du répertoire du test figure à la fin de cette ligne. Conservez le fichier <code>result.json</code> de ce répertoire.</p>
+<p>Un test réussi confirme seulement que le système a démarré dans la machine virtuelle. Il ne garantit ni que le bureau convient à un usage quotidien, ni que votre matériel est pris en charge, ni que vous pouvez utiliser des données personnelles en toute sécurité.</p>
+<p>La réussite de ce test ne vaut pas validation de la version. <a href="/docs/progress/">Consultez la feuille de route et les résultats</a> pour connaître les critères qui restent à remplir avant de valider une version.</p>
+<p><a href="/docs/testing/#example-2">Découvrez les actions testées séparément sur le bureau</a></p>
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Configuration pour le développement <span aria-hidden="true">↗</span></a>
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Ce que démontrent les tests <span aria-hidden="true">↗</span></a>

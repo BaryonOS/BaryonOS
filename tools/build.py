@@ -256,7 +256,7 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
                    "milestone-m6a", *(f"test-m6a-{case}" for case in M6A_CASES),
                    "milestone-m6b", *(f"test-m6b-{case}" for case in M6B_CASES),
                    "milestone-m6c", *(f"test-m6c-{case}" for case in M6C_CASES), "graphics-g0", "native-qsim", "native-qsim-job",
-                   "native-sdk-app", "test-sdk-app-denied", "native-ipc-wait",
+                   "native-sdk-app", "test-sdk-app-denied", "native-ipc-wait", "test-ipc-wait-authority-change",
                    "native-task-grant", "test-task-grant-denied", "test-task-grant-fault",
                    *TASK_GRANT_VOLUME_FEATURES,
                    "native-tpm-crb", "test-tpm-crb-absent", *VOLUME_FEATURES, *SUPERVISOR_FEATURES,
@@ -633,7 +633,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         extra_env = {"NOS_QSIM_ELF": str((output / "qsim-native-probe.elf").resolve())}
     elif kernel_feature == "native-qsim-job":
         extra_env, qsim_report = build_qsim_job_user()
-    elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent",
+    elif kernel_feature in ("native-ipc-wait", "test-ipc-wait-authority-change", "native-tpm-crb", "test-tpm-crb-absent",
                            "native-tpm-s7-anchor", *S7_EXTEND_FEATURES):
         from build_users import inspect_user
         app_target = TARGET / "ipc-wait-app"
@@ -944,7 +944,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["ai_job"] = qsim_report
         elif kernel_feature in ARTIFACT_FEATURES:
             manifest["ai_artifact"] = qsim_report
-        elif kernel_feature in ("native-ipc-wait", "native-tpm-crb", "test-tpm-crb-absent",
+        elif kernel_feature in ("native-ipc-wait", "test-ipc-wait-authority-change", "native-tpm-crb", "test-tpm-crb-absent",
                                "native-tpm-s7-anchor", *S7_EXTEND_FEATURES):
             manifest["ipc_wait"] = qsim_report
         elif kernel_feature == "test-h03-audio-bootstrap":

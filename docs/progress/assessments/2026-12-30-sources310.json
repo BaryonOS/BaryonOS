@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "5b67ead7ebe1634e0b90b9e4fb66c505eec7adc4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-sources310",
+  "task": "Connect the proposed interruption study, the Search test and dated sources in five languages.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Visitors can distinguish a proposed user study from the observed desktop layout, a design requirement and the documented platform scope. The Search example links to the implementation and test on d9351e6323 and the original measurements in #2221. All 72 site tests and nine reflow checks passed. No new native or human evidence."
+}

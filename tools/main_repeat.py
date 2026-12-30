@@ -8,6 +8,7 @@ failure to one issue.
 """
 
 import argparse
+import base64
 import json
 import os
 import pathlib
@@ -20,6 +21,7 @@ from merge_hold_recheck import client, run_jobs
 
 SHA = re.compile(r"[0-9a-f]{40}")
 GATE_SUFFIX = " merge-group gate"
+WINDOW = ".github/workflows/native-window-session.yml"
 WORKFLOWS = pathlib.Path(__file__).resolve().parents[1] / ".github/workflows"
 ROUND = "main-round.yml"
 TITLE = "Full test round on main failed"
@@ -42,19 +44,47 @@ def commit_runs(get, repo, sha, event):
     return runs
 
 
+def window_checks(get, repo, sha):
+    """Include every matrix leg from the catalogue of the commit under test."""
+    import ci_impact
+
+    if not SHA.fullmatch(sha):
+        raise ValueError("invalid window commit")
+    if sha == os.environ.get("GITHUB_SHA", sha):
+        text = (WORKFLOWS.parent.parent / ci_impact.CATALOGUE_PATH).read_text(encoding="utf-8")
+    else:
+        # A manual release round can target an older commit than the checkout.
+        data = get(f"/repos/{repo}/contents/{ci_impact.CATALOGUE_PATH}?ref={sha}")
+        if data["encoding"] != "base64":
+            raise ValueError("unexpected catalogue encoding")
+        text = base64.b64decode("".join(data["content"].split()), validate=True).decode("utf-8")
+    rows = ci_impact.executions(ci_impact.load_catalogue_text(text))
+    return sorted(row["check_name"] for row in rows if row["workflow"]["path"] == WINDOW)
+
+
 def tested_jobs(get, repo, run):
     """The conclusions of the jobs of a run's latest attempt, without the gate itself."""
     jobs, complete = run_jobs(get, repo, run["id"])
     if not complete:
         raise ValueError("incomplete job listing")
-    return [job["conclusion"] for job in jobs if not job["name"].endswith(GATE_SUFFIX)]
+    results = [job["conclusion"] for job in jobs if not job["name"].endswith(GATE_SUFFIX)]
+    if run["path"].split("@")[0] == WINDOW and run["conclusion"] == "success":
+        if not results or not all(job["conclusion"] in ("success", "skipped") for job in jobs):
+            raise ValueError(f"inconsistent window job results for run {run['id']}")
+        # A skipped matrix can have a single unexpanded name. It is never proof.
+        if "skipped" not in results:
+            if (not all(job["conclusion"] == "success" for job in jobs)
+                    or sorted(job["name"] for job in jobs) != window_checks(get, repo, run["head_sha"])):
+                raise ValueError(f"incomplete window job set for run {run['id']}")
+    return results
 
 
 def proof(get, repo, sha, workflow):
     """The queue run that passed `workflow` on `sha`, or None.
 
     Its jobs start on the same conditions on both events (pinned in test_main_repeat.py), so a
-    job it skipped would be skipped on main too. A run that skipped every job proves nothing.
+    conditional job it skipped would be skipped on main too. Every window job is automatic
+    on both events, so even one skipped window job leaves the proof incomplete.
     """
     runs = [run for run in commit_runs(get, repo, sha, "merge_group") if run["path"].split("@")[0] == workflow]
     if not runs:
@@ -63,6 +93,8 @@ def proof(get, repo, sha, workflow):
     if (run["status"], run["conclusion"]) != ("completed", "success"):
         return None
     jobs = tested_jobs(get, repo, run)
+    if workflow == WINDOW and "skipped" in jobs:
+        return None
     return run if "success" in jobs and set(jobs) <= {"success", "skipped"} else None
 
 
@@ -87,9 +119,13 @@ def replaced(get, repo, run):
     return run["conclusion"] == "cancelled" and set(tested_jobs(get, repo, run)) <= {"cancelled", "skipped", "success"}
 
 def left_out(get, repo, run):
-    """Did this push run skip every job below its gate?"""
+    """Did a successful push omit work that the full round must run?"""
+    if run["conclusion"] != "success":
+        return False
     jobs = tested_jobs(get, repo, run)
-    return run["conclusion"] == "success" and bool(jobs) and set(jobs) == {"skipped"}
+    if run["path"].split("@")[0] == WINDOW:
+        return "skipped" in jobs
+    return bool(jobs) and set(jobs) == {"skipped"}
 
 
 def gated_workflows(directory=WORKFLOWS):

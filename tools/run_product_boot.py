@@ -288,13 +288,16 @@ def live_floor(variables: bytes, name: bytes = FLOOR_NAME) -> int | None:
     return int.from_bytes(live[0], "little") if live else None
 
 
-def prepare(env) -> None:
-    """Every loader with a healthy M1 kernel (v1); a test-panic kernel (v2)."""
+def prepare(env, *, seed_only: bool = False) -> None:
+    """Prepare all boot fixtures, or just the TEST loader and signed v1 for seed()."""
     from build import build
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
-    for name, feature in LOADERS.items():
+    # The desktop boots its own images after seed(). Keep k1 from the
+    # product build even when only the TEST loader will boot that kernel.
+    for name in (("test", "product") if seed_only else LOADERS):
+        feature = LOADERS[name]
         manifest = build(feature, None, f"product-boot-{name}")
         if manifest["loader_feature"] != feature:
             raise ValueError("unexpected build profile")
@@ -303,13 +306,16 @@ def prepare(env) -> None:
             raise ValueError("a signed loader ESP holds an unsigned kernel")
         if name == "product":
             shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", OUT / "k1.elf")
-    build("product-boot-test", "test-panic", "product-boot-k2")
-    shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", OUT / "k2.elf")
-    shutil.copy2(OUT / "k1.elf", OUT / "k3.elf")
-    for version in (1, 2, 3):
+    if not seed_only:
+        build("product-boot-test", "test-panic", "product-boot-k2")
+        shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", OUT / "k2.elf")
+        shutil.copy2(OUT / "k1.elf", OUT / "k3.elf")
+    for version in ((1,) if seed_only else (1, 2, 3)):
         ru.update_tool(env, "sign", "--keys", str(ROOT / "tools/update-keys"), "--label", "TEST",
                        "--image", str(OUT / f"k{version}.elf"), "--version", str(version),
                        "--out", str(OUT / f"m{version}.bin"))
+    if seed_only:
+        return
     healthy = (OUT / "k1.elf").read_bytes()
     for version in (1, 2, 3):
         (OUT / f"r{version}.elf").write_bytes(healthy.ljust(DESKTOP_IMAGE, b"\0") if version == 3 else healthy)

@@ -1562,6 +1562,65 @@
    "text": "Address valid for",
    "context": "On the page Network, before a time such as 23 h 59 min."
   },
+  "no_input": {
+   "text": "No keyboard or mouse works",
+   "context": "The whole screen when nothing can give input"
+  },
+  "no_input_found": {
+   "text": "Baryon OS found no keyboard or mouse that it can use."
+  },
+  "no_input_connect": {
+   "text": "Connect a keyboard or mouse directly to this computer. This screen then closes by itself."
+  },
+  "no_input_off": {
+   "text": "To turn the computer off, hold the power button until the screen goes dark."
+  },
+  "usb_rule": {
+   "text": "USB is off. Baryon OS turns USB on only when the computer can keep USB devices out of its memory."
+  },
+  "usb_later": {
+   "text": "There is nothing you can change now. A later version of Baryon OS may support this computer."
+  },
+  "usb_u0_why": {
+   "text": "USB is off. The reason is not known."
+  },
+  "usb_u1_why": {
+   "text": "This computer does not offer that protection. It may be turned off, or it may be missing.",
+   "context": "That protection: keeping USB devices out of the memory"
+  },
+  "usb_u1_do": {
+   "text": "Open the settings of the computer (firmware) and turn on VT-d for Intel, or IOMMU for AMD. If you cannot find it, ask the maker of the computer."
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS does not know the protection in this computer yet."
+  },
+  "usb_u3_why": {
+   "text": "In this computer USB may share that protection with the screen. Baryon OS cannot separate them yet."
+  },
+  "usb_u4_why": {
+   "text": "The firmware of this computer keeps a part of the memory for another device or for itself. Baryon OS cannot separate that safely."
+  },
+  "usb_u5_why": {
+   "text": "The protection in this computer does not do everything Baryon OS needs."
+  },
+  "usb_u6_why": {
+   "text": "That protection is already in use, and Baryon OS does not take it over."
+  },
+  "usb_u7_why": {
+   "text": "USB is off, because the firmware did not hand over the USB ports."
+  },
+  "usb_u8_why": {
+   "text": "USB is off. The USB ports of this computer are connected in a way Baryon OS does not support yet."
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS found no USB ports of a kind that it supports."
+  },
+  "usb_u10_why": {
+   "text": "The same protection would stop the drive that Baryon OS runs from."
+  },
+  "usb_u11_why": {
+   "text": "USB is off. The USB ports use addresses in the memory where Baryon OS cannot reach them safely."
+  },
   "notifications": {
    "text": "Notifications · Alt+N"
   },
@@ -1642,6 +1701,18 @@
   },
   "pins_scope": {
    "text": "Pins last until you lock or sign out."
+  },
+  "pins_loading": {
+   "text": "Loading your pins…"
+  },
+  "pins_saved": {
+   "text": "Pins are saved to your account."
+  },
+  "pins_error": {
+   "text": "Could not confirm your pins. Reload to try again."
+  },
+  "pins_reload": {
+   "text": "Reload pins"
   },
   "choose_pins": {
    "text": "Choose settings to pin or unpin. Values stay unchanged."
@@ -1878,6 +1949,11 @@
   },
   "guest_warning": {
    "text": "VM preview · Screen controls do not secure an account",
+   "critical": true
+  },
+  "sign_in_warning": {
+   "text": "Signing in does not encrypt your files yet",
+   "context": "Security: small line below the sign-in page. It must not promise that files are protected on the disk",
    "critical": true
   },
   "search_actions": {

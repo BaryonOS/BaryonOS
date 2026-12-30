@@ -508,20 +508,7 @@ fn start(config: &Bootstrap, abi: u64, deferred: bool) -> &'static mut FilesApp 
         input
     };
     let controller = open_controller(config, abi, viewport, deferred);
-    let cache: &mut [u64] = if window_session {
-        // SAFETY: The loader maps the initial heap as zeroed private RW/NX
-        // pages before entry. The bounds and alignment are checked above.
-        // This nonreturning entry takes the only reference, once, for App.
-        unsafe { &mut *(memory::HEAP_BASE as *mut DamageTiles) }
-    } else {
-        &mut []
-    };
-    // SAFETY: This is the sole access to this static, acquired once in the
-    // nonreturning entry.
-    let app = unsafe { &mut *APP.0.get() }.write(
-        App::with_damage_cache(controller, input, surface, geometry, cache)
-            .unwrap_or_else(|_| fail(11)),
-    );
+    let app = install_app(controller, input, surface, geometry, window_session);
     let controller = app.controller_mut();
     if let Some(p) = config.projects {
         controller.attach_projects(project_client(config, p, abi));
@@ -537,6 +524,33 @@ fn start(config: &Bootstrap, abi: u64, deferred: bool) -> &'static mut FilesApp 
         app.enable_batched().unwrap_or_else(|_| fail(11));
     }
     app
+}
+
+// The conflict fixture needs a separate construction frame after storage
+// opens. The ordinary build fits its stack and needs the inlined code size.
+#[cfg_attr(feature = "test-save-conflict", inline(never))]
+#[cfg_attr(not(feature = "test-save-conflict"), inline(always))]
+fn install_app(
+    controller: Controller<'static, StorageWait>,
+    input: Input<NativeTransport>,
+    surface: Surface<NativeReplyWait>,
+    geometry: Geometry,
+    window_session: bool,
+) -> &'static mut FilesApp {
+    let cache: &mut [u64] = if window_session {
+        // SAFETY: The loader maps the initial heap as zeroed private RW/NX
+        // pages before entry. The bounds and alignment are checked above.
+        // This nonreturning entry takes the only reference, once, for App.
+        unsafe { &mut *(memory::HEAP_BASE as *mut DamageTiles) }
+    } else {
+        &mut []
+    };
+    // SAFETY: This is the sole access to this static, acquired once in the
+    // nonreturning entry.
+    unsafe { &mut *APP.0.get() }.write(
+        App::with_damage_cache(controller, input, surface, geometry, cache)
+            .unwrap_or_else(|_| fail(11)),
+    )
 }
 
 #[inline(never)]

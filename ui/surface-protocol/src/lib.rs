@@ -620,6 +620,10 @@ impl Receiver {
         self.batch_pixels = 0;
         self.closed = true;
     }
+    /// The newest frame that the app began, whole or not.
+    pub fn frame(&self) -> u64 {
+        self.frame
+    }
     pub fn completed_frame(&self) -> Option<u64> {
         if !self.closed
             && (!self.retained || !self.full_sync_required)

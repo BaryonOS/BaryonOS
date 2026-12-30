@@ -243,6 +243,11 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
                     until: Some(self.deadline()),
                 });
             }
+            // This loop runs in no recovery start yet.
+            Step::Renew { .. } => {
+                let refused = self.service.renewed(self.now(), Err(None));
+                self.reply(refused);
+            }
             Step::Drop | Step::Verify { .. } | Step::Draw | Step::Enrol { .. } => {}
         }
     }

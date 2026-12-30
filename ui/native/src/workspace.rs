@@ -1,9 +1,13 @@
 //! Bounded presentation state for real volume objects; never an authority.
 use crate::compare::{Kind, Line, Page, LINES};
-use crate::render::Label;
+use crate::render::{Label, RevisionLabel};
 use nieuw_os_document_session::volume::{CollectionInfo, Deleted, ListFilter, Stat};
 use nieuw_os_graphics::text::labels::UI;
 use volume_core::{COLLECTIONS, NAME, PER_DOMAIN};
+
+// Storage selectors 1 and 2 run newest first. Zero denotes a lost selection.
+// This extra UI stop never goes to the storage service.
+pub(crate) const CURRENT: usize = 3;
 
 pub const QUERY: usize = 64;
 /// After every document, the unassigned ones and the collections.
@@ -27,8 +31,9 @@ pub struct Workspace {
     pub(crate) space: Label,
     pub(crate) allocation: Option<volume_core::client::Space>,
     /// Only the visible list row, keyed by its listed object and revision.
-    pub(crate) file_detail: Option<(u64, u64, Label)>,
+    pub(crate) file_detail: Option<(u64, u64, Label, bool)>,
     pub(crate) detail_needs_refresh: bool,
+    pub(crate) returned_hit: bool,
     pub(crate) filter: ListFilter,
     /// The app was given a channel to the service of protected files.
     pub(crate) protected: bool,
@@ -36,6 +41,8 @@ pub struct Workspace {
     pub(crate) selected_history: usize,
     /// The selected version beside the current text.
     pub(crate) comparison: Page,
+    pub(crate) history_heading: Label,
+    pub(crate) history_labels: [RevisionLabel; CURRENT],
     pub(crate) comparison_summary: Label,
     /// What differs, for each visual line that is a caption.
     pub(crate) comparison_captions: [Label; LINES],
@@ -88,11 +95,14 @@ impl Workspace {
             allocation: None,
             file_detail: None,
             detail_needs_refresh: false,
+            returned_hit: false,
             filter: ListFilter::All,
             protected: false,
             selected_collection: 0,
             selected_history: 1,
             comparison: Page::EMPTY,
+            history_heading: Label::new(),
+            history_labels: [RevisionLabel::new(); CURRENT],
             comparison_summary: Label::new(),
             comparison_captions: [Label::new(); LINES],
             comparison_sides: [Label::new(); 3],
@@ -126,6 +136,9 @@ impl Workspace {
     }
     pub fn filter(&self) -> ListFilter {
         self.filter
+    }
+    pub(crate) fn can_return_to_documents(&self) -> bool {
+        self.query_len != 0 || self.filter != ListFilter::All
     }
     pub(crate) fn filter_slot(&self) -> Option<usize> {
         match self.filter {
@@ -231,40 +244,46 @@ impl Workspace {
     }
     /// Write the summary, sides and captions of the comparison that was laid out.
     pub(crate) fn describe_comparison(&mut self, readable: bool, deciding: bool) {
+        self.history_heading = Label::new();
+        if !deciding && self.comparison.total != 0 {
+            let name = compared_names(&self.metadata, &self.draft_name, &self.history_name).0;
+            if !name.is_empty() {
+                // Keep the document name and copy number ahead of any ellipsis.
+                self.history_heading
+                    .text(name)
+                    .text(" · ")
+                    .text(UI.editor_versions());
+            }
+        }
         self.comparison_summary = Label::new();
         let summary = &mut self.comparison_summary;
         match self.comparison.differences {
+            _ if !deciding && self.selected_history == CURRENT => {
+                summary.text(UI.compare_current())
+            }
             _ if !readable => summary.text(UI.compare_unreadable()),
             0 => summary.text(UI.compare_none()),
             n => summary.text(UI.compare_count()).text(" ").number(n as u64),
         };
         let page = &self.comparison;
         self.comparison_sides = [Label::new(); 3];
-        let chosen = self.metadata.as_ref().and_then(|stat| {
-            let version = stat.history.get(self.selected_history.checked_sub(1)?)?;
-            Some([Some(stat.revision), Some(version.revision)])
-        });
-        // A draft has no revision yet.
-        let sides = match (deciding, chosen) {
-            (true, _) => Some([None, self.stored_revision]),
-            (false, chosen) => chosen,
+        let sides = if deciding {
+            // A draft has no revision yet.
+            Some([None, self.stored_revision])
+        } else {
+            self.metadata.as_ref().and_then(|stat| {
+                let version = stat.history.get(self.selected_history.checked_sub(1)?)?;
+                Some([Some(stat.revision), Some(version.revision)])
+            })
         };
-        for ((label, side), revision) in self
-            .comparison_sides
-            .iter_mut()
-            .zip(side_names(deciding))
-            .zip(sides.into_iter().flatten())
-        {
-            let Some(revision) = revision else {
-                label.text(side);
-                continue;
-            };
-            label
-                .text(side)
-                .text(" · ")
-                .text(UI.editor_revision())
-                .text(" ")
-                .number(revision);
+        if let Some(revisions) = sides {
+            let names = side_names(deciding);
+            for i in 0..2 {
+                let label = self.comparison_sides[i].text(names[i]);
+                if let Some(value) = revisions[i] {
+                    label.text(" · ").revision(value);
+                }
+            }
         }
         self.comparison_sides[2]
             .number((page.top + page.lines().len().min(1)) as u64)
@@ -302,7 +321,7 @@ impl Workspace {
         }
     }
     pub(crate) fn set_form(&mut self, value: &str) -> bool {
-        if value.len() > NAME || value.chars().any(char::is_control) {
+        if value.len() > NAME || has_control(value) {
             return false;
         }
         self.fill_form(value.as_bytes());
@@ -338,47 +357,64 @@ pub(crate) fn no_preview(deciding: bool) -> &'static str {
         UI.editor_no_preview()
     }
 }
-/// The name of a second file: a mark before the extension, with a number when a
-/// file in `present` has that name. Only the part before the mark is shortened.
-pub(crate) fn copy_name(
-    name: &[u8],
+#[inline(never)]
+pub(crate) fn has_control(value: &str) -> bool {
+    value.chars().any(char::is_control)
+}
+
+#[inline(never)]
+pub(crate) fn extension_start(name: &str) -> Option<usize> {
+    name.bytes()
+        .rposition(|b| b == b'.')
+        .filter(|&i| i > 0 && i + 1 < name.len())
+}
+
+/// Suggest a localised title or mark a copy before its extension.
+/// Only the stem is shortened to leave room for a number.
+#[inline(never)]
+pub(crate) fn suggested_name<'a>(
+    original: Option<&[u8]>,
     present: &[volume_core::wire::ListEntry],
-    out: &mut [u8; NAME],
-) -> usize {
-    let mark = UI.conflict_copy();
-    let name = core::str::from_utf8(name).unwrap_or("");
-    // An extension leaves room for the numbered mark and one character.
-    let dot = name.bytes().rposition(|b| b == b'.').filter(|dot| {
-        let extension = &name[dot + 1..];
-        *dot > 0
-            && !extension.is_empty()
-            && !extension.contains(' ')
-            && extension.len() + mark.len() + 7 <= NAME
-    });
-    let (stem, extension) = name.split_at(dot.unwrap_or(name.len()));
-    // A copy of a copy counts on instead of getting a second mark.
-    let stem = mark
-        .strip_suffix(')')
-        .and_then(|open| {
-            let body = stem.strip_suffix(')')?;
-            body.strip_suffix(open).or_else(|| {
-                let space = body.bytes().rposition(|b| b == b' ')?;
-                let (prefix, suffix) = body.split_at(space);
-                let number = &suffix[1..];
-                if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
-                    return None;
-                }
-                prefix.strip_suffix(open)
+    out: &'a mut [u8; NAME],
+) -> &'a [u8] {
+    const { assert!(volume_core::PER_DOMAIN < 9) }
+    let (stem, extension, mark, open_mark) = if let Some(name) = original {
+        let mark = UI.conflict_copy();
+        let name = core::str::from_utf8(name).unwrap_or("");
+        // An extension leaves room for the numbered mark and one character.
+        let dot = extension_start(name).filter(|dot| {
+            let extension = &name[dot + 1..];
+            !extension.contains(' ') && extension.len() + mark.len() + 7 <= NAME
+        });
+        let (stem, extension) = name.split_at(dot.unwrap_or(name.len()));
+        // A copy of a copy counts on instead of getting a second mark.
+        let open_mark = mark.strip_suffix(')');
+        let stem = open_mark
+            .and_then(|open| {
+                let body = stem.strip_suffix(')')?;
+                body.strip_suffix(open).or_else(|| {
+                    let space = body.bytes().rposition(|b| b == b' ')?;
+                    let (prefix, suffix) = body.split_at(space);
+                    let number = &suffix[1..];
+                    if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+                        return None;
+                    }
+                    prefix.strip_suffix(open)
+                })
             })
-        })
-        .filter(|first| !first.is_empty())
-        .unwrap_or(stem);
+            .filter(|first| !first.is_empty())
+            .unwrap_or(stem);
+        (stem, extension, mark, open_mark)
+    } else {
+        (UI.new_document(), "", "", None)
+    };
     // Fewer than ten files are present, so one digit is enough.
     let mut number = b'1';
     loop {
         let digits = [b' ', number, b')'];
-        let (mark, digits) = match mark.strip_suffix(')') {
+        let (mark, digits) = match open_mark {
             Some(open) if number > b'1' => (open, &digits[..]),
+            None if original.is_none() && number > b'1' => (mark, &digits[..2]),
             _ => (mark, &[][..]),
         };
         let mut length = stem
@@ -401,7 +437,7 @@ pub(crate) fn copy_name(
             .iter()
             .any(|entry| entry.name[..entry.name_length] == out[..end]);
         if !taken || number == b'9' {
-            return end;
+            return &out[..end];
         }
         number += 1;
     }

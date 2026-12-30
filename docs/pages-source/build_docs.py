@@ -398,11 +398,21 @@ def study(language, name, *, opening=False, size="adaptive"):
     responsive = name not in ("slides", "layers") and size == "adaptive"
     source = (f'<source media="(max-width: 760px)" width="390" height="844" srcset="{narrow}.webp">'
               if responsive else "")
+    if name == "resume":
+        # A phone-only gallery keeps its portrait image even on a wide display.
+        contrast = ("(forced-colors: active)", "(prefers-contrast: more)")
+        if responsive or size == "phone":
+            prefix = "(max-width: 760px) and " if responsive else ""
+            mobile = f'{base}-390-donker'
+            matches = ", ".join(prefix + rule for rule in contrast)
+            source = (f'<source media="{matches}" width="390" height="844" srcset="{mobile}-contrast.webp">'
+                      f'<source media="{prefix}(prefers-color-scheme: dark)" width="390" height="844" srcset="{mobile}.webp">'
+                      + source)
+        if size != "phone":
+            source += f'<source media="{", ".join(contrast)}" srcset="{dark}-contrast.webp">'
     if size == "phone":
         path = narrow
     elif dark:
-        if name == "resume":
-            source += '<source media="(prefers-contrast: more)" srcset="/assets/h16-project-hervatten-1366-donker-contrast.webp">'
         source += f'<source media="(prefers-color-scheme: dark)" srcset="{dark}.webp">'
     width, height = (390, 844) if size == "phone" else (1280 if name == "layers" else 1366, 900 if name == "power" else 768)
     load = 'fetchpriority="high"' if opening else 'loading="lazy"'
@@ -415,9 +425,11 @@ def study(language, name, *, opening=False, size="adaptive"):
 
 def home_body(language):
     body = language.bodies["/"].strip()
-    if "<!-- document study -->" not in body:
-        return body
-    return body.replace("<!-- document study -->", study(language, "document", size="wide"))
+    for name, size in (("document", "wide"), ("resume", "adaptive")):
+        marker = f"<!-- {name} study -->"
+        if marker in body:
+            body = body.replace(marker, study(language, name, size=size))
+    return body
 
 
 def native_figure(language):
@@ -449,6 +461,8 @@ def with_studies(language, slug, body):
     if slug == "try" and '<figure><img src="/assets/native-desktop.png"' in language.bodies["/"]:
         return beside_heading(body, f"""<div class="proof-view">{native_figure(language)}
 <p><a href="{language.url('/docs/testing/')}#example-2">{language.html("access.testing")}</a></p></div>""")
+    if slug == "sources" and "<!-- test capture -->" in body:
+        return body.replace("<!-- test capture -->", f'<div class="proof-view">{native_figure(language)}</div>')
     if slug == "testing" and "<!-- test capture -->" in body:
         # Keep the source link and the limitations of this run with the same capture on both pages.
         home = language.bodies["/"].split('<figure><img src="/assets/native-desktop.png"', 1)[0]

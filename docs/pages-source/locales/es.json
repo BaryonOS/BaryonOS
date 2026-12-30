@@ -438,8 +438,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Cómo se prueba Baryon OS, y qué demuestra y qué no demuestra un resultado.",
-      "source": "a59bae9d",
+      "text": "¿Qué se midió, en qué versión y qué queda por demostrar?",
+      "source": "00e912a3",
       "status": "ai-verified"
     },
     "group.project": {
@@ -1598,8 +1598,8 @@
       "status": "ai-verified"
     },
     "measure.scope": {
-      "text": "La prueba utilizó un proyecto sintético de unos 60 MB en un prototipo en el sistema anfitrión, fuera de Baryon OS. Los resultados incluyen 15 mediciones tras el calentamiento.",
-      "source": "9291d184",
+      "text": "La prueba utilizó un proyecto sintético de unos 60 MB en un prototipo en el sistema anfitrión, fuera de Baryon OS. Los resultados incluyen 15 mediciones tras el calentamiento. Las aplicaciones todavía no usan esta recuperación más rápida.",
+      "source": "9a65ed9b",
       "status": "ai-verified"
     },
     "measure.read": {
@@ -2153,8 +2153,8 @@
       "status": "ai-verified"
     },
     "study.resume": {
-      "text": "Cuatro documentos de ayer. Tú eliges cuáles se abren de nuevo, y el acceso se comprueba otra vez.",
-      "source": "f32cdd8e",
+      "text": "Eliges qué partes del proyecto de exposición quieres volver a abrir. El sistema vuelve a comprobar los permisos de acceso.",
+      "source": "025a5919",
       "status": "ai-verified"
     },
     "study.sheets": {
@@ -2213,8 +2213,8 @@
       "status": "ai-verified"
     },
     "study.sum": {
-      "text": "La calculadora permanece junto al documento mientras compruebas un importe.",
-      "source": "943d1361",
+      "text": "La pantalla muestra 0. Todavía no se ha introducido ningún cálculo.",
+      "source": "feb595e0",
       "status": "ai-verified"
     },
     "study.group": {

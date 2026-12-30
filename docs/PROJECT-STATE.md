@@ -1,5 +1,202 @@
 # Current project status
 
+## Scalar x86 word fill and bounded scan observations — 30 December 2026
+
+The kernel and native SDK `memset` fill complete words and an exact byte tail.
+The existing ABI, zero-length behavior, unaligned ranges, low-byte value,
+returned destination and cleared direction flag are preserved. No SIMD, memory
+permission, DMA contract, timeout, scan policy or admission limit is changed.
+
+The earlier paired TCG component passes both raw-33 cases with the original
+oracles and restored disk region. Its loaded kernel symbol changes from 15 to
+46 bytes. The separately signed TEST account candidate passes installation,
+cold saves and recovery at source `dfd535e7f809`; its SDK symbol is 48 bytes.
+These results retain their original source bindings and are not current-head
+product acceptance. See the [component](progress/assessments/2026-12-30-native-word-fill-component.json)
+and [account](progress/assessments/2026-12-30-native-word-fill-account.json) assessments.
+
+A paired canonical Files link on candidate `f6ae1e42b569` changes `.text` from
+196562 to 196594 of 196608 bytes, leaving 14 bytes. Both links and three
+actual-source boundary harness cases pass. This is a candidate-specific build
+result, not a general margin guarantee. The separate current product-input build
+at runtime `2bd6d2c992be` passes; retained release/recovery compositors use
+1935/2016 pages and Files executable loads use 193482/196608 bytes. These are
+build and embedded-byte checks, not a new native product pass. A bounded TCG scan with the
+retained word-fill account medium reads 564830208 bytes in 20.020937 seconds,
+with zero errors, writes or allocated target blocks. The guest source differs
+from the older R210 diagnostic, so no isolated speedup or complete installation
+pass is claimed. Whole R210, hardware and full-release acceptance remain open;
+the score remains 49/100 and P3 HOLD remains. See the
+[current assessment](progress/assessments/2026-12-30-native-word-fill-current-files.json).
+
+## Shared virtio-snd controller — 30 December 2026
+
+Candidate `db86aff1f108` replaces the kernel audio executor with the shared
+`Controller<Access>`. PCI selection, mappings, six pinned pages and the
+independent RO used-ring alias remain kernel-owned. The shared controller
+preserves the full fence; the kernel caller preserves fence-before-terminal
+error handling. No dependency or capture path is added; production audio
+rights and deadlines are unchanged.
+
+The driver passes 94 host tests, Clippy, formatting and bare x86/ARM builds.
+Four final kernel profiles and the five existing T3a plus two PCM guest cases
+pass at source `ecf510ade472` on QEMU 11.2.0, `pc-q35-8.2`, all raw exits 33.
+Retained manifests, firmware, ESP snapshots, serial and WAV data pass 67 hash
+observations and the original frozen oracles. Source reviews are AI reviews;
+selected emitted frames do not establish a complete stack bound. H03 remains
+partial, the score remains 49/100, and P3 HOLD remains. See the
+[assessment](progress/assessments/2026-12-30-shared-sound-controller.json).
+
+## Initial Settings read after delayed volume readiness — 30 December 2026
+
+The initial Settings GET could report unavailable before the volume mounted and
+never be repeated. The client now retries that initial read at the existing read
+interval, using a fresh request identity. Unavailable remains visible until a
+matching service confirmation; confirmed records and refused sends stop retries.
+SET requests are never replayed. Authentication, account binding, IPC, storage
+formats and admission limits are unchanged.
+
+Runtime `0dbdd706b8b6` passes 899 window-session host tests (two existing ignores),
+Clippy and formatting. The regression fails on the previous implementation.
+Combined KVM TEST candidate `155d95d14dd1` passes USB-to-NVMe account installation,
+two medium-free cold saves and recovery/refusal. Both cold starts show unavailable,
+then volume readiness and a confirmed defaulted read with the unavailable flag
+cleared. Manifest-matched release and recovery compositors use 1933/2016 pages.
+A separate positive copy stores SET1 generation 1 and confirms the same record
+after a cold start, preserving both documents and the outside region. The first
+save's factory System-to-Dark mapping follows the existing Shell regression.
+Hosted integration remains pending; these runs do not establish per-account
+preference isolation or hardware acceptance.
+See the [assessment](progress/assessments/2026-12-30-settings-initial-read.json).
+
+The first hosted recovery run failed `storage-start-hang`: repeated unavailable
+reads requested full repaint even when the displayed notice did not change.
+Candidate `4ebe22421f8f` preserves the GET flow and reports repaint only for an
+actual notice or unsaved-state change. All 906 host tests pass (two existing
+ignores), with Clippy, formatting and progress validation passing. The unchanged
+240-second TEST case passes locally in 17.806 seconds on TCG: input advances
+from 0 to 2, the changed nonempty frame settles, and the complete seeded volume
+remains unchanged. Twelve retained artifacts, staged kernel/loader, source
+fingerprint and the canonical verdict are independently rechecked. The earlier
+hosted failure remains retained; a different local QEMU does not establish an
+exclusive timing cause. Final-head hosted acceptance remains pending.
+
+The repaired hosted merge `08c94228ec48` also passes the same case in 37.687
+seconds; all 174 retained receipt entries and the raw UART verdict are rechecked.
+That artifact contains compact reports and UART, rather than independently
+rehashable disk, frame or staged image binaries. A subsequent conflict-free join
+of accepted main `0f90b9a97a` preserves the Settings client and repair while adopting
+the accepted SDK and Files changes. The integrated workspace passes 914 host tests
+(two existing ignores), Clippy, formatting and progress validation. Its final
+hosted checks and queue-tree acceptance are still required.
+
+The preceding display and preferences deliveries are verified on main at
+`d9351e632379` (#2182) and `58e694ba8ea4` (#2164), respectively. Their source-bound
+flash and leaf-loss evidence remains separate from this Settings change.
+
+## Preferences and accepted UI catalog integration — 30 December 2026
+
+The actual preferences queue conflict is resolved by a normal join of accepted
+main `9bbca807c64f`. Four Settings and shell conflicts retain account-bound pin
+persistence and authenticated labels while adopting the accepted text accessors.
+Eight preference/account functions remain source-equivalent; desktop geometry,
+SEM1 and the screen matrix preserve accepted main. No permission, format, timeout,
+flash threshold or image quota changes.
+
+Candidate `c612b6b4b7e6` passes 895 compositor and 107 graphics tests (two existing
+ignores in each group), both Clippy checks, formatting and a signed product build.
+Fifteen manifest-listed or staged input artifacts are rehashed; actual ELF usage
+is 1932/2016 compositor pages and 196132/196608 executable Files load bytes.
+Earlier installed preferences, lock/reissue and leaf-loss tests retain separate
+source bindings. The original flash runner passes all 24 scenes on display merge
+`d9351e632379`; two light transitions reach the existing maximum of three, so no
+additional margin is claimed. Current hosted integration remains pending.
+See the [assessment](progress/assessments/2026-12-30-ppr-catalog-integration.json).
+
+## Personal preferences with accepted display and bounded atlas — 30 December 2026
+
+Display PR #2182 is verified on main at `d9351e632379`. Its complete expected
+merge tree matches Git. A subsequent KVM run passes all 24 flash scenes with
+at least 29.9 frames/s; 69 retained hashes and equal runtime sources are checked.
+The earlier selected leaf-loss result remains bound to its recorded raw-exit-33
+source. These results do not establish physical scanout or full-release acceptance.
+
+The preferences branch now normally joins accepted main and the released public
+#2209 prerequisite. Only documentation and the clarified frame-receipt comment
+required manual conflict resolution. A failed intermediate signed account build
+exceeded the compositor quota before its VM; it remains retained. The existing
+lossless compact-atlas row sharing resolves that measured integration failure
+without changing quotas, external fonts, authentication or capability grants.
+
+Runtime candidate `a1fafa245f1c` passes 895 window-session tests, 107 graphics tests,
+both Clippy checks and formatting; each test group retains two existing ignores.
+The preceding unchanged workflow inputs pass 204 contract cases and actionlint.
+A source-equal installed KVM TEST candidate fits at 2010/2016 compositor pages and
+passes account installation, cold saves, recovery/refusal and the positive PPR
+copy. The pin record advances from absent to revision 1, then to revision 2 after
+cold reopening. Note/history, volume ID, both initially empty system records and
+outside data remain equal. All 24 supplied evidence hashes and the complete source
+tree match. Visual pin presentation, filled system records, multi-account,
+hardware and human acceptance are not inferred. Required current hosted checks,
+reviews and acceptance of parent #2209 remain integration conditions.
+See the [assessment](progress/assessments/2026-12-30-ppr-display-atlas-integration.json).
+
+## Personal-preferences review isolation — 30 December 2026
+
+The build-flag host tests now stub the native-build adapter before importing the
+actual builder. Eight existing tests, including the compiler-failure case, pass;
+the initial import failure remains recorded. The display client documents its
+existing attempt-consumes-receipt contract: a failed presentation requires abort
+and rebuild, since the kernel invalidates the batch on failure. No runtime or API
+change is introduced. All 15 display-client tests pass. Existing native evidence
+retains its original source binding; current hosted checks and review are required.
+See the [assessment](progress/assessments/2026-12-30-ppr-review-isolation.json).
+
+## Personal preferences with public integration prerequisites — 30 December 2026
+
+The producer-bound clock prerequisite is also joined; no production source changed
+from the validated PPR integration, and all 21 combined harness cases pass. Parent
+#2206 is verified on main. Independent source-matched PPR-path evidence confirms
+a saved Theme pin and cold toggle to its opposite stored state, preserving both
+initially empty system records. This is not a visual-pin or filled-record claim.
+
+The account-bound preferences candidate now joins the released display and Files
+prerequisites. Existing heap ownership, authentication, revocation, transaction
+and image-budget checks remain required. Only the documentation conflict needed
+manual resolution; both complete contributions are preserved. No private UI
+integration ancestry is published.
+
+Current source `1e5acdcccaad` passes 879 compositor tests (two ignored), Clippy,
+window/root formatting, 204 workflow tests and actionlint. The canonical signed
+TEST product build and actual Files ELF test pass: compositor 2016/2016 pages,
+Files text 196536/196608 bytes; all 13 app ELFs, kernel and loader match the manifest.
+Separate intermediate Files BSS and compositor-quota failures remain retained.
+
+A related cumulative installed TEST candidate passed cold note saves, recovery
+and a positive desktop copy; that evidence keeps its own source limits. Exact-
+head installed preferences, full multi-account, hardware, scanout and full-release
+acceptance are not inferred. PRs #2182 and #2206 plus required hosted checks and
+review remain prerequisites to normal main integration. See the [assessment](progress/assessments/2026-12-30-personal-preferences-public-parents.json).
+
+## Personal-preferences accepted-main integration — 29 December 2026
+
+The personal-preferences candidate now joins the accepted Files correction from
+public main and the released authenticated-session label correction. Session and
+Search display Lock only for an authenticated account; guest cover labels and
+warning remain, and the existing broker still performs locking.
+
+The Session subtitle also uses the existing profile display name for an
+authenticated account, preserving the public-session text for guests. Its actual
+host render test fails with the old detail arm (exit 101) and passes after the
+correction; all 185 library tests and Clippy pass. The unchanged workflow inputs
+retain the earlier 203-test/actionlint pass. After reservation capacity changed,
+the original 4 GiB signed product build passed on source `51e0a984bc`:
+compositor 2015/2016 pages and Files text 196536/196608 bytes. All 13 app ELFs,
+kernel and loader match their manifest. Native Sheets and installed preference
+checks remain required on this exact combination; earlier results keep their
+original source bindings. No criterion or score is accepted by this source join.
+See the [assessment](progress/assessments/2026-12-29-personal-preferences-accepted-main.json).
+
 ## Fixed-RTC clock qualification — 30 December 2026
 
 The protected-Files gate now reads both hour digits, excluding colon and minutes,

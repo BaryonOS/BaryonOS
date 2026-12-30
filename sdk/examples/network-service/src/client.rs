@@ -368,7 +368,7 @@ fn ai_deny() -> ! {
     }
     let leak = support::word(104) == 1;
     let refused =
-        |error: Option<RuntimeError>, code: i64| leak || error == Some(RuntimeError::Kernel(code));
+        |error: Option<RuntimeError>, code: i16| leak || error == Some(RuntimeError::Kernel(code));
     let handle = |value: u64| Handle::from_raw(value).unwrap_or_else(|_| fail(122));
     support::put(400, 1);
     // A broadcast IPv4 frame that would carry the marker if it ever left.

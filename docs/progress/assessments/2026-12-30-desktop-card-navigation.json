@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "6ec27e347c986e401cab3b031867cd338b675a1f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-card-navigation",
+  "task": "Navigate running windows on a compact desktop without revealing document contents",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Show Desktop places five window cards in two rows at 800 by 500 when the localized labels fit. Arrow keys move focus using the visible bounds. Tab order, pointer selection and the complete fallback to Orbit are preserved. The Desktop heading appears where it fits. The window suite passed 910 host tests with two existing exclusions. The signed TEST product build passed with 1934 compositor pages and all 15 manifest hashes verified. Installed interaction and hardware remain unverified for this version."
+}

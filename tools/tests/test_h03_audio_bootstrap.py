@@ -1,4 +1,4 @@
-"""Keep the H03 capless bootstrap unreachable from ordinary build profiles."""
+"""Keep H03 TEST bootstrap isolated and capless construction in reviewed kernel paths."""
 from __future__ import annotations
 
 import importlib.util
@@ -48,7 +48,9 @@ class H03BootstrapIsolationTests(unittest.TestCase):
         kernel = ROOT / "kernel/src"
         callers = [path.relative_to(ROOT).as_posix() for path in kernel.rglob("*.rs")
                    if ".create_capless_endpoint(" in path.read_text()]
-        self.assertEqual(callers, ["kernel/src/m2/m3/h03_audio.rs"])
+        # PPR uses two separate runtime channels with principal/lifetime checks.
+        self.assertEqual(sorted(callers), ["kernel/src/m2/m3/h03_audio.rs",
+                                           "kernel/src/m2/m3/window_preferences.rs"])
 
 
 if __name__ == "__main__":

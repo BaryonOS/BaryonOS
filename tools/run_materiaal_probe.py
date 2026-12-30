@@ -386,8 +386,8 @@ def fr_o03_keys(case: str) -> tuple[tuple[str, tuple[tuple[str, ...], ...]], ...
     if case == "undelete":
         return (("deleted", open_deleted), ("restored", (("ret",),)))
     if case == "versions":
-        # Alt+H opens the newest earlier version; both earlier versions, then
-        # Cancel, precede Restore in the Tab order.
+        # Alt+H focuses the newest earlier version. Tab moves through
+        # Current and Cancel to Restore without changing the selection.
         open_file, restore = (("tab",),) * material + (("ret",),), (("tab",),) * 3 + (("ret",),)
         return (("opened", open_file), ("changed", (("m",), ("y",), ("spc",))), ("stored", (("ctrl", "s"),)),
                 ("dirty", (("backspace",),) * 3), ("saved", (("ctrl", "s"),)),

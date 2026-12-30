@@ -108,7 +108,14 @@ fn status_endpoint(configuration: &[u8], speed: Speed) -> Option<(u8, u16, u8)> 
     let mut endpoint = None;
     for descriptor in descriptors {
         match descriptor.ok()?.raw_bytes() {
-            [9, 4, 0, alternate, 1, 9, _, _, _] if pending.is_none() => {
+            [9, 4, 0, alternate, 1, 9, _, protocol, _] if pending.is_none() => {
+                // SET_CONFIGURATION selects alternate zero: only its single-TT mode is used
+                // (USB 2.0 §11.23.1). Other alternates are validated but never selected.
+                if *alternate == 0
+                    && !matches!((speed, *protocol), (Speed::High, 0 | 1) | (Speed::Full, 0))
+                {
+                    return None;
+                }
                 pending = Some(*alternate);
             }
             [7, 5, address @ 0x81..=0x8f, 3, lo, hi, interval] => {
@@ -262,6 +269,68 @@ impl<A: Access> Controller<A> {
             }
         }
     }
+    /// Recovers failed child-slot enumeration EP0 transfers through their nearest TT.
+    pub(super) fn clear_failed_control(&mut self, job: &mut Job, now: u64) -> bool {
+        if job.slot == 0
+            || job.target() != job.slot
+            || !matches!(
+                job.step,
+                Step::Head
+                    | Step::Header
+                    | Step::Configuration(_)
+                    | Step::Configured
+                    | Step::Protocol(_)
+                    | Step::Hub(HubStep::Descriptor | HubStep::Power(_))
+            )
+        {
+            return false;
+        }
+        let index = usize::from(job.slot) - 1;
+        let Some(device) = &self.devices[index] else {
+            return false;
+        };
+        let [hub, _] = device.way.translator;
+        if device.speed == Speed::High || hub == 0 {
+            return false;
+        }
+        // xHCI 6.2.2: the controller assigns this USB address, independently of slot ID.
+        self.access.barrier();
+        let context = self.access.load32(FIRST_DEVICE + 2 * index, 12);
+        let address = (context & 0xff) as u8;
+        let live = self.devices[usize::from(hub) - 1]
+            .as_ref()
+            .is_some_and(|d| d.speed == Speed::High && d.ready && !d.leaving && d.hub.is_some());
+        if !live || !matches!(context >> 27 & 31, 2 | 3) || !(1..=127).contains(&address) {
+            self.hub_failed(hub);
+            job.lost = true;
+            return false;
+        }
+        job.reason = Reason::Transfer;
+        // The timed-out TD can still issue splits until Stop Endpoint is acknowledged.
+        self.command(job, now, STOP_ENDPOINT, 0, 1 << 16);
+        job.step = Step::Hub(HubStep::StopTt { hub, address });
+        true
+    }
+
+    /// Losing an in-flight child EP0 does not prove its shared translator became clean.
+    pub(super) fn abandon_child_control(&mut self, job: &Job) {
+        if job.slot != 0 && job.target() == job.slot {
+            if let Some(device) = &self.devices[usize::from(job.slot) - 1] {
+                let hub = device.way.translator[0];
+                if hub != 0 {
+                    self.hub_failed(hub);
+                }
+            }
+        }
+    }
+
+    fn clear_tt_request(&mut self, job: &mut Job, now: u64, address: u8, input: bool) {
+        // USB 2.0 §11.24.2.3: EP0, control type 00, the actual child address and direction.
+        // All configured high-speed hubs use alternate zero's single TT, hence index 1.
+        let [lo, hi] = (u16::from(address) << 4 | u16::from(input) << 15).to_le_bytes();
+        self.control(job, now, [0x23, 8, lo, hi, 1, 0, 0, 0]);
+    }
+
     /// Turns off the port of a device that gets no use, before its slot is free. A device
     /// that keeps its address could answer in place of the next one.
     pub(super) fn close_port(&mut self, job: &mut Job, now: u64) {
@@ -382,6 +451,53 @@ impl<A: Access> Controller<A> {
                     }
                     self.listen(index);
                     return Next::Done;
+                }
+            }
+            HubStep::StopTt { hub, address } => {
+                self.access.barrier();
+                let state = self.access.load32(
+                    FIRST_DEVICE + 2 * (usize::from(job.slot) - 1),
+                    self.context_bytes,
+                ) & 7;
+                // xHCI 4.6.9: Context State Error can race with a transition to Halted or
+                // Error. Only these quiescent states, or Stopped, can precede TT cleanup.
+                let stopped = match done.code {
+                    SUCCESS => state == 3,
+                    19 => matches!(state, 2..=4),
+                    _ => false,
+                };
+                if done.value != usize::from(job.slot) || !stopped || job.lost || self.leaves(hub) {
+                    self.hub_failed(hub);
+                    job.lost = true;
+                    return Next::Fail(Reason::Transfer);
+                }
+                job.step = Step::Hub(HubStep::ClearTt {
+                    hub,
+                    address,
+                    input: false,
+                });
+                self.clear_tt_request(job, now, address, false);
+            }
+            HubStep::ClearTt {
+                hub,
+                address,
+                input,
+            } => {
+                if !good || job.lost || self.leaves(hub) {
+                    // A dirty or uncertain TT must not be reused by its other children.
+                    self.hub_failed(hub);
+                    job.lost = true;
+                    return Next::Fail(Reason::Transfer);
+                }
+                if !input {
+                    job.step = Step::Hub(HubStep::ClearTt {
+                        hub,
+                        address,
+                        input: true,
+                    });
+                    self.clear_tt_request(job, now, address, true);
+                } else {
+                    return Next::Fail(Reason::Transfer);
                 }
             }
             HubStep::Close => {
@@ -624,6 +740,10 @@ pub(super) enum HubStep {
     Wait(u8),
     Check(u8),
     Enabled,
+    // Quiesce child EP0 before touching the shared translator.
+    StopTt { hub: u8, address: u8 },
+    // The failed child remains owned until both control directions are cleared.
+    ClearTt { hub: u8, address: u8, input: bool },
     // The end of a device behind a hub.
     Close,
 }

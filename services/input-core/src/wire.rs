@@ -3,6 +3,9 @@ use crate::{CancelReason, Error, Event};
 
 pub const SIZE: usize = 96;
 pub const TAG: u64 = 0x4e49_4e50_5554_0001;
+/// The late answer to `Operation::Wait`: a message without content. It is only a hint, so an
+/// app may get one that it no longer needs.
+pub const WAKE_TAG: u64 = 0x4e49_4e50_5554_0002;
 pub const VERSION: u16 = 1;
 pub const REPLY: u16 = 0x8000;
 /// SYNC: from here on only changes of USB devices. The PS/2 controller is still being reset.
@@ -53,7 +56,14 @@ pub enum Operation {
     /// WindowSession only. Like PeekLook, with visual keyboard focus in
     /// byte 40 (0 or 1) of an empty reply. No event or input authority.
     PeekLookFocus = 52,
+    /// WindowSession, and the compositor itself towards the input service, always with
+    /// `ANY_FOCUS`. The app is going to sleep; `arg0` is the keyboard focus it shows:
+    /// 0, 1 or `ANY_FOCUS`. The answer comes only when input or another focus waits for the
+    /// app. It carries no event: the app peeks as before.
+    Wait = 53,
 }
+/// The app does not show the keyboard focus, so a change of it is no reason to wake.
+pub const ANY_FOCUS: u64 = 2;
 
 /// How the system looks now, in the reply to `PeekLook`. An app gets it to draw itself;
 /// it belongs in no request to the network.
@@ -122,6 +132,10 @@ pub struct Request {
 }
 
 impl Operation {
+    /// A peek that only a window compositor answers.
+    pub const fn is_window(self) -> bool {
+        matches!(self, Self::PeekTheme | Self::PeekLook | Self::PeekLookFocus)
+    }
     pub const fn is_peek(self) -> bool {
         matches!(
             self,
@@ -179,6 +193,7 @@ impl Request {
             50 if window => Operation::PeekTheme,
             51 if window => Operation::PeekLook,
             52 if window => Operation::PeekLookFocus,
+            53 if window => Operation::Wait,
             _ => return Err(Error::Malformed),
         };
         let request = Self {
@@ -199,6 +214,7 @@ impl Request {
             Operation::Sample => request.arg0 <= u8::MAX as u64 && request.arg1 <= u8::MAX as u64,
             Operation::Change => Change::decode(request.arg0).is_some() && request.arg1 == 0,
             Operation::Focus => request.arg1 == 0,
+            Operation::Wait => request.arg0 <= ANY_FOCUS && request.arg1 == 0,
             Operation::ClientDead | Operation::Ack => request.arg0 != 0 && request.arg1 == 0,
             Operation::SourceDead
             | Operation::CompositorDead
@@ -298,6 +314,28 @@ pub fn failure(request: Request, client: u64, error: Error) -> [u8; SIZE] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wait_is_window_only_and_names_a_known_focus() {
+        for (arg0, arg1, valid) in [
+            (0, 0, true),
+            (1, 0, true),
+            (ANY_FOCUS, 0, true),
+            (3, 0, false),
+            (0, 1, false),
+        ] {
+            let request = Request {
+                operation: Operation::Wait,
+                id: 1,
+                epoch: 7,
+                arg0,
+                arg1,
+            };
+            let raw = request.encode();
+            assert_eq!(Request::decode_window(&raw, 7).is_ok(), valid);
+            assert_eq!(Request::decode(&raw, 7), Err(Error::Malformed));
+        }
+    }
 
     #[test]
     fn focus_peek_is_window_only_epoch_bound_and_argument_free() {

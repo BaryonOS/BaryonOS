@@ -3,6 +3,7 @@ import importlib.util
 import os
 import sys
 import tempfile
+import threading
 import tomllib
 import unittest
 from pathlib import Path
@@ -227,6 +228,32 @@ class DocumentAppBuild(unittest.TestCase):
                 self.assertEqual(fixture.exists(), app == "image-viewer")
 
 
+    def test_serial_profiles_share_only_the_private_target_workspace_path(self):
+        with checkout_fixture() as tmp:
+            root = Path(tmp)
+            example = builder.ROOT / "sdk/examples/calculator"
+            inputs = {Path("sdk/examples/calculator/Cargo.toml")}
+            env = {"NOS_TARGET_DIR": str(root / "target")}
+            with patch.object(builder, "sources", return_value=inputs):
+                with patch.dict(os.environ, NOS_BUILD_DIR=str(root / "readonly")):
+                    with builder.native_workspace(example, env, "native") as first:
+                        with builder.native_workspace(example, env, "native") as concurrent:
+                            self.assertNotEqual(first, concurrent)
+                        self.assertTrue((first / "Cargo.toml").is_file())
+                self.assertFalse(first.exists())
+                with patch.dict(os.environ, NOS_BUILD_DIR=str(root / "documents")):
+                    with builder.native_workspace(example, env, "native") as second:
+                        self.assertEqual(second, first)
+                    with builder.native_workspace(example, {}, "native") as default:
+                        self.assertTrue(default.is_relative_to(root / "documents"))
+                    env["NOS_TARGET_DIR"] = str(root / "installer")
+                    with builder.native_workspace(example, env, "native") as isolated:
+                        self.assertNotEqual(isolated, first)
+                    (root / "link").symlink_to(root / "target", target_is_directory=True)
+                    env["NOS_TARGET_DIR"] = str(root / "link")
+                    with self.assertRaises(ValueError), builder.native_workspace(example, env, "native"):
+                        self.fail("accepted a symlinked target")
+
     def test_isolated_workspace_tracks_inputs_without_unrelated_kernel_edits(self):
         with checkout_fixture() as tmp:
             root = Path(tmp)
@@ -303,6 +330,84 @@ class DocumentAppBuild(unittest.TestCase):
                 self.assertEqual(command[2], "rustc")
                 self.assertEqual(command[-3:], ["--", "-C", f"link-arg=-T{path.parent / 'linker.ld'}"])
                 self.assertNotIn("link-arg=-T", run.call_args.kwargs["env"]["CARGO_ENCODED_RUSTFLAGS"])
+
+    def test_desktop_build_joins_both_workers_before_publishing(self):
+        apps = ("image-viewer", "table-editor", "diagnostics-help")
+        overlap = threading.Barrier(2, timeout=5)
+        calls = {}
+
+        def build(command, label, *, extra_env):
+            package = Path(command[2]).parent.name
+            self.assertEqual(extra_env["CARGO_BUILD_JOBS"], "2")
+            self.assertNotIn(package, calls)
+            calls[package] = threading.get_ident()
+            if package in (first, "keyring"):
+                overlap.wait()
+            if package == "window-session":
+                raise RuntimeError("compositor build failed")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            for app in (*apps, "volume-docs", "keyring", "materiaal", "input-service", "calculator", "window-session"):
+                script = root / "sdk/examples" / app / "linker.ld"
+                script.parent.mkdir(parents=True)
+                script.write_bytes(app.encode())
+            with (patch.multiple(builder, ROOT=root, BUILD=root / "build", TARGET=root / "target"),
+                  patch.object(run_fpu, "ROOT", root), patch.object(builder, "publish") as publish,
+                  patch.object(os, "sched_getaffinity", return_value=set(range(4)), create=True),
+                  patch.dict(os.environ, {}, clear=True), patch.object(builder, "run_logged", side_effect=build)):
+                first = "image-viewer"
+                with self.assertRaisesRegex(RuntimeError, "compositor build failed"):
+                    builder.build_users(window_session=True, image_viewer=True)
+                publish.assert_not_called()
+                self.assertEqual(len({calls[app] for app in apps}), 1)
+                self.assertNotEqual(calls["keyring"], calls["image-viewer"])
+                self.assertIn("calculator", calls)
+
+                # Plain probes have no shared document target. The compositor
+                # can start immediately, alongside the service builds.
+                first = "window-session"
+                calls.clear()
+                with self.assertRaisesRegex(RuntimeError, "compositor build failed"):
+                    builder.build_users(window_session=True, fault_injection=True)
+                publish.assert_not_called()
+                self.assertEqual(set(calls), {"window-session", "keyring", "volume-docs",
+                                              "materiaal", "input-service", "calculator"})
+                self.assertNotEqual(calls["keyring"], calls["window-session"])
+
+                def fail_both(command, label, *, extra_env):
+                    overlap.wait()
+                    raise RuntimeError(label)
+
+                with patch.object(builder, "run_logged", side_effect=fail_both):
+                    with self.assertRaisesRegex(RuntimeError, "build-materiaal-window-session") as caught:
+                        builder.build_users(window_session=True, fault_injection=True)
+                    self.assertEqual(str(caught.exception.__context__), "build-materiaal-keyring")
+                    publish.assert_not_called()
+
+                # An explicit Cargo budget or a small CPU set keeps the serial path.
+                for documents in (True, False):
+                    for cpus, env in ((4, {"CARGO_BUILD_JOBS": "1"}), (3, {})):
+                        with (self.subTest(documents=documents, cpus=cpus),
+                              patch.dict(os.environ, env),
+                              patch.object(os, "sched_getaffinity", return_value=set(range(cpus))),
+                              patch.object(builder, "run_logged", side_effect=RuntimeError("serial")) as serial):
+                            with self.assertRaisesRegex(RuntimeError, "serial"):
+                                builder.build_users(window_session=True, image_viewer=documents)
+                            serial.assert_called_once()
+                            self.assertNotIn("CARGO_BUILD_JOBS", serial.call_args.kwargs["extra_env"])
+                            self.assertEqual(serial.call_args.args[1], "build-materiaal-keyring")
+
+                with (patch.object(os, "sched_getaffinity", side_effect=OSError("unavailable")) as affinity,
+                      patch.object(builder, "run_logged", side_effect=RuntimeError("serial")) as serial):
+                    with self.assertRaisesRegex(RuntimeError, "serial"):
+                        builder.build_users(window_session=True)
+                    serial.assert_called_once()
+                    self.assertNotIn("CARGO_BUILD_JOBS", serial.call_args.kwargs["extra_env"])
+                    affinity.reset_mock()
+                    with patch.dict(os.environ, {"MAKEFLAGS": "-j1"}), self.assertRaisesRegex(RuntimeError, "serial"):
+                        builder.build_users(window_session=True)
+                    affinity.assert_not_called()
 
     def test_target_is_private_and_tracks_linker_changes(self):
         apps = ("image-viewer", "table-editor", "diagnostics-help")

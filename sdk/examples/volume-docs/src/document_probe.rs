@@ -199,7 +199,7 @@ fn first() {
         rights: Rights::SEND,
     };
     check!(carrier.push_cap(own).is_ok());
-    let access = nieuw_os_sdk_runtime::Error::Kernel(Status::Access as i64);
+    let access = nieuw_os_sdk_runtime::Error::Kernel(Status::Access as i16);
     check!(native::send(send, &carrier) == Err(access));
     check!(d.save(0, 1) == Ok(()) && d.holds(0, 2));
     done(1, 1);

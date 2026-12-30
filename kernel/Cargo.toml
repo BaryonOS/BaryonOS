@@ -229,6 +229,8 @@ monotonic-clock = ["milestone-m3"]
 # Optional bounded IPC waits; no legacy profile changes its ABI or idle path.
 ipc-wait = ["milestone-m4", "monotonic-clock"]
 native-ipc-wait = ["native-sdk-app", "ipc-wait"]
+# Planted fault: a wait changes the permission state, so the comparison of the gate must stop.
+test-ipc-wait-authority-change = ["native-ipc-wait"]
 # The CRB transport alone; the product window session uses it without the TEST manifest.
 tpm-crb-core = ["dep:nieuw-os-tpm-crb"]
 native-tpm-crb = ["native-ipc-wait", "tpm-crb-core"]

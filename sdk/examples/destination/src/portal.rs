@@ -460,18 +460,18 @@ mod tail {
 
     /// capability_core: Access (a right the handle lacks), BadHandle (not in
     /// this process's table), Revoked (a revoked delegation).
-    const ACCESS: i64 = -5;
-    const BAD_HANDLE: i64 = -4;
-    const REVOKED: i64 = -10;
+    const ACCESS: i16 = -5;
+    const BAD_HANDLE: i16 = -4;
+    const REVOKED: i16 = -10;
     /// destination Status::Access.
     const DENIED: i32 = -5;
     /// Above every request ID of the upload (one per APPEND, a few hundred).
     const FIRST_PROBE: u64 = 1_000_000;
 
-    fn refused<T>(result: Result<T, Error>, want: i64, probe: u64) {
+    fn refused<T>(result: Result<T, Error>, want: i16, probe: u64) {
         match result {
             Err(Error::Kernel(code)) if code == want => {}
-            Err(Error::Kernel(code)) => fail(1000 * probe + code.unsigned_abs()),
+            Err(Error::Kernel(code)) => fail(1000 * probe + u64::from(code.unsigned_abs())),
             _ => fail(1000 * probe),
         }
     }

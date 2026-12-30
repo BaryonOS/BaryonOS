@@ -256,7 +256,7 @@ impl Transport for Port {
                 endpoint.handle().raw(),
                 &Message::decode(message.as_bytes()).unwrap(),
             )
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
     fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, RuntimeError> {
         if endpoint.handle().raw() == projects::RECEIVE_HANDLE {
@@ -267,7 +267,7 @@ impl Transport for Port {
         let message = h
             .engine
             .receive(1, endpoint.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         let mut bytes = message.encode();
         if h.wrong_reply {
             // From the service itself, with a tag that it never sends. The
@@ -284,7 +284,7 @@ impl Transport for Port {
         h.closed.push(handle.raw());
         h.engine
             .close(1, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
 }
 pub fn volume_endpoints(host: &Rc<RefCell<Host>>) -> (SendEndpoint, ReceiveEndpoint) {

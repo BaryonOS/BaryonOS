@@ -152,7 +152,7 @@ fn raw_wait(args: [u64; 6]) -> Result<u64, Error> {
     decode_return(primary as i64, secondary)
 }
 
-fn raw_error(args: [u64; 6], expected: i64, code: u64) {
+fn raw_error(args: [u64; 6], expected: i16, code: u64) {
     check(raw_wait(args) == Err(Error::Kernel(expected)), code);
 }
 

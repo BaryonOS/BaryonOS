@@ -170,6 +170,7 @@ pub(super) fn manifest(s: &mut State) {
     e.close(init, root).unwrap();
     let issue = e.create_session_issue(init).unwrap();
     super::super::session::set_issuer(INIT, init);
+    super::preferences::issuer(init, issue);
     put(s, INIT, INIT_RECEIVE, receive);
     put(s, INIT, INIT_ISSUE, issue);
     epoch(s);
@@ -178,6 +179,7 @@ pub(super) fn manifest(s: &mut State) {
 
 /// For init, to refuse an old sign-in early. The decision is that of [`current`].
 pub(in crate::m2::m3) fn epoch(s: &State) {
+    super::preferences::epoch(s);
     if alive(s, INIT) {
         put(s, INIT, INIT_EPOCH, s.auth.epoch());
     }

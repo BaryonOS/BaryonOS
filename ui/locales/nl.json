@@ -541,12 +541,12 @@
   "show_desktop": {
    "text": "Bureaublad tonen",
    "source": "9ecd6894",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "restore_windows": {
    "text": "Vensters herstellen",
    "source": "774434d4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "desktop": {
    "text": "Bureaublad",
@@ -601,12 +601,12 @@
   "editor_column": {
    "text": "Kolom",
    "source": "3fdc9a58",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_characters": {
    "text": "Tekens",
    "source": "6fac39e2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_back": {
    "text": "Terug",
@@ -731,12 +731,12 @@
   "fs_byte": {
    "text": "byte",
    "source": "1c31626f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_bytes": {
    "text": "bytes",
    "source": "277089d9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_discard": {
    "text": "Wijzigingen verwerpen",
@@ -841,17 +841,17 @@
   "fs_purge_all": {
    "text": "Alles wissen",
    "source": "97811183",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_purge_count": {
    "text": "Te verwijderen bestanden:",
    "source": "849f4b13",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_purge_all_warning": {
    "text": "Dit is onomkeerbaar. Sporen kunnen op de schijf blijven.",
    "source": "fbc6f2b2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_erase": {
    "text": "Wissen",
@@ -866,7 +866,7 @@
   "fs_duplicate": {
    "text": "Dupliceren",
    "source": "02cdaabf",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_moved_to_deleted": {
    "text": "Verplaatst naar Recent verwijderd.",
@@ -1231,17 +1231,17 @@
   "fs_answer_unknown": {
    "text": "Het is onbekend of de laatste wijziging is opgeslagen.",
    "source": "3130dc90",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_copy_ungrouped": {
    "text": "Kopie opgeslagen, maar misschien niet in hetzelfde project.",
    "source": "97b301ad",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_copy_ungrouped_compact": {
    "text": "Kopie bewaard. Controleer project.",
    "source": "8652a8b4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "assignment_failed": {
    "text": "Project opgeslagen. Document ongewijzigd. Open het opnieuw en probeer het nog eens.",
@@ -1431,37 +1431,37 @@
   "windows_beside": {
    "text": "Naast elkaar",
    "source": "a3d7b387",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "windows_above": {
    "text": "Boven elkaar",
    "source": "a306a9f9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "windows_swap": {
    "text": "Plaats wisselen",
    "source": "ea996f3a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "windows_choose": {
    "text": "Venster kiezen…",
    "source": "3b2ee498",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "windows_beside_none": {
    "text": "Geen tweede venster",
    "source": "5e84d4e1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "windows_beside_fixed": {
    "text": "Vaste grootte",
    "source": "1a1f61ae",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "windows_beside_room": {
    "text": "Geen plaats voor beide",
    "source": "f7b7d79f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "show_windows": {
    "text": "Alle vensters tonen",
@@ -1891,12 +1891,12 @@
   "setup_slow": {
    "text": "Opslaan duurt langer dan normaal. Laat de computer aan.",
    "source": "4606c961",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "setup_unknown": {
    "text": "Het is niet bekend of het profiel is opgeslagen.",
    "source": "dad6792d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_key": {
    "text": "Je herstelsleutel",
@@ -1916,17 +1916,17 @@
   "recovery_extend": {
    "text": "Tijd bijna om. F3: +10 min",
    "source": "2b3f36e0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_extended": {
    "text": "10 minuten extra.",
    "source": "f5b20265",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_retry": {
    "text": "Geen extra tijd. Probeer opnieuw.",
    "source": "826d6ff9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_making": {
    "text": "Je herstelsleutel wordt gemaakt",
@@ -2021,7 +2021,7 @@
   "undo_change": {
    "text": "Laatste wijziging ongedaan maken",
    "source": "1095dd19",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_already_default": {
    "text": "Standaardwaarden al actief.",
@@ -2116,12 +2116,12 @@
   "divider_hint": {
    "text": "Verdeling · Pijlen 5% · Shift voor kleine stappen · Home/End grenzen · Enter bewaren · Esc terug",
    "source": "32404a2e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "divider_hint_short": {
    "text": "Verdelen · Home/End · Enter · Esc",
    "source": "b432b89a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "size_hint_short": {
    "text": "Grootte · Enter bewaren · Esc terug",
@@ -2131,37 +2131,37 @@
   "app_stopped": {
    "text": "Deze app is gestopt.",
    "source": "b18e1419",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "app_loss": {
    "text": "Niet-opgeslagen wijzigingen kunnen weg zijn.",
    "source": "23b152c8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "app_open_again": {
    "text": "Opnieuw openen",
    "source": "ecae00bf",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "app_starting": {
    "text": "Wordt gestart…",
    "source": "bbe5fc3b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "app_not_started": {
    "text": "Deze app is niet gestart.",
    "source": "82bd2841",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "app_too_often": {
    "text": "Te vaak gestart. Wacht een minuut.",
    "source": "800c59f3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "app_no_room": {
    "text": "Maak eerst een ander venster kleiner.",
    "source": "b0c7d5ca",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "quantum_run": {
    "text": "Lokale quantumsimulatie starten",
@@ -2313,6 +2313,101 @@
    "source": "5b762ad5",
    "status": "ai-verified"
   },
+  "no_input": {
+   "text": "Geen toetsenbord of muis werkt",
+   "source": "a4d9d3d6",
+   "status": "machine-translated"
+  },
+  "no_input_found": {
+   "text": "Baryon OS heeft geen toetsenbord of muis gevonden die het kan gebruiken.",
+   "source": "14900b50",
+   "status": "machine-translated"
+  },
+  "no_input_connect": {
+   "text": "Sluit een toetsenbord of muis rechtstreeks aan op deze computer. Dit scherm sluit dan vanzelf.",
+   "source": "cfe93dac",
+   "status": "machine-translated"
+  },
+  "no_input_off": {
+   "text": "Houd de aan-uitknop ingedrukt tot het scherm donker wordt om de computer uit te zetten.",
+   "source": "da159f5b",
+   "status": "machine-translated"
+  },
+  "usb_rule": {
+   "text": "USB is uit. Baryon OS zet USB alleen aan als de computer USB-apparaten uit zijn geheugen kan houden.",
+   "source": "19ac3a28",
+   "status": "machine-translated"
+  },
+  "usb_later": {
+   "text": "Je kunt er nu niets aan veranderen. Een latere versie van Baryon OS ondersteunt deze computer misschien wel.",
+   "source": "42766f65",
+   "status": "machine-translated"
+  },
+  "usb_u0_why": {
+   "text": "USB is uit. De reden is niet bekend.",
+   "source": "bced3251",
+   "status": "machine-translated"
+  },
+  "usb_u1_why": {
+   "text": "Deze computer biedt die bescherming niet aan. Ze kan uit staan of ontbreken.",
+   "source": "840c8125",
+   "status": "machine-translated"
+  },
+  "usb_u1_do": {
+   "text": "Open de instellingen van de computer (firmware) en zet VT-d (Intel) of IOMMU (AMD) aan. Kun je dit niet vinden, vraag het dan aan de fabrikant van de computer.",
+   "source": "e0f31eaf",
+   "status": "machine-translated"
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS kent de bescherming in deze computer nog niet.",
+   "source": "fd8a6334",
+   "status": "machine-translated"
+  },
+  "usb_u3_why": {
+   "text": "In deze computer deelt USB die bescherming mogelijk met het scherm. Baryon OS kan ze nog niet scheiden.",
+   "source": "ad0d742d",
+   "status": "machine-translated"
+  },
+  "usb_u4_why": {
+   "text": "De firmware van deze computer houdt een deel van het geheugen vrij voor een ander apparaat of voor zichzelf. Baryon OS kan dat niet veilig scheiden.",
+   "source": "3c436b7a",
+   "status": "machine-translated"
+  },
+  "usb_u5_why": {
+   "text": "De bescherming in deze computer doet niet alles wat Baryon OS nodig heeft.",
+   "source": "e25616b8",
+   "status": "machine-translated"
+  },
+  "usb_u6_why": {
+   "text": "Die bescherming is al in gebruik en Baryon OS neemt haar niet over.",
+   "source": "6f51150d",
+   "status": "machine-translated"
+  },
+  "usb_u7_why": {
+   "text": "USB is uit, omdat de firmware de USB-poorten niet heeft vrijgegeven.",
+   "source": "fdec9731",
+   "status": "machine-translated"
+  },
+  "usb_u8_why": {
+   "text": "USB is uit. De USB-poorten van deze computer zijn aangesloten op een manier die Baryon OS nog niet ondersteunt.",
+   "source": "f183dd53",
+   "status": "machine-translated"
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS heeft geen USB-poorten gevonden van een soort die het ondersteunt.",
+   "source": "c6c260cc",
+   "status": "machine-translated"
+  },
+  "usb_u10_why": {
+   "text": "Dezelfde bescherming zou de schijf stoppen waarvan Baryon OS draait.",
+   "source": "4cfd9a49",
+   "status": "machine-translated"
+  },
+  "usb_u11_why": {
+   "text": "USB is uit. De USB-poorten gebruiken geheugenadressen die Baryon OS niet veilig kan bereiken.",
+   "source": "c1b2e9cd",
+   "status": "machine-translated"
+  },
   "notifications": {
    "text": "Meldingen · Alt+N",
    "source": "048f0339",
@@ -2431,27 +2526,47 @@
   "quick_controls": {
    "text": "Snelknoppen",
    "source": "4b79a9d9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "edit_pins": {
    "text": "Knoppen kiezen",
    "source": "1f6956ed",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "finish_pins": {
    "text": "Klaar",
    "source": "11a6767d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pins_scope": {
    "text": "Vastgezet tot je het scherm vergrendelt of je afmeldt.",
    "source": "6835cd69",
-   "status": "machine-translated"
+   "status": "ai-verified"
+  },
+  "pins_loading": {
+   "text": "Knoppen laden…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Je vastgezette knoppen zijn opgeslagen in je account.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Knoppen niet bevestigd. Probeer opnieuw te laden.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Opnieuw laden",
+   "source": "d08340b9",
+   "status": "ai-verified"
   },
   "choose_pins": {
    "text": "Kies welke instellingen je vastzet of losmaakt. De waarden blijven gelijk.",
    "source": "c5782d40",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "about": {
    "text": "Over Baryon OS",
@@ -2481,17 +2596,17 @@
   "motion_normal": {
    "text": "Normale beweging gebruiken",
    "source": "067a6c95",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "motion_stop": {
    "text": "Animaties stoppen",
    "source": "1c509382",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "motion_stopped": {
    "text": "Animaties uit",
    "source": "37a8b9e7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reduce_on": {
    "text": "Beweging verminderen · Aan",
@@ -2561,57 +2676,57 @@
   "review_blank": {
    "text": "Schermtimer bekijken",
    "source": "9ae436d8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "blank_proposal": {
    "text": "Scherm uit",
    "source": "d658cfab",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keep_blank_never": {
    "text": "Behoud · Nooit",
    "source": "6630225d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keep_blank_1": {
    "text": "Behoud · 1 min",
    "source": "6abe9446",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keep_blank_5": {
    "text": "Behoud · 5 min",
    "source": "e15ddc65",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keep_blank_15": {
    "text": "Behoud · 15 min",
    "source": "bd9a5453",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keep_blank_60": {
    "text": "Behoud · 60 min",
    "source": "0176714a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "apply_blank_1": {
    "text": "Kies · 1 min",
    "source": "3afdaa05",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "apply_blank_5": {
    "text": "Kies · 5 min",
    "source": "3c894fe8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "apply_blank_15": {
    "text": "Kies · 15 min",
    "source": "683d463a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "apply_blank_60": {
    "text": "Kies · 60 min",
    "source": "4f8ddef8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "blank_never": {
    "text": "Zwart scherm · Nooit",
@@ -2786,27 +2901,27 @@
   "zone_utc": {
    "text": "Tijdzone · Wereldtijd (UTC)",
    "source": "122d69d9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "zone_azores": {
    "text": "Tijdzone · Azoren",
    "source": "b98229b4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "zone_western": {
    "text": "Tijdzone · Lissabon, Londen",
    "source": "2568147f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "zone_central": {
    "text": "Tijdzone · Berlijn, Parijs",
    "source": "fb12fdf3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "zone_eastern": {
    "text": "Tijdzone · Athene, Helsinki",
    "source": "91a08fdb",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "input": {
    "text": "Toetsenbord en muis",
@@ -2816,6 +2931,11 @@
   "guest_warning": {
    "text": "VM-preview · schermbediening is geen accountbeveiliging",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Aanmelden versleutelt je bestanden nog niet",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {
@@ -2851,22 +2971,22 @@
   "move_up": {
    "text": "Naar boven",
    "source": "c66feb5e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "move_down": {
    "text": "Naar beneden",
    "source": "40bb50da",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "tab_key": {
    "text": "Tab",
    "source": "90ddf196",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "escape_key": {
    "text": "Escape",
    "source": "037c9684",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "move_left": {
    "text": "Naar links",
@@ -2951,12 +3071,12 @@
   "fs_change_lost": {
    "text": "De laatst opgeslagen wijziging kan ontbreken. Controleer je nieuwste bestanden.",
    "source": "c1e2fe35",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_change_lost_compact": {
    "text": "De laatste wijziging kan ontbreken.",
    "source": "0ba3b147",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ask_restore": {
    "text": "Oudere versie terugzetten?",
@@ -3036,27 +3156,27 @@
   "sheets_nothing_to_undo": {
    "text": "Niets om ongedaan te maken",
    "source": "83290078",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_nothing_to_redo": {
    "text": "Niets om opnieuw te doen",
    "source": "4aaf2710",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_pin": {
-    "text": "Vastzetten",
-    "source": "ff1cee74",
-    "status": "machine-translated"
+   "text": "Vastzetten",
+   "source": "ff1cee74",
+   "status": "ai-verified"
   },
   "sheets_unpin": {
-    "text": "Losmaken",
-    "source": "ee3c7161",
-    "status": "machine-translated"
+   "text": "Losmaken",
+   "source": "ee3c7161",
+   "status": "ai-verified"
   },
   "sheets_pins_full": {
-    "text": "3 vast",
-    "source": "ac95d81a",
-    "status": "machine-translated"
+   "text": "3 vast",
+   "source": "ac95d81a",
+   "status": "ai-verified"
   },
   "sheets_keep": {
    "text": "Mijn tekst open houden",
@@ -3106,27 +3226,27 @@
   "sheet_target": {
    "text": "Kies doel",
    "source": "8e331a71",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheet_target_hint": {
    "text": "Typ het gewenste resultaat.",
    "source": "a0793d1c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheet_no_target": {
    "text": "Geen betere waarde gevonden.",
    "source": "d4f0b979",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheet_use": {
    "text": "Gebruik",
    "source": "c36d819e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheet_leave": {
    "text": "Behoud",
    "source": "77096d02",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_text_limit": {
    "text": "tabel heeft te veel tekst",
@@ -3161,7 +3281,7 @@
   "sheets_gone_reference": {
    "text": "verwijzing naar verwijderde cel",
    "source": "0cab132f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_unclear_comma": {
    "text": "onduidelijke komma; gebruik ;",
@@ -3421,37 +3541,37 @@
   "ins_cannot": {
    "text": "Baryon OS kan nu niet worden geïnstalleerd",
    "source": "41923bbd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_do": {
    "text": "Wat je kunt doen",
    "source": "f42148c5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_keep_code": {
    "text": "Code bewaren",
    "source": "ece16815",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_code": {
    "text": "Code voor hulp:",
    "source": "0961fa85",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_photo": {
    "text": "Maak een foto van de pagina, schrijf de code op of lees hem voor. Op deze pagina staan geen apparaatkenmerken.",
    "source": "f3831a5e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_off_and_on": {
    "text": "Zet de computer helemaal uit, wacht even en start hem opnieuw.",
    "source": "d73ca7aa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_ask_help": {
    "text": "Bewaar de code en vraag om hulp als je Baryon OS nog steeds niet kunt installeren.",
    "source": "5324a313",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_keep_chip": {
    "text": "Wis de beveiligingschip niet. Die kan de enige sleutel tot bestanden op deze computer bevatten.",
@@ -3461,92 +3581,92 @@
   "ins_chip_why": {
    "text": "Baryon OS bewaart de sleutel van je bestanden in de beveiligingschip.",
    "source": "5f3d89a5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_c0_why": {
    "text": "De installatie kan niet beginnen. De reden is niet bekend.",
    "source": "e3f29f56",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_c1_do": {
    "text": "Zet de beveiligingschip aan in de instellingen van de computer (firmware). Hij kan TPM 2.0, PTT of fTPM heten. Staat hij er niet, vraag het dan aan de maker van de computer.",
    "source": "f974acb1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_c1_why": {
    "text": "De firmware biedt geen beveiligingschip (TPM 2.0) aan. Misschien staat hij uit, misschien ontbreekt hij.",
    "source": "c45976fb",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_c2_do": {
-   "text": "Wil je de Baryon OS gebruiken die al op deze computer staat, haal dan de installatieschijf eruit en start opnieuw.",
+   "text": "Wil je het Baryon OS gebruiken dat al op deze computer staat, haal dan de installatieschijf eruit en start opnieuw.",
    "source": "a62c780a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_c2_why": {
    "text": "Baryon OS is al eerder op deze computer geïnstalleerd. Of die schijf er nog is, is niet bekend.",
    "source": "c08153cc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_c3_do": {
    "text": "Heb je nog een schijf met Baryon OS, start de computer dan vanaf die schijf.",
    "source": "c9fc4ca8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_c3_why": {
    "text": "In de beveiligingschip staan nog gegevens van een eerdere installatie. Bij welke schijf ze horen, is niet bekend.",
    "source": "b843ef6b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_c4_why": {
    "text": "De beveiligingschip doet niet wat de installatie nodig heeft. Dat kan komen door een wachtwoord, een instelling of te weinig ruimte. Welke van de drie is niet bekend.",
    "source": "eeb24e9e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_c5_why": {
    "text": "De firmware heeft een stap niet uitgevoerd die de installatie nodig heeft. Waarom is niet bekend.",
    "source": "00bd9e15",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_c6_do": {
    "text": "Maak de installatieschijf opnieuw met de nieuwste versie. Gebruik daarvoor een andere computer.",
    "source": "6333bce8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_c6_why": {
    "text": "Op deze installatieschijf staat geen versie die hier kan worden geïnstalleerd. Hij kan te oud, beschadigd of veranderd zijn.",
    "source": "7724897a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_d1_do": {
    "text": "Controleer of de schijf is aangesloten. Zet de computer uit voordat je hem opent. Mogelijk ondersteunt Baryon OS deze schijf nog niet.",
    "source": "1e93da05",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_d1_why": {
    "text": "Baryon OS heeft in deze computer geen schijf gevonden die het kan gebruiken.",
    "source": "f97b38d0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_d2_do": {
    "text": "Gebruik een andere schijf met logische sectoren van 512 bytes. Formatteer deze schijf niet.",
    "source": "d7bc9c1c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_d2_why": {
    "text": "Deze schijf gebruikt logische sectoren van 4096 bytes. Baryon OS kan hier nog niet op worden geïnstalleerd.",
    "source": "acd31334",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_d3_do": {
    "text": "Zet de computer uit en sluit een andere lege schijf aan. Wis geen van beide schijven.",
    "source": "af775336",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_d3_why": {
    "text": "Een andere schijf heeft dezelfde ID als de installatieschijf. Kopieën delen deze ID.",
    "source": "4d4e6a3b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_part_scan": {
    "text": "De hele schijf lezen",
@@ -3691,12 +3811,12 @@
   "sheets_saving": {
    "text": "Spreadsheets kan nu geen ander bestand openen. Kijk eerst daar.",
    "source": "6b8bd9cc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_saving_compact": {
    "text": "Spreadsheets is nog bezig.",
    "source": "d57bb59b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_closed_compact": {
    "text": "Spreadsheets is gesloten.",
@@ -3726,22 +3846,22 @@
   "calculator_memory": {
    "text": "Geheugen",
    "source": "c3963aed",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calculator_memory_empty": {
    "text": "Niets in het geheugen",
    "source": "6060092d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calculator_memory_store": {
    "text": "Opslaan",
    "source": "ee7da936",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calculator_memory_full": {
    "text": "Het geheugen is vol. Wis het eerst.",
    "source": "dfbce41e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "photos_denied": {
    "text": "Toegang tot deze afbeelding is geweigerd.",
@@ -3816,22 +3936,22 @@
   "photos_zoom_in": {
    "text": "Inzoomen",
    "source": "0e47f09a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "photos_zoom_out": {
    "text": "Uitzoomen",
    "source": "bc7b631a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "photos_rotate": {
    "text": "Draaien",
    "source": "c3613b17",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "photos_fit": {
    "text": "Passend",
    "source": "9f872ed4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "downloads_title": {
    "text": "Downloadportaal",
@@ -4446,37 +4566,37 @@
   "text_size_100": {
    "text": "Tekstgrootte · 100%",
    "source": "93bc5daa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "text_size_125": {
    "text": "Tekstgrootte · 125%",
    "source": "47ff7fe6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "text_size_150": {
    "text": "Tekstgrootte · 150%",
    "source": "c41a41cd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "text_size_200": {
    "text": "Tekstgrootte · 200%",
    "source": "1343b88a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "space_used": {
    "text": "Bezet",
    "source": "ae7d8dfa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "space_free": {
    "text": "Vrij",
    "source": "f411a1fb",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "quota_left": {
    "text": "Quotum over",
    "source": "2c338e96",
-   "status": "machine-translated"
+   "status": "ai-verified"
   }
  }
 }

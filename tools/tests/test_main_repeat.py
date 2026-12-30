@@ -1,5 +1,6 @@
 """main leaves out only what the queue passed on the same commit; the full round repeats it."""
 
+import base64
 import io
 import pathlib
 import sys
@@ -17,6 +18,7 @@ import main_repeat  # noqa: E402
 
 REPO, SHA = "o/r", "a" * 40
 FLOW = ".github/workflows/nas-core.yml"
+WINDOW = ".github/workflows/native-window-session.yml"
 ENV = {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main", "GITHUB_RUN_ATTEMPT": "1",
        "GITHUB_REPOSITORY": REPO, "GITHUB_SHA": SHA, "WORKFLOW": FLOW, "GH_TOKEN": "t"}
 
@@ -50,7 +52,25 @@ class Api:
         self.jobs[number] = [self.restarted]
 
 
+class WindowApi(Api):
+    """Expand a complete run using the catalogue and keep explicit omissions in short listings."""
+
+    def get(self, path):
+        if "/jobs?" not in path:
+            return super().get(path)
+        jobs = super().get(path)["jobs"]
+        jobs[0]["name"] = "native-window-session merge-group gate"
+        if len(jobs) > 1 and all(j["conclusion"] == "success" for j in jobs):
+            catalogue = ci_impact.load_catalogue_text((ROOT / ci_impact.CATALOGUE_PATH).read_text())
+            jobs = [{"name": x["check_name"], "conclusion": "success"}
+                    for x in ci_impact.executions(catalogue) if x["workflow"]["path"] == WINDOW]
+        return {"total_count": len(jobs), "jobs": jobs}
+
+
 class GateTests(TestCase):
+    def setUp(self):
+        self.enterContext(mock.patch.dict(main_repeat.os.environ, GITHUB_SHA=SHA))
+
     def answer(self, runs, jobs, **env):
         return main_repeat.gate({**ENV, **env}, Api(runs, jobs).get)[0]
 
@@ -70,6 +90,50 @@ class GateTests(TestCase):
                 ("a newer run failed", [run(1), run(2, conclusion="failure")], {1: ["success"], 2: ["failure"]})):
             with self.subTest(why=why):
                 self.assertEqual(self.answer(runs, jobs), "true")
+
+    def test_partial_window_run_cannot_replace_the_main_checks(self):
+        runs = [run(path=WINDOW)]
+        for jobs, expected in ((["success", "skipped"], "true"), (["success", "success"], "false")):
+            api = WindowApi(runs, {1: jobs})
+            self.assertEqual(main_repeat.gate(dict(ENV, WORKFLOW=WINDOW), api.get)[0], expected)
+
+    def test_missing_or_duplicated_window_leg_with_a_matching_api_count(self):
+        for duplicate in (True, False):
+            api = WindowApi([run(path=WINDOW)], {1: ["success"]})
+
+            def partial(path):
+                result = api.get(path)
+                if "/jobs?" in path:
+                    jobs = result["jobs"]
+                    jobs.remove({"name": "normal-and-package (2)", "conclusion": "success"})
+                    if duplicate:
+                        jobs.append({"name": "normal-and-package (1)", "conclusion": "success"})
+                    result["total_count"] = len(jobs)
+                return result
+
+            self.assertEqual(main_repeat.gate(dict(ENV, WORKFLOW=WINDOW), partial)[0], "true")
+            with self.assertRaisesRegex(ValueError, "window job"):
+                main_repeat.left_out(partial, REPO, run(1, "push", WINDOW))
+
+    def test_older_release_uses_its_own_window_matrix(self):
+        api = WindowApi([], {1: ["success"]})
+        old = (ROOT / ci_impact.CATALOGUE_PATH).read_bytes().replace(b"normal-and-package (2)",
+                                                                    b"normal-and-package (old)")
+
+        def get(path):
+            if "/jobs?" in path:
+                result = api.get(path)
+                for job in result["jobs"]:
+                    if job["name"] == "normal-and-package (2)":
+                        job["name"] = "normal-and-package (old)"
+                return result
+            self.assertEqual(path, f"/repos/{REPO}/contents/.github/ci-impact.toml?ref={SHA}")
+            return {"encoding": "base64", "content": base64.encodebytes(old).decode()}
+
+        with self.assertRaisesRegex(ValueError, "window job"):
+            main_repeat.left_out(get, REPO, run(1, "push", WINDOW))
+        with mock.patch.dict(main_repeat.os.environ, GITHUB_SHA="b" * 40):
+            self.assertFalse(main_repeat.left_out(get, REPO, run(1, "push", WINDOW)))
 
     def test_restarts_other_refs_and_errors_run_every_job(self):
         passed = ([run()], {1: ["success"]})
@@ -92,6 +156,9 @@ class GateTests(TestCase):
 
 
 class RoundTests(TestCase):
+    def setUp(self):
+        self.enterContext(mock.patch.dict(main_repeat.os.environ, GITHUB_SHA=SHA))
+
     def full(self, api, expected=("nas-core.yml",), limit=10 ** 6):
         clock = iter(range(0, 10 ** 9, 600))
         with redirect_stdout(io.StringIO()), mock.patch.object(main_repeat, "ROUND_SECONDS", limit):
@@ -103,6 +170,30 @@ class RoundTests(TestCase):
         api = Api([run(1, "push"), run(2, "push", real)], {1: ["skipped"], 2: ["success", "skipped"]})
         self.assertEqual(self.full(api), [])
         self.assertEqual(api.posts, [1])
+
+    def test_full_round_restarts_a_partial_window_run_once_and_checks_the_result(self):
+        for still_partial in (False, True):
+            with self.subTest(still_partial=still_partial):
+                api = WindowApi([run(1, "push", WINDOW + "@refs/heads/main")], {1: ["success", "skipped"]})
+                if still_partial:
+                    def restart(path):
+                        api.posts.append(path)
+                        api.runs[0]["run_attempt"] += 1
+                    api.post = restart
+                failures = self.full(api, ("native-window-session.yml",))
+                self.assertEqual(len(api.posts), 1)
+                self.assertEqual([item["id"] for item in failures], [1] if still_partial else [])
+
+    def test_window_replay_requires_an_omission_in_a_successful_run(self):
+        for result, jobs in (("success", ["success"]), ("failure", ["failure", "skipped"])):
+            api = WindowApi([run(1, "push", WINDOW, conclusion=result)], {1: jobs})
+            self.assertEqual(bool(self.full(api, ("native-window-session.yml",))), result == "failure")
+            self.assertEqual(api.posts, [])
+        for jobs in ([], ["success", None], ["skipped", "failure"]):
+            api = WindowApi([run(1, "push", WINDOW)], {1: jobs})
+            with self.assertRaisesRegex(ValueError, "inconsistent window"):
+                self.full(api, ("native-window-session.yml",))
+            self.assertEqual(api.posts, [])
 
     def test_restarts_a_run_that_a_newer_landing_replaced_but_never_a_failure(self):
         ci = ".github/workflows/ci.yml"
@@ -223,6 +314,15 @@ class WorkflowTests(TestCase):
                     starts = [ci_impact.job_runs(jobs, job_id, event) for event in ("merge_group", "push")]
                     self.assertIsNotNone(starts[0])
                     self.assertEqual(starts[0], starts[1])
+
+    def test_every_window_job_is_expected_in_a_full_round(self):
+        workflow = next(w for w in self.catalogue["workflow"] if w["path"] == WINDOW)
+        jobs = {job["id"]: job for job in workflow["job"]}
+        self.assertEqual(set(jobs), set(self.load("native-window-session.yml")["jobs"]))
+        for job_id, job in jobs.items():
+            self.assertEqual(job["activation"], "automatic", job_id)
+            for event in ("push", "merge_group"):
+                self.assertIs(ci_impact.job_runs(jobs, job_id, event), True, (event, job_id))
 
     def test_no_step_tests_less_in_the_queue_than_on_main(self):
         same = ("github.event_name == 'workflow_dispatch' && inputs.full_evidence", '"$GITHUB_EVENT_NAME" != pull_request ')

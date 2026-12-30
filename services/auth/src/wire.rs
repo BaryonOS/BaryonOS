@@ -29,6 +29,9 @@ pub const CONFIRM: u8 = 8;
 /// Extend the copy period of the specified ENROL request (little-endian u64).
 /// GRANTED carries the count (u8) and the new deadline in ticks (little-endian u64).
 pub const EXTEND: u8 = 9;
+/// Only in a recovery start: the ticket of a `VERIFY` with the recovery key and the new
+/// password. `GRANTED` means that the new password counts; no session opens.
+pub const RENEW: u8 = 10;
 
 pub const GRANTED: i32 = 0;
 pub const DENIED: i32 = -1;
@@ -123,6 +126,10 @@ pub enum Request<'a> {
     Activate {
         ticket: &'a [u8; TICKET],
     },
+    Renew {
+        ticket: &'a [u8; TICKET],
+        secret: &'a [u8],
+    },
     Lock {
         reason: Reason,
     },
@@ -190,6 +197,14 @@ pub fn parse(msg: &[u8; SIZE]) -> Option<Request<'_>> {
             },
         }),
         (LIST, 8) if zero(&body[1..]) => Some(Request::List { start: body[0] }),
+        // RENEW: `ticket[32] | secret_len u16 | secret (8..=128)`.
+        (RENEW, n) if n > TICKET + 2 => {
+            let (ticket, rest) = body.split_first_chunk()?;
+            let (length, secret) = rest.split_first_chunk()?;
+            let fits = usize::from(u16::from_le_bytes(*length)) == secret.len()
+                && (MIN_ENROL_SECRET..=MAX_SECRET).contains(&secret.len());
+            fits.then_some(Request::Renew { ticket, secret })
+        }
         // CONFIRM: `len u8 | copy (0..=64)`.
         (CONFIRM, n) if (1..=1 + MAX_COPY).contains(&n) && n == 1 + usize::from(body[0]) => {
             Some(Request::Confirm { copy: &body[1..] })
@@ -286,6 +301,15 @@ pub fn enrol(request_id: u64, name: &[u8], secret: &[u8]) -> Option<[u8; SIZE]> 
     head[0] = name.len() as u8;
     let len = (secret.len() as u16).to_le_bytes();
     message(ENROL, request_id, 0, &[&head, name, &len, secret])
+}
+
+/// Client RENEW request. The caller wipes its own copy of the secret.
+pub fn renew(request_id: u64, ticket: &[u8; TICKET], secret: &[u8]) -> Option<[u8; SIZE]> {
+    if !(MIN_ENROL_SECRET..=MAX_SECRET).contains(&secret.len()) {
+        return None;
+    }
+    let len = (secret.len() as u16).to_le_bytes();
+    message(RENEW, request_id, 0, &[ticket, &len, secret])
 }
 
 /// Client CONFIRM request. The caller wipes its own copy.

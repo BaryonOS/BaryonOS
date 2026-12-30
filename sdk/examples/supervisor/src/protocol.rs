@@ -81,12 +81,12 @@ impl Frame {
 
 /// Expected kernel error codes for the denied checks, shared by the three
 /// programs so the supervisor can total them. Each entry is (label, code).
-pub const EBADHANDLE: i64 = -4;
-pub const EACCESS: i64 = -5;
-pub const ETYPE: i64 = -6;
-pub const EQUOTA: i64 = -7;
-pub const ECLOSED: i64 = -9;
-pub const EINVAL: i64 = -1;
+pub const EBADHANDLE: i16 = -4;
+pub const EACCESS: i16 = -5;
+pub const ETYPE: i16 = -6;
+pub const EQUOTA: i16 = -7;
+pub const ECLOSED: i16 = -9;
+pub const EINVAL: i16 = -1;
 
 #[cfg(test)]
 mod tests {

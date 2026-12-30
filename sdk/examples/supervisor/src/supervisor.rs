@@ -72,7 +72,7 @@ fn send_bounded(endpoint: SendEndpoint, message: &Outgoing) -> Result<(), Error>
     Err(Error::Kernel(-13))
 }
 
-fn kernel_code<T>(result: Result<T, Error>) -> i64 {
+fn kernel_code<T>(result: Result<T, Error>) -> i16 {
     match result {
         Ok(_) => 0,
         Err(Error::Kernel(code)) => code,

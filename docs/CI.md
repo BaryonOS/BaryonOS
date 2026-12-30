@@ -82,6 +82,22 @@ using those values for capacity planning.
 The rules limit test runs, not parallel work. CI adjusts the numbers when the measured capacity
 changes.
 
+**Avoid a second group build.** Before adding a ready change, the ordinary Monitor
+snapshot can also show unresolved review conversations on entries ahead of it
+(`mergeQueue.entries.nodes.pullRequest.reviewThreads`). A late comment can still
+block an entry after its tests pass. For example, [two open conversations on
+#2254](https://github.com/BaryonOS/BaryonOS/actions/runs/52792721843/job/163409869943)
+led to a [replacement group for #2241](https://github.com/BaryonOS/BaryonOS/actions/runs/52795670745).
+If a predecessor is about to leave, use that interval for independent work and
+check the next queue event before submitting. This is advisory. Pending tests
+alone give no reason to delay admission. Leave existing entries in place.
+
+After replacement, cleanup checks that the old reference is gone and the new
+group is live before each cancellation. Within the existing budget it considers
+busy window sessions first, then running TLS, milestone, network broker and signed
+update workflows. Those workflows can occupy several runners each. A workflow
+name affects order only. All retirement checks still apply.
+
 `arm64-portability.yml` compiles the libraries of `crates`, `drivers`, `services`, `sdk` and
 `ui` for `aarch64-unknown-none` when a pull request changes Rust code. It is advisory and runs no
 AArch64 code, so a pass is no evidence that anything works on that architecture. A new library is

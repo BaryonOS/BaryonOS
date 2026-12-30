@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "6c653cd40441b3d66c455fd0ec2bcab0cbc3767e",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-partial-save",
+  "task": "BYUF library: save a long part from the changed block on",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host library and measurements only. The stored layout and the native system did not change, and no criterion gained native evidence."
+}

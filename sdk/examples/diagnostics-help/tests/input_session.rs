@@ -175,7 +175,7 @@ impl Transport for Port {
         let request = Message::decode(message.as_bytes()).unwrap();
         m.engine
             .send(CLIENT, endpoint.handle().raw(), &request)
-            .map_err(|error| RuntimeError::Kernel(error.code()))?;
+            .map_err(|error| RuntimeError::Kernel(error.code() as i16))?;
         let root = m.roots[3];
         let actual = m.engine.receive(SERVER, root).unwrap();
         let incoming = Received::from_bytes(actual.encode(), actual.len as u64).unwrap();
@@ -214,7 +214,7 @@ impl Transport for Port {
             .borrow_mut()
             .engine
             .receive(CLIENT, endpoint.handle().raw())
-            .map_err(|error| RuntimeError::Kernel(error.code()))?;
+            .map_err(|error| RuntimeError::Kernel(error.code() as i16))?;
         Received::from_bytes(actual.encode(), actual.len as u64)
     }
 
@@ -227,7 +227,7 @@ impl Transport for Port {
             .borrow_mut()
             .engine
             .close(CLIENT, handle.raw())
-            .map_err(|error| RuntimeError::Kernel(error.code()))
+            .map_err(|error| RuntimeError::Kernel(error.code() as i16))
     }
 }
 

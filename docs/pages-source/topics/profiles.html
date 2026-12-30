@@ -5,13 +5,13 @@
 
 <h2>Language and on-screen keyboard</h2>
 <ul>
-  <li><strong>Interface language.</strong> Settings offers the 24 official languages of the European Union. The desktop and the open applications change without a restart. The translations were made and checked by AI models; no person has reviewed them.</li>
+  <li id="interface-language"><strong>Interface language.</strong> Every build includes English and Dutch. Builds with the Settings service include all 24 official EU languages. You can change languages offline. Sheets uses the selected language for its controls. In Settings → Time and language, choose a language without restarting. Open windows that support the switch keep your text and cursor position. Text on rendered PDF pages and in command-line examples follows the language of the build. AI models translated and checked the interface text. A human review is still pending. Newly added texts can appear in English until they are translated. <a href="https://github.com/BaryonOS/BaryonOS/blob/9772bb191238d210080a6e0257e65c2d23a6a0b6/ui/locales/README.md#L3-L16">Which languages are included? <span aria-hidden="true">↗</span></a></li>
   <li><strong>On-screen keyboard.</strong> A keyboard on the screen, operated with the pointer, types in the pages of the system and in applications. The user opens it; it does not open by itself in a text field.</li>
 </ul>
 
 <h2>Signing in on the installed test system</h2>
 <p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> In a virtual machine, a test user created a local account and signed in with a password. After two cold starts without the installation drive, the saved changes were still there.</p>
-<p>Signing in does not encrypt your files. Anyone who can read the disk can read them. This test used a virtual security chip (TPM). The account build does not support a physical PC yet.</p>
+<p>Signing in does not encrypt your files. Anyone who can read the disk can read them. This test used a virtual security chip (TPM). If signing in fails because of the security chip, damaged sign-in data or a start that is not approved, the screen says so. The account build does not support a physical PC yet.</p>
 <p><a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/docs/progress/assessments/2026-12-28-installed-sign-in.json">Installation test results <span aria-hidden="true">↗</span></a><br>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/docs/implementation/NATIVE-WINDOW-SESSION.md#L92-L109">Test conditions <span aria-hidden="true">↗</span></a><br>
 <a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/docs/progress/assessments/2026-12-30-sign-in-refusals.json">Why a sign-in was refused <span aria-hidden="true">↗</span></a></p>

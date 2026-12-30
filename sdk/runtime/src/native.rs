@@ -78,7 +78,7 @@ fn call(number: u64, args: [u64; 6]) -> Result<u64, Error> {
 pub fn auth_lock_epoch() -> Result<u64, Error> {
     match raw_call(0x93, [0; 6]) {
         (epoch, 0) if epoch > 0 => Ok(epoch as u64),
-        (code, 0) if code < 0 => Err(Error::Kernel(code)),
+        (code, 0) if code < 0 => Err(Error::kernel(code)),
         _ => Err(Error::InvalidReturn),
     }
 }
@@ -94,7 +94,7 @@ pub fn auth_tpm_submit(op: u64, request: &[u8]) -> Result<(), Error> {
     let args = [op, request.as_ptr() as u64, request.len() as u64, 0, 0, 0];
     match raw_call(0x94, args) {
         (0, 0) => Ok(()),
-        (code, 0) if code < 0 => Err(Error::Kernel(code)),
+        (code, 0) if code < 0 => Err(Error::kernel(code)),
         _ => Err(Error::InvalidReturn),
     }
 }
@@ -105,7 +105,7 @@ pub fn auth_tpm_collect(op: u64, reply: &mut [u8]) -> Result<Result<(), u32>, Er
     let args = [op, reply.as_mut_ptr() as u64, reply.len() as u64, 0, 1, 0];
     match raw_call(0x94, args) {
         (0, 0) => Ok(Ok(())),
-        (code, 0) if code < 0 => Err(Error::Kernel(code)),
+        (code, 0) if code < 0 => Err(Error::kernel(code)),
         (code, 0) => u32::try_from(code)
             .map(Err)
             .map_err(|_| Error::InvalidReturn),
@@ -621,14 +621,14 @@ pub fn net_receive(source: NetworkSource, out: &mut [u8]) -> Result<usize, Error
 /// Link-watch refusal (kernel feature `native-net-link`, H04-T3): the NIC
 /// link is down or not yet observed. Distinct from Offline (-14), which
 /// means the device itself is unusable, and from Again (-8).
-pub const NET_LINK_DOWN: i64 = -23;
+pub const NET_LINK_DOWN: i16 = -23;
 
 /// Link-watch TX result (kernel feature `native-net-link`, H04-TXDOWN):
 /// returned only by `net_poll_tx` (0x71) when the kernel observed a link edge
 /// between publication and collection. The device completed the descriptor,
 /// but the frame may or may not have left it. It is a completion, not a
 /// refusal, and carries no length: never read it as a length-0 success.
-pub const NET_TX_EDGE: i64 = -27;
+pub const NET_TX_EDGE: i16 = -27;
 
 /// Syscall 0x74 (kernel feature `native-net-link`, product and H04-T3 test
 /// profiles): the kernel-owned `(epoch, up)` of the NIC link for the

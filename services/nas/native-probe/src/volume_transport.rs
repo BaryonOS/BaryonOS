@@ -12,7 +12,7 @@ pub fn exchange(
     receive: impl FnOnce() -> Result<[u8; wire::SIZE], Error>,
 ) -> Result<[u8; wire::SIZE], Status> {
     send().map_err(|error| match error {
-        Error::Kernel(code) => Status::from_code(code),
+        Error::Kernel(code) => Status::from_code(code.into()),
         _ => Status::Protocol,
     })?;
     receive().map_err(|_| Status::Unknown)

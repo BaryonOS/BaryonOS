@@ -163,6 +163,13 @@ pub(super) fn observe_authority() -> AuthorityObservation {
         _lease: lease,
     }
 }
+/// The planted fault of `test-ipc-wait-authority-change`: one process more in the state.
+#[cfg(feature = "test-ipc-wait-authority-change")]
+pub(super) fn plant_authority_change() {
+    engine()
+        .register(u64::MAX)
+        .expect("room for the planted process");
+}
 impl AuthorityObservation {
     pub(super) fn matches_current(&self) -> bool {
         require_snapshot_if0();

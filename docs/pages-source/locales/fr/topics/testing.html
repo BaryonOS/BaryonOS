@@ -1,11 +1,15 @@
-<!-- source: d3196357 status: ai-verified -->
+<!-- source: 132334b1 status: ai-verified -->
 <section class="visitor-example">
 <h2 id="example-2">Que prouve une capture d’écran ?</h2>
-<p>Cette capture montre que la version de test pouvait afficher les deux fenêtres en même temps. Une image fixe ne permet pas de connaître le temps de réponse des applications ni de savoir ce qui se passe après une coupure de courant. Pour répéter le test, il faut la même version du code source et la même machine virtuelle. Ce test s’appelle <code>native-window-session-net</code>.</p>
+<p>La version de test affichait Fichiers et Calculatrice côte à côte. La capture précède la première interaction. Elle ne renseigne ni sur le temps de réponse des applications ni sur le sort de votre travail en cas de coupure de courant.</p>
 <!-- test capture -->
+<h3>Que s’est-il passé à l’ouverture du menu ?</h3>
+<p>Pour la version <code>74c5c8d66</code>, le test <code>native-window-session-net</code> a été exécuté dans QEMU 11.2.0 avec le thème clair. À l’ouverture du menu, le nombre de flashs a dépassé la limite. Le test s’est terminé avec le code de sortie <code>1</code>.</p>
 </section>
 <section class="visitor-example">
-<h2 id="example-1">Répéter l’opération</h2>
+<h2 id="example-1">Qu’a montré le test suivant ?</h2>
+<p>Lors d’un essai distinct de la version <a href="https://github.com/BaryonOS/BaryonOS/commit/d9351e63237906462ad1f0e4aae37147db192851">d9351e6323</a>, les 24 scènes ont réussi le test dans QEMU avec KVM. Le passage au thème clair a atteint exactement la limite de trois flashs en une seconde. Les <a href="https://github.com/BaryonOS/BaryonOS/pull/2221">résultats des mesures</a> indiquent le nombre de flashs par scène et par thème. Les résultats peuvent varier selon l’ordinateur.</p>
+<h3>Répéter l’opération</h3>
 <p>Notez la version, l’environnement, les données saisies et le résultat attendu. Testez aussi un cas où l’opération doit s’arrêter. Répétez le test sur le matériel visé avant de tirer des conclusions à son sujet.</p>
 </section>
 

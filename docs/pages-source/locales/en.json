@@ -456,7 +456,7 @@
       "critical": false
     },
     "topic.testing.summary": {
-      "text": "How Baryon OS is tested, and what a test result does and does not show.",
+      "text": "What did the tests measure, on which version, and what remains unproven?",
       "context": "Visitor question or introductory answer for /docs/testing/",
       "critical": false
     },
@@ -1588,7 +1588,7 @@
       "critical": false
     },
     "measure.scope": {
-      "text": "The test used a synthetic project of about 60 MB in a host prototype outside Baryon OS. The results cover 15 runs after warm-up.",
+      "text": "The test used a synthetic project of about 60 MB in a host prototype outside Baryon OS. The results cover 15 runs after warm-up. The apps do not use this faster recovery yet.",
       "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
       "critical": false
     },
@@ -2143,7 +2143,7 @@
       "critical": false
     },
     "study.resume": {
-      "text": "Four documents from yesterday. You choose which ones open again, and access is checked again.",
+      "text": "You choose which parts of the exhibition project to reopen. The system checks access again.",
       "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
       "critical": false
     },
@@ -2203,7 +2203,7 @@
       "critical": false
     },
     "study.sum": {
-      "text": "Calculator stays beside your document while you check a figure.",
+      "text": "The display reads 0. No calculation has been entered yet.",
       "context": "Native QEMU desktop screenshot and detail views.",
       "critical": false
     },

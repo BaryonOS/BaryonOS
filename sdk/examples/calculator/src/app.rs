@@ -51,6 +51,8 @@ pub struct App<I: Transport, S: Transport> {
     evidence: Evidence,
     input_responded: bool,
     input_empty: bool,
+    /// The keyboard focus that the last empty answer named.
+    shown_focus: Option<bool>,
     step_succeeded: bool,
     input_failed: bool,
     surface_failed: bool,
@@ -100,6 +102,7 @@ impl<I: Transport, S: Transport> App<I, S> {
             evidence: Evidence::default(),
             input_responded: false,
             input_empty: false,
+            shown_focus: None,
             step_succeeded: false,
             input_failed: false,
             surface_failed: false,
@@ -151,6 +154,13 @@ impl<I: Transport, S: Transport> App<I, S> {
             && self.evidence.presented_generation == self.model.generation()
             && self.frame == self.model.generation()
             && self.next_tile == self.geometry.tiles()
+    }
+    /// Before a sleep that only `can_idle` allows: where the compositor sends its message when
+    /// input or another focus waits. `None` when it was not asked.
+    pub fn wake_me(&mut self) -> Option<nieuw_os_sdk_runtime::ReceiveEndpoint> {
+        // A session that broke here shows it again at the next step.
+        let asked = self.input.wake_me(self.shown_focus).unwrap_or(false);
+        asked.then(|| self.input.binding().receive)
     }
     pub const fn viewport(&self) -> Viewport {
         self.viewport
@@ -212,6 +222,7 @@ impl<I: Transport, S: Transport> App<I, S> {
         for _ in 0..4 {
             let offer = match self.input.peek_with_focus() {
                 Ok((Peek::Empty, focus)) => {
+                    self.shown_focus = focus;
                     if let Some(visible) = focus {
                         self.model.show_focus(visible);
                     }

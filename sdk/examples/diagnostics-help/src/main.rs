@@ -17,7 +17,7 @@ mod bootstrap;
 mod input;
 
 use bootstrap::{
-    presentation::{end_turn, open, resize, Channels},
+    presentation::{end_turn_until_input, open, resize, Channels},
     Bootstrap,
 };
 use nieuw_os_diagnostics_help::App;
@@ -213,9 +213,11 @@ pub extern "C" fn help_main() -> ! {
         // At most four input offers per turn, like the calculator slot.
         let mut input_empty = false;
         let mut handled_input = false;
+        let mut shown = None;
         for _ in 0..4 {
             let offer = match input.peek_with_focus() {
                 Ok((Peek::Empty, focus)) => {
+                    shown = focus;
                     if let Some(focused) = focus {
                         app.set_visual_focus(focused).unwrap_or_else(|_| fail(33));
                     }
@@ -318,7 +320,8 @@ pub extern "C" fn help_main() -> ! {
             support::put(at, value);
         }
         support::put(400, u64::from(ready));
-        end_turn(ready && input_empty, config.control).unwrap_or_else(|_| fail(97));
+        end_turn_until_input(ready && input_empty, config.control, &mut input, shown)
+            .unwrap_or_else(|_| fail(97));
     }
 }
 

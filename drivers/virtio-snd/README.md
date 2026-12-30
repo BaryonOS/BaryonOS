@@ -15,6 +15,18 @@ fence/epoch lifecycle and the fixture PCM patterns. All three stay
 `forbid(unsafe_code)`; every volatile MMIO/DMA access is in
 `kernel/src/m2/snd.rs`.
 
+`src/controller.rs` extracts that executor behind a trusted `Access` adapter,
+including the independent RO used-ring snapshot and complete fence sequence.
+It retains adapters and pins on failure; mapped numeric regions grant no DMA
+authority. Host executor tests and bare builds do not prove kernel-adapter
+integration or native playback. See `TRANSPORT.md` for the caller boundary.
+
+The shared controller and kernel adapter pass the five existing T3a cases and
+the PCM/PCM-absent broker cases on QEMU 11.2.0, `pc-q35-8.2`, at source
+`ecf510ade472`. All seven guests exit 33; retained manifests, ESP snapshots,
+firmware, serial output and WAV oracles are rechecked. This remains trusted
+virtual-fixture evidence, with no production audio or physical DMA claim.
+
 Norm: OASIS virtio 1.3, section 5.14 (sound device). Executed against QEMU
 8.2.2 `virtio-sound-pci` (`1af4:1059` at 00:08.0, streams 1, jacks 0,
 chmaps 0) with a WAV audiodev; that is emulator output, not audible playback.

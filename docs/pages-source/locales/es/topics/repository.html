@@ -1,7 +1,9 @@
-<!-- source: 28cfc1aa status: ai-verified -->
+<!-- source: 55a309b5 status: ai-verified -->
 <section class="visitor-example">
 <h2 id="example-1">Empieza por la versión correcta</h2>
 <p>Usa la rama <code>main</code> para consultar el código actual y la revisión indicada para repetir una prueba anterior. Las diferencias pueden explicar por qué ves algo distinto.</p>
+<h3>¿Cómo se probó la búsqueda?</h3>
+<p>En la versión <code>d9351e6323</code>, <a href="https://github.com/BaryonOS/BaryonOS/blob/d9351e63237906462ad1f0e4aae37147db192851/sdk/examples/window-session/src/shell.rs#L4123-L4126">el escritorio</a> abría la búsqueda con F3. El <a href="https://github.com/BaryonOS/BaryonOS/blob/d9351e63237906462ad1f0e4aae37147db192851/tools/run_window_flashes.py#L199-L205">script de prueba</a> repitió tres veces la secuencia F3 y Esc. Los <a href="https://github.com/BaryonOS/BaryonOS/pull/2221">datos de la prueba</a> indican el número máximo de destellos en un segundo. La prueba no midió cuánto tardaron en aparecer los resultados de la búsqueda.</p>
 </section>
 
 <h2>¿Dónde está el sistema nativo?</h2>

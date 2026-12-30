@@ -12,7 +12,7 @@ pub const MAX_PROCESS_PAGES: u64 = 2048;
 pub const MAX_HEAP_GROW_PAGES: u64 = 64;
 pub const HEAP_LIMIT: u64 = HEAP_BASE + MAX_PROCESS_PAGES * PAGE_BYTES;
 /// ABI1.7 physical-frame exhaustion; -9 retains its existing Closed meaning.
-pub const OUT_OF_MEMORY: i64 = -16;
+pub const OUT_OF_MEMORY: i16 = -16;
 
 /// Fresh private RW/NX pages returned by the native kernel. Not Clone/Copy;
 /// dropping this descriptor does not unmap memory. There is no shrink contract.
@@ -157,7 +157,7 @@ mod tests {
         assert_eq!(OUT_OF_MEMORY, -16);
         assert_eq!(crate::decode_return(-9, 0), Err(Error::Kernel(-9)));
         assert_eq!(
-            crate::decode_return(OUT_OF_MEMORY, 0),
+            crate::decode_return(OUT_OF_MEMORY.into(), 0),
             Err(Error::Kernel(OUT_OF_MEMORY))
         );
     }

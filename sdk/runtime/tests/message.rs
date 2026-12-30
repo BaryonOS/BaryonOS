@@ -60,9 +60,18 @@ fn known_rights_do_not_allow_unknown_permission_bits() {
 #[test]
 fn register_errors_remain_errors_and_secondary_errors_are_zero() {
     assert_eq!(decode_return(0, u64::MAX), Ok(u64::MAX));
-    for code in -19..=-1 {
-        assert_eq!(decode_return(code, 0), Err(Error::Kernel(code)));
-        assert_eq!(decode_return(code, 1), Err(Error::InvalidReturn));
+    for code in [i16::MIN].into_iter().chain(-19..=-1) {
+        assert_eq!(decode_return(code.into(), 0), Err(Error::Kernel(code)));
+        assert_eq!(decode_return(code.into(), 1), Err(Error::InvalidReturn));
+    }
+    // Never cut off to a code that means something else, such as -8 for "again".
+    for code in [
+        i64::from(i16::MIN) - 1,
+        -8 - (1 << 16),
+        -8 - (1 << 32),
+        i64::MIN,
+    ] {
+        assert_eq!(decode_return(code, 0), Err(Error::InvalidReturn));
     }
     assert_eq!(decode_return(1, 0), Err(Error::InvalidReturn));
     assert!(Error::Kernel(-8).is_again());

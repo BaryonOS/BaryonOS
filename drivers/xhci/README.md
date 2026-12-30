@@ -27,6 +27,16 @@ and no function waits: each step gets the time in milliseconds and has a limit.
   of its own. When it leaves, everything behind it is released and removed.
 - A hub that fails starts again with all that is behind it. After three failures, each
   within 10 seconds of its start, it is refused.
+- Failed or timed-out enumeration EP0 transfers to an addressed low/full-speed child
+  stop the child's EP0 and validate its command completion and quiescent output endpoint
+  state before clearing both control directions in the nearest high-speed hub's
+  transaction translator. The child is then removed and retried. A missing stop
+  acknowledgement uses the existing command deadline and controller error/retention path;
+  an invalid stop result retires the translator without clearing it. The requests use the
+  controller-assigned USB address, not the xHCI slot ID. High-speed hubs must expose single-TT mode on alternate
+  zero; its translator index is 1, including children behind intervening full-speed hubs.
+  A failed, missing or disconnected cleanup retires the translator hub and its children
+  through the existing stop/disable sequence before that translator can be reused.
 - All ports take turns, so a hub that always reports a change does not stop the others.
 - At most 16 devices work at the same time, and each hub is one of them.
 
@@ -35,8 +45,14 @@ and no function waits: each step gets the time in milliseconds and has a limit.
 A sixth hub in one line (refused with `Reason::Hub`), devices on USB 3 ports, keyboards without the boot
 protocol, extra mouse buttons and the wheel, keyboard lights, interrupts, sleep, and
 controllers that share their ports with an older EHCI controller. An overcurrent at a hub port
-is cleared but not reported, and the driver does not give that port power again. After a failed transfer to a slow device behind a high-speed
-hub, the driver does not clear the buffer of the translator in that hub.
+is cleared but not reported, and the driver does not give that port power again.
+Transaction-translator cleanup is limited to child-slot enumeration EP0 failures;
+pre-address commands, successful transfers with invalid descriptors and periodic input
+reports do not issue CLEAR_TT_BUFFER. Hub-port control requests addressed to another
+slot keep the existing parent-hub failure path. Multi-TT alternate settings are not selected.
+A visible disconnect during an in-flight child EP0 retires its translator instead of
+assuming the buffer is clean; an unobserved downstream disconnect can finish cleanup
+before the normal hub-port status check removes the child.
 
 ### Duties of the kernel
 

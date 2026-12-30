@@ -33,12 +33,14 @@ def main() -> int:
         linker = linker.with_suffix(".exe")
     if not linker.is_file():
         raise ValueError("Matching pinned compositor linker is missing")
+    # Match the existing Cargo feature closure for every AUTH caller.
+    auth_principal = any(flag in sys.argv for flag in ("--auth-principal", "--sign-in", "--auth-tpm-test"))
     flags = ["-C", "code-model=small", "-C", "relocation-model=static",
              "-C", "no-redzone=yes", "-C", f"linker={linker}",
              "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
              "-C", "target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2", *path_remaps(env)]
-    if any(flag in sys.argv for flag in ("--project-keys", "--auth-principal")):
+    if auth_principal or "--project-keys" in sys.argv:
         # The key-state wire brings in the cipher crates; no SIMD in this kernel's processes.
         for name in ("chacha20", "poly1305", "sha2"): flags += ["--cfg", f'{name}_backend="soft"']
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
@@ -66,7 +68,7 @@ def main() -> int:
     binaries = {name: target / "x86_64-unknown-none/release" / name for name in ("window-compositor", "window-init")}
     extra_env = {"NOS_WINDOW_COMPOSITOR_ELF": str(binaries["window-compositor"]),
                  "NOS_WINDOW_INIT_ELF": str(binaries["window-init"])}
-    if "--auth-principal" in sys.argv:
+    if auth_principal:
         binaries["window-auth"] = target / "x86_64-unknown-none/release/window-auth"
         extra_env["NOS_WINDOW_AUTH_ELF"] = str(binaries["window-auth"])
     if "--installer-test" in sys.argv:

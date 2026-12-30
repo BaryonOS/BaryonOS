@@ -222,8 +222,12 @@ fn main() -> ! {
     check(native::close(source).is_ok(), 55);
     put(FRAME_CLOSED, 1);
     // Observe successful-close cleanup before a refused syscall could clean up.
-    while word(CONTROL) != 5 {
-        check(word(CONTROL) == 1, 141);
+    loop {
+        let control = word(CONTROL);
+        if control == 5 {
+            break;
+        }
+        check(control == 1, 141);
         check(native::yield_now().is_ok(), 142);
     }
     output_denied(0x80, source.raw(), -4, CLOSED, 56);
@@ -286,9 +290,13 @@ fn refused_frame(source: u64, epoch: u64, token: u64, error: i64, counter: u64, 
 }
 fn phase(number: u64, next_control: u64) {
     put(FRAME_PHASE, number);
-    while word(CONTROL) != next_control {
+    loop {
+        let control = word(CONTROL);
+        if control == next_control {
+            break;
+        }
         check(
-            (number > 1 && word(CONTROL) == number) || (number == 1 && word(CONTROL) == 0),
+            (number > 1 && control == number) || (number == 1 && control == 0),
             104,
         );
         check(native::yield_now().is_ok(), 105);

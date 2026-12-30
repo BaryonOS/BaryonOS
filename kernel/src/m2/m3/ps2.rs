@@ -72,6 +72,9 @@ struct Runtime {
     ready: u64,
     last_ready: u64,
     ps2: InputState,
+    /// The last completed reset found no PS/2 keyboard. The next one changes that only when it
+    /// completes too.
+    without: bool,
     samples: u64,
     denied: u64,
     discarded: u64,
@@ -93,6 +96,7 @@ static mut INPUT: Runtime = Runtime {
     ready: 0,
     last_ready: 0,
     ps2: InputState::Resetting,
+    without: false,
     samples: 0,
     denied: 0,
     discarded: 0,
@@ -123,6 +127,19 @@ pub fn detach(pid: u64) {
 pub fn counts() -> [u64; 5] {
     let r = runtime();
     [r.started, r.ready, r.samples, r.denied, r.discarded]
+}
+/// USB runs, and nothing usable is connected.
+#[cfg(feature = "native-window-session-net")]
+pub const NOTHING_CONNECTED: u64 = 0x100 | 12;
+/// Zero while a keyboard or mouse works or can still turn up at the start; otherwise 256 and
+/// why USB gives no input.
+#[cfg(feature = "usb-input")]
+pub fn missing() -> u64 {
+    if runtime().without && !crate::m2::xhci::input_ready() {
+        0x100 | u64::from(crate::m2::xhci::missing())
+    } else {
+        0
+    }
 }
 fn error(f: Fault) -> i64 {
     match f {
@@ -203,15 +220,12 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
             let mut hardware = Hardware;
             let bytes = if number == 0x83 {
                 let progress = r.controller.poll_reset(a[1], s.ticks, &mut hardware);
-                // A running xHCI controller permits background PS/2 recovery even without
-                // a USB keyboard. No-controller failure remains visible to the caller.
+                // The session continues without any input: the screen says why (#1854), and
+                // both kinds are still looked for.
                 #[cfg(feature = "usb-input")]
                 let progress = progress.or_else(|fault| {
                     if r.controller.try_again(a[1], s.ticks) || crate::m2::xhci::starting() {
                         return Ok(Progress::Pending);
-                    }
-                    if !crate::m2::xhci::running() {
-                        return Err(fault);
                     }
                     let report = r.controller.go_without(a[1]).map_err(|_| fault)?;
                     serial::write(b"PS2:ABSENT\n");
@@ -236,6 +250,7 @@ fn call(s: &mut State, slot: usize, number: u64, a: [u64; 6]) -> Result<u64, i64
                     r.late.absent_epoch = report.epoch;
                     serial::write(b"PS2:TEST_LATE:ABSENT\n");
                 }
+                r.without = absent;
                 r.ps2 = if absent {
                     InputState::Absent
                 } else {

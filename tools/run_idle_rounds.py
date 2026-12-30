@@ -23,6 +23,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import time
 import uuid
 
 from build import environment, source_hash
@@ -87,6 +88,10 @@ def changed(one: bytes, other: bytes) -> int:
     return sum(a != b for a, b in zip(zip(*[iter(before)] * 3), zip(*[iter(after)] * 3)))
 
 
+# A key that shows in the app. Photos without a picture has none, and Spreadsheets does not sleep. An app that
+# sleeps through its wake message answers half a second later on average; with KVM the median was 150 ms.
+APPS = (("the calculator", "7"), ("Photos", None), ("Spreadsheets", None), ("Diagnostics", "tab"))
+ANSWER_MS = 400
 # From the desktop to the choice of theme, which is the first control of Accessibility.
 THEME = (*net.run_settings.MOTION_KEYS[:-2], "ret", "esc")
 # Escape would end Photos, so only the calculator and the pages of the desktop get it.
@@ -123,6 +128,22 @@ class Worked(Desktop):
         self.until(what, look)
         self.settle()
 
+    def answers(self, key: str) -> list[int]:
+        """Milliseconds from a key to a changed picture, for nine presses in the window in front. An app that
+        sleeps through a lost wake message answers only when its own second is over."""
+        spent = []
+        for turn in range(9):
+            time.sleep(0.3 + turn * 0.07)  # not in step with that second
+            before, begin = self.frame(), time.monotonic()
+            self.control.command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 20})
+            while changed(before, self.frame()) < 40:
+                self.serial()
+                if time.monotonic() - begin > 10:
+                    raise ValueError(f"{key} changes nothing on the screen")
+            spent.append(round(1000 * (time.monotonic() - begin)))
+        self.settle()
+        return spent
+
     def idle(self) -> dict:
         """A sample that began at least one whole sample after the screen stood still."""
         self.settle()
@@ -152,7 +173,7 @@ def main() -> int:
     root.mkdir(parents=True)
     v.create_image(root / "blank.img", "empty", v.VOLUME_SECTORS_V5)
     report = dict(schema_version=1, passed=False, feature=FEATURE, source_sha256=manifest["source_sha256"],
-                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], rounds=[], error=None)
+                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], rounds=[], answers_ms={}, error=None)
     try:
         with Worked(root / "desktop", (root / "blank.img").read_bytes(), args, qemu, env) as desktop:
             desktop.until("desktop", lambda: cold.product_ready(desktop.serial(), viewer=True))
@@ -170,13 +191,23 @@ def main() -> int:
                 if wrong:
                     raise ValueError(f"after round {number}: {'; '.join(wrong)}")
                 last = now
+            # Files is in front, and Alt+Tab brings the others there in this order.
+            for name, key in APPS:
+                desktop.does(name, ("alt+tab",))
+                if key is None:
+                    continue
+                spent = report["answers_ms"][name] = desktop.answers(key)
+                # Without acceleration one frame alone can take that long.
+                if env.get("NOS_QEMU_ACCEL") == "kvm" and sorted(spent)[len(spent) // 2] > ANSWER_MS:
+                    raise ValueError(f"{name} answers late: {spent} ms")
         report["passed"] = True
         for screen in root.glob("desktop/screen-*.ppm"):  # 600 MB in ten rounds; only a failure needs them
             screen.unlink()
     except (OSError, RuntimeError, ValueError) as error:
         report["error"] = f"{error}"
     publish_json(path, report)
-    print(json.dumps({key: report[key] for key in ("passed", "error")} | dict(rounds=len(report["rounds"])), indent=1))
+    shown = {key: report[key] for key in ("passed", "error", "answers_ms")}
+    print(json.dumps(shown | dict(rounds=len(report["rounds"])), indent=1))
     return 0 if report["passed"] else 1
 
 

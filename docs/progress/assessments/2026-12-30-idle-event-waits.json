@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "c43f222e2b6dc51c430715493a3562f4ae2603af",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/idle-event-waits",
+  "task": "Issue 2195, first step: Diagnostics, Photos and Calculator sleep until there is input",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The idle desktop goes from 15.6 to 11.3 percent of one processor on KVM; keys answer in the same median time. The target of 1 percent is open, and no criterion changes. No criterion gained formal acceptance."
+}

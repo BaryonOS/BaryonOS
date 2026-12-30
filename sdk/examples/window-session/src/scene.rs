@@ -36,6 +36,7 @@ mod beside;
 mod board;
 mod notices;
 mod open;
+mod restyle;
 pub mod sem1;
 mod size;
 
@@ -213,7 +214,7 @@ impl Switcher {
     fn status(self, index: usize, scene: &Scene) -> &'static str {
         if scene.retired[index] {
             UI.switch_unavailable()
-        } else if scene.shell.hidden[index] {
+        } else if scene.shell.minimized(index) {
             UI.minimized()
         } else if self.selected == Some(index) {
             UI.switch_selected()
@@ -297,6 +298,8 @@ impl LateKeys {
 pub struct Scene {
     pub shell: Shell,
     last_activity: Option<u64>,
+    /// The screen went on without activity; it stays on as long as after activity.
+    lit: Option<u64>,
     revoked_keys: u128,
     drain_after_lock: bool,
     late_keys: LateKeys,
@@ -308,6 +311,8 @@ pub struct Scene {
     sticky_page: crate::shell::Page,
     /// Every pixel is black until the next input. This never replaces the lock.
     blanked: bool,
+    /// Covers everything, also a dark screen: nobody can press a key to see it.
+    no_input: crate::no_input::NoInput,
     sticky: StickyKeys,
     dimmed: bool,
     discard_button_tail: bool,
@@ -320,6 +325,7 @@ pub struct Scene {
     order: [usize; WINDOWS],
     pub focused: usize,
     retired: [bool; WINDOWS],
+    restyles: [Option<restyle::Restyle>; WINDOWS],
     pub pointer: (u32, u32),
     /// Drawn cursor role; only `set_pointer_role` changes it.
     pointer_role: cursor::Role,
@@ -516,12 +522,14 @@ impl Scene {
             sticky_page: shell.page(),
             shell,
             last_activity: None,
+            lit: None,
             revoked_keys: 0,
             drain_after_lock: false,
             late_keys: LateKeys::default(),
             cover: [true; 3],
             asker: 0,
             blanked: false,
+            no_input: Default::default(),
             sticky: StickyKeys::default(),
             dimmed: false,
             discard_button_tail: false,
@@ -539,6 +547,7 @@ impl Scene {
             }),
             focused: 0,
             retired: [false; WINDOWS],
+            restyles: [None; WINDOWS],
             pointer: Cursor::new(width, height).ok_or(Invalid)?.position(),
             pointer_role: cursor::Role::Default,
             pointer_drawn_scale: scale * cursor::SCALE_ONE,
@@ -2022,6 +2031,10 @@ impl Scene {
         let empty = |items: &[bool]| !items[..self.active_count].contains(&false);
         if states != self.shell.hidden && empty(&states) != empty(&self.shell.hidden) {
             damage.mark(self.shell.desktop_row(self.width, self.scale));
+            damage.mark(
+                self.shell
+                    .desktop_windows_band(self.width, self.height, self.scale),
+            );
         }
         let raised = self.sizes.raised.take();
         for (index, frame) in frames.into_iter().take(self.active_count).enumerate() {
@@ -2403,6 +2416,10 @@ impl Scene {
     fn mark_leaves(&self, damage: &mut Damage) {
         // A change in leaf visibility can move or remove the row outside its frame.
         damage.mark(self.shell.desktop_row(self.width, self.scale));
+        damage.mark(
+            self.shell
+                .desktop_windows_band(self.width, self.height, self.scale),
+        );
         for leaf in 0..self.active_count {
             damage.mark(self.paint_bounds(leaf));
         }
@@ -2471,14 +2488,21 @@ impl Scene {
         }
         let timers = self.shell.settings().timers;
         let blank = u64::from(timers.blank_minutes()) * 60;
-        if !self.blanked && blank != 0 && self.idle_for(now, blank) {
+        let dark = |seconds| {
+            let limit = seconds * nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+            blank != 0
+                && self.idle_for(now, seconds)
+                && self.lit.is_none_or(|lit| now.saturating_sub(lit) >= limit)
+        };
+        let (black, dim) = (dark(blank), blank != 0 && dark(blank - DIM_SECONDS));
+        if !self.blanked && black {
             self.blanked = true;
             self.shell.hide_password_unless(false);
             // The time to read starts again, also when the user returns before
             // the black frame is complete.
             self.question_painted(now);
             damage.mark(Rect::new(0, 0, self.width, self.height));
-        } else if !self.dimmed && blank != 0 && self.idle_for(now, blank - DIM_SECONDS) {
+        } else if !self.dimmed && dim {
             self.dimmed = true;
             // A key that was left down must not join what wakes the screen.
             self.let_go(damage);
@@ -2603,12 +2627,15 @@ impl Scene {
             if core::mem::take(&mut self.dimmed) || blanked {
                 damage.mark(Rect::new(0, 0, self.width, self.height));
             }
+            // The person sees nothing of the desktop: the screen is black, or says that no input
+            // works until the next turn.
+            let unseen = blanked || self.no_input.shown().is_some();
             // The tap that wakes a black screen starts no combination.
-            if blanked {
+            if unseen {
                 self.let_go(damage);
             }
             // Dimmed content stays readable, so that press acts normally.
-            if blanked && !attention_key(event) && self.absorb_waking_press(event) {
+            if unseen && !attention_key(event) && self.absorb_waking_press(event) {
                 return Ok(AckDecision::Ignored);
             }
         }
@@ -2648,10 +2675,10 @@ impl Scene {
         Ok(AckDecision::Forward(event))
     }
 
-    /// Every pixel is on the screen, which can be black.
+    /// Every pixel is on the screen, which can be black or say that no input works.
     pub fn question_painted(&mut self, now: u64) {
         self.late_keys.painted(now);
-        let visible = !self.blanked;
+        let visible = !self.blanked && self.no_input.shown().is_none();
         self.shell.warning_painted(now, visible);
         if let Some(questions) = self.shell.questions() {
             questions.painted(now, visible);
@@ -3411,10 +3438,38 @@ impl Scene {
         ))
     }
 
+    /// Follows what the kernel says about input. Returns the report for the kernel when the
+    /// screen that explains it opens, changes or closes.
+    pub fn follow_input(&mut self, word: u64, now: u64, damage: &mut Damage) -> Option<u64> {
+        let writing = self
+            .shell
+            .installer()
+            .is_some_and(|i| matches!(i.screen(), crate::install::Screen::Working(_)));
+        if !self.no_input.follow(word, now, writing) {
+            return None;
+        }
+        if self.no_input.shown().is_some() {
+            // The time to read what the page covers starts again when it closes.
+            self.question_painted(now);
+        } else {
+            // The user just connected something: a black screen would look like a failure.
+            // It is no activity for the lock: a loose connection must not keep a desktop open.
+            self.lit = Some(now);
+            self.dimmed = false;
+            self.blanked = false;
+        }
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        Some(self.no_input.report())
+    }
+    pub fn no_input(&self) -> Option<u8> {
+        self.no_input.shown()
+    }
+
     /// A cover or brightness transition invalidates the entire staged image.
     pub fn needs_full_cover(&self) -> bool {
         use crate::shell::Page;
         self.blanked
+            || self.no_input.shown().is_some()
             || self.dimmed
             || self.shell.ended()
             || !matches!(self.shell.page(), Page::Desktop | Page::Search)
@@ -3432,7 +3487,7 @@ impl Scene {
     /// Render a viewport at the brightness that the idle timer asks for.
     pub fn render(&self, rect: Rect, pixels: &mut [u32], backing: &[u32]) -> Result<(), Invalid> {
         self.render_lit(rect, pixels, backing)?;
-        if self.dimmed {
+        if self.dimmed && self.no_input.shown().is_none() {
             for pixel in pixels {
                 *pixel = nieuw_os_graphics::blend(0, *pixel, 128);
             }
@@ -3459,6 +3514,12 @@ impl Scene {
             {
                 return Err(Invalid);
             }
+        }
+        if self.no_input.shown().is_some() {
+            let mut c = Canvas::new(rect, pixels).map_err(|_| Invalid)?;
+            let screen = (self.width, self.height, self.scale);
+            crate::no_input::draw(self.no_input, &mut c, screen, self.shell.chrome());
+            return Ok(());
         }
         if self.blanked {
             pixels.fill(0);
@@ -3492,6 +3553,7 @@ impl Scene {
                 <= i64::from(body.y) + i64::from(body.height);
         if !self.focused_visible()
             || !inside
+            || self.is_restyling(self.focused)
             || self.shell.blocks_apps()
             || rect.intersects(self.dock())
             || self.app_board().is_some_and(|board| rect.intersects(board))
@@ -3745,7 +3807,7 @@ impl Scene {
             }
             for y in top..bottom {
                 for x in left..right {
-                    let color = if self.retired[index] {
+                    let color = if self.retired[index] || self.is_restyling(index) {
                         palette.background
                     } else {
                         let at = self.windows[index].offset
@@ -3765,12 +3827,15 @@ impl Scene {
             || rect.y < (44 * self.scale) as i32
             || self.dock().intersects(rect)
             || self.app_board().is_some()
-            || self
-                .shell
-                .desktop_actions(self.width, self.height, self.scale)
-                .into_iter()
-                .flatten()
-                .any(|action| action.bounds.intersects(rect))
+            || (!self.shell.hidden[..self.active_count].contains(&false)
+                && (self
+                    .shell
+                    .desktop_row(self.width, self.scale)
+                    .intersects(rect)
+                    || self
+                        .shell
+                        .desktop_windows_band(self.width, self.height, self.scale)
+                        .intersects(rect)))
         {
             self.shell.render_with_hover(
                 &mut c,
@@ -4018,6 +4083,8 @@ impl Scene {
                         p.text,
                     );
                 }
+            } else if self.is_restyling(index) {
+                c.fill_rect(preview, p.background);
             } else {
                 let bounds = c.bounds();
                 for y in preview.y.max(bounds.y)

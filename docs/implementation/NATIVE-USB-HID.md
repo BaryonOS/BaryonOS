@@ -147,15 +147,28 @@ kernel has no part in it.
 
 | Run of `run_window_session.py --xhci-session` | Expected |
 |---|---|
-| `--no-input absent`: no PS/2 controller and no USB controller | the session fails, as it did before |
-| `--av --no-input stopped`: no PS/2 controller, and USB stops later | `USB:STOPPED`, the input service ends, and the session fails |
+| `--no-input absent`: no PS/2 controller and no USB controller | the screen gives reason U9, and the session stays |
+| `--no-input no-iommu`, `--no-input invalid-ivrs`: a USB controller that is refused | the same with U1 and U2 |
+| `--no-input connect`: a USB controller without a device; a keyboard is connected later | the screen asks for a keyboard, and closes when it is there |
+| `--av --no-input stopped`: no PS/2 controller, and USB stops later | `USB:STOPPED`, the screen says that USB is off, and the session stays |
 
-The kernel gives the answer "absent" to a PS/2 reset when that reset failed and the
-contained USB controller runs. Ports that never gave anything but 0 or 0xff have no
+The kernel gives the answer "absent" to a PS/2 reset when that reset failed, also when USB
+does not run. Ports that never gave anything but 0 or 0xff have no
 controller. A controller that answered gets one more attempt first, two seconds later: many computers have
 the controller but no keyboard on it, while the built-in keyboard of a laptop must not
-stay off after one disturbance. Without USB every failure stays visible. USB input works
-during these attempts.
+stay off after one disturbance. USB input works during these attempts.
+
+The session does not end without input, because an empty or stopped screen explains nothing
+([#1854](https://github.com/BaryonOS/BaryonOS/issues/1854)). When neither kind gives input
+for three seconds, the compositor covers the whole screen with a page: what is wrong, what
+the user can do, how to turn the computer off, and the number of the `USB:SUPPORT` line. The
+page closes by itself when a keyboard or mouse works. It takes no input and gives no access
+to anything behind it.
+
+| Word of the compositor page | Written by | Meaning |
+|---|---|---|
+| 952 | kernel | 0, or 256 plus the reason: 0 to 11 as in `USB:SUPPORT`, or 12 when USB runs and nothing usable is connected |
+| 960 | compositor | the reason that is on the screen, or 0; only printed as `INPUT:SHOWN` |
 
 ## References
 

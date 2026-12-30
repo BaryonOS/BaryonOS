@@ -1,7 +1,9 @@
-<!-- source: 28cfc1aa status: ai-verified -->
+<!-- source: 55a309b5 status: ai-verified -->
 <section class="visitor-example">
 <h2 id="example-1">Partir de la bonne version</h2>
 <p>Utilisez la branche <code>main</code> pour consulter le code actuel et la révision indiquée pour reproduire un test antérieur. Les différences peuvent expliquer ce que vous observez.</p>
+<h3>Comment la recherche a-t-elle été testée ?</h3>
+<p>Dans la version <code>d9351e6323</code>, <a href="https://github.com/BaryonOS/BaryonOS/blob/d9351e63237906462ad1f0e4aae37147db192851/sdk/examples/window-session/src/shell.rs#L4123-L4126">le bureau</a> ouvrait la recherche avec F3. Le <a href="https://github.com/BaryonOS/BaryonOS/blob/d9351e63237906462ad1f0e4aae37147db192851/tools/run_window_flashes.py#L199-L205">script de test</a> a répété trois fois la séquence F3 puis Échap. Les <a href="https://github.com/BaryonOS/BaryonOS/pull/2221">mesures</a> indiquent le nombre maximal de flashs observés en une seconde. Ce test ne mesure pas le délai d’affichage des résultats de recherche.</p>
 </section>
 
 <h2>Où se trouve le système natif ?</h2>

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "58e694ba8ea4cb93dc637d9c57b8d06c7efabb16",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sign-in-warning-texts",
+  "task": "Translate the line below the sign-in page about encryption and the four texts about saved pins, and correct what the README says about the languages in an image.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. All 896 texts are complete in 23 languages and assessed by a second language model; no person has reviewed them. Host evidence only. No criterion changes."
+}

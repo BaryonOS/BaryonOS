@@ -31,15 +31,15 @@ use nieuw_os_window_session::{
 };
 use nieuw_os_window_session::{
     app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, OPEN_ANSWER, SHOW_APP, STOP_REFUSED},
-    apps::MAX_APPS,
+    apps::{APP_SLOTS, MAX_APPS},
     boot::{AppEnd, Bootstrap, CONTROL, STARTED_AT},
     clipboard::{
         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
     },
-    idle::{CompositorState, Idle, NativeIdle},
-    input::{PrimaryButton, Queue},
+    idle::{CompositorState, Idle, NativeIdle, Quiet},
+    input::{PrimaryButton, Queue, Shown},
     install::{self, Message, Request as Wish},
-    network, quantum, retirement,
+    network, no_input, quantum, retirement,
     scene::{AckDecision, Damage, Invalid, Scene, MAX_PIXELS},
     settings,
     shell::Command as ShellCommand,
@@ -93,8 +93,10 @@ impl<T, const N: usize> Kept<T, N> {
 }
 // With its `Result`, so that no second copy of the scene passes over the stack.
 static SCENE: Kept<Result<Scene, Invalid>, 1> = Kept::new();
-static SURFACES: Kept<Receiver, MAX_APPS> = Kept::new();
-static QUEUES: Kept<Queue, MAX_APPS> = Kept::new();
+// WINCOMP1 can describe more slots than this image can open. Scene::with_apps
+// rejects every unlisted slot before these arrays are indexed.
+static SURFACES: Kept<Receiver, { APP_SLOTS.len() }> = Kept::new();
+static QUEUES: Kept<Queue, { APP_SLOTS.len() }> = Kept::new();
 // Bounded per-app inline slots, no allocator. The enum keeps plaintext Outgoing
 // messages structurally separate from the ticket-only clipboard retry state.
 #[allow(clippy::large_enum_variant)]
@@ -109,6 +111,11 @@ struct ReplyContext<'a> {
     scene: &'a Scene,
 }
 const INPUT_POLL_TICKS: u64 = 2;
+/// How often a desktop on which nothing happens looks at what comes without a message: its own
+/// slow timers, and the words that the kernel writes. Input and messages wake it at once.
+const REST_TICKS: u64 = 10;
+/// So long the compositor relies on the input service to call it.
+const CALL_TICKS: u64 = 100;
 /// Unanswered settings requests count as failed after this many ticks.
 const SETTINGS_TIMEOUT_TICKS: u64 = 300;
 
@@ -151,11 +158,11 @@ fn check_assist(link: nieuw_os_window_session::boot::AssistLink, boot: &Bootstra
     const ASSIST_READ: u64 = 1 << 22;
     const ACTIVE: u64 = 1;
     const ABSENT_PID: u64 = 0xFFFF;
-    const INVALID: i64 = -1;
-    const TYPE: i64 = -6;
-    const CLOSED: i64 = -9;
-    const NOSYS: i64 = -2;
-    const BAD_HANDLE: i64 = -4;
+    const INVALID: i16 = -1;
+    const TYPE: i16 = -6;
+    const CLOSED: i16 = -9;
+    const NOSYS: i16 = -2;
+    const BAD_HANDLE: i16 = -4;
     let record = native::assist_of(link.observe, link.broker).unwrap_or_else(|_| fail(43));
     if record[0] != ASSIST_READ || record[2] != ACTIVE {
         fail(44);
@@ -358,7 +365,6 @@ fn repaint(
     count: usize,
     presentation: &mut Presentation,
 ) -> Result<(), ()> {
-    damage.track_title_controls(scene);
     presentation.check_cover(scene, display, damage)?;
     if presentation.frame.is_none() {
         if let Some(page) = scene.batch_page() {
@@ -582,6 +588,12 @@ fn run() -> ! {
             .shell
             .connect_settings(link.pid, link.epoch, SETTINGS_TIMEOUT_TICKS, tick());
     }
+    #[cfg(feature = "sign-in")]
+    let mut pins = nieuw_os_window_session::personal_pins::PersonalPins::new(
+        nieuw_os_sdk_runtime::preferences::Native {
+            word: support::word,
+        },
+    );
     let mut projects = boot.projects.map(|link| link.service);
     if let Some(service) = projects {
         scene.shell.connect_projects(service.pid());
@@ -680,13 +692,18 @@ fn run() -> ! {
     let mut input_events = 0u64;
     let mut last_buttons = 0u64;
     let mut next_input_tick = tick();
+    let mut quiet = Quiet::default();
+    // The input service promised to say when there is input, so asking for it can wait.
+    let mut input_calls = false;
+    let mut called_at = 0;
+    let mut events_seen = 0;
     let mut app_pointer_capture: Option<usize> = None;
     let mut app_pointer_hover: Option<usize> = None;
     let mut input_backlog = false;
     let mut quantum_results = 0u64;
     let mut clock_tick = tick();
     // Nothing delivered yet: apps may have kept a value from a previous compositor.
-    let mut appearance = None;
+    let mut appearance: Option<Shown> = None;
     // Both existing clock samples must revoke old input before delivering
     // replies. Repaint itself can take the turn across the deadline.
     macro_rules! lock_if_idle {
@@ -762,6 +779,11 @@ fn run() -> ! {
                 support::put(network::REPORT, status.state as u64);
             }
         }
+        if let Some(report) =
+            scene.follow_input(support::word(no_input::FACT), turn_now, &mut damage)
+        {
+            support::put(no_input::REPORT, report);
+        }
         if turn_now.saturating_sub(clock_tick) >= 6000 {
             clock_tick = turn_now;
             if scene.shell.set_clock(wall_clock()) {
@@ -782,7 +804,11 @@ fn run() -> ! {
         }
         let mut ingress_empty = false;
         let mut received_this_pass = false;
-        if turn_now >= next_input_tick {
+        // One look each second also ends a promise that got lost.
+        if input_calls && turn_now.saturating_sub(called_at) >= CALL_TICKS {
+            input_calls = false;
+        }
+        if !input_calls && turn_now >= next_input_tick {
             next_input_tick = turn_now
                 .checked_add(INPUT_POLL_TICKS)
                 .unwrap_or_else(|| fail(37));
@@ -1276,6 +1302,12 @@ fn run() -> ! {
             changed |= SIGN_IN
                 .0
                 .pump(turn_now.saturating_mul(10), &mut scene.shell);
+            let binding = nieuw_os_sdk_runtime::preferences::Transport::binding(
+                &mut nieuw_os_sdk_runtime::preferences::Native {
+                    word: support::word,
+                },
+            );
+            changed |= scene.shell.update_personal_pins(&mut pins, binding);
         }
         if let Some(link) = boot.settings {
             changed |= scene.shell.settings_tick(turn_now);
@@ -1290,6 +1322,7 @@ fn run() -> ! {
             let Some(reply) = services.and_then(service_reply) else {
                 break;
             };
+            received_this_pass = true;
             let message = (
                 reply.sender(),
                 reply.cap_count(),
@@ -1307,6 +1340,7 @@ fn run() -> ! {
                 project_question!(Some(message));
             } else {
                 changed |= (scene.shell).settings_reply(message.0, message.1, message.2, message.3);
+                changed |= scene.note_lost_change();
             }
         }
         if changed {
@@ -1328,7 +1362,9 @@ fn run() -> ! {
                 }
             }
         }
-        scene.shell.tick_installer(tick());
+        if scene.shell.installer().is_some() {
+            scene.shell.tick_installer(tick());
+        }
         if let Some(link) = boot.installer {
             let (to, message) = match scene.shell.wish() {
                 Some(Wish::Look) => (link.send, Some(Message::Look)),
@@ -1381,14 +1417,19 @@ fn run() -> ! {
         }
         // Only a confirmed, shown setting can reach app presentation.
         if let Some(shown) = scene.look_change(appearance, &mut damage) {
-            for queue in queues.iter_mut() {
-                queue
-                    .push_look(shown, appearance)
-                    .unwrap_or_else(|_| fail(43));
-            }
+            scene
+                .push_look(&mut queues[..], shown, appearance, tick(), &mut damage)
+                .unwrap_or_else(|_| fail(43));
             appearance = Some(shown);
         }
-        scene.appear(tick(), &mut damage);
+        let before_paint = tick();
+        for (index, surface) in surfaces.iter().enumerate() {
+            scene.follow_restyle(index, surface.completed_frame(), before_paint, &mut damage);
+        }
+        scene.appear(before_paint, &mut damage);
+        damage.track_title_controls(scene);
+        // Without a change on the screen there is no copy time to include: one sample is enough.
+        let paints = damage.has_pending();
         repaint(
             scene,
             backing,
@@ -1399,13 +1440,13 @@ fn run() -> ! {
         )
         .unwrap_or_else(|_| fail(25));
         // A cover that became due while staging supersedes the unpublished frame.
-        let before_present = tick();
+        let before_present = if paints { tick() } else { before_paint };
         lock_if_idle!(before_present);
         presentation
             .publish(scene, &mut display, &mut damage)
             .unwrap_or_else(|_| fail(25));
         // Include display copy time in the original reply and idle deadlines.
-        let now = tick();
+        let now = if paints { tick() } else { before_present };
         if now != before_present {
             lock_if_idle!(now);
         }
@@ -1456,6 +1497,20 @@ fn run() -> ! {
                     scene,
                     &mut damage,
                 );
+            }
+        }
+        // An app that sleeps hears once that something waits; it then asks as always. An end of
+        // the app shows at its next answer, so only a full queue counts here.
+        for (index, queue) in queues.iter_mut().enumerate() {
+            let Some(to) = boot.apps[index]
+                .input_reply
+                .filter(|_| queue.must_wake(scene.keyboard_focus_visible(index)))
+            else {
+                continue;
+            };
+            let message = Outgoing::new(wire::WAKE_TAG, &[]).unwrap_or_else(|_| fail(32));
+            if !io.send(to, &message).is_err_and(|e| e.is_again()) {
+                queue.woken();
             }
         }
         for _ in 0..16 {
@@ -1681,6 +1736,7 @@ fn run() -> ! {
                     surfaces[index] = Receiver::new(boot.apps[index].pid, geometry, 200)
                         .unwrap_or_else(|_| fail(10));
                     queues[index].renew();
+                    scene.restart_frames(index);
                 }
             }
             if message.tag() == clip::TAG {
@@ -1722,6 +1778,11 @@ fn run() -> ! {
                 }
                 continue;
             }
+            if message.tag() == wire::TAG
+                && queues[index].sleep(message.sender(), message.payload())
+            {
+                continue;
+            }
             let (tag, payload, to) = if message.tag() == sur::TAG {
                 let reply = if let Some(reply) =
                     surfaces[index].expire(now).unwrap_or_else(|_| fail(30))
@@ -1740,7 +1801,8 @@ fn run() -> ! {
                                     let damaged = scene
                                         .copy_tile(index, rect, pixels, backing)
                                         .map_err(|_| ())?;
-                                    if scene.size_is_bound(index) {
+                                    if scene.restyle_tile(index, now) || scene.size_is_bound(index)
+                                    {
                                         // Not on screen before the whole frame is there.
                                         return Ok(());
                                     }
@@ -1789,7 +1851,13 @@ fn run() -> ! {
                     surface_reply,
                 )
             } else if message.tag() == wire::TAG {
-                let reply = match queues[index].handle(message.sender(), message.payload()) {
+                let reply = match scene.answer_input(
+                    index,
+                    &mut queues[index],
+                    (message.sender(), message.payload()),
+                    surfaces[index].frame(),
+                    now,
+                ) {
                     Ok(r) => r,
                     Err(_) => {
                         rejected += 1;
@@ -1925,13 +1993,36 @@ fn run() -> ! {
             damage_pending: damage.has_pending() || scene.is_appearing(),
         }
         .quiescent();
+        let used = core::mem::replace(&mut events_seen, input_events) != input_events;
+        if !quiet.follow(quiescent && !used, now) {
+            input_calls = false;
+        } else if !input_calls {
+            input_calls = input.wake_compositor().unwrap_or_else(|_| fail(15));
+            called_at = now;
+        }
         #[cfg(feature = "sign-in")]
         {
             native::erase_stack();
             support::put(BETWEEN, 1);
         }
-        idle.pause(quiescent, boot.ingress, &mut NativeIdle)
-            .unwrap_or_else(|_| fail(33));
+        if input_calls {
+            let mut from = [boot.ingress, boot.input_reply, boot.ingress];
+            let mut count = 2;
+            if let Some(services) = services {
+                from[count] = services;
+                count += 1;
+            }
+            let ready = idle
+                .rest(true, &from[..count], REST_TICKS, &mut NativeIdle)
+                .unwrap_or_else(|_| fail(33));
+            if ready & 2 != 0 {
+                input_calls = false;
+                next_input_tick = 0;
+            }
+        } else {
+            idle.pause(quiescent, boot.ingress, &mut NativeIdle)
+                .unwrap_or_else(|_| fail(33));
+        }
         #[cfg(feature = "sign-in")]
         support::put(BETWEEN, 0);
     }

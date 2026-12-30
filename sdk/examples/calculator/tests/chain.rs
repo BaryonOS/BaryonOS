@@ -507,7 +507,7 @@ impl Transport for Port {
         }
         h.engine
             .send(APP, to.handle().raw(), &message)
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         h.pump(self.1);
         Ok(())
     }
@@ -525,7 +525,7 @@ impl Transport for Port {
         let m = h
             .engine
             .receive(APP, from.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         let received = Received::from_bytes(m.encode(), m.len as u64)?;
         if m.tag == clip::TAG {
             assert_eq!(m.sender_pid, h.actors[2]);
@@ -539,7 +539,7 @@ impl Transport for Port {
         h.closed.push(handle.raw());
         h.engine
             .close(APP, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         if h.fail_close && h.closed.len() == 1 {
             Err(RuntimeError::InvalidReturn)
         } else {
@@ -2080,8 +2080,13 @@ fn window_input(
     impl Transport for LookPort {
         fn send(&mut self, _: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
             let m = Message::decode(message.as_bytes()).unwrap();
-            self.request =
-                Some(Request::decode_window(&m.data[..m.len as usize], self.epoch).unwrap());
+            let request = Request::decode_window(&m.data[..m.len as usize], self.epoch).unwrap();
+            if request.operation == Operation::Wait {
+                let shown = self.focus.as_ref().unwrap().get();
+                assert_eq!(request.arg0, u64::from(shown));
+                return Ok(());
+            }
+            self.request = Some(request);
             Ok(())
         }
         fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
@@ -2163,6 +2168,26 @@ fn window_input(
     } else {
         input.with_window_look()
     }
+}
+
+#[test]
+fn only_a_window_compositor_is_asked_to_wake_the_calculator() {
+    let h = Host::new();
+    assert_eq!(app(&h, 1).wake_me(), None);
+
+    let h = Host::new();
+    let focus = Rc::new(Cell::new(true));
+    let input = window_input(&h, Rc::new(RefCell::new(None)), Some(focus.clone()));
+    let receive = input.binding().receive;
+    let mut a = app_with_input(&h, 1, input);
+    finish(&mut a);
+    assert!(a.can_idle());
+    assert_eq!(a.wake_me(), Some(receive));
+    // It asks for input as before, and names the focus that it shows now.
+    focus.set(false);
+    finish(&mut a);
+    assert!(a.can_idle());
+    assert_eq!(a.wake_me(), Some(receive));
 }
 
 #[test]

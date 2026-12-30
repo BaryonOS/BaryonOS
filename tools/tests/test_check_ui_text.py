@@ -252,6 +252,12 @@ class UiTextTests(unittest.TestCase):
         room |= dict.fromkeys(["sign_in_chip_locked", "sign_in_start_changed", "sign_in_damaged", "drive_silent",
                                "sign_in_no_chip", "setup_after_restart"],
                               (488, 0, 5))
+        # Files: the button that erases all, and half a row of the document menu. A wait and more time
+        # in the first use, and the row and the header line for windows.
+        room |= {"fs_purge_all": (104, 2, 7), "fs_duplicate": (94, 2, 7),
+                 "windows_swap": (260, 1, 6), "windows_choose": (260, 1, 6),
+                 "divider_hint_short": (252, 0, 5)}
+        room |= dict.fromkeys(["setup_slow", "setup_unknown", "recovery_extended", "recovery_retry"], (488, 0, 5))
         english = json.loads((checker.LOCALES / "en.json").read_text(encoding="utf-8"))["messages"]
         self.assertLessEqual(set(" ".join(room).split()), english.keys())
         advances = {name: self.advances(name) for name in ("latin", *set(checker.LETTER_SETS.values()))}
@@ -276,6 +282,12 @@ class UiTextTests(unittest.TestCase):
                 # Greek ends in "..." after "not sav", which says enough.
                 if width > (223 if path.stem == "el" else 192):
                     wide.append(f"{path.stem}: the short state and the buttons are {width} points wide")
+            # Three buttons beside each other on a desktop of 800 points at 200 %; else only one remains.
+            keys = ("search", "files", "restore_windows")
+            if messages.keys() >= set(keys):
+                width = sum(-(-sum(sizes[7][letter] for letter in messages[key]["text"]) // 64) for key in keys)
+                if width > 556:
+                    wide.append(f"{path.stem}: the desktop buttons are {width} of 556 points wide")
         self.assertFalse(wide, "\n" + "\n".join(wide))
 
     @staticmethod
@@ -288,6 +300,22 @@ class UiTextTests(unittest.TestCase):
         start = 36 + 4 * count + 4 * sizes
         return [{letter: struct.unpack_from("<H", data, start + 12 * (size * count + at) + 10)[0]
                  for at, letter in enumerate(letters)} for size in range(sizes)]
+
+    def test_a_letter_key_reaches_every_entry_of_the_document_menu(self):
+        """The menu finds an entry by its first letter, folded to a key when that is no ASCII letter."""
+        source = checker.ROOT / "ui/native/src"
+        code = (source / "controller.rs").read_text(encoding="utf-8")
+        code = code[code.index("fn menu_initial("):]
+        folded = set(re.findall(r"\('(.)', '[A-Z]'\)", code[:code.index("];")]))
+        body = (source / "render.rs").read_text(encoding="utf-8")
+        body = body[body.index("fn menu_label("):]
+        keys = re.findall(r"UI\.(\w+)", body[:body.index("\n}\n")])
+        self.assertEqual(len(keys), 8)
+        for path in sorted(checker.LOCALES.glob("*.json")):
+            messages = json.loads(path.read_text(encoding="utf-8"))["messages"]
+            for key in keys:
+                initial = messages[key]["text"][0]
+                self.assertTrue("A" <= initial <= "Z" or initial in folded, f"{path.stem} {key}: {initial}")
 
     def test_word_lists_keep_their_length_in_every_language(self):
         for key, count in {"short_weekdays": 7, "long_weekdays": 7, "short_months": 12, "long_months": 12}.items():

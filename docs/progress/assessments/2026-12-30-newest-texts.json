@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "dd5d66a2aab4bc29e7fa02e72d55b6c3fb946e65",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/newest-translations",
+  "task": "Complete the newest interface texts: 109 missing and 11 unverified ones in 22 languages, and 118 unverified ones in Dutch.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. All 891 texts are complete and assessed by a second language model in 23 languages; no person has reviewed them. The letter key of the document menu now also finds a Bulgarian entry that starts with a letter without a key. Host evidence only; a build still offers English and Dutch. No criterion changes."
+}

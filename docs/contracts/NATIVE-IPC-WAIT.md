@@ -121,9 +121,11 @@ FPU entry-save and terminal restore remain unchanged; idle-IRQ0 from CPL0
 performs no user FPU restore. Kill and cleanup remain possible for
 Waiting; Process::new clears the wait record on death and slot reuse.
 
-The existing m4 error check remains exactly intact. The new wait registration
-itself compares the full Engine-Stats before and after the serialized
-registration segment, including on success. **No** global digest is compared
+The existing m4 error check remains exactly intact. Wait registration
+reads the Engine through a shared reference only. Builds with `native-ipc-wait`
+also compare the complete Engine before and after the serialized registration
+segment, including on success; other builds do not
+([ADR-WAIT-WITHOUT-COPY-20261230](../decisions/ADR-WAIT-WITHOUT-COPY-20261230.md)). **No** global digest is compared
 across the sleep interval: other processes may legitimately modify the Engine during it.
 Readiness queries have only `&Engine` and change no Engine field.
 

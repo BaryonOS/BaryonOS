@@ -58,6 +58,8 @@ pub const COUNTDOWN: u32 = 58;
 pub const RESTORE_DESKTOP: u32 = 59;
 pub const DESKTOP_SEARCH: u32 = 870;
 pub const DESKTOP_FILES: u32 = 871;
+/// Add the boot-image slot, independent of the visible card position.
+pub const DESKTOP_WINDOW: u32 = 872;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// The card about an update beside the sign-in form; its two texts follow.
@@ -189,6 +191,15 @@ impl<'a> Out<'_, 'a> {
 impl Scene {
     /// The shell's SEM1 nodes for this screen, validated against it.
     pub fn sem1_nodes<'a>(&'a self, out: &mut [Node<'a>]) -> Result<usize, Error> {
+        let screen = (self.width, self.height, self.scale);
+        if self.no_input().is_some() {
+            let (nodes, count) = crate::no_input::semantics(self.no_input, screen);
+            out.get_mut(..count)
+                .ok_or(Error::Capacity)?
+                .copy_from_slice(&nodes[..count]);
+            sem::validate(&out[..count], (self.width, self.height)).map_err(Error::Semantics)?;
+            return Ok(count);
+        }
         if (self.palette_is_open()
             && (self.shell.blocks_apps() || self.notifications_are_open() || self.window_menu_is_open()))
             || self.switcher.is_some_and(|chooser| {
@@ -435,7 +446,9 @@ impl Scene {
             }
             let mut selected = None;
             for (area, notice) in self.visible_notices() {
-                let id = MESSAGE + notice.source;
+                // The number after the last app is that of the switcher, so this
+                // message has the free one before the clipboard.
+                let id = MESSAGE + notice.source % super::notices::LOST_CHANGE;
                 let mut states = States::ENABLED;
                 if notice.selected {
                     states = states | States::SELECTED;
@@ -513,6 +526,7 @@ impl Scene {
             }
             for (id, action) in [DESKTOP_SEARCH, DESKTOP_FILES, RESTORE_DESKTOP]
                 .into_iter()
+                .chain(DESKTOP_WINDOW..)
                 .zip(shell.desktop_actions(self.width, self.height, s))
             {
                 let Some(action) = action else {
@@ -522,9 +536,13 @@ impl Scene {
                     id,
                     parent: ROOT,
                     role: Role::Button,
-                    states: States::ENABLED,
+                    states: if shell.desktop_focus == Some(action.id) {
+                        States::ENABLED | States::FOCUSED
+                    } else {
+                        States::ENABLED
+                    },
                     label: action.label,
-                    description: Some(action.shortcut),
+                    description: Some(action.description),
                     bounds: rect(action.bounds)?,
                     ..Node::default()
                 })?;
