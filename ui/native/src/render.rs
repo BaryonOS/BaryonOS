@@ -561,17 +561,15 @@ impl Layout {
             height: d::ROW_HEIGHT,
         }
     }
-    // Include each stop in its revision's pointer and accessibility target.
-    pub(crate) fn history_target(&self, selector: usize, count: usize) -> Rect {
-        let mut r = self.history_slot(selector);
-        if self.height >= 360 && count == 2 {
-            let half = d::GAP / 2;
-            if selector == 2 {
-                r.x -= half;
-                r.width += half;
-            } else {
-                r.width += d::GAP - half;
-            }
+    // Split the entire track into adjacent targets, including the spaces
+    // between buttons. Conflict actions keep their independent two slots.
+    pub(crate) fn history_target(&self, at: usize, count: usize) -> Rect {
+        let mut r = self.history_slot(1);
+        let width = self.workspace_panel.width - 2 * d::PANEL_INSET;
+        let edge = |i: usize| width * i as u32 / count as u32;
+        r.x += edge(at);
+        r.width = edge(at + 1) - edge(at);
+        if self.height >= 360 && count > 1 {
             r.height = self.preview.y - r.y;
         }
         r
@@ -2271,9 +2269,9 @@ impl<'a> Frame<'a> {
                             &l.history_slot(2),
                             self.view.can_use_stored(),
                         );
-                    } else if let Some(stat) = workspace.metadata() {
-                        let count = stat.history_count.min(volume_core::HISTORY);
-                        for i in 1..=count {
+                    } else {
+                        let slots = self.view.history_slots();
+                        for (at, &i) in slots.iter().enumerate() {
                             out.push(
                                 &(
                                     SemanticId::HistoryVersion(i),
@@ -2281,17 +2279,25 @@ impl<'a> Frame<'a> {
                                     Some(Focus::HistoryVersion(i)),
                                 ),
                                 workspace.history_labels[i - 1].as_str(),
-                                (i == workspace.selected_history())
-                                    .then(|| workspace.comparison_sides[1].as_str()),
-                                &l.history_target(i, count),
+                                (i == workspace.selected_history()).then(|| {
+                                    if self.view.showing_current() {
+                                        ui.compare_current()
+                                    } else {
+                                        workspace.comparison_sides[1].as_str()
+                                    }
+                                }),
+                                &l.history_target(at, slots.len()),
                                 true,
                             );
                         }
                     }
+                    let latest = self.view.showing_current();
+                    let current = self.view.contents.unwrap_or("");
                     let texts = self
                         .view
                         .proposed
-                        .map(|proposed| (self.view.contents.unwrap_or(""), proposed));
+                        .or(latest.then_some(current))
+                        .map(|proposed| (current, proposed));
                     out.push(
                         &(SemanticId::HistoryPreview, Role::Text, None),
                         ui.compare(),
@@ -2306,7 +2312,7 @@ impl<'a> Frame<'a> {
                     );
                     let pitch = l.comparison_line().0;
                     let (stacked, _, width) = l.comparison();
-                    if texts.is_some() {
+                    if texts.is_some() && !latest {
                         for (side, label) in workspace.comparison_sides.iter().enumerate() {
                             out.push(
                                 &(SemanticId::Comparison(2 * LINES + side), Role::Text, None),
@@ -2322,7 +2328,9 @@ impl<'a> Frame<'a> {
                             break;
                         };
                         let row = Rect {
-                            y: l.preview.y + 4 + (at as u32 + u32::from(!stacked)) * pitch,
+                            y: l.preview.y
+                                + 4
+                                + (at as u32 + u32::from(!stacked && !latest)) * pitch,
                             height: pitch,
                             ..l.preview
                         };
@@ -2357,7 +2365,9 @@ impl<'a> Frame<'a> {
                             };
                             out.push(
                                 &(SemanticId::Comparison(at * 2 + side), Role::Text, None),
-                                if same {
+                                if latest {
+                                    ui.compare_current()
+                                } else if same {
                                     ui.compare_same()
                                 } else {
                                     crate::workspace::side_names(
@@ -3265,7 +3275,8 @@ impl Paint<'_> {
         let workspace = view.workspace;
         let x = l.preview.x + 12;
         let current = view.contents.unwrap_or("");
-        let Some(proposed) = view.proposed else {
+        let latest = view.showing_current();
+        let Some(proposed) = view.proposed.or(latest.then_some(current)) else {
             let message = crate::workspace::no_preview(view.screen == Screen::Conflict);
             let room = l.preview.width - 24;
             let lines = wrapped_lines(message, room, view.viewport.scale());
@@ -3284,14 +3295,17 @@ impl Paint<'_> {
             .font(Size::Small, Weight::Semibold)
             .percent(l.comparison_line().1);
         let (stacked, _, width) = l.comparison();
-        let columns = if stacked {
+        let width = if latest { l.preview.width - 24 } else { width };
+        let columns = if latest {
+            [x; 2]
+        } else if stacked {
             [x + COMPARE_TAG; 2]
         } else {
             [x, x + width + COMPARE_GAP]
         };
         let names = crate::workspace::side_names(view.screen == Screen::Conflict);
         let mut y = l.preview.y + 4;
-        if !stacked {
+        if !stacked && !latest {
             for (side, name) in workspace.comparison_sides[..2].iter().enumerate() {
                 self.comparison_caption(
                     columns[side],
@@ -3553,24 +3567,30 @@ impl Paint<'_> {
                         ButtonStyle::Secondary,
                         d::ROW_RADIUS,
                     );
-                } else if let Some(stat) = &workspace.metadata {
-                    let count = stat.history_count.min(volume_core::HISTORY);
-                    let first = l.history_slot(1);
-                    let track = l.history_target(1, count).height > first.height;
+                } else if !view.history_slots().is_empty() {
+                    let slots = view.history_slots();
+                    let count = slots.len();
+                    let first = l.history_target(0, count);
+                    let track = first.height > d::ROW_HEIGHT;
                     let palette = self.colors.palette;
                     if track {
+                        let last = l.history_target(count - 1, count);
+                        let x = first.x + first.width / 2;
                         self.fill(
                             Rect {
-                                x: first.x + first.width / 2,
+                                x,
                                 y: l.preview.y - 9,
-                                width: l.history_slot(2).x - first.x,
+                                width: last.x + last.width / 2 - x,
                                 height: 2,
                             },
                             palette.muted,
                         );
                     }
-                    for i in 1..=count {
-                        let r = l.history_slot(i);
+                    for (at, &i) in slots.iter().enumerate() {
+                        let mut r = l.history_target(at, count);
+                        r.x += d::GAP / 2;
+                        r.width -= d::GAP;
+                        r.height = d::ROW_HEIGHT;
                         let selected = workspace.selected_history() == i;
                         self.choice(
                             r,

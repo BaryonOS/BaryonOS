@@ -236,6 +236,29 @@ impl View<'_> {
             && name.len() > 4
             && name[name.len() - 4..].eq_ignore_ascii_case(b".csv")
     }
+    pub(crate) fn history_slots(&self) -> &'static [usize] {
+        let Some(stat) = &self.workspace.metadata else {
+            return &[];
+        };
+        let latest = self.screen == Screen::History
+            && self.can_inspect
+            && !self.protected
+            && !self.document_dirty
+            && !self.saving
+            && self.contents.is_some()
+            && self.revision == stat.revision;
+        let n = stat.history_count.min(volume_core::HISTORY);
+        if n == 0 {
+            return &[];
+        }
+        &[2, 1, crate::workspace::CURRENT][2 - n..2 + usize::from(latest)]
+    }
+
+    pub(crate) fn showing_current(&self) -> bool {
+        self.workspace.selected_history == crate::workspace::CURRENT
+            && self.history_slots().last() == Some(&crate::workspace::CURRENT)
+    }
+
     /// A version is shown to decide on. After a file changed, the person first
     /// chooses the version again: a second click must not replace unseen text.
     #[inline(never)]
@@ -914,6 +937,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         // Restoring can leave gaps. Bind both paint and SEM1 to the stored numbers.
         if self.screen == Screen::History {
             if let Some(stat) = &self.workspace.metadata {
+                let latest = &mut self.workspace.history_labels[crate::workspace::CURRENT - 1];
+                *latest = crate::render::RevisionLabel::new();
+                latest.revision(stat.revision);
                 for (label, entry) in self
                     .workspace
                     .history_labels
@@ -2017,6 +2043,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                 top,
                 rows,
             ),
+            None if self.view().showing_current() => self.workspace.comparison.current(
+                current.unwrap_or(""),
+                text::Proportional::new(font, (layout.preview.width - 24) * scale.factor()),
+                top,
+                rows,
+            ),
             None => self.workspace.comparison = compare::Page::EMPTY,
         }
         self.workspace
@@ -2511,11 +2543,13 @@ impl<'a, T: Transport> Controller<'a, T> {
                     visit(Focus::UseStored, l.history_slot(2), view.can_use_stored());
                     confirm = Some((Focus::FormConfirm, true));
                 } else {
-                    // history_count is a decoded reply byte; never exceed the two slots.
-                    let stat = self.workspace.metadata.as_ref();
-                    let count = stat.map_or(0, |s| s.history_count.min(volume_core::HISTORY));
-                    for i in 1..=count {
-                        visit(Focus::HistoryVersion(i), l.history_target(i, count), true);
+                    let slots = view.history_slots();
+                    for (at, &i) in slots.iter().enumerate() {
+                        visit(
+                            Focus::HistoryVersion(i),
+                            l.history_target(at, slots.len()),
+                            true,
+                        );
                     }
                     confirm = Some((Focus::RestoreHistory, view.can_restore()));
                 }
@@ -3111,6 +3145,22 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::FormCancel => self.cancel_workspace(),
             Focus::CollectionSlot(i) => self.select_collection(i),
             Focus::FilterSlot(i) => self.choose_filter(i),
+            Focus::HistoryVersion(crate::workspace::CURRENT) => {
+                if !self
+                    .view()
+                    .history_slots()
+                    .contains(&crate::workspace::CURRENT)
+                {
+                    return Err(Error::InvalidInput);
+                }
+                self.end_press();
+                self.workspace.selected_history = crate::workspace::CURRENT;
+                self.forget_comparison();
+                self.focus = focus;
+                self.status = Status::Opened;
+                self.compare(0);
+                self.invalidate()
+            }
             Focus::HistoryVersion(i) => self.select_history(i),
             Focus::RestoreHistory => self.restore_selected_history(),
             Focus::KeepMine => self.keep_mine(),
@@ -4024,20 +4074,18 @@ impl<'a, T: Transport> Controller<'a, T> {
             return self.cancel_workspace();
         }
         if press && self.screen == Screen::History && !(shift || control || alt || logo) {
-            // The two visible slots run from the newest retained version to the older one.
-            let count = self
-                .workspace
-                .metadata
-                .as_ref()
-                .map_or(0, |s| s.history_count);
-            match (self.focus, event.key) {
-                (Focus::HistoryVersion(1), PhysicalKey::Right) if count >= 2 => {
-                    return self.activate_focus_semantically(Focus::HistoryVersion(2));
+            if let Focus::HistoryVersion(i) = self.focus {
+                let slots = self.view().history_slots();
+                if let Some(at) = slots.iter().position(|&slot| slot == i) {
+                    let next = match event.key {
+                        PhysicalKey::Left => at.checked_sub(1),
+                        PhysicalKey::Right => Some(at + 1),
+                        _ => None,
+                    };
+                    if let Some(&slot) = next.and_then(|j| slots.get(j)) {
+                        return self.activate_focus_semantically(Focus::HistoryVersion(slot));
+                    }
                 }
-                (Focus::HistoryVersion(2), PhysicalKey::Left) => {
-                    return self.activate_focus_semantically(Focus::HistoryVersion(1));
-                }
-                _ => {}
             }
         }
         if matches!(self.screen, Screen::History | Screen::Conflict)

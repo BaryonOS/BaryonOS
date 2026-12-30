@@ -736,40 +736,69 @@ fn history_arrows_preview_adjacent_versions_without_wrapping_or_restoring() {
         ui.begin_history().unwrap();
         let before = mutations(&host.borrow());
         for (arrow, slot, text) in [
-            (PhysicalKey::Right, 2, "First"),
-            (PhysicalKey::Left, 1, "Second"),
+            (PhysicalKey::Left, 2, Some("First")),
+            (PhysicalKey::Right, 1, Some("Second")),
+            (PhysicalKey::Right, 3, None),
         ] {
             key(&mut ui, &mut seq, arrow);
             assert_eq!(ui.view().focus, Focus::HistoryVersion(slot));
-            assert_eq!(ui.view().proposed, Some(text));
-            let requests = host.borrow().requests.len();
-            key(&mut ui, &mut seq, arrow);
-            assert_eq!(host.borrow().requests.len(), requests);
+            assert_eq!(ui.view().proposed, text);
+            if slot != 1 {
+                let requests = host.borrow().requests.len();
+                key(&mut ui, &mut seq, arrow);
+                assert_eq!(host.borrow().requests.len(), requests);
+                assert_eq!(ui.view().focus, Focus::HistoryVersion(slot));
+            }
         }
+        assert_eq!(ui.restore_selected_history(), Err(Error::InvalidInput));
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        let stops: Vec<_> = nodes[..count]
+            .iter()
+            .filter(|n| matches!(n.id, SemanticId::HistoryVersion(_)))
+            .collect();
+        assert_eq!(stops.len(), 3);
+        for (i, stop) in stops.iter().enumerate() {
+            assert_eq!(stop.label, format!("{} {}", UI.editor_revision(), i + 1));
+            assert_eq!(stop.value.is_some(), i == 2);
+        }
+        assert_eq!(stops[2].value, Some(UI.compare_current()));
+        assert!(nodes[..count].iter().any(|n| n.value == Some("Third")));
+        assert!(
+            !nodes[..count]
+                .iter()
+                .find(|n| n.id == SemanticId::RestoreHistory)
+                .unwrap()
+                .enabled
+        );
+        let centers: Vec<_> = stops
+            .iter()
+            .map(|n| n.bounds.x + n.bounds.width / 2)
+            .collect();
+        assert!(centers[0] < centers[1] && centers[1] < centers[2]);
         let layout = Layout::for_screen(ui.view().viewport, Screen::History);
         let y = layout.preview.y - 8;
-        let marker = |view: nieuw_os_materiaal::controller::View<'_>, slot| {
-            let r = layout.history_slot(slot);
+        let marker = |view: nieuw_os_materiaal::controller::View<'_>, at: usize| {
             let mut tile = [0; TILE_PIXELS];
             Frame::new(view)
-                .render_tile(r.x + r.width / 2, y - 4, &mut tile)
+                .render_tile(centers[at], y - 4, &mut tile)
                 .unwrap();
             tile[0]
         };
-        let active = marker(ui.view(), 1);
+        let active = marker(ui.view(), 2);
+        key(&mut ui, &mut seq, PhysicalKey::Left);
         key(&mut ui, &mut seq, PhysicalKey::Tab);
-        assert_eq!(ui.view().focus, Focus::HistoryVersion(2));
+        assert_eq!(ui.view().focus, Focus::HistoryVersion(3));
         assert_eq!(ui.view().proposed, Some("Second"));
         assert_eq!(marker(ui.view(), 1), active);
         assert_ne!(active, marker(ui.view(), 2));
-        for (slot, text) in [(2, "First"), (1, "Second")] {
-            let r = layout.history_slot(slot);
-            let x = r.x + r.width / 2;
+        for (at, text) in [(0, Some("First")), (1, Some("Second")), (2, None)] {
+            let x = centers[at];
             send(&mut ui, &mut seq, mouse(x, y, 1, 1));
             send(&mut ui, &mut seq, mouse(x, y, 0, 1));
-            assert_eq!(ui.view().proposed, Some(text));
-            assert_eq!(marker(ui.view(), slot), active);
-            assert_ne!(marker(ui.view(), 3 - slot), active);
+            assert_eq!(ui.view().proposed, text);
+            assert_eq!(marker(ui.view(), at), active);
+            assert_ne!(marker(ui.view(), (at + 1) % 3), active);
         }
         key(&mut ui, &mut seq, PhysicalKey::Escape);
         assert_eq!(ui.view().contents, Some("Third"));
@@ -813,6 +842,21 @@ fn history_page_keys_expose_all_wrapped_preview_rows_without_editing() {
             key(&mut ui, &mut seq, PhysicalKey::PageUp);
         }
         assert_eq!(ui.view().workspace.comparison().top, 0);
+        key(&mut ui, &mut seq, PhysicalKey::Escape);
+        host.borrow_mut().seed_named(0, b"Reis", before.as_bytes());
+        ui.open(0).unwrap();
+        ui.begin_history().unwrap();
+        key(&mut ui, &mut seq, PhysicalKey::Right);
+        let requests = host.borrow().requests.len();
+        for _ in 0..40 {
+            key(&mut ui, &mut seq, PhysicalKey::PageDown);
+        }
+        assert!(!ui.view().workspace.comparison().more());
+        assert!(compared(&ui).iter().any(|(_, v)| v.contains("Zesde regel")));
+        assert_eq!(ui.restore_selected_history(), Err(Error::InvalidInput));
+        key(&mut ui, &mut seq, PhysicalKey::Escape);
+        assert_eq!(ui.view().contents, Some(before));
+        assert_eq!(host.borrow().requests.len(), requests);
         assert_eq!(mutations(&host.borrow()), count);
     });
 }
@@ -1100,7 +1144,7 @@ fn a_restore_shows_the_name_it_brings_back_and_which_version_is_chosen() {
         ui.select_history(2).unwrap();
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
-        for (slot, revision) in [(1, 3), (2, 1)] {
+        for (slot, revision) in [(2, 1), (1, 3), (3, 4)] {
             let node = nodes[..count]
                 .iter()
                 .find(|n| n.id == SemanticId::HistoryVersion(slot))
