@@ -1,5 +1,24 @@
 # Current project status
 
+## Bounded display integration — 30 December 2026
+
+The current display candidate retains accepted main changes, a finite repaint
+budget, direct interactive movement and a pre-stage framebuffer baseline. Built-in
+glyph metadata is packed losslessly; external fonts and all image quotas remain
+unchanged. Current source validation passes 867 compositor tests (two ignored),
+19 probe cases, 18 Files harness cases, targeted Clippy and formatting.
+
+All 24 native KVM flash scenes pass across three themes. The original selected
+clipboard/workspace/leaf-loss scenario passes with raw exit 33 in 47.790 seconds;
+166 retained artifacts and frozen bindings were rehashed. The signed TEST build
+uses 2015/2016 compositor pages and 196536/196608 Files text bytes. These results
+are bound to source `797734a448` and its recorded fingerprint.
+
+A separate cumulative Horizon build stops before its VM at the Files data/BSS
+budget after additional labels; that component correction and installed check
+remain open. Standalone results do not accept that combination, physical scanout,
+hardware or the complete release. See the [assessment](progress/assessments/2026-12-30-display-final.json).
+
 ## Display integration and qualified clock evidence — 29 December 2026
 
 The display candidate now joins accepted shared-divider changes from main. The
