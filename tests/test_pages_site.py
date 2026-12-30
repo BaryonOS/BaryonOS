@@ -174,6 +174,12 @@ class PagesSiteTests(unittest.TestCase):
         for language in self.builder.active_languages():
             docs = SITE / language.prefix.strip("/") / "docs"
             page = self.pages[docs / "privacy/index.html"]
+            home = self.pages[docs.parent / "index.html"]
+            access = home.split('id="different"', 1)[1].split('</section>', 1)[0]
+            self.assertIn(f'href="{language.url("/docs/privacy/")}"', access)
+            intro = page.split('<h1 id="h1">', 1)[1].split('class="budget-card"', 1)[0]
+            self.assertIn("/docs/progress/assessments/2026-12-23-open-in-sheets.json", intro)
+            self.assertIn("/tools/run_window_documents.py", intro)
             self.assertLess(page.index(language.html("access.boundary")), page.index(language.html("access.goal")))
             self.assertIn(language.html("access.limit"), page)
             viewers = page.split('<ul class="viewers"', 1)[1].split('</ul>', 1)[0]

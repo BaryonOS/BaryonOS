@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "8856bdea55fc17ef68c66056b99ff260d0e8b294",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-access-evidence",
+  "task": "Explain the document access boundary from the homepage in all five languages.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The visitor guide distinguishes the documents available to Files from the single table passed to Spreadsheets. The privacy page links separately to the editing test result and the document rights fixture. The generator, 67 site tests and nine reflow checks passed. Browser checks followed the localised route at four widths. These checks cover website content and navigation and add no operating system or hardware acceptance."
+}
