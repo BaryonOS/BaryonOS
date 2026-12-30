@@ -1099,6 +1099,18 @@ fn c3_list_is_paged_bounded_and_readable_while_locked() {
     assert_eq!(status, INVALID, "registry full");
 }
 
+#[test]
+fn the_screen_hears_of_an_update_until_somebody_signed_in() {
+    let mut s = svc().in_update_trial(true);
+    let told = |s: &Service| s.snapshot(0).flags & UPDATE_TRIAL != 0;
+    assert!(told(&s));
+    assert_eq!(attempt(&mut s, 0, b"wrong").0, DENIED);
+    assert!(told(&s));
+    s.retry_at = 0;
+    unlock(&mut s, 42);
+    assert!(!told(&s));
+}
+
 const KEY: &[u8] = &[b'A'; RECOVERY_SECRET];
 const NEW: &[u8] = b"battery staple";
 

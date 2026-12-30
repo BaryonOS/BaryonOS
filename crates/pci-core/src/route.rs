@@ -71,6 +71,8 @@ pub struct Route {
     addresses: [PciAddress; MAX_PATH],
     /// Bridges before the function.
     bridges: usize,
+    /// The bus numbers of each bridge when the way was found.
+    buses: [u32; MAX_PATH],
 }
 
 impl Route {
@@ -90,6 +92,7 @@ impl Route {
         let mut route = Self {
             addresses: [NOWHERE; MAX_PATH],
             bridges: 0,
+            buses: [0; MAX_PATH],
         };
         let mut next = route.addresses.iter_mut();
         walk(access, last_bus, path, class, |address| {
@@ -104,6 +107,9 @@ impl Route {
                 return Err(RouteError::Shared);
             }
         }
+        for place in 0..route.bridges {
+            route.buses[place] = bus_numbers(access, route.addresses[place])?;
+        }
         Ok(route)
     }
 
@@ -112,7 +118,7 @@ impl Route {
         self.addresses[self.bridges]
     }
 
-    fn bridges(&self) -> &[PciAddress] {
+    pub(crate) fn bridges(&self) -> &[PciAddress] {
         &self.addresses[..self.bridges]
     }
 
@@ -199,10 +205,10 @@ impl Route {
             ))
     }
 
-    /// Every bridge still leads to the bus that was found behind it.
+    /// Every bridge still passes the same buses on as when the way was found.
     pub fn unchanged<A: PciConfigAccess>(&self, access: &mut A) -> Result<bool, RouteError> {
-        for pair in self.addresses[..=self.bridges].windows(2) {
-            if access.read_u32(pair[0], BUS_NUMBERS)?.to_le_bytes()[1] != pair[1].bus {
+        for (&bridge, &buses) in self.bridges().iter().zip(&self.buses) {
+            if bus_numbers(access, bridge)? != buses {
                 return Ok(false);
             }
         }
@@ -242,6 +248,11 @@ impl Route {
         }
         result
     }
+}
+
+/// The three bus numbers of a bridge. The fourth byte is a timer.
+fn bus_numbers<A: PciConfigAccess>(access: &mut A, bridge: PciAddress) -> Result<u32, ConfigError> {
+    Ok(access.read_u32(bridge, BUS_NUMBERS)? & 0xff_ffff)
 }
 
 /// Clears and sets bits of the command register, and checks that it took them.
