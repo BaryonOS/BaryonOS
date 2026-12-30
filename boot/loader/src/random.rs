@@ -51,7 +51,8 @@ fn from_tpm(tpm: &Tpm, out: &mut [u8; SECOND_ENTROPY]) -> Result<(), Fail> {
         let command = encode(Request::GetRandom { count }, &mut command).map_err(|_| FAILED)?;
         let mut response = Wiped([0; MAX_RESPONSE]);
         let size = exchange(tpm.protocol, tpm.submit, command.bytes(), &mut response.0)?;
-        let bytes = command.decode_random(&response.0[..size]).map_err(|_| FAILED)?;
+        // It may say "again" (TPM_RC_RETRY), as in the kernel. The rounds bound that.
+        let bytes = command.decode_random(&response.0[..size]).unwrap_or(&[]);
         if gather.answer(bytes).map_err(|_| FAILED)? {
             out.copy_from_slice(gather.bytes().ok_or(FAILED)?);
             return Ok(());

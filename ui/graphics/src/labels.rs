@@ -200,6 +200,11 @@ catalog! {
     editor_close_app: "Close app", "App sluiten";
     editor_save_or_discard: "Save or discard your changes.", "Sla je wijzigingen op of verwerp ze.";
     editor_save_or_return: "Save your changes or go back.", "Sla je wijzigingen op of ga terug.";
+    kept_title: "Unsaved text found", "Unsaved text found";
+    kept_why: "Files stopped before this was saved. Discarding cannot be undone.", "Files stopped before this was saved. Discarding cannot be undone.";
+    kept_changed: "The saved file was changed later. Discarding cannot be undone.", "The saved file was changed later. Discarding cannot be undone.";
+    kept_missing: "This text has no saved file. Discarding cannot be undone.", "This text has no saved file. Discarding cannot be undone.";
+    kept_discard: "Discard text", "Discard text";
     fs_unreadable_name: "Unreadable name", "Naam niet leesbaar";
     fs_item: "Document · On this device", "Document · Op dit apparaat";
     fs_view_versions: "View versions", "Versies bekijken";
@@ -971,7 +976,7 @@ catalog! {
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
     drive_silent: "The drive does not respond.", "De schijf reageert niet.";
-    no_random: "This computer gives no safe random numbers, so no key can be made.", "This computer gives no safe random numbers, so no key can be made.";
+    no_random: "This computer gives no safe random numbers. Try again or restart.", "This computer gives no safe random numbers. Try again or restart.";
 }
 
 /// The words of the current language. Read them again for every frame.

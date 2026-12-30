@@ -28,6 +28,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         status: Status::Ready,
         objects,
         workspace: &WORKSPACE,
+        kept: None,
         list_loaded: true,
         list_scroll: 0,
         contents: None,

@@ -213,18 +213,42 @@ impl Discovery {
         match (names.next(), names.next()) {
             (Some(unit), None) => Ok(unit),
             (Some(_), Some(_)) => Err(Refusal::Unit),
-            (None, _) if units().filter(|unit| unit.include_all).count() == 1 => units()
-                .next_back()
-                .filter(|unit| unit.include_all)
-                .ok_or(Refusal::Unit),
-            _ => Err(Refusal::Unit),
+            (None, _) => self.takes_the_rest(),
         }
     }
 
-    /// The Intel unit that can contain this function of bus 0. The function must be off or
-    /// taken over from the firmware: memory that the firmware reserved for it is not mapped.
-    /// This is not permission for DMA, which needs working hardware and mapped pages.
-    pub fn intel_unit(&self, device: u8, function: u8) -> Result<&DmarUnit, Refusal> {
+    /// The unit for everything that no other unit names: the last one, and the only such.
+    fn takes_the_rest(&self) -> Result<&DmarUnit, Refusal> {
+        let mut units = self.intel_units().iter().filter(|unit| unit.segment == 0);
+        if units.clone().filter(|unit| unit.include_all).count() != 1 {
+            return Err(Refusal::Unit);
+        }
+        units
+            .next_back()
+            .filter(|unit| unit.include_all)
+            .ok_or(Refusal::Unit)
+    }
+
+    /// The only unit that gets the requests of everything behind this bridge of bus 0. The
+    /// table can also name single devices behind the bridge, or begin on another bus. It is
+    /// then not clear which device that is, so only a unit that names the whole bridge counts.
+    fn owner_behind(&self, bridge: [u8; 2]) -> Result<&DmarUnit, Refusal> {
+        let units = || self.intel_units().iter().filter(|unit| unit.segment == 0);
+        if units().any(|unit| {
+            unit.named.unknown || unit.named.elsewhere || unit.named.functions.has(bridge)
+        }) {
+            return Err(Refusal::Unit);
+        }
+        let mut names = units().filter(|unit| unit.named.behind.has(bridge));
+        match (names.next(), names.next()) {
+            (Some(unit), None) if unit.named.bridges.has(bridge) => Ok(unit),
+            (Some(_), _) => Err(Refusal::Unit),
+            (None, _) => self.takes_the_rest(),
+        }
+    }
+
+    /// What must hold before any unit is used.
+    fn usable(&self) -> Result<(), Refusal> {
         let table = &self.dmar_structures;
         // Two kinds of IOMMU at once: neither is trusted.
         if self.availability != Availability::DiscoveryComplete || self.has_ivrs {
@@ -239,22 +263,55 @@ impl Discovery {
         if !table.placed {
             return Err(Refusal::Registers);
         }
-        if device > 31 || function > 7 {
-            return Err(Refusal::Unit);
-        }
-        let place = [device, function];
-        let unit = self.owner(place)?;
-        if table.special.functions.has(place) || table.special.behind.has(place) {
-            return Err(Refusal::Special);
-        }
-        let reserved = &table.reserved;
-        if (reserved.functions.iter()).any(|other| other != place && self.may_share(unit, other))
+        Ok(())
+    }
+
+    /// The firmware reserved memory for a device that can be behind `unit`. `own` is the
+    /// function that asks.
+    fn reserved_for_another(&self, unit: &DmarUnit, own: Option<[u8; 2]>) -> bool {
+        let reserved = &self.dmar_structures.reserved;
+        (reserved.functions.iter()).any(|other| Some(other) != own && self.may_share(unit, other))
             || (reserved.behind.iter()).any(|bridge| self.may_share_behind(unit, bridge))
             || reserved.elsewhere
                 && (unit.include_all
                     || unit.named.elsewhere
                     || unit.named.behind != Functions::NONE)
-        {
+    }
+
+    /// The Intel unit that can contain this function of bus 0. The function must be off or
+    /// taken over from the firmware: memory that the firmware reserved for it is not mapped.
+    /// This is not permission for DMA, which needs working hardware and mapped pages.
+    pub fn intel_unit(&self, device: u8, function: u8) -> Result<&DmarUnit, Refusal> {
+        self.usable()?;
+        if device > 31 || function > 7 {
+            return Err(Refusal::Unit);
+        }
+        let place = [device, function];
+        let unit = self.owner(place)?;
+        let special = &self.dmar_structures.special;
+        if special.functions.has(place) || special.behind.has(place) {
+            return Err(Refusal::Special);
+        }
+        if self.reserved_for_another(unit, Some(place)) {
+            return Err(Refusal::Reserved);
+        }
+        Ok(unit)
+    }
+
+    /// The same for a function behind this bridge of bus 0. Memory that the firmware reserved
+    /// for anything behind the bridge is a refusal, also when it was for this function: the
+    /// kernel cannot tell the two apart.
+    pub fn intel_unit_behind(&self, bridge: [u8; 2]) -> Result<&DmarUnit, Refusal> {
+        self.usable()?;
+        if bridge[0] > 31 || bridge[1] > 7 {
+            return Err(Refusal::Unit);
+        }
+        let unit = self.owner_behind(bridge)?;
+        let special = &self.dmar_structures.special;
+        if special.functions.has(bridge) || special.behind.has(bridge) || special.elsewhere {
+            return Err(Refusal::Special);
+        }
+        if self.reserved_for_another(unit, None) {
             return Err(Refusal::Reserved);
         }
         Ok(unit)
@@ -584,6 +641,135 @@ mod tests {
         ] {
             assert_eq!(with(reserved(&[bad])), Err(Refusal::Structure));
         }
+    }
+
+    /// The registers of the unit for everything behind `PORT`.
+    fn behind(structures: &[Vec<u8>]) -> Result<u64, Refusal> {
+        discovery(39, structures)
+            .intel_unit_behind(PORT)
+            .map(|unit| unit.register_base)
+    }
+
+    #[test]
+    fn behind_a_bridge_only_a_unit_that_names_all_of_it_counts() {
+        let all = |scopes: &[_]| unit(SECOND, true, scopes);
+        let names = |scopes: &[_]| unit(FIRST, false, scopes);
+        let port = || scope(2, 0, &[PORT]);
+        let below = [0, 0];
+        for (structures, expected) in [
+            (vec![all(&[])], Ok(SECOND)),
+            // As in the table of QEMU: an IOAPIC on another bus.
+            (vec![all(&[scope(3, 0xf0, &[[0x1f, 0]])])], Ok(SECOND)),
+            (vec![names(&[port()]), all(&[])], Ok(FIRST)),
+            (vec![names(&[port()])], Ok(FIRST)),
+            (vec![names(&[scope(2, 0, &[DISK])]), all(&[])], Ok(SECOND)),
+            (vec![names(&[scope(1, 0, &[DISK])]), all(&[])], Ok(SECOND)),
+            // The unit of another segment.
+            (
+                vec![unit_of(1, FIRST, false, &[port()]), all(&[])],
+                Ok(SECOND),
+            ),
+            // Nobody, two that name it, and two that take the rest.
+            (vec![], Err(Refusal::Unit)),
+            (vec![names(&[])], Err(Refusal::Unit)),
+            (vec![names(&[port()]), all(&[port()])], Err(Refusal::Unit)),
+            (vec![unit(FIRST, true, &[]), all(&[])], Err(Refusal::Unit)),
+            (vec![all(&[]), names(&[])], Err(Refusal::Unit)),
+            // Only something deeper: it can be this device or another one.
+            (
+                vec![names(&[scope(1, 0, &[PORT, below])]), all(&[])],
+                Err(Refusal::Unit),
+            ),
+            (
+                vec![names(&[scope(2, 0, &[PORT, below])]), all(&[])],
+                Err(Refusal::Unit),
+            ),
+            (
+                vec![names(&[port()]), all(&[scope(1, 0, &[PORT, below, below])])],
+                Err(Refusal::Unit),
+            ),
+            // The bridge as if it were a device, a path from another bus, an unknown kind.
+            (
+                vec![names(&[port(), scope(1, 0, &[PORT])]), all(&[])],
+                Err(Refusal::Unit),
+            ),
+            (
+                vec![names(&[port()]), all(&[scope(1, 3, &[below])])],
+                Err(Refusal::Unit),
+            ),
+            (
+                vec![names(&[scope(9, 0, &[DISK])]), all(&[])],
+                Err(Refusal::Unit),
+            ),
+        ] {
+            assert_eq!(behind(&structures), expected, "{structures:x?}");
+        }
+        let found = discovery(39, &[all(&[])]);
+        assert_eq!(found.intel_unit_behind([32, 0]), Err(Refusal::Unit));
+        assert_eq!(found.intel_unit_behind([0, 8]), Err(Refusal::Unit));
+        let mut changed = found;
+        changed.has_ivrs = true;
+        assert_eq!(changed.intel_unit_behind(PORT), Err(Refusal::Table));
+        let mut changed = found;
+        changed.dmar_structures.placed = false;
+        assert_eq!(changed.intel_unit_behind(PORT), Err(Refusal::Registers));
+    }
+
+    #[test]
+    fn behind_a_bridge_reserved_memory_and_special_demands_are_refusals() {
+        let below = [0, 0];
+        let with = |more: Vec<u8>| {
+            behind(&[
+                unit(FIRST, false, &[scope(2, 0, &[PORT])]),
+                unit(SECOND, true, &[]),
+                more,
+            ])
+        };
+        for (kind, bus, path, reserved_is, special_is) in [
+            // Another unit, or a device on bus 0.
+            (1, 0, vec![USB], Ok(FIRST), Ok(FIRST)),
+            (2, 0, vec![DISK], Ok(FIRST), Ok(FIRST)),
+            // The bridge as if it were a device.
+            (
+                1,
+                0,
+                vec![PORT],
+                Err(Refusal::Reserved),
+                Err(Refusal::Special),
+            ),
+            // Behind the bridge: this device or another one.
+            (
+                1,
+                0,
+                vec![PORT, below],
+                Err(Refusal::Reserved),
+                Err(Refusal::Special),
+            ),
+            (
+                2,
+                0,
+                vec![PORT],
+                Err(Refusal::Reserved),
+                Err(Refusal::Special),
+            ),
+            (
+                1,
+                3,
+                vec![below],
+                Err(Refusal::Reserved),
+                Err(Refusal::Special),
+            ),
+        ] {
+            let scopes = [scope(kind, bus, &path)];
+            assert_eq!(with(reserved(&scopes)), reserved_is, "{kind} {path:?}");
+            assert_eq!(with(special(5, &scopes)), special_is, "{kind} {path:?}");
+            assert_eq!(with(special(6, &scopes)), special_is, "{kind} {path:?}");
+        }
+        // A device on bus 0 behind the same unit.
+        assert_eq!(
+            behind(&[unit(FIRST, true, &[]), reserved(&[scope(1, 0, &[USB])]),]),
+            Err(Refusal::Reserved)
+        );
     }
 
     #[test]

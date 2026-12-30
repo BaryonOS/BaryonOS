@@ -521,6 +521,31 @@
   "editor_save_or_return": {
    "text": "Save your changes or go back."
   },
+  "kept_title": {
+   "text": "Unsaved text found",
+   "context": "Title of the question when Files starts: text from before a power cut, a crash or a restart was not saved. The name of the file is below it",
+   "critical": true
+  },
+  "kept_why": {
+   "text": "Files stopped before this was saved. Discarding cannot be undone.",
+   "context": "Files is the app. Below the name of the file, above the choices Restore and Discard text",
+   "critical": true
+  },
+  "kept_changed": {
+   "text": "The saved file was changed later. Discarding cannot be undone.",
+   "context": "In place of the reason: the saved file is newer than the unsaved text. Above the choices Restore and Discard text",
+   "critical": true
+  },
+  "kept_missing": {
+   "text": "This text has no saved file. Discarding cannot be undone.",
+   "context": "In place of the reason: the file was never saved, or was deleted. Above the choices Restore and Discard text",
+   "critical": true
+  },
+  "kept_discard": {
+   "text": "Discard text",
+   "context": "Button: gives the unsaved text up. The saved file stays as it is",
+   "critical": true
+  },
   "fs_unreadable_name": {
    "text": "Unreadable name"
   },
@@ -1198,7 +1223,7 @@
    "critical": true
   },
   "no_random": {
-   "text": "This computer gives no safe random numbers, so no key can be made.",
+   "text": "This computer gives no safe random numbers. Try again or restart.",
    "context": "Sign-in and first use are not possible",
    "critical": true
   },

@@ -251,6 +251,10 @@ impl Error {
     pub const fn is_again(self) -> bool {
         matches!(self, Self::Kernel(-8))
     }
+    /// The kernel ended the request because its time was over.
+    pub const fn is_timeout(self) -> bool {
+        matches!(self, Self::Kernel(-13))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

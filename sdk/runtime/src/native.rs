@@ -585,8 +585,8 @@ pub fn entropy_wait(
 }
 
 /// One whole request to one source. The broker serves one request at a time, so another
-/// holder may keep it busy: that is waited for, `busy_ticks` at most. The kernel bounds
-/// the request itself.
+/// holder may keep it busy: that is waited for. On a computer an answer that came too late
+/// is asked for again. No request begins after `busy_ticks`, and the kernel bounds each.
 pub fn entropy_read(
     source: EntropySource,
     origin: EntropyOrigin,
@@ -594,13 +594,20 @@ pub fn entropy_read(
     busy_ticks: u64,
 ) -> Result<(), Error> {
     let until = monotonic_ticks()?.saturating_add(busy_ticks);
-    let ticket = loop {
-        match entropy_request_from(source, origin, out.len()) {
-            Err(error) if error.is_again() && monotonic_ticks()? < until => yield_now()?,
-            ticket => break ticket?,
+    loop {
+        let result = entropy_request_from(source, origin, out.len())
+            .and_then(|ticket| entropy_wait(source, ticket, out, usize::MAX));
+        match result {
+            Err(error)
+                if (error.is_again()
+                    || (error.is_timeout() && !matches!(origin, EntropyOrigin::Platform)))
+                    && monotonic_ticks()? < until =>
+            {
+                yield_now()?
+            }
+            result => return result,
         }
-    };
-    entropy_wait(source, ticket, out, usize::MAX)
+    }
 }
 
 /// The share of the first source in a seed.

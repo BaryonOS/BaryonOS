@@ -19,6 +19,8 @@
 
 **Limits:**
 
+- In a virtual machine the loader still trusts `EFI_RNG_PROTOCOL` alone, as before. Its firmware may take that from the processor only, while the kernel then asks for both sources.
+- A TPM that answers too late is asked again for about four seconds. After that the key service refuses every key until the next start. A physical TPM may be slower than the software TPM of these trials.
 - The health tests find a source that is stuck. They say nothing about the quality of its bytes.
 - The answer of a TPM travels over a bus. Someone with the computer open can read or change it. That is one reason why it never counts alone.
 - A processor that is made to deceive can also lie about the hypervisor. Nothing in software can rule that out.
@@ -37,6 +39,6 @@
 - *`EFI_RNG_PROTOCOL` as a counted source.* Its origin is unknown and often the same processor instruction. Not every firmware has it: OVMF 2024.02 offers none without virtio-rng.
 - *A seed kept on the disk.* A copied or restored disk would repeat it.
 
-**Falsified if:** a key, token or session secret is made with one source; a failure of one source leads to a key; a computer uses virtio-rng; a random value appears in a log; or a virtual machine with virtio-rng behaves differently.
+**Falsified if:** on a computer a key, token or session secret is made with one source; a failure of one source leads to a key; a computer uses virtio-rng; a random value appears in a log; or a virtual machine with virtio-rng behaves differently.
 
 **Rollback:** Revert the change. A virtual machine keeps its source; a computer refuses every key again. No stored format changes.

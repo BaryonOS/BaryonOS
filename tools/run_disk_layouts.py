@@ -34,6 +34,7 @@ import volume_disk
 from capture_graphics import encode_png
 from common import environment, firmware, source_hash
 from evidence_paths import report_error
+from run_hw_inventory import IOMMU
 from install_disk import COUNTERS, DATA_TYPE, SECTOR, SIZE, TABLE, digest
 from soak_check import check_commits, soak_check
 from update_disk import HEADER_COPY
@@ -199,6 +200,12 @@ SPLIT = [("esp", 8, 0, firmware_only), ("store", 9, None, raw_store)]
 CAPTURED, REJECTED, MISMATCH = "DISK:CAPTURED", "DISK:REJECTED", "DISK:REJECTED:MISMATCH"
 
 
+# USB behind a PCI Express switch, and no PS/2 controller: every key of the case comes this way.
+USB_SWITCH = ["-device", IOMMU, "-device", "pcie-root-port,id=above,chassis=2,addr=0xa",
+              "-device", "x3130-upstream,id=up,bus=above", "-device", "xio3130-downstream,id=down,bus=up,chassis=3",
+              "-device", "qemu-xhci,id=xhci,bus=down", "-device", "usb-kbd,bus=xhci.0"]
+
+
 def data_deleted(rows) -> None:
     rows[2] = [bytes(16), bytes(16), 0, 0, 0, bytes(72)]
 
@@ -209,6 +216,8 @@ def refused(change, reason: str):
 
 CASES = {
     "one": ([DISK], "", [CAPTURED], "disk"),
+    # The loader records the buses of the root only with a disk like this, and the kernel follows no bridge without them.
+    "usb-switch": ([DISK], "", [CAPTURED], "disk"),
     "other-first": ([("other", 3, 0, empty), DISK], "", [CAPTURED], "disk"),
     "other-last": ([DISK, ("other", 9, None, empty)], "", [CAPTURED], "disk"),
     "swapped-last": ([("other", VOLUME_SLOT, None, empty), ("disk", 9, 0, installed())], "", [MISMATCH], None),
@@ -554,7 +563,7 @@ class Machine:
 
 @contextlib.contextmanager
 def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None, options="", *,
-            devices=(), memory: str | None = None, base_env=None, computer: bool = False):
+            devices=(), memory: str | None = None, base_env=None, computer: bool = False, ps2=True):
     """QEMU with these drives, ended at the latest when the block ends. `images` replaces the image of a drive,
     `options` belong to the last drive. The installer supplies its own target and TPM in `devices`.
     A `computer` has no random device."""
@@ -568,6 +577,8 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
     if computer:
         desktop.net.as_computer(command)
+    if not ps2:
+        command[command.index("-machine") + 1] += ",i8042=off"
     if memory is not None:
         command[command.index("-m") + 1] = memory
     for name, slot, order, _ in drives:
@@ -626,7 +637,9 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
                          for option in ("event=none", "iotype=read", f"sector={sector}", "errno=5"))
         images = {"other": "driver=blkdebug,if=none,id=other,rerror=report,image.driver=raw,"
                   "image.file.driver=file,image.file.filename=other.img" + faults}
-    with started(directory, number, drives, qemu, timeout, images=images) as machine:
+    usb = case == "usb-switch"
+    with started(directory, number, drives, qemu, timeout, images=images, devices=USB_SWITCH if usb else (),
+                 ps2=not usb) as machine:
         machine.layout_diagnostics = True
         if reason in STOPS:
             machine.phase = "loader refusal"
