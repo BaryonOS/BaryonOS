@@ -325,12 +325,16 @@ pub(super) const NVME_MEMORY: core::ops::Range<u64> =
 pub(super) const SND_MMIO: u64 = DEVICE_WINDOW + 0x10000;
 #[cfg(feature = "if0-device-window")]
 pub(super) const SND_PAGES: u64 = 64;
+/// Registers of this processor's own interrupt controller, one page.
+#[cfg(feature = "if0-device-window")]
+pub(super) const LOCAL_MMIO: u64 = NVME_MEMORY.end;
 // The session keeps VT-d, xHCI and virtio-snd mapped at once; a disk comes with them.
 #[cfg(feature = "if0-device-window")]
 const _: () = assert!(
     IOMMU_MMIO + IOMMU_BYTES <= SND_MMIO
         && SND_MMIO + SND_PAGES * PAGE <= NVME_MMIO
-        && NVME_MEMORY.end <= XHCI_MMIO
+        && NVME_MEMORY.end <= LOCAL_MMIO
+        && LOCAL_MMIO + PAGE <= XHCI_MMIO
         && XHCI_MMIO + XHCI_BYTES <= DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE
         && (DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE - 1) >> 21 == DEVICE_WINDOW >> 21
 );

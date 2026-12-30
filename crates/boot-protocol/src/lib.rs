@@ -36,6 +36,7 @@ pub use legacy::*;
 pub use stable::*;
 pub mod ivrs;
 pub mod picture;
+pub mod pm_timer;
 pub mod registers;
 pub mod session;
 pub mod trial;

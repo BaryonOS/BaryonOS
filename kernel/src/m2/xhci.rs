@@ -4,11 +4,12 @@
 //! one controller and two DMA grants: one that the controller only reads and one that it
 //! also writes. Without an IOMMU that contains the controller, bus mastering stays off and
 //! there is no USB. All work is done by [`tick`], a few steps at a time.
-use super::{iommu, paging, FRAME_COUNT};
+use super::{clock::Clock, iommu, paging, FRAME_COUNT};
 use crate::serial;
 use boot_protocol::{acpi::Discovery, dmar::Refusal, MemoryMap};
 use core::{
     arch::asm,
+    hint::spin_loop,
     mem::MaybeUninit,
     ptr,
     sync::atomic::{fence, AtomicU8, Ordering},
@@ -34,10 +35,6 @@ const BUS_MASTER: u16 = 4;
 const INT_DISABLE: u16 = 1 << 10;
 /// Calls of the driver in one tick. Each has a bounded amount of work.
 const STEPS: usize = 4;
-
-/// Reads of the clock without any change after which it stands still. One millisecond takes
-/// a few hundred.
-const CLOCK_LIMIT: u32 = 100_000;
 
 /// Why there is no USB. The number is on the serial line. A number never changes its meaning.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -76,7 +73,7 @@ enum Error {
     InUse,
     /// The firmware keeps the controller from memory that it needs.
     Protected,
-    /// The clock stands still.
+    /// Nothing tells how long a millisecond takes.
     Clock,
     /// The kernel uses a disk that can be behind the same unit, and one of the two is behind
     /// a bridge.
@@ -328,51 +325,19 @@ fn picture_needs(
     Ok(needs || !displays)
 }
 
-/// Milliseconds from the timer chip, which counts down 65536 steps at 1193182 Hz. The
-/// caller reads it many times in one round (55 ms); a missed round only delays.
-struct Clock {
-    last: u16,
-    steps: u64,
-}
-impl Clock {
-    fn new() -> Self {
-        // SAFETY: Before M3 nothing else uses the timer, and M3 programs it again.
-        unsafe {
-            asm!("out 0x43, al", "xor eax, eax", "out 0x40, al", "out 0x40, al",
-                inout("eax") 0x34 => _, options(nomem, nostack));
-        }
-        Self { last: 0, steps: 0 }
-    }
-    fn now(&mut self) -> u64 {
-        let count: u16;
-        // SAFETY: Latches and reads the counter that `new` started.
-        unsafe {
-            asm!("xor eax, eax", "out 0x43, al", "in al, 0x40", "mov ah, al", "in al, 0x40",
-                "xchg al, ah", out("ax") count, options(nomem, nostack));
-        }
-        self.steps += u64::from(self.last.wrapping_sub(count));
-        self.last = count;
-        self.steps * 1000 / 1_193_182
-    }
-}
-
 /// Takes the controller from the firmware and stops it. This waits: at most about three
 /// seconds, and only when the firmware or the controller does not answer.
 fn take_over(memory: &mut Memory) -> Result<(), Error> {
-    let mut clock = Clock::new();
+    let clock = Clock::calibrate().ok_or(Error::Clock)?;
+    let start = clock.now();
     let mut takeover = Takeover::start(memory, 0)?;
-    let (mut last, mut same) = (0, 0);
     loop {
-        let now = clock.now();
+        let now = clock.now() - start;
         if takeover.poll(memory, now)? {
             serial::hex(b"HANDOVER:MS:", now);
             return Ok(());
         }
-        same = if now == last { same + 1 } else { 0 };
-        last = now;
-        if same == CLOCK_LIMIT {
-            return Err(Error::Clock);
-        }
+        spin_loop();
     }
 }
 
@@ -936,7 +901,7 @@ mod probe {
             }
             // SAFETY: As above.
             while unsafe { register(0x98).read_volatile() } & 1 != 0 {
-                core::hint::spin_loop();
+                spin_loop();
             }
         }
     }
@@ -1101,7 +1066,7 @@ mod probe {
             serial::fail(b"XHCI_START");
         }
         serial::write(b"XHCI:PAGING:PASS\nXHCI:DOMAIN:PASS\n");
-        let mut clock = Clock::new();
+        let clock = Clock::calibrate().expect("clock");
         let mut shown = false;
         let mut denied = false;
         loop {
@@ -1143,7 +1108,7 @@ mod probe {
             if live.state == State::Off {
                 break;
             }
-            core::hint::spin_loop();
+            spin_loop();
         }
         if refused.is_some() && !denied {
             // The AMD unit of QEMU 11.2 stops a device behind a bridge, but it records the fault
