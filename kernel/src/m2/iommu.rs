@@ -8,7 +8,7 @@
 //! On Intel: legacy tables of three or four levels, 4-KiB pages and register invalidation.
 //! Tables and failed initialization resources are permanently retained.
 //! The kernel polls every device, so an interrupt of a device never has a purpose. AMD refuses
-//! them in the entry of the device, Intel with a table in which nothing is present. An Intel unit
+//! them in the entry of the device (but see `amd`), Intel with a table in which nothing is present. An Intel unit
 //! without such a table, or with firmware that forbids it, leaves them open and reports it.
 //! The caller must clear PCI bus mastering before `deny`; this module never turns
 //! translation off or releases DMA frames.
@@ -463,6 +463,8 @@ impl Intel {
         registers.command(SRTP)?;
         registers.invalidate()?;
         let mut on = TE;
+        #[cfg(feature = "native-nvme-probe")]
+        let may_remap = may_remap && PRETEND.load(Ordering::Relaxed) != FORBIDDEN;
         if may_remap && found.remaps_interrupts {
             let mut tables = [0; 2];
             allocate(frames, &mut tables, address_width)?;
@@ -661,6 +663,14 @@ pub(super) fn withhold(requester: u16) -> Result<(), Error> {
     unit().ok_or(Error::Status)?.change(requester, None)
 }
 
+/// For the trial, before the first device: `FORBIDDEN`, as if the firmware does not let the kernel
+/// use the table for interrupts, or `NO_ANSWER`, as if the queue does not answer in time.
+#[cfg(feature = "native-nvme-probe")]
+pub(super) static PRETEND: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+#[cfg(feature = "native-nvme-probe")]
+pub(super) const FORBIDDEN: u8 = 1;
+#[cfg(feature = "native-nvme-probe")]
+pub(super) const NO_ANSWER: u8 = 2;
 /// For the trial: as `withhold`, but the kernel does not wait, as if the unit did not answer in
 /// time.
 #[cfg(feature = "native-nvme-probe")]
@@ -824,12 +834,20 @@ impl Registers {
             return Err(Error::Status);
         }
         self.write64(0x88, TAIL);
-        let done = (0..self.limit).any(|_| {
+        #[cfg(feature = "native-nvme-probe")]
+        let limit = if PRETEND.load(Ordering::Relaxed) == NO_ANSWER {
+            0
+        } else {
+            self.limit
+        };
+        #[cfg(not(feature = "native-nvme-probe"))]
+        let limit = self.limit;
+        let done = (0..limit).any(|_| {
             core::hint::spin_loop();
-            table_read(queue, ANSWER) as u32 == DONE as u32
+            table_read(queue, ANSWER) as u32 == DONE as u32 && self.read64(0x80) == TAIL
         });
         // Bits 4 to 6: the queue stopped at an error.
-        if !done || self.read64(0x80) != TAIL || self.read32(0x34) & 0x70 != 0 {
+        if !done || self.read32(0x34) & 0x70 != 0 {
             return Err(Error::Invalidation);
         }
         self.write32(0x18, self.read32(0x1c) & KEEP & !QIE);

@@ -221,7 +221,8 @@ driver; no fallback that turns translation off; a removed mapping counts as remo
 only after the invalidation has completed; devices that cannot be separated share
 one domain and one trust level; an IOMMU fault stops the device and is recorded.
 Interrupts need remapping before a device outside the kernel's trust may send them. Until then an
-Intel unit refuses them all with an empty table, where it has one (#1857).
+Intel unit refuses them all with an empty table, where it has one and the
+firmware allows it (#1857).
 Prefer a fixed pool of DMA buffers that stays mapped for the life of the lease over
 a mapping per request. Published measurements show that waiting for each
 invalidation is expensive under load and that a pool avoids most of it

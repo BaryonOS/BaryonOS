@@ -112,7 +112,7 @@ by the type of the entry (§ 9.3).
 
 PCI INTx, MSI, MSI-X, xHCI interrupt generation and remapper fault interrupts stay
 masked; the 100 Hz timer polls the controller. No interrupt of a device has a purpose, so
-none is let through (#1857):
+the kernel lets none through where the unit can refuse them (#1857):
 
 - An Intel unit gets a table for interrupts in which nothing is present, before translation
   goes on. The bit that lets the old form of interrupts pass is never set, and a unit in
@@ -124,19 +124,22 @@ none is let through (#1857):
   not, and why: `HARDWARE` when the unit has no such table or no queue, `FIRMWARE` when the
   firmware does not allow it. Any other failure leaves USB and the disk closed. USB and the
   disk still run in the open state. Until it is closed, USB on a real computer must not be
-  presented as safe against a hostile device: a device can send any interrupt, also those that the processor does
-  not let the kernel refuse (NMI, SMI, INIT).
-- An AMD unit refuses them in the entry of the device.
+  presented as safe against a hostile device: a device can send any interrupt, also those
+  that the processor does not let the kernel refuse (NMI, SMI, INIT).
+- An AMD unit refuses them in the entry of the device, with the exceptions under *AMD IOMMU*.
 
-The clock and the messages between processors do not pass the unit. A computer that brings
-the old timer chip through its I/O APIC loses that way when the table goes on. The check for
+The clock of the processor and the messages between processors do not pass the unit. The old
+timer chip does on a computer that brings it through its I/O APIC, and that way closes when
+the table goes on. The check for
 a clock tick comes later in the start, and then the timer of the processor takes over.
 
 `tools/run_nvme.py` has the trial: the emulated disk sends an interrupt that names an entry of
 the table, on bus 0 and behind a port, and the kernel closes it. The same trial fails when the
 kernel leaves the table out. In another trial two devices without a driver send such
 interrupts: repeated ones of one device change nothing for the disk and USB, and one of each
-before the kernel looks loses a record, which stops both. QEMU 8.2 and 11.2 let the old form pass whatever the kernel sets,
+before the kernel looks loses a record, which stops both. Two more trials only pretend, in
+the kernel of the trial: firmware that forbids the table leaves the interrupts open and the
+devices running, and a queue that does not answer in time leaves both devices closed. QEMU 8.2 and 11.2 let the old form pass whatever the kernel sets,
 so no trial shows that half. Nothing here has run on a physical computer.
 
 A domain immutably borrows its lease, preventing lease mutation through safe
@@ -158,7 +161,8 @@ allocator, disables the IOMMU or retries uncertain hardware state.
 - Devices that fill the fault records can make USB and the disk stop. That is the safe side.
   A refused interrupt also takes a record, so a device that the firmware left with its
   interrupts on can do this without any wrong intent.
-- From power-on until the unit is on, a device can send any interrupt.
+- From power-on until the unit is on, a device can send any interrupt, and so can a device
+  behind a unit that the kernel does not turn on.
 - On an Intel unit that reports `IOMMU:INTERRUPTS:OPEN` a device can still send interrupts of
   its choice, because those writes do not pass the tables (#1857).
 - The first device turns the unit on and every other device behind it then loses memory. USB
