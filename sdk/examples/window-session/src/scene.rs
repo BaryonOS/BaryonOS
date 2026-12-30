@@ -55,6 +55,15 @@ pub const WINDOWS: usize = MAX_APPS;
 const TITLE_HEIGHT: u32 = chrome::HEIGHT;
 /// Two presses within this many ticks are a double press.
 const DOUBLE_PRESS: u64 = nieuw_os_sdk_runtime::clock::MONOTONIC_HZ / 2;
+
+struct FramePress {
+    index: usize,
+    /// Zero for a title, otherwise the shared edges being resized.
+    edge: (i32, i32),
+    at: u64,
+    point: (u32, u32),
+}
+
 const FRAME_RADIUS: u32 = chrome::RADIUS;
 // Keep even the outermost app pixel inside the arc: 12² + 10² < 16².
 const FRAME_SIDE: u32 = 4;
@@ -318,8 +327,7 @@ pub struct Scene {
     pointer_drawn_scale: u32,
     pointer_owner: usize,
     drag: Option<(usize, i32, i32)>,
-    /// The last press on a title, when and where, for a double press.
-    title_press: Option<(usize, u64, (u32, u32))>,
+    frame_press: Option<FramePress>,
     sizes: size::Sizes,
     /// The app that a person asked to open again, until the end of the turn.
     open_request: Option<usize>,
@@ -345,6 +353,7 @@ pub struct Scene {
     cancelled_keys: [bool; PhysicalKey::Menu as usize + 1],
     window_menu_open: bool,
     window_menu_target: usize,
+    window_menu_peer: Option<usize>,
     window_menu_selected: usize,
     close_request: Option<usize>,
     overlay_pointer: bool,
@@ -544,12 +553,13 @@ impl Scene {
             cancelled_keys: [false; PhysicalKey::Menu as usize + 1],
             window_menu_open: false,
             window_menu_target: 0,
+            window_menu_peer: None,
             window_menu_selected: 0,
             close_request: None,
             overlay_pointer: false,
             close_press: None,
             keyboard_move: None,
-            title_press: None,
+            frame_press: None,
             sizes: size::Sizes::default(),
             open_request: None,
             awaited: None,
@@ -879,12 +889,15 @@ impl Scene {
     pub fn close_button(&self, index: usize) -> Rect {
         self.title_button(index, 0)
     }
+    fn menu_rows(&self) -> usize {
+        5 + usize::from(self.window_menu_peer.is_some())
+    }
     /// Physical pixels; the anchor survives closing for shadow damage repair.
     pub fn window_menu_bounds(&self) -> Rect {
         let s = self.scale;
         let button = self.window_menu_button(self.window_menu_target);
         let width = self.shell.wide(300).min(self.width / s - 24) * s;
-        let height = (52 + 5 * self.shell.row(s) + self.taller().0) * s;
+        let height = (52 + self.menu_rows() as u32 * self.shell.row(s) + self.taller().0) * s;
         Rect::new(
             button
                 .x
@@ -924,6 +937,8 @@ impl Scene {
             self.palette_close();
             self.cancel_pointer();
             self.window_menu_target = self.focused;
+            // Keep the target and row order stable until dismissal.
+            self.window_menu_peer = self.swap_peer(self.focused);
             self.window_menu_selected = 0;
             self.window_menu_open = true;
         }
@@ -937,7 +952,7 @@ impl Scene {
     }
     fn activate_window_menu(&mut self) -> Result<(), Invalid> {
         self.window_menu_open = false;
-        match self.window_menu_selected {
+        match self.menu_action(self.window_menu_selected) {
             0 => self.minimize_state(self.window_menu_target)?,
             1 => self.arrange_positions(),
             2 => self.show_beside(self.window_menu_target)?,
@@ -949,6 +964,11 @@ impl Scene {
                 };
             }
             4 => self.request_close(self.window_menu_target),
+            5 => {
+                if let Some(peer) = self.window_menu_peer {
+                    self.swap_places(self.window_menu_target, peer);
+                }
+            }
             _ => return Err(Invalid),
         }
         Ok(())
@@ -1693,7 +1713,7 @@ impl Scene {
                 self.palette_keys[index] = true;
                 self.cancel_pointer();
                 if size_chord {
-                    self.begin_sizing(self.focused, (1, 1), true);
+                    self.begin_sizing(self.focused, (1, 1), true, None);
                     damage.mark(self.header());
                     damage.mark(self.dock());
                 } else {
@@ -1725,8 +1745,9 @@ impl Scene {
                     PhysicalKey::Up | PhysicalKey::Down | PhysicalKey::Tab => {
                         let reverse = key.key == PhysicalKey::Up
                             || (key.key == PhysicalKey::Tab && key.modifiers.shift());
-                        self.window_menu_selected =
-                            (self.window_menu_selected + if reverse { 4 } else { 1 }) % 5;
+                        self.window_menu_selected = (self.window_menu_selected
+                            + if reverse { self.menu_rows() - 1 } else { 1 })
+                            % self.menu_rows();
                     }
                     PhysicalKey::Enter | PhysicalKey::KeypadEnter
                         if key.action == KeyAction::Press =>
@@ -2307,7 +2328,9 @@ impl Scene {
         if self.drag.is_some_and(|(leaf, _, _)| leaf == index) {
             self.cancel_pointer();
         }
-        if self.window_menu_is_open() && self.window_menu_target == index {
+        if self.window_menu_is_open()
+            && (self.window_menu_target == index || self.window_menu_peer == Some(index))
+        {
             self.close_window_menu(damage);
         }
         if self
@@ -2970,6 +2993,35 @@ impl Scene {
     fn pointer_hotspot(&self) -> (i32, i32) {
         (self.pointer.0 as i32, self.pointer.1 as i32)
     }
+    fn double_press(
+        &mut self,
+        previous: Option<FramePress>,
+        index: usize,
+        edge: (i32, i32),
+    ) -> bool {
+        let Some(at) = self.last_activity else {
+            return false;
+        };
+        let point = self.pointer;
+        let near = 4 * self.scale;
+        if previous.is_some_and(|last| {
+            last.index == index
+                && last.edge == edge
+                && at.checked_sub(last.at).is_some_and(|dt| dt < DOUBLE_PRESS)
+                && last.point.0.abs_diff(point.0) <= near
+                && last.point.1.abs_diff(point.1) <= near
+        }) {
+            return true;
+        }
+        self.frame_press = Some(FramePress {
+            index,
+            edge,
+            at,
+            point,
+        });
+        false
+    }
+
     /// Mouse policy receives the already decoded global position. Only a
     /// trusted title bar starts movement; application pixels cannot start it.
     /// Returns a body recipient, never a caller-chosen process identifier.
@@ -2983,6 +3035,7 @@ impl Scene {
         if x >= self.width || y >= self.height {
             return Err(Invalid);
         }
+        let previous = if down { self.frame_press.take() } else { None };
         self.pointer = (x, y);
         if let Some(index) = self.close_press {
             // Swallow the entire gesture. A cover, lost focus, cancellation
@@ -3073,8 +3126,8 @@ impl Scene {
         if self.window_menu_is_open() {
             if down {
                 self.overlay_pointer = true;
-                if let Some(index) =
-                    (0..5).find(|index| self.window_menu_row(*index).contains(x as i32, y as i32))
+                if let Some(index) = (0..self.menu_rows())
+                    .find(|index| self.window_menu_row(*index).contains(x as i32, y as i32))
                 {
                     self.window_menu_selected = index;
                     self.activate_window_menu()?;
@@ -3145,7 +3198,7 @@ impl Scene {
             }
             if let Some((index, edge)) = self.edge_at(x, y) {
                 self.select(index)?;
-                self.begin_sizing(index, edge, false);
+                self.begin_sizing(index, edge, false, previous);
                 return Ok(None);
             }
             for index in self.order.into_iter().take(self.active_count).rev() {
@@ -3187,18 +3240,7 @@ impl Scene {
                             self.overlay_pointer = true;
                             return Ok(None);
                         }
-                        // `last_activity` is the time of this press.
-                        let press = self.last_activity.map(|now| (index, now, (x, y)));
-                        let near = 4 * self.scale;
-                        let last = core::mem::replace(&mut self.title_press, press);
-                        let again = last.zip(press).is_some_and(|(a, b)| {
-                            a.0 == b.0
-                                && b.1.saturating_sub(a.1) < DOUBLE_PRESS
-                                && a.2 .0.abs_diff(x) <= near
-                                && a.2 .1.abs_diff(y) <= near
-                        });
-                        if again {
-                            self.title_press = None;
+                        if self.double_press(previous, index, (0, 0)) {
                             self.toggle_full(index);
                             self.overlay_pointer = true;
                             return Ok(None);
@@ -3953,7 +3995,16 @@ impl Scene {
         Ok(())
     }
     /// Label, additional text and availability in both the menu and its SEM1 tree.
-    fn window_menu_labels(&self) -> [(&'static str, Option<&'static str>, bool); 5] {
+    fn menu_action(&self, row: usize) -> usize {
+        if self.window_menu_peer.is_some() {
+            [0, 1, 2, 5, 3, 4][row]
+        } else {
+            row
+        }
+    }
+    fn window_menu_labels(
+        &self,
+    ) -> impl Iterator<Item = (&'static str, Option<&'static str>, bool)> + '_ {
         let beside = self.beside(self.window_menu_target);
         let with = beside.map_or_else(|why| why, |(other, _)| app_name(other));
         let pair = if beside.is_ok_and(|(_, above)| above) {
@@ -3966,13 +4017,20 @@ impl Scene {
         } else {
             UI.focus_window
         };
-        [
+        let labels = [
             (UI.minimize_window, None, true),
             (UI.arrange_windows, None, true),
             (pair, Some(with), beside.is_ok()),
             (focus, None, true),
             (UI.close_window, None, true),
-        ]
+            (
+                UI.windows_swap,
+                None,
+                self.window_menu_peer
+                    .is_some_and(|peer| self.swap_peer(self.window_menu_target) == Some(peer)),
+            ),
+        ];
+        (0..self.menu_rows()).map(move |row| labels[self.menu_action(row)])
     }
     fn render_window_menu(&self, c: &mut Canvas<'_>) {
         if !self.window_menu_is_open() || !self.window_menu_paint_bounds().intersects(c.bounds()) {
@@ -3996,7 +4054,7 @@ impl Scene {
         );
         let small = self.shell.font(Size::Small, Weight::Regular, s);
         let body = self.shell.font(Size::Body, Weight::Regular, s);
-        for (index, (label, detail, enabled)) in self.window_menu_labels().into_iter().enumerate() {
+        for (index, (label, detail, enabled)) in self.window_menu_labels().enumerate() {
             let row = self.window_menu_row(index);
             if index == self.window_menu_selected {
                 c.fill_rect(row, p.accent_soft);
@@ -4030,7 +4088,7 @@ impl Scene {
         let r = self.window_menu_bounds();
         let small = self.shell.font(Size::Small, Weight::Regular, s);
         let mut x = r.x + 20 * s as i32;
-        let y = r.y + ((20 + 5 * self.shell.row(s)) * s) as i32;
+        let y = r.y + ((20 + self.menu_rows() as u32 * self.shell.row(s)) * s) as i32;
         let size = resizable(self.window_menu_target).then_some(UI.size_window);
         core::iter::once(UI.move_window)
             .chain(size)

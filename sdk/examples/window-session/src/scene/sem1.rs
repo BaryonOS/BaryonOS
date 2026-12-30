@@ -62,9 +62,10 @@ pub const REQUEST: u32 = 60;
 pub const STICKY: u32 = 70;
 // Settings controls use 80 plus their action offset.
 pub const WINDOW_MENU: u32 = 800;
-/// Five rows in the order of the window menu.
+/// The five original menu actions retain their identifiers.
 pub const WINDOW_MENU_ITEM: u32 = 801;
 pub const WINDOW_MENU_HINT: u32 = 806;
+pub const WINDOW_MENU_SWAP: u32 = 808;
 pub const NOTIFICATIONS: u32 = 810;
 pub const CLOSE_NOTIFICATIONS: u32 = 811;
 pub const DISMISS: u32 = 812;
@@ -344,9 +345,7 @@ impl Scene {
                 bounds: rect(self.window_menu_bounds())?,
                 ..Node::default()
             })?;
-            for (index, (label, description, enabled)) in
-                self.window_menu_labels().into_iter().enumerate()
-            {
+            for (index, (label, description, enabled)) in self.window_menu_labels().enumerate() {
                 let mut states = if enabled {
                     States::ENABLED
                 } else {
@@ -356,7 +355,10 @@ impl Scene {
                     states = states | States::FOCUSED;
                 }
                 out.push(Node {
-                    id: WINDOW_MENU_ITEM + index as u32,
+                    id: match self.menu_action(index) {
+                        5 => WINDOW_MENU_SWAP,
+                        action => WINDOW_MENU_ITEM + action as u32,
+                    },
                     parent: WINDOW_MENU,
                     role: Role::MenuItem,
                     states,

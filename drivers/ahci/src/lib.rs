@@ -1,6 +1,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
-//! Read-only AHCI controller inventory (AHCI 1.3.1, sections 3.1 and 3.3).
+//! AHCI controller inventory (AHCI 1.3.1, sections 3.1 and 3.3), read-only
+//! by default, with a separate explicitly opted-in controller-local Writer.
 //! A link observation does not identify a disk or grant access to it.
 
 pub mod command;

@@ -971,6 +971,9 @@
   "windows_above": {
    "text": "One above the other"
   },
+  "windows_swap": {
+   "text": "Swap places"
+  },
   "windows_beside_none": {
    "text": "No second window"
   },

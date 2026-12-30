@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "bbb3895f4eed4756d95b0471bd30c687f1bc10f3",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-fhmayr",
+  "task": "Replace question-led website copy with concrete facts about what works, what is designed and what is missing",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Website text and its layout only. Statements about working functions refer to merged virtual-machine tests; no new native function or physical-hardware result is established."
+}
