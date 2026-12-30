@@ -24,7 +24,7 @@
 - A processor that is made to deceive can also lie about the hypervisor. Nothing in software can rule that out.
 - The generator of the Key Service reads the TPM at its start only. Later reseeds take new bytes from the processor and carry the earlier state on.
 - The network service no longer asks for each number, so its later numbers rest on the seed of its start.
-- The TCP stack (smoltcp) makes its sequence numbers from that seed with a generator that is not cryptographic, and its source ports count up. Someone who sees several of them may predict the next. The product has no program that opens a TCP connection yet; this must change before it does.
+- The TCP stack (smoltcp) makes its sequence numbers from that seed with a generator that is not cryptographic, and its source ports count up. Someone who sees several of them may predict the next. The product has no program that opens a TCP connection yet; this must change before it does ([#2304](https://github.com/BaryonOS/BaryonOS/issues/2304)).
 - Each write of an update index takes a new policy nonce. A source that fails between two of them stops the loader halfway, as any failure of the TPM does.
 - The product kernel with sign-in still stops on a machine that names no hypervisor ([#667](https://github.com/BaryonOS/BaryonOS/issues/667)). The trials take virtio-rng away but keep the hypervisor bit; the rule without that bit has a host test only.
 - Everything here was run on an emulated processor and a software TPM. No physical processor, TPM or firmware was tested.
