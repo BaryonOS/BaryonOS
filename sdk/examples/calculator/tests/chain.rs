@@ -507,7 +507,7 @@ impl Transport for Port {
         }
         h.engine
             .send(APP, to.handle().raw(), &message)
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         h.pump(self.1);
         Ok(())
     }
@@ -525,7 +525,7 @@ impl Transport for Port {
         let m = h
             .engine
             .receive(APP, from.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         let received = Received::from_bytes(m.encode(), m.len as u64)?;
         if m.tag == clip::TAG {
             assert_eq!(m.sender_pid, h.actors[2]);
@@ -539,7 +539,7 @@ impl Transport for Port {
         h.closed.push(handle.raw());
         h.engine
             .close(APP, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         if h.fail_close && h.closed.len() == 1 {
             Err(RuntimeError::InvalidReturn)
         } else {

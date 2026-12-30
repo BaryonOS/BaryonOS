@@ -204,7 +204,7 @@ impl Transport for Port {
                 endpoint.handle().raw(),
                 &Message::decode(message.as_bytes()).unwrap(),
             )
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
     fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, RuntimeError> {
         let mut host = self.0.borrow_mut();
@@ -212,7 +212,7 @@ impl Transport for Port {
         let message = host
             .engine
             .receive(1, endpoint.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         let mut bytes = message.encode();
         if matches!(host.fault, Fault::WrongSender) {
             bytes[..8].copy_from_slice(&3u64.to_le_bytes());
@@ -227,7 +227,7 @@ impl Transport for Port {
         host.closed.push(handle.raw());
         host.engine
             .close(1, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
 }
 fn connect(host: &Rc<RefCell<Host>>, expected_domain: usize) -> Session<Port> {

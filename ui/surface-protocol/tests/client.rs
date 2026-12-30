@@ -242,7 +242,7 @@ impl Transport for Port {
             .operation;
         h.engine
             .send(1, endpoint.handle().raw(), &decoded)
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         h.published.push(operation);
         h.payloads
             .push(decoded.data[..decoded.len as usize].to_vec());
@@ -259,9 +259,11 @@ impl Transport for Port {
         let message = match h.engine.receive(1, endpoint.handle().raw()) {
             Err(capability_core::Error::Again) if matches!(h.fault, Fault::ExitPeer) => {
                 h.empty_after_peer_exit += 1;
-                return Err(RuntimeError::Kernel(capability_core::Error::Again.code()));
+                return Err(RuntimeError::Kernel(
+                    capability_core::Error::Again.code() as i16
+                ));
             }
-            result => result.map_err(|e| RuntimeError::Kernel(e.code()))?,
+            result => result.map_err(|e| RuntimeError::Kernel(e.code() as i16))?,
         };
         Received::from_bytes(message.encode(), message.len as u64)
     }
@@ -283,7 +285,7 @@ impl Transport for Port {
         h.closed.push(handle.raw());
         h.engine
             .close(1, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         if h.close_failure == Some(handle.raw()) {
             Err(RuntimeError::InvalidReturn)
         } else {
@@ -1112,7 +1114,7 @@ impl Transport for BatchPort {
         let h = &mut b.host;
         h.engine
             .send(1, endpoint.handle().raw(), &decoded)
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         h.published.push(operation);
         h.payloads.push(payload);
         Ok(())
@@ -1124,7 +1126,7 @@ impl Transport for BatchPort {
             .host
             .engine
             .receive(1, endpoint.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         Received::from_bytes(message.encode(), message.len as u64)
     }
     /// The compositor drains its full ingress queue while the client yields.
@@ -1138,7 +1140,7 @@ impl Transport for BatchPort {
         b.host
             .engine
             .close(1, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
     fn reply_deadline(&mut self, ticks: u64) -> Result<Option<u64>, RuntimeError> {
         Ok(Some(self.0.borrow().clock + ticks))
