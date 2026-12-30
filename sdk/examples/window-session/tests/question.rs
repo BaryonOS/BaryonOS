@@ -275,6 +275,21 @@ fn the_page_without_input_is_bright_on_a_black_screen_and_closing_it_wakes_the_s
     assert!(light(&d) > 0);
     assert!(!idle(&mut d));
     assert!(light(&d) > 0);
+    // It goes dark again after a minute, and the page does not put off the lock.
+    d.now += 60 * MONOTONIC_HZ;
+    assert!(!idle(&mut d));
+    assert_eq!(light(&d), 0);
+    for _ in 0..60 {
+        let locked = idle(&mut d);
+        if locked {
+            return;
+        }
+        follow(&mut d, 0x10c);
+        d.now += 10 * MONOTONIC_HZ;
+        follow(&mut d, 0x10c);
+        follow(&mut d, 0);
+    }
+    panic!("a connection that comes and goes keeps the desktop unlocked");
 }
 
 #[test]

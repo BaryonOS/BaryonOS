@@ -298,6 +298,8 @@ impl LateKeys {
 pub struct Scene {
     pub shell: Shell,
     last_activity: Option<u64>,
+    /// The screen went on without activity; it stays on as long as after activity.
+    lit: Option<u64>,
     revoked_keys: u128,
     drain_after_lock: bool,
     late_keys: LateKeys,
@@ -520,6 +522,7 @@ impl Scene {
             sticky_page: shell.page(),
             shell,
             last_activity: None,
+            lit: None,
             revoked_keys: 0,
             drain_after_lock: false,
             late_keys: LateKeys::default(),
@@ -2480,14 +2483,21 @@ impl Scene {
         }
         let timers = self.shell.settings().timers;
         let blank = u64::from(timers.blank_minutes()) * 60;
-        if !self.blanked && blank != 0 && self.idle_for(now, blank) {
+        let dark = |seconds| {
+            let limit = seconds * nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+            blank != 0
+                && self.idle_for(now, seconds)
+                && self.lit.is_none_or(|lit| now.saturating_sub(lit) >= limit)
+        };
+        let (black, dim) = (dark(blank), blank != 0 && dark(blank - DIM_SECONDS));
+        if !self.blanked && black {
             self.blanked = true;
             self.shell.hide_password_unless(false);
             // The time to read starts again, also when the user returns before
             // the black frame is complete.
             self.question_painted(now);
             damage.mark(Rect::new(0, 0, self.width, self.height));
-        } else if !self.dimmed && blank != 0 && self.idle_for(now, blank - DIM_SECONDS) {
+        } else if !self.dimmed && dim {
             self.dimmed = true;
             // A key that was left down must not join what wakes the screen.
             self.let_go(damage);
@@ -3435,7 +3445,8 @@ impl Scene {
             self.question_painted(now);
         } else {
             // The user just connected something: a black screen would look like a failure.
-            self.last_activity = Some(now);
+            // It is no activity for the lock: a loose connection must not keep a desktop open.
+            self.lit = Some(now);
             self.dimmed = false;
             self.blanked = false;
         }

@@ -69,10 +69,6 @@ TRIAL = [
     ("empty", [rpb.RETIRED, *rpb.final(3)], [], True),
 ]
 
-# An update that turns the input off: this machine has no PS/2 controller and no USB. The services run, but nobody
-# could choose the old release (#1854).
-TRIAL_WITHOUT_INPUT = ("empty", *TRIAL[0][1:])
-
 SESSION_LINE = re.compile(rb"^SESSION:(.*)$", re.MULTILINE)
 SKIPPED_A = "BOOT:SLOT:A:SKIPPED:RESTART_LIMIT"
 # A panic, an exception in the kernel, a reported failure, and a hang that only the watchdog ends.
@@ -403,12 +399,14 @@ def run_trial(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> 
 
 
 def run_trial_without_input(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> None:
+    """An update that turns the input off: this machine has no PS/2 controller and no USB. The services run, but
+    nobody could choose the old release (#1854)."""
     swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
     tpm_seed.seed(*swtpm, tpm, "update-provisioned")
     state = registered(state, tpm)  # Before the machine: one swtpm at a time uses this directory.
-    volume, lines, trial, runs = TRIAL_WITHOUT_INPUT
+    _, lines, trial, runs = TRIAL[0]  # As unhealthy as a volume that cannot be served.
     with run_tpm.backend(report, tpm) as control:
-        boot(rpb.OUT / "desktop-trial-input", state, volume, env, *machine, report, lines, trial, runs,
+        boot(rpb.OUT / "desktop-trial-input", state, "empty", env, *machine, report, lines, trial, runs,
              control, keyboard=False)
     report["tpm"] = tpm_seed.snapshot(*swtpm, tpm)
     if report["tpm"]["confirm"].get("value") is not None:
