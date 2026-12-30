@@ -18,11 +18,11 @@ from public_secret_scan import refuse_public_files
 M5_CASES = ("service-errors", "device-rights", "async", "bad-descriptor", "used-id",
             "used-index", "used-short", "used-long", "used-status", "io-error", "timeout",
             "reset-timeout", "restart", "cpu-mmio", "cpu-dma", "cpu-pci", "no-device")
-M6A_CASES = ("service-errors", "device-rights", "ahci-guest", "full", "write-error", "flush-error",
+M6A_CASES = ("service-errors", "device-rights", "full", "write-error", "flush-error",
              "write-timeout", "flush-timeout", "reset-timeout", "no-flush", "readonly",
              "bad-descriptor", "used-write", "used-flush", "torn-tail", "corrupt-all",
              "stale-generation", "no-device", *(f"service-cut-{i}" for i in range(1, 7)),
-             *(f"vm-cut-{i}" for i in range(1, 7)), "recover")
+             *(f"vm-cut-{i}" for i in range(1, 7)), "recover", "ahci-guest")
 M6B_TIMEOUT_CASES = ("write-timeout", "flush-timeout", "reset-timeout", "write-poll-limit", "flush-poll-limit")
 M6B_FAULT_CASES = ("write-error", "flush-error") + M6B_TIMEOUT_CASES + LIVE_CASES
 M6B_CASES = ("recover", "errors", "full", "corrupt", "vm-cut-before-ack", "vm-cut-after-flush") + M6B_FAULT_CASES + tuple(OBSERVER_CASES)

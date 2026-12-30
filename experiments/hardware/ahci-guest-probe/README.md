@@ -12,11 +12,18 @@ Invariant: the positive HBA must be absent before the guest-ready phase. The hos
 pauses QEMU, verifies `query-status` is `paused` with `running=false`, creates the
 HBA and its synthetic disk, then resumes. A controller present from boot is refused.
 No firmware ownership or BOHC handoff is inferred from BAR metadata or EBS.
+The entry contract assumes the trusted, isolated, disposable QEMU configuration
+below. Freshness excludes earlier DMA by the new HBA; it does not prove that other
+present devices cannot reach the pages. Conventional-memory provenance,
+`Owner::Kernel` and CPU page mappings do not provide DMA isolation. This fixture
+is not an independent firmware handoff, IOMMU test or hardware-isolation result.
 
-Write set: this directory and the optional `ahci-guest` dispatch/observer in
-`tools/run_m6.py`; kernel, feature and build hooks are integrated separately.
+The optional `ahci-guest` dispatch/observer in `tools/run_m6.py` uses the TEST-only
+`kernel/src/m2/m3/ahci_guest_probe.rs` module and its `contract.rs` submodule.
+Those compiled inputs are covered by the canonical kernel source fingerprint.
 The existing M6 ESP, manifest, OVMF, TCG/1CPU/256MiB route and 60-second per-case
-bound are preserved. No network, host disks, second platform stack or new dependency.
+bound are preserved. No network, host disks, second platform stack or external
+dependency is added; the TEST alias opts into the existing local AHCI crate.
 The alias inherits `milestone-m6a`; its ordinary guarded virtio volume remains at
 `00:05.0` solely for existing Runtime initialization. It is separate from the AHCI
 target and this fixture does not claim complete ordinary M6-case acceptance.

@@ -10,6 +10,26 @@ from run import run_guest
 from run_m6 import run_m6, UNKNOWN
 
 
+def ahci_guest_complete(report, frozen):
+    """Validate the two-case result; it is not an ordinary M6 volume receipt."""
+    if not isinstance(report, dict) or report.get("passed") is not True:
+        return False
+    cases = report.get("cases")
+    if not isinstance(cases, list) or len(cases) != 2:
+        return False
+    for case, preexisting, raw in zip(cases, (False, True), (33, 35)):
+        if not isinstance(case, dict) or not (
+            case.get("passed") is True and case.get("preexisting") is preexisting
+            and case.get("raw_qemu_exit") == raw and case.get("timed_out") is False
+            and case.get("disk_oracle_passed") is True
+            and case.get("fresh_hba_created") is (not preexisting)
+            and case.get("source_sha256") == frozen
+            and case.get("source_unchanged") is True
+        ):
+            return False
+    return True
+
+
 def test_m6():
     path = BUILD / "m6-test-results.json"
     frozen = source_hash()
@@ -85,6 +105,12 @@ def test_m6():
             build(kernel_feature=f"test-m6a-{case}", label=f"test-m6a-{case}")
             report, volume = guest(case)
             recovery(report, volume, f"{case}-cold-recovery")
+        build(kernel_feature="test-m6a-ahci-guest", label="test-m6a-ahci-guest")
+        ahci, _ = run_m6("ahci-guest")
+        save_json(BUILD / "ahci-guest-test-results.json", ahci)
+        record("ahci-guest-fresh-and-preexisting", ahci_guest_complete(ahci, frozen),
+               "ahci-guest-test-results.json",
+               ["AHCI-GUEST-FRESH-HBA", "AHCI-GUEST-PREEXISTING-REFUSED", "AHCI-GUEST-DISK-AND-SOURCE"])
         build()
         baseline = run_guest("m1-after-m6a")
         record("m1-regression-after-m6a", baseline["passed"] and baseline["source_sha256"] == frozen,
