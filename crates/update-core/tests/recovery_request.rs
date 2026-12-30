@@ -202,6 +202,22 @@ fn a_request_never_touches_a_trial_or_an_unfinished_floor() {
         }
         .ignored("a pending trial");
     }
+    // The confirmed release starts, but this start still has to heal the UEFI floor.
+    let heal = Start {
+        uefi: FLOOR - 1,
+        ..start()
+    };
+    let plan = heal.run().0;
+    assert!(matches!(
+        plan.outcome,
+        Outcome::Handover(Handover {
+            mode: Mode::KnownGood,
+            ..
+        })
+    ));
+    let writes: Vec<_> = plan.writes.iter().collect();
+    assert_eq!(writes, [&Write::UefiFloor(FLOOR)]);
+    heal.ignored("a floor to heal");
     // The UEFI floor was raised and the record in the TPM not yet, or the reverse.
     for uefi in [FLOOR - 1, FLOOR + 1] {
         Start {

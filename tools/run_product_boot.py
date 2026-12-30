@@ -247,6 +247,9 @@ CHAINS = {
     # The power goes when the request is erased: the next start is ordinary.
     "request-cut": [START, "confirm", FINISH, "request", ("1P", (EMPTY_R0, "BOOT:CUT"), CUT), PLAIN],
     "request-stale": [START, "confirm", FINISH, "request-stale", (None, (EMPTY_R0, IGNORED, *KNOWN_3), RUNS), PLAIN],
+    # Without the first header the generation is not known, so nothing can match it.
+    "request-header-lost": [START, "confirm", FINISH, "request", "damage-header",
+                            (None, ("BOOT:HEADER:REJECTED:FORMAT", EMPTY_R0, IGNORED, *KNOWN_3), RUNS)],
     # Without a recovery image that verifies the request goes and the release starts.
     "request-damaged": [START, "confirm", FINISH, "damage-1", "request",
                         (None, (EMPTY_R0, "BOOT:RECOVERY:1:REJECTED:DIGEST", IGNORED, *KNOWN_3), RUNS)],
@@ -553,12 +556,12 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                 for data in (store, *([drive.medium] if drive else [])):
                     data[at:at + disk.SECTOR] = disk.recovery_request(generation)
                 (state_dir / "store.img").write_bytes(store)
-            elif step in ("damage-0", "damage-1", "damage-A", "damage-B"):
-                region = dict(zip("01AB", ("recovery-0", "recovery-1", "A", "B")))[step[-1]]
+            elif step in ("damage-0", "damage-1", "damage-A", "damage-B", "damage-header"):
+                region = dict(zip("01AB", ("recovery-0", "recovery-1", "A", "B"))).get(step[-1])
                 store = bytearray((state_dir / "store.img").read_bytes())
                 # The comparison below is about what the loader changes.
                 for data in (store, start, *([drive.medium] if drive else [])):
-                    ru.mutate(data, [("flip_image", region, 1000)])
+                    ru.mutate(data, [("flip_image", region, 1000) if region else ("flip_header",)])
                 (state_dir / "store.img").write_bytes(store)
             elif step == "refuse-copy":
                 drive.refuse_after = disk.REGIONS["recovery-1"][0] * disk.SECTOR
