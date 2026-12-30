@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "2ee7acdf555684a392fa20269c380587a48f79b2",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-system-targets-30",
+  "task": "Avoid cold native dependency builds in successive system and TCP tests.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The system and TCP workers keep independent targets. Later tests reuse each native target serially with their own disks, host tests, cold recovery and capture checks."
+}

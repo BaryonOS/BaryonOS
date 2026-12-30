@@ -538,6 +538,63 @@ mod tests {
         assert_eq!(m.policy.counts().handled, before.handled + 1);
     }
     #[test]
+    fn a_client_that_sleeps_hears_once_when_there_is_input_for_it() {
+        let mut m = Model::new(2);
+        m.step();
+        let wait = |m: &mut Model, peer, id| m.request(peer, Operation::Wait, id, wire::ANY_FOCUS);
+        let heard = |m: &mut Model, peer: usize| {
+            let from = recv(m.responses[peer]);
+            m.peers[peer]
+                .receive(from)
+                .ok()
+                .map(|r| (r.tag(), r.payload().len()))
+        };
+        let wake = Some((wire::WAKE_TAG, 0));
+        m.request(0, Operation::Sync, 1, 1);
+        m.step();
+        m.request(1, Operation::Focus, 1, 101);
+        m.step();
+        // Nothing waits: no answer, and the service sleeps too.
+        wait(&mut m, 3, 1);
+        wait(&mut m, 4, 1);
+        m.step();
+        m.step();
+        assert_eq!((heard(&mut m, 3), heard(&mut m, 4)), (None, None));
+        let plan = m.plan(1);
+        assert_eq!((plan.len(), m.readiness(plan)), (4, Ok(0)));
+        // Input for the client with the focus wakes only that one, and only once.
+        m.fill(3);
+        m.request(2, Operation::SourceDead, 1, 0);
+        m.step();
+        let plan = m.plan(2);
+        assert!(plan
+            .interests()
+            .any(|i| i == Interest::Send(send(m.replies[3]))));
+        assert_eq!(m.readiness(plan), Ok(0));
+        (0..16).for_each(|_| assert_ne!(heard(&mut m, 3), None));
+        m.step();
+        m.step();
+        assert_eq!((heard(&mut m, 3), heard(&mut m, 3)), (wake, None));
+        assert_eq!(heard(&mut m, 4), None);
+        assert_eq!(m.plan(3).len(), 4);
+        // Input that is there already wakes at once.
+        wait(&mut m, 3, 2);
+        m.step();
+        assert_eq!(heard(&mut m, 3), wake);
+        // A question ends the sleep, so its answer is the only message.
+        wait(&mut m, 3, 3);
+        m.request(3, Operation::Peek, 4, 0);
+        m.step();
+        m.step();
+        m.step();
+        let (first, second) = (heard(&mut m, 3), heard(&mut m, 3));
+        assert!(first.is_some_and(|(tag, _)| tag == wire::TAG) && second.is_none());
+        // An old number puts nobody to sleep.
+        wait(&mut m, 3, 4);
+        m.step();
+        assert_eq!(heard(&mut m, 3), None);
+    }
+    #[test]
     fn only_retained_full_reply_send_is_waited_and_ready_hint_does_not_consume() {
         let mut m = Model::new(2);
         m.step();

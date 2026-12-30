@@ -5,7 +5,7 @@ use nieuw_os_surface_protocol::{
     self as sur, Action, CommitReady, Geometry, Header, Operation, Rectangle,
 };
 use nieuw_os_window_session::{
-    idle::{CompositorState, Idle, IdleIo, InitState},
+    idle::{CompositorState, Idle, IdleIo, InitState, Quiet},
     input::Queue,
     recovery::{Group, Recovery},
     scene::Damage,
@@ -17,7 +17,7 @@ struct Io {
     mask: Result<u16, Error>,
     yielded: Result<(), Error>,
     ticks: usize,
-    waits: Vec<(ReceiveEndpoint, u64)>,
+    waits: Vec<(Vec<ReceiveEndpoint>, u64)>,
     yields: usize,
 }
 impl Default for Io {
@@ -37,8 +37,8 @@ impl IdleIo for Io {
         self.ticks += 1;
         self.now
     }
-    fn wait(&mut self, endpoint: ReceiveEndpoint, deadline: u64) -> Result<u16, Error> {
-        self.waits.push((endpoint, deadline));
+    fn wait(&mut self, endpoints: &[ReceiveEndpoint], deadline: u64) -> Result<u16, Error> {
+        self.waits.push((endpoints.to_vec(), deadline));
         self.mask
     }
     fn yield_now(&mut self) -> Result<(), Error> {
@@ -57,7 +57,7 @@ fn only_reviewed_abis_wait_and_each_known_legacy_abi_keeps_yield() {
         let mut io = Io::default();
         idle.pause(true, endpoint(), &mut io).unwrap();
         if minor >= 10 {
-            assert_eq!(io.waits, [(endpoint(), 41)]);
+            assert_eq!(io.waits, [(vec![endpoint()], 41)]);
             assert_eq!(io.ticks, 1);
             assert_eq!(io.yields, 0);
         } else {
@@ -79,11 +79,11 @@ fn readiness_is_only_a_hint_and_every_wait_gets_a_fresh_one_tick_bound() {
     io.now = Ok(45);
     io.mask = Ok(1);
     idle.pause(true, endpoint(), &mut io).unwrap();
-    assert_eq!(io.waits, [(endpoint(), 41), (endpoint(), 46)]);
+    assert_eq!(io.waits, [(vec![endpoint()], 41), (vec![endpoint()], 46)]);
     // The caller's actual receive may still be EAGAIN: no synthetic work or ACK.
     io.mask = Ok(0);
     idle.pause(true, endpoint(), &mut io).unwrap();
-    assert_eq!(io.waits[2], (endpoint(), 46));
+    assert_eq!(io.waits[2], (vec![endpoint()], 46));
     assert_eq!(io.yields, 0);
 }
 
@@ -106,7 +106,7 @@ fn bad_masks_and_failed_authority_checks_fail_closed_without_yield_fallback() {
             idle.pause(true, endpoint(), &mut io),
             Err(result.err().unwrap_or(Error::InvalidReturn))
         );
-        assert_eq!(io.waits, [(endpoint(), 41)]);
+        assert_eq!(io.waits, [(vec![endpoint()], 41)]);
         assert_eq!(io.yields, 0);
     }
 }
@@ -301,7 +301,7 @@ fn every_recovery_phase_blocks_idle_until_both_recovery_states_are_cleared() {
     assert!(state(false, None).quiescent());
     idle.pause(state(false, None).quiescent(), endpoint(), &mut io)
         .unwrap();
-    assert_eq!(io.waits, [(endpoint(), 41)]);
+    assert_eq!(io.waits, [(vec![endpoint()], 41)]);
 }
 
 #[test]
@@ -1010,4 +1010,38 @@ fn multi_app_init_only_parks_after_all_current_participants_are_ready() {
         }
         .quiescent_with_apps(count));
     }
+}
+
+#[test]
+fn a_longer_rest_names_every_endpoint_with_a_message() {
+    let other = ReceiveEndpoint::from_handle(Handle::from_raw(0x7_0000_0013).unwrap());
+    let mut idle = Idle::new(0x1_0000_000b).unwrap();
+    let mut io = Io {
+        mask: Ok(2),
+        ..Io::default()
+    };
+    let both = [endpoint(), other];
+    assert_eq!(idle.rest(true, &both, 10, &mut io), Ok(2));
+    assert_eq!(io.waits, [(both.to_vec(), 50)]);
+    io.mask = Ok(4);
+    assert_eq!(
+        idle.rest(true, &both, 10, &mut io),
+        Err(Error::InvalidReturn)
+    );
+    // Work that is not finished never sleeps.
+    assert_eq!(idle.rest(false, &both, 10, &mut io), Ok(0));
+    assert_eq!((io.waits.len(), io.yields), (2, 1));
+}
+
+#[test]
+fn the_long_rest_starts_two_seconds_after_the_last_work() {
+    let mut quiet = Quiet::default();
+    assert!(!quiet.follow(true, 1000));
+    assert!(!quiet.follow(true, 1199));
+    assert!(quiet.follow(true, 1200));
+    assert!(quiet.follow(true, 5000));
+    assert!(!quiet.follow(false, 5001));
+    assert!(!quiet.follow(true, 5002));
+    assert!(!quiet.follow(true, 5201));
+    assert!(quiet.follow(true, 5202));
 }

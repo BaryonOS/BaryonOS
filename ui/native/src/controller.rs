@@ -1245,8 +1245,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         let resized = self.viewport.text_percent != percent;
         if resized {
             self.viewport.text_percent = percent;
+            self.end_press();
             if matches!(self.screen, Screen::History | Screen::Conflict) {
-                self.end_press();
                 self.compare(self.workspace.comparison.top);
             }
             self.ensure_caret();
@@ -1261,7 +1261,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             || (!self.high_contrast && self.workspace.light != light);
         self.workspace.light = light;
         if repaint {
-            self.invalidate()?;
+            self.reveal_focus()?;
         }
         Ok(())
     }
@@ -3974,7 +3974,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Focus::DeletedItem(index) = self.focus {
             self.focus_deleted(index);
         }
-        if let Focus::Object(index) = self.focus {
+        if let Focus::Object(index)
+        | Focus::FileVersions(index)
+        | Focus::FileOpen(index)
+        | Focus::FileRead(index) = self.focus
+        {
             let rows = Layout::new(self.viewport).list_rows();
             self.list_scroll = self
                 .list_scroll

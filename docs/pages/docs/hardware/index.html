@@ -29,7 +29,7 @@
   <title>Hardware and release readiness · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/inter-latin.woff2?v=1" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/site-4.css?v=28">
+  <link rel="stylesheet" href="/assets/site-4.css?v=29">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"All subjects","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Hardware and release readiness","item":"https://baryonos.org/docs/hardware/"}]}</script>
 </head>
 <body data-page="docs-hardware">
@@ -103,7 +103,7 @@
 </ul>
 <p>In later tests, the medium was a virtual USB drive and the target an empty disk, including an emulated NVMe drive. The installed system started without the medium. An account could be created, and after a shutdown the user could sign in and open the saved document again.</p>
 <p>These results do not show that installation works on a physical computer. NVMe has been tested only with emulated drives. The firmware reads the USB medium during installation; the system itself has no general driver for USB storage. There is no tool that makes an installation medium for users.</p>
-<p>USB keyboards and mice work in a virtual machine. No physical USB controller has been tried, and on many real computers USB stays off, because the system cannot shield it there yet.</p>
+<p>USB keyboards and mice work in a virtual machine. No physical USB controller has been tried, and on many real computers USB stays off, because the system cannot shield it there yet. If no keyboard or mouse works, the screen explains why and what you can do.</p>
 </section>
 <section id="part-4" aria-labelledby="h-4">
 <h2 id="h-4">What a supported device needs</h2>

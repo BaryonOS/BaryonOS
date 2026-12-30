@@ -390,6 +390,8 @@ fn run() -> ! {
         ),
         compositor,
     );
+    let lost = service.is_readable() && service.media_mut().change_lost();
+    service.set_change_lost(lost);
     let mut from = ReceiveEndpoint::from_handle(endpoint(72, 5));
     let mut to = SendEndpoint::from_handle(endpoint(80, 6));
     let mut sign_in = SignIn {
@@ -430,6 +432,8 @@ fn run() -> ! {
             storage = now;
             if let Some((pid, send, receive)) = now.there {
                 service.set_media(media(now.epoch(), pid, send, receive, true));
+                let lost = service.is_readable() && service.media_mut().change_lost();
+                service.set_change_lost(lost);
                 reports.reconnect(service.media_mut());
                 publish_counts(reports.counts());
             }

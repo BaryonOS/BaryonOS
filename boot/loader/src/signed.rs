@@ -145,8 +145,13 @@ impl Store {
                 buffer as *mut c_void,
             )
         };
-        // SAFETY: The same live protocol instance.
-        status == efi::Status::SUCCESS
+        status == efi::Status::SUCCESS && self.flush()
+    }
+
+    /// The disk confirms that everything written before is on its medium.
+    fn flush(&self) -> bool {
+        // SAFETY: Live Block I/O protocol from the firmware handle.
+        self.writable
             && unsafe { ((*self.protocol).flush_blocks)(self.protocol) } == efi::Status::SUCCESS
     }
 }
@@ -999,6 +1004,9 @@ fn views(slots: &[Option<Manifest>; 2]) -> [Option<update_core::trial::SlotView>
 
 /// A pending first registration cannot complete without a recovery image at its
 /// floor. A cut leaves PENDING intact, so the verified copy is reused on retry.
+/// An earlier start may have ended between the write and its flush, with the copy
+/// only in the write cache of the disk. So the flush comes first, and a copy counts
+/// only as it reads after that. A refused flush leaves PENDING.
 #[cfg(feature = "product-boot-test")]
 fn first_recovery(
     store: &Store,
@@ -1006,6 +1014,9 @@ fn first_recovery(
     scratch: u64,
     file_address: u64,
 ) -> core::result::Result<(), &'static [u8]> {
+    if !store.flush() {
+        return Err(b"WRITE");
+    }
     let minimum = minimum.max(MIN_RECOVERY_VERSION);
     let mut slots = [None; 2];
     for slot in 0..2u8 {

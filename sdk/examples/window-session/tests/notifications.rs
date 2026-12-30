@@ -532,3 +532,63 @@ fn next_reaches_each_message_and_keeps_the_selected_source_visible() {
         }
     }
 }
+
+/// #1862: somebody who never opens Files also learns that a saved change may be missing.
+#[test]
+fn a_change_that_may_be_missing_is_said_once_and_behind_the_lock() {
+    use nieuw_os_graphics::{probe, text::labels::UI};
+    use nieuw_os_settings_volume_example::proto;
+    use nieuw_os_window_session::scene::sem1::{MAX_SHELL_NODES, MESSAGE};
+    use ui_core::semantics::Node;
+
+    let answer = |scene: &mut Scene, lost: u8| {
+        scene.shell.connect_settings(31, 1, 100, 0);
+        let mut reply = scene.shell.take_settings_request().unwrap();
+        reply[6..8].copy_from_slice(&(proto::OP_GET | proto::REPLY).to_le_bytes());
+        reply[24..32].copy_from_slice(&proto::UNAVAILABLE.to_le_bytes());
+        reply[40] = lost;
+        scene.shell.settings_reply(31, 0, proto::TAG, &reply);
+        scene.note_lost_change()
+    };
+    for s in [1, 2] {
+        let (w, h) = (800 * s, 500 * s);
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        assert!(!answer(&mut scene, 0));
+        assert!(!scene.notification_is_present());
+        scene.shell.open(Page::Lock);
+        assert!(answer(&mut scene, 1));
+        assert!(!scene.notification_is_present());
+        scene.shell.open(Page::Desktop);
+        // In the bar without opening anything, and in the panel with its source.
+        let backing = vec![0xabcdef; MAX_PIXELS];
+        let mut screen = vec![0; (w * h) as usize];
+        let mut shown = |scene: &Scene, area: Rect| {
+            probe::record(|| {
+                scene
+                    .render(Rect::new(0, 0, w, h), &mut screen, &backing)
+                    .unwrap()
+            })
+            .iter()
+            .any(|t| {
+                t.text == UI.fs_change_lost_compact()
+                    && t.lost == 0
+                    && area.contains(t.ink.x, t.ink.y)
+            })
+        };
+        assert!(shown(&scene, scene.clipboard_notice_bounds()));
+        tap(&mut scene, &mut damage, PhysicalKey::N, true);
+        assert!(shown(&scene, scene.notifications_bounds()));
+        let mut out = [Node::default(); MAX_SHELL_NODES];
+        let count = scene.sem1_nodes(&mut out).unwrap();
+        let row = out[..count].iter().find(|n| n.id == MESSAGE).unwrap();
+        assert_eq!(row.label, UI.files());
+        assert_eq!(row.description, Some(UI.fs_change_lost_compact()));
+        // A dismissed message stays away.
+        scene.set_clipboard_notice(Notice::Copied);
+        tap(&mut scene, &mut damage, PhysicalKey::Delete, false);
+        assert!(!answer(&mut scene, 1));
+        scene.set_clipboard_notice(Notice::None);
+        assert!(!scene.notification_is_present());
+    }
+}

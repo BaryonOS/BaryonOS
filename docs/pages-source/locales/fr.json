@@ -1598,8 +1598,8 @@
       "status": "ai-verified"
     },
     "measure.scope": {
-      "text": "Le test portait sur un projet synthétique d’environ 60 Mo dans un prototype sur le système hôte, en dehors de Baryon OS. Les résultats couvrent 15 mesures après la phase de chauffe.",
-      "source": "9291d184",
+      "text": "Le test portait sur un projet synthétique d’environ 60 Mo dans un prototype sur le système hôte, en dehors de Baryon OS. Les résultats couvrent 15 mesures après la phase de chauffe. Les applications n’utilisent pas encore cette récupération plus rapide.",
+      "source": "9a65ed9b",
       "status": "ai-verified"
     },
     "measure.read": {

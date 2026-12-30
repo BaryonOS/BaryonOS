@@ -948,6 +948,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         changed
     }
+    /// The settings service said that the last saved change may be missing.
+    pub fn change_lost(&self) -> bool {
+        self.service
+            .as_ref()
+            .is_some_and(settings::Client::change_lost)
+    }
     /// Advances the request deadline clock; true if the view changed.
     pub fn settings_tick(&mut self, now: u64) -> bool {
         self.set_time(now);

@@ -1598,8 +1598,8 @@
       "status": "ai-verified"
     },
     "measure.scope": {
-      "text": "De proef gebruikte een synthetisch project van ongeveer 60 MB in een prototype op het hostsysteem buiten Baryon OS. Na het opwarmen volgden 15 metingen.",
-      "source": "9291d184",
+      "text": "De proef gebruikte een synthetisch project van ongeveer 60 MB in een prototype op het hostsysteem buiten Baryon OS. Na het opwarmen volgden 15 metingen. De apps gebruiken dit snellere herstel nog niet.",
+      "source": "9a65ed9b",
       "status": "ai-verified"
     },
     "measure.read": {
