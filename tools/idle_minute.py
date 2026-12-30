@@ -35,22 +35,22 @@ with r.Worked(root / "desktop", (root / "blank.img").read_bytes(), a, qemu, env)
     time.sleep(a.seconds)
     used, wall = busy() - used, time.monotonic() - start
     last = d.idle()
+    Path(os.environ["PROBE_SERIAL"]).write_bytes(d.serial())
     # From the key to the picture that shows it: Diagnostics in front, 80 times the next line or tab.
     for _ in range(4): d.does("next window", ("alt+tab",))
-    shot, spent = root / "now.ppm", []
+    shot, spent = d.directory / "now.ppm", []
     def look():
-        d.qmp.command("screendump", {"filename": str(shot)}); return shot.read_bytes()
+        d.control.command("screendump", {"filename": shot.name}); return shot.read_bytes()
     for turn in range(80):
         time.sleep(0.25 + (turn * 7 % 10) / 1000)
         before, begin = look(), time.monotonic()
-        d.qmp.command("send-key", {"keys": [{"type": "qcode", "data": "tab"}], "hold-time": 20})
+        d.control.command("send-key", {"keys": [{"type": "qcode", "data": "tab"}], "hold-time": 20})
         while changed_soon(before, look()) < 40:
             if time.monotonic() - begin > 5: spent.append(-1); break
         else: spent.append(round(1000 * (time.monotonic() - begin), 1))
     good = sorted(x for x in spent if x >= 0)
     print("KEYS", json.dumps(dict(n=len(good), none=spent.count(-1), mean=round(sum(good)/len(good), 1),
           median=good[len(good)//2], p90=good[len(good)*9//10], worst=good[-1])), flush=True)
-    Path(os.environ["PROBE_SERIAL"]).write_bytes(d.serial())
 ticks = last["ticks"] - first["ticks"]
 each = {k: last["busy"][k] - first["busy"].get(k, 0) for k in last["busy"]}
 print(json.dumps(dict(accel=os.environ.get("NOS_QEMU_ACCEL", "tcg"), host_seconds=round(used, 2), wall_seconds=round(wall, 1),

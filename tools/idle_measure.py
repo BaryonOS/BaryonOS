@@ -6,8 +6,7 @@ print("cpu:", next(l.split(":")[1].strip() for l in open("/proc/cpuinfo") if l.s
 env = os.environ | {"CARGO_NET_OFFLINE": "true"}
 def show(path):
     parts = re.split(r"(?=PRB:T:)", Path(path).read_bytes().decode("ascii", "replace"))[1:]
-    # two samples of the untouched desktop
-    for part in (parts[3], parts[3 + (len(parts) - 4) // 3]):
+    for part in (parts[-7], parts[-2]):
         print("SAMPLE", " ".join(l[4:] for l in part.splitlines() if l.startswith("PRB:")), flush=True)
 code = 0
 for name in ("after", "before"):
