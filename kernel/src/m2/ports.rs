@@ -34,7 +34,7 @@ impl Ports {
         paging: &mut Paging,
     ) -> Option<Self> {
         route.root_bridge()?;
-        let Some(space) = Space::map(route, discovery, memory, frames, paging) else {
+        let Some(space) = Space::map(route, pci, discovery, memory, frames, paging) else {
             serial::write(b"IOMMU:DISK:PORTS:NO_CONFIG\n");
             return None;
         };
@@ -108,23 +108,35 @@ struct Space {
 impl Space {
     fn map(
         route: &Route,
+        pci: &mut Mechanism1,
         discovery: &Discovery,
         memory: &MemoryMap,
         frames: &mut Frames<FRAME_COUNT>,
         paging: &mut Paging,
     ) -> Option<Self> {
         let mut ports = [None; PORT_PAGES];
+        let mut pages = [0; PORT_PAGES];
         // The root port and the lower port of each switch, as in `pci_core::acs`.
         let wanted = route.bridges().iter().step_by(2);
-        for ((slot, &port), at) in ports
-            .iter_mut()
-            .zip(wanted)
+        for ((slot, page), &port) in ports.iter_mut().zip(&mut pages).zip(wanted) {
+            *page = discovery.configuration_page(memory, [port.bus, port.device, port.function])?;
+            *slot = Some(port);
+        }
+        // The table is of the firmware. A device with registers at that place would get what the
+        // kernel writes there. Without an answer it counts as such a place.
+        let ranges = pages.map(|page| {
+            let page = if page == 0 { pages[0] } else { page };
+            (true, page, page + PAGE)
+        });
+        if pci_core::windows::in_use(pci, ranges) != Ok(false) {
+            return None;
+        }
+        for ((&page, _), at) in pages
+            .iter()
+            .zip(ports.iter().flatten())
             .zip((PORT_CONFIG..).step_by(PAGE as usize))
         {
-            let page =
-                discovery.configuration_page(memory, [port.bus, port.device, port.function])?;
             paging.map_native_device(frames, at, page).ok()?;
-            *slot = Some(port);
         }
         Some(Self { ports })
     }
