@@ -4,22 +4,27 @@
 One start makes the first account with release 1 in slot A. Every case then has its own copy of the disk, the UEFI
 variables and the TPM of that start:
 
-- `update`: release 3 in slot B starts as a trial. The person signs in, the kernel confirms the release after ten
-  healthy seconds, and the person locks and signs in again. The next start is final; a wrong password is refused and
-  the right one opens.
-- `fallback`: the power goes three times before the confirmation. The loader then starts release 1, where the
-  password still opens, and does not try the update again.
+- `update`: release 3 in slot B starts as a trial. The machine is good for ten seconds and the kernel confirms
+  nothing, because nobody signed in; a wrong password changes nothing. The person signs in, the kernel confirms the
+  release ten seconds after the desktop, and the person locks and signs in again. The next start is final; a wrong
+  password is refused and the right one opens.
+- `fallback`: the power goes three times, once at the first page and twice while the release waits for somebody, the
+  last time after 150 seconds in which the kernel neither confirms nor restarts. The loader then starts release 1, where the password still opens, and does not try the update again.
+- `cut`: the power goes between the sign-in and the confirmation. The next start confirms after a new sign-in.
+- `tpm-lost` and `store-lost`: the TPM gives no answer to the password, or the settings service ends during the check
+  of it. The kernel does not confirm the release and restarts; in the next start the password opens and it does.
 - `damaged`: release 3 does not match its signature. Release 1 starts and the password opens.
 - `unsigned`: another loader starts the same kernel without the signed start. The right password opens nothing. The
   signed start afterwards opens with it.
 - `ended`, `settings-ended`, `unreadable` and `silent`: the desktop of release 3 is healthy, but its sign-in service
   ends again and again, loses the settings service after it read the accounts, cannot read them, or gets no answer of
   the TPM. The kernel then does not confirm the release.
-- `no-account`: a trial start without an account makes none and shows no recovery key. The start after it does.
+- `no-page`: everything works, but the kernel never sees that a page was drawn. It does not confirm the release.
+- `no-account`: a trial start without an account makes none and shows no recovery key. Nobody can sign in, so the
+  machine alone counts. The start after it makes the account.
 
-Releases 1 and 3 hold the same program: this shows the states of the TPM and the loader, not a change of format. The
-kernel can confirm a release while nobody has signed in. Whether the confirmation came before the desktop depends on
-the speed of the machine; the report says it. TEST profile, TEST keys and disposable images only; no network device.
+Releases 1 and 3 hold the same program: this shows the states of the TPM and the loader, not a change of format. No
+step waits for a time where the desktop or the kernel can say that something happened. TEST profile, TEST keys and disposable images only; no network device.
 Nothing here shows encrypted files."""
 from __future__ import annotations
 import argparse
@@ -40,8 +45,11 @@ import run_window_sign_in as rsi
 import tpm_seed
 
 ATTEMPT, CONFIRMED = b"UPDATE:TRIAL:ATTEMPT:", b"UPDATE:TRIAL:CONFIRMED"
+WAITS = "WAITS_FOR_SIGN_IN"
+WAITING = b"UPDATE:TRIAL:" + WAITS.encode()
 DESKTOP = b"WINDOW:SIGN_IN:PAGE:%020d" % rsi.DESKTOP
 RECORDS = b"O2STATE02"  # services/keyring/src/o2/records.rs
+READ = 3  # `OP_READ` in sdk/examples/settings-volume/src/records.rs
 RELEASE = [rpb.EMPTY_B, *rpb.FLOOR_1]
 EXHAUSTED = "BOOT:TRIAL:EXHAUSTED:3"
 REFUSED = ["BOOT:TRIAL:REFUSED:3", *rpb.FLOOR_1]
@@ -64,9 +72,31 @@ class SignIn(rsi.Second):
         self.gone(rsi.SECRET)
 
 
+class Confirms(rsi.Second):
+    """Signs in once the release waits for that."""
+
+    def steps(self):
+        yield lambda: WAITING in self.serial
+        yield from self.form()
+        yield from self.enter()
+        yield lambda: CONFIRMED in self.serial
+        self.note("release confirmed")
+        self.gone(rsi.SECRET)
+
+
 class Trial(rsi.Second):
     def steps(self):
+        yield lambda: WAITING in self.serial
+        self.note("waits for a sign-in")
         yield from self.form()
+        self.type(rsi.WRONG)
+        self.press("ret")
+        yield lambda: re.search(rb"REPLY_STATUS:0*%d\r?\n" % (1 + 256 * rsi.VERIFY), self.serial)
+        # Longer than the ten seconds after which a right password confirms.
+        yield lambda: self.waited(20)
+        self.note("wrong password refused")
+        if self.page != rsi.AUTH or CONFIRMED in self.serial:
+            raise RuntimeError("a wrong password opened a page or confirmed the release")
         yield from self.enter()
         yield lambda: CONFIRMED in self.serial
         self.note("release confirmed")
@@ -74,7 +104,7 @@ class Trial(rsi.Second):
 
 
 class PowerCut(rsi.Person):
-    """The power goes at the first page: the ten seconds before the confirmation are not over."""
+    """The power goes at the first page: the machine was not good for ten seconds."""
 
     def __call__(self, serial, process):
         self.process = process
@@ -82,9 +112,43 @@ class PowerCut(rsi.Person):
 
     def steps(self):
         yield self.at(rsi.LOCK)
+        self.cut()
+
+    def cut(self):
         self.note("power cut")
         self.process.kill()
         self.process.wait()
+
+
+class Nobody(PowerCut):
+    """The power goes while the release waits for somebody."""
+
+    def steps(self):
+        yield lambda: WAITING in self.serial
+        self.cut()
+
+
+class Absent(Nobody):
+    """As `Nobody`, but longer than the 120 seconds in which a machine that is not good restarts."""
+
+    def steps(self):
+        yield lambda: WAITING in self.serial
+        yield lambda: self.waited(150)
+        self.note("nobody came")
+        self.cut()
+
+
+class Arrived(PowerCut):
+    """The power goes at the desktop: the ten seconds after the sign-in are not over."""
+
+    def steps(self):
+        yield lambda: WAITING in self.serial
+        yield from self.form()
+        self.type(rsi.SECRET)
+        self.press("ret")
+        yield self.at(rsi.DESKTOP)
+        self.note("desktop")
+        self.cut()
 
 
 class Refused(rsi.Second):
@@ -123,7 +187,13 @@ class Ended(rsi.Person):
         yield self.at(rsi.LOCK)
         self.note("first page")
         while True:
-            rsi.guest_memory(self.pid, rsi.END)
+            try:
+                rsi.guest_memory(self.pid, rsi.END)
+            except (OSError, RuntimeError):
+                # The reset that this case waits for can come first; `judge` checks how the machine ended.
+                if "VmSize:" in Path(f"/proc/{self.pid}/status").read_text():
+                    raise
+                return
             yield lambda: self.waited(2)
 
 
@@ -136,6 +206,30 @@ class SettingsEnded(rsi.Person):
         rsi.guest_memory(self.pid, rsi.END_STORE)
         yield lambda: b"WINDOW:SIGN_IN:STORE_ENDED" in self.serial
         self.note("the settings service ended")
+
+
+class StoreLost(rsi.Person):
+    """The settings service ends while the sign-in service checks the password."""
+
+    def steps(self):
+        yield lambda: WAITING in self.serial
+        yield from self.form()
+        # At the next request of the sign-in service to read, which the password asks for.
+        rsi.guest_memory(self.pid, 256 * READ + rsi.END_STORE)
+        self.type(rsi.SECRET)
+        self.press("ret")
+        yield lambda: b"WINDOW:SIGN_IN:STORE_ENDED" in self.serial
+        if not re.search(rb"SIGN_IN:REQUEST:0*%d\r?\n" % rsi.VERIFY, self.serial.partition(b"WINDOW:SIGN_IN:STORE_ENDED")[0]):
+            raise RuntimeError("the settings service ended before the password arrived")
+        self.note("the settings service ended")
+
+
+class NoPage(rsi.Person):
+    def steps(self):
+        yield self.at(rsi.LOCK)
+        rsi.guest_memory(self.pid, rsi.NO_PAGE)
+        yield lambda: b"WINDOW:SIGN_IN:NO_PAGE" in self.serial
+        self.note("no page")
 
 
 class Unreadable(rsi.Person):
@@ -152,6 +246,22 @@ class Silent(rsi.Person):
         if not self.actions and ATTEMPT in serial:
             rsi.ANSWERS.clear()
             self.note("TPM silent")
+
+    def close(self):
+        rsi.ANSWERS.set()
+        super().close()
+
+
+class TpmLost(rsi.Person):
+    """The TPM gives no answer to the password."""
+
+    def steps(self):
+        yield lambda: WAITING in self.serial
+        yield from self.form()
+        rsi.ANSWERS.clear()
+        self.type(rsi.SECRET)
+        self.press("ret")
+        self.note("TPM silent")
 
     def close(self):
         rsi.ANSWERS.set()
@@ -189,13 +299,13 @@ class Computer:
         directory = rpb.OUT / f"update-{self.name}-{len(self.report['boots']) + 1}"
         result = dict(person=person.__name__)
         self.report["boots"].append(result)
-        cut = person is PowerCut
+        cut = issubclass(person, PowerCut)
 
         def check(_case, _serial, evidence):
             return runs and bool(evidence) and evidence["done"], "the steps did not finish"
 
         with run_tpm.backend(result, self.tpm) as tpm, \
-                (rsi.relay if person is Silent else contextlib.nullcontext)(tpm) as control:
+                (rsi.relay if person in (Silent, TpmLost) else contextlib.nullcontext)(tpm) as control:
             command = rsd.machine(directory, self.state, self.volume, qemu, roms, control)
             command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
             if not signed:
@@ -233,8 +343,8 @@ def judge(result, boot, desktop: bytes, lines, trial, end: str) -> None:
         raise ValueError(f"loader lines {result['loader']}")
     if result["trial"] != list(trial):
         raise ValueError(f"trial lines {result['trial']}")
-    if CONFIRMED in desktop and DESKTOP in desktop:
-        result["confirmed_before_desktop"] = desktop.index(CONFIRMED) < desktop.index(DESKTOP)
+    if WAITS in trial and CONFIRMED in desktop and DESKTOP not in desktop.partition(CONFIRMED)[0]:
+        raise ValueError("confirmed before anybody saw the desktop")
 
 
 def attempt(number: int, *verdict: str) -> list[str]:
@@ -248,24 +358,47 @@ def expect(name: str, found, wanted) -> None:
 
 def update(computer: Computer) -> None:
     computer.update()
-    trial = computer.boot(Trial, [*rpb.INSTALLED, *rpb.trial(2, 1)], attempt(1, "CONFIRMED"))
+    trial = computer.boot(Trial, [*rpb.INSTALLED, *rpb.trial(2, 1)], attempt(1, WAITS, "CONFIRMED"))
     expect("the confirmation in the TPM", trial["confirmed"], True)
     final = computer.boot(Final, [rpb.RETIRED, *rpb.final(2)])
-    expect("failed attempts in the TPM", [trial["tpm_failed_attempts"], final["tpm_failed_attempts"]], [0, 1])
+    expect("failed attempts in the TPM", [trial["tpm_failed_attempts"], final["tpm_failed_attempts"]], [1, 2])
     expect("the version floor", rpb.live_floor(computer.state[1]), 3)
 
 
 def fallback(computer: Computer) -> None:
     computer.update()
-    for number in (1, 2, 3):
+    for number, person in enumerate((PowerCut, Nobody, Absent), 1):
         lines = [*(rpb.INSTALLED if number == 1 else ()), *rpb.trial(number + 1, number)]
-        result = computer.boot(PowerCut, lines, attempt(number))
+        result = computer.boot(person, lines, attempt(number, *[WAITS] * issubclass(person, Nobody)))
         expect("the confirmation in the TPM", result["confirmed"], False)
     result = computer.boot(SignIn, [EXHAUSTED, *REFUSED])
     # A password in the old release does not bring the update back.
     again = computer.boot(SignIn, REFUSED)
     expect("failed attempts in the TPM", [result["tpm_failed_attempts"], again["tpm_failed_attempts"]], [0, 0])
     expect("the version floor", rpb.live_floor(computer.state[1]), 1)
+
+
+def confirms(computer: Computer) -> None:
+    """The second start of the update, after a first one that did not confirm it."""
+    result = computer.boot(Confirms, rpb.trial(3, 2), attempt(2, WAITS, "CONFIRMED"))
+    expect("the confirmation in the TPM", result["confirmed"], True)
+    computer.boot(SignIn, [rpb.RETIRED, *rpb.final(3)])
+
+
+def cut(computer: Computer) -> None:
+    computer.update()
+    result = computer.boot(Arrived, [*rpb.INSTALLED, *rpb.trial(2, 1)], attempt(1, WAITS))
+    expect("the confirmation in the TPM", result["confirmed"], False)
+    confirms(computer)
+
+
+def lost(person):
+    def case(computer: Computer) -> None:
+        computer.update()
+        result = computer.boot(person, [*rpb.INSTALLED, *rpb.trial(2, 1)], attempt(1, WAITS, "UNHEALTHY"), runs=False)
+        expect("the confirmation in the TPM", result["confirmed"], False)
+        confirms(computer)
+    return case
 
 
 def damaged(computer: Computer) -> None:
@@ -310,7 +443,8 @@ def without_accounts(volume: bytes) -> bytes:
 
 
 CASES = {"update": update, "fallback": fallback, "damaged": damaged, "unsigned": unsigned, "no-account": no_account,
-         "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent)}
+         "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent),
+         "no-page": refused(NoPage), "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost)}
 
 
 def prepare(env) -> None:
