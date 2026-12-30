@@ -194,6 +194,48 @@ fn get_unavailable_or_silent_keeps_builtin_defaults_and_shows_the_error() {
     // A silent service is not an answered UNAVAILABLE.
     assert_eq!(shell.settings_report(), 0);
 }
+#[test]
+fn an_unavailable_boot_read_recovers_at_the_existing_read_interval() {
+    let mut shell = connected(UNAVAILABLE, 0);
+    assert!(!shell.settings_tick(TIMEOUT - 1));
+    assert!(shell.take_settings_request().is_none());
+    shell.settings_tick(TIMEOUT);
+    let (get, frame) = request(&mut shell);
+    assert_eq!((get.op, get.id, get.epoch), (proto::OP_GET, 2, EPOCH));
+    assert_eq!(shell.settings_report(), settings::UNAVAILABLE);
+    assert_eq!(shell.notice(), UI.no_settings());
+    assert!(deliver(&mut shell, &frame, UNAVAILABLE, 0));
+    shell.settings_tick(TIMEOUT * 2 - 1);
+    assert!(shell.take_settings_request().is_none());
+    shell.settings_tick(TIMEOUT * 2);
+    let (next, recovered) = request(&mut shell);
+    assert_eq!((next.op, next.id), (proto::OP_GET, 3));
+    assert!(!deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert!(deliver(
+        &mut shell,
+        &recovered,
+        COMMITTED,
+        committed_light()
+    ));
+    assert_eq!(shell.settings_report(), committed_light() | settings::SHOWN);
+    assert_eq!(shell.settings().theme(), Theme::Light);
+    assert_eq!(shell.notice(), "");
+    shell.settings_tick(TIMEOUT * 20);
+    assert!(shell.take_settings_request().is_none());
+}
+#[test]
+fn a_refused_boot_read_retry_stays_unavailable_without_more_requests() {
+    let mut shell = connected(UNAVAILABLE, 0);
+    shell.settings_tick(TIMEOUT);
+    let (retry, _) = request(&mut shell);
+    assert_eq!(retry.op, proto::OP_GET);
+    shell.settings_send_failed();
+    for now in [TIMEOUT * 2, TIMEOUT * 20] {
+        shell.settings_tick(now);
+        assert!(shell.take_settings_request().is_none());
+        assert_eq!(shell.settings_report(), settings::UNAVAILABLE);
+    }
+}
 
 /// A disk may take 30 s for one flush, and a save needs three (issue 1855).
 #[test]
