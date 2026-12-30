@@ -17,8 +17,8 @@ The kernel used one IOMMU for one device, the USB controller. An IOMMU refuses e
 
 ## Limits
 
-- Two devices share a unit only on bus 0. Behind a bridge one device could use the name of another. The kernel now lets each port above the disk check the names (ACS Source Validation) before the disk gets its first entry, reads the setting back, and asks again before each new entry. Nothing depends on the answer yet: the disk goes first and USB stays off with U10, whether or not the ports check.
-- For that check the kernel maps one page of extended configuration space for each port, and no page of another device. The page must be named by one MCFG region of segment 0 and lie outside memory and the registers of an IOMMU. The device number and the buses in it must equal those of the usual access before the kernel writes. Without such a page nothing is written.
+- Two devices share a unit only on bus 0. Behind a bridge one device could use the name of another. The kernel now lets each port above the disk check the names (ACS Source Validation) before the disk gets its first entry, reads the setting back, and asks again before each new entry, until a port no longer checks. That is reported once, and the ports then count as not checking until the computer restarts. Nothing depends on the answer yet: the disk goes first and USB stays off with U10, whether or not the ports check.
+- For that check the kernel maps one page of extended configuration space for each port, and no page of another device. The page must be named by one MCFG region of segment 0 and lie outside the memory that the kernel uses, the fixed devices below 4 GiB and the registers of an IOMMU. Firmware may list it as reserved. The device number and the buses in it must equal those of the usual access before the kernel writes. Without such a page nothing is written.
 - The kernel uses one unit. When the disk and USB have different ones, the disk goes first and USB stays off with U10.
 - On AMD the disk must be on bus 0.
 - There is no interrupt remapping. On Intel a hostile disk can send interrupts of its choice. #1857 must come before a physical controller.

@@ -322,7 +322,8 @@ impl Discovery {
 
     /// The page with all configuration registers of this function of segment 0, for access
     /// through memory. `None` when that is unclear: no region has the bus, the table names
-    /// another segment, or the page lies in memory or in the registers of an IOMMU. The map may
+    /// another segment, or the page lies in memory, among the fixed devices below 4 GiB or in
+    /// the registers of an IOMMU. The map may
     /// list it as reserved (0) or as device memory (11), or leave it out. The table can still
     /// be wrong: compare the page with the usual configuration space before a write.
     pub fn configuration_page(
@@ -342,12 +343,14 @@ impl Discovery {
             page + PAGE_SIZE <= start || start.saturating_add(bytes) <= page
         };
         let amd = self.ivrs.as_ref().map_or(&[][..], |table| table.units());
-        ((0..map.len())
-            .filter_map(|i| map.descriptor(i))
-            .all(|part| {
-                matches!(part.memory_type, 0 | 11)
-                    || apart(part.physical_start, part.number_of_pages * PAGE_SIZE)
-            })
+        let (fixed, end) = crate::registers::PLATFORM;
+        (apart(fixed, end - fixed)
+            && (0..map.len())
+                .filter_map(|i| map.descriptor(i))
+                .all(|part| {
+                    matches!(part.memory_type, 0 | 11)
+                        || apart(part.physical_start, part.number_of_pages * PAGE_SIZE)
+                })
             && self.dmar[..usize::from(self.dmar_count)]
                 .iter()
                 .all(|unit| apart(unit.register_base, unit.register_bytes))
@@ -1264,6 +1267,37 @@ mod tests {
         for (base, named) in [(PAGE, false), (PAGE - 0x1000, true), (PAGE + 0x1000, true)] {
             unit.dmar[0].register_base = base;
             assert_eq!(page(&unit, &[], PORT), named.then_some(PAGE), "{base:x}");
+        }
+        // The registers of an AMD unit start at a multiple of 16 KiB.
+        const FIRST: u64 = PAGE - PAGE_SIZE;
+        for (base, named) in [
+            (FIRST, false),
+            (FIRST - (MOST_REGISTER_BYTES - REGISTER_BYTES), false),
+            (FIRST - MOST_REGISTER_BYTES, true),
+        ] {
+            let mut body = [0u8; 12 + 28];
+            body[1] = 48;
+            body[12..20].copy_from_slice(&[0x10, 0, 28, 0, 0x10, 0, 0x40, 0]);
+            body[20..28].copy_from_slice(&base.to_le_bytes());
+            body[36] = 1;
+            let mut unit = found;
+            unit.ivrs = Ivrs::parse(&table(b"IVRS", &body)).ok();
+            assert_eq!(unit.ivrs.as_ref().map(|table| table.units().len()), Some(1));
+            assert_eq!(
+                page(&unit, &[], [2, 6, 0]),
+                named.then_some(FIRST),
+                "{base:x}"
+            );
+        }
+        // The fixed devices below 4 GiB: the first and last page there, and next to it.
+        for (base, place, named) in [
+            (0xfeb0_0000, [0, 31, 7], true),
+            (0xfec0_0000, [0, 0, 0], false),
+            (0xfff0_0000, [0, 31, 7], false),
+            (1 << 32, [0, 0, 0], true),
+        ] {
+            let found = with(&[region(base, 0, 0, 0)]);
+            assert_eq!(page(&found, &[], place).is_some(), named, "{base:x}");
         }
     }
 
