@@ -987,6 +987,10 @@ catalog! {
     try_nothing_kept_short: "Nothing is kept", "Nothing is kept";
     try_saved: "Kept until you turn off.", "Kept until you turn off.";
     try_place: "Until you turn off", "Until you turn off";
+    after_update: "Started after an update", "Gestart na een update";
+    after_update_group: "After the update", "Na de update";
+    updated: "Baryon OS was updated.", "Baryon OS is bijgewerkt.";
+    updated_keep: "Signing in keeps the update.", "Als je je aanmeldt, blijft de update behouden.";
 }
 
 /// The words of the current language. Read them again for every frame.

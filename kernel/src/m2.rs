@@ -2,7 +2,11 @@
 //! Copies boot input before any frame reuse. The old loader allocations are retained.
 mod acpi;
 mod arch;
-#[cfg(any(feature = "virtio-snd-transport", feature = "nvme-disk"))]
+#[cfg(any(
+    feature = "virtio-snd-transport",
+    feature = "nvme-disk",
+    feature = "native-xhci-probe"
+))]
 mod clock;
 #[cfg(feature = "native-hw-inventory")]
 mod hw_inventory;
@@ -28,6 +32,8 @@ pub(crate) mod paging;
 pub(crate) mod power;
 #[cfg(any(feature = "native-rtc", feature = "native-system-clock"))]
 mod rtc;
+#[cfg(feature = "second-clock")]
+mod second_clock;
 #[cfg(feature = "automatic-reset")]
 pub(crate) mod session;
 #[cfg(feature = "acpi-s3-core")]
@@ -337,6 +343,8 @@ extern "C" fn run() -> ! {
     arch::stray_interrupt();
     arch::protection();
     arch::activate(paging.root);
+    #[cfg(feature = "framebuffer")]
+    crate::framebuffer::activated();
     #[cfg(feature = "native-hw-inventory")]
     {
         crate::screen::moved();

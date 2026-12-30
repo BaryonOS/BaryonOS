@@ -1295,7 +1295,7 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
         {
             timer_init();
             #[cfg(not(feature = "native-smp"))]
-            require_tick();
+            require_tick(state);
             resume(state.select());
         }
     }
@@ -2154,6 +2154,8 @@ impl State {
         #[cfg(feature = "usb-input")]
         super::xhci::tick(self.ticks.saturating_mul(10));
         self.last_tick = pcm_tick(now);
+        #[cfg(feature = "test-window-session-net-second-clock")]
+        super::second_clock::report(self.ticks);
     }
     #[cfg(any(feature = "ipc-wait", feature = "test-h03-audio-pcm"))]
     fn wait_idle_once(&mut self) -> Option<*const u64> {
@@ -2161,7 +2163,7 @@ impl State {
         arch::process_stack(arch::service_stack());
         self.current = MAX;
         // SAFETY: KERNEL held, IF=0 and the permanent MAIN service stack/root.
-        // The existing CPL0 IRQ0 stub touches only its raw counter and saved
+        // The existing CPL0 stub of the clock touches only its raw counter and saved
         // interrupt frame, never STATE/Engine or Rust references. No driver IRQ
         // is enabled by this feature. No user-memory reference is retained.
         unsafe {
@@ -2172,12 +2174,13 @@ impl State {
             asm!("sti", "hlt", "cli", options(nostack));
         }
         // SAFETY: IF=0 again. Clear the idle-only route before scheduler/user
-        // resumption and observe the actual IRQ0 count once, without inferring
-        // missed interrupts or elapsed wall time from RDTSC.
+        // resumption and observe the actual interrupt count once. Only the second
+        // clock takes the elapsed time from RDTSC (`passed`).
         let interrupts = unsafe {
             ptr::addr_of_mut!(m3_idle_active).write(0);
             ptr::addr_of!(m3_idle_wakeups).read_volatile()
         };
+        let interrupts = passed(interrupts);
         self.ticks = self.ticks.saturating_add(interrupts);
         self.timer_interrupts = self.timer_interrupts.saturating_add(interrupts);
         #[cfg(feature = "ipc-wait")]
@@ -2198,7 +2201,7 @@ impl State {
         self.current = MAX;
         let free = self.free_count();
         // SAFETY: IF=0, permanent service stack/root. The only admitted CPL0 IRQ
-        // while idle is IRQ0, whose assembly path touches only these two raw
+        // while idle is the clock, whose assembly path touches only these two raw
         // counters, sends EOI and restores the CPU frame. It never borrows STATE.
         unsafe {
             ptr::addr_of_mut!(m3_idle_wakeups).write(0);
@@ -2212,6 +2215,8 @@ impl State {
             }
             // SAFETY: IF=0; volatile observation of assembly-updated diagnostics.
             let wakes = unsafe { ptr::addr_of!(m3_idle_wakeups).read_volatile() };
+            // Only for the next interrupt: nobody counts here.
+            passed(0);
             if mode() == 17 {
                 assert_eq!(self.free_count(), free);
                 assert!(self.processes[..self.amount]
@@ -2791,19 +2796,23 @@ fn event(source: *const u64) -> *const u64 {
     let mut terminate = false;
     if vector == 32 {
         out8(0x20, 0x20);
+        let ticks = passed(1);
         state.ticks = if cfg!(feature = "monotonic-clock") {
-            state.ticks.saturating_add(1)
+            state.ticks.saturating_add(ticks)
         } else {
-            state.ticks + 1
+            state.ticks + ticks
         };
-        state.timer_interrupts += 1;
+        state.timer_interrupts += ticks;
         #[cfg(feature = "native-window-session")]
         {
-            state.processes[current].cpu_ticks += 1;
+            // Not the ticks of a pause of the whole computer.
+            state.processes[current].cpu_ticks += ticks.min(1);
         }
         #[cfg(feature = "test-system-s3")]
         system::tick_after_wake(state);
-        state.note_tick(begin);
+        if ticks != 0 {
+            state.note_tick(begin);
+        }
         #[cfg(feature = "native-smp-m3")]
         {
             state.cpu_ticks[0] += 1;
@@ -3503,32 +3512,64 @@ fn timer_init() {
 /// Everything that waits counts the interrupts of this timer. Firmware can leave the timer
 /// off or its interrupt closed, and then the screen would stay as it is without a word.
 #[cfg(not(feature = "native-smp"))]
-fn require_tick() {
+fn require_tick(_state: &mut State) {
+    if ticks_come() {
+        return;
+    }
+    #[cfg(feature = "second-clock")]
+    let code = {
+        // Nothing of the timer chip or of its controller comes any more.
+        out8(0x21, 0xff);
+        out8(0xa1, 0xff);
+        let entry = m3_timer as *const () as u64;
+        match super::second_clock::start(_state.frames, &mut _state.kernel, entry) {
+            Ok(()) if ticks_come() => {
+                serial::write(b"CLOCK:SECOND\n");
+                return;
+            }
+            Ok(()) => b"NO_CLOCK_TICK",
+            Err(code) => code,
+        }
+    };
+    #[cfg(not(feature = "second-clock"))]
+    let code = b"NO_CLOCK_TICK";
+    no_clock(code);
+}
+#[cfg(not(feature = "native-smp"))]
+fn ticks_come() -> bool {
     /// Programming the timer can give one interrupt by itself, also when the timer stands still.
     const TICKS: u64 = 2;
     /// Cycles of the time stamp counter: 2.8 s at 6 GHz. A tick takes 10 ms.
     const LIMIT: u64 = 1 << 34;
     let start = clock();
-    // SAFETY: CPL0 with IF=0 on the permanent service stack, before the first process. While
-    // the idle route is on, the IRQ0 stub only counts, confirms and returns, as in
-    // `wait_idle_once`; no other line of the 8259 is open. No HLT: without a tick nothing
-    // would end it.
-    let ticks = unsafe {
-        ptr::addr_of_mut!(m3_idle_wakeups).write(0);
-        ptr::addr_of_mut!(m3_idle_active).write(1);
-        asm!("sti", options(nostack));
-        while ptr::addr_of!(m3_idle_wakeups).read_volatile() < TICKS
-            && clock().wrapping_sub(start) < LIMIT
-        {
-            core::hint::spin_loop();
-        }
-        asm!("cli", options(nostack));
-        ptr::addr_of_mut!(m3_idle_active).write(0);
-        ptr::addr_of!(m3_idle_wakeups).read_volatile()
-    };
-    if ticks < TICKS {
-        no_clock(b"NO_CLOCK_TICK");
+    let mut ticks = 0;
+    while ticks < TICKS && clock().wrapping_sub(start) < LIMIT {
+        // SAFETY: CPL0 with IF=0 on the permanent service stack, before the first process. While
+        // the idle route is on, the stub of the clock only counts, confirms and returns, as in
+        // `wait_idle_once`; no other line of the 8259 is open. No HLT: without a tick nothing
+        // would end it.
+        let interrupts = unsafe {
+            ptr::addr_of_mut!(m3_idle_wakeups).write(0);
+            ptr::addr_of_mut!(m3_idle_active).write(1);
+            asm!("sti", options(nostack));
+            while ptr::addr_of!(m3_idle_wakeups).read_volatile() == 0
+                && clock().wrapping_sub(start) < LIMIT
+            {
+                core::hint::spin_loop();
+            }
+            asm!("cli", options(nostack));
+            ptr::addr_of_mut!(m3_idle_active).write(0);
+            ptr::addr_of!(m3_idle_wakeups).read_volatile()
+        };
+        ticks += passed(interrupts);
     }
+    ticks >= TICKS
+}
+/// The ticks that `interrupts` of the clock stand for.
+fn passed(interrupts: u64) -> u64 {
+    #[cfg(feature = "second-clock")]
+    let interrupts = super::second_clock::ticks(interrupts);
+    interrupts
 }
 #[cfg(not(feature = "native-smp"))]
 fn no_clock(code: &'static [u8]) -> ! {

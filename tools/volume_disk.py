@@ -703,6 +703,7 @@ SETTINGS_FEATURES = ("native-window-session-net", "native-window-session-product
                      "test-window-session-net-resolve", "test-window-session-net-link",
                      "test-window-session-net-relink", "test-window-session-net-settings-fault",
                      "test-window-session-net-failure", "test-window-session-net-recovery",
+                     "test-window-session-net-second-clock",
                      "test-window-session-documents",
                      "test-window-session-installer",
                      "test-window-session-projects", "test-window-session-projects-end",
