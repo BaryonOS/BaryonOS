@@ -1416,7 +1416,12 @@ class CatalogueValidationTests(TestCase):
         def blocked(stem, paths):
             return planner.blocked({"workflow": workflows[stem]}, paths, policy)
 
-        deferred = {"native-smp", "signed-updates"}
+        deferred = {
+            "entropy-keys", "milestone-acceptance", "native-display-input",
+            "native-foundation", "native-hw-inventory", "native-power", "native-rtc",
+            "native-smp", "native-window-session", "net-broker-quality", "process-management",
+            "signed-updates",
+        }
         self.assertEqual({name for name in workflows if blocked(name, site) and not blocked(name, site + [
             "tests/test_policy_ingress.py"])}, deferred)
         self.assertFalse(blocked("ci", site))

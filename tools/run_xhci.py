@@ -17,7 +17,7 @@ FEATURES = {"no-dmar": "test-xhci-no-dmar", "fault": "test-xhci-dma-fault", "rea
 REFUSED = ("old-bridge", "beside", "amd-port")
 AMD = tuple(case for case in FEATURES if case.startswith("amd-"))
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS")
-START = ("XHCI:BEGIN", "XHCI:PAGING:PASS", "XHCI:DOMAIN:PASS", "XHCI:BUS_MASTER:CONTAINED")
+START = ("XHCI:BEGIN", "XHCI:REGISTERS:REFUSED", "XHCI:PAGING:PASS", "XHCI:DOMAIN:PASS", "XHCI:BUS_MASTER:CONTAINED")
 # The two cases with the Intel table use both depths of the page tables.
 THREE = ("IOMMU:LEVELS:0000000000000003",)
 LEVELS = {"fault": THREE, "readonly": ("IOMMU:LEVELS:0000000000000004",), "port": THREE, "switch": THREE}

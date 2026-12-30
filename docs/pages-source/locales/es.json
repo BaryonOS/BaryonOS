@@ -2508,8 +2508,8 @@
       "status": "ai-verified"
     },
     "access.boundary": {
-      "text": "En la versión de prueba, Archivos puede abrir todos los documentos y pasar una sola tabla a Hojas de cálculo. Esta aplicación solo tiene acceso a esa tabla.",
-      "source": "e79f5492",
+      "text": "En otra prueba se usaron aplicaciones de prueba en lugar de Archivos y Hojas de cálculo. Una aplicación pudo leer el documento asignado. Cuando intentó leer otros dos documentos, el sistema rechazó ambas solicitudes.",
+      "source": "79dd8502",
       "status": "ai-verified"
     },
     "access.goalLabel": {

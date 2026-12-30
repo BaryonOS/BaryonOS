@@ -6,7 +6,7 @@
 //! there is no USB. All work is done by [`tick`], a few steps at a time.
 use super::{iommu, paging, FRAME_COUNT};
 use crate::serial;
-use boot_protocol::{acpi::Discovery, dmar::Refusal};
+use boot_protocol::{acpi::Discovery, dmar::Refusal, MemoryMap};
 use core::{
     arch::asm,
     mem::MaybeUninit,
@@ -21,7 +21,7 @@ use nieuw_os_xhci::{
 };
 use pci_core::{
     bridge::{self, PciPath},
-    route::{Registers, Route},
+    route::{Registers, Route, RouteError},
     ConfigError, PciConfigAccess,
 };
 
@@ -45,7 +45,7 @@ enum Error {
     /// There is no controller.
     None = 1,
     Pci,
-    /// The registers do not fit in the window, or lie over those of the IOMMU.
+    /// The registers do not fit in the window, or lie where they cannot be.
     Registers,
     /// The controller asks for more memory than one device may have.
     TooManyPages,
@@ -262,22 +262,25 @@ fn disk_needs(discovery: &Discovery, unit: &boot_protocol::acpi::DmarUnit) -> Re
     Ok(needs)
 }
 
-/// The registers of the unit that can contain the controller at the end of this way. `disk`:
+/// Whether a unit can contain the controller at the end of this way. `disk`:
 /// the kernel uses an NVMe disk. The unit refuses every other device behind it, and the disk
 /// has no pages of its own there yet, so without this refusal the computer does not start.
-fn containment(discovery: &Discovery, disk: bool, route: &Route) -> Result<(u64, u64), Error> {
+fn containment(discovery: &Discovery, disk: bool, route: &Route) -> Result<(), Error> {
     let address = route.function();
     let unit = match root_bridge(route) {
         // The kernel uses an AMD unit for bus 0 only.
         Some(_) if discovery.has_ivrs => return Err(Error::Bridge),
         Some(bridge) => discovery.intel_unit_behind(bridge)?,
         None => {
-            if let Some(unit) = discovery.native_amd_unit(address.device, address.function) {
+            if discovery
+                .native_amd_unit(address.device, address.function)
+                .is_some()
+            {
                 // The only unit, so the disk is behind it too.
                 if disk {
                     return Err(Error::Disk);
                 }
-                return Ok((unit.register_base, boot_protocol::ivrs::REGISTER_BYTES));
+                return Ok(());
             }
             discovery.intel_unit(address.device, address.function)?
         }
@@ -289,7 +292,7 @@ fn containment(discovery: &Discovery, disk: bool, route: &Route) -> Result<(u64,
     if picture_needs(discovery, unit)? {
         return Err(Error::Picture);
     }
-    Ok((unit.register_base, unit.register_bytes))
+    Ok(())
 }
 
 /// Whether the picture can come from memory through this unit, which then stops it. A card
@@ -628,6 +631,7 @@ fn start(
     discovery: &Discovery,
     last_bus: u8,
     disk: bool,
+    map: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
     event_page: Option<u64>,
@@ -638,7 +642,7 @@ fn start(
     {
         return Err(Error::Memory);
     }
-    let prepared = prepare(discovery, last_bus, disk, frames, paging, event_page);
+    let prepared = prepare(discovery, last_bus, disk, map, frames, paging, event_page);
     let off = controllers_off(None);
     prepared?;
     if let Err(error) = off {
@@ -657,6 +661,7 @@ fn prepare(
     discovery: &Discovery,
     last_bus: u8,
     disk: bool,
+    map: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
     event_page: Option<u64>,
@@ -675,23 +680,29 @@ fn prepare(
     })?;
     let (address, bar) = (found.address(), found.bar0());
     let route = route(address, last_bus)?;
-    let (base, bytes) = containment(discovery, disk, &route)?;
+    containment(discovery, disk, &route)?;
+    // The device or the firmware names the address, and the driver writes there: not to
+    // memory or the platform, not to an IOMMU or PCI configuration space, and not to
+    // another PCI device.
     if bar.size() > paging::XHCI_BYTES
-        || bar.base() < base + bytes && base < bar.base() + bar.size()
+        || !boot_protocol::registers::free(map, bar.base(), bar.size())
+        || discovery.names(bar.base(), bar.size())
     {
         return Err(Error::Registers);
     }
-    if route.root_bridge().is_some() {
-        // `discover` has turned the memory decoding of the controller off.
-        let registers = Registers {
-            base: bar.base(),
-            size: bar.size(),
-        };
-        route
-            .passes_on(&mut Pci, registers)
-            .and_then(|()| route.open_bridges(&mut Pci))
-            .map_err(|_| Error::Bridge)?;
-    }
+    // `discover` has turned the memory decoding of the controller off.
+    let registers = Registers {
+        base: bar.base(),
+        size: bar.size(),
+    };
+    route
+        .passes_on(&mut Pci, registers)
+        .and_then(|()| route.open_bridges(&mut Pci))
+        .map_err(|error| match error {
+            RouteError::Place => Error::Registers,
+            RouteError::Config(_) => Error::Pci,
+            _ => Error::Bridge,
+        })?;
     for offset in (0..bar.size()).step_by(PAGE as usize) {
         paging
             .map_native_device(frames, paging::XHCI_MMIO + offset, bar.base() + offset)
@@ -814,10 +825,19 @@ fn prepare(
 pub(super) fn start_session(
     discovery: &Discovery,
     disk: bool,
+    map: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
 ) {
-    match start(discovery, super::last_bus(), disk, frames, paging, None) {
+    match start(
+        discovery,
+        super::last_bus(),
+        disk,
+        map,
+        frames,
+        paging,
+        None,
+    ) {
         Ok(()) => serial::write(b"USB:STARTED\n"),
         Err(error) => {
             use boot_protocol::acpi::Availability;
@@ -841,6 +861,7 @@ pub(super) fn start_session(
                 Error::Bridge => b"USB:SUPPORT:U8\n",
                 Error::None => b"USB:SUPPORT:U9\n",
                 Error::Disk => b"USB:SUPPORT:U10\n",
+                Error::Registers => b"USB:SUPPORT:U11\n",
                 _ => b"USB:SUPPORT:U0\n",
             });
         }
@@ -924,8 +945,68 @@ mod probe {
             .is_ok_and(|command| command & u32::from(BUS_MASTER) != 0)
     }
 
+    /// The driver refuses the registers of a controller over the interrupt controller, over
+    /// PCI configuration space and over another device, before it maps or writes them.
+    #[cfg(not(feature = "test-xhci-no-dmar"))]
+    fn registers_elsewhere(
+        discovery: &Discovery,
+        map: &MemoryMap,
+        frames: &mut Frames<FRAME_COUNT>,
+        paging: &mut paging::Paging,
+    ) {
+        let mut controllers = [None; 2];
+        let mut other = 0;
+        pci_core::inventory(&mut Pci, |found| {
+            if nieuw_os_xhci::is_controller(&found) {
+                let free = controllers.iter_mut().find(|place| place.is_none());
+                *free.expect("two controllers") = Some(found.address);
+            } else if found.class != 6 {
+                for register in (0x10..0x28).step_by(4) {
+                    let bar = Pci.read_u32(found.address, register).expect("BAR");
+                    // Memory below 4 GiB, and not the upper half of a wide address.
+                    if bar & 7 == 0 && bar >= 0x8000_0000 {
+                        other = bar;
+                    }
+                }
+            }
+        })
+        .expect("PCI scan");
+        assert_ne!(other, 0, "no other device with registers");
+        let configuration = discovery.mcfg[0].base;
+        let mut refused = false;
+        for place in [0xfee0_0000, configuration, other.into()] {
+            let mut before = [[0; 2]; 2];
+            for (address, before) in controllers.iter().flatten().zip(&mut before) {
+                set_command(*address, INT_DISABLE).expect("command");
+                for (index, register) in [0x10, 0x14].into_iter().enumerate() {
+                    before[index] = Pci.read_u32(*address, register).expect("BAR");
+                    Pci.write_u32(*address, register, (place >> (32 * index)) as u32)
+                        .expect("BAR");
+                }
+            }
+            let result = prepare(discovery, LAST_BUS, false, map, frames, paging, None);
+            // A bridge that is not used comes first, and one that is used can stop the last.
+            let bridge = controllers.iter().flatten().any(|address| address.bus != 0);
+            assert!(
+                result == Err(Error::Registers) || bridge && result == Err(Error::Bridge),
+                "registers at {place:#x}"
+            );
+            refused |= result == Err(Error::Registers);
+            for (address, before) in controllers.iter().flatten().zip(before) {
+                for (register, value) in [0x10, 0x14].into_iter().zip(before) {
+                    Pci.write_u32(*address, register, value).expect("BAR");
+                }
+            }
+        }
+        controllers_on(true);
+        if refused {
+            serial::write(b"XHCI:REGISTERS:REFUSED\n");
+        }
+    }
+
     pub(in crate::m2) fn run(
         discovery: &Discovery,
+        map: &MemoryMap,
         frames: &mut Frames<FRAME_COUNT>,
         paging: &mut paging::Paging,
     ) {
@@ -956,7 +1037,9 @@ mod probe {
         // As firmware leaves them.
         let controllers = controllers_on(true);
         assert_eq!(controllers, if neighbour.is_some() { 2 } else { 1 });
-        let started = start(discovery, LAST_BUS, false, frames, paging, refused);
+        #[cfg(not(feature = "test-xhci-no-dmar"))]
+        registers_elsewhere(discovery, map, frames, paging);
+        let started = start(discovery, LAST_BUS, false, map, frames, paging, refused);
         assert_eq!(controllers_on(false), 0, "bus mastering after the start");
         if cfg!(feature = "test-xhci-no-dmar") {
             assert_eq!(started, Err(Error::Table), "DMA without containment");

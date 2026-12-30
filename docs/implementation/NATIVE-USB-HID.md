@@ -21,6 +21,8 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
   stands before it, and no other device behind that unit has reserved memory. AMD: exactly
   one unit and no memory definitions. Otherwise USB stays off and the computer starts as
   before.
+- USB stays off when the kernel uses an NVMe disk that can be behind the same unit. That
+  disk has no memory of its own in the IOMMU yet, so the computer would not start.
 - There are no interrupts. The 100 Hz timer polls the controller.
 - Keyboards and mice work only through the HID boot protocol.
 - USB storage and every other kind of device are refused.
@@ -59,7 +61,7 @@ Serial lines: `USB:STARTED`, or `USB:UNAVAILABLE:` with the reason (`Error` in
 `kernel/src/m2/xhci.rs`); `USB:READY` and `USB:REMOVED` for each device; `USB:REFUSED:`
 with the reason; `USB:STOPPED:` when the controller fails; `USB:OFF`.
 
-The window session also reports `USB:SUPPORT:U0` through `USB:SUPPORT:U10`
+The window session also reports `USB:SUPPORT:U0` through `USB:SUPPORT:U11`
 after a startup refusal or a controller failure. These codes describe the
 controller, independently of any working PS/2 input. A refusal of a single
 device on a working controller does not produce a support code.
@@ -77,6 +79,10 @@ device on a working controller does not produce a support code.
 | U8 | The controller is behind a bridge that the kernel does not follow. |
 | U9 | No supported controller was found. |
 | U10 | The NVMe disk of the system may depend on the same unit. |
+| U11 | The registers of the controller are too large, or lie over memory, the platform, an IOMMU or another PCI device. |
+
+U11 can also stop a correct address: some firmware lists a large part of the PCI address
+space as reserved memory. NVMe refuses the same. Nobody has checked this on a real computer.
 
 With the `session-xhci-hid` profile, `tools/run_window_session.py --smoke-only
 --xhci-session --no-input no-iommu` checks U1. Use `--no-input invalid-ivrs`

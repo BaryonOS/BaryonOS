@@ -172,6 +172,10 @@ The working path behind both kinds of IOMMU is `reports` and `amd-reports` in
 to memory while USB works. The same write arrives before translation is on.
 `native-xhci.yml` runs all cases, with one image for each kernel feature.
 
+Every case with an IOMMU first gives the controller registers over the interrupt controller,
+over PCI configuration space and over another device. The driver must refuse all three before
+it maps or writes them; then the case goes on with the real address.
+
 Each case must pass its own native serial/exit oracle. Host parser tests and
 cross-compilation do not substitute for these runs. The default smoke oracle
 retains its existing unavailable-DMA markers. Executed results and exact source
