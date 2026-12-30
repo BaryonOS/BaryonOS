@@ -929,9 +929,6 @@
   "not_responding": {
    "text": "Window not responding"
   },
-  "window_unavailable": {
-   "text": "Window unavailable"
-  },
   "switch_unavailable": {
    "text": "Unavailable"
   },
@@ -1190,16 +1187,6 @@
   "setup_after_restart": {
    "text": "An update is being tried. Restart, then create your profile.",
    "context": "First use is refused for now",
-   "critical": true
-  },
-  "setup_no_chip": {
-   "text": "A profile needs a security chip that responds.",
-   "context": "First use is refused: the chip is missing or silent",
-   "critical": true
-  },
-  "setup_start_changed": {
-   "text": "No profile can be made after this start. Restart from the drive.",
-   "context": "First use is refused: a start without approval",
    "critical": true
   },
   "drive_silent": {
@@ -2718,10 +2705,6 @@
   "downloads_fetch": {
    "text": "Fetch",
    "context": "Button: get the file from the web address"
-  },
-  "downloads_cancel": {
-   "text": "Cancel",
-   "context": "Button: stop the running download"
   },
   "downloads_save": {
    "text": "Save to Files",

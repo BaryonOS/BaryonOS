@@ -1298,11 +1298,6 @@
    "source": "3278cbc5",
    "status": "ai-verified"
   },
-  "window_unavailable": {
-   "text": "Μη διαθέσιμο παράθυρο",
-   "source": "83fc6616",
-   "status": "ai-verified"
-  },
   "switch_unavailable": {
    "text": "Μη διαθέσιμο",
    "source": "ca184496",
@@ -1651,16 +1646,6 @@
   "setup_after_restart": {
    "text": "Δοκιμάζεται ενημέρωση. Επανεκκινήστε και μετά δημιουργήστε προφίλ.",
    "source": "44f6442c",
-   "status": "ai-verified"
-  },
-  "setup_no_chip": {
-   "text": "Ένα προφίλ χρειάζεται τσιπ ασφαλείας που αποκρίνεται.",
-   "source": "10c97081",
-   "status": "ai-verified"
-  },
-  "setup_start_changed": {
-   "text": "Αυτή η εκκίνηση δεν επιτρέπει νέο προφίλ. Επανεκκινήστε από τον δίσκο.",
-   "source": "68788a11",
    "status": "ai-verified"
   },
   "drive_silent": {
@@ -3331,11 +3316,6 @@
   "downloads_fetch": {
    "text": "Λήψη",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Ακύρωση",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {

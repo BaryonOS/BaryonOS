@@ -263,7 +263,7 @@ impl App {
     fn action_label(&self) -> &'static str {
         match self.phase {
             Phase::Editing | Phase::Failed(_) | Phase::Saved { .. } => UI.downloads_fetch,
-            Phase::Fetching => UI.downloads_cancel,
+            Phase::Fetching => UI.editor_cancel,
             Phase::Saving { .. } => "",
             Phase::Fetched { .. } => UI.downloads_save,
         }

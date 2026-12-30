@@ -250,8 +250,10 @@ pub enum EnrolFailure {
     Group(u8),
     /// An update is being tried: a profile can be made after a restart.
     TrialStart,
-    /// The security chip is missing or silent.
+    /// This computer has no security chip.
     NoChip,
+    /// The security chip does not answer.
+    ChipSilent,
     /// Nobody approved the way in which the computer started.
     StartChanged,
     /// The security chip takes no secret for now.
@@ -2557,8 +2559,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             EnrolFailure::Unavailable => UI.setup_unavailable,
             // The service has these reasons only before it saves.
             EnrolFailure::TrialStart => UI.setup_after_restart,
-            EnrolFailure::NoChip => UI.setup_no_chip,
-            EnrolFailure::StartChanged => UI.setup_start_changed,
+            EnrolFailure::NoChip => UI.sign_in_chip_removed,
+            EnrolFailure::ChipSilent => UI.sign_in_no_chip,
+            EnrolFailure::StartChanged => UI.sign_in_start_changed,
             EnrolFailure::ChipLocked => UI.sign_in_chip_locked,
             // A save without an answer can still land: the list that is read now decides.
             _ if saving && self.listing != Listing::Read => UI.setup_unknown,
@@ -8583,8 +8586,9 @@ mod profile_input_tests {
             (EnrolFailure::Rejected, UI.setup_failed),
             (EnrolFailure::Unavailable, UI.setup_unavailable),
             (EnrolFailure::TrialStart, UI.setup_after_restart),
-            (EnrolFailure::NoChip, UI.setup_no_chip),
-            (EnrolFailure::StartChanged, UI.setup_start_changed),
+            (EnrolFailure::NoChip, UI.sign_in_chip_removed),
+            (EnrolFailure::ChipSilent, UI.sign_in_no_chip),
+            (EnrolFailure::StartChanged, UI.sign_in_start_changed),
             (EnrolFailure::ChipLocked, UI.sign_in_chip_locked),
             (EnrolFailure::DriveUnavailable, UI.drive_silent),
         ] {

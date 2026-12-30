@@ -1298,11 +1298,6 @@
    "source": "3278cbc5",
    "status": "ai-verified"
   },
-  "window_unavailable": {
-   "text": "Fenêtre indisponible",
-   "source": "83fc6616",
-   "status": "ai-verified"
-  },
   "switch_unavailable": {
    "text": "Indisponible",
    "source": "ca184496",
@@ -1651,16 +1646,6 @@
   "setup_after_restart": {
    "text": "Une mise à jour est à l'essai. Redémarrez, puis créez votre profil.",
    "source": "44f6442c",
-   "status": "ai-verified"
-  },
-  "setup_no_chip": {
-   "text": "Un profil a besoin d'une puce de sécurité qui répond.",
-   "source": "10c97081",
-   "status": "ai-verified"
-  },
-  "setup_start_changed": {
-   "text": "Aucun profil possible après ce démarrage. Redémarrez depuis le disque.",
-   "source": "68788a11",
    "status": "ai-verified"
   },
   "drive_silent": {
@@ -3331,11 +3316,6 @@
   "downloads_fetch": {
    "text": "Récupérer",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Annuler",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {

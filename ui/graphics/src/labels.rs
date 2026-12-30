@@ -251,7 +251,6 @@ catalog! {
     minimized: "Minimized", "Geminimaliseerd";
     not_installed: "This app is not in this image.", "Deze app staat niet in deze opstartimage.";
     not_responding: "Window not responding", "Dit venster reageert niet";
-    window_unavailable: "Window unavailable", "Venster niet beschikbaar";
     switch_unavailable: "Unavailable", "Niet beschikbaar";
     switch_selected: "Selected", "Geselecteerd";
     switch_open: "Open window", "Open venster";
@@ -709,7 +708,6 @@ catalog! {
     downloads_address: "Address (http:// only)", "Adres (alleen http://)";
     downloads_enter_address: "Enter an address and select Fetch.", "Voer een adres in en kies Ophalen.";
     downloads_fetch: "Fetch", "Ophalen";
-    downloads_cancel: "Cancel", "Annuleren";
     downloads_save: "Save to Files", "Opslaan in Bestanden";
     downloads_fetching: "Fetching...", "Bezig met ophalen...";
     downloads_fetched: "File fetched without opening it.", "Opgehaald. De inhoud wordt niet geopend.";
@@ -916,8 +914,6 @@ catalog! {
     sign_in_start_changed: "This computer started in a way that is not approved.", "Deze computer is opgestart op een manier die niet is goedgekeurd.";
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
-    setup_no_chip: "A profile needs a security chip that responds.", "Een profiel heeft een beveiligingschip nodig die reageert.";
-    setup_start_changed: "No profile can be made after this start. Restart from the drive.", "Na deze start kan geen profiel worden gemaakt. Start opnieuw vanaf de schijf.";
     drive_silent: "The drive does not respond.", "De schijf reageert niet.";
 }
 

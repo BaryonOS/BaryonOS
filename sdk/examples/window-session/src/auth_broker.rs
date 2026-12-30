@@ -267,7 +267,8 @@ impl<C: Channel> Desk<C> {
         };
         let not_made = match (Cause::read(extra), status) {
             (Some(Cause::TrialStart), _) => EnrolFailure::TrialStart,
-            (Some(Cause::NoTpm | Cause::TpmSilent), _) => EnrolFailure::NoChip,
+            (Some(Cause::NoTpm), _) => EnrolFailure::NoChip,
+            (Some(Cause::TpmSilent), _) => EnrolFailure::ChipSilent,
             (Some(Cause::NotApproved), _) => EnrolFailure::StartChanged,
             (Some(Cause::TpmLockout), _) => EnrolFailure::ChipLocked,
             (Some(Cause::Disk), _) => EnrolFailure::DriveUnavailable,
@@ -699,7 +700,7 @@ mod tests {
         for (cause, failure) in [
             (1, TrialStart),
             (2, NoChip),
-            (3, NoChip),
+            (3, ChipSilent),
             (4, StartChanged),
             (5, ChipLocked),
             (7, DriveUnavailable),

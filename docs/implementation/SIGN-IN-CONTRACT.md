@@ -217,7 +217,7 @@ one byte after the snapshot, `Cause` in `services/auth/src/wire.rs`:
 | --- | --- | --- | --- |
 | 1 | trial start of an update | not sent; `ServiceFailure` | `TrialStart` |
 | 2 | this computer has no TPM | `HardwareRemoved` | `NoChip` |
-| 3 | the TPM does not answer | `HardwareUnavailable` | `NoChip` |
+| 3 | the TPM does not answer | `HardwareUnavailable` | `ChipSilent` |
 | 4 | this start is not approved | `StartChanged` | `StartChanged` |
 | 5 | the TPM is locked out | `ChipLocked` | `ChipLocked` |
 | 6 | the records are damaged, or belong to another TPM | `RecordsDamaged` | `Rejected`, or `Unavailable` before the key is shown |

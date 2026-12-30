@@ -1298,11 +1298,6 @@
    "source": "3278cbc5",
    "status": "ai-verified"
   },
-  "window_unavailable": {
-   "text": "Tieqa mhux disponibbli",
-   "source": "83fc6616",
-   "status": "ai-verified"
-  },
   "switch_unavailable": {
    "text": "Mhux disponibbli",
    "source": "ca184496",
@@ -1651,16 +1646,6 @@
   "setup_after_restart": {
    "text": "Qed jiġi ppruvat aġġornament. Irristartja, imbagħad oħloq il-profil tiegħek.",
    "source": "44f6442c",
-   "status": "ai-verified"
-  },
-  "setup_no_chip": {
-   "text": "Profil jeħtieġ ċippa tas-sigurtà li tirrispondi.",
-   "source": "10c97081",
-   "status": "ai-verified"
-  },
-  "setup_start_changed": {
-   "text": "Ma jistax jinħoloq profil wara dan l-istartjar. Irristartja mid-disk.",
-   "source": "68788a11",
    "status": "ai-verified"
   },
   "drive_silent": {
@@ -3331,11 +3316,6 @@
   "downloads_fetch": {
    "text": "Niżżel",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Ikkanċella",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {
