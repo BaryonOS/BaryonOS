@@ -349,6 +349,15 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn("QEMU", opening)
                 self.assertIn(f'href="{"/" + prefix if prefix else ""}/docs/testing/#example-2"', opening)
                 self.assertLess(trial.index("LICENSING.md"), trial.index("tools/preflight.py"))
+                steps = trial.split('<ol class="guide-steps">', 1)[1].split('</ol>', 1)[0]
+                self.assertEqual(re.findall(r"<code>(.*?)</code>", steps), [
+                    "python3 -B tools/preflight.py --strict",
+                    "python3 -B tools/build.py",
+                    "python3 -B tools/run.py --smoke",
+                ])
+                result = trial.split("tools/run.py --smoke", 1)[1]
+                for marker in ("M1:PASS", "QEMU raw=33", "expectation_pass=True", "result.json"):
+                    self.assertIn(f"<code>{marker}</code>", result)
                 recovery = self.pages[base / "recovery/index.html"]
                 testing = self.pages[base / "testing/index.html"]
                 self.assertIn('src="/assets/study-power.webp"', recovery)

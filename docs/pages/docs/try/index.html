@@ -60,9 +60,9 @@
 <details class="fold inpage">
 <summary>On this page<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <ol>
-<li><a href="#part-1">No version for your own computer yet</a></li>
-<li><a href="#part-2">Starting a development build</a></li>
-<li><a href="#part-3">What the smoke test shows</a></li>
+<li><a href="#part-1">Can I see Baryon OS without installing it?</a></li>
+<li><a href="#part-2">Before you start</a></li>
+<li><a href="#part-3">How do I know it worked?</a></li>
 </ol>
 </details>
 </div><div class="proof-view"><figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Files and Calculator on the native desktop" loading="lazy">
@@ -72,30 +72,31 @@
 <div class="wrap read">
 <nav class="rail" aria-label="On this page">
 <ol>
-<li><a href="#part-1">No version for your own computer yet</a></li>
-<li><a href="#part-2">Starting a development build</a></li>
-<li><a href="#part-3">What the smoke test shows</a></li>
+<li><a href="#part-1">Can I see Baryon OS without installing it?</a></li>
+<li><a href="#part-2">Before you start</a></li>
+<li><a href="#part-3">How do I know it worked?</a></li>
 </ol>
 </nav>
 <article class="text">
 
 <section id="part-1" aria-labelledby="h-1">
-<h2 id="h-1">No version for your own computer yet</h2>
-<p>No supported installation on a physical PC or phone is available. The documented route is an isolated QEMU virtual machine for development and testing. It is not a daily-use release or an installer.</p>
+<h2 id="h-1">Can I see Baryon OS without installing it?</h2>
+<p>You can enlarge the desktop screenshot above without installing anything. There is no supported version for everyday use on a PC or phone yet. The commands below check whether the kernel starts in a virtual machine. They do not open the desktop.</p>
 </section>
 <section id="part-2" aria-labelledby="h-2">
-<h2 id="h-2">Starting a development build</h2>
-<p>Building or running Baryon OS requires a written licence from the project owner; reading the source does not. Check the <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licensing terms</a> first. Then follow the current <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">development guide</a> for the pinned toolchain, firmware and host setup. From a repository checkout, run the basic checks in order:</p>
+<h2 id="h-2">Before you start</h2>
+<p>You can read the source code freely. To build or run it, you need a written <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licence from the project owner</a>. Follow the <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">development guide</a> to set up QEMU, the firmware and the required tools.</p>
+<p>Use only disposable virtual disks. Never attach a physical disk. Run these commands in order from the project root. Stop if a step fails.</p>
 <ol class="guide-steps">
-  <li><code>python3 -B tools/preflight.py --strict</code></li>
-  <li><code>python3 -B tools/build.py</code></li>
-  <li><code>python3 -B tools/run.py --smoke</code></li>
+  <li>Check the tools<br><code>python3 -B tools/preflight.py --strict</code></li>
+  <li>Build the test image<br><code>python3 -B tools/build.py</code></li>
+  <li>Start the virtual machine<br><code>python3 -B tools/run.py --smoke</code></li>
 </ol>
-<p>Use only disposable virtual images, never a real host disk. The selected development profile and its documented output determine whether the smoke test passed. Preflight checks tools; compilation checks a build; neither alone proves runtime behaviour.</p>
 </section>
 <section id="part-3" aria-labelledby="h-3">
-<h2 id="h-3">What the smoke test shows</h2>
-<p>A passing smoke run establishes a bounded native path in the recorded QEMU configuration. It does not establish a complete desktop, supported hardware, safe personal-data use or release acceptance. Consult <a href="/docs/progress/">roadmap and evidence</a> before interpreting a result.</p>
+<h2 id="h-3">How do I know it worked?</h2>
+<p>QEMU exits automatically. Look for <code>M1:PASS</code> in the output. The final line should show <code>QEMU raw=33</code> and <code>expectation_pass=True</code>. The test script itself returns <code>0</code>.</p>
+<p>If the test fails, keep the source revision, the failed command and any <code>result.json</code> file in the indicated run directory. This check covers startup only. <a href="/docs/testing/#example-2">See which desktop actions were tested separately</a>.</p>
 </section>
 </article>
 </div>

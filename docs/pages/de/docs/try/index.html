@@ -60,9 +60,9 @@
 <details class="fold inpage">
 <summary>Auf dieser Seite<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <ol>
-<li><a href="#part-1">Noch keine Version für deinen eigenen Computer</a></li>
-<li><a href="#part-2">Einen Entwicklungs-Build starten</a></li>
-<li><a href="#part-3">Was der Smoke-Test zeigt</a></li>
+<li><a href="#part-1">Kann ich Baryon OS ohne Installation ansehen?</a></li>
+<li><a href="#part-2">Vor dem Start</a></li>
+<li><a href="#part-3">Woran erkenne ich einen erfolgreichen Test?</a></li>
 </ol>
 </details>
 </div><div class="proof-view"><figure><img src="/assets/native-desktop.png" width="1280" height="720" alt="Dateien und Rechner auf dem nativen Desktop" loading="lazy">
@@ -72,30 +72,31 @@
 <div class="wrap read">
 <nav class="rail" aria-label="Auf dieser Seite">
 <ol>
-<li><a href="#part-1">Noch keine Version für deinen eigenen Computer</a></li>
-<li><a href="#part-2">Einen Entwicklungs-Build starten</a></li>
-<li><a href="#part-3">Was der Smoke-Test zeigt</a></li>
+<li><a href="#part-1">Kann ich Baryon OS ohne Installation ansehen?</a></li>
+<li><a href="#part-2">Vor dem Start</a></li>
+<li><a href="#part-3">Woran erkenne ich einen erfolgreichen Test?</a></li>
 </ol>
 </nav>
 <article class="text">
 
 <section id="part-1" aria-labelledby="h-1">
-<h2 id="h-1">Noch keine Version für deinen eigenen Computer</h2>
-<p>Eine unterstützte Installation auf einem physischen PC oder Telefon ist nicht verfügbar. Der dokumentierte Weg ist eine isolierte virtuelle QEMU-Maschine für Entwicklung und Tests. Sie ist weder ein Release für den täglichen Einsatz noch ein Installer.</p>
+<h2 id="h-1">Kann ich Baryon OS ohne Installation ansehen?</h2>
+<p>Sie können die Bildschirmaufnahme oben ohne Installation vergrößern. Für den täglichen Gebrauch auf einem PC oder Smartphone gibt es noch keine unterstützte Version. Die folgenden Befehle prüfen, ob der Systemkern in einer virtuellen Maschine startet. Der Desktop öffnet sich dabei nicht.</p>
 </section>
 <section id="part-2" aria-labelledby="h-2">
-<h2 id="h-2">Einen Entwicklungs-Build starten</h2>
-<p>Wer Baryon OS bauen oder ausführen will, benötigt eine schriftliche Lizenz des Projektinhabers; für das Lesen des Quellcodes ist keine nötig. Prüfe zuerst die <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzbedingungen</a>. Folge dann dem aktuellen <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Entwicklungsleitfaden</a> für die Toolchain mit festgelegter Version, die Firmware und die Einrichtung des Hosts. Führe in einem Checkout des Repositorys die grundlegenden Prüfungen in dieser Reihenfolge aus:</p>
+<h2 id="h-2">Vor dem Start</h2>
+<p>Sie können den Quellcode frei lesen. Zum Kompilieren oder Ausführen benötigen Sie eine schriftliche <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenz des Projektinhabers</a>. Richten Sie QEMU, die Firmware und die benötigten Werkzeuge nach der <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Entwicklungsanleitung</a> ein.</p>
+<p>Verwenden Sie nur virtuelle Laufwerke, die Sie nach dem Test verwerfen können. Binden Sie niemals ein physisches Laufwerk ein. Führen Sie die Befehle der Reihe nach im Stammverzeichnis des Projekts aus. Brechen Sie bei einem Fehler ab.</p>
 <ol class="guide-steps">
-  <li><code>python3 -B tools/preflight.py --strict</code></li>
-  <li><code>python3 -B tools/build.py</code></li>
-  <li><code>python3 -B tools/run.py --smoke</code></li>
+  <li>Werkzeuge prüfen<br><code>python3 -B tools/preflight.py --strict</code></li>
+  <li>Testabbild erstellen<br><code>python3 -B tools/build.py</code></li>
+  <li>Virtuelle Maschine starten<br><code>python3 -B tools/run.py --smoke</code></li>
 </ol>
-<p>Verwende ausschließlich virtuelle Wegwerf-Images, niemals ein echtes Laufwerk des Hosts. Das ausgewählte Entwicklungsprofil und seine dokumentierte Ausgabe bestimmen, ob der Smoke-Test bestanden ist. Die Vorabprüfung prüft Werkzeuge, die Kompilierung prüft einen Build; keine von beiden beweist für sich allein das Laufzeitverhalten.</p>
 </section>
 <section id="part-3" aria-labelledby="h-3">
-<h2 id="h-3">Was der Smoke-Test zeigt</h2>
-<p>Ein bestandener Smoke-Test belegt einen begrenzten nativen Pfad in der dokumentierten QEMU-Konfiguration. Er belegt weder einen vollständigen Desktop noch unterstützte Hardware, eine sichere Verwendung persönlicher Daten oder eine Release-Abnahme. Lies <a href="/de/docs/progress/">Fahrplan und Nachweise</a>, bevor du ein Ergebnis einordnest.</p>
+<h2 id="h-3">Woran erkenne ich einen erfolgreichen Test?</h2>
+<p>QEMU beendet sich automatisch. Suchen Sie in der Ausgabe nach <code>M1:PASS</code>. In der letzten Zeile sollten <code>QEMU raw=33</code> und <code>expectation_pass=True</code> stehen. Das Testskript selbst gibt den Statuscode <code>0</code> zurück.</p>
+<p>Falls der Test fehlschlägt, notieren Sie den Quellcodestand und den fehlgeschlagenen Befehl. Bewahren Sie auch die Datei <code>result.json</code> auf, sofern sie im angegebenen Testverzeichnis liegt. Diese Prüfung betrifft nur den Start. <a href="/de/docs/testing/#example-2">Welche Aktionen auf dem Desktop wurden gesondert getestet?</a></p>
 </section>
 </article>
 </div>
