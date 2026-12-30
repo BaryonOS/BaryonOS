@@ -29,6 +29,7 @@ pub struct Workspace {
     /// Only the visible list row, keyed by its listed object and revision.
     pub(crate) file_detail: Option<(u64, u64, Label, bool)>,
     pub(crate) detail_needs_refresh: bool,
+    pub(crate) returned_hit: bool,
     pub(crate) filter: ListFilter,
     /// The app was given a channel to the service of protected files.
     pub(crate) protected: bool,
@@ -89,6 +90,7 @@ impl Workspace {
             allocation: None,
             file_detail: None,
             detail_needs_refresh: false,
+            returned_hit: false,
             filter: ListFilter::All,
             protected: false,
             selected_collection: 0,

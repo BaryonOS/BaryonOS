@@ -2185,7 +2185,8 @@ fn files_preview_belongs_only_to_the_opened_revision() {
     run(|| {
         let host = Host::new();
         host.borrow_mut().seed(0, b"Other");
-        host.borrow_mut().seed(1, b"Read this line\nSecond line");
+        host.borrow_mut()
+            .seed_named(1, b"Match", b"Read this line\nSecond line");
         let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
         let mut ui = controller(
             &host,
@@ -2245,6 +2246,22 @@ fn files_preview_belongs_only_to_the_opened_revision() {
         assert_eq!(ui.view().focus, Focus::Object(0));
         assert_eq!(tile(ui.view()), empty);
         assert_eq!(host.borrow().requests.len(), requests);
+        key(&mut ui, &mut seq, PhysicalKey::Down);
+        assert_ne!(tile(ui.view()), empty);
+        // A newly typed query never inherits an excerpt from an earlier selection.
+        ui.set_search_query("Match").unwrap();
+        assert_eq!(ui.view().objects.len(), 1);
+        assert_eq!(tile(ui.view()), empty);
+        key(&mut ui, &mut seq, PhysicalKey::Enter);
+        assert_eq!(ui.view().screen, Screen::Editor);
+        ui.request_back().unwrap();
+        assert_eq!(ui.view().focus, Focus::Search);
+        let requests = host.borrow().requests.len();
+        assert_ne!(tile(ui.view()), empty);
+        assert_eq!(host.borrow().requests.len(), requests);
+        ui.set_search_query("Mat").unwrap();
+        assert_eq!(ui.view().objects.len(), 1);
+        assert_eq!(tile(ui.view()), empty);
         key(&mut ui, &mut seq, PhysicalKey::Down);
         assert_ne!(tile(ui.view()), empty);
         ui.volume_ended();

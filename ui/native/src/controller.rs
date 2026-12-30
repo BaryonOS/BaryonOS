@@ -903,6 +903,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate()
     }
 
+    #[inline(never)]
+    fn opened_entry(&self, row: &ListEntry) -> bool {
+        self.place == Some((row.object, row.revision))
+    }
+
     fn invalidate(&mut self) -> Result<(), Error> {
         // SEM1 borrows its strings from the immutable view. Bind this one to
         // the current list snapshot without opening or reading a document.
@@ -915,9 +920,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                 .detail_index(self.focus, self.list_scroll, self.workspace.query_len != 0)
                 .and_then(|i| self.objects[..self.object_count].get(i))
                 .map(|row| {
-                    let preview = matches!(self.focus, Focus::Object(_))
+                    let preview = (matches!(self.focus, Focus::Object(_))
+                        || (matches!(self.focus, Focus::Search) && self.workspace.returned_hit))
                         && self.workspace.filter != ListFilter::Projects
-                        && self.place == Some((row.object, row.revision));
+                        && self.opened_entry(row);
                     (
                         row.object,
                         row.revision,
@@ -1605,6 +1611,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.list_scroll = 0;
     }
     fn filter_query(&mut self) -> Result<(), Error> {
+        self.workspace.returned_hit = false;
         self.objects.fill(ListEntry::EMPTY);
         self.object_count = 0;
         if self.document.is_closed() {
@@ -3003,10 +3010,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             // A refresh can move a document even without a search. Match its revision.
             if self.editable && (was_multiple || self.workspace.query_len != 0) {
                 for (index, entry) in self.objects[..self.object_count].iter().enumerate() {
-                    if self.place == Some((entry.object, entry.revision)) {
+                    if self.opened_entry(entry) {
                         if was_multiple {
                             self.focus = Focus::Object(index);
                         } else if self.object_count == 1 {
+                            // Keep typing focus without losing the explicitly opened result.
+                            self.workspace.returned_hit = true;
                             self.focus = Focus::Search;
                         }
                         break;
