@@ -28,15 +28,15 @@ are rejected before publication. Adapter I/O failure
 requires termination of the owning execution environment; observed stop is not
 proof of posted-DMA drain and provides no resource-release API.
 
-Twelve hostile host tests, Clippy, formatting and bare x86_64/AArch64 builds pass.
+Sixteen hostile host tests, Clippy, formatting and bare x86_64/AArch64 builds pass.
 One isolated qtest using two sequential CPU-stopped synthetic machines verifies
 codec discovery, 260 repeated commands with ring wrapping, RAM guards before and
 after, stop/BME readbacks and refusal of a non-cold controller without mutation.
 Local RIRB response status is polled with global/wake/PCI interrupt delivery
 masked and checked. No interrupt handler or routing authority is introduced.
-A response is accepted only once its status bit is set, and registers are read
-in the reverse of the controller's own order, so a completion that arrives
-between two reads waits for the next poll instead of failing the controller.
+A response counts only when it is in memory, whatever the pointers and the status
+bit say. A half-finished one waits for the next poll and becomes a fault only at
+the deadline.
 
 These are host/component observations, not native guest, kernel/IOMMU integration,
 firmware handoff, audio playback/capture, physical compatibility or complete H03

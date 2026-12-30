@@ -13,6 +13,9 @@ const RIRB_ACTIVE: u8 = RUN | 1;
 const BME: u16 = 4;
 const CORB: u64 = 0x40;
 const RIRB: u64 = 0x50;
+/// Second word of a response slot before the controller writes it. In a real
+/// response its reserved bits are zero.
+const EMPTY: u32 = u32::MAX;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -127,6 +130,7 @@ enum Phase {
     RpSet,
     RpClear,
     RirbReset,
+    Starting,
     Ready,
     Command,
     Stop,
@@ -437,9 +441,12 @@ impl<A: Access> Controller<A> {
         {
             return Err(Error::Index);
         }
-        if self.access.read8(0x5d) & 1 != 0 {
-            return Err(Error::Overrun);
-        }
+        // The bit may also come without a response, so a leftover one is no fault.
+        self.w8(0x5d, 1)?;
+        let slot = (self.rirb_rp + 1) % self.rirb_size;
+        self.owner()?;
+        self.access
+            .dma_write32(self.layout.rirb + u64::from(slot) * 8 + 4, EMPTY);
         let next = (self.corb_wp + 1) % self.corb_size;
         let command =
             u32::from(codec) << 28 | u32::from(node) << 20 | 0xf00 << 8 | parameter as u32;
@@ -467,11 +474,12 @@ impl<A: Access> Controller<A> {
     }
     fn stop_inner(&mut self, budget: Budget) -> Result<(), Error> {
         self.operation(budget)?;
-        let (_, streams) = self.capabilities()?;
-        self.streams = streams;
+        // Take DMA away before trusting anything that the controller reports.
         self.w8(0x4c, 0)?;
         self.w8(0x5c, 0)?;
         self.pci(self.access.pci_command() & !BME)?;
+        let (_, streams) = self.capabilities()?;
+        self.streams = streams;
         self.phase = Phase::Stop;
         Ok(())
     }
@@ -508,7 +516,8 @@ impl<A: Access> Controller<A> {
                     return Err(Error::Readback);
                 }
                 if control == CRST {
-                    self.reset_since = now;
+                    // Counted from after the read: the caller may have been held up.
+                    self.reset_since = self.clock()?;
                     self.phase = Phase::Settle;
                 }
             }
@@ -563,57 +572,61 @@ impl<A: Access> Controller<A> {
                 self.masked(true)?;
                 self.w8(0x5c, RIRB_ACTIVE)?;
                 self.w8(0x4c, RUN)?;
-                self.running()?;
-                self.phase = Phase::Ready;
-                return Ok(Progress::Ready {
-                    codecs: self.codecs,
-                });
+                self.phase = Phase::Starting;
+            }
+            Phase::Starting => {
+                self.masked(true)?;
+                let (corb, rirb) = (self.access.read8(0x4c), self.access.read8(0x5c));
+                if corb & !RUN != 0 || rirb & !RIRB_ACTIVE != 0 {
+                    return Err(Error::Readback);
+                }
+                if corb == RUN && rirb == RIRB_ACTIVE {
+                    self.running()?;
+                    self.phase = Phase::Ready;
+                    return Ok(Progress::Ready {
+                        codecs: self.codecs,
+                    });
+                }
             }
             Phase::Command => {
                 self.running()?;
                 if self.index(0x48, self.corb_size)? != self.corb_wp {
                     return Err(Error::Index);
                 }
-                // The controller fetches the command (CORBRP), writes the response,
-                // advances RIRBWP and only then sets the status bit. Reading in the
-                // opposite order means a completion between two reads leaves an
-                // earlier read old, never a later one: it is seen on the next poll.
-                let complete = self.access.read8(0x5d) & 1 != 0;
-                let wp = self.index(0x58, self.rirb_size)?;
                 let rp = self.index(0x4a, self.corb_size)?;
                 if rp != self.corb_wp && rp != (self.corb_wp + self.corb_size - 1) % self.corb_size
                 {
                     return Err(Error::Index);
                 }
+                let wp = self.index(0x58, self.rirb_size)?;
                 let delta = (wp + self.rirb_size - self.rirb_rp) % self.rirb_size;
-                if delta > 1 || (complete && delta == 0) {
+                if delta > 1 {
                     return Err(Error::Overrun);
                 }
-                if delta == 1 && rp != self.corb_wp {
-                    return Err(Error::Response);
-                }
-                if complete {
+                // A completion can arrive between any two reads, and the pointers can
+                // move before the response is in memory. So a half-finished one is
+                // pending, and only the deadline makes it a fault.
+                if delta == 1 && rp == self.corb_wp {
                     self.access.barrier();
                     let address = self.layout.rirb + u64::from(wp) * 8;
-                    let value = self.access.dma_read32(address);
                     let ext = self.access.dma_read32(address + 4);
-                    if ext != u32::from(self.pending_codec) {
-                        return Err(Error::Response);
+                    if ext != EMPTY {
+                        if ext != u32::from(self.pending_codec) {
+                            return Err(Error::Response);
+                        }
+                        self.access.barrier();
+                        let value = self.access.dma_read32(address);
+                        self.w8(0x5d, 1)?;
+                        self.rirb_rp = wp;
+                        self.phase = Phase::Ready;
+                        return Ok(Progress::Response(value));
                     }
-                    self.access.barrier();
-                    self.w8(0x5d, 1)?;
-                    if self.access.read8(0x5d) != 0 {
-                        return Err(Error::Overrun);
-                    }
-                    self.rirb_rp = wp;
-                    self.phase = Phase::Ready;
-                    return Ok(Progress::Response(value));
                 }
             }
             Phase::Stop => {
                 self.masked(false)?;
-                if self.access.read8(0x4c) != 0
-                    || self.access.read8(0x5c) != 0
+                let (corb, rirb) = (self.access.read8(0x4c), self.access.read8(0x5c));
+                if (corb | rirb) & !RUN != 0
                     || self.access.pci_command() & BME != 0
                     || !self.streams_stopped(self.streams)
                     || self.access.read32(0x70) & 1 != 0
@@ -621,8 +634,10 @@ impl<A: Access> Controller<A> {
                 {
                     return Err(Error::Readback);
                 }
-                self.phase = Phase::Stopped;
-                return Ok(Progress::Stopped);
+                if corb | rirb == 0 {
+                    self.phase = Phase::Stopped;
+                    return Ok(Progress::Stopped);
+                }
             }
             _ => return Err(Error::State),
         }

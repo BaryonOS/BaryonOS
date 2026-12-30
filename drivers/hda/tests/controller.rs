@@ -25,6 +25,10 @@ struct World {
     ext: Option<u32>,
     burst: u16,
     corb_stall: bool,
+    lose_response: bool,
+    crst_delay: u64,
+    crst_seen: u64,
+    engine_lag: Option<u64>,
     response_count: u16,
     complete_after_read: Option<u64>,
     deferred_wp: Option<u16>,
@@ -89,8 +93,10 @@ impl World {
         for _ in 0..self.burst {
             let next = (self.get16(0x58) + 1) % self.count(0x5e);
             let at = usize::from(next) * 8;
-            self.rirb[at..at + 4].copy_from_slice(&0x1234_5678u32.to_le_bytes());
-            self.rirb[at + 4..at + 8].copy_from_slice(&self.ext.unwrap_or(codec).to_le_bytes());
+            if !self.lose_response {
+                self.rirb[at..at + 4].copy_from_slice(&0x1234_5678u32.to_le_bytes());
+                self.rirb[at + 4..at + 8].copy_from_slice(&self.ext.unwrap_or(codec).to_le_bytes());
+            }
             self.set16(0x58, next);
             self.response_count += 1;
         }
@@ -130,6 +136,10 @@ impl Model {
             ext: None,
             burst: 1,
             corb_stall: false,
+            lose_response: false,
+            crst_delay: 0,
+            crst_seen: 0,
+            engine_lag: None,
             response_count: 0,
             complete_after_read: None,
             deferred_wp: None,
@@ -175,7 +185,12 @@ impl Access for Model {
         self.change(|w| {
             assert!(o.checked_add(1).is_some_and(|end| end <= w.mmio_limit));
             w.reads += 1;
-            let captured = w.regs[o as usize];
+            let mut captured = w.regs[o as usize];
+            // The run bit follows a write only later.
+            if w.engine_lag == Some(o) {
+                w.engine_lag = None;
+                captured ^= 2;
+            }
             w.progress_after(o);
             captured
         })
@@ -196,6 +211,10 @@ impl Access for Model {
         self.change(|w| {
             assert!(o.checked_add(4).is_some_and(|end| end <= w.mmio_limit));
             w.reads += 1;
+            if o == 8 && w.get32(8) == 1 && w.crst_seen == 0 {
+                w.now += w.crst_delay;
+                w.crst_seen = w.now;
+            }
             w.get32(o as usize)
         })
     }
@@ -538,26 +557,97 @@ fn asynchronous_completion_between_register_reads_is_not_a_controller_fault() {
         "legitimate completion races: {failures:?}"
     );
 }
+/// A poll after the deadline of the current operation.
+fn expire(m: &Model, c: &mut Controller<Model>) -> Result<Progress, Error> {
+    m.change(|w| w.now += 100_001);
+    c.poll()
+}
 #[test]
-fn a_response_waits_for_its_status_and_status_without_a_response_is_a_fault() {
-    for lost_response in [false, true] {
+fn a_response_that_never_reached_memory_is_never_delivered() {
+    // Before and after the ring wraps, where an old response is in the slot.
+    for commands in [0, 300] {
+        for arrives in [false, true] {
+            let m = Model::new();
+            let mut c = controller(&m);
+            ready(&m, &mut c);
+            for _ in 0..commands {
+                c.get_parameter(0, 0, Parameter::VendorId, budget())
+                    .unwrap();
+                assert_eq!(step(&m, &mut c), Ok(Progress::Response(0x1234_5678)));
+            }
+            m.change(|w| w.lose_response = true);
+            c.get_parameter(0, 0, Parameter::VendorId, budget())
+                .unwrap();
+            assert_eq!(step(&m, &mut c), Ok(Progress::Pending));
+            if arrives {
+                m.change(|w| {
+                    let at = usize::from(w.get16(0x58)) * 8;
+                    w.rirb[at..at + 8].copy_from_slice(&0x9abc_def0u64.to_le_bytes());
+                });
+                assert_eq!(step(&m, &mut c), Ok(Progress::Response(0x9abc_def0)));
+            } else {
+                assert_eq!(expire(&m, &mut c), Err(Error::Timeout));
+                assert_eq!(c.error(), Some(Error::Timeout));
+            }
+        }
+    }
+}
+#[test]
+fn a_status_bit_without_a_response_is_acknowledged_and_never_a_response() {
+    let m = Model::new();
+    let mut c = controller(&m);
+    ready(&m, &mut c);
+    m.change(|w| {
+        w.regs[0x5d] = 1;
+        w.complete_after_read = Some(u64::MAX); // Hold the completion back.
+    });
+    c.get_parameter(0, 0, Parameter::VendorId, budget())
+        .unwrap();
+    assert_eq!(m.change(|w| w.regs[0x5d]), 0);
+    m.change(|w| w.regs[0x5d] = 1);
+    assert_eq!(step(&m, &mut c), Ok(Progress::Pending));
+    m.change(|w| w.complete_after_read = Some(0x58));
+    assert_eq!(step(&m, &mut c), Ok(Progress::Pending));
+    assert_eq!(step(&m, &mut c), Ok(Progress::Response(0x1234_5678)));
+    assert_eq!(m.change(|w| w.regs[0x5d]), 0);
+}
+#[test]
+fn engines_that_start_and_stop_late_are_waited_for() {
+    for engine in [0x4c, 0x5c] {
         let m = Model::new();
         let mut c = controller(&m);
-        ready(&m, &mut c);
-        m.change(|w| w.silent = lost_response);
-        c.get_parameter(0, 0, Parameter::VendorId, budget())
-            .unwrap();
-        m.change(|w| w.regs[0x5d] = 0);
+        c.start(budget()).unwrap();
+        while m.change(|w| w.engine_starts) < 2 {
+            assert_eq!(step(&m, &mut c), Ok(Progress::Pending));
+        }
+        m.change(|w| w.engine_lag = Some(engine));
         assert_eq!(step(&m, &mut c), Ok(Progress::Pending));
-        m.change(|w| w.regs[0x5d] = 1);
-        let expected = if lost_response {
-            Err(Error::Overrun)
-        } else {
-            Ok(Progress::Response(0x1234_5678))
-        };
-        assert_eq!(step(&m, &mut c), expected);
-        assert_eq!(c.error(), expected.err());
+        assert_eq!(step(&m, &mut c), Ok(Progress::Ready { codecs: 1 }));
+        c.stop(budget()).unwrap();
+        m.change(|w| w.engine_lag = Some(engine));
+        assert_eq!(step(&m, &mut c), Ok(Progress::Pending));
+        assert_eq!(step(&m, &mut c), Ok(Progress::Stopped));
     }
+}
+#[test]
+fn stop_takes_dma_away_before_it_reads_the_capabilities() {
+    let m = Model::new();
+    let mut c = controller(&m);
+    ready(&m, &mut c);
+    m.change(|w| w.set16(0, 0xffff));
+    assert_eq!(c.stop(budget()), Err(Error::Unsupported));
+    assert_eq!(
+        m.change(|w| (w.pci & 4, w.regs[0x4c], w.regs[0x5c])),
+        (0, 0, 0)
+    );
+}
+#[test]
+fn a_delay_while_reading_the_reset_bit_does_not_shorten_the_census_wait() {
+    let m = Model::new();
+    m.change(|w| w.crst_delay = 500);
+    let mut c = controller(&m);
+    ready(&m, &mut c);
+    assert!(m.change(|w| w.census_at[0] - w.crst_seen) >= 521);
 }
 #[test]
 fn malformed_targets_do_not_publish_and_response_faults_are_terminal() {
@@ -572,7 +662,7 @@ fn malformed_targets_do_not_publish_and_response_faults_are_terminal() {
         );
     }
     assert_eq!(m.change(|w| w.writes), writes);
-    for ext in [1, 16, 32, u32::MAX] {
+    for ext in [1, 16, 32, u32::MAX - 1] {
         let m = Model::new();
         {
             let mut c = controller(&m);
@@ -609,7 +699,13 @@ fn index_overrun_correlation_and_idle_response_faults_never_look_ready() {
             5 => w.set16(0x4a, 0x8000),
             _ => {}
         });
-        assert!(step(&m, &mut c).is_err());
+        if fault == 1 {
+            // The pointer may still move, so only the deadline makes this a fault.
+            assert_eq!(step(&m, &mut c), Ok(Progress::Pending));
+            assert_eq!(expire(&m, &mut c), Err(Error::Timeout));
+        } else {
+            assert!(step(&m, &mut c).is_err());
+        }
         assert!(c.error().is_some());
     }
     let m = Model::new();
@@ -682,16 +778,21 @@ fn uncertain_stop_never_rearms_or_releases_the_adapter() {
                 3 => w.ignore_stop = Some(0x5c),
                 _ => w.ignore_bme_clear = true,
             });
-            let expected = if fault <= 1 {
-                Error::Ownership
-            } else {
-                Error::Readback
+            let expected = match fault {
+                0 | 1 => Error::Ownership,
+                2 => Error::Timeout,
+                _ => Error::Readback,
             };
             let stopped = c.stop(budget());
             if matches!(fault, 2 | 3) {
                 // The command was issued, but the subsequent observation is not an ack.
                 assert_eq!(stopped, Ok(()));
-                assert_eq!(step(&m, &mut c), Err(expected));
+                if fault == 2 {
+                    assert_eq!(step(&m, &mut c), Ok(Progress::Pending));
+                    assert_eq!(expire(&m, &mut c), Err(expected));
+                } else {
+                    assert_eq!(step(&m, &mut c), Err(expected));
+                }
             } else {
                 assert_eq!(stopped, Err(expected));
             }
@@ -728,7 +829,8 @@ fn uncertain_stop_never_rearms_or_releases_the_adapter() {
             // stay present; retries may write stop controls, but no DMA or queue data.
             let retry = c.stop(budget());
             if retry.is_ok() {
-                assert_eq!(step(&m, &mut c), Err(expected));
+                let last = if fault == 2 { expire } else { step };
+                assert_eq!(last(&m, &mut c), Err(expected));
             } else {
                 assert_eq!(retry, Err(expected));
             }
