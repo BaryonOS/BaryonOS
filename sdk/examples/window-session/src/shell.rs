@@ -3073,7 +3073,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             status
         } else if self.closed[index] {
             UI.closed()
-        } else if self.hidden[index] {
+        } else if self.minimized(index) {
             UI.minimized()
         } else {
             UI.switch_open()
@@ -5068,11 +5068,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let states: [State; MAX_APPS] = core::array::from_fn(|i| {
                 if self.closed[i] {
                     State::Closed
-                } else if self.hidden[i] && hovered == Some(i) {
+                } else if self.minimized(i) && hovered == Some(i) {
                     State::HiddenHovered
-                } else if self.hidden[i] {
+                } else if self.minimized(i) {
                     State::Hidden
-                } else if focused == i {
+                } else if focused == i && !self.hidden[i] {
                     State::Active
                 } else if hovered == Some(i) {
                     State::Hovered
