@@ -11,8 +11,9 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
 - The kernel uses only the first controller that an IOMMU can contain. It has at most
   1 MiB of registers.
 - The controller is on PCI bus 0, or behind an Intel unit at the end of root ports and
-  switches of PCI Express, as the only device on its bus. An older bridge in between, or a
-  second function of the same device, is a refusal. So is every bridge on a computer with an
+  switches of PCI Express, as the only device on its bus. Refused are an older bridge in
+  between, a second function of the same device, and a switch that shows more than one
+  downstream port. So is every bridge on a computer with an
   AMD IOMMU, or when the loader does not know the buses.
 - USB stays off when the kernel uses an NVMe disk that can be behind the same unit. That
   disk has no memory of its own in the IOMMU yet, so the computer would not start.
@@ -49,10 +50,10 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
 4. The input service gets each record in one operation, `Change`, beside the PS/2
    samples. Its focus rules are the same for both.
 
-A device that leaves releases its own keys and buttons first. It may come back on the
-same port or on another one. A computer without a PS/2 controller, or without a working
-keyboard on it, works when USB runs; the serial line then shows `PS2:ABSENT`. The kernel turns bus mastering off before
-power-off and reset.
+A device that leaves releases its own keys and buttons first. It may come back on the same
+port or on another one. A computer without a PS/2 controller, or without a working
+keyboard on it, works when USB runs; the serial line then shows `PS2:ABSENT`. The kernel
+turns bus mastering off before power-off and reset.
 
 Serial lines: `USB:STARTED`, or `USB:UNAVAILABLE:` with the reason (`Error` in
 `kernel/src/m2/xhci.rs`); `USB:READY` and `USB:REMOVED` for each device; `USB:REFUSED:`
@@ -112,11 +113,13 @@ application, a held key is released on unplug, and a second keyboard works. With
 `tools/run_signed_desktop.py --case usb` starts the signed product on a machine with an
 IOMMU, a USB keyboard and no PS/2 controller; a key must change the screen.
 `tools/run_disk_layouts.py --case usb-switch` puts the controller behind a switch. The
-system starts from an installed disk there, and the keys save a note. The first case has
-no such disk, so the loader records no buses and a controller behind a bridge stays off.
+system starts from an installed disk there, and the keys save a note. Without such a disk,
+as in `run_signed_desktop.py`, the loader records no buses and a controller behind a bridge
+stays off.
 
-`tools/run_install.py --case usb-nvme` installs on an NVMe disk with an Intel IOMMU in the
-machine. USB must stay off with U10.
+Every installation test with an NVMe disk, on bus 0 or behind a root port, has an Intel
+IOMMU and a USB controller in the machine, also when it starts from the installed disk. USB
+must stay off with U10. The same refusal with an AMD IOMMU has no fixed test.
 
 `native-xhci.yml` runs the cases of `run_usb_hid.py` and `run_xhci.py`.
 `native-hid-input.yml` runs the host tests and four session runs: plain, `--av`,
@@ -154,10 +157,10 @@ kernel has no part in it.
 
 The kernel gives the answer "absent" to a PS/2 reset when that reset failed and the
 contained USB controller runs. Ports that never gave anything but 0 or 0xff have no
-controller. A controller that answered gets one more attempt first, two seconds later: many computers have
-the controller but no keyboard on it, while the built-in keyboard of a laptop must not
-stay off after one disturbance. Without USB every failure stays visible. USB input works
-during these attempts.
+controller. A controller that answered gets one more attempt first, two seconds later:
+many computers have the controller but no keyboard on it, while the built-in keyboard of a
+laptop must not stay off after one disturbance. Without USB every failure stays visible.
+USB input works during these attempts.
 
 ## References
 

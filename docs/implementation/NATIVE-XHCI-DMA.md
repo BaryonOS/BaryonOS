@@ -7,8 +7,9 @@ evidence only.
 
 ## Platform and authority
 
-The kernel takes the first xHCI function on PCI segment 0 that an IOMMU contains. After the start no controller has bus mastering, whatever went wrong; only the
-contained one gets it again.
+The kernel takes the first xHCI function on PCI segment 0 that an IOMMU contains. After
+the start no controller has bus mastering, whatever went wrong; only the contained one
+gets it again.
 
 For Intel, `Discovery::intel_unit` (`crates/boot-protocol/src/dmar.rs`) chooses the unit
 from the DMAR table of the firmware. The table may name more units and devices behind
@@ -62,16 +63,16 @@ has no firmware owner, so no case in QEMU covers step 2; the tests of the driver
 case covers step 5.
 
 The unit and its devices are separate: a device is added while translation is on. Two
-kernel-owned pages hold the root table and one context for all buses. An entry that is not in use refuses its device without a record, so that
-another device cannot fill the record of a fault. A bus gets its own context, with every
-device refused, when its first device is added. Each device has three or four pages of
-tables; three levels are used where the unit has both. Every table and every page must
-lie below the address width of the computer. At most 256 DMA pages in sixteen ranges are
-mapped from IOVA `0x100000`; duplicate physical pages and out-of-profile requests are
-rejected. The driver gets two ranges: one that the controller only reads, and one that
-it also writes (`written` in `drivers/xhci/src/controller.rs`). DMA pinning prevents
-ordinary free, reallocation, user aliases and executable aliases while the lease is
-live.
+kernel-owned pages hold the root table and one context for all buses. An entry that is not
+in use refuses its device without a record, so that another device cannot fill the record
+of a fault. A bus gets its own context, with every device refused, when its first device
+is added. Each device has three or four pages of tables; three levels are used where the
+unit has both. Every table and every page must lie below the address width of the
+computer. At most 256 DMA pages in sixteen ranges are mapped from IOVA `0x100000`;
+duplicate physical pages and out-of-profile requests are rejected. The driver gets two
+ranges: one that the controller only reads, and one that it also writes (`written` in
+`drivers/xhci/src/controller.rs`). DMA pinning prevents ordinary free, reallocation, user
+aliases and executable aliases while the lease is live.
 
 Register mappings are supervisor-only, uncached and non-executable. Table
 updates use bounded scratch mappings, verified `CLFLUSH` support and fences;
@@ -160,7 +161,7 @@ The dedicated runner `tools/run_xhci.py` defines separate cases:
   port and a switch. The record must name the controller on its own bus.
 - `old-bridge`, `beside` and `amd-port`: behind a bridge to the older PCI, beside another
   function of the same device, and behind a root port with an AMD IOMMU. No controller has
-  bus mastering.
+  bus mastering. The three give one reason, so they do not show which check refused.
 - `no-dmar`: without an IOMMU no controller has bus mastering.
 - `amd-fault` and `amd-readonly`: the first two cases on the AMD IOMMU. They need
   QEMU 11 or later. QEMU 8.2 logs other addresses, and without `dma-remap=on` the

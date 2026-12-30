@@ -291,8 +291,6 @@ def install(case: str, good: Path | None, one: service.Bench, stores: tuple[byte
                *service.target_device(one.transport, with_medium=True)]
     if case == "large-sectors":
         devices[-1] += ",logical_block_size=4096,physical_block_size=4096"
-    if case == "usb-nvme":
-        devices += ["-device", desktop.IOMMU]
     devices += tpm_args(one.tpm / one.control, directory)
     with run_tpm.backend({}, one.tpm, base_env=one.env), layouts.started(
             directory, 0, (), one.qemu, one.timeout, devices=devices, memory=service.medium.MEMORY,

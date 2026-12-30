@@ -3,7 +3,8 @@
 //!
 //! One Intel unit, set up once with every device refused; devices are added while translation
 //! is on. For one behind bridges the caller has checked that its requests keep their number.
-//! Legacy tables of three or four levels, 4-KiB pages and register invalidation only. Tables and failed initialization resources are permanently retained.
+//! Legacy tables of three or four levels, 4-KiB pages and register invalidation only.
+//! Tables and failed initialization resources are permanently retained.
 //! A device can still send interrupts of its own choice: that needs interrupt remapping.
 //! The caller must stop the controller and clear PCI bus mastering before
 //! `deny_all`; this module never turns translation off or releases DMA frames.

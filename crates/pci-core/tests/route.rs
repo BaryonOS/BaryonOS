@@ -586,10 +586,9 @@ fn a_changed_bus_number_is_seen() {
 #[test]
 fn bridges_open_without_a_change_to_the_function() {
     let mut model = Model::new(2);
-    for bridge in 0..2 {
-        model.chain[bridge].registers[COMMAND] = 0;
+    for function in &mut model.chain {
+        function.registers[COMMAND] = 0;
     }
-    model.disk().registers[COMMAND] = 0;
     let route = model.route();
     let registers = Registers {
         base: BASE,

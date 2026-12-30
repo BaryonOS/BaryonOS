@@ -729,6 +729,14 @@ mod tests {
             // Another unit, or a device on bus 0.
             (1, 0, vec![USB], Ok(FIRST), Ok(FIRST)),
             (2, 0, vec![DISK], Ok(FIRST), Ok(FIRST)),
+            // The bridge as if it were a device.
+            (
+                1,
+                0,
+                vec![PORT],
+                Err(Refusal::Reserved),
+                Err(Refusal::Special),
+            ),
             // Behind the bridge: this device or another one.
             (
                 1,
