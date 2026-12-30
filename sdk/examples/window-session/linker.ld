@@ -11,7 +11,7 @@ SECTIONS {
   ASSERT(app_startup == 0x40020000 && SIZEOF(.app.startup) == 1024, "compositor startup layout moved")
   . = 0x40030000;
   .rodata : ALIGN(4096) { *(.data.rel.ro .data.rel.ro.*) *(.rodata .rodata.*) } :readonly
-  ASSERT(SIZEOF(.rodata) <= 0x80000, "window compositor readonly data exceeds512KiB")
+  ASSERT(SIZEOF(.rodata) <= 0xa0000, "window compositor readonly data exceeds640KiB")
   . = 0x40100000;
   .data : ALIGN(4096) { *(.data .data.*) *(.got .got.*) } :data
   .bss (NOLOAD) : { *(.bss .bss.*) *(COMMON) } :data

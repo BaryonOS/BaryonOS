@@ -826,6 +826,32 @@ catalog! {
     calculator_memory_full: "Memory is full. Clear it first.", "Het geheugen is vol. Wis het eerst.";
     sheets_saving: "Spreadsheets cannot open another file now. Look there first.", "Spreadsheets kan nu geen ander bestand openen. Kijk eerst daar.";
     sheets_saving_compact: "Spreadsheets is busy with a file.", "Spreadsheets is nog bezig.";
+    ins_cannot: "Baryon OS cannot be installed now", "Baryon OS kan nu niet worden geïnstalleerd";
+    ins_do: "What you can do", "Wat je kunt doen";
+    ins_keep_code: "Keep the code", "Code bewaren";
+    ins_code: "Code for help:", "Code voor hulp:";
+    ins_your_code: "Your code for help", "Je code voor hulp";
+    ins_photo: "Take a photo of this page, write the code down or read it out.", "Maak een foto van deze pagina, schrijf de code op of lees hem voor.";
+    ins_no_number: "No name, number or address of this computer is on this page.", "Op deze pagina staat geen naam, nummer of adres van deze computer.";
+    ins_off_and_on: "Turn the computer off completely, wait a moment and start it again.", "Zet de computer helemaal uit, wacht even en start hem opnieuw.";
+    ins_same_code: "If the same code comes back, keep it and ask for help.", "Komt dezelfde code terug, bewaar hem dan en vraag om hulp.";
+    ins_ask_help: "To install again, keep the code and ask for help.", "Wil je opnieuw installeren, bewaar dan de code en vraag om hulp.";
+    ins_keep_chip: "Do not clear the security chip. It can hold the only key to files on this computer.", "Do not clear the security chip. It can hold the only key to files on this computer.";
+    ins_chip_why: "Baryon OS keeps the key to your files in the security chip.", "Baryon OS bewaart de sleutel van je bestanden in de beveiligingschip.";
+    ins_c0_why: "The installation cannot start. The reason is not known.", "De installatie kan niet beginnen. De reden is niet bekend.";
+    ins_c1_do: "Turn on the security chip in the settings of the computer (firmware). It can be called TPM 2.0, PTT or fTPM. If it is not there, ask the maker of the computer.", "Zet de beveiligingschip aan in de instellingen van de computer (firmware). Hij kan TPM 2.0, PTT of fTPM heten. Staat hij er niet, vraag het dan aan de maker van de computer.";
+    ins_c1_why: "The firmware offers no security chip (TPM 2.0). It may be turned off, or it may be missing.", "De firmware biedt geen beveiligingschip (TPM 2.0) aan. Misschien staat hij uit, misschien ontbreekt hij.";
+    ins_c2_do: "To use the Baryon OS that is on this computer, take the installation drive out and start again.", "Wil je de Baryon OS gebruiken die al op deze computer staat, haal dan de installatieschijf eruit en start opnieuw.";
+    ins_c2_why: "Baryon OS was installed on this computer before. Whether that drive is still there is not known.", "Baryon OS is al eerder op deze computer geïnstalleerd. Of die schijf er nog is, is niet bekend.";
+    ins_c3_do: "If you still have a drive with Baryon OS, start the computer from that drive.", "Heb je nog een schijf met Baryon OS, start de computer dan vanaf die schijf.";
+    ins_c3_why: "The security chip still holds records of an earlier installation. Which drive they belong to is not known.", "In de beveiligingschip staan nog gegevens van een eerdere installatie. Bij welke schijf ze horen, is niet bekend.";
+    ins_c4_why: "The security chip does not do what the installation needs. It can be a password, a setting or too little space. Which one is not known.", "De beveiligingschip doet niet wat de installatie nodig heeft. Dat kan komen door een wachtwoord, een instelling of te weinig ruimte. Welke van de drie is niet bekend.";
+    ins_c5_why: "The firmware did not carry out a step that the installation needs. Why is not known.", "De firmware heeft een stap niet uitgevoerd die de installatie nodig heeft. Waarom is niet bekend.";
+    ins_c6_do: "Make the installation drive again with the newest version. Use another computer for this.", "Maak de installatieschijf opnieuw met de nieuwste versie. Gebruik daarvoor een andere computer.";
+    ins_c6_why: "This installation drive has no version that can be installed here. It can be too old, damaged or changed.", "Op deze installatieschijf staat geen versie die hier kan worden geïnstalleerd. Hij kan te oud, beschadigd of veranderd zijn.";
+    ins_d1_do: "Check that the drive is connected. Shut the computer down before you open it.", "Controleer of de schijf is aangesloten. Zet de computer uit voordat je hem opent.";
+    ins_d1_maybe: "If it is connected, Baryon OS may not support it yet.", "Is hij aangesloten, dan ondersteunt Baryon OS hem misschien nog niet.";
+    ins_d1_why: "Baryon OS found no drive in this computer that it can use.", "Baryon OS heeft in deze computer geen schijf gevonden die het kan gebruiken.";
 }
 
 /// The words of the current language. Read them again for every frame.

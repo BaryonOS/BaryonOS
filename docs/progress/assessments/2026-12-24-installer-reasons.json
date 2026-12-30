@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-24",
+  "source_commit": "5949749cc6c923d4e4893509af693451ad5c96f9",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/install-reasons",
+  "task": "Installer: a page that says why nothing can be installed on this computer, with a code (issue 1854, first part).",
+  "previous_score": 49,
+  "summary": "49/100 unchanged; no criterion is closed. The service sends the number that the loader gave for a start without a token, and no longer lists the drive as one that does not answer. The page shows what the person can do, why, a warning where the security chip can hold a key, and a code; a second page shows the code alone. A computer without another drive that works gets the same page. Host tests cover each number, the controls, the sizes and assistive technology. Not part of this: the reasons why USB is off, the page when everything is in order, a restart into the settings of the firmware, and Settings. No physical computer was used."
+}
