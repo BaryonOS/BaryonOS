@@ -1578,6 +1578,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.place = None;
         self.workspace.clear_space();
         self.workspace.file_detail = None;
+        self.workspace.history_heading = crate::render::Label::new();
         self.workspace
             .deleted
             .fill(nieuw_os_document_session::volume::Deleted::EMPTY);

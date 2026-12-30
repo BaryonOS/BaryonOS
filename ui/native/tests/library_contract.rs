@@ -2121,8 +2121,8 @@ fn versions_return_to_the_same_unfiltered_document() {
         for replaced in [false, true] {
             let host = Host::new();
             host.borrow_mut().seed(0, b"Other");
-            host.borrow_mut().seed(1, b"Earlier");
-            host.borrow_mut().seed(1, b"Current");
+            host.borrow_mut().seed_named(1, b"Minutes", b"Earlier");
+            host.borrow_mut().seed_named(1, b"Minutes", b"Current");
             let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
             let mut ui = controller(
                 &host,
@@ -2138,6 +2138,25 @@ fn versions_return_to_the_same_unfiltered_document() {
                 .unwrap();
             ui.begin_history().unwrap();
             assert_eq!(ui.view().proposed, Some("Earlier"));
+            fn heading(view: nieuw_os_materiaal::controller::View<'_>) -> &str {
+                let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+                let count = Frame::new(view).semantics(&mut nodes).unwrap();
+                nodes[..count]
+                    .iter()
+                    .find(|node| node.id == SemanticId::Heading)
+                    .unwrap()
+                    .label
+            }
+            assert_eq!(
+                heading(ui.view()),
+                format!("{} · Minutes", UI.editor_versions())
+            );
+            let mut stale = ui.view();
+            stale.title = b"Another";
+            assert_eq!(heading(stale), UI.editor_versions());
+            let mut unavailable = ui.view();
+            unavailable.can_inspect = false;
+            assert_eq!(heading(unavailable), UI.editor_versions());
             let mut seq = 0;
             key(&mut ui, &mut seq, PhysicalKey::Escape);
             assert_eq!(ui.view().contents, Some("Current"));

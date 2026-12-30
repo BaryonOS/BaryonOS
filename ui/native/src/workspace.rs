@@ -36,6 +36,7 @@ pub struct Workspace {
     pub(crate) selected_history: usize,
     /// The selected version beside the current text.
     pub(crate) comparison: Page,
+    pub(crate) history_heading: Label,
     pub(crate) comparison_summary: Label,
     /// What differs, for each visual line that is a caption.
     pub(crate) comparison_captions: [Label; LINES],
@@ -93,6 +94,7 @@ impl Workspace {
             selected_collection: 0,
             selected_history: 1,
             comparison: Page::EMPTY,
+            history_heading: Label::new(),
             comparison_summary: Label::new(),
             comparison_captions: [Label::new(); LINES],
             comparison_sides: [Label::new(); 3],
@@ -234,6 +236,16 @@ impl Workspace {
     }
     /// Write the summary, sides and captions of the comparison that was laid out.
     pub(crate) fn describe_comparison(&mut self, readable: bool, deciding: bool) {
+        self.history_heading = Label::new();
+        if !deciding && self.comparison.total != 0 {
+            let name = compared_names(&self.metadata, &self.draft_name, &self.history_name).0;
+            if !name.is_empty() {
+                self.history_heading
+                    .text(UI.editor_versions())
+                    .text(" · ")
+                    .text(name);
+            }
+        }
         self.comparison_summary = Label::new();
         let summary = &mut self.comparison_summary;
         match self.comparison.differences {
@@ -243,26 +255,23 @@ impl Workspace {
         };
         let page = &self.comparison;
         self.comparison_sides = [Label::new(); 3];
-        let chosen = self.metadata.as_ref().and_then(|stat| {
-            let version = stat.history.get(self.selected_history.checked_sub(1)?)?;
-            Some([Some(stat.revision), Some(version.revision)])
-        });
-        // A draft has no revision yet.
-        let sides = match (deciding, chosen) {
-            (true, _) => Some([None, self.stored_revision]),
-            (false, chosen) => chosen,
+        let sides = if deciding {
+            // A draft has no revision yet.
+            Some([None, self.stored_revision])
+        } else {
+            self.metadata.as_ref().and_then(|stat| {
+                let version = stat.history.get(self.selected_history.checked_sub(1)?)?;
+                Some([Some(stat.revision), Some(version.revision)])
+            })
         };
-        for ((label, side), revision) in self
-            .comparison_sides
-            .iter_mut()
-            .zip(side_names(deciding))
-            .zip(sides.into_iter().flatten())
-        {
-            let Some(revision) = revision else {
-                label.text(side);
-                continue;
-            };
-            label.text(side).text(" · ").revision(revision);
+        if let Some(revisions) = sides {
+            let names = side_names(deciding);
+            for i in 0..2 {
+                let label = self.comparison_sides[i].text(names[i]);
+                if let Some(value) = revisions[i] {
+                    label.text(" · ").revision(value);
+                }
+            }
         }
         self.comparison_sides[2]
             .number((page.top + page.lines().len().min(1)) as u64)

@@ -5089,12 +5089,23 @@ pub(crate) fn readable(name: Option<&[u8]>) -> &str {
     name.and_then(|name| core::str::from_utf8(name).ok())
         .unwrap_or(UI.fs_unreadable_name())
 }
-fn workspace_heading(view: &View<'_>) -> Option<(&'static str, &'static str)> {
+fn workspace_heading<'a>(view: &View<'a>) -> Option<(&'a str, &'static str)> {
     let ui: &'static Labels = &UI;
     Some(match view.screen {
         Screen::Rename => (rename_heading(view), ui.editor_rename_help()),
         Screen::Organize => (ui.save_project(), ui.pick_project()),
-        Screen::History => (ui.editor_versions(), ui.editor_restore_help()),
+        Screen::History => (
+            if view.workspace.history_heading.len == 0
+                || !view.can_inspect
+                || view.proposed.is_none()
+                || view.workspace.compared_names().0.as_bytes() != view.title
+            {
+                ui.editor_versions()
+            } else {
+                view.workspace.history_heading.as_str()
+            },
+            ui.editor_restore_help(),
+        ),
         Screen::Conflict => (ui.conflict_title(), ui.conflict_help()),
         Screen::Filter => (ui.projects(), ui.browse()),
         Screen::Deleted => (
