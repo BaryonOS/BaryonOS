@@ -366,7 +366,14 @@ fn alt_f8_sizes_with_the_arrows_and_escape_keeps_the_old_size() {
     for keep in [false, true] {
         desk.key(F8, alt);
         assert!(desk.scene.keyboard_size_is_active());
-        for key in [Right, Right, Down, Left] {
+        for key in [
+            Right,
+            Right,
+            Down,
+            Left,
+            PhysicalKey::Home,
+            PhysicalKey::End,
+        ] {
             desk.key(key, none);
             desk.repaint();
         }
@@ -395,6 +402,21 @@ fn at(now: u64, x: i32, y: i32, down: bool, changed: bool) -> (u64, Event) {
     (now, Event::Mouse { input, x, y })
 }
 
+fn timed_pointer(desk: &mut Desk, now: u64, x: i32, y: i32, down: bool, changed: bool) {
+    let (_, event) = at(now, x, y, down, changed);
+    desk.scene
+        .accept_acknowledged_input(
+            now,
+            Some(event),
+            &mut desk.damage,
+            [&mut None, &mut None],
+            &mut [],
+            &mut Default::default(),
+        )
+        .unwrap();
+    desk.pointer(x, y, changed && down, down);
+}
+
 #[test]
 fn a_double_press_on_a_title_and_its_button_fill_the_desktop_and_go_back() {
     let mut desk = Desk::new(1280, 720, 1);
@@ -403,19 +425,7 @@ fn a_double_press_on_a_title_and_its_button_fill_the_desktop_and_go_back() {
     let mut press = |desk: &mut Desk, x, y, wait| {
         now += wait;
         for down in [true, false] {
-            let (now, event) = at(now, x, y, down, true);
-            let owners = [&mut None, &mut None];
-            desk.scene
-                .accept_acknowledged_input(
-                    now,
-                    Some(event),
-                    &mut desk.damage,
-                    owners,
-                    &mut [],
-                    &mut Default::default(),
-                )
-                .unwrap();
-            desk.pointer(x, y, down, down);
+            timed_pointer(desk, now, x, y, down, true);
         }
         desk.repaint();
     };
@@ -783,6 +793,7 @@ fn fill_the_desktop(desk: &Desk, first: usize, second: usize, above: bool) {
     if above {
         assert_eq!((a.x, a.width), (b.x, b.width));
         assert_eq!((a.width, a.y + a.height as i32), (desk.scene.width, b.y));
+        assert_eq!(b.y + b.height as i32, desk.scene.dock().y);
     } else {
         assert_eq!((a.y, a.height), (b.y, b.height));
         assert_eq!((a.x, a.x + a.width as i32), (0, b.x));
@@ -793,6 +804,129 @@ fn fill_the_desktop(desk: &Desk, first: usize, second: usize, above: bool) {
         let window = desk.scene.windows[index];
         assert!(window.body.width >= 320 * desk.scene.scale);
         assert!(window.body.height >= 240 * desk.scene.scale);
+    }
+}
+
+#[test]
+fn swap_completes_before_a_later_maximize_can_be_refused() {
+    use PhysicalKey::{Down, Enter, Right, Space, F11, F8};
+    let mut desk = Desk::new(1280, 720, 1);
+    let alt = KeyboardModifiers {
+        left_alt: true,
+        ..Default::default()
+    };
+    let none = KeyboardModifiers::default();
+    beside(&mut desk);
+    settle(&mut desk);
+    desk.key(F8, alt);
+    desk.key(Right, none);
+    desk.key(Enter, none);
+    settle(&mut desk);
+    let original = [0, 1].map(|i| desk.scene.frame(i));
+    desk.scene.select(0).unwrap();
+    desk.key(Space, alt);
+    for key in [Down, Down, Down, Enter] {
+        desk.key(key, none);
+    }
+    desk.follow(0);
+    let (w, h) = desk.asked(1);
+    desk.bind(1);
+    desk.arrow(F11);
+    desk.fill(1, w, h);
+    desk.asked(0);
+    desk.scene.refuse_size(0);
+    settle(&mut desk);
+    assert_eq!([1, 0].map(|i| desk.scene.frame(i)), original);
+}
+
+#[test]
+fn refused_swap_restores_both_halves_and_retirement_dismisses_the_choice() {
+    use PhysicalKey::{Down, Enter, Right, Space, F8};
+    let mut desk = Desk::new(1280, 720, 1);
+    let alt = KeyboardModifiers {
+        left_alt: true,
+        ..Default::default()
+    };
+    let none = KeyboardModifiers::default();
+    beside(&mut desk);
+    settle(&mut desk);
+    desk.key(F8, alt);
+    desk.key(Right, none);
+    desk.key(Enter, none);
+    settle(&mut desk);
+    let original = [0, 1].map(|i| desk.scene.frame(i));
+    assert!(original[0].width > original[1].width);
+    for refuse in [0, 1] {
+        desk.key(Space, alt);
+        for key in [Down, Down, Down, Enter] {
+            desk.key(key, none);
+        }
+        if refuse == 1 {
+            desk.follow(0);
+        }
+        desk.asked(refuse);
+        desk.scene.refuse_size(refuse);
+        settle(&mut desk);
+        assert_eq!([0, 1].map(|i| desk.scene.frame(i)), original);
+        assert_eq!(desk.scene.take_size_request(|_| true), None);
+    }
+    desk.scene.select(0).unwrap();
+    desk.key(Space, alt);
+    assert!(desk.scene.window_menu_is_open());
+    desk.scene.retire_leaf(1, &mut desk.damage).unwrap();
+    assert!(!desk.scene.window_menu_is_open());
+}
+
+#[test]
+fn window_menu_swaps_the_pair_and_back_without_moving_the_divider() {
+    use PhysicalKey::{Down, Enter, Right, Space, F8};
+    let alt = KeyboardModifiers {
+        left_alt: true,
+        ..Default::default()
+    };
+    let none = KeyboardModifiers::default();
+    for (width, above, count) in [
+        (1280, false, 2),
+        (1280, true, 2),
+        (1281, false, 2),
+        (1280, false, 5),
+    ] {
+        let mut desk = Desk::with_epochs(width, 720, 1, &[17, 29, 31, 37, 41][..count]);
+        desk.scene.select(1).unwrap();
+        desk.scene.select(0).unwrap();
+        for _ in 0..=u32::from(above) {
+            beside(&mut desk);
+            settle(&mut desk);
+        }
+        let centre = desk.scene.frame(1);
+        for focus in [0, 1] {
+            desk.scene.select(focus).unwrap();
+            desk.damage.mark(Rect::new(0, 0, width, 720));
+            if focus == 1 {
+                desk.key(F8, alt);
+                desk.key(Right, none);
+                desk.key(Enter, none);
+                settle(&mut desk);
+                assert_ne!(desk.scene.frame(1), centre);
+            }
+            fill_the_desktop(&desk, 0, 1, above);
+            let original = [0, 1].map(|i| desk.scene.frame(i));
+            for order in [[1, 0], [0, 1]] {
+                let epochs = [0, 1].map(|i| desk.scene.windows[i].geometry.epoch);
+                desk.key(Space, alt);
+                for key in [Down, Down, Down, Enter] {
+                    desk.key(key, none);
+                }
+                assert!(!desk.scene.window_menu_is_open());
+                settle(&mut desk);
+                assert_eq!(desk.scene.focused, focus);
+                assert_eq!(order.map(|i| desk.scene.frame(i)), original);
+                for (i, before) in epochs.into_iter().enumerate() {
+                    let after = desk.scene.windows[i].geometry.epoch;
+                    assert!(after == before || after == before + RESIZE_EPOCH);
+                }
+            }
+        }
     }
 }
 
@@ -832,8 +966,79 @@ fn two_windows_without_room_for_both_stay_as_they_are() {
     assert_eq!(desk.scene.focused, focused);
 }
 #[test]
+fn double_click_on_the_shared_divider_centres_it_only_on_release() {
+    for above in [false, true] {
+        let mut desk = Desk::new(1280, 720, 1);
+        for _ in 0..=u32::from(above) {
+            beside(&mut desk);
+            settle(&mut desk);
+        }
+        let line = |desk: &Desk| {
+            let frame = desk.scene.frame(1);
+            if above {
+                frame.y
+            } else {
+                frame.x
+            }
+        };
+        let centre = line(&desk);
+        let gesture = |desk: &mut Desk, now, delta| {
+            let point = |p| if above { (300, p) } else { (p, 500) };
+            let from = line(desk);
+            let (x, y) = point(from);
+            timed_pointer(desk, now, x, y, true, true);
+            let (x, y) = point(from + delta);
+            if delta != 0 {
+                timed_pointer(desk, now + 1, x, y, true, false);
+            }
+            assert_eq!(desk.scene.take_size_request(|_| true), None);
+            timed_pointer(desk, now + 2, x, y, false, true);
+        };
+        gesture(&mut desk, 1000, -12);
+        settle(&mut desk);
+        assert_eq!(line(&desk), centre - 12);
+        for now in [1100, 1200, 1220] {
+            if now == 1220 {
+                desk.scene.cancel_pointer();
+            }
+            gesture(&mut desk, now, 0);
+            assert_eq!(desk.scene.take_size_request(|_| true), None);
+        }
+        // Dragging on the second press moves the divider instead of resetting it.
+        gesture(&mut desk, 1240, 8);
+        settle(&mut desk);
+        assert_eq!(line(&desk), centre - 4);
+        gesture(&mut desk, 1400, 0);
+        assert_eq!(desk.scene.take_size_request(|_| true), None);
+        gesture(&mut desk, 1420, 0);
+        settle(&mut desk);
+        assert_eq!(line(&desk), centre);
+        fill_the_desktop(&desk, 0, 1, above);
+    }
+}
+
+#[test]
 fn the_line_between_two_windows_sizes_both_once() {
-    let (width, height) = (1280, 720);
+    check_divider(1280, 720);
+}
+
+#[test]
+fn odd_desktop_has_no_gap_after_moving_the_divider() {
+    check_divider(1281, 721);
+
+    // Two full halves exceed the store at 2×, but a corner still fits.
+    let mut desk = Desk::new(1601, 1001, 2);
+    let body = desk.scene.windows[0].body;
+    desk.pointer(body.x + 300, body.y - 20, true, true);
+    desk.pointer(1600, 1000, false, true);
+    desk.pointer(1600, 1000, false, false);
+    settle(&mut desk);
+    let frame = desk.scene.frame(0);
+    assert_eq!((frame.x, frame.width), (800, 801));
+    assert_eq!(frame.y + frame.height as i32, desk.scene.dock().y);
+}
+
+fn check_divider(width: u32, height: u32) {
     for (above, focus) in [(false, 1), (false, 0), (true, 1)] {
         let mut desk = Desk::new(width, height, 1);
         desk.scene.select(1).unwrap();
@@ -853,6 +1058,10 @@ fn the_line_between_two_windows_sizes_both_once() {
             }
         };
         let start = line(&desk);
+        fill_the_desktop(&desk, 1, 0, above);
+        if !above {
+            assert_eq!(start, (width / 2) as i32);
+        }
         let far = height as i32 - 100;
         let at = |line: i32| if above { (300, line) } else { (line, far) };
         for (to, moves) in [(60, true), (-9_000, true), (9_000, true), (0, true)] {
@@ -918,6 +1127,129 @@ fn alt_f8_moves_the_line_from_both_sides_and_escape_leaves_it() {
         None,
         "no second window"
     );
+}
+
+#[test]
+fn alt_f8_divider_steps_and_limits_work_from_either_window() {
+    check_divider_keys(Desk::new(1280, 720, 1), &[false, true]);
+}
+
+#[test]
+fn alt_f8_divider_reaches_both_limits_with_five_apps() {
+    let mut desk = Desk::with_epochs(1280, 720, 1, &[17, 29, 31, 37, 41]);
+    desk.scene.select(1).unwrap();
+    desk.scene.select(0).unwrap();
+    check_divider_keys(desk, &[false]);
+}
+
+#[test]
+fn alt_f8_divider_keeps_files_unchanged_when_calculator_cannot_shrink() {
+    use PhysicalKey::{End, Enter, Home, F8};
+    let mut desk = Desk::with_epochs(1280, 720, 1, &[17, 29, 31, 37, 41]);
+    desk.scene.select(1).unwrap();
+    desk.scene.select(0).unwrap();
+    beside(&mut desk);
+    settle(&mut desk);
+    let move_to = |desk: &mut Desk, key| {
+        desk.key(
+            F8,
+            KeyboardModifiers {
+                left_alt: true,
+                ..Default::default()
+            },
+        );
+        desk.key(key, KeyboardModifiers::default());
+        desk.key(Enter, KeyboardModifiers::default());
+    };
+    move_to(&mut desk, Home);
+    settle(&mut desk);
+    assert_eq!(desk.scene.frame(1).x, 384);
+    move_to(&mut desk, End);
+    assert_eq!(desk.scene.coming_body(1).width, 1280 - 896 - 8);
+    desk.scene.compact(&mut desk.backing);
+    assert_eq!(desk.scene.take_size_request(|i| i != 1), None);
+    assert_eq!(desk.asked(1).0, 1280 - 896 - 8);
+    desk.scene.refuse_size(1);
+    desk.scene.compact(&mut desk.backing);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
+    desk.repaint();
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
+    assert_eq!(desk.scene.frame(1).x, 384);
+    fill_the_desktop(&desk, 0, 1, false);
+    for i in 0..5 {
+        assert_eq!(desk.scene.coming_body(i), desk.scene.windows[i].body);
+        desk.is_all(i, if i < 2 { NEW } else { OLD });
+    }
+    move_to(&mut desk, PhysicalKey::Right);
+    settle(&mut desk);
+    assert_eq!(desk.scene.frame(1).x, 448);
+
+    // Refusal after the first commit must restore the smaller peer too.
+    move_to(&mut desk, End);
+    desk.follow(1);
+    desk.asked(0);
+    desk.scene.refuse_size(0);
+    settle(&mut desk);
+    assert_eq!(desk.scene.frame(1).x, 448);
+    fill_the_desktop(&desk, 0, 1, false);
+}
+
+fn check_divider_keys(mut desk: Desk, orientations: &[bool]) {
+    use PhysicalKey::{End, Enter, Escape, Home, Left, Right, F8};
+    let alt = KeyboardModifiers {
+        left_alt: true,
+        ..Default::default()
+    };
+    let shift = KeyboardModifiers {
+        left_shift: true,
+        ..Default::default()
+    };
+    let none = KeyboardModifiers::default();
+    for &above in orientations {
+        beside(&mut desk);
+        settle(&mut desk);
+        let line = |desk: &Desk| {
+            let frame = desk.scene.frame(1);
+            if above {
+                frame.y
+            } else {
+                frame.x
+            }
+        };
+        let middle = line(&desk);
+        let (limit, step) = if above {
+            let top = desk.scene.frame(0);
+            let extent = desk.scene.dock().y - top.y;
+            (
+                desk.scene.windows[0].body.height as i32 - 240,
+                (extent + 10) / 20,
+            )
+        } else {
+            assert_eq!(middle, 640);
+            (256, 64)
+        };
+        for focus in [0, 1] {
+            desk.scene.select(focus).unwrap();
+            for (key, end, expected) in [
+                (Home, Enter, middle - limit),
+                (End, Escape, middle - limit),
+                (Right, Enter, middle - limit + step),
+                (End, Enter, middle + limit),
+            ] {
+                desk.key(F8, alt);
+                desk.key(key, none);
+                desk.key(end, none);
+                settle(&mut desk);
+                assert_eq!(line(&desk), expected);
+                fill_the_desktop(&desk, 0, 1, above);
+            }
+            desk.key(F8, alt);
+            desk.key(Left, shift);
+            desk.key(Enter, none);
+            settle(&mut desk);
+            assert_eq!(line(&desk), middle + limit - 1);
+        }
+    }
 }
 
 #[test]

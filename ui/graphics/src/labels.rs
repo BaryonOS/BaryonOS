@@ -265,6 +265,7 @@ catalog! {
     arrange_windows: "Arrange windows", "Vensters schikken";
     windows_beside: "Side by side", "Naast elkaar";
     windows_above: "One above the other", "Boven elkaar";
+    windows_swap: "Swap places", "Plaats wisselen";
     windows_beside_none: "No second window", "Geen tweede venster";
     windows_beside_fixed: "Fixed size", "Vaste grootte";
     windows_beside_room: "No room for both", "Geen plaats voor beide";
@@ -361,6 +362,8 @@ catalog! {
     move_hint: "Move · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Verplaatsen · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
     move_hint_short: "Move · Enter to keep · Esc to cancel", "Verplaatsen · Enter bewaren · Esc terug";
     size_hint: "Size · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Grootte · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
+    divider_hint: "Divider · Arrows 5% · Shift for fine steps · Home/End limits · Enter to keep · Esc to cancel", "Verdeling · Pijlen 5% · Shift voor kleine stappen · Home/End grenzen · Enter bewaren · Esc terug";
+    divider_hint_short: "Split · Home/End · Enter · Esc", "Verdelen · Home/End · Enter · Esc";
     size_hint_short: "Size · Enter to keep · Esc to cancel", "Grootte · Enter bewaren · Esc terug";
     app_stopped: "This app stopped.", "Deze app is gestopt.";
     app_loss: "Unsaved changes may be lost.", "Unsaved changes may be lost.";

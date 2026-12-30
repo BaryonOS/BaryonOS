@@ -1,4 +1,4 @@
-//! Pure read-command bytes; no register access, DMA mapping or authorization.
+//! Pure command bytes; no register access, DMA mapping or authorization.
 //! Caller independently owns the exact PCI function/ECAM/BAR mapping and pinned
 //! exclusive DMA aperture, including disjoint command-list and received-FIS areas.
 //! Address containment (including firmware/RAM bounds) never grants those rights.
@@ -15,6 +15,7 @@ pub enum Error {
 pub struct Geometry {
     sectors: u64,
     sector_bytes: u32,
+    flush_ext: bool,
 }
 impl Geometry {
     pub fn sectors(self) -> u64 {
@@ -22,6 +23,12 @@ impl Geometry {
     }
     pub fn sector_bytes(self) -> u32 {
         self.sector_bytes
+    }
+    /// Advertised support only, never permission to write or flush.
+    /// ATA8-ACS rev4a Table 22, word 83 bit 13; WRITE DMA EXT is mandatory
+    /// for the DMA/LBA48 devices accepted by `parse_identify` (§7.62.1).
+    pub fn write_flush_supported(self) -> bool {
+        self.flush_ext
     }
 }
 
@@ -55,6 +62,7 @@ pub fn parse_identify(bytes: &[u8; 512]) -> Result<Geometry, Error> {
     Ok(Geometry {
         sectors,
         sector_bytes,
+        flush_ext: word(83) & 0x2000 != 0,
     })
 }
 
@@ -76,14 +84,14 @@ impl Range {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Layout {
     pub aperture: Range,
-    /// Exactly 144 bytes, aligned to 128; one PRDT entry.
+    /// Exactly 144 bytes, aligned to 128; space for one PRDT entry.
     pub table: Range,
-    /// Exactly the transfer length, word aligned.
+    /// Exactly the transfer length, word aligned; zero bytes for FLUSH.
     pub data: Range,
     pub supports_64_bit: bool,
 }
 
-/// AHCI1.3.1 §4.2: initialized header and table; W, A, PMP, reset and NCQ clear.
+/// AHCI1.3.1 §4.2: initialized header and table; A, PMP, reset and NCQ clear.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Descriptor {
     pub header: [u8; 32],
@@ -105,6 +113,30 @@ pub fn read(layout: Layout, geometry: Geometry, lba: u64, count: u16) -> Result<
     }
     build(layout, 0x25, lba, count, bytes)
 }
+/// WRITE DMA EXT (ATA8-ACS rev4a §7.62), with the same bounded range as READ.
+/// AHCI1.3.1 §4.2.2 W=1 denotes system-memory-to-device transfer.
+pub fn write(
+    layout: Layout,
+    geometry: Geometry,
+    lba: u64,
+    count: u16,
+) -> Result<Descriptor, Error> {
+    if !geometry.write_flush_supported() {
+        return Err(Error::Geometry);
+    }
+    let mut result = read(layout, geometry, lba, count)?;
+    result.header[0] |= 1 << 6;
+    result.table[2] = 0x35;
+    Ok(result)
+}
+/// FLUSH CACHE EXT (ATA8-ACS rev4a §7.15), with reserved command fields zero.
+/// AHCI1.3.1 §4.2.2 PRDTL=0 prevents any data transfer.
+pub fn flush(layout: Layout, geometry: Geometry) -> Result<Descriptor, Error> {
+    if !geometry.write_flush_supported() {
+        return Err(Error::Geometry);
+    }
+    build(layout, 0xea, 0, 0, 0)
+}
 
 fn build(
     layout: Layout,
@@ -115,7 +147,11 @@ fn build(
 ) -> Result<Descriptor, Error> {
     let aperture_end = layout.aperture.end()?;
     let table_end = layout.table.end()?;
-    let data_end = layout.data.end()?;
+    let data_end = layout
+        .data
+        .start
+        .checked_add(layout.data.bytes)
+        .ok_or(Error::Range)?;
     if layout.table.bytes != 144
         || layout.data.bytes != u64::from(bytes)
         || layout.table.start & 127 != 0
@@ -124,7 +160,7 @@ fn build(
         || table_end > aperture_end
         || layout.data.start < layout.aperture.start
         || data_end > aperture_end
-        || (layout.table.start < data_end && layout.data.start < table_end)
+        || (bytes != 0 && layout.table.start < data_end && layout.data.start < table_end)
         || (!layout.supports_64_bit && (table_end > 1 << 32 || data_end > 1 << 32))
     {
         return Err(Error::Range);
@@ -133,8 +169,9 @@ fn build(
         header: [0; 32],
         table: [0; 144],
     };
-    // CFL=5 dwords, PRDTL=1; PRDBC starts at zero.
-    result.header[0..4].copy_from_slice(&0x0001_0005u32.to_le_bytes());
+    // CFL=5 dwords; PRDBC starts at zero and non-data commands have no PRDT.
+    let flags = if bytes == 0 { 5u32 } else { 0x0001_0005 };
+    result.header[0..4].copy_from_slice(&flags.to_le_bytes());
     result.header[8..16].copy_from_slice(&layout.table.start.to_le_bytes());
     result.table[0] = 0x27; // Register H2D FIS.
     result.table[1] = 0x80; // Command, not control update; direct device.
@@ -146,7 +183,9 @@ fn build(
         result.table[8..11].copy_from_slice(&address[3..6]);
         result.table[12..14].copy_from_slice(&count.to_le_bytes());
     }
-    result.table[128..136].copy_from_slice(&layout.data.start.to_le_bytes());
-    result.table[140..144].copy_from_slice(&(bytes - 1).to_le_bytes());
+    if bytes != 0 {
+        result.table[128..136].copy_from_slice(&layout.data.start.to_le_bytes());
+        result.table[140..144].copy_from_slice(&(bytes - 1).to_le_bytes());
+    }
     Ok(result)
 }

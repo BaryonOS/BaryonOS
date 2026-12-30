@@ -505,6 +505,16 @@ def moments(requests: list) -> list[tuple[int, int]]:
                    for odd in (0, 1)})
 
 
+# What depends on the driver of the target. The full virtio run has the other refusals.
+NIGHTLY = ("occupied", "unused", "token-write", "token-flush", "medium-nvme", "4kn")
+
+
+def tonight(cuts: list, night: int) -> list:
+    """Every fifth power cut, another part each night: five nights in a row take them all.
+    The two halves of one moment follow each other, so each night has both kinds."""
+    return cuts[night % 5::5]
+
+
 def check_account_inputs(path: Path, *, product: Path | None = None) -> None:
     """Bind the nightly scan inputs to the USB image used for account installation."""
     product = rpb.OUT if product is None else product
@@ -514,28 +524,49 @@ def check_account_inputs(path: Path, *, product: Path | None = None) -> None:
         start = esp.PART_START * disk.SECTOR
         source.seek(start)
         end = (esp.PART_END + 1) * disk.SECTOR
+        # Hash install_plan::PIECES in copy order, including all sector padding.
+        digest = hashlib.sha256()
         for offset in range(start, end, 1024 * 1024):
             chunk = image[offset:min(offset + 1024 * 1024, end)]
             if source.read(len(chunk)) != chunk:
                 raise ValueError("the account medium differs from the installer ESP")
+            digest.update(chunk)
         # The FAT payload stops before the end of the aligned firmware partition.
         padding = medium.STORE_START - esp.PART_END - 1
-        if any(install_disk._read(source, esp.PART_END + 1, padding)):
+        tail = install_disk._read(source, esp.PART_END + 1, padding)
+        if any(tail):
             raise ValueError("the account medium has nonzero firmware padding")
+        digest.update(tail)
+        digest.update(install_disk._read(source, medium.STORE_START, 1))
+        release_version = None
         # Installer role 3 is defined by update-core::TARGET_INSTALLER.
         for region, name, role in (("recovery-0", "s2", 3), ("inbox", "i2", disk.TARGET_RELEASE),
                                    ("recovery-inbox", "a2", disk.TARGET_RECOVERY)):
             manifest, payload = disk.REGIONS[region]
             header = (product / f"{name}.bin").read_bytes()
             info = disk.parse_manifest(header, role)
-            actual = install_disk._read(source, medium.STORE_START + manifest, disk.MANIFEST_SECTORS)
-            if not info or actual != header.ljust(len(actual), b"\0"):
+            padded = install_disk._read(source, medium.STORE_START + manifest, disk.MANIFEST_SECTORS)
+            if not info or padded != header.ljust(len(padded), b"\0"):
                 raise ValueError(f"the account medium differs from {name}.bin")
+            if region == "inbox":
+                release_version = info["version"]
             data = (product / f"{name}.elf").read_bytes()
             actual = install_disk._read(source, medium.STORE_START + payload, disk.IMAGE_CAPACITY_SECTORS)
             if (len(data) != info["image_length"] or hashlib.sha256(data).hexdigest() != info["image_sha256"]
                     or actual != data.ljust(len(actual), b"\0")):
                 raise ValueError(f"the account medium differs from {name}.elf")
+            if region in ("inbox", "recovery-inbox"):
+                digest.update(padded)
+                digest.update(actual)
+        digest.update(install_disk._read(source, medium.STORE_START + disk.HEADER_COPY, 1))
+        # Role 4 signs the digest as a 32-byte image. Signature verification stays in the loader.
+        proof = (product / "copy-account.bin").read_bytes()
+        copy = disk.parse_manifest(proof, 4)
+        actual = install_disk._read(source, medium.STORE_START + disk.SLOT_A_MANIFEST, disk.MANIFEST_SECTORS)
+        if (not copy or actual != proof.ljust(len(actual), b"\0") or copy["version"] != release_version
+                or copy["image_length"] != digest.digest_size
+                or copy["image_sha256"] != hashlib.sha256(digest.digest()).hexdigest()):
+            raise ValueError("the account copy does not match copy-account.bin")
 
 
 def check_firmware(source_path: Path, disk: Path, firmware: tuple[int, int]) -> None:
@@ -815,7 +846,7 @@ def require_recovery_stop(serial: bytes, slot: int, *, version: int) -> None:
 
 
 def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int,
-        target: str = "virtio", *, account: bool = False, size: int = SIZE) -> None:
+        target: str = "virtio", *, account: bool = False, size: int = SIZE, night: int | None = None) -> None:
     def bench(name: str) -> Bench:
         return Bench(directory / name, env, qemu, roms, timeout, target)
     # The release from the inbox of the medium, in the first slot.
@@ -994,19 +1025,23 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         one.target.unlink()
         return dict(result, after=upto, odd=odd)
 
+    taken = moments(requests)
+    if night is not None:
+        report["night"], report["all_cuts"] = night, len(taken)
+        taken = tonight(taken, night)
     with ThreadPoolExecutor(3) as pool:
-        jobs = {"occupied": pool.submit(occupied), "unused": pool.submit(unused), "left-over": pool.submit(left_over),
-                "no-answer": pool.submit(no_answer),
-                "token-write": pool.submit(broken, "write"), "token-flush": pool.submit(broken, "flush"), "small": pool.submit(small),
-                "undecided": pool.submit(undecided),
-                "medium-usb": pool.submit(other_bus, "usb"),
-                "medium-nvme": pool.submit(other_bus, "nvme"),
-                "content": pool.submit(content), "no-token": pool.submit(early, "no-token", 2, random=False),
-                "changed-firmware": pool.submit(early, "changed-firmware", 6, bus="usb"),
-                "no-tpm": pool.submit(early, "no-tpm", 1, tpm=False)}
+        cases = {"occupied": occupied, "unused": unused, "left-over": left_over, "no-answer": no_answer,
+                 "token-write": partial(broken, "write"), "token-flush": partial(broken, "flush"), "small": small,
+                 "undecided": undecided, "medium-usb": partial(other_bus, "usb"), "medium-nvme": partial(other_bus, "nvme"),
+                 "content": content, "no-token": partial(early, "no-token", 2, random=False),
+                 "changed-firmware": partial(early, "changed-firmware", 6, bus="usb"),
+                 "no-tpm": partial(early, "no-tpm", 1, tpm=False)}
         if target != "virtio":
-            jobs["4kn"] = pool.submit(early, "4kn", 128, four_kn=True, bus="usb")
-        cuts = [pool.submit(power, *moment) for moment in moments(requests)]
+            cases["4kn"] = partial(early, "4kn", 128, four_kn=True, bus="usb")
+        if night is not None:
+            cases = {name: cases[name] for name in NIGHTLY}
+        jobs = {name: pool.submit(case) for name, case in cases.items()}
+        cuts = [pool.submit(power, *moment) for moment in taken]
         report.update({name: job.result() for name, job in jobs.items()})
         report["cuts"] = [job.result() for job in cuts]
 
@@ -1021,7 +1056,10 @@ def main() -> int:
     parser.add_argument("--target", choices=("virtio", "nvme", "nvme-bridge"), default="virtio",
                         help="Select the QEMU disk for this run. All targets use the same desktop image.")
     parser.add_argument("--disk-32-gib", action="store_true", help="Use a 32 GiB virtio account target.")
+    parser.add_argument("--night", type=int, help="Run the NVMe refusals and one fifth of the power cuts, chosen by this number.")
     args = parser.parse_args()
+    if args.night is not None and (args.account or args.target == "virtio" or args.night < 0):
+        parser.error("--night requires an NVMe target, no --account and a number from 0")
     if args.disk_32_gib and (not args.account or args.target != "virtio" or not 0 < args.timeout <= 300):
         parser.error("--disk-32-gib requires --account, virtio and a positive timeout of at most 300 seconds")
     size = SYSTEM_DISK_BYTES if args.disk_32_gib else SIZE
@@ -1040,7 +1078,7 @@ def main() -> int:
                   release_feature=medium.RELEASE_FEATURE if args.account else FEATURE, passed=False)
     try:
         run(directory, report, env, qemu, (args.bios_rom, args.vga_rom), args.timeout, args.target,
-            account=args.account, size=size)
+            account=args.account, size=size, night=args.night)
         report["passed"] = source_hash() == frozen
     except Exception as error:
         report["error"] = report_error(error)

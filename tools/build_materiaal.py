@@ -14,6 +14,7 @@ from common import BUILD, ROOT, TARGET, run_logged, sha256, sha256_bytes, source
 from run_fpu import private_path, publish, publish_json
 
 SDK_MEMBERS = {"keyring", "volume-docs"}
+DOCUMENT_APPS = {"diagnostics-help", "table-editor", "image-viewer"}
 
 
 def sdk_packages(packages: list, environment: dict):
@@ -61,7 +62,7 @@ def sources(example: Path, environment: dict, features: str) -> set[Path]:
         inputs.add(Path("ui/native/src/session.rs"))
     if example.name in SDK_MEMBERS:
         inputs.add(Path("sdk/examples/window-session/src/init_link.rs"))
-    if example.name in {"diagnostics-help", "table-editor", "image-viewer"}:
+    if example.name in DOCUMENT_APPS:
         inputs.add(Path("sdk/examples/calculator/src/bootstrap.rs"))
     if "test-picture" in features.split(","):
         inputs.add(Path("services/image-codec/fixtures/alpha.png"))
@@ -154,10 +155,20 @@ def native_workspace(example: Path, environment: dict, features: str):
     with TemporaryDirectory(dir=parent) as tmp:
         staged = Path(tmp) / "workspace"
         stage(staged, example, sources(example, environment, features))
-        # Files passes its linker path globally. The other three apps share
-        # dependency flags and pass the script only to the final executable.
-        owner = parent / ("files-" + source_hash(staged) if example.name == "materiaal"
-                          else "document-apps-" + source_hash(ROOT))
+        # Cargo fingerprints the workspace path in --remap-path-prefix. Only
+        # the three document apps need a common path for their shared target.
+        if example.name in DOCUMENT_APPS:
+            owner = parent / ("document-apps-" + source_hash(ROOT))
+        elif example.name == "materiaal":
+            owner = parent / ("files-" + source_hash(staged))
+        else:
+            # Cargo runs from ROOT, outside the staged source and lockfile.
+            inputs = [source_hash(staged)]
+            for name in (".cargo/config.toml", ".cargo/config", "rust-toolchain.toml"):
+                path = private_path(ROOT / name)
+                if path.exists():
+                    inputs.append(name + sha256(private_path(path, regular=True)))
+            owner = parent / ("native-" + sha256_bytes("".join(inputs).encode()))
         try:
             owner.mkdir(mode=0o700)
         except FileExistsError:

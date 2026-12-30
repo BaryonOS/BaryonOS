@@ -341,8 +341,11 @@ pub(super) fn receiving_pid(s: &State) -> u64 {
     not(feature = "test-window-session-net-resolve")
 ))]
 pub(super) fn publish_ready(s: &State) {
+    if !record().publication_pending {
+        return;
+    }
     let peer = receiving_pid(s);
-    if record().publication_pending && peer != 0 {
+    if peer != 0 {
         publish(s, 2 * (epoch() - 1), peer);
         record().publication_pending = false;
     }

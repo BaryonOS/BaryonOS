@@ -1,40 +1,27 @@
-<!-- source: 494475d7 status: ai-verified -->
+<!-- source: 72f51abd status: ai-verified -->
 <header class="wrap app-intro">
-<h1 id="h1">Puis-je déjà passer à Baryon OS ?</h1>
-<p class="lead">Baryon OS fonctionne dans une machine virtuelle de test. Aucune version destinée à un usage quotidien sur votre PC n’est encore disponible.</p>
-<p>Conservez votre installation actuelle. Un essai virtuel réussi ne garantit pas que votre matériel fonctionnera.</p>
-<p><a href="/docs/hardware/">Vérifier la configuration matérielle requise [[i-fwd]]</a></p>
+<h1 id="h1">Ce qui fonctionne et ce qui ne fonctionne pas</h1>
+<p class="lead">Baryon OS fonctionne dans des machines virtuelles, pour des tests. Il n’existe pas encore de version pour un usage quotidien sur votre PC.</p>
+<p>Gardez votre système actuel. Un test dans une machine virtuelle ne montre pas si votre propre matériel fonctionnera.</p>
+<p><a href="/docs/hardware/">Configuration matérielle requise [[i-fwd]]</a></p>
 </header>
 <section id="parts" class="chap" aria-labelledby="h-parts">
-<div class="wrap"><div class="say">
-<h2 id="h-parts">Où en est chaque partie ?</h2>
-<p>La capture du test sous QEMU montre Fichiers et Calculatrice ouverts ensemble. Dans la version de test, Fichiers peut ouvrir tous les documents et transmettre un tableau à Tableur. Tableur n’a alors accès qu’à ce tableau.</p>
-<p><a href="/docs/testing/#example-2">Voir la capture du test [[i-fwd]]</a> · <code>native-window-session-net</code> · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a> · 2026-12-24</p>
-<p>Lors d’un essai distinct dans une machine virtuelle, Baryon OS a été installé sur un disque virtuel vide et a démarré sans le support d’installation.</p>
-<p>Une version de test avec une puce de sécurité virtuelle a permis de créer un compte, de se reconnecter et de rouvrir le travail enregistré.</p>
-<p>Le test a volontairement endommagé le système installé sur une copie du disque virtuel. Baryon OS a démarré à partir de son image de secours sans écrire sur ce disque. Cet essai ne portait pas sur la récupération de documents perdus.</p>
+<div class="wrap">
+<h2 id="h-parts">L’état de chaque partie</h2>
+<p>Tous les résultats ci-dessous proviennent de machines virtuelles. <a href="/docs/testing/#example-2">Voir la capture d’écran du test [[i-fwd]]</a></p>
+<dl class="home-facts"><div><dt>Installation</dt><dd>Un support USB installe le système sur un disque virtuel vide. Le système démarre ensuite depuis ce disque, sans le support. <span class="small">Compte rendu <a href="https://github.com/BaryonOS/BaryonOS/pull/1956">#1956</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/1957">#1957</a></span></dd></div><div><dt>Compte et connexion</dt><dd>Au premier démarrage, vous créez un compte avec un mot de passe. Après un arrêt, vous vous reconnectez et retrouvez votre document enregistré. Il faut pour cela une puce de sécurité ; les tests en ont utilisé une virtuelle. <span class="small">Compte rendu <a href="https://github.com/BaryonOS/BaryonOS/pull/2044">#2044</a></span></dd></div><div><dt>Fichiers</dt><dd>Écrire et ranger des documents texte, y faire des recherches, comparer des versions précédentes et restaurer des documents supprimés. Vous enregistrez vous-même. <span class="small">Compte rendu <a href="https://github.com/BaryonOS/BaryonOS/pull/1876">#1876</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/2127">#2127</a></span></dd></div><div><dt>Tableur</dt><dd>Ouvrir un tableau (CSV) depuis Fichiers, calculer avec des formules et enregistrer. L’application n’a accès qu’à ce tableau. <span class="small">Compte rendu <a href="https://github.com/BaryonOS/BaryonOS/pull/1794">#1794</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/1991">#1991</a></span></dd></div><div><dt>Bureau</dt><dd>Barre des tâches, menu, fenêtres mobiles, thèmes clair et sombre, texte agrandi et clavier à l’écran. Le nouveau design n’y est pas encore.</dd></div><div><dt>Langues</dt><dd>24 langues. L’IA a produit et vérifié les traductions ; aucune personne ne les a relues.</dd></div><div><dt>Récupération</dt><dd>Avec une image du système endommagée, l’ordinateur a démarré depuis sa copie de secours sans écrire sur le disque. L’essai ne portait pas sur les documents perdus. <span class="small">Compte rendu <a href="https://github.com/BaryonOS/BaryonOS/pull/2079">#2079</a></span></dd></div><div><dt>Services en panne</dt><dd>Les services de réseau, de stockage et d’affichage sont remplacés en cas de panne, un nombre limité de fois. <span class="small">Compte rendu <a href="https://github.com/BaryonOS/BaryonOS/pull/1898">#1898</a></span></dd></div><div><dt>Réseau</dt><dd>La version de test obtient une adresse réseau dans la machine virtuelle. L’autorisation par application n’existe que dans des essais.</dd></div><div><dt>L’IA sur votre propre appareil</dt><dd>Un petit calcul a tourné dans une version de test. Aucun vrai modèle ne tourne encore dans le système.</dd></div></dl>
 <p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Essai de récupération du système · 103fecbbef · 2026-12-28</a></p>
-<div id="parts7" class="say">
-<p><b>Le noyau.</b> Les parties prouvées ne forment pas encore un seul système complet.</p>
-<p><b>Documents.</b> Vous enregistrez encore vous-même. Le texte non enregistré peut être perdu lors d’une coupure de courant.</p>
-<p><b>Après une panne.</b> Un service réseau défaillant est remplacé, un nombre limité de fois. La récupération complète qu’exige une version publiée reste à faire.</p>
-<p><b>Bureau et fenêtres.</b> La nouvelle conception n’y est pas encore.</p>
-<p><b>Réseau.</b> Cela a été montré dans une version de test. Les fenêtres qui vous demandent une autorisation n’existent que dans des essais.</p>
-<p><b>Paramètres.</b> Il n’est pas entièrement démontré qu’ils sont conservés après un redémarrage.</p>
-<p><b>Langues et clavier.</b> Cela a été essayé en partie dans un ordinateur de test. Personne n’a relu les traductions.</p>
-<p><b>L’IA sur votre propre appareil.</b> Un petit test de calcul a tourné dans une version de test. Aucun vrai modèle ne tourne encore dans le système.</p>
-</div>
-</div></div></section>
+</div></section>
 <section id="left" class="chap wide" aria-labelledby="h-left">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-left">Que manque-t-il encore pour un usage quotidien ?</h2>
-<p>Pas de date : une chose ne compte qu’une fois prouvée.</p></header>
+<h2 id="h-left">Encore nécessaire pour un usage quotidien</h2>
+<p>Il n’y a pas de date. Une partie ne compte qu’une fois qu’elle est démontrée.</p></header>
 <ul class="plates six small">
 <li class="plan">[[i-device]]<b>Vrais ordinateurs</b></li>
 <li class="plan">[[i-apps]]<b>Applications du quotidien</b></li>
-<li class="plan">[[i-user]]<b>Connexion</b></li>
-<li class="plan">[[i-download]]<b>Installer en toute sécurité</b></li>
+<li class="plan">[[i-user]]<b>Plusieurs personnes sur un ordinateur</b></li>
+<li class="plan">[[i-download]]<b>Installer sur un vrai PC</b></li>
 <li class="plan">[[i-lock]]<b>Stockage chiffré, sur plusieurs appareils</b></li>
 <li class="plan">[[try-undo]]<b>Récupération complète</b></li>
 <li class="plan">[[v-mb-help]]<b>Utilisable par tout le monde</b></li>
@@ -46,7 +33,7 @@
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Ensuite</p><a class="go1" href="/docs/privacy/">
-<h2 id="h-next">Qui peut voir quoi sur vous ?</h2><span>Une application, l’Assistant, le stockage partagé et ce site.</span>[[i-fwd]]</a>
+<h2 id="h-next">Qui peut voir quoi sur vous</h2><span>Une application, l’Assistant, le stockage partagé et ce site.</span>[[i-fwd]]</a>
 <div class="onward">
 <h3>En savoir plus</h3>
 <ul>

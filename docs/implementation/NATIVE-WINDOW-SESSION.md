@@ -133,10 +133,26 @@ than wide, or too narrow for two windows, that order is reversed. The row names 
 other window or says why nothing can happen: this window has a fixed size, there is
 no second window that can change its size, or there is no room for both. Windows on
 opposite halves or quarters share one line, however they got there. Dragging that
-line, or Alt+F8 with the arrows, sizes all of them at once. The line stays between
+line, or Alt+F8 with the arrows, sizes all of them at once. A double click on
+a shared edge centres its divider on the second release. Moving the pointer
+while holding the button instead drags the divider. Cancelling the gesture
+discards the pending click. For a single divider,
+Left or Up reduces the first share and Right or Down increases it. Each step is
+five percent of the available span rounded to the nearest pixel. Shift keeps
+fine adjustment. Home and End preview the two limits. Enter applies the change
+and Escape cancels it. The line stays between
 30 and 70 percent of the desktop, and no window gets smaller than its smallest size.
 It starts in the middle again when a window gets a place there and no other open
 window has one.
+
+The window menu offers **Swap places** when two running windows occupy
+opposite halves and both have finished resizing. The focus stays with the
+same application. The divider stays in place. Equal-sized windows exchange
+positions directly. Otherwise the larger window draws its smaller frame first,
+then the other window draws its larger frame. If the second request is refused,
+the compositor requests the original size of the first window again.
+The command uses the same hit area and label for the pointer and accessibility
+tree. The other menu actions keep their semantic identifiers.
 
 | Message on CONTROL | From, to | Meaning |
 |---|---|---|

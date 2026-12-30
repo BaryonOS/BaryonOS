@@ -7,9 +7,9 @@
 //! the specification the IOMMU refuses an ID beyond its size; QEMU 11.2 does not check that.
 //!
 //! Encodings: AMD I/O Virtualization Technology (IOMMU) Specification, document 48882,
-//! sections 2.2 (tables), 2.4 (commands), 2.5 (events) and 3.4 (registers). The current
-//! text could not be downloaded when this was written; the encodings were compared with
-//! the device model of QEMU 11.2 and have run only there.
+//! revision 3.11 of April 2026, sections 2.2 (tables), 2.4 (commands), 2.5 (events) and
+//! 3.4 (registers). Every constant here was compared with that text (issue #886). The
+//! code has run only on the device model of QEMU 11.2, not on hardware.
 
 use super::{
     flush_table, paging, ptr, table_write, Error, Fault, Frames, Granted, Ordering, Owner,
@@ -36,8 +36,47 @@ const EVENT_LOG: u64 = 1 << 2;
 const COHERENT: u64 = 1 << 10;
 const COMMANDS: u64 = 1 << 12;
 /// How requests travel, and the time limit of an invalidation. Firmware may set these.
-const TRANSPORT: u64 = 1 << 1 | 7 << 5 | 1 << 8 | 1 << 9 | COHERENT | 1 << 11;
+const TRANSPORT: u64 = TUNNEL | 7 << 5 | 1 << 8 | 1 << 9 | COHERENT | 1 << 11;
+/// Also translate what arrives through a HyperTransport tunnel.
+const TUNNEL: u64 = 1 << 1;
+/// Firmware may let only its own source ask for system management mode, and log the rest.
+const SMI_FILTER: u64 = 1 << 22;
+const SMI_LOG: u64 = 1 << 24;
+/// Read-only; the value read means nothing, and 0 is right to write.
+const IGNORED: u64 = 0xf << 18;
+/// Set at reset. It drops stop markers of page requests, which stay off.
+const NO_STOP_MARKERS: u64 = 1 << 41;
 const RUN: u64 = ENABLE | EVENT_LOG | COMMANDS;
+
+/// What to write to turn the IOMMU on, or nothing if it already runs in any mode or has a
+/// bit that this driver does not know. The filter stays; its log goes off, because the
+/// events here are those of the device.
+const fn turned_on(found: u64, tunnel: bool) -> Option<u64> {
+    if found & !(TRANSPORT | IGNORED | NO_STOP_MARKERS | SMI_FILTER | SMI_LOG) != 0 {
+        return None;
+    }
+    let tunnel = if tunnel { TUNNEL } else { 0 };
+    Some(found & !(IGNORED | SMI_LOG) | COHERENT | RUN | tunnel)
+}
+const _: () = {
+    const BASE: u64 = COHERENT | RUN;
+    const fn is(found: u64, tunnel: bool, wanted: u64) -> bool {
+        matches!(turned_on(found, tunnel), Some(value) if value == wanted)
+    }
+    assert!(is(0, false, BASE) && is(0, true, BASE | TUNNEL));
+    assert!(is(TUNNEL, false, BASE | TUNNEL));
+    assert!(is(NO_STOP_MARKERS, false, BASE | NO_STOP_MARKERS));
+    assert!(is(SMI_FILTER | SMI_LOG, false, BASE | SMI_FILTER));
+    assert!(is(0xf << 18, false, BASE));
+    // Every other bit refuses, as the unit itself, its logs, page requests, guests and
+    // more than one table do.
+    let mut bit = 0;
+    while bit < 64 {
+        let known = 0x0000_0200_017c_0fe2 & 1u64 << bit != 0;
+        assert!(turned_on(1 << bit, false).is_some() == known);
+        bit += 1;
+    }
+};
 /// "Invalidate all" is one command.
 const INVALIDATE_ALL: u64 = 1 << 6;
 /// Event overflow, event log running, commands running.
@@ -57,7 +96,8 @@ const SNOOP: u64 = 1 << 60;
 const fn level(next: u64) -> u64 {
     next << 9
 }
-/// Interrupts of this device end here; none passes through.
+/// Interrupts of this device end here. Only one that asks for system management mode (SMI)
+/// passes: an entry cannot stop it, only the SMI filter can, if the firmware set that up.
 const NO_INTERRUPTS: u64 = 1;
 const DENIED_DOMAIN: u64 = 1;
 const DOMAIN: u64 = 2;
@@ -87,16 +127,15 @@ impl Iommu {
         requester: usize,
         grants: &[Granted],
     ) -> Result<Self, Error> {
+        // An IOMMU without this register gives no sure answer here. If it does not know the
+        // command, it stops at it, and the start fails.
         if registers.read64(FEATURES) & INVALIDATE_ALL == 0 {
             return Err(Error::Unsupported);
         }
         // No takeover of an IOMMU that already runs, in any mode, or that lets a range
         // through.
-        let control = registers.read64(CONTROL);
-        if control & !TRANSPORT != 0
-            || registers.read64(STATUS) & RUNNING != 0
-            || registers.read64(EXCLUSION) != 0
-        {
+        let control = turned_on(registers.read64(CONTROL), unit.tunnel).ok_or(Error::Busy)?;
+        if registers.read64(STATUS) & RUNNING != 0 || registers.read64(EXCLUSION) != 0 {
             return Err(Error::Busy);
         }
         let mut owned = [0; FRAMES];
@@ -143,6 +182,8 @@ impl Iommu {
         for register in [COMMAND_HEAD, COMMAND_TAIL, EVENT_HEAD, EVENT_TAIL] {
             registers.write64(register, 0);
         }
+        // An overflow of before; writing the bit clears it.
+        registers.write64(STATUS, OVERFLOW);
         if registers.read64(DEVICE_TABLE) != device_table | 1
             || registers.read64(COMMAND_BASE) != commands | LENGTH
             || registers.read64(EVENT_BASE) != events | LENGTH
@@ -162,7 +203,7 @@ impl Iommu {
         };
         // The commands work only while the IOMMU is on. Until the first completion it may
         // still use what it kept from the firmware; no device of ours can send yet.
-        iommu.registers.write64(CONTROL, control | COHERENT | RUN);
+        iommu.registers.write64(CONTROL, control);
         if !iommu.enabled() {
             return Err(Error::Status);
         }

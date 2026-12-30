@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "09d6321d476a719993b087bdf01a19e44dde5f30",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-orbital-kernel-membership",
+  "task": "Check the listed user programs against the kernel in the Orbital release input gate",
+  "previous_score": 49,
+  "summary": "R03 remains open. The host gate rejected a stale application with matching build output and dependency information. Replaying a retained native-window-session-net build accepted all 14 listed user binaries. A one-byte change in the kernel copy of Calculator was rejected even after the test manifest received the changed kernel digest. This establishes inclusion for the listed bytes only. Completeness, execution and hardware acceptance require other evidence."
+}

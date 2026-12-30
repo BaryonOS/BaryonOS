@@ -18,6 +18,18 @@ kernel and loader match their manifest. Native Sheets and installed preference
 checks remain required on this exact combination; earlier results keep their
 original source bindings. No criterion or score is accepted by this source join.
 See the [assessment](progress/assessments/2026-12-29-personal-preferences-accepted-main.json).
+## AHCI write/flush component — 29 December 2026
+
+The separate opt-in AHCI `Writer` adds bounded WRITE DMA EXT and real FLUSH CACHE
+EXT while keeping the default `Reader` read-only. The adapter assertion is not
+independent authorization; the platform caller still owns target, grant,
+generation and DMA lifetime enforcement. Forty-eight host tests and four
+stopped-CPU QEMU controller tests pass, including full synthetic-disk comparison,
+revocation, completion faults and quiesce/reattach. Clippy, bare x86_64 build,
+formatting and progress checks pass. This does not establish a native-kernel,
+product, IOMMU or physical route. Slow FLUSH may exceed the unchanged poll bound;
+uncertain outcomes retain ownership. The score remains 49/100; see the
+[component assessment](progress/assessments/2026-12-29-ahci-write-flush.json).
 
 ## TEST compositor retirement — 29 December 2026
 

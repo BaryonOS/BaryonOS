@@ -1,4 +1,5 @@
-//! Bounded controller-local ATA reads. No platform discovery or authority grant.
+//! Bounded controller-local ATA I/O. Reader stays read-only; opt-in Writer is
+//! separate. No platform discovery or authority grant.
 use crate::command;
 use driver_core::PciDeviceDescriptor;
 
@@ -38,6 +39,32 @@ pub trait Access: Sized + 'static {
     fn store(&mut self, page: Page, offset: usize, bytes: &[u8]) -> bool;
     fn publish(&mut self);
 }
+/// Trusted adapter assertion for WRITE and FLUSH on the currently identified
+/// target, not an independent proof of permission. The caller must enforce the
+/// exact target, grant and generation independently of PCI/BAR/DMA/geometry.
+/// This assertion and the inherited exclusive ownership must remain valid
+/// throughout each synchronous operation and uncertain in-flight DMA. Revocation
+/// requires retaining/quiescing that ownership, not freeing its pages.
+pub trait WriteAccess: Access {
+    fn write_authorized(&self) -> bool;
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WriteError {
+    Denied,
+    Unsupported,
+    /// This call was refused before execution. Error::Uncertain reports an
+    /// existing fault latch; refusal does not establish controller reusability.
+    Refused(Error),
+    /// Execution failed and safe controller/DMA reuse is unproven, even when
+    /// PxCI was not written. Retain ownership until verified quiescence.
+    /// This does not imply command submission or a change to disk contents.
+    Uncertain(Error),
+}
+/// Opt-in controller-local writes; neither this type nor feature bits grant
+/// platform, kernel, IOMMU or application permissions. Default Reader stays read-only.
+pub struct Writer<A: WriteAccess> {
+    reader: Reader<A>,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -61,6 +88,13 @@ pub enum InitError<A: Access> {
     Retained(Error, Reader<A>),
 }
 
+/// Default read-only API, even when its adapter also implements WriteAccess.
+/// ```compile_fail,E0599
+/// use baryon_os_ahci::reader::{Access, Reader};
+/// fn cannot_write<A: Access>(reader: &mut Reader<A>) {
+///     reader.write(0, 1, &[0; 512]);
+/// }
+/// ```
 pub struct Reader<A: Access> {
     access: Option<A>,
     mapped: u64,
@@ -276,11 +310,16 @@ impl<A: Access> Reader<A> {
             supports_64_bit: self.wide,
         }
     }
-    fn execute(&mut self, descriptor: command::Descriptor, bytes: usize) -> Result<(), Error> {
+    fn execute(
+        &mut self,
+        descriptor: command::Descriptor,
+        bytes: usize,
+        input: Option<&[u8]>,
+    ) -> Result<(), Error> {
         if self.faulted {
             return Err(Error::Uncertain);
         }
-        let result = self.execute_inner(descriptor, bytes);
+        let result = self.execute_inner(descriptor, bytes, input);
         if result.is_err() {
             self.faulted = true;
         }
@@ -290,6 +329,7 @@ impl<A: Access> Reader<A> {
         &mut self,
         descriptor: command::Descriptor,
         bytes: usize,
+        input: Option<&[u8]>,
     ) -> Result<(), Error> {
         let expected = self.pci_command | 4;
         if self.access().command() != Some(expected)
@@ -311,10 +351,17 @@ impl<A: Access> Reader<A> {
         {
             return Err(Error::Io);
         }
+        if let Some(input) = input {
+            if input.len() != bytes || !self.access().store(Page::Data, 0, input) {
+                return Err(Error::Io);
+            }
+        }
         self.set(self.base + 0x10, u32::MAX)?;
         self.access().publish();
+        self.active_control()?;
         self.set(self.base + 0x38, 1)?;
         for _ in 0..POLLS {
+            self.active_control()?;
             let ci = self.reg(self.base + 0x38)?;
             if ci & !1 != 0
                 || self.reg(self.base + 0x34)? != 0
@@ -328,6 +375,7 @@ impl<A: Access> Reader<A> {
                     return Err(Error::Status);
                 }
                 self.access().publish();
+                self.active_control()?;
                 let mut count = [0; 4];
                 let mut fis = [0; 20];
                 if !self.access().load(Page::List, 4, &mut count)
@@ -349,10 +397,19 @@ impl<A: Access> Reader<A> {
         }
         Err(Error::Timeout)
     }
+    fn active_control(&mut self) -> Result<(), Error> {
+        if self.access().command() != Some(self.pci_command | 4)
+            || self.reg(4)? & 0x8000_0001 != 0x8000_0000
+            || self.reg(self.base + 0x18)? & 0x11 != 0x11
+        {
+            return Err(Error::Status);
+        }
+        Ok(())
+    }
     pub fn identify(&mut self) -> Result<command::Geometry, Error> {
         self.geometry = None;
         let descriptor = command::identify(self.layout(512)).map_err(|_| Error::Request)?;
-        self.execute(descriptor, 512)?;
+        self.execute(descriptor, 512, None)?;
         let mut bytes = [0; 512];
         if !self.access().load(Page::Data, 0, &mut bytes) {
             self.faulted = true;
@@ -372,7 +429,7 @@ impl<A: Access> Reader<A> {
         }
         let descriptor =
             command::read(self.layout(bytes), geometry, lba, count).map_err(|_| Error::Request)?;
-        self.execute(descriptor, bytes)?;
+        self.execute(descriptor, bytes, None)?;
         let mut data = [0; 4096];
         if !self.access().load(Page::Data, 0, &mut data[..bytes]) {
             self.faulted = true;
@@ -434,6 +491,64 @@ impl<A: Access> Reader<A> {
             Ok(()) => Ok(self.access.take().unwrap()),
             Err(e) => Err((e, self)),
         }
+    }
+}
+impl<A: WriteAccess> Writer<A> {
+    /// Consumes an already identified Reader. Refusal returns the unchanged Reader;
+    /// no new DMA, register or PCI mutation is performed during this conversion.
+    pub fn from_identified(reader: Reader<A>) -> Result<Self, (WriteError, Reader<A>)> {
+        if let Err(error) = Self::admission(&reader) {
+            return Err((error, reader));
+        }
+        Ok(Self { reader })
+    }
+    fn admission(reader: &Reader<A>) -> Result<command::Geometry, WriteError> {
+        if !reader.access.as_ref().unwrap().write_authorized() {
+            return Err(WriteError::Denied);
+        }
+        if reader.faulted {
+            return Err(WriteError::Refused(Error::Uncertain));
+        }
+        let geometry = reader
+            .geometry
+            .ok_or(WriteError::Refused(Error::Geometry))?;
+        if !geometry.write_flush_supported() {
+            return Err(WriteError::Unsupported);
+        }
+        Ok(geometry)
+    }
+    pub fn write(&mut self, lba: u64, count: u16, input: &[u8]) -> Result<(), WriteError> {
+        let geometry = Self::admission(&self.reader)?;
+        let bytes = usize::from(count)
+            .checked_mul(geometry.sector_bytes() as usize)
+            .ok_or(WriteError::Refused(Error::Request))?;
+        if bytes != input.len() || bytes > 4096 {
+            return Err(WriteError::Refused(Error::Request));
+        }
+        let descriptor = command::write(self.reader.layout(bytes), geometry, lba, count)
+            .map_err(|_| WriteError::Refused(Error::Request))?;
+        self.reader
+            .execute(descriptor, bytes, Some(input))
+            .map_err(WriteError::Uncertain)
+    }
+    /// Always issues a real FLUSH CACHE EXT; absence of a reported cache does not
+    /// silently turn this into a successful no-op. The existing poll bound may
+    /// expire on a slow device; that remains an uncertain outcome.
+    pub fn flush(&mut self) -> Result<(), WriteError> {
+        let geometry = Self::admission(&self.reader)?;
+        let descriptor = command::flush(self.reader.layout(0), geometry)
+            .map_err(|_| WriteError::Refused(Error::Request))?;
+        self.reader
+            .execute(descriptor, 0, None)
+            .map_err(WriteError::Uncertain)
+    }
+    pub fn read(&mut self, lba: u64, count: u16, out: &mut [u8]) -> Result<(), Error> {
+        self.reader.read(lba, count, out)
+    }
+    pub fn finish(self) -> Result<A, (Error, Self)> {
+        self.reader
+            .finish()
+            .map_err(|(error, reader)| (error, Self { reader }))
     }
 }
 impl<A: Access> Drop for Reader<A> {

@@ -62,11 +62,16 @@ pub(in super::super) fn audit_process(slot: usize, paging: &Paging) {
         "language file window"
     );
 }
+/// The tick of the last look at every reader; between two ticks only the process that just
+/// ran can have changed its own page.
+static LOOKED: AtomicU64 = AtomicU64::new(u64::MAX);
 /// An app that refuses the file goes on in English and sets its length to 0.
 pub(super) fn poll(s: &State) {
+    let all = LOOKED.swap(s.ticks, Relaxed) != s.ticks;
     for (slot, reader) in READERS.iter().enumerate() {
         let p = &s.processes[slot];
-        if reader.load(Relaxed) == p.pid
+        if (all || s.current == slot)
+            && reader.load(Relaxed) == p.pid
             && p.status != Status::Dead
             && word(s, slot, LENGTH_WORD) == 0
         {

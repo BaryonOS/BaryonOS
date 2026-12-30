@@ -246,7 +246,8 @@ class InstalledDisk(unittest.TestCase):
                     payload = name.encode() + bytes(8)
                     manifest = bytearray(disk.MANIFEST_LEN)
                     manifest[:8] = disk.MANIFEST_MAGIC
-                    struct.pack_into("<IIIQQ", manifest, 8, disk.FORMAT_VERSION, kind, len(payload), 2, 0)
+                    version = {"i2": 7, "a2": 8, "s2": 2}[name]
+                    struct.pack_into("<IIIQQ", manifest, 8, disk.FORMAT_VERSION, kind, len(payload), version, 0)
                     manifest[36:68] = runner.hashlib.sha256(payload).digest()
                     for sector, (suffix, data) in zip(disk.REGIONS[role], ((".bin", manifest), (".elf", payload))):
                         (Path(folder) / (name + suffix)).write_bytes(data)
@@ -254,6 +255,24 @@ class InstalledDisk(unittest.TestCase):
                         target.seek(offset)
                         target.write(data)
                         offsets.append(offset)
+            # Build the copy proof independently from the final padded sectors.
+            base = medium.STORE_START * disk.SECTOR
+            slot = (disk.MANIFEST_SECTORS + disk.IMAGE_CAPACITY_SECTORS) * disk.SECTOR
+            with path.open("r+b") as target:
+                digest = runner.hashlib.sha256(target.read(base + disk.SECTOR))
+                target.seek(base + disk.INBOX_MANIFEST * disk.SECTOR)
+                digest.update(target.read(2 * slot))
+                target.seek(base + disk.HEADER_COPY * disk.SECTOR)
+                digest.update(target.read(disk.SECTOR))
+                proof = bytearray(manifest)
+                struct.pack_into("<IIQ", proof, 12, 4, digest.digest_size, 7)
+                proof[36:68] = runner.hashlib.sha256(digest.digest()).digest()
+                proof_path = Path(folder) / "copy-account.bin"
+                proof_path.write_bytes(proof)
+                start = base + disk.SLOT_A_MANIFEST * disk.SECTOR
+                target.seek(start)
+                target.write(proof)
+                offsets.extend([base, base + disk.HEADER_COPY * disk.SECTOR, start + 100, start + len(proof)])
             runner.check_account_inputs(path)
             for offset in offsets:
                 with self.subTest(offset=offset), path.open("r+b") as target:
@@ -266,6 +285,20 @@ class InstalledDisk(unittest.TestCase):
                         runner.check_account_inputs(path)
                     target.seek(offset)
                     target.write(original)
+            # Matching files and sectors alone do not prove the right copy or version.
+            for index in (16, 20, 36):
+                changed = proof.copy()
+                changed[index] ^= 1
+                proof_path.write_bytes(changed)
+                with path.open("r+b") as target:
+                    target.seek(start)
+                    target.write(changed)
+                with self.subTest(index=index), self.assertRaises(ValueError):
+                    runner.check_account_inputs(path)
+            proof_path.write_bytes(proof)
+            with path.open("r+b") as target:
+                target.seek(start)
+                target.write(proof)
             # Removing a terminal zero leaves the padded slot identical.
             (Path(folder) / "a2.elf").write_bytes(payload[:-1])
             with self.assertRaises(ValueError):
@@ -570,6 +603,21 @@ class PowerCuts(unittest.TestCase):
         self.assertEqual({upto for upto, _ in runner.moments(many)}, {1, 3, 4, 9, 10, 15, 16})
         with self.assertRaises(ValueError):
             runner.moments(self.requests(log(WRITES[:3])))
+
+    def test_five_nights_take_every_cut_once_and_each_night_both_halves(self):
+        cuts = [(upto, odd) for upto in range(18) for odd in (0, 1)]
+        nights = [runner.tonight(cuts, night) for night in range(7, 12)]
+        self.assertEqual(sorted(cut for night in nights for cut in night), cuts)
+        for night in nights:
+            self.assertEqual({odd for _, odd in night}, {0, 1})
+
+    def test_a_night_is_a_run_on_nvme_without_an_account(self):
+        args = ["installer", "--bios-rom", "bios", "--vga-rom", "vga", "--night", "3"]
+        for invalid in ([], ["--target", "nvme", "--account"], ["--target", "nvme", "--night", "-1"]):
+            with unittest.mock.patch.object(sys, "argv", args + invalid), unittest.mock.patch.object(sys, "stderr"), \
+                    self.assertRaises(SystemExit) as exc:
+                runner.main()
+            self.assertEqual(exc.exception.code, 2)
 
     def test_another_log_or_request_is_refused(self):
         for data in (log(WRITES, magic=1), log(WRITES, flags=4)):

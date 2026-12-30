@@ -1255,6 +1255,63 @@ fn the_window_menu_has_the_same_rows_for_pointer_and_keyboard() {
 }
 
 #[test]
+fn paired_window_menu_keeps_action_ids_and_swaps_at_the_announced_bounds() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_surface_protocol::RESIZE_EPOCH;
+    use PhysicalKey::{Down, Enter, Space};
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    scene.select(0).unwrap();
+    let mut menu = press(Space);
+    menu.modifiers.left_alt = true;
+    let tap = |scene: &mut Scene, damage: &mut Damage, mut event: KeyboardEvent| {
+        scene.palette_key(event, damage).unwrap();
+        event.action = KeyAction::Release;
+        scene.palette_key(event, damage).unwrap();
+    };
+    tap(&mut scene, &mut damage, menu);
+    assert!(find(&nodes(&scene), sem1::WINDOW_MENU_SWAP).is_none());
+    for key in [Down, Down, Enter] {
+        tap(&mut scene, &mut damage, press(key));
+    }
+    // Acknowledge both new surfaces. This test observes menu semantics only.
+    for _ in 0..2 {
+        let index = usize::from(scene.take_size_request(|_| true).unwrap()[1]);
+        let epoch = scene.windows[index].geometry.epoch + RESIZE_EPOCH;
+        scene.bind_size(index, epoch).unwrap();
+        scene.finish_size(index, &mut damage);
+    }
+    let before = [0, 1].map(|i| scene.frame(i));
+    tap(&mut scene, &mut damage, menu);
+    let tree = nodes(&scene);
+    let swap = find(&tree, sem1::WINDOW_MENU_SWAP).unwrap();
+    assert_eq!(swap.label, UI.windows_swap);
+    assert_eq!(swap.role, Role::MenuItem);
+    assert_eq!(swap.parent, sem1::WINDOW_MENU);
+    assert!(swap.states.contains(States::ENABLED));
+    let focus = find(&tree, sem1::WINDOW_MENU_ITEM + 3).unwrap();
+    let close = find(&tree, sem1::WINDOW_MENU_ITEM + 4).unwrap();
+    assert_eq!(focus.label, UI.focus_window);
+    assert_eq!(close.label, UI.close_window);
+    let b = swap.bounds;
+    assert!(b.y < focus.bounds.y && focus.bounds.y < close.bounds.y);
+    for down in [true, false] {
+        scene
+            .mouse_with_damage(
+                b.x + b.width / 2,
+                b.y + b.height / 2,
+                down,
+                down,
+                &mut damage,
+            )
+            .unwrap();
+    }
+    assert!(!scene.window_menu_is_open());
+    assert_eq!([1, 0].map(|i| scene.frame(i)), before);
+    assert_eq!(scene.focused, 0);
+}
+
+#[test]
 fn a_lock_never_exposes_a_stale_window_menu() {
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
     let mut damage = Damage::new(1280, 720).unwrap();

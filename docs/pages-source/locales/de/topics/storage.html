@@ -1,37 +1,36 @@
-<!-- source: a71b39b8 status: ai-verified -->
-<header class="wrap app-intro" id="part-2">
-<h1 id="h1">Wo speichere ich meine Arbeit?</h1>
-<p class="lead">Vielleicht möchtest du eine Kopie auf einem zweiten Gerät speichern. Wer kann deine Dateien lesen, wenn das Gerät jemand anderem gehört?</p>
-<p class="label plan">Geplant. Geräte koppeln geht noch nicht</p>
-<p>Dein PC soll die Kopie vor dem Senden verschlüsseln. Bewahre eine unabhängige Sicherung auf und prüfe, ob du sie wiederherstellen kannst.</p>
-<p>Eigener Speicher zu Hause heißt oft NAS: ein Computer, der Dateien für andere Geräte aufbewahrt. Er kann auch bei Familie oder Freunden stehen.</p>
-<p>Wer ihn betreut, kann den Platz begrenzen, den Zugriff beenden und die Kopie entfernen, bekommt aber keine Schlüssel und kann die Dateien auf deinem Gerät nicht löschen.</p>
+<!-- source: b2dd880f status: ai-verified -->
+<header class="wrap app-intro" id="part-1">
+<h1 id="h1">Wo deine Dateien liegen</h1>
+<p class="lead">Deine Dateien liegen auf der Festplatte deines eigenen Computers. Du kannst sie ohne Internet öffnen und bearbeiten.</p>
+<p class="label is">Funktioniert teilweise in einer virtuellen Maschine</p>
+<dl class="home-facts"><div><dt>Ein Speicherdienst</dt><dd>Alle Apps speichern über denselben Dienst. Er bewahrt die Datei, ihre Eigenschaften und frühere Versionen auf.</dd></div><div><dt>Frühere Versionen</dt><dd>Dateien bewahrt bis zu zwei frühere Versionen eines Dokuments auf. Du kannst sie mit der aktuellen vergleichen und eine wiederherstellen.</dd></div><div><dt>Zuletzt gelöscht</dt><dd>Ein gelöschtes Dokument kommt nach „Zuletzt gelöscht“. Du kannst es wiederherstellen, bis du diese Liste leerst.</dd></div><div><dt>Speichern</dt><dd>Du speicherst von Hand. Die App meldet erst dann „gespeichert“, wenn die Festplatte es bestätigt hat.</dd></div><div><dt>Stromausfall beim Speichern</dt><dd>Du behältst entweder die vollständige alte oder die vollständige neue Version. Nicht gespeicherter Text geht verloren.</dd></div></dl>
 </header>
-<section id="part-1" class="chap" aria-labelledby="h-part-1">
+<section id="part-2" class="chap" aria-labelledby="h-part-2">
 <div class="wrap"><div class="say">
-<h2 id="h-part-1">„Gespeichert“ nur, wenn es stimmt</h2>
-<p>Deine Arbeit liegt auf deinem eigenen Gerät. Du sollst ohne Internet weitermachen können.</p>
-<p class="label is">Läuft teilweise in einem Testcomputer</p>
-<p>Ein Speicherdienst für alle Apps, mit Eigenschaften und früheren Versionen. Fällt mittendrin der Strom aus, soll die alte Datei noch da sein.</p>
+<h2 id="h-part-2">Eine Kopie auf einem zweiten Gerät</h2>
+<p class="label plan">Entworfen. Geräte lassen sich noch nicht koppeln</p>
+<p>Dein Computer verschlüsselt die Kopie, bevor er sie an ein Speichergerät sendet, oft NAS genannt. Dieses Gerät kann bei dir zu Hause oder bei Familie oder Freunden stehen.</p>
+<p>Wer es betreut, kann den Platz begrenzen, den Zugriff beenden und die Kopie entfernen. Diese Person bekommt keine Schlüssel und kann die Dateien auf deinem eigenen Gerät nicht löschen.</p>
+<p>Eine unabhängige Sicherung brauchst du trotzdem. Prüfe, ob du sie wiederherstellen kannst.</p>
 </div></div></section>
 <section id="part-3" class="chap" aria-labelledby="h-part-3">
 <div class="wrap"><div class="say">
-<h2 id="h-part-3">Oder bei einem Anbieter deiner Wahl</h2>
+<h2 id="h-part-3">Eine Kopie bei einem Anbieter deiner Wahl</h2>
 <p class="label plan">Entworfen. Noch ist kein Anbieter angebunden</p>
-<p>Der Anbieter könnte weiterhin die Dateigröße, die Übertragungszeit und deine IP-Adresse sehen. Der Schlüssel bliebe auf deinem Computer.</p>
+<p>Der Anbieter sieht die Dateigröße, den Zeitpunkt der Übertragung und deine IP-Adresse. Der Schlüssel bleibt auf deinem Computer.</p>
 <p>Verlierst du alle deine Schlüssel, kann niemand mehr die Kopie lesen, auch das Team von Baryon OS nicht.</p>
-<p>Es gibt keine stille Ausweichlösung: Das System soll sagen, wenn eine Kopie fehlgeschlagen ist.</p>
+<p>Schlägt eine Kopie fehl, meldet das System es. Es wechselt nie von selbst zu einem anderen Anbieter.</p>
 </div></div></section>
 <section id="part-4" class="chap" aria-labelledby="h-part-4">
 <div class="wrap"><div class="say">
-<h2 id="h-part-4">Zweimal geändert? Du wählst</h2>
+<h2 id="h-part-4">Eine Datei, die auf zwei Geräten geändert wurde</h2>
 <p class="label plan">Geplant</p>
-<p>Dein Computer entscheidet nicht heimlich für dich. Die andere Version bleibt erhalten.</p>
-<p>Wird das Senden unterbrochen oder ist der Platz voll, soll dein Gerät das sagen und später weitermachen. Mehrere Geräte zusammen: Das ist noch nicht fertig.</p>
+<p>Beide Versionen bleiben erhalten, und du wählst, mit welcher du weiterarbeitest. Wird das Senden unterbrochen oder ist der Platz voll, meldet dein Gerät es und versucht es später erneut.</p>
 <p>Lies die Entwürfe: <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS und Internet</a>, <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">verschlüsselter Objektspeicher</a>.</p>
 </div></div></section>
 <section id="next" class="chap" aria-labelledby="h-next">
 <div class="wrap"><div class="say">
-<h2 id="h-next">Wer kann deine Dateien sehen?</h2>
-<p><a class="go1" href="/docs/privacy/">Wer kann deine Dateien sehen? [[i-fwd]]</a></p>
+<h2 id="h-next">Wer deine Dateien sehen kann</h2>
+<p>Was eine App, ein Speicheranbieter und diese Website sehen können.</p>
+<p><a class="go1" href="/docs/privacy/">Wer deine Dateien sehen kann [[i-fwd]]</a></p>
 </div></div></section>

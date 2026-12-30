@@ -440,6 +440,7 @@ class ImageSbomTests(unittest.TestCase):
         (self.dir / "a2.elf").write_bytes(b"release")
         for name in ("s2", "i2", "a2"):
             (self.dir / f"{name}.bin").write_bytes(b"role")
+        (self.dir / "copy-account.bin").write_bytes(b"copy proof")
         return check
 
     def test_account_inventory_binds_three_roles_and_the_medium(self):
@@ -452,6 +453,16 @@ class ImageSbomTests(unittest.TestCase):
             kernel, = [c for c in doc["components"] if c["bom-ref"] == "esp:kernel.elf"]
             data = b"installer" if role == "installer" else b"release"
             self.assertEqual(kernel["hashes"][0]["content"], hashlib.sha256(data).hexdigest())
+
+    def test_account_rejects_missing_copy_proof_without_stale_output(self):
+        check = self.account_fixture()
+        (self.dir / "copy-account.bin").unlink()
+        out = self.dir / "old.json"
+        out.write_text("stale")
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(image_sbom.main(["--account-medium", "--output", str(out)]), 1)
+        check.assert_not_called()
+        self.assertFalse(out.exists())
 
     def test_account_rejects_a_different_recovery_without_stale_output(self):
         self.account_fixture()
@@ -483,7 +494,8 @@ class ImageSbomTests(unittest.TestCase):
     def test_account_inventory_uses_only_the_checked_payloads(self):
         check = self.account_fixture()
 
-        def replace(path, **kwargs):
+        def replace(path, *, product):
+            self.assertEqual((product / "copy-account.bin").read_bytes(), b"copy proof")
             (self.dir / "i2.elf").write_bytes(b"later build")
             (self.dir / "esp-installer/EFI/BOOT/BOOTX64.EFI").write_bytes(b"later loader")
 

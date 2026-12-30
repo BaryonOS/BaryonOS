@@ -971,6 +971,9 @@
   "windows_above": {
    "text": "One above the other"
   },
+  "windows_swap": {
+   "text": "Swap places"
+  },
   "windows_beside_none": {
    "text": "No second window"
   },
@@ -1382,6 +1385,12 @@
   },
   "size_hint": {
    "text": "Size · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel"
+  },
+  "divider_hint": {
+   "text": "Divider · Arrows 5% · Shift for fine steps · Home/End limits · Enter to keep · Esc to cancel"
+  },
+  "divider_hint_short": {
+   "text": "Split · Home/End · Enter · Esc"
   },
   "size_hint_short": {
    "text": "Size · Enter to keep · Esc to cancel"

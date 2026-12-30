@@ -1,6 +1,6 @@
 use baryon_os_ahci::{
     command::Range,
-    reader::{Access, Error, InitError, Page, Reader},
+    reader::{Access, Error, InitError, Page, Reader, WriteAccess, WriteError, Writer},
 };
 use driver_core::{PciAddress, PciDeviceDescriptor};
 use std::{
@@ -18,6 +18,10 @@ enum Mode {
     LateFlags,
     LateDecode,
     LateReset,
+    CompletionDecode,
+    CompletionReset,
+    PostCompletionDecode,
+    PostCompletionReset,
     Count,
     Fis,
     Status,
@@ -40,6 +44,11 @@ struct State {
     fail: Option<usize>,
     mode: Mode,
     trace: Vec<String>,
+    authorized: bool,
+    flush_supported: bool,
+    logical_bytes: usize,
+    writes: Vec<Vec<u8>>,
+    flushes: usize,
 }
 impl State {
     fn mutate(&mut self, entry: String) -> bool {
@@ -51,22 +60,45 @@ impl State {
         if self.mode == Mode::Timeout {
             return;
         }
-        let n = u32::from_le_bytes(self.pages[2][140..144].try_into().unwrap()) as usize + 1;
+        let opcode = self.pages[2][2];
+        let n = if opcode == 0xea {
+            assert_eq!(&self.pages[0][..4], &[5, 0, 0, 0]);
+            assert!(self.pages[2][128..].iter().all(|v| *v == 0));
+            0
+        } else {
+            let flags = if opcode == 0x35 { 0x45 } else { 5 };
+            assert_eq!(&self.pages[0][..4], &[flags, 0, 1, 0]);
+            u32::from_le_bytes(self.pages[2][140..144].try_into().unwrap()) as usize + 1
+        };
         assert!(n <= 4096);
-        assert_eq!(&self.pages[0][..4], &[5, 0, 1, 0]);
-        match self.pages[2][2] {
+        match opcode {
             0xec => {
                 assert_eq!(n, 512);
-                for (i, v) in [(0, 0x40u16), (49, 0x300), (83, 0x4400), (106, 0x4000)] {
+                let features = if self.flush_supported { 0x6400 } else { 0x4400 };
+                let size = if self.logical_bytes == 4096 {
+                    0x5000
+                } else {
+                    0x4000
+                };
+                for (i, v) in [(0, 0x40u16), (49, 0x300), (83, features), (106, size)] {
                     self.pages[3][i * 2..i * 2 + 2].copy_from_slice(&v.to_le_bytes());
+                }
+                if self.logical_bytes == 4096 {
+                    self.pages[3][234..236].copy_from_slice(&2048u16.to_le_bytes());
                 }
                 self.pages[3][200..208].copy_from_slice(&1024u64.to_le_bytes());
             }
             0x25 => self.pages[3][..n].fill(0x6a),
+            0x35 => {
+                let count = u16::from_le_bytes(self.pages[2][12..14].try_into().unwrap());
+                assert_eq!(n, usize::from(count) * self.logical_bytes);
+                self.writes.push(self.pages[3][..n].to_vec());
+            }
+            0xea => self.flushes += 1,
             op => panic!("unexpected opcode {op:x}"),
         }
         let count = if self.mode == Mode::Count {
-            0
+            n as u32 + 1
         } else {
             n as u32
         };
@@ -82,6 +114,12 @@ impl State {
             self.regs.insert(0x134, 1);
         }
         self.regs.insert(0x138, 0);
+        if self.mode == Mode::CompletionDecode {
+            self.command &= !2;
+        }
+        if self.mode == Mode::CompletionReset {
+            self.regs.clear();
+        }
     }
 }
 struct Fake {
@@ -91,6 +129,11 @@ struct Fake {
 impl Drop for Fake {
     fn drop(&mut self) {
         self.drops.set(self.drops.get() + 1);
+    }
+}
+impl WriteAccess for Fake {
+    fn write_authorized(&self) -> bool {
+        self.state.borrow().authorized
     }
 }
 impl Access for Fake {
@@ -202,6 +245,14 @@ impl Access for Fake {
         if s.mode == Mode::LateReset {
             s.regs.clear();
         }
+        if s.pages[1][0x40] == 0x34 && s.regs.get(&0x138) == Some(&0) {
+            if s.mode == Mode::PostCompletionDecode {
+                s.command &= !2;
+            }
+            if s.mode == Mode::PostCompletionReset {
+                s.regs.clear();
+            }
+        }
     }
 }
 fn device() -> PciDeviceDescriptor {
@@ -245,6 +296,11 @@ fn model() -> (Fake, Rc<RefCell<State>>, Rc<Cell<usize>>) {
         fail: None,
         mode: Mode::Good,
         trace: vec![],
+        authorized: false,
+        flush_supported: false,
+        logical_bytes: 512,
+        writes: vec![],
+        flushes: 0,
     }));
     let drops = Rc::new(Cell::new(0));
     (
@@ -261,6 +317,217 @@ fn attach(a: Fake) -> Reader<Fake> {
         Ok(r) => r,
         Err(_) => panic!("unexpected attach failure"),
     }
+}
+fn writer(a: Fake) -> Writer<Fake> {
+    let mut reader = attach(a);
+    reader.identify().unwrap();
+    match Writer::from_identified(reader) {
+        Ok(writer) => writer,
+        Err(_) => panic!("unexpected write conversion refusal"),
+    }
+}
+
+#[test]
+fn write_conversion_requires_explicit_grant_and_identified_flush_support_without_mutation() {
+    for (authorized, support, identified, expected) in [
+        (false, true, true, WriteError::Denied),
+        (true, false, true, WriteError::Unsupported),
+        (true, true, false, WriteError::Refused(Error::Geometry)),
+    ] {
+        let (a, state, drops) = model();
+        state.borrow_mut().authorized = authorized;
+        state.borrow_mut().flush_supported = support;
+        let mut reader = attach(a);
+        if identified {
+            reader.identify().unwrap();
+        }
+        let before = state.borrow().pages;
+        let mutations = state.borrow().mutations;
+        let reader = match Writer::from_identified(reader) {
+            Err((error, reader)) => {
+                assert_eq!(error, expected);
+                reader
+            }
+            Ok(_) => panic!("ungranted or unsupported writer"),
+        };
+        assert_eq!(state.borrow().pages, before);
+        assert_eq!(state.borrow().mutations, mutations);
+        assert!(state.borrow().writes.is_empty());
+        assert_eq!(state.borrow().flushes, 0);
+        let access = match reader.finish() {
+            Ok(access) => access,
+            Err(_) => panic!("refused conversion lost quiescence"),
+        };
+        drop(access);
+        assert_eq!(drops.get(), 1);
+    }
+}
+
+#[test]
+fn granted_writes_copy_payload_before_publication_flush_and_recheck_grant() {
+    for logical_bytes in [512, 4096] {
+        let (a, state, drops) = model();
+        state.borrow_mut().authorized = true;
+        state.borrow_mut().flush_supported = true;
+        state.borrow_mut().logical_bytes = logical_bytes;
+        let mut writer = writer(a);
+        let input: Vec<u8> = (0..logical_bytes).map(|i| (i * 37 + 19) as u8).collect();
+        writer.write(1023, 1, &input).unwrap();
+        assert_eq!(state.borrow().writes, vec![input.clone()]);
+        let trace = state.borrow().trace.clone();
+        let issue = trace.iter().rposition(|v| v == "reg:138:1").unwrap();
+        let payload = trace[..issue]
+            .iter()
+            .rposition(|v| v == "store:Data")
+            .unwrap();
+        let publish = trace[..issue].iter().rposition(|v| v == "publish").unwrap();
+        assert!(payload < publish && publish < issue);
+        writer.flush().unwrap();
+        assert_eq!(state.borrow().flushes, 1);
+        let before = state.borrow().pages;
+        let mutations = state.borrow().mutations;
+        state.borrow_mut().authorized = false;
+        assert_eq!(writer.write(0, 1, &input), Err(WriteError::Denied));
+        assert_eq!(writer.flush(), Err(WriteError::Denied));
+        assert_eq!(state.borrow().pages, before);
+        assert_eq!(state.borrow().mutations, mutations);
+        state.borrow_mut().authorized = true;
+        writer.flush().unwrap();
+        assert_eq!(state.borrow().flushes, 2);
+        let access = match writer.finish() {
+            Ok(access) => access,
+            Err(_) => panic!("writer did not quiesce"),
+        };
+        assert_eq!(state.borrow().command & 4, 0);
+        assert_eq!(state.borrow().regs[&0x118] & 0xc011, 0);
+        drop(access);
+        assert_eq!(drops.get(), 1);
+    }
+}
+
+#[test]
+fn malformed_writes_refuse_before_dma_and_leave_source_unchanged() {
+    let (a, state, _) = model();
+    state.borrow_mut().authorized = true;
+    state.borrow_mut().flush_supported = true;
+    let mut writer = writer(a);
+    for (lba, count, bytes) in [
+        (0, 0, 0),
+        (0, 9, 4608),
+        (1023, 2, 1024),
+        (1024, 1, 512),
+        (u64::MAX, 1, 512),
+        (0, 1, 511),
+    ] {
+        let input = vec![0xc7; bytes];
+        let before = state.borrow().pages;
+        let mutations = state.borrow().mutations;
+        assert_eq!(
+            writer.write(lba, count, &input),
+            Err(WriteError::Refused(Error::Request))
+        );
+        assert_eq!(input, vec![0xc7; bytes]);
+        assert_eq!(state.borrow().pages, before);
+        assert_eq!(state.borrow().mutations, mutations);
+    }
+    assert!(writer.finish().is_ok());
+}
+
+#[test]
+fn uncertain_write_and_flush_latch_all_reuse_and_retain_until_quiescence() {
+    for flush in [false, true] {
+        for mode in [
+            Mode::Count,
+            Mode::Fis,
+            Mode::Status,
+            Mode::Sact,
+            Mode::Timeout,
+            Mode::LateDecode,
+            Mode::LateReset,
+            Mode::CompletionDecode,
+            Mode::CompletionReset,
+            Mode::PostCompletionDecode,
+            Mode::PostCompletionReset,
+        ] {
+            let (a, state, drops) = model();
+            state.borrow_mut().authorized = true;
+            state.borrow_mut().flush_supported = true;
+            let mut writer = writer(a);
+            state.borrow_mut().mode = mode;
+            let result = if flush {
+                writer.flush()
+            } else {
+                writer.write(0, 1, &[0x7d; 512])
+            };
+            assert!(matches!(result, Err(WriteError::Uncertain(_))));
+            let before = state.borrow().pages;
+            let mutations = state.borrow().mutations;
+            assert_eq!(
+                writer.write(0, 1, &[0x7d; 512]),
+                Err(WriteError::Refused(Error::Uncertain))
+            );
+            assert_eq!(writer.flush(), Err(WriteError::Refused(Error::Uncertain)));
+            let mut output = [0xcc; 512];
+            assert_eq!(writer.read(0, 1, &mut output), Err(Error::Uncertain));
+            assert_eq!(output, [0xcc; 512]);
+            assert_eq!(state.borrow().pages, before);
+            assert_eq!(state.borrow().mutations, mutations);
+            if matches!(
+                mode,
+                Mode::Sact
+                    | Mode::Timeout
+                    | Mode::LateDecode
+                    | Mode::LateReset
+                    | Mode::CompletionDecode
+                    | Mode::CompletionReset
+                    | Mode::PostCompletionDecode
+                    | Mode::PostCompletionReset
+            ) {
+                match writer.finish() {
+                    Err((_, retained)) => drop(retained),
+                    Ok(_) => panic!("pending DMA was released"),
+                }
+                assert_eq!(drops.get(), 0);
+            } else {
+                let access = match writer.finish() {
+                    Ok(access) => access,
+                    Err(_) => panic!("acknowledged quiescence did not release"),
+                };
+                assert_eq!(state.borrow().command & 4, 0);
+                drop(access);
+                assert_eq!(drops.get(), 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn payload_store_failure_is_uncertain_and_failed_finish_can_only_release_after_ack() {
+    let (a, state, drops) = model();
+    state.borrow_mut().authorized = true;
+    state.borrow_mut().flush_supported = true;
+    let mut writer = writer(a);
+    let failure = state.borrow().mutations + 5;
+    state.borrow_mut().fail = Some(failure);
+    assert_eq!(
+        writer.write(0, 1, &[0x7d; 512]),
+        Err(WriteError::Uncertain(Error::Io))
+    );
+    assert!(state.borrow().writes.is_empty());
+    state.borrow_mut().mode = Mode::StopCr;
+    let writer = match writer.finish() {
+        Err((_, writer)) => writer,
+        Ok(_) => panic!("unacknowledged stop released access"),
+    };
+    assert_eq!(drops.get(), 0);
+    state.borrow_mut().mode = Mode::Good;
+    let access = match writer.finish() {
+        Ok(access) => access,
+        Err(_) => panic!("later acknowledged stop did not release"),
+    };
+    assert_eq!(state.borrow().command & 4, 0);
+    drop(access);
+    assert_eq!(drops.get(), 1);
 }
 #[test]
 fn preflight_refuses_other_ports_firmware_identity_pool_and_extents_without_mutation() {
