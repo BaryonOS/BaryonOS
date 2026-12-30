@@ -763,15 +763,38 @@ fn the_board_for_an_app_draws_only_what_it_marks() {
 
 /// Opens the window menu and presses its third row.
 fn beside(desk: &mut Desk) {
+    assert!(try_beside(desk));
+}
+
+fn try_beside(desk: &mut Desk) -> bool {
+    use nieuw_os_window_session::scene::sem1;
+    use ui_core::semantics::{Node, States};
+
     let alt = KeyboardModifiers {
         left_alt: true,
         ..Default::default()
     };
     desk.key(PhysicalKey::Space, alt);
-    for key in [PhysicalKey::Down, PhysicalKey::Down, PhysicalKey::Enter] {
-        desk.key(key, KeyboardModifiers::default());
+    let none = KeyboardModifiers::default();
+    desk.key(PhysicalKey::Down, none);
+    desk.key(PhysicalKey::Down, none);
+    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+    let count = desk.scene.sem1_nodes(&mut nodes).unwrap();
+    let choice = nodes[..count]
+        .iter()
+        .find(|n| n.id == sem1::WINDOW_MENU_ITEM + 2)
+        .unwrap();
+    assert!(choice.states.contains(States::FOCUSED));
+    let enabled = choice.states.contains(States::ENABLED);
+    assert!(choice.description.is_some());
+    desk.key(PhysicalKey::Enter, none);
+    assert_eq!(desk.scene.window_menu_is_open(), !enabled);
+    if !enabled {
+        assert_eq!(desk.scene.take_size_request(|_| true), None);
+        desk.key(PhysicalKey::Escape, none);
     }
     assert!(!desk.scene.window_menu_is_open());
+    enabled
 }
 /// Both apps draw what they were asked, in any order and as room allows.
 fn settle(desk: &mut Desk) {
@@ -960,7 +983,7 @@ fn two_windows_without_room_for_both_stay_as_they_are() {
     let mut desk = Desk::new(1600, 1000, 2);
     let before = [0, 1].map(|i| desk.scene.windows[i].body);
     let focused = desk.scene.focused;
-    beside(&mut desk);
+    assert!(!try_beside(&mut desk));
     assert_eq!(desk.scene.take_size_request(|_| true), None);
     assert_eq!([0, 1].map(|i| desk.scene.windows[i].body), before);
     assert_eq!(desk.scene.focused, focused);
@@ -1121,7 +1144,7 @@ fn alt_f8_moves_the_line_from_both_sides_and_escape_leaves_it() {
     // A window alone at its half gets the half again, and leaves nothing of the line.
     desk.scene.minimize(0, &mut desk.damage).unwrap();
     desk.repaint();
-    beside(&mut desk);
+    assert!(!try_beside(&mut desk));
     assert_eq!(
         desk.scene.take_size_request(|_| true),
         None,
@@ -1296,9 +1319,10 @@ fn a_full_store_never_leaves_the_line_half_moved() {
     for (width, height) in [(1366, 768), (1440, 900), (1600, 900), (1920, 1080)] {
         let mut desk = Desk::new(width, height, 1);
         let before = [0, 1].map(|i| desk.scene.windows[i].body);
-        beside(&mut desk);
+        let enabled = try_beside(&mut desk);
         settle(&mut desk);
-        if [0, 1].map(|i| desk.scene.windows[i].body) == before {
+        if !enabled {
+            assert_eq!([0, 1].map(|i| desk.scene.windows[i].body), before);
             continue;
         }
         fill_the_desktop(&desk, 0, 1, false);

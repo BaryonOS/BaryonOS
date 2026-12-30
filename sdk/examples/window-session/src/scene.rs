@@ -986,9 +986,11 @@ impl Scene {
             0 => self.minimize_state(self.window_menu_target)?,
             1 => self.arrange_positions(),
             2 => {
-                if let Ok((other, above)) = self.beside(target) {
-                    self.window_menu_open = !self.show_beside(target, other, above)?;
-                }
+                self.window_menu_open = match self.beside(target) {
+                    Ok((other, above)) => !self.show_beside(target, other, above)?,
+                    // Keep the disabled row and its explanation in focus.
+                    Err(_) => true,
+                };
             }
             6 => {
                 self.window_menu_open = true;

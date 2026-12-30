@@ -1222,6 +1222,13 @@ fn the_window_menu_has_the_same_rows_for_pointer_and_keyboard() {
             assert!(item.states.contains(States::FOCUSED));
             assert_eq!(item.states.contains(States::ENABLED), i != 2);
             assert_eq!(item.description, (i == 2).then_some(UI.windows_beside_none));
+            if i == 2 {
+                let disabled = round_trip(&scene);
+                scene
+                    .palette_key(press(PhysicalKey::Enter), &mut damage)
+                    .unwrap();
+                assert_eq!(round_trip(&scene), disabled);
+            }
             scene
                 .palette_key(press(PhysicalKey::Down), &mut damage)
                 .unwrap();
