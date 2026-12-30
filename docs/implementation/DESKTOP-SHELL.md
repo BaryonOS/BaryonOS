@@ -40,7 +40,7 @@ Rules:
 | Desktop | Background; optional shortcuts; right-click: new document, change background, display settings | Empty desktop with only a background by default |
 | Orbit (dock) | Zenit button (own horizon brand mark, no "Start"), Signaal (search), pinned and open apps with indicator, system tray, clock/date, notifications | Compact floating capsule at the bottom, centered; the location stays familiar |
 | Zenit (launcher) | Search field at the top (typing directly searches), pinned apps, all apps, recent files, user and power menu | Opens with the OS key or the brand mark in Orbit |
-| Search | Apps, settings and own files, indexed locally; results appear directly while typing | No internet search by default; only if the user turns it on and chooses a search service |
+| Search | Apps, settings and own files, indexed locally; results appear directly while typing. A result opens its place and never runs it: Lock, Shut down and Restart open Session | No internet search by default; only if the user turns it on and chooses a search service |
 | Windows | Title bar with minimize, maximize and close; dragging; resizing via the edges; double-click on the title bar maximizes | Buttons on the right |
 | Window arranging | Dragging to an edge or corner, or OS key+arrow, puts the window in a half or quarter | — |
 | Switching | Alt+Tab with thumbnails; click on a taskbar button | — |

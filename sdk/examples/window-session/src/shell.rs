@@ -601,6 +601,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     stop_said: u64,
     /// The last time that the on-screen keyboard was there.
     board_at: Option<u64>,
+    /// When a result in Search opened Session.
+    session_at: Option<u64>,
     /// An app kept the computer on while the page covered its question.
     pub(crate) asks: bool,
     /// The person asked to see the password of this attempt.
@@ -723,6 +725,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             countdown: false,
             stop_said: 0,
             board_at: None,
+            session_at: None,
             asks: false,
             revealed: false,
             #[cfg(test)]
@@ -3676,6 +3679,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     at += 1;
                 }
             }
+            let session = [ui, &alternate].iter().any(|l| {
+                [l.session(), l.switch_user(), l.shutdown(), l.restart()]
+                    .into_iter()
+                    .any(matches)
+            });
+            if at < out.len() && session && !out[..at].iter().flatten().any(|row| row.2 == 4) {
+                out[at] = Some((ui.session(), Icon::Power, 4));
+                at += 1;
+            }
             if at < out.len() && (matches(ui.show_windows()) || matches(alternate.show_windows())) {
                 out[at] = Some((ui.show_windows(), Icon::Apps, OPEN_WINDOWS));
                 at += 1;
@@ -3756,6 +3768,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if self.flow.select_account(account).is_ok() {
                     self.open(Page::Auth);
                 }
+            }
+            // Search opens the function; the person locks, or not, on that page.
+            4 if self.page == Page::Search => {
+                self.open(Page::Session);
+                self.session_at = Some(self.now_ms);
             }
             4 => self.lock(),
             5 => {
@@ -3887,7 +3904,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
     /// Damage includes the old row even when a window has just been revealed.
     pub(crate) fn desktop_row(&self, width: u32, scale: u32) -> Rect {
-        Rect::new(0, (68 * scale) as i32, width, self.row(scale) * scale)
+        // The title shares this row and is the taller of the two at 200 percent.
+        let title = self.font(Size::Title, Weight::Semibold, scale).height();
+        let height = (self.row(scale) * scale).max(title);
+        Rect::new(0, (68 * scale) as i32, width, height)
     }
 
     fn toggle_desktop(&mut self) -> bool {
@@ -4495,6 +4515,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     })
                     .map(|(_, letter)| (letter, board.bounds(), board.is_for_app()));
             }
+            // The second half of a double click on a result must not reach Session's rows.
+            if self.page == Page::Session
+                && (self.session_at).is_some_and(|t| self.now_ms.saturating_sub(t) < 500)
+            {
+                self.cancel_pointer();
+                return Effect::take(false, Command::None);
+            }
             // The board lay over these. A tap that was meant for one of its keys
             // must not stop the computer when the board just went away.
             let at = |c: &Control| c.bounds.contains(x as i32, y as i32);
@@ -5071,10 +5098,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if let Some(first) = actions[..3].iter().flatten().next() {
                 let row = first.bounds;
                 let label = UI.desktop();
-                if c.bounds().intersects(self.desktop_row(width, scale))
-                    && title.height() <= row.height
-                    && title.measure(label) + 48 * scale <= row.x as u32
-                {
+                let title = self
+                    .desktop_title(row, scale)
+                    .filter(|_| c.bounds().intersects(self.desktop_row(width, scale)));
+                if let Some(title) = title {
                     c.text(
                         24 * s,
                         row.y + ((row.height - title.height()) / 2) as i32,
@@ -7182,6 +7209,10 @@ mod profile_input_tests {
                 true,
             );
         }
+        // From Search the first press only opens Session; the account stays signed in.
+        account.activate(4);
+        assert_eq!(account.page(), Page::Session);
+        assert!(account.flow.identity().is_some());
         account.activate(4);
         assert_eq!(account.page(), Page::Lock);
         assert!(account.flow.identity().is_none());
