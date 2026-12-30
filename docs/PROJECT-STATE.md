@@ -47,6 +47,31 @@ selected emitted frames do not establish a complete stack bound. H03 remains
 partial, the score remains 49/100, and P3 HOLD remains. See the
 [assessment](progress/assessments/2026-12-30-shared-sound-controller.json).
 
+## Cold HDA codec discovery component — 30 December 2026
+
+The standalone High Definition Audio (HDA) component executes typed codec
+parameter queries through caller-owned CORB/RIRB rings. Controller setup mutates
+PCI, MMIO and ring memory; numeric layout checks confer no configuration or DMA
+rights. Execution faults retain resources and refuse reuse; malformed requests
+are rejected before publication. Adapter I/O failure
+requires termination of the owning execution environment; observed stop is not
+proof of posted-DMA drain and provides no resource-release API.
+
+Sixteen hostile host tests, Clippy, formatting and bare x86_64/AArch64 builds pass.
+One isolated qtest using two sequential CPU-stopped synthetic machines verifies
+codec discovery, 260 repeated commands with ring wrapping, RAM guards before and
+after, stop/BME readbacks and refusal of a non-cold controller without mutation.
+Local RIRB response status is polled with global/wake/PCI interrupt delivery
+masked and checked. No interrupt handler or routing authority is introduced.
+A response counts only when it is in memory, whatever the pointers and the status
+bit say. A half-finished one waits for the next poll and becomes a fault only at
+the deadline.
+
+These are host/component observations, not native guest, kernel/IOMMU integration,
+firmware handoff, audio playback/capture, physical compatibility or complete H03
+acceptance. The score remains 49/100 and P3 HOLD remains. See the
+[assessment](progress/assessments/2026-12-30-hda-codec-discovery.json).
+
 ## Initial Settings read after delayed volume readiness — 30 December 2026
 
 The initial Settings GET could report unavailable before the volume mounted and

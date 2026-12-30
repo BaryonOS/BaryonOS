@@ -73,6 +73,10 @@ pub const PER_DOMAIN: usize = 8;
 /// Document apps; each holds at most one grant on one document.
 pub const DOCUMENT_APPS: usize = 2;
 pub const OBJECTS: usize = DOMAINS * PER_DOMAIN;
+/// Personal places reserved for text that Files keeps for a person who has not saved it
+/// yet: that of document `n` is `KEPT.start + n`. An ordinary record of format 7, in no
+/// list or search, and never one of the person's documents.
+pub const KEPT: core::ops::Range<u64> = OBJECTS as u64..(OBJECTS + PER_DOMAIN) as u64;
 pub const MAX_CHUNKS: usize = 16;
 pub const MAX_LENGTH: usize = MAX_CHUNKS * CHUNK;
 /// Committed plus staged chunks of domain 0 or 1 (others: `quota`).

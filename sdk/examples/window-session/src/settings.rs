@@ -165,6 +165,7 @@ fn category_name(labels: &Labels, index: usize) -> &'static str {
 pub fn categories(labels: &Labels) -> [(&'static str, Icon); CATEGORIES] {
     CATEGORY.map(|(key, icon)| (labels.text(key), icon))
 }
+const DEVICES: usize = 1;
 pub(super) const DISPLAY: usize = 3;
 const TIME_LANGUAGE: usize = 7;
 const ACCESSIBILITY: usize = 8;
@@ -482,8 +483,9 @@ fn action_name(label: &str) -> &str {
 /// Only words that the keyboard can type: it drops a hyphen and an apostrophe.
 /// Pages that show only "unavailable" have no words. Theme words open
 /// Accessibility, as "dark" does.
-pub const SYNONYMS: [(usize, &str); 9] = [
+pub const SYNONYMS: [(usize, &str); 10] = [
     (0, "power off,shut down,shutdown,restart,reboot,afsluiten,uitschakelen,uitzetten,opnieuw opstarten,herstarten"),
+    (DEVICES, "usb"),
     (2, "ethernet,connections,ip address,verbindingen,ip adres"),
     (DISPLAY, "monitor,beeldscherm,text size,font size,tekstgrootte,lettergrootte"),
     (4, "applications,programs,toepassingen,programmas"),
@@ -750,6 +752,8 @@ pub struct Settings {
     pub input: Input,
     pub timers: Timers,
     pub region: Region,
+    /// Why USB is off, for the page Devices.
+    pub(super) usb_off: Option<u8>,
     category: usize,
     theme: Theme,
     focus_visible: bool,
@@ -777,6 +781,7 @@ impl Settings {
             input: Input::DEFAULT,
             timers: Timers::DEFAULT,
             region: Region::DEFAULT,
+            usb_off: None,
             motion_stopped: false,
             category: SELECTED,
             theme: Theme::Dark,
@@ -899,6 +904,7 @@ impl Settings {
                 PinState::Failed => UI.pins_error(),
             },
             0 => UI.session_controls(),
+            DEVICES if self.usb_off.is_some() => self.usb()[0],
             DISPLAY => UI.display_scope(),
             4 => UI.apps_scope(),
             5 => UI.profile_scope(),
@@ -921,6 +927,26 @@ impl Settings {
             DISPLAY if !query.is_empty() => "",
             DISPLAY => kept,
             _ => "",
+        }
+    }
+    /// The lines below `detail`, each on a line of its own; empty ones at the end.
+    pub fn notes(&self, query: &str, kept: &'static str) -> [&'static str; 4] {
+        if self.category == DEVICES && query.is_empty() {
+            let [_, rest @ ..] = self.usb();
+            return rest;
+        }
+        [self.note(query, kept), "", "", ""]
+    }
+    /// Why USB is off and what to do, without an empty line between them.
+    fn usb(&self) -> [&'static str; 5] {
+        let Some(reason) = self.usb_off else {
+            return [""; 5];
+        };
+        let [rule, why, what, code] = crate::no_input::usb(reason);
+        if rule.is_empty() {
+            [why, what, UI.ins_code(), code, ""]
+        } else {
+            [rule, why, what, UI.ins_code(), code]
         }
     }
     fn font(&self, size: Size, weight: Weight, scale: u32) -> Font {
@@ -1267,13 +1293,14 @@ impl Settings {
             Target::Category(self.category)
         }
     }
-    fn texts<'a>(&self, view: View<'a>) -> [&'a str; 2] {
+    fn texts<'a>(&self, view: View<'a>) -> [&'a str; 5] {
         let detail = if self.category == 2 && view.query.is_empty() {
             view.network_detail
         } else {
             self.detail(view.query, view.kept)
         };
-        [detail, self.note(view.query, view.kept)]
+        let [a, b, c, d] = self.notes(view.query, view.kept);
+        [detail, a, b, c, d]
     }
     /// On the page Network each fact starts on a line of its own.
     fn lines<'t>(
@@ -1288,8 +1315,8 @@ impl Settings {
             .flat_map(move |part| wrap(part, font, width))
     }
 
-    /// Where `detail` and, below it, `note` are drawn, as far as they are in view.
-    pub fn text_bounds(&self, area: Rect, scale: u32, view: View<'_>) -> [Rect; 2] {
+    /// Where `detail` and, below it, the `notes` are drawn, as far as they are in view.
+    pub fn text_bounds(&self, area: Rect, scale: u32, view: View<'_>) -> [Rect; 5] {
         let flow = self.flow(area, scale, view);
         let font = self.font(Size::Small, Weight::Regular, scale);
         let step = font.height().div_ceil(scale) * scale + LINE_GAP * scale;

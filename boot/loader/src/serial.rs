@@ -7,6 +7,14 @@ const OPTIONAL_UART: bool = cfg!(all(
     not(feature = "product-boot-test"),
     not(feature = "signed-boot-test")
 ));
+/// The inventory can also be read from the picture that the kernel gets.
+fn optional() -> bool {
+    #[cfg(feature = "hw-inventory")]
+    if super::inventory_screen::handed_over() {
+        return true;
+    }
+    OPTIONAL_UART
+}
 static DEAD: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 fn out8(port: u16, value: u8) {
@@ -27,7 +35,7 @@ fn in8(port: u16) -> u8 {
 }
 
 pub fn init() {
-    if OPTIONAL_UART && DEAD.load(core::sync::atomic::Ordering::Relaxed) {
+    if optional() && DEAD.load(core::sync::atomic::Ordering::Relaxed) {
         return;
     }
     out8(0x3f9, 0);
@@ -40,7 +48,7 @@ pub fn init() {
 }
 
 pub fn write(bytes: &[u8]) {
-    if OPTIONAL_UART && DEAD.load(core::sync::atomic::Ordering::Relaxed) {
+    if optional() && DEAD.load(core::sync::atomic::Ordering::Relaxed) {
         return;
     }
     for &byte in bytes {
@@ -52,7 +60,7 @@ pub fn write(bytes: &[u8]) {
             }
         }
         if !ready {
-            if OPTIONAL_UART {
+            if optional() {
                 DEAD.store(true, core::sync::atomic::Ordering::Relaxed);
                 return;
             }
@@ -113,6 +121,8 @@ pub fn fail(code: &'static [u8]) -> ! {
     // First, because a serial port that never gets ready ends the loader.
     #[cfg(feature = "product-boot-test")]
     super::screen::stopped(code);
+    #[cfg(feature = "hw-inventory")]
+    super::inventory_screen::stopped(code);
     init();
     write(b"M1:FAIL:");
     write(code);

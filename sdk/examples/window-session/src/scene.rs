@@ -3441,6 +3441,10 @@ impl Scene {
             .shell
             .installer()
             .is_some_and(|i| matches!(i.screen(), crate::install::Screen::Working(_)));
+        if self.shell.set_usb_off(crate::no_input::usb_off(word)) {
+            self.note_usb_off();
+            damage.mark(Rect::new(0, 0, self.width, self.height));
+        }
         if !self.no_input.follow(word, now, writing) {
             return None;
         }
