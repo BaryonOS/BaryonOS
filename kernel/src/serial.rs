@@ -13,6 +13,15 @@ const OPTIONAL_UART: bool = cfg!(all(
     feature = "native-window-session-product",
     not(feature = "test-window-session-sign-in")
 ));
+/// With a picture the inventory is complete without this port, so a port that never gets
+/// ready ends only the output here. Without one it ends the run.
+fn optional() -> bool {
+    #[cfg(feature = "native-hw-inventory")]
+    if crate::screen::replaces_serial() {
+        return true;
+    }
+    OPTIONAL_UART
+}
 static DEAD: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 fn out8(port: u16, value: u8) {
@@ -33,7 +42,7 @@ fn in8(port: u16) -> u8 {
 }
 
 pub fn init() {
-    if OPTIONAL_UART && DEAD.load(core::sync::atomic::Ordering::Relaxed) {
+    if optional() && DEAD.load(core::sync::atomic::Ordering::Relaxed) {
         return;
     }
     out8(0x3f9, 0);
@@ -55,6 +64,14 @@ pub fn inject_timeout() {
     STUCK.store(true, core::sync::atomic::Ordering::SeqCst);
 }
 
+/// Ends the run when neither this port nor a picture can show it.
+#[cfg(feature = "native-hw-inventory")]
+pub fn require() {
+    if DEAD.load(core::sync::atomic::Ordering::Relaxed) && !optional() {
+        exit(0x11);
+    }
+}
+
 fn transmit_ready() -> bool {
     #[cfg(feature = "test-hwinv-serial-timeout")]
     if STUCK.load(core::sync::atomic::Ordering::SeqCst) {
@@ -65,7 +82,9 @@ fn transmit_ready() -> bool {
 }
 
 fn write_raw(bytes: &[u8]) {
-    if OPTIONAL_UART && DEAD.load(core::sync::atomic::Ordering::Relaxed) {
+    #[cfg(feature = "native-hw-inventory")]
+    crate::screen::write(bytes);
+    if optional() && DEAD.load(core::sync::atomic::Ordering::Relaxed) {
         return;
     }
     for &byte in bytes {
@@ -77,7 +96,7 @@ fn write_raw(bytes: &[u8]) {
             }
         }
         if !ready {
-            if OPTIONAL_UART {
+            if optional() {
                 DEAD.store(true, core::sync::atomic::Ordering::Relaxed);
                 return;
             }
@@ -279,7 +298,10 @@ pub fn exit(value: u32) -> ! {
     // HW-INV may boot physical PCs, where port 0xF4 is undefined: every terminal
     // path (panic, M1/M2 failure, serial timeout) only halts (H06-T5).
     #[cfg(feature = "native-hw-inventory")]
-    let _ = value;
+    {
+        let _ = value;
+        crate::screen::finish(false);
+    }
     #[cfg(not(feature = "native-hw-inventory"))]
     // SAFETY: Dedicated isa-debug-exit QEMU device. This never returns to firmware.
     unsafe {

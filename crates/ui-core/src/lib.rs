@@ -10,6 +10,7 @@ mod keyboard;
 mod mouse;
 mod routing;
 pub mod semantics;
+pub mod transcript;
 pub use input::{EditResult, KeyCode, KeyEvent, Keyboard, Modifiers, TextLine};
 pub use keyboard::{
     accented, us_accent, us_character, KeyAction, KeyboardError, KeyboardEvent, KeyboardModifiers,

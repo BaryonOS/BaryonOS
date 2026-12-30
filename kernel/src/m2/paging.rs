@@ -275,7 +275,7 @@ pub struct Paging {
     tables: [u64; MAX_TABLES],
     count: usize,
     asid: u16,
-    #[cfg(feature = "framebuffer")]
+    #[cfg(any(feature = "framebuffer", feature = "native-hw-inventory"))]
     framebuffer: Option<(u64, u64)>,
     #[cfg(feature = "native-smp")]
     lapic: Option<u64>,
@@ -515,6 +515,24 @@ impl Paging {
         let length = framebuffer
             .mapped_len()
             .map_err(|_| kernel_core::Error::Range)?;
+        self.map_pixels(frames, framebuffer.base, length)
+    }
+    /// The picture of the firmware in HW-INV. The caller compared it with the memory map.
+    #[cfg(feature = "native-hw-inventory")]
+    pub fn map_picture(
+        &mut self,
+        frames: &mut Frames<FRAME_COUNT>,
+        picture: &boot_protocol::picture::Picture,
+    ) -> Result<(), kernel_core::Error> {
+        self.map_pixels(frames, picture.base, picture.mapped_len())
+    }
+    #[cfg(any(feature = "framebuffer", feature = "native-hw-inventory"))]
+    fn map_pixels(
+        &mut self,
+        frames: &mut Frames<FRAME_COUNT>,
+        base: u64,
+        length: u64,
+    ) -> Result<(), kernel_core::Error> {
         if self.framebuffer.is_some() {
             return Err(kernel_core::Error::Overlap);
         }
@@ -527,9 +545,9 @@ impl Paging {
             }
         }
         for offset in (0..length).step_by(PAGE as usize) {
-            self.map_device_page(frames, start + offset, framebuffer.base + offset)?;
+            self.map_device_page(frames, start + offset, base + offset)?;
         }
-        self.framebuffer = Some((framebuffer.base, length));
+        self.framebuffer = Some((base, length));
         Ok(())
     }
     /// Bootstrap-only exact mapping of the IA32_APIC_BASE register page. Must
@@ -615,6 +633,7 @@ impl Paging {
     #[cfg(any(
         feature = "milestone-m5",
         feature = "framebuffer",
+        feature = "native-hw-inventory",
         feature = "native-keyring",
         feature = "tpm-crb-core",
         feature = "native-smp",
@@ -682,7 +701,7 @@ impl Paging {
             tables: [0; MAX_TABLES],
             count: 1,
             asid: 0,
-            #[cfg(feature = "framebuffer")]
+            #[cfg(any(feature = "framebuffer", feature = "native-hw-inventory"))]
             framebuffer: None,
             #[cfg(feature = "native-smp")]
             lapic: None,
@@ -947,7 +966,7 @@ impl Paging {
             tables: [0; MAX_TABLES],
             count: 2,
             asid,
-            #[cfg(feature = "framebuffer")]
+            #[cfg(any(feature = "framebuffer", feature = "native-hw-inventory"))]
             framebuffer: kernel.framebuffer,
             #[cfg(feature = "native-smp")]
             lapic: kernel.lapic,
@@ -1336,7 +1355,7 @@ impl Paging {
                     assert_eq!(entry & !(ADDRESS | 32 | 64), PRESENT | WRITE | NX | 8 | 16);
                     continue;
                 }
-                #[cfg(feature = "framebuffer")]
+                #[cfg(any(feature = "framebuffer", feature = "native-hw-inventory"))]
                 if let Some((base, length)) = self.framebuffer {
                     let start = boot_protocol::graphics::FRAMEBUFFER_WINDOW;
                     if (start..start + length).contains(&va) {

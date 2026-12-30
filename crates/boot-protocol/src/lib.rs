@@ -33,6 +33,7 @@ pub use legacy::*;
 #[cfg(not(feature = "smp-legacy-wire"))]
 pub use stable::*;
 pub mod ivrs;
+pub mod picture;
 pub mod registers;
 pub mod session;
 pub mod trial;

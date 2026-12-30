@@ -80,7 +80,8 @@ v1 is refused on every later boot.
   slot (ADR-049 decision 4), identifies the running slot from the kernel's
   `KERNEL:IMAGE_VERSION`, writes header `generation` (an unsigned disk hint).
 - **BootInfo**: base structure, ACPI extension at offset 192 (64 bytes),
-  firmware facts `NOSFWF` at offset 256 (16 bytes, `hw-inventory` loader only).
+  firmware facts `NOSFWF` at offset 256 (16 bytes, `hw-inventory` loader only), picture
+  `NOSPIC` at offset 272 (32 bytes, the same loader only).
 - **Gate**: `.github/workflows/signed-updates.yml` job `b03-native-update` runs
   `tools/test_update.py` (18 stages in `tools/run_update.py`) without swtpm.
   `native-system.yml` is the precedent for swtpm in CI (`run_tpm.py`).
