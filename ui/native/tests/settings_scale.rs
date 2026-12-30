@@ -59,7 +59,7 @@ fn reduced_motion_passes_through_unchanged() {
     }
 }
 
-fn run(f: fn()) {
+fn run(f: impl FnOnce() + Send + 'static) {
     std::thread::Builder::new()
         .stack_size(16 * 1024 * 1024)
         .spawn(f)
@@ -269,7 +269,22 @@ fn open_history_reflows_both_versions_when_system_text_size_changes() {
 
 #[test]
 fn files_reflows_the_focused_row_and_search_controls_with_the_text_setting() {
-    run(|| {
+    check_fifth_row(None);
+}
+
+#[test]
+fn file_actions_keep_their_row_and_cancel_the_press_when_text_grows() {
+    for pair in [
+        (SemanticId::History, Focus::FileVersions(4)),
+        (SemanticId::DocumentTool, Focus::FileRead(4)),
+        (SemanticId::OpenDocument, Focus::FileOpen(4)),
+    ] {
+        check_fifth_row(Some(pair));
+    }
+}
+
+fn check_fifth_row(action: Option<(SemanticId, Focus)>) {
+    run(move || {
         let host = Host::new();
         for index in 0..6 {
             host.borrow_mut().seed_named(
@@ -304,6 +319,56 @@ fn files_reflows_the_focused_row_and_search_controls_with_the_text_setting() {
                 }),
             })
             .unwrap();
+        }
+        let mouse = |ui: &mut Controller<'_, Port>, sequence, buttons, x, y| {
+            ui.deliver(InputEnvelope {
+                epoch: INPUT_EPOCH,
+                sequence,
+                generation: 1,
+                event: Event::Mouse {
+                    x,
+                    y,
+                    input: MouseEvent {
+                        dx: 0,
+                        dy: 0,
+                        buttons: MouseButtons::checked(buttons).unwrap(),
+                        changed: MouseButtons::checked(1).unwrap(),
+                        x_overflow: false,
+                        y_overflow: false,
+                    },
+                },
+            })
+            .unwrap();
+        };
+        if let Some((action, focus)) = action {
+            // Press before the scale change, while the fifth row is still visible.
+            assert_eq!(ui.view().list_scroll, 0);
+            let requests = host.borrow().requests.len();
+            let frame = Frame::new(ui.view());
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = frame.semantics(&mut nodes).unwrap();
+            let target = nodes[..count]
+                .iter()
+                .find(|node| node.id == action)
+                .unwrap()
+                .bounds;
+            mouse(&mut ui, 6, 1, target.x + 8, target.y + 8);
+            assert_eq!(ui.view().focus, focus);
+            ui.system_look(false, false, 200).unwrap();
+            assert_eq!(ui.view().focus, focus);
+            let frame = Frame::new(ui.view());
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = frame.semantics(&mut nodes).unwrap();
+            let target = nodes[..count].iter().find(|node| node.focused).unwrap();
+            assert_eq!(target.id, action);
+            assert!(nodes[..count]
+                .iter()
+                .any(|node| node.id == SemanticId::Object(4)));
+            let r = target.bounds;
+            mouse(&mut ui, 7, 0, r.x + 8, r.y + 8);
+            assert_eq!(ui.view().screen, Screen::Material);
+            assert_eq!(host.borrow().requests.len(), requests);
+            return;
         }
         let baseline = Frame::new(ui.view()).layout();
         let requests = host.borrow().requests.len();
@@ -349,24 +414,7 @@ fn files_reflows_the_focused_row_and_search_controls_with_the_text_setting() {
             .bounds;
         assert_eq!(host.borrow().requests.len(), requests);
         for (sequence, buttons) in [(7, 1), (8, 0)] {
-            ui.deliver(InputEnvelope {
-                epoch: INPUT_EPOCH,
-                sequence,
-                generation: 1,
-                event: Event::Mouse {
-                    x: row.x + 8,
-                    y: row.y + 8,
-                    input: MouseEvent {
-                        dx: 0,
-                        dy: 0,
-                        buttons: MouseButtons::checked(buttons).unwrap(),
-                        changed: MouseButtons::checked(1).unwrap(),
-                        x_overflow: false,
-                        y_overflow: false,
-                    },
-                },
-            })
-            .unwrap();
+            mouse(&mut ui, sequence, buttons, row.x + 8, row.y + 8);
         }
         assert_eq!(ui.view().contents, Some("Text 4"));
     });

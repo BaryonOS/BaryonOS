@@ -3974,7 +3974,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Focus::DeletedItem(index) = self.focus {
             self.focus_deleted(index);
         }
-        if let Focus::Object(index) = self.focus {
+        if let Focus::Object(index)
+        | Focus::FileVersions(index)
+        | Focus::FileOpen(index)
+        | Focus::FileRead(index) = self.focus
+        {
             let rows = Layout::new(self.viewport).list_rows();
             self.list_scroll = self
                 .list_scroll
