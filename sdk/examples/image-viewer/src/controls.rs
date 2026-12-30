@@ -21,10 +21,10 @@ const PAD: u32 = tokens::SPACE_2;
 
 fn choice(command: Command) -> (Option<Symbol>, &'static str) {
     match command {
-        Command::ZoomIn => (Some(Symbol::Add), UI.photos_zoom_in),
-        Command::ZoomOut => (Some(Symbol::Minimize), UI.photos_zoom_out),
-        Command::TurnRight => (None, UI.photos_rotate),
-        _ => (None, UI.photos_fit),
+        Command::ZoomIn => (Some(Symbol::Add), UI.photos_zoom_in()),
+        Command::ZoomOut => (Some(Symbol::Minimize), UI.photos_zoom_out()),
+        Command::TurnRight => (None, UI.photos_rotate()),
+        _ => (None, UI.photos_fit()),
     }
 }
 

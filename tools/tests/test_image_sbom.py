@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import struct
 import subprocess
 import sys
 import tempfile
@@ -414,6 +415,15 @@ class ImageSbomTests(unittest.TestCase):
     def test_every_service_package_is_one_the_notice_check_scans(self):
         self.assertLessEqual(set(image_sbom.SERVICE_PACKAGES.values()), set(crate_notices.service_packages()))
 
+    @staticmethod
+    def account_elf(label):
+        # Only the ELF64 identification and section table bounds are relevant here.
+        header = bytearray(64)
+        header[:7] = b"\x7fELF\x02\x01\x01"
+        struct.pack_into("<Q", header, 40, 64 + len(label))
+        struct.pack_into("<HH", header, 58, 64, 1)
+        return bytes(header) + label + bytes(64)
+
     def account_fixture(self):
         import run_installer_service as service
 
@@ -432,12 +442,17 @@ class ImageSbomTests(unittest.TestCase):
         self.esp.rename(self.dir / "esp-installer")
         (self.dir / "logs").mkdir()
         for role, name, feature in [("installer", "s2", service.FEATURE), ("release", "i2", m.RELEASE_FEATURE)]:
-            data = role.encode()
+            section = json.loads(json.dumps(self.manifest["materiaal"]))
+            data = self.account_elf(role.encode())
+            for index, item in enumerate([*section["apps"], section["network_service"], section["settings_service"]]):
+                child = self.account_elf(role.encode() + bytes([index]))
+                item["sha256"] = hashlib.sha256(child).hexdigest()
+                data += child
             (self.dir / (name + ".elf")).write_bytes(data)
-            manifest = dict(self.manifest, profile="signed-" + role, loader_feature="signed-desktop-test",
+            manifest = dict(self.manifest, profile="signed-" + role, materiaal=section, loader_feature="signed-desktop-test",
                             kernel_feature=feature, kernel={"sha256": hashlib.sha256(data).hexdigest()})
             (self.dir / "logs" / f"build-signed-{role}-manifest.json").write_text(json.dumps(manifest))
-        (self.dir / "a2.elf").write_bytes(b"release")
+        (self.dir / "a2.elf").write_bytes((self.dir / "i2.elf").read_bytes())
         for name in ("s2", "i2", "a2"):
             (self.dir / f"{name}.bin").write_bytes(b"role")
         (self.dir / "copy-account.bin").write_bytes(b"copy proof")
@@ -451,8 +466,40 @@ class ImageSbomTests(unittest.TestCase):
         self.assertEqual(set(report["images"]), {"installer", "release", "recovery"})
         for role, doc in report["images"].items():
             kernel, = [c for c in doc["components"] if c["bom-ref"] == "esp:kernel.elf"]
-            data = b"installer" if role == "installer" else b"release"
+            data = (self.dir / ("s2.elf" if role == "installer" else "i2.elf")).read_bytes()
             self.assertEqual(kernel["hashes"][0]["content"], hashlib.sha256(data).hexdigest())
+
+    def test_account_checks_embedded_table_bounds_and_multiplicity(self):
+        outer = self.account_elf(b"outer")
+        app = self.account_elf(b"app")
+        entry = {"bom-ref": "elf:app", "hashes": [{"content": hashlib.sha256(app).hexdigest()}]}
+        image_sbom.check_account_elfs(outer + app, [entry])
+        invalid = bytearray(app)
+        struct.pack_into("<Q", invalid, 40, 2**64 - 1)
+        for extra in (app[:7], app[:-1], invalid, app):
+            with self.subTest(length=len(extra)), self.assertRaises(image_sbom.ImageSbomError):
+                image_sbom.check_account_elfs(outer + app + extra, [entry])
+
+    def test_account_checks_embedded_files_even_when_the_kernel_hash_matches(self):
+        self.account_fixture()
+        path = self.dir / "logs/build-signed-release-manifest.json"
+        original = path.read_text()
+        installer = json.loads((self.dir / "logs/build-signed-installer-manifest.json").read_text())
+        for change in ("other profile", "missing app", "duplicate digest", "missing service"):
+            with self.subTest(change=change):
+                doc = json.loads(original)
+                apps = doc["materiaal"]["apps"]
+                if change == "other profile":
+                    apps[0] = installer["materiaal"]["apps"][0]
+                elif change == "missing app":
+                    apps.pop()
+                elif change == "duplicate digest":
+                    apps[1]["sha256"] = apps[0]["sha256"]
+                else:
+                    del doc["materiaal"]["network_service"]
+                path.write_text(json.dumps(doc))
+                with self.assertRaisesRegex(image_sbom.ImageSbomError, "embedded"):
+                    image_sbom.account_medium()
 
     def test_account_rejects_missing_copy_proof_without_stale_output(self):
         check = self.account_fixture()
@@ -466,7 +513,7 @@ class ImageSbomTests(unittest.TestCase):
 
     def test_account_rejects_a_different_recovery_without_stale_output(self):
         self.account_fixture()
-        (self.dir / "a2.elf").write_bytes(b"installer")
+        (self.dir / "a2.elf").write_bytes((self.dir / "s2.elf").read_bytes())
         out = self.dir / "old.json"
         out.write_text("stale")
         with redirect_stderr(io.StringIO()) as errors:

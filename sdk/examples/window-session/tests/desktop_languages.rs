@@ -8,9 +8,9 @@ use ui_core::{
     KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey,
 };
 
-fn desktop(scale: u32) -> Scene {
+fn desktop(scale: u32, apps: usize) -> Scene {
     let (w, h) = (800 * scale, 500 * scale);
-    let mut scene = Scene::new(w, h, scale, [1, 2]).unwrap();
+    let mut scene = Scene::with_apps(w, h, scale, &[1, 2, 3, 4, 5][..apps]).unwrap();
     let shell = &mut scene.shell;
     shell.connect_settings(31, 1, 100, 0);
     let mut reply = shell.take_settings_request().unwrap();
@@ -34,21 +34,50 @@ fn desktop(scale: u32) -> Scene {
 
 #[test]
 fn desktop_actions_fit_at_double_text_size_in_every_language() {
-    let scenes = [desktop(1), desktop(2)];
+    let scenes = [desktop(1, 2), desktop(2, 2), desktop(1, 5)];
     let mut faults = Vec::new();
+    let mut fallback = false;
     probe::in_every_language(|tag| {
-        for scene in &scenes {
+        for (i, scene) in scenes.iter().enumerate() {
             let (w, h, s) = (scene.width, scene.height, scene.scale);
             let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
             let n = scene.sem1_nodes(&mut nodes).unwrap();
+            // A partial group must never give the impression an app closed.
+            let cards = nodes[..n]
+                .iter()
+                .filter(|node| (sem1::DESKTOP_WINDOW..sem1::DESKTOP_WINDOW + 5).contains(&node.id))
+                .count();
+            if i == 2 {
+                assert!(cards == 0 || cards == 5, "{tag} partial group");
+                fallback |= cards == 0;
+            }
             let mut pixels = vec![0; (w * h) as usize];
             let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
             let drawn = probe::record(|| scene.shell.render(&mut canvas, w, h, s, scene.focused));
+            for node in nodes[..n]
+                .iter()
+                .filter(|n| (sem1::DESKTOP_WINDOW..sem1::DESKTOP_WINDOW + 5).contains(&n.id))
+            {
+                let b = node.bounds;
+                let r = Rect::new(b.x as i32, b.y as i32, b.width, b.height);
+                for label in [node.label, node.description.unwrap()] {
+                    assert!(
+                        drawn.iter().any(|d| d.text == label
+                            && d.lost == 0
+                            && r.contains(d.ink.x, d.ink.y)
+                            && r.contains(
+                                d.ink.x + d.ink.width as i32 - 1,
+                                d.ink.y + d.ink.height as i32 - 1
+                            )),
+                        "{tag} {label}"
+                    );
+                }
+            }
             let mut seen: Vec<Rect> = Vec::new();
             for (id, label) in [
-                (sem1::DESKTOP_SEARCH, UI.search),
-                (sem1::DESKTOP_FILES, UI.files),
-                (sem1::RESTORE_DESKTOP, UI.restore_windows),
+                (sem1::DESKTOP_SEARCH, UI.search()),
+                (sem1::DESKTOP_FILES, UI.files()),
+                (sem1::RESTORE_DESKTOP, UI.restore_windows()),
             ] {
                 let Some(node) = nodes[..n].iter().find(|node| node.id == id) else {
                     faults.push(format!("{tag} {s}x missing {label}"));
@@ -58,6 +87,9 @@ fn desktop_actions_fit_at_double_text_size_in_every_language() {
                 assert!(node.states.contains(States::ENABLED));
                 assert_eq!(node.label, label);
                 let b = node.bounds;
+                if id == sem1::RESTORE_DESKTOP {
+                    assert_eq!(b.x + b.width, w - 24 * s, "{tag} {s}x {label}");
+                }
                 let rect = Rect::new(b.x as i32, b.y as i32, b.width, b.height);
                 assert!(
                     b.width > 0 && b.height > 0 && b.x + b.width <= w && b.y + b.height <= h,
@@ -82,5 +114,6 @@ fn desktop_actions_fit_at_double_text_size_in_every_language() {
             }
         }
     });
+    assert!(fallback, "exercise the compact Orbit fallback");
     assert!(faults.is_empty(), "{faults:?}");
 }

@@ -1,4 +1,5 @@
 """Host checks of what tools/run_window_files_projects.py reads from a screen and a disk."""
+import json
 import sys
 import tempfile
 import unittest
@@ -71,6 +72,49 @@ class DesktopCleanupTests(unittest.TestCase):
         self.assertEqual(report["status_line"], files.fingerprint(desktop.last, files.STATUS))
         self.assertEqual((desktop.directory.parent / "failed-screen.png").read_bytes(),
                          files.encode_png(desktop.last))
+
+    def test_sheets_main_keeps_last_frame_without_reopening_qmp(self):
+        build = self.directory.parent / "sheets"
+        build.mkdir()
+        qemu = build / "qemu"
+        qemu.write_bytes(b"inert host fixture")
+        source = "0" * 64
+        (build / "manifest.json").write_text(json.dumps({
+            "kernel_feature": sheets.FEATURE, "source_sha256": source,
+        }))
+
+        def desktop(directory, *args):
+            directory.mkdir()
+            frame = screen()
+            (directory / "screen-00.ppm").write_bytes(frame)
+            return mock.Mock(directory=directory, last=frame, steps=[], remaining_s=[])
+
+        def fails(start):
+            start("again", None)
+            raise TimeoutError("G0 shared deadline")
+
+        with (mock.patch.object(sheets, "BUILD", build),
+              mock.patch.object(files, "BUILD", build),
+              mock.patch.object(sheets, "source_hash", return_value=source),
+              mock.patch.object(sheets.net, "check_esp"),
+              mock.patch.object(sheets, "environment", return_value={"PATH": ""}),
+              mock.patch.object(sheets.shutil, "which", return_value=str(qemu)),
+              mock.patch.object(sheets, "Desktop", side_effect=desktop),
+              mock.patch.object(sheets.v, "create_image",
+                                side_effect=lambda path, *_: path.write_bytes(b"fixture")),
+              mock.patch.object(sheets, "CASES", {sheets.FEATURE: fails}),
+              mock.patch.object(sheets.argparse.ArgumentParser, "parse_args",
+                                return_value=mock.Mock(reopen=False)),
+              mock.patch("builtins.print")):
+            self.assertEqual(sheets.main(), 1)
+
+        report = json.loads((build / f"window-sheets-{sheets.FEATURE}-report.json").read_text())
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["error"], "G0 shared deadline")
+        root = build / report["run_directory"]
+        self.assertEqual((root / "failed-screen.png").read_bytes(), files.encode_png(screen()))
+        self.assertEqual(report["screen"], str((root / "again/screen-00.ppm").relative_to(build)))
+        self.popen.assert_not_called()
 
     def assert_reaped(self):
         self.process.terminate.assert_called_once_with()

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "38f221da386c578b932a244712f65a08e290d3a1",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-files-search-30",
+  "task": "Schedule the independent Files search trials separately and start recovery earlier.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The four workers retain the same cold boots, disk checks and deadlines. Scheduling alone provides no new product evidence."
+}

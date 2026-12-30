@@ -273,6 +273,11 @@
    "source": "4c9e4d4f",
    "status": "ai-verified"
   },
+  "fs_protected_newer": {
+   "text": "Този файл е създаден с по-нова версия на Baryon OS. Не беше отворен.",
+   "source": "409c558b",
+   "status": "ai-verified"
+  },
   "fs_name_too_long": {
    "text": "Това име е твърде дълго.",
    "source": "8a4da0ea",
@@ -453,6 +458,11 @@
    "source": "05f0217e",
    "status": "ai-verified"
   },
+  "fs_protected_newer_compact": {
+   "text": "По-нова версия. Не е отворен.",
+   "source": "dfa8b7b3",
+   "status": "ai-verified"
+  },
   "fs_invalid_utf8_compact": {
    "text": "Невалиден текст в UTF-8.",
    "source": "3ea70867",
@@ -528,6 +538,16 @@
    "source": "40b732c9",
    "status": "ai-verified"
   },
+  "show_desktop": {
+   "text": "Показване на работния плот",
+   "source": "9ecd6894",
+   "status": "ai-verified"
+  },
+  "restore_windows": {
+   "text": "Върнете прозорците",
+   "source": "774434d4",
+   "status": "ai-verified"
+  },
   "desktop": {
    "text": "Работен плот",
    "source": "9bd88f24",
@@ -576,6 +596,16 @@
   "new_document": {
    "text": "Нов документ",
    "source": "1b268440",
+   "status": "ai-verified"
+  },
+  "editor_column": {
+   "text": "Колона",
+   "source": "3fdc9a58",
+   "status": "ai-verified"
+  },
+  "editor_characters": {
+   "text": "Знаци",
+   "source": "6fac39e2",
    "status": "ai-verified"
   },
   "editor_back": {
@@ -698,6 +728,16 @@
    "source": "2e516d68",
    "status": "ai-verified"
   },
+  "fs_byte": {
+   "text": "байт",
+   "source": "1c31626f",
+   "status": "ai-verified"
+  },
+  "fs_bytes": {
+   "text": "байта",
+   "source": "277089d9",
+   "status": "ai-verified"
+  },
   "editor_discard": {
    "text": "Отхвърляне на промените",
    "source": "f9bfa3dc",
@@ -798,6 +838,21 @@
    "source": "42b4896d",
    "status": "ai-verified"
   },
+  "fs_purge_all": {
+   "text": "Изпразване",
+   "source": "97811183",
+   "status": "ai-verified"
+  },
+  "fs_purge_count": {
+   "text": "Файлове за изтриване:",
+   "source": "849f4b13",
+   "status": "ai-verified"
+  },
+  "fs_purge_all_warning": {
+   "text": "Това е необратимо. На диска може да останат следи.",
+   "source": "fbc6f2b2",
+   "status": "ai-verified"
+  },
   "fs_erase": {
    "text": "Заличаване",
    "source": "511a2da0",
@@ -806,6 +861,11 @@
   "fs_delete": {
    "text": "Изтриване",
    "source": "e2d0a549",
+   "status": "ai-verified"
+  },
+  "fs_duplicate": {
+   "text": "Дублиране",
+   "source": "02cdaabf",
    "status": "ai-verified"
   },
   "fs_moved_to_deleted": {
@@ -1168,6 +1228,21 @@
    "source": "d514d2b2",
    "status": "ai-verified"
   },
+  "fs_answer_unknown": {
+   "text": "Не е известно дали последната промяна е съхранена.",
+   "source": "3130dc90",
+   "status": "ai-verified"
+  },
+  "fs_copy_ungrouped": {
+   "text": "Копието е запазено, но може да не е в същия проект.",
+   "source": "97b301ad",
+   "status": "ai-verified"
+  },
+  "fs_copy_ungrouped_compact": {
+   "text": "Копието е готово. Вижте проекта.",
+   "source": "8652a8b4",
+   "status": "ai-verified"
+  },
   "assignment_failed": {
    "text": "Проектът е запазен. Документът не е променен. Отворете го отново, преди да опитате пак.",
    "source": "639756a9",
@@ -1351,6 +1426,41 @@
   "arrange_windows": {
    "text": "Подреждане на прозорците",
    "source": "6f0c2063",
+   "status": "ai-verified"
+  },
+  "windows_beside": {
+   "text": "Един до друг",
+   "source": "a3d7b387",
+   "status": "ai-verified"
+  },
+  "windows_above": {
+   "text": "Един над друг",
+   "source": "a306a9f9",
+   "status": "ai-verified"
+  },
+  "windows_swap": {
+   "text": "Размяна на местата",
+   "source": "ea996f3a",
+   "status": "ai-verified"
+  },
+  "windows_choose": {
+   "text": "Избор на прозорец…",
+   "source": "3b2ee498",
+   "status": "ai-verified"
+  },
+  "windows_beside_none": {
+   "text": "Няма втори прозорец",
+   "source": "5e84d4e1",
+   "status": "ai-verified"
+  },
+  "windows_beside_fixed": {
+   "text": "Постоянен размер",
+   "source": "1a1f61ae",
+   "status": "ai-verified"
+  },
+  "windows_beside_room": {
+   "text": "Няма място и за двата",
+   "source": "f7b7d79f",
    "status": "ai-verified"
   },
   "show_windows": {
@@ -1758,6 +1868,16 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "setup_slow": {
+   "text": "Запазването отнема повече от обичайното. Оставете компютъра включен.",
+   "source": "4606c961",
+   "status": "ai-verified"
+  },
+  "setup_unknown": {
+   "text": "Не е известно дали профилът е запазен.",
+   "source": "dad6792d",
+   "status": "ai-verified"
+  },
   "recovery_key": {
    "text": "Вашият ключ за възстановяване",
    "source": "d419d274",
@@ -1771,6 +1891,21 @@
   "recovery_key_once": {
    "text": "Никой не може да ви покаже този ключ отново.",
    "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_extend": {
+   "text": "Времето изтича. F3: +10 мин",
+   "source": "2b3f36e0",
+   "status": "ai-verified"
+  },
+  "recovery_extended": {
+   "text": "Добавени са 10 минути.",
+   "source": "f5b20265",
+   "status": "ai-verified"
+  },
+  "recovery_retry": {
+   "text": "Няма допълнително време. Опитайте отново.",
+   "source": "826d6ff9",
    "status": "ai-verified"
   },
   "recovery_making": {
@@ -1864,9 +1999,9 @@
    "status": "ai-verified"
   },
   "undo_change": {
-   "text": "Отмени последната промяна",
+   "text": "Отмяна на последната промяна",
    "source": "1095dd19",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_already_default": {
    "text": "Настройките вече са по подразбиране.",
@@ -1958,9 +2093,54 @@
    "source": "c3c5db6b",
    "status": "ai-verified"
   },
+  "divider_hint": {
+   "text": "Разделител · Стрелки 5% · Shift за малки стъпки · Home/End граници · Enter за потвърждение · Esc за отказ",
+   "source": "32404a2e",
+   "status": "ai-verified"
+  },
+  "divider_hint_short": {
+   "text": "Разделител · Home/End · Enter · Esc",
+   "source": "b432b89a",
+   "status": "ai-verified"
+  },
   "size_hint_short": {
    "text": "Размер · Enter за потвърждение · Esc за отказ",
    "source": "d3024bfe",
+   "status": "ai-verified"
+  },
+  "app_stopped": {
+   "text": "Това приложение спря.",
+   "source": "b18e1419",
+   "status": "ai-verified"
+  },
+  "app_loss": {
+   "text": "Незапазените промени може да са загубени.",
+   "source": "23b152c8",
+   "status": "ai-verified"
+  },
+  "app_open_again": {
+   "text": "Отваряне отново",
+   "source": "ecae00bf",
+   "status": "ai-verified"
+  },
+  "app_starting": {
+   "text": "Стартира се…",
+   "source": "bbe5fc3b",
+   "status": "ai-verified"
+  },
+  "app_not_started": {
+   "text": "Това приложение не стартира.",
+   "source": "82bd2841",
+   "status": "ai-verified"
+  },
+  "app_too_often": {
+   "text": "Твърде много стартирания. Изчакайте минута.",
+   "source": "800c59f3",
+   "status": "ai-verified"
+  },
+  "app_no_room": {
+   "text": "Първо намалете друг прозорец.",
+   "source": "b0c7d5ca",
    "status": "ai-verified"
   },
   "quantum_run": {
@@ -2228,6 +2408,51 @@
    "source": "255b076d",
    "status": "ai-verified"
   },
+  "quick_controls": {
+   "text": "Бързи настройки",
+   "source": "4b79a9d9",
+   "status": "ai-verified"
+  },
+  "edit_pins": {
+   "text": "Избор на бутони",
+   "source": "1f6956ed",
+   "status": "ai-verified"
+  },
+  "finish_pins": {
+   "text": "Готово",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "pins_scope": {
+   "text": "Закачени до заключване или излизане от профила.",
+   "source": "6835cd69",
+   "status": "ai-verified"
+  },
+  "pins_loading": {
+   "text": "Зареждане на бутоните…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Закачените бутони са запазени в акаунта ви.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Закачените бутони не са потвърдени. Заредете ги отново.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Повторно зареждане",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
+  "choose_pins": {
+   "text": "Изберете кои настройки да закачите или откачите. Стойностите не се променят.",
+   "source": "c5782d40",
+   "status": "ai-verified"
+  },
   "about": {
    "text": "За Baryon OS",
    "source": "4195dcee",
@@ -2251,6 +2476,21 @@
   "contrast": {
    "text": "Тема · Висок контраст",
    "source": "b017ac11",
+   "status": "ai-verified"
+  },
+  "motion_normal": {
+   "text": "Нормално движение",
+   "source": "067a6c95",
+   "status": "ai-verified"
+  },
+  "motion_stop": {
+   "text": "Спиране на анимациите",
+   "source": "1c509382",
+   "status": "ai-verified"
+  },
+  "motion_stopped": {
+   "text": "Анимациите са изключени",
+   "source": "37a8b9e7",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2316,6 +2556,61 @@
   "sticky_locked": {
    "text": "Остава натиснат, докато не го натиснете отново",
    "source": "64a7e51d",
+   "status": "ai-verified"
+  },
+  "review_blank": {
+   "text": "Преглед на гасенето на екрана",
+   "source": "9ae436d8",
+   "status": "ai-verified"
+  },
+  "blank_proposal": {
+   "text": "Изключен екран",
+   "source": "d658cfab",
+   "status": "ai-verified"
+  },
+  "keep_blank_never": {
+   "text": "Запази · Никога",
+   "source": "6630225d",
+   "status": "ai-verified"
+  },
+  "keep_blank_1": {
+   "text": "Запази · 1 мин",
+   "source": "6abe9446",
+   "status": "ai-verified"
+  },
+  "keep_blank_5": {
+   "text": "Запази · 5 мин",
+   "source": "e15ddc65",
+   "status": "ai-verified"
+  },
+  "keep_blank_15": {
+   "text": "Запази · 15 мин",
+   "source": "bd9a5453",
+   "status": "ai-verified"
+  },
+  "keep_blank_60": {
+   "text": "Запази · 60 мин",
+   "source": "0176714a",
+   "status": "ai-verified"
+  },
+  "apply_blank_1": {
+   "text": "Приложи · 1 мин",
+   "source": "3afdaa05",
+   "status": "ai-verified"
+  },
+  "apply_blank_5": {
+   "text": "Приложи · 5 мин",
+   "source": "3c894fe8",
+   "status": "ai-verified"
+  },
+  "apply_blank_15": {
+   "text": "Приложи · 15 мин",
+   "source": "683d463a",
+   "status": "ai-verified"
+  },
+  "apply_blank_60": {
+   "text": "Приложи · 60 мин",
+   "source": "4f8ddef8",
    "status": "ai-verified"
   },
   "blank_never": {
@@ -2488,6 +2783,31 @@
    "source": "c3294449",
    "status": "ai-verified"
   },
+  "zone_utc": {
+   "text": "Часова зона · Универсално време (UTC)",
+   "source": "122d69d9",
+   "status": "ai-verified"
+  },
+  "zone_azores": {
+   "text": "Часова зона · Азорски острови",
+   "source": "b98229b4",
+   "status": "ai-verified"
+  },
+  "zone_western": {
+   "text": "Часова зона · Лисабон, Лондон",
+   "source": "2568147f",
+   "status": "ai-verified"
+  },
+  "zone_central": {
+   "text": "Часова зона · Берлин, Париж",
+   "source": "fb12fdf3",
+   "status": "ai-verified"
+  },
+  "zone_eastern": {
+   "text": "Часова зона · Атина, Хелзинки",
+   "source": "91a08fdb",
+   "status": "ai-verified"
+  },
   "input": {
    "text": "Клавиатура и мишка",
    "source": "91f8fd1b",
@@ -2496,6 +2816,11 @@
   "guest_warning": {
    "text": "VM преглед · Контролите на екрана не защитават акаунт",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Входът все още не шифрова файловете ви",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {
@@ -2526,6 +2851,26 @@
   "hide_keyboard": {
    "text": "Скрийте клавиатурата",
    "source": "f6b0718e",
+   "status": "ai-verified"
+  },
+  "move_up": {
+   "text": "Нагоре",
+   "source": "c66feb5e",
+   "status": "ai-verified"
+  },
+  "move_down": {
+   "text": "Надолу",
+   "source": "40bb50da",
+   "status": "ai-verified"
+  },
+  "tab_key": {
+   "text": "Tab",
+   "source": "90ddf196",
+   "status": "ai-verified"
+  },
+  "escape_key": {
+   "text": "Escape",
+   "source": "037c9684",
    "status": "ai-verified"
   },
   "move_left": {
@@ -2608,6 +2953,16 @@
    "source": "668139c9",
    "status": "ai-verified"
   },
+  "fs_change_lost": {
+   "text": "Последната запазена промяна може да липсва. Проверете най-новите си файлове.",
+   "source": "c1e2fe35",
+   "status": "ai-verified"
+  },
+  "fs_change_lost_compact": {
+   "text": "Последна промяна: може да липсва.",
+   "source": "0ba3b147",
+   "status": "ai-verified"
+  },
   "ask_restore": {
    "text": "Възстановяване на по-ранна версия?",
    "source": "aba86fcc",
@@ -2683,6 +3038,31 @@
    "source": "b91e1dc0",
    "status": "ai-verified"
   },
+  "sheets_nothing_to_undo": {
+   "text": "Няма нищо за отмяна",
+   "source": "83290078",
+   "status": "ai-verified"
+  },
+  "sheets_nothing_to_redo": {
+   "text": "Няма нищо за повтаряне",
+   "source": "4aaf2710",
+   "status": "ai-verified"
+  },
+  "sheets_pin": {
+   "text": "Закачане",
+   "source": "ff1cee74",
+   "status": "ai-verified"
+  },
+  "sheets_unpin": {
+   "text": "Откачане",
+   "source": "ee3c7161",
+   "status": "ai-verified"
+  },
+  "sheets_pins_full": {
+   "text": "3 закачени",
+   "source": "ac95d81a",
+   "status": "ai-verified"
+  },
   "sheets_keep": {
    "text": "Остави текста отворен",
    "source": "12ffdc75",
@@ -2726,6 +3106,31 @@
   "sheets_cell_too_long": {
    "text": "твърде дълъг текст в клетката",
    "source": "2077d47c",
+   "status": "ai-verified"
+  },
+  "sheet_target": {
+   "text": "Задаване на цел",
+   "source": "8e331a71",
+   "status": "ai-verified"
+  },
+  "sheet_target_hint": {
+   "text": "Въведете желания резултат.",
+   "source": "a0793d1c",
+   "status": "ai-verified"
+  },
+  "sheet_no_target": {
+   "text": "Не е намерена по-близка стойност.",
+   "source": "d4f0b979",
+   "status": "ai-verified"
+  },
+  "sheet_use": {
+   "text": "Използвай",
+   "source": "c36d819e",
+   "status": "ai-verified"
+  },
+  "sheet_leave": {
+   "text": "Остави",
+   "source": "77096d02",
    "status": "ai-verified"
   },
   "sheets_text_limit": {
@@ -3018,6 +3423,136 @@
    "source": "18bcf363",
    "status": "ai-verified"
   },
+  "ins_cannot": {
+   "text": "Baryon OS не може да се инсталира сега",
+   "source": "41923bbd",
+   "status": "ai-verified"
+  },
+  "ins_do": {
+   "text": "Какво можете да направите",
+   "source": "f42148c5",
+   "status": "ai-verified"
+  },
+  "ins_keep_code": {
+   "text": "Запазване на кода",
+   "source": "ece16815",
+   "status": "ai-verified"
+  },
+  "ins_code": {
+   "text": "Код за помощ:",
+   "source": "0961fa85",
+   "status": "ai-verified"
+  },
+  "ins_photo": {
+   "text": "Снимайте страницата, запишете кода или го прочетете на глас. На тази страница няма идентификатори на устройството.",
+   "source": "f3831a5e",
+   "status": "ai-verified"
+  },
+  "ins_off_and_on": {
+   "text": "Изключете компютъра напълно, изчакайте малко и го включете отново.",
+   "source": "d73ca7aa",
+   "status": "ai-verified"
+  },
+  "ins_ask_help": {
+   "text": "Запазете кода и потърсете помощ, ако все още не можете да инсталирате Baryon OS.",
+   "source": "5324a313",
+   "status": "ai-verified"
+  },
+  "ins_keep_chip": {
+   "text": "Не изчиствайте чипа за сигурност. В него може да е единственият ключ за файлове на този компютър.",
+   "source": "7c9bbd4e",
+   "status": "ai-verified"
+  },
+  "ins_chip_why": {
+   "text": "Baryon OS пази ключа за вашите файлове в чипа за сигурност.",
+   "source": "5f3d89a5",
+   "status": "ai-verified"
+  },
+  "ins_c0_why": {
+   "text": "Инсталирането не може да започне. Причината не е известна.",
+   "source": "e3f29f56",
+   "status": "ai-verified"
+  },
+  "ins_c1_do": {
+   "text": "Включете чипа за сигурност в настройките на компютъра (фърмуера). Може да се нарича TPM 2.0, PTT или fTPM. Ако го няма там, попитайте производителя на компютъра.",
+   "source": "f974acb1",
+   "status": "ai-verified"
+  },
+  "ins_c1_why": {
+   "text": "Фърмуерът не предоставя чип за сигурност (TPM 2.0). Може да е изключен или да липсва.",
+   "source": "c45976fb",
+   "status": "ai-verified"
+  },
+  "ins_c2_do": {
+   "text": "За да използвате Baryon OS, която е на този компютър, извадете инсталационния диск и стартирайте отново.",
+   "source": "a62c780a",
+   "status": "ai-verified"
+  },
+  "ins_c2_why": {
+   "text": "Baryon OS вече е била инсталирана на този компютър. Не е известно дали този диск още е тук.",
+   "source": "c08153cc",
+   "status": "ai-verified"
+  },
+  "ins_c3_do": {
+   "text": "Ако все още имате диск с Baryon OS, стартирайте компютъра от него.",
+   "source": "c9fc4ca8",
+   "status": "ai-verified"
+  },
+  "ins_c3_why": {
+   "text": "В чипа за сигурност все още има записи от предишна инсталация. Не е известно към кой диск принадлежат.",
+   "source": "b843ef6b",
+   "status": "ai-verified"
+  },
+  "ins_c4_why": {
+   "text": "Чипът за сигурност не прави това, което е нужно за инсталирането. Причината може да е парола, настройка или твърде малко място. Не е известно коя от тях.",
+   "source": "eeb24e9e",
+   "status": "ai-verified"
+  },
+  "ins_c5_why": {
+   "text": "Фърмуерът не изпълни стъпка, която е нужна за инсталирането. Причината не е известна.",
+   "source": "00bd9e15",
+   "status": "ai-verified"
+  },
+  "ins_c6_do": {
+   "text": "Създайте отново инсталационния диск с най-новата версия. Използвайте друг компютър за това.",
+   "source": "6333bce8",
+   "status": "ai-verified"
+  },
+  "ins_c6_why": {
+   "text": "На този инсталационен диск няма версия, която може да се инсталира тук. Той може да е твърде стар, повреден или променен.",
+   "source": "7724897a",
+   "status": "ai-verified"
+  },
+  "ins_d1_do": {
+   "text": "Проверете дали дискът е свързан. Изключете компютъра, преди да го отворите. Възможно е Baryon OS още да не поддържа този диск.",
+   "source": "1e93da05",
+   "status": "ai-verified"
+  },
+  "ins_d1_why": {
+   "text": "Baryon OS не намери в този компютър диск, който може да използва.",
+   "source": "f97b38d0",
+   "status": "ai-verified"
+  },
+  "ins_d2_do": {
+   "text": "Използвайте друг диск с логически сектори от 512 байта. Не форматирайте този диск.",
+   "source": "d7bc9c1c",
+   "status": "ai-verified"
+  },
+  "ins_d2_why": {
+   "text": "Този диск използва логически сектори от 4096 байта. Baryon OS още не може да се инсталира на него.",
+   "source": "acd31334",
+   "status": "ai-verified"
+  },
+  "ins_d3_do": {
+   "text": "Изключете компютъра и свържете друг, празен диск. Не изтривайте нито един от двата диска.",
+   "source": "af775336",
+   "status": "ai-verified"
+  },
+  "ins_d3_why": {
+   "text": "Друг диск има същия идентификатор като инсталационния диск. Копията имат един и същ идентификатор.",
+   "source": "4d4e6a3b",
+   "status": "ai-verified"
+  },
   "ins_part_scan": {
    "text": "Прочитане на целия диск",
    "source": "42fc4ebb",
@@ -3159,14 +3694,14 @@
    "status": "ai-verified"
   },
   "sheets_saving": {
-   "text": "Таблици не може да отвори друг файл сега. Проверете в приложението.",
+   "text": "„Таблици“ не може да отвори друг файл сега. Първо погледнете там.",
    "source": "6b8bd9cc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_saving_compact": {
-   "text": "Таблици обработва файл.",
+   "text": "„Таблици“ е зает с файл.",
    "source": "d57bb59b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_closed_compact": {
    "text": "Таблици е затворено.",
@@ -3191,6 +3726,26 @@
   "calculator_history_clear": {
    "text": "Изчистване на историята",
    "source": "49612149",
+   "status": "ai-verified"
+  },
+  "calculator_memory": {
+   "text": "Памет",
+   "source": "c3963aed",
+   "status": "ai-verified"
+  },
+  "calculator_memory_empty": {
+   "text": "Паметта е празна",
+   "source": "6060092d",
+   "status": "ai-verified"
+  },
+  "calculator_memory_store": {
+   "text": "Запомни",
+   "source": "ee7da936",
+   "status": "ai-verified"
+  },
+  "calculator_memory_full": {
+   "text": "Паметта е пълна. Първо я изчистете.",
+   "source": "dfbce41e",
    "status": "ai-verified"
   },
   "photos_denied": {
@@ -3266,22 +3821,22 @@
   "photos_zoom_in": {
    "text": "Увеличаване",
    "source": "0e47f09a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "photos_zoom_out": {
    "text": "Намаляване",
    "source": "bc7b631a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "photos_rotate": {
    "text": "Завъртане",
    "source": "c3613b17",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "photos_fit": {
    "text": "Побиране",
    "source": "9f872ed4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "downloads_title": {
    "text": "Портал за изтегляне",
@@ -3896,22 +4451,37 @@
   "text_size_100": {
    "text": "Размер на текста · 100%",
    "source": "93bc5daa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "text_size_125": {
    "text": "Размер на текста · 125%",
    "source": "47ff7fe6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "text_size_150": {
    "text": "Размер на текста · 150%",
    "source": "c41a41cd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "text_size_200": {
    "text": "Размер на текста · 200%",
    "source": "1343b88a",
-   "status": "machine-translated"
+   "status": "ai-verified"
+  },
+  "space_used": {
+   "text": "Заето",
+   "source": "ae7d8dfa",
+   "status": "ai-verified"
+  },
+  "space_free": {
+   "text": "Свободно",
+   "source": "f411a1fb",
+   "status": "ai-verified"
+  },
+  "quota_left": {
+   "text": "Оставаща квота",
+   "source": "2c338e96",
+   "status": "ai-verified"
   }
  }
 }

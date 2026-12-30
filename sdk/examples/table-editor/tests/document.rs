@@ -258,7 +258,9 @@ impl Transport for Port {
     }
     fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
         let Some(reply) = self.0.borrow_mut().replies.pop_front() else {
-            return Err(RuntimeError::Kernel(capability_core::Error::Again.code()));
+            return Err(RuntimeError::Kernel(
+                capability_core::Error::Again.code() as i16
+            ));
         };
         let mut message = Message::new();
         message.sender_pid = SERVICE;
@@ -1596,7 +1598,7 @@ fn every_state_has_words_that_fit_and_buttons_that_answer() {
             let text = words(notice, labels);
             assert!(small.measure(text) <= SIZE.0 - 48 - 8, "{text}");
         }
-        assert!(small.measure(labels.sheets_empty) <= SIZE.0 - 48 - 8);
+        assert!(small.measure(labels.sheets_empty()) <= SIZE.0 - 48 - 8);
         for ask in [Ask::Close, Ask::Conflict] {
             for action in [Action::Save, Action::Keep, Action::Discard, Action::ReadNew] {
                 let (symbol, text) = choice(action, Some(ask), labels);
@@ -2556,7 +2558,7 @@ fn finding_a_row_command_opens_the_menu_without_running_it() {
     use PhysicalKey::*;
     let (_, mut sheets) = opened(b"a,b\nc,d\n");
     keys(&mut sheets, &[Down]);
-    let row = if UI.sheets_insert_row == DUTCH.sheets_insert_row {
+    let row = if UI.sheets_insert_row() == DUTCH.sheets_insert_row() {
         [R, I, J]
     } else {
         [R, O, W]
@@ -2685,7 +2687,7 @@ fn command_words_can_be_reversed_without_applying_the_match() {
     use PhysicalKey::*;
     let (_, mut sheets) = opened(b"a,b\nc,d\n");
     keys(&mut sheets, &[Down, Menu]);
-    let query = if UI.sheets_insert_row == DUTCH.sheets_insert_row {
+    let query = if UI.sheets_insert_row() == DUTCH.sheets_insert_row() {
         [I, N, V, Space, Space, R, I, J, Space]
     } else {
         [R, O, W, Space, Space, I, N, S, Space]
@@ -2711,7 +2713,7 @@ fn command_words_rank_prefixes_and_keep_short_queries_safe() {
     use PhysicalKey::*;
     let (_, mut sheets) = opened(b"a,b\nc,d\n");
     keys(&mut sheets, &[Down, Menu, R, Space, Space]);
-    let first = if UI.sheets_insert_row == DUTCH.sheets_insert_row {
+    let first = if UI.sheets_insert_row() == DUTCH.sheets_insert_row() {
         Action::InsertRow
     } else {
         Action::Redo

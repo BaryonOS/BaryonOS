@@ -231,10 +231,10 @@ fn panel_controls_labels_and_modifier_scope_are_bounded_on_every_display() {
         );
         let small = Font::new(Size::Small, Weight::Regular, s == 2);
         use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
-        assert_eq!(ENGLISH.no_notifications, "No notifications");
-        assert_eq!(DUTCH.no_notifications, "Geen meldingen");
+        assert_eq!(ENGLISH.no_notifications(), "No notifications");
+        assert_eq!(DUTCH.no_notifications(), "Geen meldingen");
         for labels in [ENGLISH, DUTCH] {
-            assert!(small.measure(labels.notice_hint) <= 392 * s);
+            assert!(small.measure(labels.notice_hint()) <= 392 * s);
         }
         for shift in [false, true] {
             let key = KeyboardEvent {
@@ -498,7 +498,7 @@ fn next_reaches_each_message_and_keeps_the_selected_source_visible() {
         let backing = vec![0xabcdef; MAX_PIXELS];
         let mut screen = vec![0; (w * h) as usize];
         let labels = probe::record(|| scene.render(full, &mut screen, &backing).unwrap());
-        let next = labels.iter().find(|t| t.text == UI.setup_next).unwrap();
+        let next = labels.iter().find(|t| t.text == UI.setup_next()).unwrap();
         assert_eq!(next.lost, 0);
         let dismiss = scene.notification_dismiss_button();
         assert!(next.ink.x + (next.ink.width as i32) < dismiss.x);

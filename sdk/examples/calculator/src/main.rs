@@ -8,7 +8,11 @@ use nieuw_os_sdk_runtime::app_control;
 mod support;
 #[path = "../../window-session/src/probe.rs"]
 mod window_probe;
-use nieuw_os_calculator::{app::App, bootstrap::Bootstrap, idle};
+use nieuw_os_calculator::{
+    app::App,
+    bootstrap::{presentation::sleep_until_input, Bootstrap},
+    idle,
+};
 use nieuw_os_input_client::{Binding, NativeTransport, Session as Input};
 use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_surface_protocol::{
@@ -301,9 +305,13 @@ pub extern "C" fn calculator_main() -> ! {
             done(&config, true);
         }
         if idle_mode == idle::Mode::Wait && !paused && control_empty && app.can_idle() {
-            let now = native::monotonic_ticks().unwrap_or_else(|_| fail(96));
-            let poll = idle::Poll::new(now, config.control).unwrap_or_else(|| fail(96));
-            poll.park(native::ipc_wait).unwrap_or_else(|_| fail(97));
+            if let Some(input) = app.wake_me() {
+                sleep_until_input(config.control, input).unwrap_or_else(|_| fail(97));
+            } else {
+                let now = native::monotonic_ticks().unwrap_or_else(|_| fail(96));
+                let poll = idle::Poll::new(now, config.control).unwrap_or_else(|| fail(96));
+                poll.park(native::ipc_wait).unwrap_or_else(|_| fail(97));
+            }
         } else {
             native::yield_now().unwrap_or_else(|_| fail(97));
         }

@@ -21,6 +21,7 @@ use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 const D: (u32, u32, u32) = (1280, 720, 1);
 const PID: u64 = 77;
 
+#[track_caller]
 fn click(shell: &mut Shell, label: &str) {
     // With larger letters the name of the page opens the list of pages.
     let closed =
@@ -30,23 +31,17 @@ fn click(shell: &mut Shell, label: &str) {
         assert_ne!(page, label);
         click(shell, &page);
     }
-    let b = shell
+    let control = shell
         .controls(D.0, D.1, D.2)
         .into_iter()
         .flatten()
-        .find(|c| c.label == label)
-        .unwrap_or_else(|| {
-            panic!(
-                "missing {label} in {:?}",
-                shell
-                    .controls(D.0, D.1, D.2)
-                    .map(|c| c.map(|c| c.label))
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>()
-            )
-        })
-        .bounds;
+        .find(|c| c.label == label);
+    let Some(control) = control else {
+        // The place of the call tells which label. The text stays out: a label can be the
+        // name of the account.
+        panic!("no such control on page {}", shell.page() as u64)
+    };
+    let b = control.bounds;
     let p = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
     shell.mouse(p, true, true, D.0, D.1, D.2);
     let effect = shell.mouse(p, false, false, D.0, D.1, D.2);
@@ -91,13 +86,13 @@ fn pages(shell: &mut Shell) -> Vec<(Vec<u32>, String)> {
 
 fn network_line(shell: &mut Shell) -> String {
     shell.open(Page::Settings);
-    click(shell, UI.internet);
+    click(shell, UI.internet());
     shell.detail().into()
 }
 
 #[test]
 fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
-    let (own, other) = (UI.language_tag, next_language());
+    let (own, other) = (UI.language_tag(), next_language());
     assert_ne!(own, other);
     let plain = Record::new(RecordTheme::Light, 125, false).unwrap();
     let stored = encode(plain);
@@ -117,7 +112,7 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     while damage.next_tile().is_some() {}
 
     // Nothing changes before the choice is stored, or when storing it fails.
-    let page = UI.time_language;
+    let page = UI.time_language();
     use PhysicalKey::{Enter, Tab, F3, I, N, S};
     let press = |shell: &mut Shell, key| {
         let event = KeyboardEvent {
@@ -149,7 +144,7 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     for _ in 0..if compact { 1 } else { 3 } {
         press(&mut scene.shell, Tab);
     }
-    assert_eq!(focused(&scene.shell), UI.language);
+    assert_eq!(focused(&scene.shell), UI.language());
     press(&mut scene.shell, Enter);
     assert_eq!(scene.shell.heading(), page);
     let wanted = answer(&mut scene.shell, FAILED, Some(stored));
@@ -157,17 +152,17 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     assert_eq!(choice.language(), Language::from_code(other).unwrap());
     assert_eq!(choice.with_language(Language::NONE), plain);
     answer(&mut scene.shell, COMMITTED, Some(stored));
-    assert_eq!(UI.language_tag, own);
-    assert_eq!(scene.shell.notice(), UI.settings_not_saved);
+    assert_eq!(UI.language_tag(), own);
+    assert_eq!(scene.shell.notice(), UI.settings_not_saved());
     assert_eq!(scene.look_change(shown, &mut damage), None);
 
     // Once stored, the same page has the other words and every app is told.
-    click(&mut scene.shell, UI.language);
-    let old = UI.language;
+    click(&mut scene.shell, UI.language());
+    let old = UI.language();
     answer(&mut scene.shell, COMMITTED, None);
-    assert_eq!(UI.language_tag, other);
+    assert_eq!(UI.language_tag(), other);
     assert_eq!(scene.shell.page(), Page::Settings);
-    assert_eq!(scene.shell.heading(), UI.time_language);
+    assert_eq!(scene.shell.heading(), UI.time_language());
     // Nobody chose a time zone, so the clock follows the language: 08:00 UTC in winter.
     assert_eq!(
         scene.shell.clock(),
@@ -178,7 +173,7 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
         let controls = shell.controls(D.0, D.1, D.2);
         controls.iter().flatten().any(|c| c.label == label)
     };
-    assert!(shows(&scene.shell, UI.language));
+    assert!(shows(&scene.shell, UI.language()));
     assert!(!shows(&scene.shell, old));
     let shown = scene.look_change(shown, &mut damage);
     assert_eq!(
@@ -196,19 +191,19 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     news(&mut fresh);
     let network = network_line(&mut scene.shell);
     assert_eq!(network, network_line(&mut fresh));
-    assert!(network.contains(UI.internet_unverified));
+    assert!(network.contains(UI.internet_unverified()));
     let after = pages(&mut scene.shell);
     assert!(after == pages(&mut fresh));
     assert!(before.iter().zip(&after).all(|(old, new)| old != new));
     scene.shell.open(Page::Settings);
 
     // Resetting the appearance keeps the language someone can read.
-    click(&mut scene.shell, UI.accessibility);
-    click(&mut scene.shell, UI.reset_settings);
+    click(&mut scene.shell, UI.accessibility());
+    click(&mut scene.shell, UI.reset_settings());
     let reset = proto::decode(answer(&mut scene.shell, COMMITTED, None)).unwrap();
     assert_eq!(reset, proto::defaults().with_language(choice.language()));
-    assert_eq!(scene.shell.notice(), UI.settings_reset);
-    assert_eq!(UI.language_tag, other);
+    assert_eq!(scene.shell.notice(), UI.settings_reset());
+    assert_eq!(UI.language_tag(), other);
 
     // A language this image does not have shows the language of the image, also
     // in the line about a connection that was lost before the change.
@@ -216,9 +211,9 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     assert!(scene.shell.set_network_status(lost));
     let old = lost.label();
     let missing = plain.with_language(Language::from_code("fi").unwrap());
-    click(&mut scene.shell, UI.reduce_on);
+    click(&mut scene.shell, UI.reduce_on());
     answer(&mut scene.shell, COMMITTED, Some(encode(missing)));
-    assert_eq!(UI.language_tag, own);
+    assert_eq!(UI.language_tag(), own);
     let network = network_line(&mut scene.shell);
     assert!(network.contains(lost.label()) && !network.contains(old));
 

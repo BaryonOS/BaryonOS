@@ -387,7 +387,7 @@ fn ask<T: Transport>(
 /// Kernel error code of a failed runtime call, if it is one.
 fn code(error: RuntimeError) -> Option<i64> {
     match error {
-        RuntimeError::Kernel(code) => Some(code),
+        RuntimeError::Kernel(code) => Some(code.into()),
         _ => None,
     }
 }

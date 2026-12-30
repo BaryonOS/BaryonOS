@@ -31,7 +31,7 @@ fn another_language_draws_the_whole_window_again() {
         },
         epoch: 7,
     };
-    let own = UI.language_tag;
+    let own = UI.language_tag();
     let mut app = App::new(geometry, 1).unwrap();
     let first = present(&mut app, geometry.tiles());
     assert!(!set_language(Some(own)));

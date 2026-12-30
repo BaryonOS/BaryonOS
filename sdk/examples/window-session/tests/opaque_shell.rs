@@ -333,8 +333,8 @@ fn account_pages_retain_the_trusted_backdrop_and_the_lock_column() {
             let controls = scene.shell.controls(w, h, scale);
             for control in (controls.iter().flatten()).filter(|c| {
                 ![
-                    nieuw_os_graphics::text::labels::UI.restart,
-                    nieuw_os_graphics::text::labels::UI.shutdown,
+                    nieuw_os_graphics::text::labels::UI.restart(),
+                    nieuw_os_graphics::text::labels::UI.shutdown(),
                 ]
                 .contains(&c.label)
             }) {
@@ -549,11 +549,11 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
         let mut screen = reference(&scene, &pixels);
         while damage.next_tile().is_some() {}
         let panel = scene.shell.panel(w, h, s);
-        click_setting(&mut scene, UI.dark);
+        click_setting(&mut scene, UI.dark());
         scene.mark_shell_damage((true, scene.shell.hidden, panel), &mut damage);
         assert_eq!(
             scene.theme_change(delivered, &mut damage),
-            Some((Theme::Light, UI.language_tag))
+            Some((Theme::Light, UI.language_tag()))
         );
         repaint(&scene, &pixels, &mut damage, &mut screen);
         assert_screen(&screen, &reference(&scene, &pixels), "light surround");
@@ -656,14 +656,14 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     // Without a settings service the shown default is confirmed: a fresh
     // compositor delivers it, false included, and then only a change.
     let delivered = scene.theme_change(None, &mut damage);
-    assert_eq!(delivered, Some((Theme::Dark, UI.language_tag)));
+    assert_eq!(delivered, Some((Theme::Dark, UI.language_tag())));
     assert_eq!(scene.theme_change(delivered, &mut damage), None);
     scene.shell.open(Page::Settings);
     click_setting(&mut scene, categories(&UI)[8].0);
     let mut screen = reference(&scene, &pixels);
     let mut damage = Damage::new(w, h).unwrap();
     // Dark -> Light -> Contrast, each with the damage the native loop marks.
-    for label in [UI.dark, UI.light] {
+    for label in [UI.dark(), UI.light()] {
         let (was_blocked, was_hidden) = (scene.shell.blocks_apps(), scene.shell.hidden);
         let was_panel = scene.shell.panel(w, h, s);
         click_setting(&mut scene, label);
@@ -672,7 +672,7 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     assert!(scene.shell.high_contrast());
     assert_eq!(
         scene.theme_change(delivered, &mut damage),
-        Some((Theme::Contrast, UI.language_tag))
+        Some((Theme::Contrast, UI.language_tag()))
     );
     repaint(&scene, &pixels, &mut damage, &mut screen);
     assert_screen(

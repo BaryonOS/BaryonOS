@@ -31,13 +31,13 @@ use nieuw_os_window_session::{
 };
 use nieuw_os_window_session::{
     app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, OPEN_ANSWER, SHOW_APP, STOP_REFUSED},
-    apps::MAX_APPS,
+    apps::{APP_SLOTS, MAX_APPS},
     boot::{AppEnd, Bootstrap, CONTROL, STARTED_AT},
     clipboard::{
         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
     },
     idle::{CompositorState, Idle, NativeIdle},
-    input::{PrimaryButton, Queue},
+    input::{PrimaryButton, Queue, Shown},
     install::{self, Message, Request as Wish},
     network, quantum, retirement,
     scene::{AckDecision, Damage, Invalid, Scene, MAX_PIXELS},
@@ -93,8 +93,10 @@ impl<T, const N: usize> Kept<T, N> {
 }
 // With its `Result`, so that no second copy of the scene passes over the stack.
 static SCENE: Kept<Result<Scene, Invalid>, 1> = Kept::new();
-static SURFACES: Kept<Receiver, MAX_APPS> = Kept::new();
-static QUEUES: Kept<Queue, MAX_APPS> = Kept::new();
+// WINCOMP1 can describe more slots than this image can open. Scene::with_apps
+// rejects every unlisted slot before these arrays are indexed.
+static SURFACES: Kept<Receiver, { APP_SLOTS.len() }> = Kept::new();
+static QUEUES: Kept<Queue, { APP_SLOTS.len() }> = Kept::new();
 // Bounded per-app inline slots, no allocator. The enum keeps plaintext Outgoing
 // messages structurally separate from the ticket-only clipboard retry state.
 #[allow(clippy::large_enum_variant)]
@@ -151,11 +153,11 @@ fn check_assist(link: nieuw_os_window_session::boot::AssistLink, boot: &Bootstra
     const ASSIST_READ: u64 = 1 << 22;
     const ACTIVE: u64 = 1;
     const ABSENT_PID: u64 = 0xFFFF;
-    const INVALID: i64 = -1;
-    const TYPE: i64 = -6;
-    const CLOSED: i64 = -9;
-    const NOSYS: i64 = -2;
-    const BAD_HANDLE: i64 = -4;
+    const INVALID: i16 = -1;
+    const TYPE: i16 = -6;
+    const CLOSED: i16 = -9;
+    const NOSYS: i16 = -2;
+    const BAD_HANDLE: i16 = -4;
     let record = native::assist_of(link.observe, link.broker).unwrap_or_else(|_| fail(43));
     if record[0] != ASSIST_READ || record[2] != ACTIVE {
         fail(44);
@@ -582,6 +584,12 @@ fn run() -> ! {
             .shell
             .connect_settings(link.pid, link.epoch, SETTINGS_TIMEOUT_TICKS, tick());
     }
+    #[cfg(feature = "sign-in")]
+    let mut pins = nieuw_os_window_session::personal_pins::PersonalPins::new(
+        nieuw_os_sdk_runtime::preferences::Native {
+            word: support::word,
+        },
+    );
     let mut projects = boot.projects.map(|link| link.service);
     if let Some(service) = projects {
         scene.shell.connect_projects(service.pid());
@@ -686,7 +694,7 @@ fn run() -> ! {
     let mut quantum_results = 0u64;
     let mut clock_tick = tick();
     // Nothing delivered yet: apps may have kept a value from a previous compositor.
-    let mut appearance = None;
+    let mut appearance: Option<Shown> = None;
     // Both existing clock samples must revoke old input before delivering
     // replies. Repaint itself can take the turn across the deadline.
     macro_rules! lock_if_idle {
@@ -1276,6 +1284,12 @@ fn run() -> ! {
             changed |= SIGN_IN
                 .0
                 .pump(turn_now.saturating_mul(10), &mut scene.shell);
+            let binding = nieuw_os_sdk_runtime::preferences::Transport::binding(
+                &mut nieuw_os_sdk_runtime::preferences::Native {
+                    word: support::word,
+                },
+            );
+            changed |= scene.shell.update_personal_pins(&mut pins, binding);
         }
         if let Some(link) = boot.settings {
             changed |= scene.shell.settings_tick(turn_now);
@@ -1381,12 +1395,13 @@ fn run() -> ! {
         }
         // Only a confirmed, shown setting can reach app presentation.
         if let Some(shown) = scene.look_change(appearance, &mut damage) {
-            for queue in queues.iter_mut() {
-                queue
-                    .push_look(shown, appearance)
-                    .unwrap_or_else(|_| fail(43));
-            }
+            scene
+                .push_look(&mut queues[..], shown, appearance, tick(), &mut damage)
+                .unwrap_or_else(|_| fail(43));
             appearance = Some(shown);
+        }
+        for (index, surface) in surfaces.iter().enumerate() {
+            scene.follow_restyle(index, surface.completed_frame(), tick(), &mut damage);
         }
         scene.appear(tick(), &mut damage);
         repaint(
@@ -1456,6 +1471,20 @@ fn run() -> ! {
                     scene,
                     &mut damage,
                 );
+            }
+        }
+        // An app that sleeps hears once that something waits; it then asks as always. An end of
+        // the app shows at its next answer, so only a full queue counts here.
+        for (index, queue) in queues.iter_mut().enumerate() {
+            let Some(to) = boot.apps[index]
+                .input_reply
+                .filter(|_| queue.must_wake(scene.keyboard_focus_visible(index)))
+            else {
+                continue;
+            };
+            let message = Outgoing::new(wire::WAKE_TAG, &[]).unwrap_or_else(|_| fail(32));
+            if !io.send(to, &message).is_err_and(|e| e.is_again()) {
+                queue.woken();
             }
         }
         for _ in 0..16 {
@@ -1681,6 +1710,7 @@ fn run() -> ! {
                     surfaces[index] = Receiver::new(boot.apps[index].pid, geometry, 200)
                         .unwrap_or_else(|_| fail(10));
                     queues[index].renew();
+                    scene.restart_frames(index);
                 }
             }
             if message.tag() == clip::TAG {
@@ -1722,6 +1752,11 @@ fn run() -> ! {
                 }
                 continue;
             }
+            if message.tag() == wire::TAG
+                && queues[index].sleep(message.sender(), message.payload())
+            {
+                continue;
+            }
             let (tag, payload, to) = if message.tag() == sur::TAG {
                 let reply = if let Some(reply) =
                     surfaces[index].expire(now).unwrap_or_else(|_| fail(30))
@@ -1740,7 +1775,8 @@ fn run() -> ! {
                                     let damaged = scene
                                         .copy_tile(index, rect, pixels, backing)
                                         .map_err(|_| ())?;
-                                    if scene.size_is_bound(index) {
+                                    if scene.restyle_tile(index, now) || scene.size_is_bound(index)
+                                    {
                                         // Not on screen before the whole frame is there.
                                         return Ok(());
                                     }
@@ -1789,7 +1825,13 @@ fn run() -> ! {
                     surface_reply,
                 )
             } else if message.tag() == wire::TAG {
-                let reply = match queues[index].handle(message.sender(), message.payload()) {
+                let reply = match scene.answer_input(
+                    index,
+                    &mut queues[index],
+                    (message.sender(), message.payload()),
+                    surfaces[index].frame(),
+                    now,
+                ) {
                     Ok(r) => r,
                     Err(_) => {
                         rejected += 1;

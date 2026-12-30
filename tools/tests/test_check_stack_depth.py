@@ -59,6 +59,12 @@ class StackDepthTest(unittest.TestCase):
         found = self.depth(function(0x10, "f", *["sub    $0x1000,%rsp"] * 3))
         self.assertEqual(found[0], 8 + 0x3000)
 
+    def test_the_alignment_of_a_call_with_stack_arguments_counts(self):
+        found = self.depth(
+            function(0x10, "f", "add    $0xfffffffffffffff8,%rsp", "push   $0x1", "add    $0x10,%rsp")
+        )
+        self.assertEqual(found[0], 8 + 8 + 8)
+
     def test_128_bytes_are_taken_by_adding_a_negative_number(self):
         found = self.depth(
             function(0x10, "f", "add    $0xffffffffffffff80,%rsp", "sub    $0xffffffffffffff80,%rsp")
@@ -94,6 +100,7 @@ class StackDepthTest(unittest.TestCase):
             "lea    -0x20000(%rsp),%rsp",
             "sub    %rax,%rsp",
             "add    $0xfffffffffffe0000,%rsp",
+            "add    $0xffffffffffffff7f,%rsp",
             "enter  $0x100,$0x0",
             "mov    %rax,%rsp",
             "pop    %rsp",

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "8e640b0debb32bcbd48ad12e6d191439c39f8c60",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-window-probes-30",
+  "task": "Overlap independent compositor and service builds for window probes without document apps.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The existing two-worker limit and private targets apply to plain probes. Build checks do not establish native acceptance or queue performance."
+}

@@ -36,6 +36,7 @@ mod beside;
 mod board;
 mod notices;
 mod open;
+mod restyle;
 pub mod sem1;
 mod size;
 
@@ -85,24 +86,24 @@ fn app_name(index: usize) -> &'static str {
 }
 fn work_names() -> [&'static str; WINDOWS] {
     [
-        UI.files,
-        UI.calculator,
-        UI.photos,
-        UI.sheets,
-        UI.diagnostics,
-        UI.downloads,
+        UI.files(),
+        UI.calculator(),
+        UI.photos(),
+        UI.sheets(),
+        UI.diagnostics(),
+        UI.downloads(),
         "",
         "",
     ]
 }
 fn work_types() -> [&'static str; WINDOWS] {
     [
-        UI.documents,
-        UI.tools,
-        UI.photos,
-        UI.sheets,
-        UI.system,
-        UI.files,
+        UI.documents(),
+        UI.tools(),
+        UI.photos(),
+        UI.sheets(),
+        UI.system(),
+        UI.files(),
         "",
         "",
     ]
@@ -196,29 +197,29 @@ impl Switcher {
 
     fn heading(self) -> &'static str {
         if self.commit_on_alt_release {
-            UI.switch_window
+            UI.switch_window()
         } else {
-            UI.resume_work
+            UI.resume_work()
         }
     }
     fn hint(self) -> &'static str {
         if self.selected.is_none() {
-            UI.no_windows
+            UI.no_windows()
         } else if self.commit_on_alt_release {
-            UI.switch_hint
+            UI.switch_hint()
         } else {
-            UI.windows_hint
+            UI.windows_hint()
         }
     }
     fn status(self, index: usize, scene: &Scene) -> &'static str {
         if scene.retired[index] {
-            UI.switch_unavailable
-        } else if scene.shell.hidden[index] {
-            UI.minimized
+            UI.switch_unavailable()
+        } else if scene.shell.minimized(index) {
+            UI.minimized()
         } else if self.selected == Some(index) {
-            UI.switch_selected
+            UI.switch_selected()
         } else {
-            UI.switch_open
+            UI.switch_open()
         }
     }
 }
@@ -320,6 +321,7 @@ pub struct Scene {
     order: [usize; WINDOWS],
     pub focused: usize,
     retired: [bool; WINDOWS],
+    restyles: [Option<restyle::Restyle>; WINDOWS],
     pub pointer: (u32, u32),
     /// Drawn cursor role; only `set_pointer_role` changes it.
     pointer_role: cursor::Role,
@@ -539,6 +541,7 @@ impl Scene {
             }),
             focused: 0,
             retired: [false; WINDOWS],
+            restyles: [None; WINDOWS],
             pointer: Cursor::new(width, height).ok_or(Invalid)?.position(),
             pointer_role: cursor::Role::Default,
             pointer_drawn_scale: scale * cursor::SCALE_ONE,
@@ -2022,6 +2025,10 @@ impl Scene {
         let empty = |items: &[bool]| !items[..self.active_count].contains(&false);
         if states != self.shell.hidden && empty(&states) != empty(&self.shell.hidden) {
             damage.mark(self.shell.desktop_row(self.width, self.scale));
+            damage.mark(
+                self.shell
+                    .desktop_windows_band(self.width, self.height, self.scale),
+            );
         }
         let raised = self.sizes.raised.take();
         for (index, frame) in frames.into_iter().take(self.active_count).enumerate() {
@@ -2072,10 +2079,10 @@ impl Scene {
     }
     pub(crate) fn header_status(&self) -> &'static str {
         if self.app_is_busy {
-            UI.app_is_busy
+            UI.app_is_busy()
         } else {
             self.notification(0)
-                .map_or(UI.notifications, |notice| notice.text)
+                .map_or(UI.notifications(), |notice| notice.text)
         }
     }
 
@@ -2154,7 +2161,7 @@ impl Scene {
         damage: &mut Damage,
     ) -> Option<(settings::Theme, &'static str)> {
         self.shell.confirmed_high_contrast()?;
-        let shown = (self.shell.settings().theme(), UI.language_tag);
+        let shown = (self.shell.settings().theme(), UI.language_tag());
         if delivered == Some(shown) {
             return None;
         }
@@ -2398,6 +2405,10 @@ impl Scene {
     fn mark_leaves(&self, damage: &mut Damage) {
         // A change in leaf visibility can move or remove the row outside its frame.
         damage.mark(self.shell.desktop_row(self.width, self.scale));
+        damage.mark(
+            self.shell
+                .desktop_windows_band(self.width, self.height, self.scale),
+        );
         for leaf in 0..self.active_count {
             damage.mark(self.paint_bounds(leaf));
         }
@@ -3487,6 +3498,7 @@ impl Scene {
                 <= i64::from(body.y) + i64::from(body.height);
         if !self.focused_visible()
             || !inside
+            || self.is_restyling(self.focused)
             || self.shell.blocks_apps()
             || rect.intersects(self.dock())
             || self.app_board().is_some_and(|board| rect.intersects(board))
@@ -3740,7 +3752,7 @@ impl Scene {
             }
             for y in top..bottom {
                 for x in left..right {
-                    let color = if self.retired[index] {
+                    let color = if self.retired[index] || self.is_restyling(index) {
                         palette.background
                     } else {
                         let at = self.windows[index].offset
@@ -3760,12 +3772,15 @@ impl Scene {
             || rect.y < (44 * self.scale) as i32
             || self.dock().intersects(rect)
             || self.app_board().is_some()
-            || self
-                .shell
-                .desktop_actions(self.width, self.height, self.scale)
-                .into_iter()
-                .flatten()
-                .any(|action| action.bounds.intersects(rect))
+            || (!self.shell.hidden[..self.active_count].contains(&false)
+                && (self
+                    .shell
+                    .desktop_row(self.width, self.scale)
+                    .intersects(rect)
+                    || self
+                        .shell
+                        .desktop_windows_band(self.width, self.height, self.scale)
+                        .intersects(rect)))
         {
             self.shell.render_with_hover(
                 &mut c,
@@ -3793,16 +3808,16 @@ impl Scene {
                 let bounds = self.clipboard_notice_bounds();
                 let mut look = (self.shell.chrome().palette.muted, 0);
                 let label = if self.keyboard_move_is_active() {
-                    if font.measure(UI.move_hint).saturating_add(8 * s) <= bounds.width {
-                        UI.move_hint
+                    if font.measure(UI.move_hint()).saturating_add(8 * s) <= bounds.width {
+                        UI.move_hint()
                     } else {
-                        UI.move_hint_short
+                        UI.move_hint_short()
                     }
                 } else if self.keyboard_size_is_active() {
                     let (full, short) = if self.sizing_divider() {
-                        (UI.divider_hint, UI.divider_hint_short)
+                        (UI.divider_hint(), UI.divider_hint_short())
                     } else {
-                        (UI.size_hint, UI.size_hint_short)
+                        (UI.size_hint(), UI.size_hint_short())
                     };
                     if font.measure(full).saturating_add(8 * s) <= bounds.width {
                         full
@@ -4003,16 +4018,18 @@ impl Scene {
                 c.fill_rect(preview, p.background);
                 // The status below the preview remains visible on small cards.
                 if small.height() + 16 * s <= preview.height
-                    && small.measure(UI.switch_unavailable) + 16 * s <= preview.width
+                    && small.measure(UI.switch_unavailable()) + 16 * s <= preview.width
                 {
                     c.text(
                         preview.x + 8 * s as i32,
                         preview.y + 8 * s as i32,
-                        UI.switch_unavailable,
+                        UI.switch_unavailable(),
                         small,
                         p.text,
                     );
                 }
+            } else if self.is_restyling(index) {
+                c.fill_rect(preview, p.background);
             } else {
                 let bounds = c.bounds();
                 for y in preview.y.max(bounds.y)
@@ -4076,37 +4093,37 @@ impl Scene {
         let beside = self.beside(self.window_menu_target);
         let with = beside.map_or_else(|why| why, |(other, _)| app_name(other));
         let pair = if beside.is_ok_and(|(_, above)| above) {
-            UI.windows_above
+            UI.windows_above()
         } else {
-            UI.windows_beside
+            UI.windows_beside()
         };
         let focus = if self.mode == WorkspaceMode::Focus {
-            UI.show_windows
+            UI.show_windows()
         } else {
-            UI.focus_window
+            UI.focus_window()
         };
         let labels = [
-            (UI.minimize_window, None, true),
-            (UI.arrange_windows, None, true),
+            (UI.minimize_window(), None, true),
+            (UI.arrange_windows(), None, true),
             (pair, Some(with), beside.is_ok()),
             (focus, None, true),
-            (UI.close_window, None, true),
+            (UI.close_window(), None, true),
             (
-                UI.windows_swap,
+                UI.windows_swap(),
                 None,
                 self.window_menu_peer
                     .is_some_and(|peer| self.swap_peer(self.window_menu_target) == Some(peer)),
             ),
-            (UI.windows_choose, None, true),
+            (UI.windows_choose(), None, true),
         ];
         (0..self.menu_rows()).map(move |row| {
             if let Some((other, above)) = self.menu_pair(row) {
                 let target = self.window_menu_target;
                 let enabled = self.pair_fits(target, other, above);
                 let label = if above {
-                    UI.windows_above
+                    UI.windows_above()
                 } else {
-                    UI.windows_beside
+                    UI.windows_beside()
                 };
                 (label, Some(app_name(other)), enabled)
             } else {
@@ -4171,8 +4188,8 @@ impl Scene {
         let small = self.shell.font(Size::Small, Weight::Regular, s);
         let mut x = r.x + 20 * s as i32;
         let y = r.y + ((20 + self.menu_rows() as u32 * self.shell.row(s)) * s) as i32;
-        let size = resizable(self.window_menu_target).then_some(UI.size_window);
-        core::iter::once(UI.move_window)
+        let size = resizable(self.window_menu_target).then_some(UI.size_window());
+        core::iter::once(UI.move_window())
             .chain(size)
             .map(move |text| {
                 let area = Rect::new(x, y, small.measure(text), small.height());
@@ -4210,14 +4227,14 @@ impl Scene {
         c.text(
             r.x + 24 * s as i32,
             r.y + 16 * s as i32,
-            UI.resume_work,
+            UI.resume_work(),
             small,
             p.muted,
         );
         c.text(
             r.x + r.width as i32 - (self.shell.wide(74) * s) as i32,
             r.y + 16 * s as i32,
-            UI.esc_back,
+            UI.esc_back(),
             small,
             p.muted,
         );
@@ -4230,7 +4247,7 @@ impl Scene {
             field.x + ((12 + sign) * s) as i32,
             field.y,
             if self.palette_query().is_empty() {
-                UI.find_window
+                UI.find_window()
             } else {
                 let query = self.palette_query();
                 crate::shell::visible_input(query, query.len(), body, field.width - (12 + sign) * s)
@@ -4251,7 +4268,7 @@ impl Scene {
             c.text(
                 r.x + 24 * s as i32,
                 r.y + ((112 + small_more + body_more) * s) as i32,
-                UI.no_matching_window,
+                UI.no_matching_window(),
                 body,
                 p.text,
             );
@@ -4280,7 +4297,7 @@ impl Scene {
         c.text(
             r.x + 24 * s as i32,
             r.y + r.height as i32 - ((30 + small_more) * s) as i32,
-            UI.choose_window,
+            UI.choose_window(),
             small,
             p.muted,
         );
