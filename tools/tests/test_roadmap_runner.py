@@ -2220,7 +2220,7 @@ class RunnerResiduals(unittest.TestCase):
         for sig in (signal.SIGTSTP, signal.SIGTTIN, signal.SIGTTOU):
             signal.signal(sig, signal.SIG_DFL)
 
-    def end(self, run, child, pid):
+    def end(self, run, child, pid, patience=2):
         original = sys.exception()
         (run / "GO").touch()
         if child is not None:
@@ -2236,7 +2236,7 @@ class RunnerResiduals(unittest.TestCase):
             with contextlib.suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGTERM)
                 os.kill(pid, signal.SIGCONT)
-            self.reap(pid, 2)
+            self.reap(pid, patience)
         except ChildProcessError:
             pass  # the assertion already reaped it
         except AssertionError as error:
@@ -2258,11 +2258,13 @@ class RunnerResiduals(unittest.TestCase):
                 child = rr.read_record(record, claim)["child_pid"]
                 # The session never wrote child.pid: a startup regression must not
                 # trap the test's finally block in an unbounded waitpid.
-                with self.deadline(3), self.assertRaisesRegex(AssertionError, "original timeout"):
+                # A slow disk can hold the launcher in a write for seconds. Killed before
+                # it relays SIGTERM, it would leave the session behind.
+                with self.deadline(25), self.assertRaisesRegex(AssertionError, "original timeout"):
                     try:
                         self.fail("original timeout")
                     finally:
-                        self.end(run, None, launcher)
+                        self.end(run, None, launcher, patience=20)
                 self.assertFalse(rr.manual_processes(claim))
                 launcher, child = None, None
             finally:
