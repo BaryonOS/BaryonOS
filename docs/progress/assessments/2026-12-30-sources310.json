@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "5b67ead7ebe1634e0b90b9e4fb66c505eec7adc4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-sources310",
+  "task": "Trace the desktop capture, local data rules and Autoference platform scope to dated revisions.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. All five languages distinguish the observed window layout, a design requirement and the documented platform scope. All 70 site tests, four focused Chromium checks and nine reflow checks passed. The dates identify source revisions. No new native or human evidence."
+}

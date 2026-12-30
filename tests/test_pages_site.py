@@ -170,6 +170,20 @@ class PagesSiteTests(unittest.TestCase):
                     main = self.pages[path].split("<main ", 1)[1].split("</main>", 1)[0]
                     self.assertIn(f'href="{language.url(target)}"', main)
 
+    def test_sources_lead_with_versioned_evidence(self):
+        for language in self.builder.active_languages():
+            path = SITE / language.prefix.strip("/") / "docs/sources/index.html"
+            main = self.pages[path].split("<main ", 1)[1].split("</main>", 1)[0]
+            examples = main.split('id="part-1"', 1)[0]
+            for ref in (
+                "BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f",
+                "BaryonOS/blob/dbaa8fd1720437b940a723c193a4379e0468f8f6/docs/LOCAL-PRIVACY-CONTRACT.md",
+                "Autoference/blob/5eddc990dbc4bbdcb374f8b105419ecc98a1d692/README.md",
+            ):
+                self.assertIn(f'href="https://github.com/BaryonOS/{ref}"', examples)
+            self.assertEqual(re.findall(r'<time datetime="([^"]+)"', examples),
+                             ["2026-12-24", "2026-12-28", "2026-12-28"])
+
     def test_current_access_limits_and_sources(self):
         for language in self.builder.active_languages():
             docs = SITE / language.prefix.strip("/") / "docs"
