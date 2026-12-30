@@ -58,6 +58,9 @@ fn desktop_actions_fit_at_double_text_size_in_every_language() {
                 assert!(node.states.contains(States::ENABLED));
                 assert_eq!(node.label, label);
                 let b = node.bounds;
+                if id == sem1::RESTORE_DESKTOP {
+                    assert_eq!(b.x + b.width, w - 24 * s, "{tag} {s}x {label}");
+                }
                 let rect = Rect::new(b.x as i32, b.y as i32, b.width, b.height);
                 assert!(
                     b.width > 0 && b.height > 0 && b.x + b.width <= w && b.y + b.height <= h,

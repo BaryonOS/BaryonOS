@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "a3c612de745cd13498e85761a80c04d4d7740cd7",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/personal-preferences-20261228",
+  "task": "Integrate account-bound preferences with native Quick Controls",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The private combined SDK, trusted Settings service, kernel lifecycle and Quick Controls UI use canonical PPR1, selected-user CAS and exact active-principal bindings, without blind COMMIT resend. KEY termination still revokes old endpoints; fresh authenticated sessions can reissue them after lock. On a3c612de745c, source 3aa5ed2545dc366bd5743122b25e0ab21537a0a25db8b6ceb96180b33625f00e, 334 targeted host tests, three Clippy checks, formatting and the ordinary product build exited 0. A separate native KVM TEST sign-in fixture completed first and cold starts, lock-in-call refusal, reauthentication and personal record revisions 1 then 2, with unchanged system slots and TPM counters 0/1. Its original 300-second deadlines were retained. An initial host socket-path refusal is preserved; 135 byte-identical prepared files were reused in a shorter private build path. The native runner and record checker exited 0, and 25 retained artifact hashes and unchanged source were rechecked. An independent AI source review found no UI-binding blocker. This does not establish installed-product, multi-account, separate stale-PPR-handle IPC, hardware, encryption or full-release acceptance. The proposed ADR retains the invariant and rollback. Publication remains pending the required main integration of #2045/#2085 and the existing Quick Controls prerequisite #2111."
+}
