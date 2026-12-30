@@ -108,7 +108,7 @@
       "critical": false
     },
     "search.overview.summary": {
-      "text": "A new operating system where you decide which app sees what. In development, cannot be installed yet.",
+      "text": "A European operating system for the PC with its own kernel, desktop and apps. In development: it runs in virtual machines.",
       "context": "Summary of the homepage. Shown in the search results.",
       "critical": false
     },
@@ -183,7 +183,7 @@
       "critical": false
     },
     "topic.future.summary": {
-      "text": "Where was I? What research on interruptions and incorrect advice can tell us about the role of a local assistant.",
+      "text": "Research on interruptions and incorrect AI advice, and what it means for the future PC.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
@@ -193,12 +193,12 @@
       "critical": false
     },
     "topic.independence.summary": {
-      "text": "How much choice do you really have when you want to switch providers?",
+      "text": "What independence means for Baryon OS, layer by layer, and where it still depends on others.",
       "context": "Visitor question or introductory answer for /docs/independence/",
       "critical": false
     },
     "topic.fit.title": {
-      "text": "Is Baryon OS for me?",
+      "text": "Who Baryon OS is for",
       "context": "Title of a documentation topic, in lists and as the page heading.",
       "critical": false
     },
@@ -213,17 +213,17 @@
       "critical": false
     },
     "topic.capabilities.summary": {
-      "text": "What needs to work before the next step is possible?",
+      "text": "Which functions are planned and what has to work first.",
       "context": "Visitor question or introductory answer for /docs/capabilities/",
       "critical": false
     },
     "topic.choices.title": {
-      "text": "Why these choices?",
+      "text": "The design choices and their reasons",
       "context": "Title of a documentation topic, in lists and as the page heading.",
       "critical": false
     },
     "topic.choices.summary": {
-      "text": "When is a file suggestion helpful, and when would you rather search for yourself?",
+      "text": "The main choices in the design of Baryon OS, with the reason for each one.",
       "context": "Visitor question or introductory answer for /docs/choices/",
       "critical": false
     },
@@ -273,7 +273,7 @@
       "critical": false
     },
     "topic.faq.summary": {
-      "text": "What can you try today, and what still needs testing?",
+      "text": "Short answers about what you can use now and what still needs work.",
       "context": "Visitor question or introductory answer for /docs/faq/",
       "critical": false
     },
@@ -288,7 +288,7 @@
       "critical": false
     },
     "topic.design.summary": {
-      "text": "Yesterday you had four documents open. Today you might only need two. Which ones would you like to see again?",
+      "text": "The desktop design: taskbar, menu, search, windows and reopening the documents you choose.",
       "context": "Visitor question or introductory answer for /docs/design/",
       "critical": false
     },
@@ -298,7 +298,7 @@
       "critical": false
     },
     "topic.profiles.summary": {
-      "text": "Need more contrast or less motion? This site follows both preferences on your device. You can use them together.",
+      "text": "Baryon OS is designed for combined settings such as more contrast, larger text and less motion. This site follows the contrast and motion settings of your device.",
       "context": "Visitor question or introductory answer for /docs/profiles/",
       "critical": false
     },
@@ -318,7 +318,7 @@
       "critical": false
     },
     "topic.byuf.summary": {
-      "text": "What is inside a .byuf file? Explore how a table, a chart and the notes behind them could stay editable together.",
+      "text": "A file format designed to keep text, tables, charts and notes editable together.",
       "context": "One sentence below the title and in search results.",
       "critical": false
     },
@@ -328,7 +328,7 @@
       "critical": false
     },
     "topic.haven.summary": {
-      "text": "Suppose you install an app. Which files should it be allowed to open?",
+      "text": "The planned app store of Baryon OS. Installing an app gives it no access to your files.",
       "context": "Visitor question or introductory answer for /docs/haven/",
       "critical": false
     },
@@ -358,7 +358,7 @@
       "critical": false
     },
     "topic.local-ai.summary": {
-      "text": "When you ask for a summary, where does the text go? Baryon OS is designed to process it on your device.",
+      "text": "Baryon OS is designed to run AI on your own device, so your text does not leave it.",
       "context": "Visitor question or introductory answer for /docs/local-ai/",
       "critical": false
     },
@@ -383,7 +383,7 @@
       "critical": false
     },
     "topic.security.summary": {
-      "text": "An app tries to open a document you never selected. What should happen next?",
+      "text": "An app that asks for a document you did not select must be refused. This page explains how.",
       "context": "Visitor question or introductory answer for /docs/security/",
       "critical": false
     },
@@ -391,7 +391,7 @@
       "text": "Recovery and reliability"
     },
     "topic.recovery.summary": {
-      "text": "What can you do if the latest version of your work no longer opens?",
+      "text": "What Baryon OS can restore after a failure, what it cannot restore, and what has been tested.",
       "context": "Visitor question or introductory answer for /docs/recovery/",
       "critical": false
     },
@@ -401,7 +401,7 @@
       "critical": false
     },
     "topic.packages.summary": {
-      "text": "An update can fix a bug while disrupting another task. How do you spot that in time?",
+      "text": "How updates are signed and checked, and how the computer returns to the previous version if one fails.",
       "context": "Visitor question or introductory answer for /docs/packages/",
       "critical": false
     },
@@ -411,7 +411,7 @@
       "critical": false
     },
     "topic.autoference.summary": {
-      "text": "Which settings suit your AI model? What can you explore in the standalone app, and what is planned for Baryon OS?",
+      "text": "Autoference looks for suitable settings for an AI model. It exists as a separate app; the part inside Baryon OS is planned.",
       "context": "Visitor question or introductory answer for /autoference/",
       "critical": false
     },
@@ -431,12 +431,12 @@
       "critical": false
     },
     "topic.try.title": {
-      "text": "Can I install Baryon OS?",
+      "text": "Running a test build",
       "context": "Title of a documentation topic, in lists and as the page heading.",
       "critical": false
     },
     "topic.try.summary": {
-      "text": "What do you need to test Baryon OS in a virtual machine without installing it on your computer’s drive?",
+      "text": "What you need to run Baryon OS in a virtual machine: a written licence, QEMU and the development tools.",
       "context": "Visitor question or introductory answer for /docs/try/",
       "critical": false
     },
@@ -456,7 +456,7 @@
       "critical": false
     },
     "topic.testing.summary": {
-      "text": "A screenshot shows what was on screen. How do you check that you can actually complete a task?",
+      "text": "How Baryon OS is tested, and what a test result does and does not show.",
       "context": "Visitor question or introductory answer for /docs/testing/",
       "critical": false
     },
@@ -471,7 +471,7 @@
       "critical": false
     },
     "topic.workflow.summary": {
-      "text": "Can you reproduce a bug? Describe the steps so someone else can repeat them.",
+      "text": "How to report a bug so that someone else can repeat it, and how a change is checked.",
       "context": "Visitor question or introductory answer for /docs/workflow/",
       "critical": false
     },
@@ -481,7 +481,7 @@
       "critical": false
     },
     "topic.repository.summary": {
-      "text": "Want to check a claim yourself? Start with the code for the version that was tested.",
+      "text": "Where the source code is, and how to find the version that was tested.",
       "context": "Visitor question or introductory answer for /docs/repository/",
       "critical": false
     },
@@ -813,7 +813,7 @@
       "critical": false
     },
     "org.title": {
-      "text": "What does your team need?",
+      "text": "A setup for your team",
       "context": "Organisations page. Fictional design studio and print shop example.",
       "critical": false
     },
@@ -913,7 +913,7 @@
       "critical": false
     },
     "xray.title": {
-      "text": "Who can still open this file?",
+      "text": "Who can open this file",
       "context": "Privacy X-Ray. Fictional sharing examples on the privacy page.",
       "critical": false
     },
@@ -1033,7 +1033,7 @@
       "critical": false
     },
     "assistant.title": {
-      "text": "How would your computer know which calendar to use?",
+      "text": "The Assistant and your calendar",
       "context": "Research question introducing a local personal assistant concept.",
       "critical": false
     },
@@ -1083,7 +1083,7 @@
       "critical": false
     },
     "resume.title": {
-      "text": "Where did you leave off?",
+      "text": "Continue where you stopped",
       "context": "Local Assistant. Fictional activity suggestions on the future page.",
       "critical": false
     },
@@ -1248,7 +1248,7 @@
       "critical": false
     },
     "gravity.title": {
-      "text": "What belongs together?",
+      "text": "Documents that belong together",
       "context": "Data Gravity. Fictional kitchen renovation. Compact tile labels for movable items.",
       "critical": false
     },
@@ -1303,12 +1303,12 @@
       "critical": false
     },
     "adaptive.title": {
-      "text": "What happens to a video call when you export photos?",
+      "text": "Priority for a video call",
       "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
       "critical": false
     },
     "adaptive.intro": {
-      "text": "Imagine both tasks running on your laptop. Which one should get priority? This example does not inspect or change your device.",
+      "text": "In this example, a video call and a photo export run at the same time on one laptop. It does not inspect or change your device.",
       "context": "Autoference. Simulated laptop settings and recovery. No real device changes.",
       "critical": true
     },
@@ -1488,7 +1488,7 @@
       "critical": false
     },
     "day.title": {
-      "text": "What would you like to find just as you left it?",
+      "text": "A day with Baryon OS",
       "context": "A fictional day exploring proposed local assistance.",
       "critical": false
     },
@@ -1583,7 +1583,7 @@
       "critical": false
     },
     "measure.title": {
-      "text": "What can you do after a save is interrupted?",
+      "text": "After an interrupted save",
       "context": "BYUF host prototype measurements after an interrupted save. Read-only and pre-save checks are timed separately.",
       "critical": false
     },
@@ -1703,17 +1703,17 @@
       "critical": false
     },
     "assistant.noAccess": {
-      "text": "What if you withhold calendar access?",
+      "text": "Without access to your calendar",
       "context": "Question explaining the missing-permission case.",
       "critical": false
     },
     "history.title": {
-      "text": "Who decides what opens again tomorrow?",
+      "text": "You decide what opens again",
       "context": "A reader returns to an interrupted task across interface generations.",
       "critical": false
     },
     "history.intro": {
-      "text": "You have found the right passage in a paper. After a call, can you find it again?",
+      "text": "How each generation of computers helped people find their place in a document again.",
       "context": "A reader returns to an interrupted task across interface generations.",
       "critical": false
     },
@@ -1723,7 +1723,7 @@
       "critical": false
     },
     "history.commandHint": {
-      "text": "At the command line you can open a document by typing its name. What if you remember only the reasoning in the paper?",
+      "text": "At the command line you open a document by typing its name. You have to remember that name.",
       "context": "A reader returns to an interrupted task across interface generations.",
       "critical": false
     },
@@ -1743,7 +1743,7 @@
       "critical": false
     },
     "history.assistHint": {
-      "text": "What if you could save your question beside the table? A local AI assistant could bring them back together. You would choose what it keeps and when to forget it.",
+      "text": "In the Baryon OS design, you save your question beside the table. A local AI assistant can bring them back together. You choose what it keeps and when to forget it.",
       "context": "History of finding a passage again.",
       "critical": false
     },
@@ -1848,7 +1848,7 @@
       "critical": false
     },
     "gravity.coincidence": {
-      "text": "You switched between these tabs several times. Is that just a coincidence?",
+      "text": "You switched between these tabs several times, but there is no other link between them.",
       "context": "Uncertain link based on switching between tabs, intentionally incorrect.",
       "critical": false
     },
@@ -1993,7 +1993,7 @@
       "critical": false
     },
     "horizons.title": {
-      "text": "What do you want to bring back?",
+      "text": "The PC in 2031, 2036 and 2051",
       "context": "Exhibition budget. Fictional future scenario.",
       "critical": false
     },
@@ -2018,7 +2018,7 @@
       "critical": false
     },
     "horizons.question": {
-      "text": "The next day, you find your question alongside the paragraph in the report and the row in the budget. Did you include the reserve twice?",
+      "text": "The next day, your question opens beside the paragraph in the report and the row in the budget. You can then check whether the reserve was included twice.",
       "context": "Exhibition budget. Fictional future scenario.",
       "critical": false
     },
@@ -2033,7 +2033,7 @@
       "critical": false
     },
     "org.firstOffice": {
-      "text": "Eight designers share one office. Could their spare mini PC store the shared drafts? First check that it can handle the busiest hour and that someone can restore yesterday’s files.",
+      "text": "Eight designers share one office. A spare mini PC may be enough to store the shared drafts. First check that it can handle the busiest hour and that someone can restore yesterday’s files.",
       "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
       "critical": false
     },
@@ -2053,7 +2053,7 @@
       "critical": false
     },
     "org.restoreTitle": {
-      "text": "Can you get yesterday’s files back?",
+      "text": "Restoring yesterday’s files",
       "context": "Organisation design proposal. A fictional studio grows and works offline with an engineering team.",
       "critical": false
     },
@@ -2063,7 +2063,7 @@
       "critical": false
     },
     "history.networkHint": {
-      "text": "On the web, the whole class can read the same paper by following a link. If you edit it together in the cloud, will the link still show the version you cited?",
+      "text": "On the web, a whole class can read the same paper through one link. If the text is edited together in the cloud, the link may later show a different version from the one you cited.",
       "context": "History of finding a passage again.",
       "critical": false
     },
@@ -2073,7 +2073,7 @@
       "critical": false
     },
     "history.touchHint": {
-      "text": "On the train you can swipe through the paper on your phone and zoom in on the table with two fingers. Back at your desk, which number were you checking?",
+      "text": "On a phone you swipe through a paper and zoom in on a table with two fingers. The phone does not keep which number you were checking.",
       "context": "History of finding a passage again.",
       "critical": false
     },
@@ -2143,7 +2143,7 @@
       "critical": false
     },
     "study.resume": {
-      "text": "You had four documents open yesterday. Which ones do you need today? Check the selection before reopening them. Access must be checked again.",
+      "text": "Four documents from yesterday. You choose which ones open again, and access is checked again.",
       "context": "Caption for a Horizon 1.6 design study, not a feature claim.",
       "critical": false
     },
@@ -2213,7 +2213,7 @@
       "critical": false
     },
     "reading.fit": {
-      "text": "What can’t you go a day without?",
+      "text": "Who Baryon OS is for",
       "context": "Visitor question or introductory answer for /docs/fit/",
       "critical": false
     },
@@ -2223,7 +2223,7 @@
       "critical": false
     },
     "reading.design": {
-      "text": "What would you like to reopen?",
+      "text": "The Baryon OS desktop",
       "context": "Visitor question or introductory answer for /docs/design/",
       "critical": false
     },
@@ -2233,7 +2233,7 @@
       "critical": false
     },
     "reading.apps": {
-      "text": "Which table can the app read?",
+      "text": "What an app can access",
       "context": "Visitor question or introductory answer for /docs/apps/",
       "critical": false
     },
@@ -2253,7 +2253,7 @@
       "critical": false
     },
     "reading.capabilities": {
-      "text": "Which features are planned?",
+      "text": "Planned features",
       "context": "Visitor question or introductory answer for /docs/capabilities/",
       "critical": false
     },
@@ -2263,22 +2263,22 @@
       "critical": false
     },
     "reading.hardware": {
-      "text": "Will my laptop run Baryon OS too?",
+      "text": "Which computers Baryon OS is for",
       "context": "Visitor question or introductory answer for /docs/hardware/",
       "critical": false
     },
     "reading.progress": {
-      "text": "What has changed?",
+      "text": "Recent changes",
       "context": "Visitor question or introductory answer for /docs/progress/",
       "critical": false
     },
     "reading.architecture": {
-      "text": "How does the app get the table?",
+      "text": "How Baryon OS is built",
       "context": "Visitor question or introductory answer for /docs/architecture/",
       "critical": false
     },
     "reading.security": {
-      "text": "What should Baryon OS protect you from?",
+      "text": "How Baryon OS protects your documents",
       "context": "Visitor question or introductory answer for /docs/security/",
       "critical": false
     },
@@ -2293,12 +2293,12 @@
       "critical": false
     },
     "reading.testing": {
-      "text": "How was this tested?",
+      "text": "How Baryon OS is tested",
       "context": "Visitor question or introductory answer for /docs/testing/",
       "critical": false
     },
     "reading.repository": {
-      "text": "Where is the source code?",
+      "text": "The source code",
       "context": "Visitor question or introductory answer for /docs/repository/",
       "critical": false
     },
@@ -2308,7 +2308,7 @@
       "critical": false
     },
     "reading.project": {
-      "text": "Why a European operating system?",
+      "text": "About the project",
       "context": "Visitor question or introductory answer for /docs/project/",
       "critical": false
     },
@@ -2318,7 +2318,7 @@
       "critical": false
     },
     "reading.choices": {
-      "text": "Why these design choices?",
+      "text": "The design choices and their reasons",
       "context": "Visitor question or introductory answer for /docs/choices/",
       "critical": false
     },
@@ -2333,7 +2333,7 @@
       "critical": false
     },
     "reading.glossary": {
-      "text": "What does that mean?",
+      "text": "Terms explained",
       "context": "Visitor question or introductory answer for /docs/glossary/",
       "critical": false
     },
@@ -2343,7 +2343,7 @@
       "critical": false
     },
     "study.fitTitle": {
-      "text": "What should I check?",
+      "text": "What to check before you switch",
       "context": "Visitor guide",
       "critical": false
     },
@@ -2473,17 +2473,17 @@
       "critical": false
     },
     "study.document": {
-      "text": "What if you want to edit the report instead of the budget? In this design, Baryon OS shows which document the text editor is asking for and what it could do with it.",
+      "text": "The text editor asks for one document. Baryon OS shows which document it is and what the app could do with it.",
       "context": "Fictional permission request design",
       "critical": false
     },
     "study.seePrivacy": {
-      "text": "Who sees what?",
+      "text": "Who sees what",
       "context": "App permission design example",
       "critical": false
     },
     "study.seeArchitecture": {
-      "text": "How is access checked?",
+      "text": "How access is checked",
       "context": "App permission design example",
       "critical": false
     },
@@ -2493,7 +2493,7 @@
       "critical": false
     },
     "access.boundaryTitle": {
-      "text": "What are the current limits?",
+      "text": "The current limits",
       "context": "Privacy and architecture visitor guide",
       "critical": false
     },
@@ -2533,12 +2533,12 @@
       "critical": false
     },
     "access.storage": {
-      "text": "Where are the files stored?",
+      "text": "Where files are stored",
       "context": "Privacy and architecture visitor guide",
       "critical": false
     },
     "access.architecture": {
-      "text": "How does the access check work?",
+      "text": "How the access check works",
       "context": "Privacy and architecture visitor guide",
       "critical": false
     },
@@ -2573,17 +2573,17 @@
       "critical": false
     },
     "access.list": {
-      "text": "What should I check?",
+      "text": "What to check",
       "context": "Visitor guide",
       "critical": false
     },
     "horizons.test": {
-      "text": "Can you find the right budget row faster the next day without making more mistakes?",
+      "text": "A study would measure whether people find the right budget row faster the next day without making more mistakes.",
       "context": "Research question and links after the 2051 scenario.",
       "critical": false
     },
     "horizons.method": {
-      "text": "How could this be tested?",
+      "text": "How this can be tested",
       "context": "Research question and links after the 2051 scenario.",
       "critical": false
     },

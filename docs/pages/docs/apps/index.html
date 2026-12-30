@@ -54,7 +54,7 @@
 <main id="main" tabindex="-1" class="pg-docs-apps">
 <section class="head" aria-labelledby="h1">
 <div class="wrap">
-<h1 id="h1">Which table can the app read?</h1>
+<h1 id="h1">What an app can access</h1>
 <p class="lead">In the test version, Files can pass a single table to the spreadsheet app. That app only gets access to the selected table.</p><p>In the proposed design, Baryon OS asks you to choose one document for the app. You can decline right away. If you choose to decide later, only the request is saved.</p>
 </div>
 </section><div class="wrap">
@@ -62,53 +62,53 @@
 <details class="fold inpage">
 <summary>On this page<svg class="i" aria-hidden="true"><use href="/assets/symbols.svg?v=1#i-plus"/></svg></summary>
 <ol>
-<li><a href="#part-1">What can an app see today?</a></li>
-<li><a href="#part-2">How should an app reach personal data?</a></li>
-<li><a href="#part-3">Where can apps come from?</a></li>
-<li><a href="#part-4">What application ecosystem exists now?</a></li>
+<li><a href="#part-1">What an app can see today</a></li>
+<li><a href="#part-2">How an app gets personal data</a></li>
+<li><a href="#part-3">Where apps come from</a></li>
+<li><a href="#part-4">Which apps exist now</a></li>
 </ol>
 </details></div>
 <div class="wrap studies">
 <h2>Other examples of these requests</h2>
 <div class="study-grid"><figure class="study wide-art">
 <picture><img width="1366" height="768" src="/assets/study-document.webp" loading="lazy" alt=""></picture>
-<figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">What if you want to edit the report instead of the budget? In this design, Baryon OS shows which document the text editor is asking for and what it could do with it.</span>
-<a href="/assets/study-document.webp" class="study-zoom">Enlarge image<span class="sr"> · What if you want to edit the report instead of the budget? In this design, Baryon OS shows which document the text editor is asking for and what it could do with it.</span></a></figcaption>
+<figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">The text editor asks for one document. Baryon OS shows which document it is and what the app could do with it.</span>
+<a href="/assets/study-document.webp" class="study-zoom">Enlarge image<span class="sr"> · The text editor asks for one document. Baryon OS shows which document it is and what the app could do with it.</span></a></figcaption>
 </figure><figure class="study adaptive">
 <picture><source media="(max-width: 760px)" width="390" height="844" srcset="/assets/study-camera-small.webp"><source media="(prefers-color-scheme: dark)" srcset="/assets/study-camera-dark.webp"><img width="1366" height="768" src="/assets/study-camera.webp" loading="lazy" alt=""></picture>
 <figcaption><strong>Horizon 1.6 · Design study</strong> <span class="description">The request names the app and shows how long you can grant it access to the camera.</span>
 <a href="/assets/study-camera.webp" class="study-zoom">Enlarge image<span class="sr"> · The request names the app and shows how long you can grant it access to the camera.</span></a></figcaption>
 </figure></div>
-<div class="row"><a href="/docs/privacy/">Who sees what?</a>
-<a href="/docs/architecture/">How is access checked?</a></div>
+<div class="row"><a href="/docs/privacy/">Who sees what</a>
+<a href="/docs/architecture/">How access is checked</a></div>
 </div>
 <div class="wrap read">
 <nav class="rail" aria-label="On this page">
 <ol>
-<li><a href="#part-1">What can an app see today?</a></li>
-<li><a href="#part-2">How should an app reach personal data?</a></li>
-<li><a href="#part-3">Where can apps come from?</a></li>
-<li><a href="#part-4">What application ecosystem exists now?</a></li>
+<li><a href="#part-1">What an app can see today</a></li>
+<li><a href="#part-2">How an app gets personal data</a></li>
+<li><a href="#part-3">Where apps come from</a></li>
+<li><a href="#part-4">Which apps exist now</a></li>
 </ol>
 </nav>
 <article class="text">
 
 <section id="part-1" aria-labelledby="h-1">
-<h2 id="h-1">What can an app see today?</h2>
+<h2 id="h-1">What an app can see today</h2>
 <p>In the test version, Files can open all documents. Files can hand one table to Spreadsheets, which then has access to that document only.</p>
-<h3>What does installing an app authorise?</h3>
+<h3>What installing an app allows</h3>
 <p>Installation should authorise no general access by itself. Package provenance, permission to install, permission to launch, access to selected material, network destinations and administrative actions are separate decisions. A signed package can establish origin and integrity under a selected key; it cannot establish that the app is safe.</p>
 </section>
 <section id="part-2" aria-labelledby="h-2">
-<h2 id="h-2">How should an app reach personal data?</h2>
+<h2 id="h-2">How an app gets personal data</h2>
 <p>The intended route uses explicit task grants. A document picker or other trusted portal grants a bounded handle for the selected object and operation. Helpers must not inherit broader rights or bypass revocation. Removing an app is not permission to erase user documents.</p>
 </section>
 <section id="part-3" aria-labelledby="h-3">
-<h2 id="h-3">Where can apps come from?</h2>
+<h2 id="h-3">Where apps come from</h2>
 <p>The package design allows multiple explicitly chosen sources. Source rotation or revocation can stop new verification without silently deleting already installed apps. A production installer still needs durable source authority, native storage integration, transactional recovery, user-facing consent and a complete launch boundary.</p>
 </section>
 <section id="part-4" aria-labelledby="h-4">
-<h2 id="h-4">What application ecosystem exists now?</h2>
+<h2 id="h-4">Which apps exist now</h2>
 <p>The repository contains an SDK, example applications and package-verification and app-management cores. The criterion for a publicly documented SDK is accepted, on evidence from a virtual machine. The desktop in the development build starts five applications: Files, Calculator, Photos, Spreadsheets and Diagnostics. Photos cannot open a file yet. Native installation, update/removal, broad everyday application coverage and integrated per-task permissions remain open.</p>
 </section>
 </article>
@@ -172,11 +172,11 @@
 <p role="status" data-none="No page matches. This is the whole list."></p>
 </div>
 <div class="pagelist">
-<div><h3>Product</h3><ul><li data-k="What each app does, why it was designed that way and how far along it is."><a href="/docs/functions/">Apps</a></li><li data-k="What works in a test computer, what does not and what is still needed."><a href="/status/">How far along it is</a></li><li data-k="Where was I? What research on interruptions and incorrect advice can tell us about the role of a local assistant."><a href="/docs/future/">The future of the PC</a></li><li data-k="Think of that one task you only do once a year. You need to know you can count on it when the time comes."><a href="/docs/fit/">Is Baryon OS for me?</a></li><li data-k="In the test version, Files can pass a single table to the spreadsheet app. That app only gets access to the selected table."><a href="/docs/apps/" aria-current="page">Apps and permissions</a></li></ul></div>
-<div><h3>Technology</h3><ul><li data-k="Follow a single request from the app to see where the kernel, the core of Baryon OS, must check access."><a href="/docs/architecture/">System architecture</a></li><li data-k="A screenshot shows what was on screen. How do you check that you can actually complete a task?"><a href="/docs/testing/">Testing and evidence</a></li><li data-k="Even two laptops from the same series can have different network cards. Check exactly which component was used and what was tested with it."><a href="/docs/hardware/">Hardware and release readiness</a></li><li data-k="Want to check a claim yourself? Start with the code for the version that was tested."><a href="/docs/repository/">Repository guide</a></li><li data-k="What is inside a .byuf file? Explore how a table, a chart and the notes behind them could stay editable together."><a href="/docs/byuf/">Files and .byuf</a></li></ul></div>
+<div><h3>Product</h3><ul><li data-k="What each app does, why it was designed that way and how far along it is."><a href="/docs/functions/">Apps</a></li><li data-k="What works in a test computer, what does not and what is still needed."><a href="/status/">How far along it is</a></li><li data-k="Research on interruptions and incorrect AI advice, and what it means for the future PC."><a href="/docs/future/">The future of the PC</a></li><li data-k="Think of that one task you only do once a year. You need to know you can count on it when the time comes."><a href="/docs/fit/">Who Baryon OS is for</a></li><li data-k="In the test version, Files can pass a single table to the spreadsheet app. That app only gets access to the selected table."><a href="/docs/apps/" aria-current="page">Apps and permissions</a></li></ul></div>
+<div><h3>Technology</h3><ul><li data-k="Follow a single request from the app to see where the kernel, the core of Baryon OS, must check access."><a href="/docs/architecture/">System architecture</a></li><li data-k="How Baryon OS is tested, and what a test result does and does not show."><a href="/docs/testing/">Testing and evidence</a></li><li data-k="Even two laptops from the same series can have different network cards. Check exactly which component was used and what was tested with it."><a href="/docs/hardware/">Hardware and release readiness</a></li><li data-k="Where the source code is, and how to find the version that was tested."><a href="/docs/repository/">Repository guide</a></li><li data-k="A file format designed to keep text, tables, charts and notes editable together."><a href="/docs/byuf/">Files and .byuf</a></li></ul></div>
 <div><h3>Project</h3><ul><li data-k="When you switch storage providers, you want to take your work with you. Baryon OS is being developed in Europe with that choice in mind from the start."><a href="/docs/project/">About Baryon OS</a></li><li data-k="What Baryon OS is for, and how you can check it."><a href="/docs/mission/">Mission and vision</a></li><li data-k="A proposal for managing computers at work without looking into private files."><a href="/docs/organisations/">Organisations</a></li><li data-k="What was studied for Baryon OS, what came out of it and what it changed."><a href="/docs/research/">Research</a></li><li data-k="Help through questions, product feedback and reproducible reports. Changes to the repository from outside the project are not accepted yet."><a href="/contribute/">Get involved</a></li></ul></div>
-<div><h3>Help and trust</h3><ul><li data-k="Baryon OS runs its own kernel in a virtual machine. See the desktop and test results. Not yet available to install."><a href="/">Start</a></li><li data-k="Who gets to see what in Baryon OS, and what this site remembers."><a href="/docs/privacy/">Privacy</a></li><li data-k="What can you try today, and what still needs testing?"><a href="/docs/faq/">Frequently asked questions</a></li><li data-k="What is planned for phone and tablet, and why the PC comes first."><a href="/docs/mobile/">Phone and tablet</a></li><li data-k="Get to know Baryon OS or explore how the system works."><a href="/docs/">All subjects</a></li></ul></div>
-<div data-more hidden><h3>More subjects</h3><ul><li data-k="How much choice do you really have when you want to switch providers?"><a href="/docs/independence/">European independence</a></li><li data-k="What needs to work before the next step is possible?"><a href="/docs/capabilities/">Planned capabilities</a></li><li data-k="When is a file suggestion helpful, and when would you rather search for yourself?"><a href="/docs/choices/">Why these choices?</a></li><li data-k="In tests on a virtual PC, a saved edit survived a restart. In a separate test, the PC started from a recovery copy after the main system image was damaged."><a href="/docs/progress/">Roadmap and evidence</a></li><li data-k="Yesterday you had four documents open. Today you might only need two. Which ones would you like to see again?"><a href="/docs/design/">Desktop and files</a></li><li data-k="Need more contrast or less motion? This site follows both preferences on your device. You can use them together."><a href="/docs/profiles/">Profiles and accessibility</a></li><li data-k="Suppose you install an app. Which files should it be allowed to open?"><a href="/docs/haven/">Haven app store</a></li><li data-k="Your files should stay with you, and a copy elsewhere should be unreadable to whoever keeps it."><a href="/docs/storage/">Storage, sync and NAS</a></li><li data-k="When you ask for a summary, where does the text go? Baryon OS is designed to process it on your device."><a href="/docs/local-ai/">Local AI</a></li><li data-k="An app tries to open a document you never selected. What should happen next?"><a href="/docs/security/">Security model</a></li><li data-k="What can you do if the latest version of your work no longer opens?"><a href="/docs/recovery/">Recovery and reliability</a></li><li data-k="An update can fix a bug while disrupting another task. How do you spot that in time?"><a href="/docs/packages/">Packages and updates</a></li><li data-k="Which settings suit your AI model? What can you explore in the standalone app, and what is planned for Baryon OS?"><a href="/autoference/">Autoference in Baryon OS</a></li><li data-k="What do you need to test Baryon OS in a virtual machine without installing it on your computer’s drive?"><a href="/docs/try/">Can I install Baryon OS?</a></li><li data-k="Can you reproduce a bug? Describe the steps so someone else can repeat them."><a href="/docs/workflow/">Development workflow</a></li><li data-k="Always check which version was tested. The code may have changed since then."><a href="/docs/sources/">Sources and documentation</a></li><li data-k="Look up terms used to describe testing and access permissions."><a href="/docs/glossary/">Glossary</a></li></ul></div>
+<div><h3>Help and trust</h3><ul><li data-k="Baryon OS runs its own kernel in a virtual machine. See the desktop and test results. Not yet available to install."><a href="/">Start</a></li><li data-k="Who gets to see what in Baryon OS, and what this site remembers."><a href="/docs/privacy/">Privacy</a></li><li data-k="Short answers about what you can use now and what still needs work."><a href="/docs/faq/">Frequently asked questions</a></li><li data-k="What is planned for phone and tablet, and why the PC comes first."><a href="/docs/mobile/">Phone and tablet</a></li><li data-k="Get to know Baryon OS or explore how the system works."><a href="/docs/">All subjects</a></li></ul></div>
+<div data-more hidden><h3>More subjects</h3><ul><li data-k="What independence means for Baryon OS, layer by layer, and where it still depends on others."><a href="/docs/independence/">European independence</a></li><li data-k="Which functions are planned and what has to work first."><a href="/docs/capabilities/">Planned capabilities</a></li><li data-k="The main choices in the design of Baryon OS, with the reason for each one."><a href="/docs/choices/">The design choices and their reasons</a></li><li data-k="In tests on a virtual PC, a saved edit survived a restart. In a separate test, the PC started from a recovery copy after the main system image was damaged."><a href="/docs/progress/">Roadmap and evidence</a></li><li data-k="The desktop design: taskbar, menu, search, windows and reopening the documents you choose."><a href="/docs/design/">Desktop and files</a></li><li data-k="Baryon OS is designed for combined settings such as more contrast, larger text and less motion. This site follows the contrast and motion settings of your device."><a href="/docs/profiles/">Profiles and accessibility</a></li><li data-k="The planned app store of Baryon OS. Installing an app gives it no access to your files."><a href="/docs/haven/">Haven app store</a></li><li data-k="Your files should stay with you, and a copy elsewhere should be unreadable to whoever keeps it."><a href="/docs/storage/">Storage, sync and NAS</a></li><li data-k="Baryon OS is designed to run AI on your own device, so your text does not leave it."><a href="/docs/local-ai/">Local AI</a></li><li data-k="An app that asks for a document you did not select must be refused. This page explains how."><a href="/docs/security/">Security model</a></li><li data-k="What Baryon OS can restore after a failure, what it cannot restore, and what has been tested."><a href="/docs/recovery/">Recovery and reliability</a></li><li data-k="How updates are signed and checked, and how the computer returns to the previous version if one fails."><a href="/docs/packages/">Packages and updates</a></li><li data-k="Autoference looks for suitable settings for an AI model. It exists as a separate app; the part inside Baryon OS is planned."><a href="/autoference/">Autoference in Baryon OS</a></li><li data-k="What you need to run Baryon OS in a virtual machine: a written licence, QEMU and the development tools."><a href="/docs/try/">Running a test build</a></li><li data-k="How to report a bug so that someone else can repeat it, and how a change is checked."><a href="/docs/workflow/">Development workflow</a></li><li data-k="Always check which version was tested. The code may have changed since then."><a href="/docs/sources/">Sources and documentation</a></li><li data-k="Look up terms used to describe testing and access permissions."><a href="/docs/glossary/">Glossary</a></li></ul></div>
 </div>
 </div>
 </nav>

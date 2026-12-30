@@ -1,37 +1,36 @@
-<!-- source: a71b39b8 status: ai-verified -->
-<header class="wrap app-intro" id="part-2">
-<h1 id="h1">¿Dónde guardo mi trabajo?</h1>
-<p class="lead">Quizá quieras guardar una copia en otro dispositivo. ¿Quién puede leer tus archivos si el dispositivo es de otra persona?</p>
-<p class="label plan">Previsto. Todavía no se pueden vincular dispositivos</p>
-<p>Según el diseño, tu ordenador cifraría la copia antes de enviarla. Guarda una copia de seguridad independiente y comprueba que puedes restaurarla.</p>
-<p>Tu propio almacenamiento en casa suele llamarse NAS: un ordenador que guarda archivos para otros dispositivos. También puede estar en casa de familiares o amigos.</p>
-<p>Quien lo cuida puede limitar el espacio, terminar el acceso y eliminar la copia. No recibe ninguna llave y no puede borrar los archivos de tu dispositivo.</p>
+<!-- source: b2dd880f status: ai-verified -->
+<header class="wrap app-intro" id="part-1">
+<h1 id="h1">Dónde están tus archivos</h1>
+<p class="lead">Tus archivos están en el disco de tu propio ordenador. Puedes abrirlos y editarlos sin Internet.</p>
+<p class="label is">Funciona en parte en una máquina virtual</p>
+<dl class="home-facts"><div><dt>Un solo servicio de almacenamiento</dt><dd>Todas las aplicaciones guardan mediante el mismo servicio. Conserva el archivo, sus propiedades y las versiones anteriores.</dd></div><div><dt>Versiones anteriores</dt><dd>Archivos conserva hasta dos versiones anteriores de un documento. Puedes compararlas con la actual y restaurar una.</dd></div><div><dt>Eliminados recientemente</dt><dd>Un documento eliminado pasa a «Eliminados recientemente». Puedes restaurarlo hasta que vacíes esa lista.</dd></div><div><dt>Guardar</dt><dd>Guardas tú mismo. La aplicación solo indica «guardado» cuando el disco lo ha confirmado.</dd></div><div><dt>Corte de luz al guardar</dt><dd>Conservas la versión antigua completa o la nueva completa. El texto que no habías guardado se pierde.</dd></div></dl>
 </header>
-<section id="part-1" class="chap" aria-labelledby="h-part-1">
+<section id="part-2" class="chap" aria-labelledby="h-part-2">
 <div class="wrap"><div class="say">
-<h2 id="h-part-1">«Guardado» solo cuando es verdad</h2>
-<p>Tu trabajo está en tu propio dispositivo. Deberías poder seguir sin internet.</p>
-<p class="label is">Funciona en parte en un ordenador de pruebas</p>
-<p>Un solo servicio de almacenamiento para todas las aplicaciones, con propiedades y versiones anteriores. Si se va la luz a medias, el archivo antiguo debería seguir ahí.</p>
+<h2 id="h-part-2">Una copia en un segundo dispositivo</h2>
+<p class="label plan">Diseñado. Todavía no se pueden vincular dispositivos</p>
+<p>Tu ordenador cifra la copia antes de enviarla a un dispositivo de almacenamiento, que suele llamarse NAS. Ese dispositivo puede estar en tu casa o en la de familiares o amigos.</p>
+<p>Quien lo gestiona puede limitar el espacio, poner fin al acceso y eliminar la copia. No recibe ninguna clave y no puede borrar los archivos de tu propio dispositivo.</p>
+<p>Sigues necesitando una copia de seguridad independiente. Comprueba que puedes restaurarla.</p>
 </div></div></section>
 <section id="part-3" class="chap" aria-labelledby="h-part-3">
 <div class="wrap"><div class="say">
-<h2 id="h-part-3">O con un proveedor que elijas</h2>
+<h2 id="h-part-3">Una copia con el proveedor que elijas</h2>
 <p class="label plan">Diseñado. Todavía no hay ningún proveedor conectado</p>
-<p>El proveedor aún podría ver el tamaño del archivo, la hora de la transferencia y tu dirección IP. La clave se quedaría en tu ordenador.</p>
-<p>Si pierdes todas tus llaves, nadie puede leer ya la copia, ni siquiera el equipo de Baryon OS.</p>
-<p>El sistema no recurre a otra opción sin avisar: debería decir que una copia ha fallado.</p>
+<p>El proveedor ve el tamaño del archivo, la hora de la transferencia y tu dirección IP. La clave permanece en tu ordenador.</p>
+<p>Si pierdes todas tus claves, nadie podrá leer la copia, tampoco el equipo de Baryon OS.</p>
+<p>Si una copia falla, el sistema lo indica. Nunca cambia por sí solo a otro proveedor.</p>
 </div></div></section>
 <section id="part-4" class="chap" aria-labelledby="h-part-4">
 <div class="wrap"><div class="say">
-<h2 id="h-part-4">¿Dos cambios a la vez? Eliges tú</h2>
+<h2 id="h-part-4">Un archivo modificado en dos dispositivos</h2>
 <p class="label plan">Previsto</p>
-<p>Tu ordenador no elige por ti en secreto. La otra versión se conserva.</p>
-<p>Si el envío se interrumpe o el espacio está lleno, tu dispositivo debería decirlo y seguir más tarde. El uso de varios dispositivos a la vez aún no está terminado.</p>
-<p>Lee los diseños: <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS e internet</a>, <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">almacenamiento de objetos cifrados</a>.</p>
+<p>Se conservan ambas versiones y tú eliges con cuál continuar. Si el envío se interrumpe o no queda espacio, tu dispositivo lo indica y lo intenta de nuevo más tarde.</p>
+<p>Lee los documentos de diseño: <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS e Internet</a>, <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">almacenamiento de objetos cifrado</a>.</p>
 </div></div></section>
 <section id="next" class="chap" aria-labelledby="h-next">
 <div class="wrap"><div class="say">
-<h2 id="h-next">¿Quién puede ver tus archivos?</h2>
-<p><a class="go1" href="/docs/privacy/">¿Quién puede ver tus archivos? [[i-fwd]]</a></p>
+<h2 id="h-next">Quién puede ver tus archivos</h2>
+<p>Lo que pueden ver una aplicación, un proveedor de almacenamiento y este sitio web.</p>
+<p><a class="go1" href="/docs/privacy/">Quién puede ver tus archivos [[i-fwd]]</a></p>
 </div></div></section>
