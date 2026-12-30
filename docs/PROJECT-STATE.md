@@ -2,6 +2,12 @@
 
 ## Personal preferences with public integration prerequisites — 30 December 2026
 
+The producer-bound clock prerequisite is also joined; no production source changed
+from the validated PPR integration, and all 21 combined harness cases pass. Parent
+#2206 is verified on main. Independent source-matched PPR-path evidence confirms
+a saved Theme pin and cold toggle to its opposite stored state, preserving both
+initially empty system records. This is not a visual-pin or filled-record claim.
+
 The account-bound preferences candidate now joins the released display and Files
 prerequisites. Existing heap ownership, authentication, revocation, transaction
 and image-budget checks remain required. Only the documentation conflict needed
