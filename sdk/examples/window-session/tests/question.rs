@@ -250,6 +250,36 @@ fn a_permission_needs_a_second_after_the_page_without_input() {
     assert_eq!(d.sent(), [(1, outcome::ALLOWED)]);
 }
 
+/// A keyboard can work again before the next turn takes the page away.
+#[test]
+fn a_press_on_the_page_without_input_does_nothing_to_what_it_covers() {
+    let mut d = Desk::new();
+    let follow = |d: &mut Desk, word| d.scene.follow_input(word, d.now, &mut d.damage);
+    let send = |d: &mut Desk, action| {
+        let event = d.scene.prepare_input(Event::Key(KeyboardEvent {
+            key: PhysicalKey::Enter,
+            action,
+            modifiers: KeyboardModifiers::default(),
+        }));
+        let owners = [&mut None, &mut None];
+        let (queues, clipboard) = (&mut d.queues, &mut d.clipboard);
+        (d.scene)
+            .accept_acknowledged_input(d.now, event, &mut d.damage, owners, queues, clipboard)
+            .unwrap()
+    };
+    follow(&mut d, 0x10c);
+    d.now += 3 * MONOTONIC_HZ;
+    follow(&mut d, 0x10c);
+    assert_eq!(send(&mut d, KeyAction::Press), AckDecision::Ignored);
+    // Nor does its release, once the page is gone. The next press counts.
+    follow(&mut d, 0);
+    assert_eq!(send(&mut d, KeyAction::Release), AckDecision::Ignored);
+    assert!(matches!(
+        send(&mut d, KeyAction::Press),
+        AckDecision::Forward(_)
+    ));
+}
+
 #[test]
 fn the_page_without_input_is_bright_on_a_black_screen_and_closing_it_wakes_the_screen() {
     let mut d = Desk::new();

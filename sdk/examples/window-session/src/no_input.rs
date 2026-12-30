@@ -69,6 +69,12 @@ fn paragraphs(NoInput { shown, writing, .. }: NoInput) -> [&'static str; 6] {
         NOTHING_CONNECTED => (UI.no_input_found(), UI.no_input_connect(), ""),
         _ => (UI.usb_u0_why(), UI.ins_off_and_on(), "U0"),
     };
+    // Each step for USB needs a restart, which would break off the installation.
+    let what = if writing && reason != NOTHING_CONNECTED {
+        ""
+    } else {
+        what
+    };
     // Not where the protection has nothing to do with it, or nobody knows.
     let rule = match reason {
         1..=6 | 10 => UI.usb_rule(),

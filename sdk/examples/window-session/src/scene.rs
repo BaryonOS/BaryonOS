@@ -2622,12 +2622,15 @@ impl Scene {
             if core::mem::take(&mut self.dimmed) || blanked {
                 damage.mark(Rect::new(0, 0, self.width, self.height));
             }
+            // The person sees nothing of the desktop: the screen is black, or says that no input
+            // works until the next turn.
+            let unseen = blanked || self.no_input.shown().is_some();
             // The tap that wakes a black screen starts no combination.
-            if blanked {
+            if unseen {
                 self.let_go(damage);
             }
             // Dimmed content stays readable, so that press acts normally.
-            if blanked && !attention_key(event) && self.absorb_waking_press(event) {
+            if unseen && !attention_key(event) && self.absorb_waking_press(event) {
                 return Ok(AckDecision::Ignored);
             }
         }

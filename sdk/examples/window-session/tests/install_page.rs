@@ -269,4 +269,12 @@ fn the_page_without_input_does_not_say_to_turn_off_a_computer_that_installs() {
         .scene
         .follow_input(missing, now + 3 * SECOND, &mut damage);
     assert!(says(&start, UI.ins_leave_on()) && !says(&start, UI.no_input_off()));
+    assert!(says(&start, UI.no_input_connect()));
+    // USB that stops asks for a restart, but not now.
+    for (reason, restart) in [(0x100, UI.ins_off_and_on()), (0x101, UI.usb_u1_do())] {
+        start
+            .scene
+            .follow_input(reason, now + 3 * SECOND, &mut damage);
+        assert!(says(&start, UI.ins_leave_on()) && !says(&start, restart));
+    }
 }

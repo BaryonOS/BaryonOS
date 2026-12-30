@@ -72,7 +72,8 @@ struct Runtime {
     ready: u64,
     last_ready: u64,
     ps2: InputState,
-    /// The last completed reset found no PS/2 keyboard. A later attempt does not change that.
+    /// The last completed reset found no PS/2 keyboard. The next one changes that only when it
+    /// completes too.
     without: bool,
     samples: u64,
     denied: u64,
