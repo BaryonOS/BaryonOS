@@ -33,7 +33,7 @@ def markers(case: str) -> tuple[str, ...]:
     if case in REFUSED:
         return ("XHCI:BEGIN", "XHCI:BRIDGE:BUS_MASTER_BLOCKED", "XHCI:PASS")
     # QEMU 11.2 records a fault behind an AMD IOMMU with bus 0, so behind a bridge it is not of the controller.
-    fault = "OTHER_NUMBER" if case in ("amd-port", "amd-switch") else "WRITE_DENIED"
+    fault = "NOT_RECORDED" if case in ("amd-port", "amd-switch") else "WRITE_DENIED"
     return (*START, f"XHCI:DMA_FAULT:{fault}", *END)
 
 

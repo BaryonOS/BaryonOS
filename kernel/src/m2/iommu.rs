@@ -782,7 +782,7 @@ impl Registers {
 fn table_write(page: u64, index: usize, value: u64) {
     assert!(index < 512);
     paging::physical(page, |base| {
-        // SAFETY: A new, exclusively kernel-owned page is held permanently.
+        // SAFETY: The kernel holds this page permanently, for this table only.
         // The scratch callback exposes one aligned 4-KiB RW/NX mapping only;
         // index was bounded and this volatile scalar creates no aliases.
         unsafe { base.cast::<u64>().add(index).write_volatile(value) }

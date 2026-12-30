@@ -1147,10 +1147,11 @@ mod probe {
         }
         if refused.is_some() && !denied {
             // The AMD unit of QEMU 11.2 stops a device behind a bridge, but it records the fault
-            // with bus 0. So only the controller shows that it was stopped.
+            // with bus 0, which the kernel leaves out. So only the controller and the guard page
+            // show that it was stopped.
             let route = &live().expect("started").route;
             assert!(discovery.has_ivrs && root_bridge(route).is_some());
-            serial::write(b"XHCI:DMA_FAULT:OTHER_NUMBER\n");
+            serial::write(b"XHCI:DMA_FAULT:NOT_RECORDED\n");
         } else {
             assert_eq!(denied, refused.is_some());
         }

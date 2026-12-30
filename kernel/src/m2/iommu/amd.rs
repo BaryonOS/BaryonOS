@@ -328,6 +328,7 @@ impl Iommu {
         self.command([8 << 60, 0]);
         // Store the number at `done`, after everything before it.
         self.command([1 << 60 | self.done | 1, self.sequence]);
+        flush_table(self.commands, self.cache_line);
         self.registers.write64(COMMAND_TAIL, self.tail);
         for _ in 0..self.registers.limit {
             if words(self.done, 0)[0] == self.sequence {
@@ -345,7 +346,6 @@ impl Iommu {
         for (word, value) in words.into_iter().enumerate() {
             table_write(self.commands, self.tail as usize / 8 + word, value);
         }
-        flush_table(self.commands, self.cache_line);
         self.tail = (self.tail + 16) % RING;
     }
 }

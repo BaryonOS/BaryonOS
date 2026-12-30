@@ -176,12 +176,17 @@ its own and shared with no other source (`crates/boot-protocol/src/ivrs.rs`).
 
 Every constant in `amd.rs` and `ivrs.rs` was compared with revision 3.11 (April 2026) of
 document 48882; the result is in #886. No case covers the blocked interrupts, a full event
-log, the exclusion range or the direction of a fault.
+log, the exclusion range, the direction of a fault, a picture that needs the unit (U3), or a disk
+on bus 0 beside USB behind a bridge (U10).
+
+A dishonest device behind a bridge can use the ID of an interrupt controller or timer. It then
+reaches no memory, but its interrupts pass. As with Intel, the check of the source in the bridge
+(#667) and interrupt remapping (#1857) must come before a physical controller.
 
 QEMU 11.2 stops a device behind a bridge at its own entry, but it records the fault with bus 0
-(seen in `amd-port` and `amd-switch`: ID 0 in place of 0x100 and 0x300). So no case can show that
-the kernel gives such a fault to the right device. For the disk behind a bridge only an orderly
-stop is tested.
+(seen by hand in `amd-port` and `amd-switch`: ID 0 in place of 0x100 and 0x300; no case checks
+that). So no case can show that the kernel gives such a fault to the right device. For the disk
+behind a bridge only an orderly stop is tested.
 
 Not covered: several IOMMUs, a fault of a device behind a bridge, interrupt remapping, use of
 memory that the firmware reserves for a device, and a physical AMD computer. QEMU has no SMI
@@ -199,7 +204,8 @@ The dedicated runner `tools/run_xhci.py` defines separate cases:
 - `port` and `switch`: `fault` with the controller behind a root port, and behind a root
   port and a switch. The record must name the controller on its own bus.
 - `amd-port` and `amd-switch`: the same behind an AMD IOMMU. The controller reports that it was
-  stopped and the guard page is unchanged. The record names another device; see above.
+  stopped and the guard page is unchanged. The kernel has no record of the fault for it; see
+  above.
 - `old-bridge`, `amd-old-bridge` and `beside`: behind a bridge to the older PCI, with each
   IOMMU, and beside another function of the same device. No controller has bus mastering.
   They give one reason, so they do not show which check refused.
