@@ -400,7 +400,7 @@ fn ctrl_alt_delete_locks_from_a_black_screen_with_the_modifiers_already_held() {
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
     scene.shell.open(Page::Settings);
     use nieuw_os_graphics::text::labels::UI;
-    for label in [UI.display, UI.blank_never] {
+    for label in [UI.display(), UI.blank_never()] {
         let control = scene
             .shell
             .controls(1280, 720, 1)
@@ -1397,12 +1397,12 @@ fn blank_and_lock_timers_run_independently_and_waking_never_reaches_hidden_conte
                 scene.shell.mouse(at, down, down, 1280, 720, 1);
             }
         };
-        click(UI.display);
+        click(UI.display());
         for _ in 0..blank {
-            click(UI.blank_never);
+            click(UI.blank_never());
         }
         for _ in 0..lock {
-            click(UI.lock_5);
+            click(UI.lock_5());
         }
         scene
     };

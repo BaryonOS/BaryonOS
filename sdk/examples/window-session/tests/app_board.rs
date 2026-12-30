@@ -226,10 +226,10 @@ fn app_navigation_is_reachable_on_every_layout_and_never_added_to_other_boards()
     use nieuw_os_graphics::text::labels::UI;
     use nieuw_os_window_session::keyboard::Layout;
     let navigation = [
-        (Key::Up, PhysicalKey::Up, UI.move_up),
-        (Key::Down, PhysicalKey::Down, UI.move_down),
-        (Key::Tab, PhysicalKey::Tab, UI.tab_key),
-        (Key::Escape, PhysicalKey::Escape, UI.escape_key),
+        (Key::Up, PhysicalKey::Up, UI.move_up()),
+        (Key::Down, PhysicalKey::Down, UI.move_down()),
+        (Key::Tab, PhysicalKey::Tab, UI.tab_key()),
+        (Key::Escape, PhysicalKey::Escape, UI.escape_key()),
     ];
     for size @ (w, h, s) in SIZES {
         let mut search = Desk::new(size);

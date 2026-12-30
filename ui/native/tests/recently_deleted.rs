@@ -194,7 +194,7 @@ fn delete_key_restore_with_enter_keeps_identical_bytes() {
         assert_eq!(names(&ui), ["Boodschappen"]);
         assert_eq!(
             node(&ui, SemanticId::Status).unwrap().0,
-            UI.fs_moved_to_deleted
+            UI.fs_moved_to_deleted()
         );
 
         input.alt_r(&mut ui);
@@ -216,7 +216,7 @@ fn delete_key_restore_with_enter_keeps_identical_bytes() {
         input.press(&mut ui, PhysicalKey::Enter);
         assert_eq!(ui.view().screen, Screen::Material);
         assert_eq!(ui.view().status, Status::Undeleted);
-        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_undeleted);
+        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_undeleted());
         assert_eq!(names(&ui), ["Reisnotities", "Boodschappen"]);
         assert_eq!(host.borrow_mut().bytes(0), original);
         // Escape from an empty Recent verwijderd returns to Material.
@@ -252,7 +252,7 @@ fn a_deleted_project_stays_in_recently_deleted() {
         assert_eq!(ui.view().screen, Screen::Deleted);
         assert_eq!(
             node(&ui, SemanticId::Status).unwrap().0,
-            UI.fs_protected_project
+            UI.fs_protected_project()
         );
         assert_eq!(deleted_names(&ui), ["Plan.byuf"]);
     });
@@ -293,7 +293,7 @@ fn alt_r_on_an_empty_list_focuses_back_and_escape_returns() {
         assert_eq!(ui.view().focus, Focus::FormCancel);
         assert_eq!(
             node(&ui, SemanticId::HistoryPreview).unwrap().0,
-            UI.fs_deleted_empty
+            UI.fs_deleted_empty()
         );
         assert!(!node(&ui, SemanticId::FormConfirm).unwrap().2);
         input.press(&mut ui, PhysicalKey::Escape);
@@ -344,11 +344,11 @@ fn shift_delete_cancel_keeps_and_confirm_purges() {
             .iter()
             .find(|n| n.id == SemanticId::Heading)
             .unwrap();
-        assert_eq!(warning.label, UI.fs_purge_title);
-        assert_eq!(warning.value, Some(UI.fs_purge_warning));
+        assert_eq!(warning.label, UI.fs_purge_title());
+        assert_eq!(warning.value, Some(UI.fs_purge_warning()));
         assert_eq!(
             node(&ui, SemanticId::FormCancel).unwrap().0,
-            UI.editor_cancel
+            UI.editor_cancel()
         );
         input.press(&mut ui, PhysicalKey::Enter);
         assert_eq!(ui.view().screen, Screen::Deleted);
@@ -364,16 +364,16 @@ fn shift_delete_cancel_keeps_and_confirm_purges() {
         input.shift(&mut ui, PhysicalKey::Delete);
         input.press(&mut ui, PhysicalKey::Tab);
         assert_eq!(ui.view().focus, Focus::FormConfirm);
-        assert_eq!(node(&ui, SemanticId::FormConfirm).unwrap().0, UI.fs_purge);
+        assert_eq!(node(&ui, SemanticId::FormConfirm).unwrap().0, UI.fs_purge());
         ui.defer_library_changes(true);
         input.press(&mut ui, PhysicalKey::Enter);
         ui.defer_library_changes(false);
-        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_saving);
+        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_saving());
         assert_eq!(deleted_names(&ui), ["Reisnotities"]);
         ui.finish_library_change().unwrap();
         assert_eq!(ui.view().screen, Screen::Deleted);
         assert_eq!(ui.view().status, Status::Purged);
-        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_purged);
+        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_purged());
         assert!(deleted_names(&ui).is_empty());
         assert_eq!(ui.view().focus, Focus::FormCancel);
         input.press(&mut ui, PhysicalKey::Escape);
@@ -634,7 +634,7 @@ fn a_storage_failure_during_delete_is_shown_not_hidden() {
         assert!(matches!(ui.view().status, Status::Failed(_)));
         assert_ne!(
             node(&ui, SemanticId::Status).unwrap().0,
-            UI.fs_moved_to_deleted
+            UI.fs_moved_to_deleted()
         );
     });
 }
@@ -1235,8 +1235,8 @@ fn everything_goes_after_one_question_that_names_the_number() {
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
         let value = |id| nodes[..count].iter().find(|n| n.id == id).unwrap().value;
-        assert_eq!(value(SemanticId::Heading), Some(UI.fs_purge_all_warning));
-        let files = format!("{} 3", UI.fs_purge_count);
+        assert_eq!(value(SemanticId::Heading), Some(UI.fs_purge_all_warning()));
+        let files = format!("{} 3", UI.fs_purge_count());
         assert_eq!(value(SemanticId::FormConfirm), Some(files.as_str()));
 
         // Cancel keeps all of them, and a question about one row names that row.
@@ -1361,8 +1361,8 @@ fn the_question_about_all_files_fits_the_smallest_window() {
             };
             let mut input = asked(&host, &mut ui);
             let question = texts(&ui);
-            assert!(question.contains(&format!("{} 3", UI.fs_purge_count)));
-            for word in UI.fs_purge_all_warning.split(' ') {
+            assert!(question.contains(&format!("{} 3", UI.fs_purge_count())));
+            for word in UI.fs_purge_all_warning().split(' ') {
                 assert!(question.contains(word), "{word} in {question}");
             }
             // The warning ends above the buttons.
@@ -1372,12 +1372,12 @@ fn the_question_about_all_files_fits_the_smallest_window() {
                 nieuw_os_graphics::Weight::Regular,
                 scale == Scale::Percent200,
             );
-            let width = font.measure(UI.fs_purge_all_warning) / s;
+            let width = font.measure(UI.fs_purge_all_warning()) / s;
             assert!(width < 2 * layout.form_input.width - 60, "{width}");
             input.press(&mut ui, PhysicalKey::Escape);
             let list = texts(&ui);
-            assert!(list.contains(UI.fs_purge_all), "{list}");
-            assert!(list.contains(UI.fs_recent) || list.contains(UI.fs_recent_short));
+            assert!(list.contains(UI.fs_purge_all()), "{list}");
+            assert!(list.contains(UI.fs_recent()) || list.contains(UI.fs_recent_short()));
         }
     });
 }
@@ -1430,7 +1430,7 @@ fn the_number_counts_the_rows_of_every_page() {
         let asked = nodes[..count]
             .iter()
             .find(|n| n.id == SemanticId::FormConfirm);
-        let files = format!("{} 5", UI.fs_purge_count);
+        let files = format!("{} 5", UI.fs_purge_count());
         assert_eq!(asked.unwrap().value, Some(files.as_str()));
         input.press(&mut ui, PhysicalKey::Tab);
         input.press(&mut ui, PhysicalKey::Enter);
@@ -1455,7 +1455,7 @@ fn interactive_library_changes_show_saving_before_touching_storage() {
             input.press(ui, key);
             ui.defer_library_changes(false);
             assert!(ui.library_change_pending());
-            assert_eq!(node(ui, SemanticId::Status).unwrap().0, UI.fs_saving);
+            assert_eq!(node(ui, SemanticId::Status).unwrap().0, UI.fs_saving());
             let view = ui.view();
             assert!(ui.presented(view.generation, view.viewport.epoch()));
         };
@@ -1468,7 +1468,7 @@ fn interactive_library_changes_show_saving_before_touching_storage() {
         ui.defer_library_changes(true);
         input.click(&mut ui, l.form_restore);
         ui.defer_library_changes(false);
-        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_saving);
+        assert_eq!(node(&ui, SemanticId::Status).unwrap().0, UI.fs_saving());
         assert_eq!(deleted_names(&ui), ["Reisnotities"]);
         ui.finish_library_change().unwrap();
         assert_eq!(names(&ui).len(), 2);

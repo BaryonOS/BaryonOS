@@ -331,14 +331,14 @@ extern "C" fn run() -> ! {
         // before allocating native IOMMU tables under the new CR3.
         paging.begin_scratch(frames);
         #[cfg(not(feature = "usb-input"))]
-        xhci::run(_discovery, frames, &mut paging);
+        xhci::run(_discovery, &map, frames, &mut paging);
         #[cfg(feature = "usb-input")]
         {
             #[cfg(feature = "native-window-session-net")]
             let disk = installed_pages.is_some();
             #[cfg(not(feature = "native-window-session-net"))]
             let disk = false;
-            xhci::start_session(_discovery, disk, frames, &mut paging);
+            xhci::start_session(_discovery, disk, &map, frames, &mut paging);
         }
     }
     #[cfg(feature = "virtio-snd-transport")]

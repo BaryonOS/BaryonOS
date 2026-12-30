@@ -76,9 +76,9 @@ impl Orbit {
         // Measure once at logical size so hit targets scale with the display.
         let font = Font::new(Size::Small, Weight::Regular, false).percent(percent);
         let label_x = LABEL_X + icon_size(percent) - ICON;
-        let mut menu_width = MENU_WIDTH.max(label_x + font.measure(UI.menu) + PAD);
-        let mut search_width = label_x + font.measure(UI.search) + PAD - 1;
-        let mut settings_width = label_x + font.measure(UI.settings) + PAD;
+        let mut menu_width = MENU_WIDTH.max(label_x + font.measure(UI.menu()) + PAD);
+        let mut search_width = label_x + font.measure(UI.search()) + PAD - 1;
+        let mut settings_width = label_x + font.measure(UI.settings()) + PAD;
         let status_width = ((width / scale).saturating_mul(12) / 100).clamp(148, 190);
         if percent > 100 {
             // Words go before signs: Settings, then Search, then Menu.
@@ -101,7 +101,7 @@ impl Orbit {
         let status = button(status_x, status_width);
         let mut x = search_x + search_width + RAIL_GAP + GROUP_INSET;
         let mut apps = [Rect::default(); APP_SLOTS.len()];
-        let desktop_width = label_x + font.measure(UI.desktop) + PAD;
+        let desktop_width = label_x + font.measure(UI.desktop()) + PAD;
         let tail = settings_width + GROUP_INSET + RAIL_GAP;
         let mut end = x + desktop_width + GAP + tail;
         let mut compact_end = x + COMPACT + GAP + tail;
@@ -115,7 +115,7 @@ impl Orbit {
         }
         // Keep Windows wherever the original rail offered it. Reserve the
         // keyboard first and compact only the desktop and application buttons.
-        let windows_width = 120.max(label_x + font.measure(UI.windows) + PAD + COUNT_INSET);
+        let windows_width = 120.max(label_x + font.measure(UI.windows()) + PAD + COUNT_INSET);
         let least = if percent > 100 {
             compact_end + TARGET + GAP
         } else {
@@ -277,12 +277,12 @@ impl Orbit {
                 c.text(r.x + (x * scale) as i32, text_y, label, font, color);
             }
         };
-        button(self.menu, None, UI.menu, State::Idle);
-        button(self.search, Some(Symbol::Search), UI.search, State::Idle);
+        button(self.menu, None, UI.menu(), State::Idle);
+        button(self.search, Some(Symbol::Search), UI.search(), State::Idle);
         button(
             self.desktop,
             Some(Symbol::Desktop),
-            UI.desktop,
+            UI.desktop(),
             if states.contains(&State::Active) {
                 State::Idle
             } else {
@@ -300,11 +300,16 @@ impl Orbit {
         button(
             self.settings,
             Some(Symbol::Settings),
-            UI.settings,
+            UI.settings(),
             State::Idle,
         );
         button(self.power, Some(Symbol::Power), "", State::Idle);
-        button(self.windows, Some(Symbol::Window), UI.windows, State::Idle);
+        button(
+            self.windows,
+            Some(Symbol::Window),
+            UI.windows(),
+            State::Idle,
+        );
         if self.keyboard.intersects(c.bounds()) {
             keyboard(c, self.keyboard, k.dock_text);
         }
@@ -422,7 +427,7 @@ fn horizon_rail_is_bottom_aligned_and_separates_controls_at_both_scales() {
             )
         );
         assert_eq!(o.status.x as u32 + o.status.width, (width - 44) * scale);
-        if UI.language_tag == "en" {
+        if UI.language_tag() == "en" {
             assert_eq!(o.menu.width, 77 * scale);
             assert_eq!(o.search.x, (90 * scale) as i32);
             assert_eq!(o.search.width, 84 * scale);

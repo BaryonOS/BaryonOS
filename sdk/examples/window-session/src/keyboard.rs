@@ -295,7 +295,7 @@ impl Keyboard {
         // 13.6px label gets a share of the free space in addition to the
         // intrinsic text width. Reserve the complete 10 x 44px digit strip.
         // The layout is logical. The 2x atlas uses its own optical metrics.
-        let label = Font::new(Size::Small, Weight::Regular, false).measure(UI.system_keyboard);
+        let label = Font::new(Size::Small, Weight::Regular, false).measure(UI.system_keyboard());
         let natural = ((label * 136 + 65) / 130 + 10) * scale;
         let available = width - 26 * scale; // 5px padding at each end and four 4px gaps.
         let share = if numbers {
@@ -535,12 +535,12 @@ impl Keyboard {
                 c.stroke_rounded_rect(cap, 8 * s, s, label);
             }
             let (text, size, weight) = match key {
-                Key::Device if self.private => (UI.private_typing, Size::Small, Weight::Regular),
-                Key::Search if self.step => (UI.setup_next, Size::Body, Weight::Semibold),
-                Key::Search if self.private => (UI.unlock, Size::Body, Weight::Semibold),
-                Key::Search if self.app => (UI.enter_key, Size::Body, Weight::Semibold),
-                Key::Device => (UI.system_keyboard, Size::Small, Weight::Regular),
-                Key::Text(' ') => (UI.space, Size::Body, Weight::Semibold),
+                Key::Device if self.private => (UI.private_typing(), Size::Small, Weight::Regular),
+                Key::Search if self.step => (UI.setup_next(), Size::Body, Weight::Semibold),
+                Key::Search if self.private => (UI.unlock(), Size::Body, Weight::Semibold),
+                Key::Search if self.app => (UI.enter_key(), Size::Body, Weight::Semibold),
+                Key::Device => (UI.system_keyboard(), Size::Small, Weight::Regular),
+                Key::Text(' ') => (UI.space(), Size::Body, Weight::Semibold),
                 Key::Text(_) => (
                     key.character().expect("visible keyboard character"),
                     if digit { Size::Body } else { Size::Title },
@@ -691,10 +691,11 @@ mod tests {
             let r = target(Key::Device);
             assert!(
                 r.width
-                    >= Font::new(Size::Small, Weight::Regular, s == 2).measure(UI.system_keyboard)
+                    >= Font::new(Size::Small, Weight::Regular, s == 2)
+                        .measure(UI.system_keyboard())
                         + 10 * s
             );
-            if UI.language_tag == "en" {
+            if UI.language_tag() == "en" {
                 assert!(
                     r.x.abs_diff(device.0) <= 1 && r.width.abs_diff(device.1) <= 2,
                     "{r:?}"
@@ -702,7 +703,7 @@ mod tests {
             }
             if let Some(first) = digit {
                 let one = target(Key::Text('1'));
-                if UI.language_tag == "en" {
+                if UI.language_tag() == "en" {
                     assert!(one.x.abs_diff(first) <= 1);
                 }
                 assert_eq!(one.width, 44 * s);
