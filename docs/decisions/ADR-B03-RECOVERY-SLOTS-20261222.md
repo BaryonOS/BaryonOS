@@ -115,10 +115,12 @@ then damage the other. This follows from the layout; it was not observed. In
 version 3 every region starts and ends on 4096 bytes, counted from the start of
 the store. That protects the neighbours on a disk that our installer made, where
 the store starts on 4096 bytes. The loader also accepts a store from sector 34 on,
-and there it does not hold. No trial ran on a disk with blocks of 4096 bytes.
+and there it does not hold. No power cut was tried on a disk with blocks of 4096 bytes.
 
-**Unused bytes.** Sectors 1 to 7 of a header and bytes 3500 to 4095 of a manifest
-are neither signed nor checked, and nothing interprets them.
+**Unused bytes.** In the store of an installed disk, sectors 1 to 7 of a header and
+bytes 3500 to 4095 of a manifest are neither signed nor checked, and nothing interprets
+them. On the installation medium the signed copy covers both headers and both inboxes in
+full.
 
 **No conversion.** A store with the older magic is no store: the loader does not
 find it, and there is no separate message for it. The layout changes before
