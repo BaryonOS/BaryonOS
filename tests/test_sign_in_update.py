@@ -54,12 +54,19 @@ class SignInUpdate(TestCase):
             self.refuses(end, trial=["ATTEMPT:1", "UNHEALTHY"])
             self.refuses(end, control_error="QMP")
 
-    def test_the_report_says_whether_the_confirmation_came_first(self):
-        for first, order in ((True, [rsu.CONFIRMED, rsu.DESKTOP]), (False, [rsu.DESKTOP, rsu.CONFIRMED])):
-            self.assertIs(judge("runs", desktop=b"\n".join(order))["confirmed_before_desktop"], first)
+    def test_a_confirmation_needs_a_desktop_before_it(self):
+        lines = ["ATTEMPT:1", rsu.WAITS, "CONFIRMED"]
+        for order, passes in (([rsu.DESKTOP, rsu.CONFIRMED], True), ([rsu.CONFIRMED, rsu.DESKTOP], False)):
+            result = dict(loader=LINES, trial=lines, actions=[])
+            boot = dict(control_error=None, evidence=dict(done=True), settle_completed=True, alive=True, returncode=0)
+            with self.subTest(passes=passes):
+                if passes:
+                    rsu.judge(result, boot, b"\n".join(order), LINES, lines, "runs")
+                else:
+                    self.assertRaises(ValueError, rsu.judge, result, boot, b"\n".join(order), LINES, lines, "runs")
 
     def test_a_release_that_nobody_can_sign_in_to_must_not_be_confirmed(self):
-        for name in ("ended", "unreadable", "silent"):
+        for name in ("ended", "unreadable", "silent", "no-page"):
             for confirmed in (False, True):
                 computer = mock.Mock(volume=b"." + rsu.RECORDS + b"." + rsu.RECORDS)
                 computer.boot.return_value = dict(confirmed=confirmed)

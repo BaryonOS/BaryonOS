@@ -799,6 +799,7 @@ fn product(
     }
     let mut recovery: Option<[Option<Manifest>; 2]> = None;
     let mut recovery_printed = [false; 2];
+    let mut confirmed = false;
     let mut install_open = true;
     // A verified recovery manifest below the floor: a Retire is unfinished.
     let mut retire_open = (0..2u8).any(|slot| {
@@ -824,14 +825,21 @@ fn product(
             enrollment.is_some(),
             &views(&recovery.unwrap_or_default()),
             MIN_RECOVERY_VERSION,
+            confirmed,
         );
         let held = plan.markers.iter().find_map(|marker| match *marker {
             Marker::RecoveryNotInstalled(version) => Some(version),
             _ => None,
         });
+        let waits = plan.markers.iter().any(|m| matches!(m, Marker::RecoveryUnconfirmed(_)));
         let raises = plan.writes.iter().any(|w| matches!(w, Step::UefiFloor(_)));
         let halts = matches!(plan.outcome, Outcome::Halt(_));
-        if recovery.is_none() && (halts || raises || held.is_some() || retire_open) {
+        if recovery.is_none() && (halts || raises || waits || retire_open) {
+            // An earlier start may have left a copy only in the write cache of the disk
+            // (issue #2270). So the flush comes first, and only what is read after it
+            // lets the floor rise or a trial start. After a refusal a release at the
+            // floor or an installed recovery image starts; nothing is installed.
+            confirmed = store.flush();
             let mut slots = [None; 2];
             for slot in 0..2u8 {
                 match verified(&store, slot, true, scratch, file_address) {

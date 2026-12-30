@@ -373,14 +373,15 @@ pub fn smp_gate(vector: usize, address: u64) {
 /// The priority is 14, not 15: a virtual machine on an AMD processor asks for its turn to
 /// deliver the clock with priority 15, and at 15 that turn never comes. The vectors 0xf0
 /// to 0xff that 14 lets through get a gate that only returns. It confirms nothing, so the
-/// first of them stays in service and holds back all others.
+/// first of them stays in service and holds back all others. `second_clock` replaces those
+/// gates when the 8259 brings no clock; its handler confirms, and such a message then wakes.
 #[cfg(all(feature = "milestone-m3", not(feature = "native-smp")))]
 pub fn hold_message_interrupts(returns: u64) {
     for vector in 0xf0..=0xff {
         user_gate(vector, returns, false);
     }
     // SAFETY: CPL0 with IF=0. CR8 is the task priority of this CPU's own controller, and
-    // no code here uses an interrupt of that controller.
+    // only `second_clock` uses an interrupt of that controller, above this priority.
     unsafe {
         asm!("mov cr8, {}", in(reg) 14u64, options(nomem, nostack, preserves_flags));
     }

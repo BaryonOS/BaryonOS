@@ -45,6 +45,8 @@ pub const BUSY: i32 = -6;
 pub const TEST_SECRET: u8 = 1;
 /// Reply flag: keys have not been erased by a confirmed LOCK.
 pub const KEYS_LIVE: u8 = 2;
+/// Reply flag: this start tries an update and nobody signed in yet. For the text at sign-in only; it permits nothing.
+pub const UPDATE_TRIAL: u8 = 4;
 
 pub const MAX_SECRET: usize = 128;
 pub const TICKET: usize = 32;

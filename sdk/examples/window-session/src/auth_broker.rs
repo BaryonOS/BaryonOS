@@ -71,6 +71,8 @@ struct Desk<C> {
     /// The service has a password or a recovery key of a new account.
     enrolling: Option<u64>,
     stopped: bool,
+    /// The last reply said that this start tries an update.
+    update_trial: bool,
     accounts: [Option<Entry>; MAX_ACCOUNTS],
     listed: usize,
 }
@@ -99,6 +101,7 @@ impl<C: Channel> Broker<C> {
             list: false,
             enrolling: None,
             stopped: false,
+            update_trial: false,
             accounts: [None; MAX_ACCOUNTS],
             listed: 0,
         }))
@@ -221,6 +224,7 @@ impl<C: Channel> Desk<C> {
                 continue;
             };
             self.stopped |= snapshot.state == STOPPED;
+            self.update_trial = snapshot.flags & wire::UPDATE_TRIAL != 0;
             let retry = (snapshot.retry_after_ms != 0)
                 .then(|| RetryPolicy::new(now.saturating_add(snapshot.retry_after_ms)));
             let answer = self.answer(pending, status, retry, extra);
@@ -403,6 +407,9 @@ impl<C: Channel> AuthBroker for &Broker<C> {
     fn method_available(&self, _: AccountId, method: AuthMethod) -> bool {
         method == AuthMethod::Password && !self.0.borrow().stopped
     }
+    fn update_trial(&self) -> bool {
+        self.0.borrow().update_trial
+    }
     fn begin(&mut self, request: AuthRequest, password: &[u8]) -> Result<(), AuthFailure> {
         let mut desk = self.0.borrow_mut();
         if desk.stopped {
@@ -580,9 +587,12 @@ mod tests {
         broker
     }
     fn answered(desk: &mut Desk<Queue>, status: i32) -> Option<Answer> {
+        answered_with(desk, status, 0)
+    }
+    fn answered_with(desk: &mut Desk<Queue>, status: i32, flags: u8) -> Option<Answer> {
         let snapshot = wire::Snapshot {
             state: auth_core::State::Locked as u8,
-            flags: 0,
+            flags,
             failures: 0,
             retry_after_ms: 0,
         };
@@ -595,6 +605,16 @@ mod tests {
             &[],
         )));
         desk.turn(2)
+    }
+
+    #[test]
+    fn the_last_answer_says_whether_this_start_tries_an_update() {
+        for (flags, told) in [(wire::KEYS_LIVE, false), (wire::UPDATE_TRIAL, true)] {
+            let broker = asked();
+            assert!(!(&broker).update_trial());
+            answered_with(&mut broker.0.borrow_mut(), wire::LOCKED, flags);
+            assert_eq!((&broker).update_trial(), told);
+        }
     }
 
     #[test]

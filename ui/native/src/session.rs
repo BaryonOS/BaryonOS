@@ -288,6 +288,10 @@ pub trait AuthBroker {
     fn guest_allowed(&self) -> bool {
         false
     }
+    /// Whether this start tries an update, which only a sign-in keeps.
+    fn update_trial(&self) -> bool {
+        false
+    }
 }
 
 /// Safe native default until a real authenticated service adapter exists.

@@ -363,10 +363,13 @@ pub struct AuthService<R, S, I, M> {
 
 impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     /// `hz`: the ticks in a second.
-    pub fn new(hz: u64, records: R, screen: S, session: I, machine: M) -> Self {
+    pub fn new(hz: u64, records: R, screen: S, session: I, mut machine: M) -> Self {
+        let trial = machine.branch() == Some(Branch::Open);
         Self {
             desk: Desk {
-                service: Service::new(hz, 0, false).without_keys(),
+                service: Service::new(hz, 0, false)
+                    .without_keys()
+                    .in_update_trial(trial),
                 records,
                 screen,
                 session,
@@ -389,9 +392,12 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     }
 
     /// In the trial of an update: whether a person could sign in with this release, or make
-    /// the first account after the next start. Nobody has to do so.
-    pub fn works(&self) -> bool {
-        self.ready.is_ok() && self.desk.service.store() == Store::Read
+    /// the first account after the next start: 0 no, 1 yes, 2 yes and there is no account.
+    pub fn works(&self) -> u64 {
+        if self.ready.is_err() || self.desk.service.store() != Store::Read {
+            return 0;
+        }
+        1 + u64::from(self.nothing())
     }
 
     /// Resumes an initial pending read once a second. Only an open update trial
@@ -444,7 +450,10 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 };
                 if let Some(cause) = missing {
                     secret.wipe();
-                    self.ready = Err(self.desk.now().saturating_add(self.desk.hz));
+                    // A person who withdraws ends the read too: that is no fault.
+                    if !self.desk.service.withdrawn() {
+                        self.ready = Err(self.desk.now().saturating_add(self.desk.hz));
+                    }
                     let reply = self.desk.service.unchecked(self.desk.now(), cause);
                     self.desk.reply(reply);
                     self.desk.send(self.desk.now());
@@ -457,7 +466,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                     drbg.fill(&mut ticket);
                 }
                 let now = self.desk.now();
-                if matches!(unsealed, Err(Error::Tpm(_))) {
+                if matches!(unsealed, Err(Error::Tpm(_))) && !self.desk.service.withdrawn() {
                     self.ready = Err(now.saturating_add(self.desk.hz));
                 }
                 let shown = !self.desk.unsealed;

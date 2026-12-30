@@ -977,6 +977,10 @@ catalog! {
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
     drive_silent: "The drive does not respond.", "De schijf reageert niet.";
     no_random: "This computer gives no safe random numbers. Try again or restart.", "This computer gives no safe random numbers. Try again or restart.";
+    after_update: "Started after an update", "Gestart na een update";
+    after_update_group: "After the update", "Na de update";
+    updated: "Baryon OS was updated.", "Baryon OS is bijgewerkt.";
+    updated_keep: "Signing in keeps the update.", "Als je je aanmeldt, blijft de update behouden.";
 }
 
 /// The words of the current language. Read them again for every frame.

@@ -1178,6 +1178,25 @@
    "text": "This device has started",
    "critical": true
   },
+  "after_update": {
+   "text": "Started after an update",
+   "context": "Small line above the name, at sign-in",
+   "critical": true
+  },
+  "after_update_group": {
+   "text": "After the update",
+   "context": "Name of the card for a screen reader"
+  },
+  "updated": {
+   "text": "Baryon OS was updated.",
+   "context": "Card beside the sign-in form",
+   "critical": true
+  },
+  "updated_keep": {
+   "text": "Signing in keeps the update.",
+   "context": "Card beside the sign-in form",
+   "critical": true
+  },
   "signed_out": {
    "text": "Signed out",
    "critical": true

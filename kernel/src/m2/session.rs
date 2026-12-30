@@ -7,7 +7,7 @@
 use super::{paging, power, FRAME_COUNT};
 use crate::serial::{self, Line};
 use boot_protocol::session::{
-    beat, Code, Handoff, Record, State, BEAT_OFFSET, PAGE, SESSION_OFFSET, SESSION_SIZE,
+    beat, Code, Handoff, Record, State, BEAT_OFFSET, CODE_SIZE, PAGE, SESSION_OFFSET, SESSION_SIZE,
 };
 use boot_protocol::{
     acpi::PhysicalRead,
@@ -27,6 +27,7 @@ static ADOPTED: AtomicBool = AtomicBool::new(false);
 static MAPPED: AtomicBool = AtomicBool::new(false);
 /// The first end counts; a failure while failing only halts.
 static ENDED: AtomicBool = AtomicBool::new(false);
+static ENDED_WITH: [AtomicU64; CODE_SIZE / 8] = [const { AtomicU64::new(0) }; CODE_SIZE / 8];
 static RESETTING: AtomicBool = AtomicBool::new(false);
 static RESTARTS: AtomicU8 = AtomicU8::new(0);
 static TOTAL: AtomicU8 = AtomicU8::new(0);
@@ -353,9 +354,26 @@ pub fn end(state: State, code: &[u8]) {
     if state == State::Ordered {
         unwatch();
     }
-    if MAPPED.load(Relaxed) && !ENDED.swap(true, Relaxed) {
-        write(0, &current(state, Code::new(code)).encode());
+    if ENDED.swap(true, Relaxed) {
+        return;
     }
+    let code = Code::new(code);
+    for (to, from) in ENDED_WITH.iter().zip(code.as_words()) {
+        to.store(from, Relaxed);
+    }
+    if MAPPED.load(Relaxed) {
+        write(0, &current(state, code).encode());
+    }
+}
+
+/// Give `show` the code with which the session ended.
+#[cfg(feature = "native-window-session")]
+pub fn with_code(show: fn(&[u8])) {
+    let mut text = [0; CODE_SIZE];
+    for (to, from) in text.as_chunks_mut::<8>().0.iter_mut().zip(&ENDED_WITH) {
+        *to = from.load(Relaxed).to_le_bytes();
+    }
+    show(&text[..text.iter().position(|b| *b == 0).unwrap_or(CODE_SIZE)]);
 }
 
 pub fn resetting() -> bool {

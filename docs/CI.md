@@ -84,8 +84,9 @@ changes.
 
 **Avoid a second group build.** Before adding a ready change, the ordinary Monitor
 snapshot can also show unresolved review conversations on entries ahead of it
-(`mergeQueue.entries.nodes.pullRequest.reviewThreads`). A late comment can still
-block an entry after its tests pass. For example, [two open conversations on
+(`mergeQueue.entries.nodes.pullRequest.reviewThreads`). When two
+consecutive polls of `merge-hold` see an open conversation, its group ends; answer it, resolve it and
+queue the pull request again. For example, [two open conversations on
 #2254](https://github.com/BaryonOS/BaryonOS/actions/runs/52792721843/job/163409869943)
 led to a [replacement group for #2241](https://github.com/BaryonOS/BaryonOS/actions/runs/52795670745).
 If a predecessor is about to leave, use that interval for independent work and
@@ -357,7 +358,8 @@ The CodeQL alert threshold alone does not verify successful execution
 of every selected language job.
 
 GitHub applies the rule on review conversations when a pull request enters
-the merge queue. Queue polling reads entry identities only. At the final
+the merge queue. Each poll of `merge-hold` also reads the group's own
+conversations; two consecutive polls with an open one end the group. At the final
 decision, `merge-hold` reads the group's own conversations in the same query
 as the queue. An open conversation, a missing response or a different PR
 number or head SHA blocks the group. The review bot needs about
