@@ -105,7 +105,8 @@ signature.
 | 196664–196671 | header copy, used only to find the store when sector 0 is lost |
 
 Total 196 672 sectors (approx. 96 MiB). Every range starts and ends on 4 096 bytes, so
-no range shares a block of a disk with its neighbour. The update service's block grant ends
+no range shares a block with its neighbour on a disk that the installer made: there the
+store starts on 4 096 bytes. The update service's block grant ends
 at sector 131 111, so only the loader can write a recovery slot
 and the service cannot remove the header copy (ADR-B03-RECOVERY-SLOTS-20261222).
 A store with the older magic `NOSSLOT1` is no store. The update service refuses

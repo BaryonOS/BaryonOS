@@ -324,7 +324,7 @@ fn absolute_sectors_are_only_for_the_virtio_disk_without_a_table() {
 fn a_partition_is_counted_in_logical_sectors_and_a_range_is_not() {
     let large = nvme(4096, 1 << 28).identity;
     assert_eq!(
-        large.range(131_328, 196_656),
+        large.range(131_328, 196_672),
         Some(range(1_050_624, 1_573_248))
     );
     assert_eq!(nvme(512, 1 << 28).identity.range(34, 7), Some(range(34, 7)));

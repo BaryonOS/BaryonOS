@@ -20,7 +20,7 @@ Loss of A before such an update therefore left no independent recovery image.
 2. The copied source remains in the target recovery inbox. Both recovery slots are
    initially zero; neither the installer service nor a host fixture populates them.
    The medium record retains its shape and offsets, with its exact payload count
-   increased to 196624 sectors. A separate retained padding page permits aligned
+   increased to 196640 sectors. A separate retained padding page permits aligned
    firmware reads of every valid range; it is not part of the authenticated payload.
 3. During authenticated first registration, after the final TPM anchor proof and
    before removing `PENDING`, the loader requires a fully verified recovery slot at
