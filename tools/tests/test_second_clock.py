@@ -34,7 +34,8 @@ class SecondClockTest(unittest.TestCase):
                     command = clock.command_for(case, Path("qemu"))
                     changed = [new for old, new in zip(normal, command) if old != new]
                     self.assertEqual(changed[-1], start + registers)
-                    self.assertTrue(changed[0].endswith(machine))
+                    split = ",kernel-irqchip=split" if accel == "kvm" and "pic=off" in machine else ""
+                    self.assertTrue(changed[0].endswith(machine + split))
                     self.assertEqual(len(changed), 2)
 
 

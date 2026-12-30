@@ -39,6 +39,9 @@ WRONG = 0.01
 def command_for(case: str, qemu: Path) -> list[str]:
     command = net.guest_command(qemu)
     machine, registers = CASES[case]
+    if qemu_accel() == "kvm" and "pic=off" in machine:
+        # Otherwise KVM brings its own controller, whatever QEMU leaves out.
+        machine += ",kernel-irqchip=split"
     command[command.index("-machine") + 1] += machine
     # KVM shows the constant rate only on request, because such a machine cannot move to another host.
     cpu = f"host,migratable=no,+invtsc,{registers}" if qemu_accel() == "kvm" else f"qemu64,{registers}"

@@ -1,7 +1,9 @@
 //! The second clock: the timer of this processor's own interrupt controller, for a computer
 //! whose timer chip gives no interrupts (#2287). Its interrupt only wakes; how many ticks
 //! passed comes from the time stamp counter (`kernel_core::second_clock`). A device that
-//! writes to memory can send the same interrupt, and then only wakes the kernel too early.
+//! writes to memory can send the same interrupt, and then only wakes the kernel too early. One
+//! that never stops sending takes the turns of all processes; that needs the interrupt
+//! remapping of issue 1857.
 //!
 //! One processor, IF=0 in every function here. Off, all of it does nothing.
 use super::{
@@ -86,7 +88,12 @@ pub fn start(
     kernel: &mut Paging,
     entry: u64,
 ) -> Result<(), &'static [u8]> {
-    let steady = __cpuid(0x8000_0000).eax >= 0x8000_0007 && __cpuid(0x8000_0007).edx & 1 << 8 != 0;
+    // The counter runs at a constant rate, and the timer goes on while the processor waits:
+    // one that stops then would never wake it again.
+    let steady = __cpuid(0x8000_0000).eax >= 0x8000_0007
+        && __cpuid(0x8000_0007).edx & 1 << 8 != 0
+        && __cpuid(0).eax >= 6
+        && __cpuid(6).eax & 1 << 2 != 0;
     if !steady && !cfg!(feature = "test-window-session-net-second-clock") {
         return Err(b"NO_CLOCK_TICK");
     }
@@ -136,12 +143,18 @@ pub fn start(
     // One step in sixteen of its clock.
     write(x2, DIVIDE, 3);
     let mut ticks = Ticks::new(rdtsc(), per_ms).ok_or(b"NO_CLOCK_SPEED".as_slice())?;
-    write(x2, START_COUNT, u32::MAX);
-    let start = rdtsc();
-    while rdtsc().wrapping_sub(start) < ticks.period() {
-        core::hint::spin_loop();
-    }
-    let per_tick = u32::MAX - read(x2, COUNT);
+    // The lowest of five: a pause only makes one longer, and too few steps only wake early.
+    let per_tick = [(); 5]
+        .map(|()| {
+            write(x2, START_COUNT, u32::MAX);
+            let start = rdtsc();
+            while rdtsc().wrapping_sub(start) < ticks.period() {
+                core::hint::spin_loop();
+            }
+            u32::MAX - read(x2, COUNT)
+        })
+        .into_iter()
+        .fold(u32::MAX, u32::min);
     if per_tick < 64 {
         return Err(b"NO_CLOCK_TICK");
     }
