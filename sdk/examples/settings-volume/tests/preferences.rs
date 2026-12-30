@@ -32,12 +32,19 @@ struct Local {
     disk: Memory,
     unknown_commit: bool,
     fail_read: bool,
+    /// The answer about this object is lost.
+    lost_stat: Option<(u64, Status)>,
 }
 impl Transport for Local {
     fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
         let op = wire::header(request).operation;
         if self.fail_read && op == wire::STAT {
             return Err(Status::Io);
+        }
+        if let Some((object, status)) = self.lost_stat {
+            if op == wire::STAT && wire::header(request).object == object {
+                return Err(status);
+            }
         }
         let answer = self.service.handle(SYSTEM_DOMAIN, request, &mut self.disk);
         if op == wire::COMMIT && core::mem::take(&mut self.unknown_commit) {
@@ -58,6 +65,7 @@ fn media() -> VolumeMedia<Local> {
                 },
                 unknown_commit: false,
                 fail_read: false,
+                lost_stat: None,
             },
             7,
             1,
@@ -403,19 +411,103 @@ fn fresh_system_without_set1_can_create_preferences_without_initializing_setting
     assert_eq!(read(&mut s, m, 2), (1, vec![]));
 }
 #[test]
-fn blank_settings_gate_requires_both_sides_readable_zero_and_settled() {
-    use nieuw_os_settings_core::SLOT_LEN;
+fn the_gate_needs_an_answer_about_both_records_and_nothing_unsettled() {
     let mut m = media();
     assert!(!system_settled(&mut m, false, false));
     assert!(system_settled(&mut m, false, true));
-    m.client
-        .write_reply(17, 0, b"nonzero", SLOT_LEN, |_, part| part.fill(9))
-        .unwrap();
-    let bytes = m.client.transport.disk.sectors.clone();
-    assert!(!system_settled(&mut m, false, true));
-    assert_eq!(m.client.transport.disk.sectors, bytes);
-    let mut m = media();
     m.client.transport.fail_read = true;
     assert!(!system_settled(&mut m, false, true));
     assert_eq!(m.client.transport.disk.writes, 0);
+    for object in [16, 17] {
+        for status in [Status::Io, Status::Timeout, Status::Unknown] {
+            let mut m = media();
+            m.client.transport.lost_stat = Some((object, status));
+            assert!(!system_settled(&mut m, false, true), "{object} {status:?}");
+        }
+    }
+    // A lost answer to a write of SET1 stays unsettled, whatever the volume says later.
+    use nieuw_os_settings_core::{SettingsMedia, SLOT_LEN};
+    let mut m = media();
+    m.client.transport.unknown_commit = true;
+    assert!(m.write(0, &[9; SLOT_LEN]).is_err());
+    assert!(m.client.stat(16).is_ok());
+    assert!(!system_settled(&mut m, false, true));
+    assert!(!system_settled(&mut m, true, true));
+}
+
+/// The pins of user 1 are saved, then both copies of SET1 are damaged. Issue #2262.
+fn with_damaged_settings(
+    damage: impl Fn(&mut VolumeMedia<Local>),
+) -> nieuw_os_settings_volume_example::proto::Service<VolumeMedia<Local>> {
+    use nieuw_os_settings_volume_example::proto;
+    let mut service = proto::Service::new(media(), 99);
+    for id in 1..=2 {
+        let request = proto::Request {
+            op: proto::OP_SET,
+            id,
+            epoch: 0,
+            value: proto::defaults().to_word(),
+        };
+        service
+            .handle(99, 0, proto::TAG, &request.encode())
+            .unwrap();
+    }
+    assert_eq!(service.generation(), Ok(2));
+    save(&mut bound(1), service.media_mut(), 1, 0, b"pins").unwrap();
+    damage(service.media_mut());
+    // The next start: the same disk, a new mount and a new service.
+    let mut m = media();
+    m.client.transport.disk.sectors = service.media_mut().client.transport.disk.sectors.clone();
+    let transport = &mut m.client.transport;
+    transport.service.mount(&mut transport.disk).unwrap();
+    proto::Service::new(m, 99)
+}
+/// An intact object with a record that means nothing.
+fn meaningless(m: &mut VolumeMedia<Local>) {
+    for object in [16, 17] {
+        let revision = m.client.stat(object).unwrap().revision;
+        m.client
+            .write_reply(object, revision, b"damaged", 96, |_, part| part.fill(9))
+            .unwrap();
+    }
+}
+/// The medium changed under the record, so the volume cannot read it back.
+fn unreadable(m: &mut VolumeMedia<Local>) {
+    let sectors = &mut m.client.transport.disk.sectors;
+    let mut hits = 0;
+    for sector in sectors.iter_mut() {
+        if sector.starts_with(b"BOSSET01") {
+            sector[40] ^= 1;
+            hits += 1;
+        }
+    }
+    assert_eq!(hits, 2);
+}
+#[test]
+fn damaged_settings_do_not_keep_the_pins_busy() {
+    for damage in [meaningless, unreadable] {
+        let mut service = with_damaged_settings(damage);
+        let ok = service.generation().is_ok();
+        assert!(!ok);
+        let m = service.media_mut();
+        let settings: Vec<_> = [16, 17].map(|o| m.client.stat(o).unwrap().revision).into();
+        let mut s = bound(1);
+        for id in 1..=2 {
+            let ready = system_settled(m, ok, true);
+            let answer = s
+                .handle(&mut Volume(m), req(Op::Read, id, 0, 0, 0, &[]), ready)
+                .unwrap();
+            assert_eq!(&answer.data[..answer.length], b"pins");
+        }
+        save(&mut s, m, 3, 1, b"other pins").unwrap();
+        assert_eq!(read(&mut s, m, 4), (2, b"other pins".to_vec()));
+        // The damaged settings are not touched, and what is unsettled still waits.
+        assert_eq!(
+            settings,
+            [16, 17].map(|o| m.client.stat(o).unwrap().revision)
+        );
+        assert!(!system_settled(m, ok, false));
+        m.client.transport.fail_read = true;
+        assert!(!system_settled(m, ok, true));
+    }
 }
