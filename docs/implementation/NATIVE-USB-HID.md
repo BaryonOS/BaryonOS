@@ -54,7 +54,7 @@ Serial lines: `USB:STARTED`, or `USB:UNAVAILABLE:` with the reason (`Error` in
 `kernel/src/m2/xhci.rs`); `USB:READY` and `USB:REMOVED` for each device; `USB:REFUSED:`
 with the reason; `USB:STOPPED:` when the controller fails; `USB:OFF`.
 
-The window session also reports `USB:SUPPORT:U0` through `USB:SUPPORT:U10`
+The window session also reports `USB:SUPPORT:U0` through `USB:SUPPORT:U11`
 after a startup refusal or a controller failure. These codes describe the
 controller, independently of any working PS/2 input. A refusal of a single
 device on a working controller does not produce a support code.
@@ -72,6 +72,7 @@ device on a working controller does not produce a support code.
 | U8 | The controller is behind a bridge. |
 | U9 | No supported controller was found. |
 | U10 | The NVMe disk of the system may depend on the same unit. |
+| U11 | The registers of the controller are too large or lie where they cannot be. |
 
 With the `session-xhci-hid` profile, `tools/run_window_session.py --smoke-only
 --xhci-session --no-input no-iommu` checks U1. Use `--no-input invalid-ivrs`

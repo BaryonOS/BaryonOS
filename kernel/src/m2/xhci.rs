@@ -6,7 +6,7 @@
 //! there is no USB. All work is done by [`tick`], a few steps at a time.
 use super::{iommu, paging, FRAME_COUNT};
 use crate::serial;
-use boot_protocol::{acpi::Discovery, dmar::Refusal};
+use boot_protocol::{acpi::Discovery, dmar::Refusal, MemoryMap};
 use core::{
     arch::asm,
     mem::MaybeUninit,
@@ -224,23 +224,22 @@ fn disk_needs(discovery: &Discovery, unit: &boot_protocol::acpi::DmarUnit) -> Re
     Ok(needs)
 }
 
-/// The registers of the unit that can contain this controller. `disk`: the kernel uses an
+/// Whether a unit can contain this controller. `disk`: the kernel uses an
 /// NVMe disk. The unit refuses every other device behind it, and the disk has no pages of its
 /// own there yet, so without this refusal the computer does not start.
-fn containment(
-    discovery: &Discovery,
-    disk: bool,
-    address: PciAddress,
-) -> Result<(u64, u64), Error> {
+fn containment(discovery: &Discovery, disk: bool, address: PciAddress) -> Result<(), Error> {
     if address.segment != 0 || address.bus != 0 {
         return Err(Error::Bridge);
     }
-    if let Some(unit) = discovery.native_amd_unit(address.device, address.function) {
+    if discovery
+        .native_amd_unit(address.device, address.function)
+        .is_some()
+    {
         // The only unit, so the disk is behind it too.
         if disk {
             return Err(Error::Disk);
         }
-        return Ok((unit.register_base, boot_protocol::ivrs::REGISTER_BYTES));
+        return Ok(());
     }
     let unit = discovery.intel_unit(address.device, address.function)?;
     if disk && disk_needs(discovery, unit)? {
@@ -250,7 +249,7 @@ fn containment(
     if picture_needs(discovery, unit)? {
         return Err(Error::Picture);
     }
-    Ok((unit.register_base, unit.register_bytes))
+    Ok(())
 }
 
 /// Whether the picture can come from memory through this unit, which then stops it. A card
@@ -583,6 +582,7 @@ pub(super) fn quiet() {
 fn start(
     discovery: &Discovery,
     disk: bool,
+    map: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
     event_page: Option<u64>,
@@ -593,7 +593,7 @@ fn start(
     {
         return Err(Error::Memory);
     }
-    let prepared = prepare(discovery, disk, frames, paging, event_page);
+    let prepared = prepare(discovery, disk, map, frames, paging, event_page);
     let off = controllers_off(None);
     prepared?;
     if let Err(error) = off {
@@ -611,6 +611,7 @@ fn start(
 fn prepare(
     discovery: &Discovery,
     disk: bool,
+    map: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
     event_page: Option<u64>,
@@ -627,9 +628,14 @@ fn prepare(
         _ => Error::Pci,
     })?;
     let (address, bar) = (found.address(), found.bar0());
-    let (base, bytes) = containment(discovery, disk, address)?;
+    containment(discovery, disk, address)?;
+    // The device or the firmware names the address, and the driver writes there: not to
+    // memory or the platform, and not to an IOMMU or PCI configuration space.
     if bar.size() > paging::XHCI_BYTES
-        || bar.base() < base + bytes && base < bar.base() + bar.size()
+        || !boot_protocol::registers::free(map, bar.base(), bar.size())
+        || (0..bar.size())
+            .step_by(PAGE as usize)
+            .any(|offset| discovery.claims(bar.base() + offset))
     {
         return Err(Error::Registers);
     }
@@ -745,10 +751,11 @@ fn prepare(
 pub(super) fn start_session(
     discovery: &Discovery,
     disk: bool,
+    map: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
 ) {
-    match start(discovery, disk, frames, paging, None) {
+    match start(discovery, disk, map, frames, paging, None) {
         Ok(()) => serial::write(b"USB:STARTED\n"),
         Err(error) => {
             use boot_protocol::acpi::Availability;
@@ -772,6 +779,7 @@ pub(super) fn start_session(
                 Error::Bridge => b"USB:SUPPORT:U8\n",
                 Error::None => b"USB:SUPPORT:U9\n",
                 Error::Disk => b"USB:SUPPORT:U10\n",
+                Error::Registers => b"USB:SUPPORT:U11\n",
                 _ => b"USB:SUPPORT:U0\n",
             });
         }
@@ -854,6 +862,7 @@ mod probe {
 
     pub(in crate::m2) fn run(
         discovery: &Discovery,
+        map: &MemoryMap,
         frames: &mut Frames<FRAME_COUNT>,
         paging: &mut paging::Paging,
     ) {
@@ -884,7 +893,7 @@ mod probe {
         // As firmware leaves them.
         let controllers = controllers_on(true);
         assert_eq!(controllers, if neighbour.is_some() { 2 } else { 1 });
-        let started = start(discovery, false, frames, paging, refused);
+        let started = start(discovery, false, map, frames, paging, refused);
         assert_eq!(controllers_on(false), 0, "bus mastering after the start");
         if cfg!(feature = "test-xhci-no-dmar") {
             assert_eq!(started, Err(Error::Table), "DMA without containment");
