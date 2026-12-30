@@ -5,5 +5,5 @@
   "branch": "claude/nvme-nightly-179861075916386",
   "task": "Repeat the NVMe refusals and power cuts every night and correct the NVMe status (#1755)",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The nightly checks repeat the refusals that depend on the NVMe driver and a fifth of the power cuts on an emulated controller. The documents now state what #1950 reported in QEMU. No product code changed. No physical disk was used."
+  "summary": "49/100 unchanged. The nightly checks repeat the refusals that depend on the NVMe driver and a fifth of the power cuts on an emulated controller. The documents now state what #1950 reported in QEMU. The first hosted trial passed with seven of the 36 cuts; the new step took 14 minutes 38 seconds. No product code changed. No physical disk was used."
 }
