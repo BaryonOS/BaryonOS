@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "85b75c261cce9dff1eb00145b7e0180481158947",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/update-explained",
+  "task": "Say at sign-in that an update is tried and how it is kept (#1905)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a trial start the sign-in page says that Baryon OS was updated and that signing in keeps it. Shown on a virtual machine. No criterion gained formal acceptance."
+}

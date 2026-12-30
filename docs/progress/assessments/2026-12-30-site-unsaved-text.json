@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "ef03dc62f44fe20510cedaf15ef8ebe93bbf876b",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-fhmayr",
+  "task": "State on the website how Files keeps unsaved text after a power cut, in five languages",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Website text only. The statements refer to the virtual-machine trial of #2290; no physical disk was tested and no criterion changes."
+}
