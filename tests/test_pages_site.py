@@ -170,6 +170,19 @@ class PagesSiteTests(unittest.TestCase):
                     main = self.pages[path].split("<main ", 1)[1].split("</main>", 1)[0]
                     self.assertIn(f'href="{language.url(target)}"', main)
 
+    def test_repository_connects_search_and_test_on_one_revision(self):
+        revision = "d9351e63237906462ad1f0e4aae37147db192851"
+        base = f"https://github.com/BaryonOS/BaryonOS/blob/{revision}/"
+        for language in self.builder.active_languages():
+            path = SITE / language.prefix.strip("/") / "docs/repository/index.html"
+            example = self.pages[path].split('id="example-1"', 1)[1].split("</section>", 1)[0]
+            for ref in (
+                base + "sdk/examples/window-session/src/shell.rs#L4123-L4126",
+                base + "tools/run_window_flashes.py#L199-L205",
+                "https://github.com/BaryonOS/BaryonOS/pull/2221",
+            ):
+                self.assertIn(f'href="{ref}"', example)
+
     def test_sources_lead_with_versioned_evidence(self):
         for language in self.builder.active_languages():
             path = SITE / language.prefix.strip("/") / "docs/sources/index.html"
