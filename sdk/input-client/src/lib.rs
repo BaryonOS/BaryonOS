@@ -305,7 +305,7 @@ impl<T: Transport> Session<T> {
         }
         for _ in 0..self.budget {
             match self.transport.receive(self.binding.receive) {
-                Ok(message) if reply::is_wake(&message, self.binding, id) => {}
+                Ok(message) if reply::is_wake(&message, self.binding) => {}
                 Ok(message) => {
                     let decoded = reply::decode(&message, self.binding, operation, id);
                     let cleanup = self.close_received_caps(&message);
