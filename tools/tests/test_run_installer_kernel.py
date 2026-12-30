@@ -13,7 +13,7 @@ import run_installer_kernel as runner
 
 class MediumProof(unittest.TestCase):
     def test_digest_covers_only_the_five_pieces_in_order(self):
-        disk = SimpleNamespace(SECTOR=512, STORE_SIZE=4096, SLOT_A_MANIFEST=1,
+        disk = SimpleNamespace(HEADER_SECTORS=1, SECTOR=512, STORE_SIZE=4096, SLOT_A_MANIFEST=1,
                                MANIFEST_SECTORS=1, MANIFEST_LEN=8, INBOX_MANIFEST=2,
                                RECOVERY_INBOX_MANIFEST=3, RECOVERY_0_MANIFEST=4, HEADER_COPY=7)
         store = bytearray(b"h" * 512 + bytes(512) + b"i" * 512 + b"r" * 512 + b"x" * 1536 + b"c" * 512)

@@ -22,8 +22,8 @@ fn what_no_installation_reads_has_no_place() {
     assert_eq!(PIECES[3], (Part::Store, RECOVERY_INBOX, slot));
     for (part, first, count) in [
         (Part::Firmware, FIRMWARE_SECTORS, 1),
-        (Part::Store, 0, 2),
-        (Part::Store, 1, 1),
+        (Part::Store, 0, 9),
+        (Part::Store, 8, 1),
         (Part::Store, inbox - 1, 1),
         (Part::Store, RECOVERY_INBOX + slot, 1),
         (Part::Store, STORE_SECTORS, 1),
@@ -45,5 +45,5 @@ fn release_and_recovery_inboxes_have_distinct_packed_ranges() {
         packed(recovery_part, recovery, count),
         packed(release_part, release, count).map(|at| at + count)
     );
-    assert_eq!(PIECES_SECTORS, FIRMWARE_SECTORS + 2 * count + 2);
+    assert_eq!(PIECES_SECTORS, FIRMWARE_SECTORS + 2 * count + 16);
 }

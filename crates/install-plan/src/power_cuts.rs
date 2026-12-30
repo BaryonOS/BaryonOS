@@ -740,7 +740,7 @@ fn recovery_inbox_is_copied_but_recovery_slots_are_loader_owned() {
         assert_eq!(bytes[at..at + SECTOR], expected);
     }
     let slots = (STORE_AT + RECOVERY_INBOX + count) as usize * SECTOR;
-    let end = (STORE_AT + STORE_SECTORS - 1) as usize * SECTOR;
+    let end = (STORE_AT + STORE_SECTORS - HEADER) as usize * SECTOR;
     assert!(bytes[slots..end].iter().all(|byte| *byte == 0));
 }
 
