@@ -3023,6 +3023,7 @@ fn status_labels(status: Status) -> [Key; 2] {
             ]
         }
         Status::ComparedAgain => return [Key::fs_compared_again, Key::fs_compared_again_compact],
+        Status::NoVersions => return [Key::fs_no_versions, Key::fs_no_versions],
         Status::VersionGone => return [Key::fs_version_gone, Key::fs_version_gone_compact],
         Status::SearchNamesOnly => {
             return [Key::fs_search_names_only, Key::fs_search_names_only_compact]

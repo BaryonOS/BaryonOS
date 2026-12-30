@@ -125,6 +125,8 @@ pub enum Status {
     },
     NeedsSave,
     PreviewUnavailable,
+    /// Only the current version exists.
+    NoVersions,
     /// The file changed during the comparison, so nothing was restored.
     ComparedAgain,
     /// The compared version left the history; nothing is proposed in its place.
@@ -254,9 +256,6 @@ impl View<'_> {
             && self.contents.is_some()
             && self.revision == stat.revision;
         let n = stat.history_count.min(volume_core::HISTORY);
-        if n == 0 {
-            return &[];
-        }
         &[2, 1, crate::workspace::CURRENT][2 - n..2 + usize::from(latest)]
     }
 
@@ -548,6 +547,8 @@ pub struct Controller<'a, T> {
     list_scroll: usize,
     // One clean Files visit, scoped to this volume connection. No content or rights.
     place: Option<(u64, u64)>,
+    /// Leaving the versions goes back to the list.
+    versions_from_list: bool,
     caret: usize,
     caret_trailing: bool,
     anchor: usize,
@@ -639,6 +640,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             list_loaded: false,
             list_scroll: 0,
             place: None,
+            versions_from_list: false,
             caret: 0,
             caret_trailing: false,
             anchor: 0,
@@ -2003,10 +2005,28 @@ impl<'a, T: Transport> Controller<'a, T> {
         if !self.clean_operation(false)? {
             return Ok(());
         }
-        self.show_history()
+        self.show_history(false)
     }
-    fn show_history(&mut self) -> Result<(), Error> {
+    fn show_history(&mut self, from_list: bool) -> Result<(), Error> {
         self.screen = Screen::History;
+        self.versions_from_list = from_list;
+        if self
+            .workspace
+            .metadata
+            .is_some_and(|stat| stat.history_count == 0)
+        {
+            // Nothing older exists, which is no damage: show the current text if it can be read.
+            let current = Focus::HistoryVersion(crate::workspace::CURRENT);
+            if self.view().history_slots().is_empty() {
+                self.workspace.selected_history = 0;
+                self.forget_comparison();
+                self.focus = Focus::FormCancel;
+            } else {
+                self.activate_focus_semantically(current)?;
+            }
+            self.status = Status::NoVersions;
+            return self.invalidate();
+        }
         self.select_history(1)
     }
     pub fn select_history(&mut self, selector: usize) -> Result<(), Error> {
@@ -2146,7 +2166,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate()
     }
     fn forget_comparison(&mut self) {
-        if matches!(self.status, Status::ComparedAgain | Status::VersionGone) {
+        if matches!(
+            self.status,
+            Status::ComparedAgain | Status::VersionGone | Status::NoVersions
+        ) {
             self.status = Status::Opened;
         }
         self.document.forget_history();
@@ -2556,6 +2579,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         };
         self.workspace.fill_form(&[]);
         self.forget_comparison();
+        if from == Screen::History && self.versions_from_list && !self.document.is_dirty() {
+            return self.request_back();
+        }
         self.invalidate()
     }
     pub fn choose_filter(&mut self, slot: usize) -> Result<(), Error> {
@@ -3246,7 +3272,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     },
                 )?;
                 if matches!(focus, Focus::FileVersions(_)) {
-                    self.show_history()?;
+                    self.show_history(true)?;
                 }
                 Ok(())
             }

@@ -1055,6 +1055,7 @@ fn every_status() -> impl Iterator<Item = Status> {
         Status::RestoreRefreshFailed { revision: 2 },
         Status::NeedsSave,
         Status::PreviewUnavailable,
+        Status::NoVersions,
         Status::SearchNamesOnly,
         Status::DamagedNotSearched,
         Status::Asking,
