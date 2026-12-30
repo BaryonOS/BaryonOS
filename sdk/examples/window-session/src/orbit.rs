@@ -29,6 +29,7 @@ pub struct Orbit {
     pub settings: Rect,
     pub windows: Rect,
     pub keyboard: Rect,
+    pub quick: Rect,
     pub status: Rect,
     pub power: Rect,
     percent: u16,
@@ -80,17 +81,15 @@ impl Orbit {
         let mut search_width = label_x + font.measure(UI.search()) + PAD - 1;
         let mut settings_width = label_x + font.measure(UI.settings()) + PAD;
         let status_width = ((width / scale).saturating_mul(12) / 100).clamp(148, 190);
-        if percent > 100 {
-            // Words go before signs: Settings, then Search, then Menu.
-            let shut = closed.iter().filter(|&&closed| closed).count();
-            let icons = (1 + closed.len() - shut) as u32 * (TARGET + GAP);
-            let gaps = 2 * INSET + 3 * RAIL_GAP + 2 * GROUP_INSET + 2 * GAP + 2 * TARGET;
-            let room = (width / scale).saturating_sub(status_width + icons + gaps);
-            for word in [2, 1, 0] {
-                let words = [&mut menu_width, &mut search_width, &mut settings_width];
-                if words.iter().map(|w| **w).sum::<u32>() > room {
-                    *words.into_iter().nth(word).unwrap() = TARGET;
-                }
+        // Words go before signs: Settings, then Search, then Menu.
+        let shut = closed.iter().filter(|&&closed| closed).count();
+        let icons = (1 + closed.len() - shut) as u32 * (TARGET + GAP);
+        let gaps = 2 * INSET + 3 * RAIL_GAP + 2 * GROUP_INSET + 3 * (GAP + TARGET);
+        let room = (width / scale).saturating_sub(status_width + icons + gaps);
+        for word in [2, 1, 0] {
+            let words = [&mut menu_width, &mut search_width, &mut settings_width];
+            if words.iter().map(|w| **w).sum::<u32>() > room {
+                *words.into_iter().nth(word).unwrap() = TARGET;
             }
         }
         let menu = button(INSET, menu_width);
@@ -113,16 +112,12 @@ impl Orbit {
                 compact_end += COMPACT + GAP;
             }
         }
-        // Keep Windows wherever the original rail offered it. Reserve the
-        // keyboard first and compact only the desktop and application buttons.
+        // Reserve Quick controls and the keyboard, then Windows. The desktop and
+        // application buttons become signs before Windows gives way.
         let windows_width = 120.max(label_x + font.measure(UI.windows()) + PAD + COUNT_INSET);
-        let least = if percent > 100 {
-            compact_end + TARGET + GAP
-        } else {
-            end
-        };
-        let windows = least + windows_width + RAIL_GAP <= status_x;
-        let keyboard_x = status_x - GAP - TARGET;
+        let quick_x = status_x - GAP - TARGET;
+        let keyboard_x = quick_x - GAP - TARGET;
+        let windows = compact_end + windows_width + RAIL_GAP <= keyboard_x;
         let limit = keyboard_x - if windows { windows_width + RAIL_GAP } else { 0 };
         let compact = if compact_end > limit { TARGET } else { COMPACT };
         // Compact targets keep their full accessible names and manifest indices.
@@ -150,6 +145,7 @@ impl Orbit {
                 Rect::default()
             },
             keyboard: button(keyboard_x, TARGET),
+            quick: button(quick_x, TARGET),
             status,
             power: button(power_x, TARGET),
             percent,
@@ -303,6 +299,7 @@ impl Orbit {
             UI.settings(),
             State::Idle,
         );
+        button(self.quick, Some(Symbol::Settings), "", State::Idle);
         button(self.power, Some(Symbol::Power), "", State::Idle);
         button(
             self.windows,
@@ -432,9 +429,11 @@ fn horizon_rail_is_bottom_aligned_and_separates_controls_at_both_scales() {
             assert_eq!(o.search.x, (90 * scale) as i32);
             assert_eq!(o.search.width, 84 * scale);
             assert_eq!(o.desktop.x, (186 * scale) as i32);
-            assert_eq!(o.desktop.width, 92 * scale);
-            assert_eq!(o.files.x, (281 * scale) as i32);
-            assert_eq!(o.files.width, 70 * scale);
+            // In a narrow bar these words give way to signs.
+            let (desktop, files) = if width == 800 { (40, 40) } else { (92, 70) };
+            assert_eq!(o.desktop.width, desktop * scale);
+            assert_eq!(o.files.x, ((189 + desktop) * scale) as i32);
+            assert_eq!(o.files.width, files * scale);
             assert_eq!(o.settings.width, 92 * scale);
         }
         let cells = [
@@ -444,6 +443,7 @@ fn horizon_rail_is_bottom_aligned_and_separates_controls_at_both_scales() {
             o.files,
             o.calculator,
             o.settings,
+            o.quick,
             o.status,
             o.power,
         ];
@@ -616,14 +616,19 @@ fn keyboard_always_fits_without_displacing_a_required_target() {
             let windows_end = wide.windows.x + (wide.windows.width + RAIL_GAP * scale) as i32;
             for width in 800..=1600 {
                 let o = Orbit::with_apps(width * scale, 500 * scale, scale, percent, &closed);
-                let left = o.status.x - ((TARGET + GAP) * scale) as i32;
+                let step = ((TARGET + GAP) * scale) as i32;
+                let left = o.status.x - 2 * step;
+                assert_eq!(
+                    o.quick,
+                    Rect::new(left + step, o.status.y, TARGET * scale, TARGET * scale)
+                );
                 assert_eq!(
                     o.keyboard,
                     Rect::new(left, o.status.y, TARGET * scale, TARGET * scale)
                 );
                 // Larger words give way to the signs, and the apps become signs first.
                 if percent == 100 {
-                    assert_eq!(o.windows.width != 0, windows_end <= o.status.x);
+                    assert!(o.windows.width != 0 || windows_end > left);
                     assert_eq!(o.menu, wide.menu);
                     assert_eq!(o.search, wide.search);
                     assert_eq!(o.settings.width, wide.settings.width);
@@ -658,8 +663,8 @@ fn keyboard_always_fits_without_displacing_a_required_target() {
 #[test]
 fn keyboard_renders_two_rows_and_space_bar_in_clipped_tiles() {
     for (width, height, scale, expected) in [
-        (1280, 720, 1, Rect::new(1048, 685, 32, 32)),
-        (1920, 1080, 2, Rect::new(1466, 1010, 64, 64)),
+        (1280, 720, 1, Rect::new(1013, 685, 32, 32)),
+        (1920, 1080, 2, Rect::new(1396, 1010, 64, 64)),
     ] {
         let dock = Orbit::new(width, height, scale);
         assert_eq!(dock.keyboard, expected);

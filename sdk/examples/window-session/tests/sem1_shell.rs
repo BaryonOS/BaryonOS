@@ -278,8 +278,9 @@ fn orbit_windows_counts_open_slots_including_minimized_and_has_no_hidden_targets
     );
     scene.shell.lock();
     assert!(find(&nodes(&scene), sem1::WINDOWS).is_none());
+    // The app buttons become signs before Windows gives way.
     let scaled = Scene::with_apps(1920, 1080, 2, &[1, 2, 3]).unwrap();
-    assert!(find(&nodes(&scaled), sem1::WINDOWS).is_none());
+    assert!(find(&nodes(&scaled), sem1::WINDOWS).is_some());
     let narrow = Scene::with_apps(800, 500, 1, &[1, 2, 3, 4, 5, 6]).unwrap();
     assert!(!nodes(&narrow).iter().any(|n| n.label == label));
 }
@@ -552,7 +553,7 @@ fn orbit_power_opens_only_the_trusted_session_and_respects_lock() {
 }
 
 #[test]
-fn orbit_clock_tracks_utc_dates_and_leaves_its_click_to_the_shell() {
+fn orbit_clock_tracks_utc_dates_and_moves_with_its_notification_target() {
     use nieuw_os_graphics::text::labels::UI;
     use nieuw_os_window_session::orbit::Orbit;
 
@@ -560,7 +561,7 @@ fn orbit_clock_tracks_utc_dates_and_leaves_its_click_to_the_shell() {
         let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
         let status = Orbit::new(w, h, s).status;
         assert_eq!(scene.clock_bounds(), status);
-        assert!(!scene.desktop_control_at(status.x as u32 + 1, status.y as u32 + 1));
+        assert!(scene.desktop_control_at(status.x as u32 + 1, status.y as u32 + 1));
         assert!(!scene.desktop_control_at(w - 100 * s, 12 * s));
         for (unix, en, nl) in [
             (0, "Thu 1 Jan", "do 1 jan"),

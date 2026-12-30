@@ -1098,18 +1098,19 @@ impl Scene {
             self.restore_body(index);
         }
     }
-    /// The header notice and the Windows control belong to Veld.
+    /// The header notice, Orbit clock and Windows control belong to Veld.
     pub fn desktop_control_at(&self, x: u32, y: u32) -> bool {
         if self.shell.blocks_apps() || self.on_app_board(x, y) {
             return false;
         }
         let (x, y) = (x as i32, y as i32);
         if self.dock().contains(x, y) {
-            return self.orbit().windows.contains(x, y);
+            let orbit = self.orbit();
+            return orbit.status.contains(x, y) || orbit.windows.contains(x, y);
         }
         self.clipboard_notice_bounds().contains(x, y)
     }
-    /// The same visible clock for the semantic timer and for Quick controls.
+    /// Use the same visible clock for notification input and the semantic timer.
     pub fn clock_bounds(&self) -> Rect {
         let s = self.scale;
         if self.shell.blocks_apps() {
@@ -2439,7 +2440,7 @@ impl Scene {
                 let orbit = self.orbit();
                 (self.header().contains(x as i32, y as i32) && x > self.width - 60 * self.scale)
                     || orbit.settings.contains(x as i32, y as i32)
-                    || orbit.status.contains(x as i32, y as i32)
+                    || orbit.quick.contains(x as i32, y as i32)
                     || orbit.power.contains(x as i32, y as i32)
                     || (self.shell.front().is_none() && orbit.keyboard.contains(x as i32, y as i32))
             }

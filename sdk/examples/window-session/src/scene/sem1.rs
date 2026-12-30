@@ -56,6 +56,7 @@ pub const SEARCH_CLOSE: u32 = 57;
 /// The running lockout time, next to the constant text of `NOTICE`.
 pub const COUNTDOWN: u32 = 58;
 pub const RESTORE_DESKTOP: u32 = 59;
+pub const QUICK: u32 = 878;
 pub const DESKTOP_SEARCH: u32 = 870;
 pub const DESKTOP_FILES: u32 = 871;
 /// Add the boot-image slot, independent of the visible card position.
@@ -647,6 +648,16 @@ impl Scene {
                     ..Node::default()
                 })?;
             }
+            out.push(Node {
+                id: QUICK,
+                parent: DOCK,
+                role: Role::Button,
+                states: States::ENABLED,
+                label: UI.quick_controls(),
+                description: Some("Super+S"),
+                bounds: rect(orbit.quick)?,
+                ..Node::default()
+            })?;
             out.push(Node {
                 id: POWER,
                 parent: DOCK,

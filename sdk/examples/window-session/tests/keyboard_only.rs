@@ -36,6 +36,7 @@
 use nieuw_os_graphics::{text::labels::UI, Canvas, Rect};
 use nieuw_os_window_session::{
     clipboard::Notice,
+    orbit::Orbit,
     scene::{Damage, Scene, WindowState, MAX_PIXELS},
     shell::{Command, Page, Shell},
 };
@@ -672,34 +673,36 @@ fn desktop((w, h, sc): Display, notice: bool) -> Scene {
 }
 
 #[test]
-fn notifications_panel_opens_alike_by_alt_n_status_band_and_quick_controls() {
+fn notifications_panel_opens_alike_by_alt_n_status_band_clock_and_quick_controls() {
     for d in DISPLAYS {
         let mut damage = Damage::new(d.0, d.1).unwrap();
         for notice in [false, true] {
             let mut keyboard = desktop(d, notice);
             alt(&mut keyboard, &mut damage, PhysicalKey::N);
             assert!(keyboard.notifications_are_open(), "Alt+N at {d:?}");
-            let mut pointer = desktop(d, notice);
-            let bounds = pointer.clipboard_notice_bounds();
-            let (x, y) = ((bounds.x + 2) as u32, (bounds.y + 2) as u32);
-            assert!(
-                pointer.veld_owns_pointer(x, y),
-                "shell must not take {bounds:?}"
-            );
-            scene_click(&mut pointer, &mut damage, bounds);
-            assert_eq!(
-                panel(&mut pointer),
-                panel(&mut keyboard),
-                "{bounds:?} at {d:?}"
-            );
+            for target in [Scene::clipboard_notice_bounds, Scene::clock_bounds] {
+                let mut pointer = desktop(d, notice);
+                let bounds = target(&pointer);
+                let (x, y) = ((bounds.x + 2) as u32, (bounds.y + 2) as u32);
+                assert!(
+                    pointer.veld_owns_pointer(x, y),
+                    "shell must not take {bounds:?}"
+                );
+                scene_click(&mut pointer, &mut damage, bounds);
+                assert_eq!(
+                    panel(&mut pointer),
+                    panel(&mut keyboard),
+                    "{bounds:?} at {d:?}"
+                );
+            }
 
-            // The clock and Super+S show the same Quick controls, which lead there too.
-            let clock = pointer.clock_bounds();
-            let at = ((clock.x + 2) as u32, (clock.y + 2) as u32);
-            let mut by_clock = desktop(d, notice);
-            assert!(!by_clock.veld_owns_pointer(at.0, at.1));
+            // The Orbit button and Super+S show the same Quick controls, which lead there too.
+            let quick = Orbit::new(d.0, d.1, d.2).quick;
+            let at = ((quick.x + 2) as u32, (quick.y + 2) as u32);
+            let mut by_click = desktop(d, notice);
+            assert!(!by_click.veld_owns_pointer(at.0, at.1));
             for down in [true, false] {
-                by_clock.shell.mouse(at, down, down, d.0, d.1, d.2);
+                by_click.shell.mouse(at, down, down, d.0, d.1, d.2);
             }
             let mut by_key = desktop(d, notice);
             let modifiers = KeyboardModifiers {
@@ -714,7 +717,7 @@ fn notifications_panel_opens_alike_by_alt_n_status_band_and_quick_controls() {
                 };
                 assert!(by_key.shell.key(key, d.0, d.1, d.2).consumed);
             }
-            for scene in [&mut by_clock, &mut by_key] {
+            for scene in [&mut by_click, &mut by_key] {
                 assert_eq!(scene.shell.page(), Page::Settings);
                 assert_eq!(
                     scene.shell.settings().heading(""),

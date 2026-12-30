@@ -3950,7 +3950,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             UI.temporary(),
         );
     }
-    /// Quick controls at once, from the clock in Orbit or with Super+S.
+    /// Quick controls at once, from their button in Orbit or with Super+S.
     fn open_quick(&mut self) {
         self.open(Page::Settings);
         self.settings.select(0);
@@ -4584,7 +4584,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if self.page == Page::Desktop {
             if y < 44 * scale && down {
-                // The status band opens the Alt+N panel
+                // The status band and Orbit clock open the Alt+N panel
                 // (Scene::desktop_control_at); there is no second notification page.
                 if x < 180 * scale {
                     self.open(Page::Search);
@@ -4647,7 +4647,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     return Effect::take(self.toggle_desktop(), Command::None);
                 } else if hit(orbit.power) {
                     self.open(Page::Session);
-                } else if hit(orbit.status) {
+                } else if hit(orbit.quick) {
                     self.open_quick();
                     self.settings.set_focus_visible(false);
                 } else if hit(orbit.settings) {
