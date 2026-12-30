@@ -50,6 +50,10 @@ Local RIRB response-interrupt status is enabled for polling and acknowledgment;
 global interrupt control and wake enables remain zero, and PCI interrupt
 delivery stays disabled. These masks are checked before command publication
 and while polling. No interrupt handler or routing authority is introduced.
+Completion registers are read in the reverse of the controller's own order:
+status, then RIRBWP, then CORBRP. A completion that arrives between two reads
+is therefore seen on the next poll, and a status bit without its response
+stays a terminal fault.
 The RIRB overrun flag describes its hardware FIFO; it is not a software-ring
 overwrite detector.
 

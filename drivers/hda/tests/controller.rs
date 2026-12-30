@@ -53,6 +53,17 @@ impl World {
     fn count(&self, o: usize) -> u16 {
         [2, 16, 256][(self.regs[o] & 3) as usize]
     }
+    /// Hardware progresses after an MMIO read captured its value. The caller
+    /// returns that old value even though the other registers changed.
+    fn progress_after(&mut self, o: u64) {
+        if self.complete_after_read == Some(o) {
+            if let Some(wp) = self.deferred_wp.take() {
+                self.complete_after_read = None;
+                self.response(wp);
+                self.completion_edges += 1;
+            }
+        }
+    }
     fn response(&mut self, wp: u16) {
         if self.silent
             || self.regs[0x4c] != 2
@@ -164,7 +175,9 @@ impl Access for Model {
         self.change(|w| {
             assert!(o.checked_add(1).is_some_and(|end| end <= w.mmio_limit));
             w.reads += 1;
-            w.regs[o as usize]
+            let captured = w.regs[o as usize];
+            w.progress_after(o);
+            captured
         })
     }
     fn read16(&self, o: u64) -> u16 {
@@ -175,14 +188,7 @@ impl Access for Model {
                 w.census_at.push(w.now);
             }
             let captured = w.get16(o as usize);
-            if let Some(wp) = w.deferred_wp.filter(|_| w.complete_after_read == Some(o)) {
-                // Hardware progresses after this MMIO read captured its value.
-                // Return that old value even though the other registers changed.
-                w.deferred_wp = None;
-                w.complete_after_read = None;
-                w.response(wp);
-                w.completion_edges += 1;
-            }
+            w.progress_after(o);
             captured
         })
     }
@@ -477,9 +483,9 @@ fn typed_commands_wrap_without_touching_ring_canaries_and_stop_never_rearms() {
 }
 
 #[test]
-fn asynchronous_completion_between_pointer_reads_is_not_a_controller_fault() {
+fn asynchronous_completion_between_register_reads_is_not_a_controller_fault() {
     let mut failures = Vec::new();
-    for read_edge in [0x4a, 0x58] {
+    for read_edge in [0x4a, 0x58, 0x5d] {
         let m = Model::new();
         {
             let mut c = controller(&m);
@@ -531,6 +537,27 @@ fn asynchronous_completion_between_pointer_reads_is_not_a_controller_fault() {
         failures.is_empty(),
         "legitimate completion races: {failures:?}"
     );
+}
+#[test]
+fn a_response_waits_for_its_status_and_status_without_a_response_is_a_fault() {
+    for lost_response in [false, true] {
+        let m = Model::new();
+        let mut c = controller(&m);
+        ready(&m, &mut c);
+        m.change(|w| w.silent = lost_response);
+        c.get_parameter(0, 0, Parameter::VendorId, budget())
+            .unwrap();
+        m.change(|w| w.regs[0x5d] = 0);
+        assert_eq!(step(&m, &mut c), Ok(Progress::Pending));
+        m.change(|w| w.regs[0x5d] = 1);
+        let expected = if lost_response {
+            Err(Error::Overrun)
+        } else {
+            Ok(Progress::Response(0x1234_5678))
+        };
+        assert_eq!(step(&m, &mut c), expected);
+        assert_eq!(c.error(), expected.err());
+    }
 }
 #[test]
 fn malformed_targets_do_not_publish_and_response_faults_are_terminal() {

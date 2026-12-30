@@ -574,20 +574,25 @@ impl<A: Access> Controller<A> {
                 if self.index(0x48, self.corb_size)? != self.corb_wp {
                     return Err(Error::Index);
                 }
+                // The controller fetches the command (CORBRP), writes the response,
+                // advances RIRBWP and only then sets the status bit. Reading in the
+                // opposite order means a completion between two reads leaves an
+                // earlier read old, never a later one: it is seen on the next poll.
+                let complete = self.access.read8(0x5d) & 1 != 0;
+                let wp = self.index(0x58, self.rirb_size)?;
                 let rp = self.index(0x4a, self.corb_size)?;
                 if rp != self.corb_wp && rp != (self.corb_wp + self.corb_size - 1) % self.corb_size
                 {
                     return Err(Error::Index);
                 }
-                let wp = self.index(0x58, self.rirb_size)?;
                 let delta = (wp + self.rirb_size - self.rirb_rp) % self.rirb_size;
-                if delta > 1 {
+                if delta > 1 || (complete && delta == 0) {
                     return Err(Error::Overrun);
                 }
-                if delta == 1 {
-                    if rp != self.corb_wp {
-                        return Err(Error::Response);
-                    }
+                if delta == 1 && rp != self.corb_wp {
+                    return Err(Error::Response);
+                }
+                if complete {
                     self.access.barrier();
                     let address = self.layout.rirb + u64::from(wp) * 8;
                     let value = self.access.dma_read32(address);
@@ -603,9 +608,6 @@ impl<A: Access> Controller<A> {
                     self.rirb_rp = wp;
                     self.phase = Phase::Ready;
                     return Ok(Progress::Response(value));
-                }
-                if self.access.read8(0x5d) & 1 != 0 {
-                    return Err(Error::Overrun);
                 }
             }
             Phase::Stop => {
