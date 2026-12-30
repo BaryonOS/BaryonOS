@@ -27,8 +27,6 @@ pub struct Unit {
     /// The firmware asks to translate the traffic of a HyperTransport tunnel too.
     pub tunnel: bool,
     all: bool,
-    /// Interrupt controllers and timers.
-    interrupts_bus0: [u64; 4],
     unknown_entries: bool,
 }
 
@@ -40,7 +38,6 @@ const EMPTY: Unit = Unit {
     segment: 0,
     tunnel: false,
     all: false,
-    interrupts_bus0: [0; 4],
     unknown_entries: false,
 };
 
@@ -419,9 +416,6 @@ impl Unit {
                 0x48 if matches!(entry[7], 1 | 2) => {
                     let id = u16::from_le_bytes([entry[5], entry[6]]);
                     uses.add(Use::Interrupts(id));
-                    if id < 256 {
-                        set(&mut unit.interrupts_bus0, id);
-                    }
                 }
                 _ => unit.unknown_entries = true,
             }
@@ -430,11 +424,6 @@ impl Unit {
             return Err(Error::Ivrs);
         }
         Ok((unit, uses))
-    }
-
-    /// Whether an interrupt controller or a timer uses this ID.
-    pub fn sends_interrupts(&self, id: u16) -> bool {
-        id < 256 && has(&self.interrupts_bus0, id)
     }
 }
 
@@ -462,13 +451,6 @@ fn memory_definition(block: &[u8]) -> Result<(), Error> {
         return Err(Error::Ivrs);
     }
     Ok(())
-}
-
-fn has(set: &[u64; 4], id: u16) -> bool {
-    set[usize::from(id) / 64] & 1 << (id % 64) != 0
-}
-fn set(set: &mut [u64; 4], id: u16) {
-    set[usize::from(id) / 64] |= 1 << (id % 64);
 }
 
 #[cfg(test)]

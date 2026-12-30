@@ -12,9 +12,10 @@ FEATURES = {"no-dmar": "test-xhci-no-dmar", "fault": "test-xhci-dma-fault", "rea
             "amd-fault": "test-xhci-dma-fault", "amd-readonly": "test-xhci-readonly-fault",
             "port": "test-xhci-dma-fault", "switch": "test-xhci-dma-fault",
             "old-bridge": "test-xhci-dma-fault", "beside": "test-xhci-dma-fault",
-            "amd-port": "test-xhci-dma-fault"}
+            "amd-port": "test-xhci-dma-fault", "amd-switch": "test-xhci-dma-fault",
+            "amd-old-bridge": "test-xhci-dma-fault"}
 # Behind these bridges the kernel does not start the controller.
-REFUSED = ("old-bridge", "beside", "amd-port")
+REFUSED = ("old-bridge", "beside", "amd-old-bridge")
 AMD = tuple(case for case in FEATURES if case.startswith("amd-"))
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS")
 START = ("XHCI:BEGIN", "XHCI:REGISTERS:REFUSED", "XHCI:PAGING:PASS", "XHCI:DOMAIN:PASS", "XHCI:BUS_MASTER:CONTAINED")
@@ -31,7 +32,9 @@ def markers(case: str) -> tuple[str, ...]:
         return ("XHCI:BEGIN", "XHCI:NO_DMAR:BUS_MASTER_BLOCKED", "XHCI:PASS")
     if case in REFUSED:
         return ("XHCI:BEGIN", "XHCI:BRIDGE:BUS_MASTER_BLOCKED", "XHCI:PASS")
-    return (*START, "XHCI:DMA_FAULT:WRITE_DENIED", *END)
+    # QEMU 11.2 records a fault behind an AMD IOMMU with bus 0, so behind a bridge it is not of the controller.
+    fault = "OTHER_NUMBER" if case in ("amd-port", "amd-switch") else "WRITE_DENIED"
+    return (*START, f"XHCI:DMA_FAULT:{fault}", *END)
 
 
 def evaluate(case: str, stdout: str, raw_exit: int | None, timed_out: bool) -> dict:
@@ -49,6 +52,9 @@ def evaluate(case: str, stdout: str, raw_exit: int | None, timed_out: bool) -> d
         raise ValueError("The case ran with the wrong IOMMU table")
     if tuple(line for line in lines if line.startswith("IOMMU:LEVELS:")) != LEVELS.get(case, ()):
         raise ValueError("Wrong depth of the page tables")
+    # The controller itself reports that it was stopped (error 7 of the driver).
+    if (case in ("amd-port", "amd-switch")) != ("USB:STOPPED:0000000000000007" in lines):
+        raise ValueError("The controller was not stopped in the expected way")
     return {"markers": list(expected), "dma": case not in (*REFUSED, "no-dmar")}
 
 

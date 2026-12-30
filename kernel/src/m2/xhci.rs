@@ -261,48 +261,48 @@ fn containment(
     route: &Route,
 ) -> Result<(), Error> {
     let address = route.function();
-    let unit = match root_bridge(route) {
-        // The kernel uses an AMD unit for bus 0 only.
-        Some(_) if discovery.has_ivrs => return Err(Error::Bridge),
-        Some(bridge) => discovery.intel_unit_behind(bridge)?,
-        None => {
-            if discovery
-                .native_amd_unit(address.device, address.function)
-                .is_some()
-            {
-                // The only unit, so the disk is behind it too.
-                return match disk {
-                    Some(disk) if disk.bridged => Err(Error::Disk),
-                    _ => Ok(()),
-                };
-            }
-            discovery.intel_unit(address.device, address.function)?
+    let bridge = root_bridge(route);
+    let id = u16::from(address.bus) << 8 | u16::from(address.device << 3 | address.function);
+    if discovery.native_amd_unit(id).is_some() {
+        // The only unit, so the disk is behind it too, and so is every display.
+        if disk.is_some_and(|disk| disk.bridged || bridge.is_some()) {
+            return Err(Error::Disk);
         }
+        #[cfg(feature = "framebuffer")]
+        if picture_needs(discovery, None)? {
+            return Err(Error::Picture);
+        }
+        return Ok(());
+    }
+    let unit = match bridge {
+        Some(bridge) => discovery.intel_unit_behind(bridge)?,
+        None => discovery.intel_unit(address.device, address.function)?,
     };
     if let Some(disk) = disk {
         let [device, function] = disk.root;
         let same =
             |other: &boot_protocol::acpi::DmarUnit| other.register_base == unit.register_base;
         if disk.bridged
-            || root_bridge(route).is_some()
+            || bridge.is_some()
             || !discovery.intel_unit(device, function).is_ok_and(same)
         {
             return Err(Error::Disk);
         }
     }
     #[cfg(feature = "framebuffer")]
-    if picture_needs(discovery, unit)? {
+    if picture_needs(discovery, Some(unit))? {
         return Err(Error::Picture);
     }
     Ok(())
 }
 
 /// Whether the picture can come from memory through this unit, which then stops it. A card
-/// that has the picture in its own memory does not read it through the unit.
+/// that has the picture in its own memory does not read it through the unit. `None`: every
+/// device is behind it.
 #[cfg(feature = "framebuffer")]
 fn picture_needs(
     discovery: &Discovery,
-    unit: &boot_protocol::acpi::DmarUnit,
+    unit: Option<&boot_protocol::acpi::DmarUnit>,
 ) -> Result<bool, Error> {
     const INTEL: u16 = 0x8086;
     let picture = crate::framebuffer::descriptor().base;
@@ -311,7 +311,8 @@ fn picture_needs(
     }
     // Without an answer about a device behind a bridge, it counts as behind this unit.
     let shares = |place: PciAddress| {
-        place.bus != 0 || discovery.may_share(unit, [place.device, place.function])
+        place.bus != 0
+            || unit.is_none_or(|unit| discovery.may_share(unit, [place.device, place.function]))
     };
     if let Some(card) = pci_core::display_at(&mut Pci, picture).map_err(|_| Error::Pci)? {
         // Graphics in an Intel processor have an address range for the picture, but no memory.
@@ -865,7 +866,7 @@ pub(super) fn start_session(
 ) {
     match start(
         discovery,
-        super::last_bus(),
+        super::pci_root().last_bus,
         disk,
         map,
         frames,
@@ -940,9 +941,6 @@ mod probe {
         }
     }
 
-    /// The machine of the fixture has one root bus.
-    const LAST_BUS: u8 = 0xff;
-
     fn fill(page: u64) {
         paging::physical(page, |bytes| {
             // SAFETY: The caller has this page for itself; this is exactly its length.
@@ -1014,7 +1012,15 @@ mod probe {
                         .expect("BAR");
                 }
             }
-            let result = prepare(discovery, LAST_BUS, None, map, frames, paging, None);
+            let result = prepare(
+                discovery,
+                super::super::pci_root().last_bus,
+                None,
+                map,
+                frames,
+                paging,
+                None,
+            );
             // A bridge that is not used comes first, and one that is used can stop the last.
             let bridge = controllers.iter().flatten().any(|address| address.bus != 0);
             assert!(
@@ -1069,7 +1075,15 @@ mod probe {
         assert_eq!(controllers, if neighbour.is_some() { 2 } else { 1 });
         #[cfg(not(feature = "test-xhci-no-dmar"))]
         registers_elsewhere(discovery, map, frames, paging);
-        let started = start(discovery, LAST_BUS, None, map, frames, paging, refused);
+        let started = start(
+            discovery,
+            super::super::pci_root().last_bus,
+            None,
+            map,
+            frames,
+            paging,
+            refused,
+        );
         assert_eq!(controllers_on(false), 0, "bus mastering after the start");
         if cfg!(feature = "test-xhci-no-dmar") {
             assert_eq!(started, Err(Error::Table), "DMA without containment");
@@ -1131,7 +1145,15 @@ mod probe {
             }
             core::hint::spin_loop();
         }
-        assert_eq!(denied, refused.is_some());
+        if refused.is_some() && !denied {
+            // The AMD unit of QEMU 11.2 stops a device behind a bridge, but it records the fault
+            // with bus 0. So only the controller shows that it was stopped.
+            let route = &live().expect("started").route;
+            assert!(discovery.has_ivrs && root_bridge(route).is_some());
+            serial::write(b"XHCI:DMA_FAULT:OTHER_NUMBER\n");
+        } else {
+            assert_eq!(denied, refused.is_some());
+        }
         assert!(intact(guard), "the guard page was written");
         paging.audit(frames);
         serial::write(b"XHCI:GUARD:UNCHANGED\nXHCI:QUIESCE:PASS\nXHCI:PAGES:RETAINED\nXHCI:PASS\n");

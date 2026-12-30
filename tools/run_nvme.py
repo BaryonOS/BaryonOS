@@ -64,16 +64,15 @@ ENDS = {f"{name}-{place}-{end}": (at, letter) for name in ("intel", "amd")
             ("bus-512", 0, "usb-read", "R"), ("bus-4096", 1, "usb-read", "R"), ("bus-512", 0, "stop", "c"),
             ("bus-4096", 1, "stop", "c"), ("bus-512", 0, "later", "t"), ("bus-4096", 1, "later", "t"),
             ("bus-512", 0, "unconfirmed", "x"), ("bus-4096", 1, "unconfirmed", "x"))}
+# Behind a bridge the AMD unit of QEMU 11.2 records a fault with bus 0, so there it cannot close the disk.
 ENDS |= {"intel-port-512-write": (2, "w"), "intel-port-4096-no-page": (3, "n"),
+         "amd-port-512-stop": (2, "c"), "amd-port-4096-stop": (3, "c"),
          "amd-bus-512-withheld": (0, "a"), "amd-bus-4096-withheld": (1, "a")}
 IOMMU = {case: at for case, (at, _) in ENDS.items()}
 PASSING |= IOMMU
-# The kernel has no AMD IOMMU before a bridge.
-UNCONTAINED = "amd-port-512"
-IOMMU[UNCONTAINED] = 2
 LAST = 6144 * 512
 REFUSED = ("other-controller", "other-disk", "other-size", "other-sectors", "damaged-table", "no-table")
-CASES = (*PASSING, *REFUSED, UNCONTAINED, "no-device", "two-disks")
+CASES = (*PASSING, *REFUSED, "no-device", "two-disks")
 VARIABLE = ("HANDOVER:MS:", "USB:PAGES:")
 READY = "USB:READY"
 
@@ -148,8 +147,6 @@ def expected_lines(case: str) -> list[str]:
         return ["NVME:BEGIN", f"NVME:SCAN:LIMIT:{BRIDGE_DEPTH:016x}",
                 "NVME:SCAN:SKIPPED:0000000000000001", "NVME:REFUSED:MULTIPLE"]
     lines = ["NVME:BEGIN", f"NVME:PLACE:{place(case)}", *start(case)]
-    if case == UNCONTAINED:
-        return [*lines, "NVME:REFUSED:ISOLATION"]
     lines.append("NVME:FOUND:RUNNING")
     if case == "other-controller":
         return lines + ["NVME:IDENTITY:MISMATCH", "NVME:REFUSED:OTHER_DISK"]
@@ -185,8 +182,6 @@ def start(case: str) -> list[str]:
     else:
         usb = ["USB:STARTED"] if keyboard(case) else ["USB:UNAVAILABLE:0000000000000016", "USB:SUPPORT:U10"]
         disk = ["IOMMU:DISK:CONTAINED"]
-        if case == UNCONTAINED:
-            disk = ["IOMMU:DISK:REFUSED:0000000000000000"]
         if case.startswith("intel-"):
             first = usb if keyboard(case) and place(case) % 2 == 0 else disk
             first.insert(0, "IOMMU:LEVELS:0000000000000003")

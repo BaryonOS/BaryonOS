@@ -29,8 +29,9 @@ when they can be about this controller. The way itself (`pci_core::route`) must 
 port, then whole switches, then an endpoint, all PCI Express, because an older bridge can
 put its own address on the requests of its devices. Each bus on the way holds one device
 only. The bus numbers come from configuration space, are bounded by what the loader knows
-of root bus 0, and are read again before bus mastering goes on. An AMD unit is used for
-bus 0 only.
+of root bus 0, and are read again before bus mastering goes on. For an AMD unit the way is
+checked in the same manner; the unit is then chosen by the ID that the controller has on its
+own bus (`Discovery::native_amd_unit`).
 
 ## USB and an NVMe disk behind one unit
 
@@ -58,8 +59,7 @@ The disk then goes first and USB stays off with U10, also when they have differe
 |---|---|---|
 | No IOMMU | Works, not contained. The kernel accepts only the emulated controller there | Off |
 | IOMMU, both on bus 0 | Contained | Works |
-| Intel IOMMU, one of them behind a bridge or behind another unit | Contained | Off, U10 |
-| AMD IOMMU, disk behind a bridge | Refused, `NVME_ISOLATION` | Off, U10 |
+| IOMMU, one of them behind a bridge or behind another unit | Contained | Off, U10 |
 | IOMMU that the kernel cannot use | Refused, `NVME_ISOLATION` | Off |
 
 The native adapter holds the real lease and its opaque DMA grants. Its private
@@ -144,9 +144,12 @@ names one kind: with an `IVRS` table next to the `DMAR` table there is no unit a
 The device needs exactly one IOMMU that covers it, and the ID of its requests must be
 its own and shared with no other source (`crates/boot-protocol/src/ivrs.rs`).
 
-- All 256 entries of bus 0 are valid from the start and refuse memory. The other buses
-  lie beyond the size of the table, which the hardware refuses by its specification. QEMU
-  11.2 does not check that size, and no case has a device on another bus. Interrupts of a
+- The table has an entry for every ID, 65,536 in all, and each is valid from the start and
+  refuses memory. It needs 2 MiB in one piece. The loader reserves that, only on a computer
+  with an `IVRS` table, and gives the kernel the address and the last bus of root bus 0
+  (`crates/boot-protocol/src/pci_root.rs`). Without that memory there is no unit.
+- The picture of the screen may not need memory through the unit (U3), as with Intel. Every
+  display is behind the one unit. Only USB checks this; the disk does not. Interrupts of a
   function end at its entry, except those of the interrupt controllers and timers that the
   firmware lists. A request for system management mode (SMI) also passes, because an entry
   cannot stop it. Only the SMI filter of the IOMMU can; it stays on when the firmware
@@ -175,7 +178,12 @@ Every constant in `amd.rs` and `ivrs.rs` was compared with revision 3.11 (April 
 document 48882; the result is in #886. No case covers the blocked interrupts, a full event
 log, the exclusion range or the direction of a fault.
 
-Not covered: several IOMMUs, a table for more than bus 0, interrupt remapping, use of
+QEMU 11.2 stops a device behind a bridge at its own entry, but it records the fault with bus 0
+(seen in `amd-port` and `amd-switch`: ID 0 in place of 0x100 and 0x300). So no case can show that
+the kernel gives such a fault to the right device. For the disk behind a bridge only an orderly
+stop is tested.
+
+Not covered: several IOMMUs, a fault of a device behind a bridge, interrupt remapping, use of
 memory that the firmware reserves for a device, and a physical AMD computer. QEMU has no SMI
 filter and never sets bit 41, so only checks at build time cover those two.
 
@@ -190,17 +198,19 @@ The dedicated runner `tools/run_xhci.py` defines separate cases:
   tables of four levels, `fault` those of three.
 - `port` and `switch`: `fault` with the controller behind a root port, and behind a root
   port and a switch. The record must name the controller on its own bus.
-- `old-bridge`, `beside` and `amd-port`: behind a bridge to the older PCI, beside another
-  function of the same device, and behind a root port with an AMD IOMMU. No controller has
-  bus mastering. The three give one reason, so they do not show which check refused.
+- `amd-port` and `amd-switch`: the same behind an AMD IOMMU. The controller reports that it was
+  stopped and the guard page is unchanged. The record names another device; see above.
+- `old-bridge`, `amd-old-bridge` and `beside`: behind a bridge to the older PCI, with each
+  IOMMU, and beside another function of the same device. No controller has bus mastering.
+  They give one reason, so they do not show which check refused.
 - `no-dmar`: without an IOMMU no controller has bus mastering.
 - `amd-fault` and `amd-readonly`: the first two cases on the AMD IOMMU. They need
   QEMU 11 or later. QEMU 8.2 logs other addresses, and without `dma-remap=on` the
   emulated IOMMU lets every device through.
 
-The working path behind both kinds of IOMMU is `reports` and `amd-reports` in
-`tools/run_usb_hid.py`. In `neighbour`, another device behind the same Intel unit writes
-to memory while USB works. The same write arrives before translation is on.
+The working path behind both kinds of IOMMU is `reports`, `amd-reports` and, behind a root
+port, `amd-port-reports` in `tools/run_usb_hid.py`. In `neighbour` and `amd-neighbour`,
+another device behind the same unit writes to memory while USB works. The same write arrives before translation is on.
 `native-xhci.yml` runs all cases, with one image for each kernel feature.
 
 Every case with an IOMMU first gives the controller registers over the interrupt controller,

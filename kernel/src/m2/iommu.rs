@@ -189,15 +189,13 @@ pub(super) fn establish<'a>(
     if requester.segment() != 0 || (requester.bus() != 0) != root_bridge.is_some() {
         return Err(Error::Inventory);
     }
-    let (device, function) = (requester.device(), requester.function());
-    // At most one of the two exists. AMD is for bus 0 only.
-    let (intel, amd) = match root_bridge {
-        Some(bridge) => (discovery.intel_unit_behind(bridge).ok(), None),
-        None => (
-            discovery.intel_unit(device, function).ok(),
-            discovery.native_amd_unit(device, function),
-        ),
-    };
+    // At most one of the two exists.
+    let intel = match root_bridge {
+        Some(bridge) => discovery.intel_unit_behind(bridge),
+        None => discovery.intel_unit(requester.device(), requester.function()),
+    }
+    .ok();
+    let amd = discovery.native_amd_unit(number(requester));
     let (register_base, register_bytes, address_width) = match (&intel, &amd) {
         (Some(unit), None) => (
             unit.register_base,
@@ -267,6 +265,10 @@ pub(super) fn establish<'a>(
         return Err(Error::Unsupported);
     }
     if unit().is_none() {
+        let device_table = match (amd, super::pci_root().amd_table()) {
+            (Some(_), None) => return Err(Error::Frame),
+            (_, table) => table.map_or(0, |table| table.start),
+        };
         // A failure from here on uses the unit up. Trying again after an uncertain hardware
         // operation is forbidden, and so is the reuse of its memory.
         if TAKEN.swap(true, Ordering::AcqRel) {
@@ -285,7 +287,17 @@ pub(super) fn establish<'a>(
             limit: LIMIT,
         };
         let hardware = match amd {
-            Some(unit) => Hardware::Amd(amd::Iommu::start(registers, unit, frames, cache_line)?),
+            Some(unit) => Hardware::Amd(amd::Iommu::start(
+                registers,
+                unit,
+                discovery
+                    .ivrs
+                    .iter()
+                    .flat_map(|table| table.interrupt_sources()),
+                device_table,
+                frames,
+                cache_line,
+            )?),
             None => Hardware::Intel(Intel::start(registers, frames, cache_line, address_width)?),
         };
         // SAFETY: As in `unit`; there is no reference to the empty slot.

@@ -84,6 +84,7 @@ REFUSED = ((None, None, (READY, NO_INPUT)), button(True), button(False),
 CASES = {
     "reports": ((KEYBOARD, MOUSE), REPORTS),
     "amd-reports": ((KEYBOARD, MOUSE), REPORTS),
+    "amd-port-reports": ((KEYBOARD, MOUSE), REPORTS),
     "fast-keyboard": ((FAST_KEYBOARD, MOUSE), REPORTS),
     "replug": ((KEYBOARD, MOUSE), REPLUG),
     "hub": ((HUB, FAR_KEYBOARD, MOUSE), (
@@ -96,10 +97,12 @@ CASES = {
     "refuse-storage": ((STORAGE, MOUSE), REFUSED),
 }
 
+CASES["amd-neighbour"] = CASES["neighbour"]
+
 
 def start_of(case: str) -> tuple[str, ...]:
     # First without translation: there the write of the other device arrives.
-    return (START[0], "XHCI:NEIGHBOUR:WRITES", *START[1:]) if case == "neighbour" else START
+    return (START[0], "XHCI:NEIGHBOUR:WRITES", *START[1:]) if case.endswith("neighbour") else START
 
 
 def lines_of(case: str) -> tuple[str, ...]:
