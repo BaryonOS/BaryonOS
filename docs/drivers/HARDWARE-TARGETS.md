@@ -313,7 +313,11 @@ observation and inventory schema 2 (`acpi.dmar`, `acpi.drhd_units`); version 2
 of `H02-USB` requires that observation (DMAR present, at least one DRHD unit)
 and an xHCI function (`0c/03/30`) in the bound inventory. A DMAR table is never
 evidence of VT-d containment; only a run's own `*:BUS_MASTER:CONTAINED` marker
-is. Version 2 of `H03-AV` starts listening before playback and requires an
+is. The image also shows `HWINV:ACPI:TPM2=<start method>:<control area>`, `ABSENT` or
+`UNCLEAR` (#2325): the form and the place that the firmware gives for the TPM. Method 6 is
+the FIFO interface and 7 the command/response buffer. The kernel driver knows only method 7
+at `00000000fed40040`. Nothing asks the TPM itself, so the line does not show that it works.
+The inventory JSON and the sanitised transcript leave it out. Version 2 of `H03-AV` starts listening before playback and requires an
 `HDA:PLAYBACK:START:*` marker that reports the tone duration. Version 2 of
 `R03-INSTALL` lists `nvme` or `ahci` only with that controller's own
 `INSTALL:TARGET:NVME:*` or `INSTALL:TARGET:AHCI:*` marker; until the owner
