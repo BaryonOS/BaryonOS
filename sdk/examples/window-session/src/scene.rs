@@ -354,6 +354,8 @@ pub struct Scene {
     window_menu_open: bool,
     window_menu_target: usize,
     window_menu_peer: Option<usize>,
+    window_menu_partners: u8,
+    choosing_partner: bool,
     window_menu_selected: usize,
     close_request: Option<usize>,
     overlay_pointer: bool,
@@ -554,6 +556,8 @@ impl Scene {
             window_menu_open: false,
             window_menu_target: 0,
             window_menu_peer: None,
+            window_menu_partners: 0,
+            choosing_partner: false,
             window_menu_selected: 0,
             close_request: None,
             overlay_pointer: false,
@@ -890,7 +894,24 @@ impl Scene {
         self.title_button(index, 0)
     }
     fn menu_rows(&self) -> usize {
-        5 + usize::from(self.window_menu_peer.is_some())
+        if self.choosing_partner {
+            return self.window_menu_partners.count_ones() as usize * 2;
+        }
+        5 + usize::from(self.window_menu_peer.is_some()) + usize::from(self.has_partner_choice())
+    }
+
+    fn has_partner_choice(&self) -> bool {
+        self.window_menu_partners.count_ones() > 1
+    }
+
+    fn menu_pair(&self, row: usize) -> Option<(usize, bool)> {
+        if !self.choosing_partner {
+            return None;
+        }
+        (0..WINDOWS)
+            .filter(|i| self.window_menu_partners & (1 << i) != 0)
+            .nth(row / 2)
+            .map(|i| (i, !row.is_multiple_of(2)))
     }
     /// Physical pixels; the anchor survives closing for shadow damage repair.
     pub fn window_menu_bounds(&self) -> Rect {
@@ -939,6 +960,8 @@ impl Scene {
             self.window_menu_target = self.focused;
             // Keep the target and row order stable until dismissal.
             self.window_menu_peer = self.swap_peer(self.focused);
+            self.window_menu_partners = self.partners(self.focused);
+            self.choosing_partner = false;
             self.window_menu_selected = 0;
             self.window_menu_open = true;
         }
@@ -951,11 +974,28 @@ impl Scene {
         }
     }
     fn activate_window_menu(&mut self) -> Result<(), Invalid> {
+        let target = self.window_menu_target;
+        if let Some((other, above)) = self.menu_pair(self.window_menu_selected) {
+            if self.pair_fits(target, other, above) {
+                self.window_menu_open = false;
+                self.show_beside(target, other, above)?;
+            }
+            return Ok(());
+        }
         self.window_menu_open = false;
         match self.menu_action(self.window_menu_selected) {
             0 => self.minimize_state(self.window_menu_target)?,
             1 => self.arrange_positions(),
-            2 => self.show_beside(self.window_menu_target)?,
+            2 => {
+                if let Ok((other, above)) = self.beside(target) {
+                    self.show_beside(target, other, above)?;
+                }
+            }
+            6 => {
+                self.window_menu_open = true;
+                self.choosing_partner = true;
+                self.window_menu_selected = 0;
+            }
             3 => {
                 self.cancel_pointer();
                 self.mode = match self.mode {
@@ -1738,6 +1778,12 @@ impl Scene {
             if matches!(key.action, KeyAction::Press | KeyAction::Repeat) {
                 self.palette_keys[index] = true;
                 match key.key {
+                    PhysicalKey::Escape if key.action == KeyAction::Repeat => {}
+                    PhysicalKey::Escape if self.choosing_partner => {
+                        self.choosing_partner = false;
+                        self.window_menu_selected =
+                            3 + usize::from(self.window_menu_peer.is_some());
+                    }
                     PhysicalKey::Escape => self.window_menu_open = false,
                     PhysicalKey::Up | PhysicalKey::Down | PhysicalKey::Tab => {
                         let reverse = key.key == PhysicalKey::Up
@@ -1756,6 +1802,8 @@ impl Scene {
             }
             if !self.window_menu_is_open() {
                 damage.mark(self.dock());
+            } else {
+                damage.mark(self.window_menu_paint_bounds());
             }
             self.mark_window_changes(frames, states, focus, mode, damage);
             return Ok(true);
@@ -2326,7 +2374,9 @@ impl Scene {
             self.cancel_pointer();
         }
         if self.window_menu_is_open()
-            && (self.window_menu_target == index || self.window_menu_peer == Some(index))
+            && (self.window_menu_target == index
+                || self.window_menu_peer == Some(index)
+                || self.window_menu_partners & (1 << index) != 0)
         {
             self.close_window_menu(damage);
         }
@@ -3955,10 +4005,15 @@ impl Scene {
     }
     /// Label, additional text and availability in both the menu and its SEM1 tree.
     fn menu_action(&self, row: usize) -> usize {
-        if self.window_menu_peer.is_some() {
-            [0, 1, 2, 5, 3, 4][row]
-        } else {
+        let choose = 3 + usize::from(self.window_menu_peer.is_some());
+        if row < 3 {
             row
+        } else if row < choose {
+            5 // Swap places
+        } else if row == choose && self.has_partner_choice() {
+            6 // Choose a window
+        } else {
+            3 + row - choose - usize::from(self.has_partner_choice())
         }
     }
     fn window_menu_labels(
@@ -3988,8 +4043,22 @@ impl Scene {
                 self.window_menu_peer
                     .is_some_and(|peer| self.swap_peer(self.window_menu_target) == Some(peer)),
             ),
+            (UI.windows_choose, None, true),
         ];
-        (0..self.menu_rows()).map(move |row| labels[self.menu_action(row)])
+        (0..self.menu_rows()).map(move |row| {
+            if let Some((other, above)) = self.menu_pair(row) {
+                let target = self.window_menu_target;
+                let enabled = self.pair_fits(target, other, above);
+                let label = if above {
+                    UI.windows_above
+                } else {
+                    UI.windows_beside
+                };
+                (label, Some(app_name(other)), enabled)
+            } else {
+                labels[self.menu_action(row)]
+            }
+        })
     }
     fn render_window_menu(&self, c: &mut Canvas<'_>) {
         if !self.window_menu_is_open() || !self.window_menu_paint_bounds().intersects(c.bounds()) {

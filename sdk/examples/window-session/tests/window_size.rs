@@ -1988,3 +1988,44 @@ fn free_resize_corner_marks_only_the_frame_of_resizable_windows() {
         }
     }
 }
+
+#[test]
+fn choose_a_partner_other_than_the_last_window_in_either_direction() {
+    use PhysicalKey::{Down, Enter, Escape, Space};
+    for above in [false, true] {
+        let mut desk = Desk::with_epochs(1280, 720, 1, &[17, 29, 31, 37, 41]);
+        for i in [3, 1, 0] {
+            desk.scene.select(i).unwrap();
+        }
+        let untouched = desk.scene.frame(1);
+        desk.damage.mark(Rect::new(0, 0, 1280, 720));
+        desk.key(
+            Space,
+            KeyboardModifiers {
+                left_alt: true,
+                ..Default::default()
+            },
+        );
+        let none = KeyboardModifiers::default();
+        for key in [Down, Down, Down, Enter] {
+            desk.key(key, none);
+        }
+        assert!(desk.scene.window_menu_is_open());
+        desk.repaint();
+        desk.key(Escape, none);
+        assert!(desk.scene.window_menu_is_open());
+        assert_eq!(desk.scene.take_size_request(|_| true), None);
+        desk.repaint();
+        desk.key(Enter, none);
+        // Calculator is first. Skip the fixed-size viewer to reach slot 3.
+        for _ in 0..2 + usize::from(above) {
+            desk.key(Down, none);
+        }
+        desk.key(Enter, none);
+        assert!(!desk.scene.window_menu_is_open());
+        settle(&mut desk);
+        fill_the_desktop(&desk, 0, 3, above);
+        assert_eq!(desk.scene.frame(1), untouched);
+        assert_eq!(desk.scene.focused, 0);
+    }
+}

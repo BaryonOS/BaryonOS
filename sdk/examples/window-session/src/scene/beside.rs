@@ -106,34 +106,59 @@ impl Scene {
             self.sizes.split.1 = 0;
         }
     }
-    /// The window that comes beside this one, and whether they come above each other.
-    /// Windows that already stand beside each other change over. The error says why not.
+    fn pairable(&self, index: usize) -> bool {
+        self.visible(index)
+            && !self.retired[index]
+            && self.shell.run[index] == crate::shell::Run::Running
+            && resizable(index)
+    }
+
+    /// Keep row identity stable even if the foreground order changes.
+    pub(super) fn partners(&self, index: usize) -> u8 {
+        if !self.pairable(index) {
+            return 0;
+        }
+        (0..self.active_count)
+            .filter(|&i| i != index && self.pairable(i))
+            .fold(0, |mask, i| mask | (1 << i))
+    }
+
+    /// Quick action with the most recent eligible peer.
     pub(super) fn beside(&self, index: usize) -> Result<(usize, bool), &'static str> {
         if !resizable(index) {
             return Err(UI.windows_beside_fixed);
         }
-        let able = |i: usize| self.visible(i) && !self.retired[i] && resizable(i);
-        let mut open = self.order[..self.active_count].iter().rev().copied();
-        let other = open
-            .find(|&i| i != index && able(i))
-            .filter(|_| able(index));
-        let other = other.ok_or(UI.windows_beside_none)?;
-        let limit = self.split_limit();
-        let fits = |above: bool| if above { limit.1 >= 0 } else { limit.0 >= 0 };
+        let partners = self.partners(index);
+        let other = self.order[..self.active_count]
+            .iter()
+            .rev()
+            .copied()
+            .find(|&i| partners & (1 << i) != 0)
+            .ok_or(UI.windows_beside_none)?;
         let above = match self.meets(index) {
             (true, _) => true,
             (_, true) => false,
-            _ => self.height > self.width || !fits(false),
+            _ => self.height > self.width || self.split_limit().0 < 0,
         };
+        self.pair_fits(index, other, above)
+            .then_some((other, above))
+            .ok_or(UI.windows_beside_room)
+    }
+
+    pub(super) fn pair_fits(&self, index: usize, other: usize, above: bool) -> bool {
+        if index == other || !self.pairable(index) || !self.pairable(other) {
+            return false;
+        }
+        let (wide, high) = self.split_limit();
+        let limit = if above { high } else { wide };
+        if limit < 0 {
+            return false;
+        }
         let grown = self.pair_places(index, above).map(|(second, place)| {
             let body = self.fit_body(self.place_body_at(place, (0, 0)));
             (if second { other } else { index }, body)
         });
-        if fits(above) && self.can_go_back(&grown, true) {
-            Ok((other, above))
-        } else {
-            Err(UI.windows_beside_room)
-        }
+        self.can_go_back(&grown, true)
     }
     /// The places of this window and of the other one, which has `true`.
     fn pair_places(&self, index: usize, above: bool) -> [(bool, Place); 2] {
@@ -154,11 +179,13 @@ impl Scene {
             )
         })
     }
-    /// Puts both windows in place, or neither.
-    pub(super) fn show_beside(&mut self, index: usize) -> Result<(), Invalid> {
-        let Ok((other, above)) = self.beside(index) else {
-            return Ok(());
-        };
+    /// Apply a pair checked by pair_fits in this menu turn, or roll back both requests.
+    pub(super) fn show_beside(
+        &mut self,
+        index: usize,
+        other: usize,
+        above: bool,
+    ) -> Result<(), Invalid> {
         let pair = [index, other];
         let before = pair.map(|i| (self.coming_body(i), self.current_place(i)));
         let places = self.pair_places(index, above);
