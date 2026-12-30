@@ -23,10 +23,12 @@ never uploads, and CI does not publish it.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tomllib
@@ -405,6 +407,32 @@ def bundle(manifest: dict, archive_sha256: str, manifest_sha256: str, image_sha2
     }
 
 
+def check_account_elfs(kernel: bytes, components: list[dict]) -> None:
+    """Compare the multiset of embedded bytes with the private TEST inventory.
+
+    In this profile each included ELF64 file ends with its section header table.
+    The outer kernel starts at zero. Never use a later build's loose app files.
+    This checks contents, not which process ran or how app names were assigned.
+    """
+    magic = b"\x7fELF\x02\x01\x01"
+    expected = [c["hashes"][0]["content"] for c in components if c["bom-ref"].startswith("elf:")]
+    if not kernel.startswith(magic) or not expected:
+        raise ImageSbomError("missing account kernel or embedded ELF inventory")
+    pos = 1
+    actual = []
+    while (start := kernel.find(magic, pos)) != -1:
+        if len(kernel) - start < 64:
+            raise ImageSbomError("truncated embedded ELF header")
+        offset, = struct.unpack_from("<Q", kernel, start + 40)
+        size, count = struct.unpack_from("<HH", kernel, start + 58)
+        pos = start + offset + size * count
+        if offset < 64 or size != 64 or not count or pos > len(kernel):
+            raise ImageSbomError("invalid embedded ELF section table")
+        actual.append(hashlib.sha256(memoryview(kernel)[start:pos]).hexdigest())
+    if sorted(actual) != sorted(expected):
+        raise ImageSbomError("embedded ELF contents do not match the account inventory")
+
+
 def account_medium() -> dict:
     """Inventory the three TEST payloads produced by run_installer_service.py --account --build.
 
@@ -440,6 +468,7 @@ def account_medium() -> dict:
                     or props["baryonos:kernel-feature"] != feature or props["baryonos:profile"] != profile
                     or props["baryonos:source-sha256"] != frozen):
                 raise ImageSbomError(f"unexpected {role} build profile or source")
+            check_account_elfs((esp / "kernel.elf").read_bytes(), doc["components"])
             images[role] = doc
     if sha256(usb) != digest_before:
         raise ImageSbomError("account medium changed during inventory")
