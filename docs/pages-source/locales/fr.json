@@ -103,8 +103,8 @@
       "status": "ai-verified"
     },
     "search.overview.summary": {
-      "text": "Un nouveau système d’exploitation où vous décidez quelle application voit quoi. En développement, pas encore installable.",
-      "source": "89c9fb08",
+      "text": "Un système d’exploitation européen pour PC, avec son propre noyau, son bureau et ses applications. En développement : il fonctionne dans des machines virtuelles.",
+      "source": "c76688d8",
       "status": "ai-verified"
     },
     "search.docs.summary": {

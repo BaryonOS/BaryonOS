@@ -103,8 +103,8 @@
       "status": "ai-verified"
     },
     "search.overview.summary": {
-      "text": "Ein neues Betriebssystem, in dem du entscheidest, welche App was sieht. In Entwicklung, noch nicht installierbar.",
-      "source": "89c9fb08",
+      "text": "Ein europäisches Betriebssystem für den PC mit eigenem Kernel, eigenem Desktop und eigenen Apps. In Entwicklung: Es läuft in virtuellen Maschinen.",
+      "source": "c76688d8",
       "status": "ai-verified"
     },
     "search.docs.summary": {
