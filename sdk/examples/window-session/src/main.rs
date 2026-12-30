@@ -1381,16 +1381,9 @@ fn run() -> ! {
         }
         // Only a confirmed, shown setting can reach app presentation.
         if let Some(shown) = scene.look_change(appearance, &mut damage) {
-            let colours = appearance.is_some_and(|old| old.theme != shown.theme);
-            for (index, queue) in queues.iter_mut().enumerate() {
-                queue
-                    .push_look(shown, appearance)
-                    .unwrap_or_else(|_| fail(43));
-                // Not an app that gets no message of this change.
-                if colours && queue.look_waits() {
-                    scene.restyle(index, tick(), &mut damage);
-                }
-            }
+            scene
+                .push_look(&mut queues[..], shown, appearance, tick(), &mut damage)
+                .unwrap_or_else(|_| fail(43));
             appearance = Some(shown);
         }
         for (index, surface) in surfaces.iter().enumerate() {
@@ -1689,6 +1682,7 @@ fn run() -> ! {
                     surfaces[index] = Receiver::new(boot.apps[index].pid, geometry, 200)
                         .unwrap_or_else(|_| fail(10));
                     queues[index].renew();
+                    scene.restart_frames(index);
                 }
             }
             if message.tag() == clip::TAG {
@@ -1798,17 +1792,19 @@ fn run() -> ! {
                     surface_reply,
                 )
             } else if message.tag() == wire::TAG {
-                let waited = queues[index].look_waits();
-                let reply = match queues[index].handle(message.sender(), message.payload()) {
+                let reply = match scene.answer_input(
+                    index,
+                    &mut queues[index],
+                    (message.sender(), message.payload()),
+                    surfaces[index].frame(),
+                    now,
+                ) {
                     Ok(r) => r,
                     Err(_) => {
                         rejected += 1;
                         continue;
                     }
                 };
-                if waited && !queues[index].look_waits() {
-                    scene.take_look(index, surfaces[index].frame(), now);
-                }
                 (
                     wire::TAG,
                     Outgoing::new(wire::TAG, &reply).unwrap_or_else(|_| fail(32)),

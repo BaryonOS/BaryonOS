@@ -1,7 +1,10 @@
 //! After a change of theme a window shows no pixel of its app in the old colours.
 use nieuw_os_graphics::{theme, Rect};
+use nieuw_os_input_core::wire::{self, Operation, Request};
 use nieuw_os_surface_protocol::Rectangle;
+use nieuw_os_window_session::input::{Queue, Shown};
 use nieuw_os_window_session::scene::{Damage, Scene, MAX_PIXELS};
+use nieuw_os_window_session::settings::Theme;
 
 const OLD: u32 = 0x00ff_ffff;
 const NEW: u32 = 0x0012_3456;
@@ -114,4 +117,101 @@ fn an_ended_app_has_no_colours_to_wait_for() {
     // No such window.
     scene.restyle(99, 12, &mut damage);
     scene.follow_restyle(99, None, 13, &mut damage);
+}
+
+#[test]
+fn parts_without_an_end_do_not_keep_a_window_blank() {
+    // The app starts again and again, before or after it took the look.
+    for taken in [false, true] {
+        let (mut scene, backing, mut damage) = start();
+        let index = scene.focused;
+        scene.restyle(index, 10, &mut damage);
+        for now in 11..1010 {
+            if taken && now == 20 {
+                scene.take_look(index, 4, now);
+            }
+            assert!(scene.restyle_tile(index, now));
+            scene.follow_restyle(index, None, now, &mut damage);
+            assert!(scene.is_restyling(index), "{now}");
+        }
+        scene.follow_restyle(index, None, 1010, &mut damage);
+        assert_eq!(middle(&scene, &backing), OLD);
+    }
+}
+
+#[test]
+fn a_new_size_starts_the_frames_again() {
+    for taken in [false, true] {
+        let (mut scene, _, mut damage) = start();
+        let index = scene.focused;
+        scene.restyle(index, 10, &mut damage);
+        if taken {
+            scene.take_look(index, 5, 11);
+        }
+        scene.restart_frames(index);
+        // The app keeps its number for the same picture in the new size.
+        scene.follow_restyle(index, Some(5), 12, &mut damage);
+        assert_eq!(scene.is_restyling(index), !taken);
+    }
+}
+
+fn request(operation: Operation, id: u64, arg0: u64) -> [u8; wire::SIZE] {
+    Request {
+        operation,
+        id,
+        epoch: 7,
+        arg0,
+        arg1: 0,
+    }
+    .encode()
+}
+
+#[test]
+fn windows_wait_from_the_message_of_the_theme_until_the_app_ends_it() {
+    let (mut scene, backing, mut damage) = start();
+    let index = scene.focused;
+    let mut queues = [1, 2].map(|id| Queue::new(40 + id, id, 7).unwrap());
+    let dark = Shown::new(Theme::Dark, 100, false);
+    let light = Shown::new(Theme::Light, 100, false);
+    // The first look and one with the same theme hide nothing.
+    for (shown, before) in [
+        (dark, None),
+        (Shown::new(Theme::Dark, 150, false), Some(dark)),
+    ] {
+        scene
+            .push_look(&mut queues, shown, before, 10, &mut damage)
+            .unwrap();
+        assert!(!scene.is_restyling(0) && !scene.is_restyling(1));
+    }
+    scene
+        .push_look(&mut queues, light, Some(dark), 11, &mut damage)
+        .unwrap();
+    assert!(scene.is_restyling(0) && scene.is_restyling(1));
+    let pid = 41 + index as u64;
+    let queue = &mut queues[index];
+    let frame = |scene: &mut Scene, whole, now, damage: &mut Damage| {
+        scene.follow_restyle(index, Some(whole), now, damage);
+        scene.is_restyling(index)
+    };
+    // The app reads its messages. It has the look only when it has ended all of them.
+    let mut id = 0;
+    while queue.look_waits() {
+        assert!(frame(&mut scene, 5 + id, 12, &mut damage));
+        let peek = request(Operation::PeekLook, id + 1, 0);
+        let offer = scene
+            .answer_input(index, queue, (pid, &peek), 4, 12)
+            .unwrap();
+        let sequence = u64::from_le_bytes(offer[48..56].try_into().unwrap());
+        let ack = request(Operation::Ack, id + 2, sequence);
+        scene
+            .answer_input(index, queue, (pid, &ack), 9, 12)
+            .unwrap();
+        id += 2;
+    }
+    assert!(id > 0);
+    assert!(frame(&mut scene, 9, 13, &mut damage), "the old picture");
+    assert!(!frame(&mut scene, 10, 14, &mut damage));
+    assert_eq!(middle(&scene, &backing), OLD);
+    // The other app did nothing, and its window still waits.
+    assert!(scene.is_restyling(1 - index));
 }
