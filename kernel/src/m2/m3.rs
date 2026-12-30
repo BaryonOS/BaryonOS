@@ -1851,6 +1851,7 @@ impl State {
         desktop::poll(state);
         #[cfg(feature = "native-window-session")]
         window_session::poll(state);
+        probe::lap(14);
         #[cfg(all(feature = "native-system", not(feature = "native-system-materiaal")))]
         if let Some(next) = system::poll(state) {
             return Some(next);
@@ -1906,14 +1907,17 @@ impl State {
             }
             #[cfg(feature = "native-smp-m3")]
             self.refresh_kills();
+            probe::lap(15);
             #[cfg(feature = "ipc-wait")]
             wait::refresh(self);
+            probe::lap(16);
             #[cfg(feature = "native-auth-tpm")]
             tpm_fixture::auth::supervise(self.auth.holder(), self.ticks);
             #[cfg(feature = "automatic-reset")]
             super::session::tick(self.ticks);
             #[cfg(feature = "tpm-crb-core")]
             tpm_fixture::poll(self.ticks);
+            probe::lap(17);
             // The TEST-only PCM fixture leaves all three scripts waiting
             // on IRQ0. Recheck on each wake without spending script retries.
             #[cfg(feature = "test-h03-audio-pcm")]
@@ -2155,6 +2159,7 @@ impl State {
             probe::to(64);
             asm!("sti", "hlt", "cli", options(nostack));
             probe::to(65);
+            probe::lap(0);
             probe::WAKES += 1;
         }
         // SAFETY: IF=0 again. Clear the idle-only route before scheduler/user
@@ -2700,6 +2705,16 @@ pub(super) mod probe {
     pub static mut SUM: [u64; 66] = [0; 66];
     pub static mut CALLS: [[u32; 256]; 32] = [[0; 256]; 32];
     pub static mut WAKES: u64 = 0;
+    pub static mut LAPS: [u64; 24] = [0; 24];
+    static mut LAP: u64 = 0;
+    /// The cycles since the last lap belong to part `n` of a kernel call.
+    pub fn lap(n: usize) {
+        let t = super::clock();
+        unsafe {
+            LAPS[n] += t.wrapping_sub(LAP);
+            LAP = t;
+        }
+    }
     static mut MARK: u64 = 0;
     static mut NOW: usize = 65;
     pub fn to(owner: usize) {
@@ -2720,6 +2735,7 @@ fn event(source: *const u64) -> *const u64 {
     let current = state.current;
     assert!(current < state.amount);
     probe::to(32 + current);
+    probe::lap(0);
     // Fixtures can respawn a fresh process into `current` before selection.
     #[cfg(not(feature = "native-smp-m3"))]
     let entry_pid = state.processes[current].pid;
@@ -2730,6 +2746,7 @@ fn event(source: *const u64) -> *const u64 {
         ptr::copy_nonoverlapping(source, context.as_mut_ptr(), 22);
     }
     arch::activate(state.kernel.root);
+    probe::lap(1);
     // INV-4 (spec §6.3 step 5c): cleared only after the CR3 load.
     #[cfg(feature = "native-smp-m3-migrate")]
     let entry_active = state.processes[current].active;
@@ -3313,6 +3330,7 @@ fn event(source: *const u64) -> *const u64 {
     if vector == 128 && context[14] == 1 {
         state.migrate_fixture(current, entry_active);
     }
+    probe::lap(2);
     if let Some(next) = state.progress_observers() {
         return next;
     }
@@ -3430,6 +3448,7 @@ fn event(source: *const u64) -> *const u64 {
             .then_some(current);
         state.select_with_continuation(candidate)
     };
+    probe::lap(18);
     if vector == 128 {
         state.max_syscall_cycles =
             core::cmp::max(state.max_syscall_cycles, clock().saturating_sub(begin));

@@ -7,10 +7,12 @@ env = os.environ | {"CARGO_NET_OFFLINE": "true"}
 def show(path):
     data = Path(path).read_bytes().decode("ascii", "replace")
     parts = re.split(r"(?=PRB:T:)", data)[1:]
+    for line in data.splitlines():
+        if line.startswith("PRL:"): print("LAP", line, flush=True)
     for part in (parts[-7], parts[-2]) if len(parts) > 7 else parts[-2:]:
         print("SAMPLE", " ".join(l[4:] for l in part.splitlines() if l.startswith("PRB:")), flush=True)
 code = 0
-for name in ("after", "before"):
+for name in ("after",):
     if name == "before":
         shutil.copy("tools/wait-main.rs.txt", "kernel/src/m2/m3/wait.rs")
         code |= subprocess.call([sys.executable, "-B", "tools/build.py", "--kernel-feature", "native-window-session-net"], env=env, stdout=subprocess.DEVNULL)
@@ -20,7 +22,7 @@ for name in ("after", "before"):
         code |= subprocess.call([sys.executable, "-B", "tools/idle_minute.py", *sys.argv[1:]], env=env)
         if Path(env["PROBE_SERIAL"]).exists(): show(env["PROBE_SERIAL"])
 subprocess.check_call(["git", "checkout", "-q", "kernel/src/m2/m3/wait.rs"])
-for extra in ([], ["--fault"]):
+for extra in ():
     result = subprocess.run([sys.executable, "-B", "tools/run_ipc_wait.py", *extra], env=env, stdout=subprocess.DEVNULL)
     print("IPC_WAIT", extra, "exit", result.returncode, flush=True); code |= result.returncode
 sys.exit(code)

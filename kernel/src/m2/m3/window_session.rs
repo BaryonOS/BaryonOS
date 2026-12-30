@@ -1701,17 +1701,25 @@ pub(super) fn poll(s: &mut State) {
     #[cfg(feature = "test-window-session-net-recovery")]
     faults::poll(s);
     end_group(s);
+    super::probe::lap(3);
     keyring::broker_tick(s);
+    super::probe::lap(4);
     m5::broker_tick(s);
+    super::probe::lap(5);
     installer::poll(s);
+    super::probe::lap(6);
     #[cfg(feature = "native-window-session-net")]
     net::poll(s);
+    super::probe::lap(7);
     #[cfg(feature = "native-window-session-net")]
     silence::poll(s);
+    super::probe::lap(8);
     #[cfg(feature = "native-window-session-net")]
     language::poll(s);
+    super::probe::lap(9);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
+    super::probe::lap(10);
     #[cfg(feature = "test-window-session-sign-in")]
     sign_in::poll(s);
     #[cfg(all(
@@ -1740,8 +1748,10 @@ pub(super) fn poll(s: &mut State) {
         feature = "test-window-session-key-gates"
     ))]
     erased_stacks::poll(s);
+    super::probe::lap(11);
     require(!s.unexpected, b"UNEXPECTED_EVENT");
     let r = *runtime();
+    super::probe::lap(12);
     if r.sample_tick != s.ticks {
         runtime().sample_tick = s.ticks;
         #[cfg(any(
@@ -1864,7 +1874,13 @@ pub(super) fn poll(s: &mut State) {
             let free = s.free_count() as u64;
             // SAFETY: measurement only, KERNEL held.
             unsafe {
-                use super::probe::{CALLS, SUM, WAKES};
+                use super::probe::{CALLS, LAPS, SUM, WAKES};
+                for (n, sum) in LAPS.iter().enumerate() {
+                    let mut line = serial::Line::new();
+                    line.push(b"PRL:").decimal(s.ticks).push(b":").decimal(n as u64).push(b":")
+                        .decimal(*sum).push(b"\n");
+                    serial::write(line.as_bytes());
+                }
                 let mut line = serial::Line::new();
                 line.push(b"PRB:T:").decimal(s.ticks).push(b":").decimal(SUM[64]).push(b":")
                     .decimal(SUM[65]).push(b":").decimal(WAKES).push(b"\n");
@@ -1913,6 +1929,7 @@ pub(super) fn poll(s: &mut State) {
             }
         }
     }
+    super::probe::lap(13);
     if !r.init_done {
         return;
     }
