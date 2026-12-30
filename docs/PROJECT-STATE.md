@@ -1,5 +1,25 @@
 # Current project status
 
+## Personal preferences with public integration prerequisites — 30 December 2026
+
+The account-bound preferences candidate now joins the released display and Files
+prerequisites. Existing heap ownership, authentication, revocation, transaction
+and image-budget checks remain required. Only the documentation conflict needed
+manual resolution; both complete contributions are preserved. No private UI
+integration ancestry is published.
+
+Current source `1e5acdcccaad` passes 879 compositor tests (two ignored), Clippy,
+window/root formatting, 204 workflow tests and actionlint. The canonical signed
+TEST product build and actual Files ELF test pass: compositor 2016/2016 pages,
+Files text 196536/196608 bytes; all 13 app ELFs, kernel and loader match the manifest.
+Separate intermediate Files BSS and compositor-quota failures remain retained.
+
+A related cumulative installed TEST candidate passed cold note saves, recovery
+and a positive desktop copy; that evidence keeps its own source limits. Exact-
+head installed preferences, full multi-account, hardware, scanout and full-release
+acceptance are not inferred. PRs #2182 and #2206 plus required hosted checks and
+review remain prerequisites to normal main integration. See the [assessment](progress/assessments/2026-12-30-personal-preferences-public-parents.json).
+
 ## Personal-preferences accepted-main integration — 29 December 2026
 
 The personal-preferences candidate now joins the accepted Files correction from
