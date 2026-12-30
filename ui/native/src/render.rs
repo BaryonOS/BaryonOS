@@ -1452,10 +1452,8 @@ impl<'a> Frame<'a> {
                     true,
                     ButtonStyle::Secondary,
                 );
-                if self.view.objects.is_empty() {
-                    paint.percent = 100;
-                }
                 if !self.view.list_loaded {
+                    paint.percent = 100;
                     paint.wrapped(
                         layout.content_left,
                         layout.list_top,
@@ -1468,6 +1466,7 @@ impl<'a> Frame<'a> {
                         p.muted,
                     );
                 } else if self.view.objects.is_empty() {
+                    let large = paint.percent > 100;
                     let available = viewport.logical_width() - layout.content_left - d::PAD;
                     let icon_x = layout.content_left;
                     let top = layout.list_top
@@ -1491,40 +1490,38 @@ impl<'a> Frame<'a> {
                     // shortcut: at the smallest heights the empty state shares
                     // rows with "Recent verwijderd" and is elided before it;
                     // a dedicated compact empty state is a follow-up.
-                    let beside =
-                        (layout.recently_deleted.x).saturating_sub(8 + layout.content_left + 52);
-                    if layout.beside_recently_deleted(top, 32) {
-                        paint.elided(
-                            layout.content_left + 52,
-                            top,
-                            title,
-                            beside,
-                            (Size::Body, Weight::Semibold),
-                            p.text,
-                        );
-                    } else {
-                        paint.medium(layout.content_left + 52, top, title, p.text);
-                    }
                     let body_width = available.saturating_sub(52);
-                    let body_height =
-                        wrapped_lines(body, body_width, viewport.scale()) * d::LINE_HEIGHT;
-                    if layout.beside_recently_deleted(top + 32, body_height) {
-                        paint.elided(
-                            layout.content_left + 52,
-                            top + 32,
-                            body,
-                            beside,
-                            (Size::Body, Weight::Regular),
-                            p.muted,
-                        );
+                    let beside = if large {
+                        layout.search.x - layout.content_left - d::PAD - 52
                     } else {
-                        paint.wrapped(
-                            layout.content_left + 52,
-                            top + 32,
-                            body,
-                            body_width,
-                            p.muted,
-                        );
+                        layout
+                            .recently_deleted
+                            .x
+                            .saturating_sub(8 + layout.content_left + 52)
+                    };
+                    let x = layout.content_left + 52;
+                    let y = top + if large { layout.documents.height } else { 32 };
+                    paint.elided(
+                        x,
+                        top,
+                        title,
+                        if large || layout.beside_recently_deleted(top, 32) {
+                            beside
+                        } else {
+                            body_width
+                        },
+                        (Size::Body, Weight::Semibold),
+                        p.text,
+                    );
+                    if large
+                        || layout.beside_recently_deleted(
+                            y,
+                            wrapped_lines(body, body_width, viewport.scale()) * d::LINE_HEIGHT,
+                        )
+                    {
+                        paint.elided(x, y, body, beside, BODY, p.muted);
+                    } else {
+                        paint.wrapped(x, y, body, body_width, p.muted);
                     }
                 } else {
                     for index in self.view.list_scroll..self.view.objects.len() {
