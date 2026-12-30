@@ -30,9 +30,14 @@ pub unsafe extern "C" fn memset(
     n: usize,
 ) -> *mut core::ffi::c_void {
     let dst = dst.cast::<u8>();
-    // SAFETY: Caller supplies n writable bytes; the operation writes exactly n.
+    let word = u64::from(value as u8) * 0x0101_0101_0101_0101;
+    // SAFETY: Caller supplies n writable bytes. x86 permits unaligned stores;
+    // complete words and the exact byte tail stay within n, including n = 0.
     unsafe {
-        asm!("cld", "rep stosb", inout("rdi") dst => _, in("al") value as u8, inout("rcx") n => _, options(nostack));
+        asm!("cld", "rep stosq", "mov rcx, {tail}", "rep stosb",
+            tail = in(reg) n % 8,
+            inout("rdi") dst => _, in("rax") word,
+            inout("rcx") n / 8 => _, options(nostack));
     }
     dst.cast()
 }
