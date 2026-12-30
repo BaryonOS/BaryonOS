@@ -282,14 +282,6 @@ impl View<'_> {
     pub(crate) fn save_works(&self) -> bool {
         self.can_save || self.conflicted
     }
-    /// A save that is refused does not say Save (UX-SR06).
-    pub(crate) fn save_label(&self) -> &'static str {
-        if self.conflicted {
-            UI.conflict_choose()
-        } else {
-            UI.editor_save()
-        }
-    }
     pub(crate) fn can_use_stored(&self) -> bool {
         self.conflicted && self.proposed.is_some()
     }
@@ -973,7 +965,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             && self.list_loaded
             && !self.workspace.detail_needs_refresh
         {
-            Layout::new(self.viewport)
+            self.list_layout()
                 .detail_index(
                     self.focus,
                     self.list_scroll,
@@ -2044,7 +2036,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     /// Lay out the comparison from visual line `top`.
     fn compare(&mut self, top: usize) {
-        let layout = Layout::for_screen(self.viewport, self.screen);
+        let layout = self.screen_layout();
         let (stacked, rows, width) = layout.comparison();
         let scale = self.viewport.scale();
         let font = layout.comparison_font();
@@ -2679,7 +2671,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 if self.screen == Screen::Material =>
             {
                 let [versions, open, read] = self
-                    .file_actions(&Layout::new(self.viewport))
+                    .file_actions(&self.list_layout())
                     .ok_or(Error::InvalidInput)?;
                 if id == SemanticId::DocumentTool {
                     read.focus
@@ -3272,7 +3264,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 Ok(())
             }
             Focus::Previous | Focus::Next if self.screen == Screen::Deleted => {
-                let rows = Layout::for_screen(self.viewport, self.screen).deleted_rows();
+                let rows = self.screen_layout().deleted_rows();
                 let top = self.workspace.deleted_scroll;
                 let next = if matches!(focus, Focus::Previous) {
                     top.saturating_sub(rows)
@@ -3290,7 +3282,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.page_comparison(matches!(focus, Focus::Next))
             }
             Focus::Previous | Focus::Next => {
-                let rows = Layout::new(self.viewport).list_rows();
+                let rows = self.list_layout().list_rows();
                 self.list_scroll = if matches!(focus, Focus::Previous) {
                     self.list_scroll.saturating_sub(rows)
                 } else {
@@ -3363,7 +3355,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             Focus::Tool => self.switch_tool(),
             Focus::ContextMenu => {
-                let button = Layout::new(self.viewport).context_menu;
+                let button = self.list_layout().context_menu;
                 self.open_document_menu(Some((button.x, button.y + button.height)))
             }
             Focus::RecentlyDeleted => self.open_deleted(),
@@ -3405,7 +3397,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         {
             return Ok(());
         }
-        let layout = Layout::for_screen(self.viewport, self.screen);
+        let layout = self.screen_layout();
         let (x, y) = pointer.unwrap_or_else(|| {
             let at = layout.text_metrics().position_with_affinity(
                 self.contents().unwrap_or(""),
@@ -3552,7 +3544,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         };
         self.caret = text::boundary(text, self.caret);
         self.anchor = text::boundary(text, self.anchor);
-        let layout = Layout::for_screen(self.viewport, self.screen);
+        let layout = self.screen_layout();
         let row = layout
             .text_metrics()
             .position_with_affinity(text, self.caret, self.caret_trailing)
@@ -3573,7 +3565,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         let range = text::selection(self.anchor, self.caret);
         let start = range.start;
-        let layout = Layout::for_screen(self.viewport, self.screen);
+        let layout = self.screen_layout();
         let metrics = layout.text_metrics();
         let old = self.view();
         let contents = old.contents.ok_or(Error::InvalidUtf8)?;
@@ -3887,7 +3879,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         // left to right) and equals the enabled controls of its semantic tree.
         match self.screen {
             Screen::Material => {
-                let layout = Layout::new(self.viewport);
+                let layout = self.list_layout();
                 stops.add(Focus::Documents, self.workspace.can_return_to_documents());
                 stops.add(Focus::Previous, self.list_scroll > 0);
                 stops.add(
@@ -3909,23 +3901,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                 stops.add(Focus::RecentlyDeleted, true);
             }
             Screen::Editor => {
-                let saving = self.document.is_saving();
                 let view = self.view();
-                let wide = self.viewport.logical_width() >= 700;
-                stops.add(Focus::Back, true);
-                if saving {
-                    stops.add(Focus::CancelSave, true);
-                } else {
-                    stops.add(Focus::Tool, true);
-                    stops.add(Focus::Save, view.save_works());
-                    if wide {
-                        stops.add(Focus::Rename, view.can_save);
-                        stops.add(Focus::Organize, view.can_save);
-                        stops.add(Focus::History, view.can_inspect);
-                    }
-                    stops.add(Focus::ContextMenu, true);
-                    stops.add(Focus::Document, true);
-                }
+                self.screen_layout()
+                    .editor_buttons(&view, &mut |button, _, enabled| {
+                        stops.add(button.focus(), enabled);
+                    });
+                stops.add(Focus::Document, !view.saving);
             }
             Screen::ConfirmClose => {
                 stops.add(Focus::SaveAndBack, self.can_save());
@@ -3979,7 +3960,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         | Focus::FileOpen(index)
         | Focus::FileRead(index) = self.focus
         {
-            let rows = Layout::new(self.viewport).list_rows();
+            let rows = self.list_layout().list_rows();
             self.list_scroll = self
                 .list_scroll
                 .min(index)
@@ -4094,7 +4075,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 }
             }
             if event.key == PhysicalKey::PageDown
-                && self.list_scroll + Layout::new(self.viewport).list_rows() < self.object_count
+                && self.list_scroll + self.list_layout().list_rows() < self.object_count
             {
                 return self.activate_focus_semantically(Focus::Next);
             }
@@ -4114,7 +4095,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 return self.activate_focus_semantically(Focus::RecentlyDeleted);
             }
             if event.key == PhysicalKey::H && alt && !control && !logo {
-                if let Some([versions, ..]) = self.file_actions(&Layout::new(self.viewport)) {
+                if let Some([versions, ..]) = self.file_actions(&self.list_layout()) {
                     return self.activate_focus_semantically(versions.focus);
                 }
             }
@@ -4253,7 +4234,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Err(self.failed(Error::InvalidUtf8));
         };
         let selected = text::selection(self.anchor, self.caret);
-        let layout = Layout::for_screen(self.viewport, self.screen);
+        let layout = self.screen_layout();
         let metrics = layout.text_metrics();
         let current = metrics.position_with_affinity(contents, self.caret, self.caret_trailing);
         let mut trailing = event.key == PhysicalKey::End;
@@ -4371,8 +4352,17 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
         }
     }
+    // Share viewport conversion across input paths in the fixed-size native image.
+    #[inline(never)]
+    fn list_layout(&self) -> Layout {
+        Layout::new(self.viewport)
+    }
+    #[inline(never)]
+    fn screen_layout(&self) -> Layout {
+        Layout::for_screen(self.viewport, self.screen)
+    }
     fn hit(&self, x: u32, y: u32) -> Option<Focus> {
-        let layout = Layout::for_screen(self.viewport, self.screen);
+        let layout = self.screen_layout();
         if is_workspace(self.screen) {
             let mut hit = None;
             self.workspace_controls(|focus, bounds, enabled| {
@@ -4427,23 +4417,14 @@ impl<'a, T: Transport> Controller<'a, T> {
                 })
             }
             Screen::Editor => {
-                let wide = self.viewport.logical_width() >= 700;
-                let saving = self.document.is_saving();
-                let save = if saving {
-                    Focus::CancelSave
-                } else {
-                    Focus::Save
-                };
-                first(&[
-                    (&layout.rename, Focus::Rename, wide),
-                    (&layout.organize, Focus::Organize, wide),
-                    (&layout.history, Focus::History, wide),
-                    (&layout.back, Focus::Back, true),
-                    (&layout.tool, Focus::Tool, !saving),
-                    (&layout.context_menu, Focus::ContextMenu, !saving),
-                    (&layout.save, save, saving || self.view().save_works()),
-                    (&layout.editor, Focus::Document, true),
-                ])
+                let view = self.view();
+                let mut hit = None;
+                layout.editor_buttons(&view, &mut |button, bounds, enabled| {
+                    if enabled && bounds.contains(x, y) {
+                        hit = Some(button.focus());
+                    }
+                });
+                hit.or_else(|| layout.editor.contains(x, y).then_some(Focus::Document))
             }
             _ => first(&[
                 (&layout.modal_save, Focus::SaveAndBack, self.can_save()),
@@ -4454,7 +4435,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     fn point_caret(&mut self, x: u32, y: u32, extend: bool) {
         if let Some(contents) = self.contents() {
-            let layout = Layout::for_screen(self.viewport, self.screen);
+            let layout = self.screen_layout();
             let x_64 = u64::from(x.saturating_sub(layout.text_left()))
                 * u64::from(self.viewport.scale().factor())
                 * 64;
@@ -4606,9 +4587,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 }
                 if input.changed.right()
                     && input.buttons.right()
-                    && Layout::for_screen(self.viewport, self.screen)
-                        .editor
-                        .contains(x, y)
+                    && self.screen_layout().editor.contains(x, y)
                 {
                     return self.open_document_menu(Some((x, y)));
                 }

@@ -417,5 +417,43 @@ fn check_fifth_row(action: Option<(SemanticId, Focus)>) {
             mouse(&mut ui, sequence, buttons, row.x + 8, row.y + 8);
         }
         assert_eq!(ui.view().contents, Some("Text 4"));
+        ui.system_look(false, false, 100).unwrap();
+        let normal = Frame::new(ui.view()).layout();
+        for percent in [125, 150, 200] {
+            ui.system_look(false, false, percent).unwrap();
+            let frame = Frame::new(ui.view());
+            let layout = frame.layout();
+            assert!(layout.rename.height > normal.rename.height);
+            assert!(layout.editor_title().height > normal.editor_title().height);
+            assert!(layout.history.y + layout.history.height <= layout.editor_title().y);
+            assert!(layout.editor_title().y + layout.editor_title().height < layout.editor.y);
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = frame.semantics(&mut nodes).unwrap();
+            let rename = nodes[..count]
+                .iter()
+                .find(|node| node.id == SemanticId::Rename)
+                .unwrap();
+            assert_eq!(rename.bounds, layout.rename);
+        }
+        for (sequence, expected) in
+            (9..).zip([Focus::Back, Focus::Tool, Focus::Save, Focus::Rename])
+        {
+            ui.deliver(InputEnvelope {
+                epoch: INPUT_EPOCH,
+                sequence,
+                generation: 1,
+                event: Event::Key(KeyboardEvent {
+                    key: PhysicalKey::Tab,
+                    action: KeyAction::Press,
+                    modifiers: KeyboardModifiers::default(),
+                }),
+            })
+            .unwrap();
+            assert_eq!(ui.view().focus, expected);
+        }
+        let row = Frame::new(ui.view()).layout().rename;
+        mouse(&mut ui, 13, 1, row.x + 8, row.y + row.height - 4);
+        mouse(&mut ui, 14, 0, row.x + 8, row.y + row.height - 4);
+        assert_eq!(ui.view().screen, Screen::Rename);
     });
 }
