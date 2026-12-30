@@ -106,10 +106,11 @@ class Person(net.RelinkFault):
             return
         self.picture(f"before-{pressed}", key=keys[pressed])
         self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": keys[pressed]}], "hold-time": 50})
+        self.last = None  # Only pictures after this key can show that its page stands still.
 
     def still(self):
         self.qmp.command("screendump", {"filename": "now.ppm"})
-        now = self.directory / "now.ppm"
+        now = self.run_dir / "now.ppm"
         before, self.last = self.last, medium.digest(now)
         now.unlink()
         return before == self.last
