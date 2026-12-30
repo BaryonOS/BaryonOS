@@ -1996,7 +1996,7 @@ fn run() -> ! {
         if !quiet.follow(quiescent && !used, now) {
             input_calls = false;
         } else if !input_calls {
-            input_calls = input.wake_me(None).unwrap_or_else(|_| fail(15));
+            input_calls = input.wake_compositor().unwrap_or_else(|_| fail(15));
             called_at = now;
         }
         #[cfg(feature = "sign-in")]
