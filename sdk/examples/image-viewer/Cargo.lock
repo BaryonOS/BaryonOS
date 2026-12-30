@@ -3,6 +3,12 @@
 version = 4
 
 [[package]]
+name = "bytemuck"
+version = "1.25.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
+
+[[package]]
 name = "capability-core"
 version = "0.1.0"
 
@@ -84,7 +90,6 @@ name = "nieuw-os-input-core"
 version = "0.1.0"
 dependencies = [
  "nieuw-os-sdk-runtime",
- "nieuw-os-usb-core",
  "ui-core",
 ]
 
@@ -102,10 +107,6 @@ dependencies = [
  "nieuw-os-catalog-client",
  "nieuw-os-sdk-runtime",
 ]
-
-[[package]]
-name = "nieuw-os-usb-core"
-version = "0.1.0"
 
 [[package]]
 name = "simd-adler32"
@@ -147,10 +148,11 @@ dependencies = [
 
 [[package]]
 name = "zune-png"
-version = "0.5.2"
+version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a321146329f7617ba0a5b26982cba45b7ce78163135aba78be25850aefcea80"
+checksum = "ee620dc6aed4b23a5e9723e08eea90f99683ba22d87cb3699773820521fbea63"
 dependencies = [
+ "bytemuck",
  "zune-core",
  "zune-inflate",
 ]
