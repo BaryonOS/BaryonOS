@@ -275,6 +275,9 @@
    "text": "Version no longer kept.",
    "critical": true
   },
+  "fs_no_versions": {
+   "text": "No earlier versions yet."
+  },
   "fs_preview_unavailable_compact": {
    "text": "No preview. Nothing restored.",
    "critical": true
@@ -1195,6 +1198,16 @@
   "updated_keep": {
    "text": "Signing in keeps the update.",
    "context": "Card beside the sign-in form",
+   "critical": true
+  },
+  "system_damaged": {
+   "text": "Baryon OS is damaged",
+   "context": "Title of the only page when the recovery copy started",
+   "critical": true
+  },
+  "system_damaged_why": {
+   "text": "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.",
+   "context": "Below that title; the buttons are Restart and Shut down",
    "critical": true
   },
   "signed_out": {
