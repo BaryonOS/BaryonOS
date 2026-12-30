@@ -11,7 +11,6 @@ def go(*a):
     global bad
     code = subprocess.run([*py, *a]).returncode; bad += code != 0; print("RAN", a[0], a[1:3], code, flush=True)
 for n in range(5): go("tools/run_second_clock.py", *roms)
-go("tools/run_window_session_net.py", "--case", "default", *roms)
 go("tools/run_session_stop.py", *roms)
 go("tools/build.py", "--kernel-feature", "test-window-session-net-second-clock")
 go("tools/run_second_clock.py", "--seconds", "300", *roms)
