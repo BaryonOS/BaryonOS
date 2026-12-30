@@ -3,8 +3,10 @@
 //! document-sized stack allocation, block capability or new kernel ABI.
 use core::ops::Range;
 
+mod kept;
 #[cfg(feature = "projects")]
 mod projects;
+pub use kept::Kept;
 
 use crate::{EditMode, SaveOutcome};
 use nieuw_os_catalog_client::{Delivery, Transport, MAX_POLL_BUDGET};
@@ -50,7 +52,7 @@ pub enum Error {
     Closed,
     NotLoaded,
     NotFound {
-        object: u64,
+        object: u32,
         revision: u64,
     },
     UnsavedChanges,
@@ -122,6 +124,8 @@ pub struct VolumeSession<T> {
     send: SendEndpoint,
     receive: ReceiveEndpoint,
     budget: usize,
+    /// The volume refused a request for lack of access; see `keep_unsaved`.
+    refused: bool,
     next_id: u64,
     closed: bool,
     pending: bool,
@@ -154,6 +158,7 @@ impl<T: Transport> VolumeSession<T> {
             send,
             receive,
             budget,
+            refused: false,
             next_id: 1,
             closed: false,
             pending: false,
@@ -291,10 +296,13 @@ impl<T: Transport> VolumeSession<T> {
         let request = upload::encode(h, data, token);
         // An object of another domain never leaves the app. The service checks the rest of
         // the request and names the same error.
-        if h.object >= volume_core::OBJECTS as u64 {
+        if h.object >= volume_core::KEPT.end {
             return Err(Error::Service(Status::Range));
         }
-        if volume_core::domain_of(h.object as usize) != self.domain {
+        let personal = volume_core::KEPT.contains(&h.object);
+        if personal && self.domain != 0
+            || !personal && volume_core::domain_of(h.object as usize) != self.domain
+        {
             return Err(Error::Service(Status::Access));
         }
         let message = Outgoing::new(upload::TAG, &request).map_err(|_| Error::InvalidRequest)?;
@@ -379,10 +387,13 @@ impl<T: Transport> VolumeSession<T> {
                         }
                         if status == Status::NotFound {
                             return Err(Error::NotFound {
-                                object: h.object,
+                                object: h.object as u32,
                                 revision: reply.revision,
                             });
                         }
+                        // These two can be refused on a volume that may be written.
+                        self.refused |= status == Status::Access
+                            && !matches!(h.operation, wire::GRANT | wire::APPEND);
                         return Err(Error::Service(status));
                     }
                     return Ok((reply, body));
@@ -817,6 +828,7 @@ pub struct DocumentSession<'a, T> {
     sent: Option<Sent>,
     /// The next commit leaves the history as it is.
     replace: bool,
+    keeper: kept::Keeper,
 }
 
 impl<'a, T: Transport> DocumentSession<'a, T> {
@@ -845,6 +857,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             loaded: None,
             upload: None,
             replace: false,
+            keeper: kept::Keeper::default(),
             viewed: None,
             stored: None,
             copied: None,
@@ -1096,6 +1109,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// result of its last save, until `settle`.
     pub fn reconnect(&mut self, session: VolumeSession<T>) {
         let _ = self.close();
+        self.keeper.look_again();
         self.session = session;
         self.forget_history();
         self.uncertain &= self.loaded.is_some();
@@ -1604,7 +1618,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         }
         if selector > stat.history_count {
             return Err(Error::NotFound {
-                object,
+                object: object as u32,
                 revision: stat.revision,
             });
         }
@@ -1945,7 +1959,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                 .deleted_at_revision(deleted.object, revision)?
                 .map(|_| ())
                 .ok_or(Error::NotFound {
-                    object: deleted.object,
+                    object: deleted.object as u32,
                     revision,
                 }),
             Ok(_) | Err(Error::NotFound { .. }) => Err(Error::Conflict),
@@ -2192,25 +2206,67 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.routes(loaded.object) {
             return self.begin_project_save(loaded);
         }
-        let mut h = self.session.header(wire::BEGIN, loaded.object)?;
-        h.revision = loaded.revision;
-        h.length = loaded.name_length as u32;
-        h.name_length = h.length;
-        h.aux = loaded.length as u64;
-        match self
-            .session
-            .exchange(&h, &loaded.name[..loaded.name_length])
-        {
-            Ok((_, body)) => {
-                self.upload = Some(Upload {
-                    id: h.request_id,
-                    token: upload::token(&body),
-                    offset: 0,
-                });
+        match self.begin_upload(loaded.object, loaded.revision) {
+            Ok(upload) => {
+                self.upload = Some(upload);
                 Ok(())
             }
             Err(e) => Err(self.failed(e, false)),
         }
+    }
+    /// BEGIN of the open name and text, as `object`.
+    #[inline(never)]
+    fn begin_upload(&mut self, object: u64, revision: u64) -> Result<Upload, Error> {
+        let loaded = self.loaded.as_ref().ok_or(Error::NotLoaded)?;
+        let mut h = self.session.header(wire::BEGIN, object)?;
+        h.revision = revision;
+        h.length = loaded.name_length as u32;
+        h.name_length = h.length;
+        h.aux = loaded.length as u64;
+        let (_, body) = self
+            .session
+            .exchange(&h, &loaded.name[..loaded.name_length])?;
+        Ok(Upload {
+            id: h.request_id,
+            token: upload::token(&body),
+            offset: 0,
+        })
+    }
+    /// The next APPEND of the draft, or COMMIT after the last one. The revision in the
+    /// reply, and the end of what was sent.
+    #[inline(never)]
+    fn upload_next(
+        &mut self,
+        object: u64,
+        revision: u64,
+        upload: &Upload,
+        length: usize,
+    ) -> Result<(u64, usize), Error> {
+        let committing = upload.offset == length;
+        let operation = if committing {
+            wire::COMMIT
+        } else {
+            wire::APPEND
+        };
+        let mut h = wire::Header::new(operation, upload.id, self.session.epoch, object);
+        h.revision = revision;
+        h.aux = upload.offset as u64;
+        if committing && self.replace {
+            h.count = wire::REPLACE;
+        }
+        let end = (upload.offset + wire::DATA).min(length);
+        let data = &self.buffers.draft[upload.offset..end];
+        h.length = data.len() as u32;
+        let (reply, _) = self.session.exchange_upload(&h, data, upload.token)?;
+        Ok((reply.revision, end))
+    }
+    #[inline(never)]
+    fn abort_upload(&mut self, object: u64, revision: u64, upload: &Upload) -> Result<(), Error> {
+        let mut h = wire::Header::new(wire::ABORT, upload.id, self.session.epoch, object);
+        h.revision = revision;
+        self.session
+            .exchange_upload(&h, &[], upload.token)
+            .map(|_| ())
     }
 
     /// At most one APPEND or COMMIT per call. The caller may service input and
@@ -2228,32 +2284,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         // for its answer, so there is no plain commit in flight here.
         self.available().inspect_err(|_| self.upload = None)?;
         let committing = upload.offset == loaded.length;
-        let mut h = wire::Header::new(
-            if committing {
-                wire::COMMIT
-            } else {
-                wire::APPEND
-            },
-            upload.id,
-            self.session.epoch,
-            loaded.object,
-        );
-        h.revision = loaded.revision;
-        h.aux = upload.offset as u64;
-        if committing && self.replace {
-            h.count = wire::REPLACE;
-        }
-        let end = (upload.offset + wire::DATA).min(loaded.length);
-        let data = if committing {
-            &[][..]
-        } else {
-            &self.buffers.draft[upload.offset..end]
-        };
-        h.length = data.len() as u32;
-        match self.session.exchange_upload(&h, data, upload.token) {
-            Ok((reply, _)) if committing => {
+        match self.upload_next(loaded.object, loaded.revision, &upload, loaded.length) {
+            Ok((revision, _)) if committing => {
                 let loaded = self.loaded.as_mut().unwrap();
-                loaded.revision = reply.revision;
+                loaded.revision = revision;
                 loaded.original_length = loaded.length;
                 loaded.original_name = loaded.name;
                 loaded.original_name_length = loaded.name_length;
@@ -2261,11 +2295,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                 self.copied = None;
                 self.buffers.original.copy_from_slice(self.buffers.draft);
                 self.upload = None;
-                Ok(SaveProgress::Saved {
-                    revision: reply.revision,
-                })
+                Ok(SaveProgress::Saved { revision })
             }
-            Ok(_) => {
+            Ok((_, end)) => {
                 self.upload.as_mut().unwrap().offset = end;
                 Ok(SaveProgress::Writing {
                     completed: end,
@@ -2296,10 +2328,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.routes(loaded.object) {
             return self.cancel_project_save(upload);
         }
-        let mut h = wire::Header::new(wire::ABORT, upload.id, self.session.epoch, loaded.object);
-        h.revision = loaded.revision;
-        match self.session.exchange_upload(&h, &[], upload.token) {
-            Ok(_) => {
+        match self.abort_upload(loaded.object, loaded.revision, &upload) {
+            Ok(()) => {
                 self.upload = None;
                 Ok(())
             }
@@ -2337,6 +2367,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// draft and any unknown result for reconciliation with the next service.
     pub fn disconnect_volume(&mut self) {
         let _ = self.session.close();
+        self.keeper.look_again();
         #[cfg(feature = "projects")]
         let project = self.is_project();
         #[cfg(not(feature = "projects"))]
