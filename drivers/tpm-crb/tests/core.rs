@@ -1252,3 +1252,10 @@ fn random_bytes_complete_only_through_poll_raw_and_never_exceed_the_request() {
         assert!(t.is_quarantined());
     }
 }
+
+#[test]
+fn only_a_warning_that_asks_for_the_command_again_may_be_followed_by_it() {
+    use nieuw_os_tpm_crb::codec::asks_again;
+    let again: Vec<u32> = (0..0x1000).filter(|code| asks_again(*code)).collect();
+    assert_eq!(again, [0x908, 0x90a, 0x922]);
+}

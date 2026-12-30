@@ -151,12 +151,20 @@ pub(super) fn advance(
                 // The same count as was sent: the request did not change since.
                 Ok(RawPoll::Complete(length)) => ask(&mut buffer)
                     .and_then(|command| command.decode_random(&response[..length]).ok())
-                    .unwrap_or(&[]),
-                // It may say "again" (TPM_RC_RETRY). The rounds bound that.
+                    .unwrap_or_else(|| {
+                        finish(Err(-12));
+                        &[]
+                    }),
                 Err(Failure {
-                    fault: Fault::Tpm(_),
+                    fault: Fault::Tpm(code),
                     ..
-                }) => &[],
+                }) => {
+                    // The rounds bound how often it may ask for that.
+                    if !codec::asks_again(code) {
+                        finish(Err(-12));
+                    }
+                    &[]
+                }
                 Err(error) if error.fault == Fault::Timeout && !r.transport.is_quarantined() => {
                     finish(Err(-13));
                     &[]

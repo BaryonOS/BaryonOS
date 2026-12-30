@@ -11,7 +11,7 @@ use super::{
 use crate::serial;
 use kernel_core::entropy::{processor, Gather};
 use keyring_core::{seed, EntropySource, HealthFailure, Status, SECOND_ENTROPY};
-use nieuw_os_tpm_crb::codec::{encode, Request, MAX_COMMAND, MAX_RANDOM, MAX_RESPONSE};
+use nieuw_os_tpm_crb::codec::{asks_again, encode, Error, Request, MAX_COMMAND, MAX_RANDOM, MAX_RESPONSE};
 
 /// CPUID.1:ECX[31], set by hypervisors for their guests.
 fn hypervisor() -> bool {
@@ -51,8 +51,12 @@ fn from_tpm(tpm: &Tpm, out: &mut [u8; SECOND_ENTROPY]) -> Result<(), Fail> {
         let command = encode(Request::GetRandom { count }, &mut command).map_err(|_| FAILED)?;
         let mut response = Wiped([0; MAX_RESPONSE]);
         let size = exchange(tpm.protocol, tpm.submit, command.bytes(), &mut response.0)?;
-        // It may say "again" (TPM_RC_RETRY), as in the kernel. The rounds bound that.
-        let bytes = command.decode_random(&response.0[..size]).unwrap_or(&[]);
+        let bytes = match command.decode_random(&response.0[..size]) {
+            Ok(bytes) => bytes,
+            // The rounds bound how often it may ask for that.
+            Err(Error::Tpm(code)) if asks_again(code) => &[],
+            Err(_) => return Err(FAILED),
+        };
         if gather.answer(bytes).map_err(|_| FAILED)? {
             out.copy_from_slice(gather.bytes().ok_or(FAILED)?);
             return Ok(());
