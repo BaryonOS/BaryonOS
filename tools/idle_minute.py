@@ -41,14 +41,16 @@ with r.Worked(root / "desktop", (root / "blank.img").read_bytes(), a, qemu, env)
     shot, spent = d.directory / "now.ppm", []
     def look():
         d.control.command("screendump", {"filename": shot.name}); return shot.read_bytes()
-    for turn in range(200):
-        time.sleep(0.25 + (turn * 7 % 10) / 1000)
+    for turn in range(125):
+        # The last 25 come after a rest that is long enough for the deepest sleep.
+        time.sleep((0.25 if turn < 100 else 3) + (turn * 7 % 10) / 1000)
         before, begin = look(), time.monotonic()
         d.control.command("send-key", {"keys": [{"type": "qcode", "data": "tab"}], "hold-time": 20})
         while changed_soon(before, look()) < 40:
             if time.monotonic() - begin > 5: spent.append(-1); break
         else: spent.append(round(1000 * (time.monotonic() - begin), 1))
-    good = sorted(x for x in spent if x >= 0)
+    print("RESTED", json.dumps(sorted(spent[100:])), flush=True)
+    good = sorted(x for x in spent[:100] if x >= 0)
     print("RAW", json.dumps([round(x) for x in good]), flush=True)
     print("KEYS", json.dumps(dict(n=len(good), none=spent.count(-1), mean=round(sum(good)/len(good), 1),
           median=good[len(good)//2], p90=good[len(good)*9//10], worst=good[-1])), flush=True)

@@ -1,390 +1,521 @@
-diff --git b/crates/capability-core/src/lib.rs a/crates/capability-core/src/lib.rs
-index fd64869f8..93a8c8d5d 100644
---- b/crates/capability-core/src/lib.rs
-+++ a/crates/capability-core/src/lib.rs
-@@ -1984,6 +1984,10 @@ impl Engine {
-             }))
+diff --git a/sdk/examples/input-service/src/policy.rs b/sdk/examples/input-service/src/policy.rs
+index 118db19b6..bfcc6645e 100644
+--- a/sdk/examples/input-service/src/policy.rs
++++ b/sdk/examples/input-service/src/policy.rs
+@@ -123,6 +123,10 @@ impl Policy {
+                     .map_err(|_| Fatal::Configuration)?;
+             }
+         }
++        for slot in (3..ROUTES).filter(|slot| self.calls(*slot)) {
++            plan.add(Interest::Send(self.endpoint(slot)))
++                .map_err(|_| Fatal::Configuration)?;
++        }
+         Ok(Action::Park(plan))
      }
-     pub fn check_endpoint(&self, pid: u64, handle: u64, required: u64) -> Result<(), Error> {
-+        self.endpoint_for(pid, handle, required).map(|_| ())
-+    }
-+    /// The complete check of `check_endpoint`, with the place of the endpoint it was made for.
-+    fn endpoint_for(&self, pid: u64, handle: u64, required: u64) -> Result<usize, Error> {
-         let node = self.resolve(pid, handle)?;
-         if self.nodes[node].object.index as usize >= MAX_ENDPOINTS {
-             return Err(Error::Type);
-@@ -1994,7 +1998,7 @@ impl Engine {
-         {
-             return Err(Error::Access);
+     /// A closed/revoked app reply may wake a multi-condition wait with an
+@@ -220,6 +224,10 @@ impl Policy {
+             self.counts.pipelined = self.counts.pipelined.saturating_add(1);
+             return Ok(());
          }
--        Ok(())
-+        Ok(self.nodes[node].object.index as usize)
++        if slot >= 3 && self.core.sleep(ingress, &message) {
++            self.counts.handled = self.counts.handled.saturating_add(1);
++            return Ok(());
++        }
+         let reply = match self.core.handle(ingress, &message) {
+             Ok(reply) => {
+                 self.counts.handled = self.counts.handled.saturating_add(1);
+@@ -296,6 +304,33 @@ impl Policy {
+         }
+         Ok(())
      }
-     /// Whether `pid` may put a message in the queue. A sender that already has one there, or
-     /// that owns the endpoint, leaves a free place for each other process that may send and
-@@ -2053,12 +2057,10 @@ impl Engine {
-         if interest != SEND && interest != RECV {
-             return Err(Error::Invalid);
-         }
--        self.check_endpoint(pid, handle, interest)?;
-         // This immutable query cannot interleave an engine mutation. Reuse the
-         // complete existing authority check rather than introducing a second
-         // rights/type/lifetime policy or retaining an unchecked object index.
--        let node = self.resolve(pid, handle)?;
--        let ep = self.nodes[node].object.index as usize;
-+        let ep = self.endpoint_for(pid, handle, interest)?;
-         let endpoint = &self.endpoints[ep];
-         Ok(if interest == SEND {
-             self.place_for(ep, pid)
-@@ -2084,9 +2086,7 @@ impl Engine {
-         if interest != SEND && interest != RECV {
-             return Err(Error::Invalid);
-         }
--        self.check_endpoint(pid, handle, interest)?;
--        let node = self.resolve(pid, handle)?;
--        let ep = self.nodes[node].object.index as usize;
-+        let ep = self.endpoint_for(pid, handle, interest)?;
-         let endpoint = &self.endpoints[ep];
-         Ok(if interest == SEND {
-             self.place_for(ep, pid)
-diff --git b/crates/kernel-core/src/user.rs a/crates/kernel-core/src/user.rs
-index 68eed5c16..0e66571e4 100644
---- b/crates/kernel-core/src/user.rs
-+++ a/crates/kernel-core/src/user.rs
-@@ -162,6 +162,56 @@ pub fn valid_return_layout(
- ) -> bool {
-     cs == 0x23 && ss == 0x1b && (0x40000000..0x60000000).contains(&rip) && stack.contains(&rsp)
- }
-+/// Pages of one process that its saved frame may return to. A page is remembered only after
-+/// the page tables allowed it, and everything is forgotten once any page table was written.
-+///
-+/// The caller passes the number of such writes as `writes`. It must grow with every write to a
-+/// table of this process, also when the process gets other tables. A refusal is never kept, so
-+/// it always comes from the tables themselves.
-+#[derive(Clone, Copy, Debug)]
-+pub struct ReturnPages {
-+    writes: u64,
-+    /// The page address with the use in bit 0. No page that may be returned to is page 0.
-+    pages: [u64; 8],
-+}
-+/// What a remembered page may be used for.
-+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-+pub enum ReturnUse {
-+    Code = 0,
-+    Stack = 1,
-+}
-+impl ReturnPages {
-+    pub const EMPTY: Self = Self {
-+        writes: 0,
-+        pages: [0; 8],
-+    };
-+    /// Whether the page of `va` allows this use. `look` reads the page tables.
-+    pub fn allows(
-+        &mut self,
-+        writes: u64,
-+        va: u64,
-+        purpose: ReturnUse,
-+        look: impl FnOnce() -> bool,
-+    ) -> bool {
-+        if self.writes != writes {
-+            *self = Self {
-+                writes,
-+                ..Self::EMPTY
-+            };
-+        }
-+        let page = va & !(PAGE - 1);
-+        let entry = page | purpose as u64;
-+        let place = &mut self.pages[((page / PAGE) as usize & 3) | (purpose as usize) << 2];
-+        if page != 0 && *place == entry {
-+            return true;
-+        }
-+        let allowed = look();
-+        if allowed {
-+            *place = entry;
-+        }
-+        allowed
++    /// The client behind this slot sleeps and has input.
++    fn calls(&self, slot: usize) -> bool {
++        slot >= 3
++            && !self.disabled[slot - 3]
++            && self.clients[slot - 3].is_some_and(|c| self.core.must_wake(c.binding.id))
 +    }
-+}
- #[derive(Clone, Copy, Debug, PartialEq, Eq)]
- pub struct PageAccess {
-     pub physical: u64,
-@@ -658,6 +708,38 @@ mod tests {
-         assert_eq!(issue_pid(0), Err(Error::Range));
++    /// Tells a client that sleeps to ask again. The message carries no event.
++    fn wake(&mut self, io: &mut impl Ipc, slot: usize) -> Result<(), Fatal> {
++        if !self.calls(slot) {
++            return Ok(());
++        }
++        let message =
++            Outgoing::new(nieuw_os_input_core::wire::WAKE_TAG, &[]).map_err(|_| Fatal::Message)?;
++        match io.send(self.endpoint(slot), &message) {
++            Ok(()) => {
++                if let Some(client) = self.clients[slot - 3] {
++                    self.core.woken(client.binding.id);
++                }
++                self.counts.sent = self.counts.sent.saturating_add(1);
++            }
++            Err(error) if error.is_again() => {
++                self.counts.reply_again = self.counts.reply_again.saturating_add(1);
++            }
++            Err(_) => self.retire(io, slot),
++        }
++        Ok(())
++    }
+     /// One bounded pass: protected ingress first, apps at fixed budget, each
+     /// retained response attempted once. It never sleeps/retries inside a call.
+     pub fn step(&mut self, io: &mut impl Ipc) -> Result<(), Fatal> {
+@@ -319,6 +354,9 @@ impl Policy {
+             self.flush(io, (self.rotation + offset) % ROUTES)?;
+         }
+         self.rotation = (self.rotation + 1) % ROUTES;
++        for slot in 3..ROUTES {
++            self.wake(io, slot)?;
++        }
+         self.waitable = true;
+         Ok(())
+     }
+diff --git a/sdk/examples/input-service/src/wait.rs b/sdk/examples/input-service/src/wait.rs
+index a9f7a6408..3c64f024f 100644
+--- a/sdk/examples/input-service/src/wait.rs
++++ b/sdk/examples/input-service/src/wait.rs
+@@ -538,6 +538,63 @@ mod tests {
+         assert_eq!(m.policy.counts().handled, before.handled + 1);
      }
      #[test]
-+    fn a_return_page_is_looked_up_again_after_any_write_and_for_another_use() {
-+        let mut pages = ReturnPages::EMPTY;
-+        let mut look = |writes, va, purpose, answer| {
-+            let mut looked = false;
-+            let allowed = pages.allows(writes, va, purpose, || {
-+                looked = true;
-+                answer
-+            });
-+            (allowed, looked)
++    fn a_client_that_sleeps_hears_once_when_there_is_input_for_it() {
++        let mut m = Model::new(2);
++        m.step();
++        let wait = |m: &mut Model, peer, id| m.request(peer, Operation::Wait, id, wire::ANY_FOCUS);
++        let heard = |m: &mut Model, peer: usize| {
++            let from = recv(m.responses[peer]);
++            m.peers[peer]
++                .receive(from)
++                .ok()
++                .map(|r| (r.tag(), r.payload().len()))
 +        };
-+        use ReturnUse::{Code, Stack};
-+        // A refusal is never kept.
-+        assert_eq!(look(7, 0x4000_0010, Code, false), (false, true));
-+        assert_eq!(look(7, 0x4000_0010, Code, true), (true, true));
-+        // The same page, also at another place in it, needs no second look.
-+        assert_eq!(look(7, 0x4000_0fff, Code, false), (true, false));
-+        // Another use, the next page and a page at the same place are looked up.
-+        assert_eq!(look(7, 0x4000_0010, Stack, false), (false, true));
-+        assert_eq!(look(7, 0x4000_1000, Code, false), (false, true));
-+        assert_eq!(look(7, 0x4000_4000, Code, false), (false, true));
-+        assert_eq!(look(7, 0x4000_4000, Code, true), (true, true));
-+        assert_eq!(look(7, 0x4000_0010, Code, false), (false, true));
-+        // Page 0 is never remembered, though an empty place holds a zero.
-+        assert_eq!(look(7, 8, Code, true), (true, true));
-+        assert_eq!(look(7, 8, Code, false), (false, true));
-+        // One write to a table forgets all of them.
-+        assert_eq!(look(7, 0x7fff_e000, Stack, true), (true, true));
-+        assert_eq!(look(7, 0x7fff_e000, Stack, false), (true, false));
-+        assert_eq!(look(8, 0x7fff_e000, Stack, false), (false, true));
-+        assert_eq!(look(8, 0x4000_4000, Code, false), (false, true));
++        let wake = Some((wire::WAKE_TAG, 0));
++        m.request(0, Operation::Sync, 1, 1);
++        m.step();
++        m.request(1, Operation::Focus, 1, 101);
++        m.step();
++        // Nothing waits: no answer, and the service sleeps too.
++        wait(&mut m, 3, 1);
++        wait(&mut m, 4, 1);
++        m.step();
++        m.step();
++        assert_eq!((heard(&mut m, 3), heard(&mut m, 4)), (None, None));
++        let plan = m.plan(1);
++        assert_eq!((plan.len(), m.readiness(plan)), (4, Ok(0)));
++        // Input for the client with the focus wakes only that one, and only once.
++        m.fill(3);
++        m.request(2, Operation::SourceDead, 1, 0);
++        m.step();
++        let plan = m.plan(2);
++        assert!(plan
++            .interests()
++            .any(|i| i == Interest::Send(send(m.replies[3]))));
++        assert_eq!(m.readiness(plan), Ok(0));
++        (0..16).for_each(|_| assert_ne!(heard(&mut m, 3), None));
++        m.step();
++        m.step();
++        assert_eq!((heard(&mut m, 3), heard(&mut m, 3)), (wake, None));
++        assert_eq!(heard(&mut m, 4), None);
++        assert_eq!(m.plan(3).len(), 4);
++        // Input that is there already wakes at once.
++        wait(&mut m, 3, 2);
++        m.step();
++        assert_eq!(heard(&mut m, 3), wake);
++        // A question ends the sleep, so its answer is the only message.
++        wait(&mut m, 3, 3);
++        m.request(3, Operation::Peek, 4, 0);
++        m.step();
++        m.step();
++        m.step();
++        let (first, second) = (heard(&mut m, 3), heard(&mut m, 3));
++        assert!(first.is_some_and(|(tag, _)| tag == wire::TAG) && second.is_none());
++        // An old number puts nobody to sleep.
++        wait(&mut m, 3, 4);
++        m.step();
++        assert_eq!(heard(&mut m, 3), None);
 +    }
 +    #[test]
-     fn user_return_layout_rejects_untrusted_stack_and_noncanonical_alias() {
-         const STACK: core::ops::Range<u64> = 0x7ffef000..0x7ffff000;
-         assert!(valid_return_layout(
-diff --git b/kernel/src/m2/m3.rs a/kernel/src/m2/m3.rs
-index f5a32e775..74967b54c 100644
---- b/kernel/src/m2/m3.rs
-+++ a/kernel/src/m2/m3.rs
-@@ -677,6 +677,7 @@ struct Process {
-     pid: u64,
-     status: Status,
-     paging: Option<Paging>,
-+    returns: user::ReturnPages,
-     map_slot: usize,
-     count: usize,
-     kernel_frames: [u64; 4],
-@@ -725,6 +726,7 @@ impl Process {
-             pid: 0,
-             status: Status::Dead,
-             paging: None,
-+            returns: user::ReturnPages::EMPTY,
-             map_slot: MAX,
-             count: 0,
-             kernel_frames: [0; 4],
-@@ -2006,20 +2008,25 @@ unsafe { probe::step(7) };
-                 };
- unsafe { probe::step(8) };
-                 if self.processes[slot].status == Status::Ready {
--                    let p = &self.processes[slot];
-+                    let p = &mut self.processes[slot];
-                     let c = &p.context;
-+                    let paging = p.paging.as_ref().unwrap();
-+                    let code = || paging.permissions(c[17]).is_some_and(|x| x.2 && x.3);
-+                    let stack = || {
-+                        paging
-+                            .permissions(c[20])
-+                            .is_some_and(|x| x.1 && !x.2 && x.3)
-+                    };
-+                    let writes = super::paging::table_writes();
-                     let valid =
-                         user::valid_return_layout(c[17], c[20], c[18], c[21], STACK..STACK_END)
--                            && p.paging
--                                .as_ref()
--                                .unwrap()
--                                .permissions(c[17])
--                                .is_some_and(|x| x.2 && x.3)
--                            && p.paging
--                                .as_ref()
--                                .unwrap()
--                                .permissions(c[20])
--                                .is_some_and(|x| x.1 && !x.2 && x.3);
-+                            && p.returns.allows(writes, c[17], user::ReturnUse::Code, code)
-+                            && p.returns
-+                                .allows(writes, c[20], user::ReturnUse::Stack, stack);
-+                    // The gates of the kernel itself compare every remembered answer with
-+                    // the page tables.
-+                    #[cfg(not(feature = "native-window-session"))]
-+                    assert!(!valid || (code() && stack()), "stale return page");
- unsafe { probe::step(9) };
-                     if !valid {
-                         // Invalid saved user state is a process failure, never a
-@@ -3505,6 +3512,18 @@ fn read_word(pa: u64) -> u64 {
-         u64::from_le_bytes(bytes)
-     })
- }
-+/// Whole words of one page, through one mapping.
-+#[cfg(feature = "native-window-session-net")]
-+fn read_words<const N: usize>(pa: u64) -> [u64; N] {
-+    let offset = (pa & (PAGE - 1)) as usize;
-+    assert!(offset.is_multiple_of(8) && offset + 8 * N <= PAGE as usize);
-+    paging::physical(pa & !(PAGE - 1), |p| {
-+        core::array::from_fn(|i| {
-+            // SAFETY: Aligned and inside the validated owned page, both asserted above.
-+            unsafe { p.add(offset).cast::<u64>().add(i).read_volatile() }
-+        })
-+    })
-+}
- fn write_word(pa: u64, value: u64) {
-     let page = pa & !(PAGE - 1);
-     let offset = (pa & (PAGE - 1)) as usize;
-diff --git b/kernel/src/m2/m3/window_net.rs a/kernel/src/m2/m3/window_net.rs
-index fef1bee8e..6784bd355 100644
---- b/kernel/src/m2/m3/window_net.rs
-+++ a/kernel/src/m2/m3/window_net.rs
-@@ -71,6 +71,23 @@ fn word(s: &State, at: u64) -> u64 {
-     }
-     read_word(s.processes[NET].physical(DATA + at))
- }
-+/// The words `STARTED` up to and including `EXPIRES`, read at once: to read a page of a
-+/// process costs a mapping of its own.
-+struct Report([u64; REPORT_WORDS]);
-+const REPORT_WORDS: usize = ((EXPIRES - STARTED) / 8 + 1) as usize;
-+impl Report {
-+    const NONE: Self = Self([0; REPORT_WORDS]);
-+    /// All zero once the service has ended and its memory is gone, as with `word`.
-+    fn read(s: &State) -> Self {
-+        if s.processes[NET].status == Status::Dead {
-+            return Self::NONE;
-+        }
-+        Self(read_words(s.processes[NET].physical(DATA + STARTED)))
-+    }
-+    fn word(&self, at: u64) -> u64 {
-+        self.0[((at - STARTED) / 8) as usize]
-+    }
-+}
- fn put(s: &State, at: u64, value: u64) {
-     write_word(s.processes[NET].physical(DATA + at), value);
- }
-@@ -146,26 +163,27 @@ pub(super) fn poll(s: &mut State) {
-             *record() = Some(DOWN);
-             print(&DOWN);
-         }
--        publish_shell(s);
-+        publish_shell(s, &Report::NONE);
-         return;
-     }
--    if !word(s, SEQUENCE).is_multiple_of(2) {
-+    let r = Report::read(s);
-+    if !r.word(SEQUENCE).is_multiple_of(2) {
-         // Half-written words are not shown. A state that shows none of them still is, so a
-         // service that never completes its report cannot keep an expired address on the screen.
--        if state(s) != CONNECTED {
--            publish_shell(s);
-+        if state(s, &r) != CONNECTED {
-+            publish_shell(s, &r);
-         }
-         return;
-     }
-     let mut next = Record {
-         // The C4 TEST profiles end with the service's own exit, which
-         // detaches the broker; their records keep the started-only meaning.
--        nic: word(s, STARTED) == 1 && (PROFILE != 3 || network::online()),
--        ipv4: word(s, ADDRESS) as u32,
--        gateway: word(s, GATEWAY) as u32,
--        prefix: word(s, PREFIX).min(32) as u8,
--        leases: word(s, LEASES),
--        withdrawals: word(s, WITHDRAWALS),
-+        nic: r.word(STARTED) == 1 && (PROFILE != 3 || network::online()),
-+        ipv4: r.word(ADDRESS) as u32,
-+        gateway: r.word(GATEWAY) as u32,
-+        prefix: r.word(PREFIX).min(32) as u8,
-+        leases: r.word(LEASES),
-+        withdrawals: r.word(WITHDRAWALS),
-     };
-     // A withdrawn device/address must not retain an old lease in the UI.
-     if !next.nic || next.ipv4 == 0 {
-@@ -177,7 +195,7 @@ pub(super) fn poll(s: &mut State) {
-     // link generation counts. A stopped device keeps the last value, because
-     // the kernel cannot see the link until the replacement has started it.
-     if network::online() {
--        let current = network::usable_link_epoch() == Some(word(s, LINK_EPOCH));
-+        let current = network::usable_link_epoch() == Some(r.word(LINK_EPOCH));
-         // SAFETY: as for PUBLISHED.
-         unsafe { ptr::addr_of_mut!(LEASED).write(if current { next.ipv4 } else { 0 }) };
-     }
-@@ -185,7 +203,7 @@ pub(super) fn poll(s: &mut State) {
-         *record() = Some(next);
-         print(&next);
-     }
--    publish_shell(s);
-+    publish_shell(s, &r);
+     fn only_retained_full_reply_send_is_waited_and_ready_hint_does_not_consume() {
+         let mut m = Model::new(2);
+         m.step();
+diff --git a/sdk/examples/window-session/src/idle.rs b/sdk/examples/window-session/src/idle.rs
+index 23d33fdf2..acf741584 100644
+--- a/sdk/examples/window-session/src/idle.rs
++++ b/sdk/examples/window-session/src/idle.rs
+@@ -3,7 +3,7 @@ use nieuw_os_sdk_runtime::{supports_ipc_wait, validate_abi, Error, ReceiveEndpoi
+ 
+ pub trait IdleIo {
+     fn ticks(&mut self) -> Result<u64, Error>;
+-    fn wait(&mut self, endpoint: ReceiveEndpoint, deadline: u64) -> Result<u16, Error>;
++    fn wait(&mut self, endpoints: &[ReceiveEndpoint], deadline: u64) -> Result<u16, Error>;
+     fn yield_now(&mut self) -> Result<(), Error>;
  }
  
- // The destination is the current kernel-owned compositor slot, not a PID or
-@@ -204,9 +222,9 @@ const CONNECTED: u64 = 6;
- /// The compositor's report of the state that it shows.
- const SHELL_SHOWN: u64 = 944;
- static mut SHOWN: u64 = 0;
--fn state(s: &State) -> u64 {
-+fn state(s: &State, r: &Report) -> u64 {
-     let link_epoch = network::usable_link_epoch();
--    if matches!(s.processes[NET].status, Status::Dead | Status::Dying) || word(s, STARTED) != 1 {
-+    if matches!(s.processes[NET].status, Status::Dead | Status::Dying) || r.word(STARTED) != 1 {
-         1 + u64::from(services::off(NET))
-     } else if network::link_exhausted() {
-         2
-@@ -216,15 +234,14 @@ fn state(s: &State) -> u64 {
-         4
-     } else if link_epoch.is_none()
-         || current().ipv4 == 0
--        || (PROFILE == 3
--            && (link_epoch != Some(word(s, LINK_EPOCH)) || word(s, EXPIRES) <= s.ticks))
-+        || (PROFILE == 3 && (link_epoch != Some(r.word(LINK_EPOCH)) || r.word(EXPIRES) <= s.ticks))
-     {
-         WAITING
-     } else {
-         CONNECTED
-     }
- }
--fn publish_shell(s: &State) {
-+fn publish_shell(s: &State, r: &Report) {
-     // Bootstrap::decode requires reserved words to be zero. Word 472 is set
-     // only after the compositor has validated and copied its whole startup
-     // record; replacement processes must perform the same handshake.
-@@ -242,7 +259,7 @@ fn publish_shell(s: &State) {
-     }
-     // The serial record above describes the device lifetime. The shell shows a usable
-     // link, so a carrier-down edge clears its lease before the service withdraws it.
--    let state = state(s);
-+    let state = state(s, r);
-     let lease = current();
-     let shown = if state == CONNECTED {
-         [
-@@ -250,8 +267,8 @@ fn publish_shell(s: &State) {
-             u64::from(lease.ipv4),
-             u64::from(lease.gateway),
-             u64::from(lease.prefix),
--            u64::from(word(s, NAME_SERVER) as u32),
--            word(s, EXPIRES),
-+            u64::from(r.word(NAME_SERVER) as u32),
-+            r.word(EXPIRES),
-         ]
-     } else {
-         [state, 0, 0, 0, 0, 0]
-diff --git b/kernel/src/m2/paging.rs a/kernel/src/m2/paging.rs
-index 2cff32586..8ad92f521 100644
---- b/kernel/src/m2/paging.rs
-+++ a/kernel/src/m2/paging.rs
-@@ -1069,6 +1069,7 @@ impl Paging {
-             self.count < 2 || self.artifact_entry() == 0,
-             "L01: artifact window still linked at destroy"
-         );
-+        TABLE_WRITES.fetch_add(1, Ordering::Relaxed);
-         for &table in &self.tables[..self.count] {
-             frames
-                 .free(table, Owner::PageTable(self.asid), zero_dynamic)
-@@ -1376,9 +1377,18 @@ fn read(table: u64, index: usize) -> u64 {
+@@ -29,21 +29,53 @@ impl Idle {
+         endpoint: ReceiveEndpoint,
+         io: &mut impl IdleIo,
+     ) -> Result<(), Error> {
++        self.rest(quiescent, &[endpoint], 1, io).map(|_| ())
++    }
++
++    /// The same for more endpoints and more ticks. Returns which of the endpoints have a
++    /// message, as bits in the same order.
++    pub fn rest(
++        &mut self,
++        quiescent: bool,
++        endpoints: &[ReceiveEndpoint],
++        ticks: u64,
++        io: &mut impl IdleIo,
++    ) -> Result<u16, Error> {
+         if !self.supported || !quiescent {
+-            return io.yield_now();
++            return io.yield_now().map(|()| 0);
          }
+         let now = io.ticks()?;
+         if self.last_tick.is_some_and(|previous| now < previous) {
+             return Err(Error::InvalidReturn);
+         }
+-        let deadline = now.checked_add(1).ok_or(Error::InvalidReturn)?;
++        let deadline = now.checked_add(ticks).ok_or(Error::InvalidReturn)?;
+         self.last_tick = Some(now);
+         // A zero deadline wake or bit zero changes no model/ACK/transaction.
+         // The SDK checks the mask too; retain the bound for injected host I/O.
+-        match io.wait(endpoint, deadline)? {
+-            0 | 1 => Ok(()),
+-            _ => Err(Error::InvalidReturn),
++        let mask = io.wait(endpoints, deadline)?;
++        if u32::from(mask) >> endpoints.len() != 0 {
++            return Err(Error::InvalidReturn);
+         }
++        Ok(mask)
++    }
++}
++
++/// How long nothing has happened. Short timers, such as those of a key that is held, only
++/// follow something that happened, so after this time a longer sleep delays none of them.
++#[derive(Default)]
++pub struct Quiet {
++    since: Option<u64>,
++}
++impl Quiet {
++    pub const AFTER_TICKS: u64 = 200;
++
++    pub fn follow(&mut self, quiescent: bool, now: u64) -> bool {
++        if !quiescent {
++            self.since = None;
++            return false;
++        }
++        let since = *self.since.get_or_insert(now);
++        now.saturating_sub(since) >= Self::AFTER_TICKS
      }
  }
-+/// How often an entry of any page table changed. Every entry except the scratch slots is set
-+/// by `write`, and `destroy` counts the tables that it wipes, so an equal number means equal
-+/// tables. Only the holder of KERNEL reads it.
-+static TABLE_WRITES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-+#[cfg(feature = "milestone-m3")]
-+pub fn table_writes() -> u64 {
-+    TABLE_WRITES.load(Ordering::Relaxed)
-+}
- fn write(table: u64, index: usize, value: u64) {
-     assert_eq!(table % PAGE, 0);
-     assert!(index < 512);
-+    TABLE_WRITES.fetch_add(1, Ordering::Relaxed);
-     // SAFETY: Callers pass validated, exclusively owned PageTable pages; the
-     // u64 slot is aligned and in bounds (asserted). Before the CR3 switch tables
-     // are identity mapped by firmware, afterwards reached via our identity map or
+ 
+@@ -95,6 +127,9 @@ impl InitState {
+     }
+ }
+ 
++/// The most endpoints in one wait: those of the compositor.
++#[cfg(all(target_arch = "x86_64", target_os = "none"))]
++const MOST: usize = 3;
+ #[cfg(all(target_arch = "x86_64", target_os = "none"))]
+ pub struct NativeIdle;
+ #[cfg(all(target_arch = "x86_64", target_os = "none"))]
+@@ -102,13 +137,18 @@ impl IdleIo for NativeIdle {
+     fn ticks(&mut self) -> Result<u64, Error> {
+         nieuw_os_sdk_runtime::clock::now_monotonic()
+     }
+-    fn wait(&mut self, endpoint: ReceiveEndpoint, deadline: u64) -> Result<u16, Error> {
++    fn wait(&mut self, endpoints: &[ReceiveEndpoint], deadline: u64) -> Result<u16, Error> {
++        use nieuw_os_sdk_runtime::WaitCondition;
++        let Some(first) = endpoints.first().filter(|_| endpoints.len() <= MOST) else {
++            return Err(Error::InvalidReturn);
++        };
++        let mut conditions = [WaitCondition::receive(*first); MOST];
++        for (condition, endpoint) in conditions.iter_mut().zip(endpoints) {
++            *condition = WaitCondition::receive(*endpoint);
++        }
+         let cancellation = nieuw_os_sdk_runtime::clock::TimerCancellation::new();
+         let timer = nieuw_os_sdk_runtime::clock::TimerRegistration::at(deadline, &cancellation);
+-        match nieuw_os_sdk_runtime::clock::wait_until(
+-            &[nieuw_os_sdk_runtime::WaitCondition::receive(endpoint)],
+-            &timer,
+-        )? {
++        match nieuw_os_sdk_runtime::clock::wait_until(&conditions[..endpoints.len()], &timer)? {
+             nieuw_os_sdk_runtime::clock::WaitOutcome::Ready(mask) => Ok(mask),
+             nieuw_os_sdk_runtime::clock::WaitOutcome::TimedOut => Ok(0),
+             nieuw_os_sdk_runtime::clock::WaitOutcome::Cancelled => Err(Error::InvalidReturn),
+diff --git a/sdk/examples/window-session/src/init.rs b/sdk/examples/window-session/src/init.rs
+index 69b830bfe..7a20858d7 100644
+--- a/sdk/examples/window-session/src/init.rs
++++ b/sdk/examples/window-session/src/init.rs
+@@ -26,7 +26,7 @@ use nieuw_os_window_session::{
+     apps::MAX_APPS,
+     boot::CONTROL,
+     consent::Consent,
+-    idle::{Idle, InitState, NativeIdle},
++    idle::{Idle, InitState, NativeIdle, Quiet},
+     install,
+     quantum::{self, Jobs},
+     recovery::{
+@@ -135,6 +135,8 @@ fn read() -> Boot {
+     }
+     boot
+ }
++/// How often init looks at its processes while nothing happens.
++const REST_TICKS: u64 = 5;
+ fn tick() -> u64 {
+     native::monotonic_ticks().unwrap_or_else(|_| fail(4))
+ }
+@@ -259,6 +261,7 @@ fn run() -> ! {
+     }
+     let mut idle =
+         Idle::new(native::abi_info().unwrap_or_else(|_| fail(7))).unwrap_or_else(|_| fail(7));
++    let mut quiet = Quiet::default();
+     let mut boot = read();
+     #[cfg(feature = "project-keys")]
+     let mut projects: Option<projects::Projects> = None;
+@@ -906,7 +909,10 @@ fn run() -> ! {
+         }
+         .quiescent_with_apps(boot.app_count)
+             && starts.due().is_none();
+-        idle.pause(quiescent, boot.registry, &mut NativeIdle)
++        let resting = quiet.follow(quiescent, tick());
++        // A message wakes init at once; the end of a process shows at the next look.
++        let ticks = if resting { REST_TICKS } else { 1 };
++        idle.rest(quiescent, &[boot.registry], ticks, &mut NativeIdle)
+             .unwrap_or_else(|_| fail(16));
+     }
+ }
+diff --git a/sdk/examples/window-session/src/main.rs b/sdk/examples/window-session/src/main.rs
+index 0024d3742..14e5841b4 100644
+--- a/sdk/examples/window-session/src/main.rs
++++ b/sdk/examples/window-session/src/main.rs
+@@ -36,7 +36,7 @@ use nieuw_os_window_session::{
+     clipboard::{
+         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
+     },
+-    idle::{CompositorState, Idle, NativeIdle},
++    idle::{CompositorState, Idle, NativeIdle, Quiet},
+     input::{PrimaryButton, Queue, Shown},
+     install::{self, Message, Request as Wish},
+     network, quantum, retirement,
+@@ -111,6 +111,9 @@ struct ReplyContext<'a> {
+     scene: &'a Scene,
+ }
+ const INPUT_POLL_TICKS: u64 = 2;
++/// How often a desktop on which nothing happens looks at what comes without a message: its own
++/// slow timers, and the words that the kernel writes. Input and messages wake it at once.
++const REST_TICKS: u64 = 10;
+ /// Unanswered settings requests count as failed after this many ticks.
+ const SETTINGS_TIMEOUT_TICKS: u64 = 300;
+ 
+@@ -687,6 +690,9 @@ fn run() -> ! {
+     let mut input_events = 0u64;
+     let mut last_buttons = 0u64;
+     let mut next_input_tick = tick();
++    let mut quiet = Quiet::default();
++    // The input service promised to say when there is input, so asking for it can wait.
++    let mut input_calls = false;
+     let mut app_pointer_capture: Option<usize> = None;
+     let mut app_pointer_hover: Option<usize> = None;
+     let mut input_backlog = false;
+@@ -789,7 +795,7 @@ fn run() -> ! {
+         }
+         let mut ingress_empty = false;
+         let mut received_this_pass = false;
+-        if turn_now >= next_input_tick {
++        if !input_calls && turn_now >= next_input_tick {
+             next_input_tick = turn_now
+                 .checked_add(INPUT_POLL_TICKS)
+                 .unwrap_or_else(|| fail(37));
+@@ -1977,8 +1983,29 @@ fn run() -> ! {
+             native::erase_stack();
+             support::put(BETWEEN, 1);
+         }
+-        idle.pause(quiescent, boot.ingress, &mut NativeIdle)
+-            .unwrap_or_else(|_| fail(33));
++        if quiet.follow(quiescent, now) {
++            input_calls = input_calls || input.wake_me(None).unwrap_or_else(|_| fail(15));
++        } else {
++            input_calls = false;
++        }
++        if input_calls {
++            let mut from = [boot.ingress, boot.input_reply, boot.ingress];
++            let mut count = 2;
++            if let Some(services) = services {
++                from[count] = services;
++                count += 1;
++            }
++            let ready = idle
++                .rest(true, &from[..count], REST_TICKS, &mut NativeIdle)
++                .unwrap_or_else(|_| fail(33));
++            if ready & 2 != 0 {
++                input_calls = false;
++                next_input_tick = 0;
++            }
++        } else {
++            idle.pause(quiescent, boot.ingress, &mut NativeIdle)
++                .unwrap_or_else(|_| fail(33));
++        }
+         #[cfg(feature = "sign-in")]
+         support::put(BETWEEN, 0);
+     }
+diff --git a/sdk/input-client/src/lib.rs b/sdk/input-client/src/lib.rs
+index ec2204fea..42d4d0743 100644
+--- a/sdk/input-client/src/lib.rs
++++ b/sdk/input-client/src/lib.rs
+@@ -353,15 +353,15 @@ impl<T: Transport> Session<T> {
+         self
+     }
+ 
+-    /// Before the app sleeps on this session's receive endpoint, after an empty peek: the
++    /// Before the caller sleeps on this session's receive endpoint, after an empty peek: the
+     /// window compositor sends one message there when input waits, or a focus other than
+-    /// `shown`. The next exchange takes that message away. `false` when nothing was asked,
++    /// `shown`. The input service does the same for the compositor; it knows no shown focus. The next exchange takes that message away. `false` when nothing was asked,
+     /// so the app may sleep only shortly.
+     pub fn wake_me(&mut self, shown: Option<bool>) -> Result<bool, Error> {
+         if self.closed {
+             return Err(Error::Closed);
+         }
+-        if self.outstanding.is_some() || !self.peek_operation.is_window() {
++        if self.outstanding.is_some() || shown.is_some() && !self.peek_operation.is_window() {
+             return Ok(false);
+         }
+         let Some(next) = self.next_id.checked_add(1) else {
+diff --git a/sdk/input-client/src/reply.rs b/sdk/input-client/src/reply.rs
+index cd977a156..11bbc6e9a 100644
+--- a/sdk/input-client/src/reply.rs
++++ b/sdk/input-client/src/reply.rs
+@@ -710,7 +710,7 @@ mod tests {
+         assert!(other.is_closed());
+         // A session that peeks without the look has no compositor that would wake it.
+         let mut plain = Session::new(Window::default(), binding(), 4).unwrap();
+-        assert_eq!(plain.wake_me(None), Ok(false));
++        assert_eq!(plain.wake_me(Some(true)), Ok(false));
+         assert!(plain.transport.sent.is_empty());
+     }
+     #[test]
+diff --git a/services/input-core/src/lib.rs b/services/input-core/src/lib.rs
+index 0cd136b76..c9ba09601 100644
+--- a/services/input-core/src/lib.rs
++++ b/services/input-core/src/lib.rs
+@@ -115,6 +115,8 @@ struct Client {
+     last_request: u64,
+     offered: Option<u64>,
+     cancel: Option<Cancellation>,
++    /// The client waits for a message instead of asking for input.
++    sleeps: bool,
+ }
+ 
+ /// Route is resolved from bootstrap identity and kernel metadata, never from a
+@@ -203,6 +205,7 @@ impl Service {
+                 last_request: 0,
+                 offered: None,
+                 cancel: None,
++                sleeps: false,
+             });
+         }
+         Ok(Self {
+@@ -667,6 +670,7 @@ impl Service {
+                 client.alive = false;
+                 client.cancel = None;
+                 client.offered = None;
++                client.sleeps = false;
+             }
+             Operation::SourceDead | Operation::CompositorDead => {
+                 let reason = if request.operation == Operation::SourceDead {
+@@ -698,6 +702,7 @@ impl Service {
+             return Err(Error::ActorDead);
+         }
+         Self::advance(&mut client.last_request, request.id)?;
++        client.sleeps = false;
+         if request.operation == Operation::Ack {
+             if client.offered != Some(request.arg0) {
+                 return Err(Error::StaleAck);
+@@ -731,19 +736,63 @@ impl Service {
+                 Event::Cancel(cancel.reason),
+             )));
+         }
+-        let result = if self.length != 0 {
+-            self.queue[self.head]
+-                .filter(|entry| {
+-                    entry.token.owner().identity() == id && self.router.is_current(entry.token)
+-                })
+-                .map(|entry| (entry.sequence, entry.token.generation(), entry.event))
+-        } else {
+-            None
+-        };
+-        client.offered = result.map(|entry| entry.0);
++        let result = self
++            .head(id)
++            .map(|entry| (entry.sequence, entry.token.generation(), entry.event));
++        self.clients[slot].as_mut().unwrap().offered = result.map(|entry| entry.0);
+         Ok(result)
+     }
+ 
++    /// Takes the message of a client that goes to sleep. It has no answer now. `false` for
++    /// every other message; the usual path then judges it.
++    pub fn sleep(&mut self, ingress: ReceiveEndpoint, message: &Received) -> bool {
++        let Ok(Route::Client(id)) = self.principal(ingress, message.sender()) else {
++            return false;
++        };
++        let request = Request::decode_window(message.payload(), self.configuration.epoch);
++        let (Ok(request), Ok(slot)) = (request, self.client_id(id)) else {
++            return false;
++        };
++        let client = self.clients[slot].as_mut().unwrap();
++        if self.halted
++            || !client.alive
++            || message.cap_count() != 0
++            || message.tag() != wire::TAG
++            || (request.operation, request.arg0) != (Operation::Wait, wire::ANY_FOCUS)
++            || Self::advance(&mut client.last_request, request.id).is_err()
++        {
++            return false;
++        }
++        client.sleeps = true;
++        true
++    }
++    /// The client sleeps and a peek would now give it an event. `woken` ends the sleep; until
++    /// then a full queue is tried again.
++    pub fn must_wake(&self, id: u64) -> bool {
++        let Ok(slot) = self.client_id(id) else {
++            return false;
++        };
++        !self.halted
++            && self.clients[slot].is_some_and(|client| {
++                client.sleeps
++                    && client.alive
++                    && (client.cancel.is_some() || self.head(id).is_some())
++            })
++    }
++    pub fn woken(&mut self, id: u64) {
++        if let Ok(slot) = self.client_id(id) {
++            self.clients[slot].as_mut().unwrap().sleeps = false;
++        }
++    }
++    /// The next event, when it is for this client.
++    fn head(&self, id: u64) -> Option<Queued> {
++        self.queue[self.head].filter(|entry| {
++            self.length != 0
++                && entry.token.owner().identity() == id
++                && self.router.is_current(entry.token)
++        })
++    }
++
+     /// Required immediately before kernel send in the serialized adapter loop.
+     /// A focus/death/overflow/cancel ACK between prepare and send invalidates
+     /// the old response. PEEK itself never consumes a pending event.
+diff --git a/services/input-core/src/wire.rs b/services/input-core/src/wire.rs
+index 14bafef02..4725b7175 100644
+--- a/services/input-core/src/wire.rs
++++ b/services/input-core/src/wire.rs
+@@ -56,7 +56,8 @@ pub enum Operation {
+     /// WindowSession only. Like PeekLook, with visual keyboard focus in
+     /// byte 40 (0 or 1) of an empty reply. No event or input authority.
+     PeekLookFocus = 52,
+-    /// WindowSession only. The app is going to sleep; `arg0` is the keyboard focus it shows:
++    /// WindowSession, and the compositor itself towards the input service, always with
++    /// `ANY_FOCUS`. The app is going to sleep; `arg0` is the keyboard focus it shows:
+     /// 0, 1 or `ANY_FOCUS`. The answer comes only when input or another focus waits for the
+     /// app. It carries no event: the app peeks as before.
+     Wait = 53,

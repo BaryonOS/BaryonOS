@@ -36,7 +36,7 @@ use nieuw_os_window_session::{
     clipboard::{
         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
     },
-    idle::{CompositorState, Idle, NativeIdle},
+    idle::{CompositorState, Idle, NativeIdle, Quiet},
     input::{PrimaryButton, Queue, Shown},
     install::{self, Message, Request as Wish},
     network, quantum, retirement,
@@ -111,6 +111,9 @@ struct ReplyContext<'a> {
     scene: &'a Scene,
 }
 const INPUT_POLL_TICKS: u64 = 2;
+/// How often a desktop on which nothing happens looks at what comes without a message: its own
+/// slow timers, and the words that the kernel writes. Input and messages wake it at once.
+const REST_TICKS: u64 = 10;
 /// Unanswered settings requests count as failed after this many ticks.
 const SETTINGS_TIMEOUT_TICKS: u64 = 300;
 
@@ -687,6 +690,9 @@ fn run() -> ! {
     let mut input_events = 0u64;
     let mut last_buttons = 0u64;
     let mut next_input_tick = tick();
+    let mut quiet = Quiet::default();
+    // The input service promised to say when there is input, so asking for it can wait.
+    let mut input_calls = false;
     let mut app_pointer_capture: Option<usize> = None;
     let mut app_pointer_hover: Option<usize> = None;
     let mut input_backlog = false;
@@ -789,7 +795,7 @@ fn run() -> ! {
         }
         let mut ingress_empty = false;
         let mut received_this_pass = false;
-        if turn_now >= next_input_tick {
+        if !input_calls && turn_now >= next_input_tick {
             next_input_tick = turn_now
                 .checked_add(INPUT_POLL_TICKS)
                 .unwrap_or_else(|| fail(37));
@@ -1977,8 +1983,29 @@ fn run() -> ! {
             native::erase_stack();
             support::put(BETWEEN, 1);
         }
-        idle.pause(quiescent, boot.ingress, &mut NativeIdle)
-            .unwrap_or_else(|_| fail(33));
+        if quiet.follow(quiescent, now) {
+            input_calls = input_calls || input.wake_me(None).unwrap_or_else(|_| fail(15));
+        } else {
+            input_calls = false;
+        }
+        if input_calls {
+            let mut from = [boot.ingress, boot.input_reply, boot.ingress];
+            let mut count = 2;
+            if let Some(services) = services {
+                from[count] = services;
+                count += 1;
+            }
+            let ready = idle
+                .rest(true, &from[..count], REST_TICKS, &mut NativeIdle)
+                .unwrap_or_else(|_| fail(33));
+            if ready & 2 != 0 {
+                input_calls = false;
+                next_input_tick = 0;
+            }
+        } else {
+            idle.pause(quiescent, boot.ingress, &mut NativeIdle)
+                .unwrap_or_else(|_| fail(33));
+        }
         #[cfg(feature = "sign-in")]
         support::put(BETWEEN, 0);
     }

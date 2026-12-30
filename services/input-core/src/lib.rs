@@ -115,6 +115,8 @@ struct Client {
     last_request: u64,
     offered: Option<u64>,
     cancel: Option<Cancellation>,
+    /// The client waits for a message instead of asking for input.
+    sleeps: bool,
 }
 
 /// Route is resolved from bootstrap identity and kernel metadata, never from a
@@ -203,6 +205,7 @@ impl Service {
                 last_request: 0,
                 offered: None,
                 cancel: None,
+                sleeps: false,
             });
         }
         Ok(Self {
@@ -667,6 +670,7 @@ impl Service {
                 client.alive = false;
                 client.cancel = None;
                 client.offered = None;
+                client.sleeps = false;
             }
             Operation::SourceDead | Operation::CompositorDead => {
                 let reason = if request.operation == Operation::SourceDead {
@@ -698,6 +702,7 @@ impl Service {
             return Err(Error::ActorDead);
         }
         Self::advance(&mut client.last_request, request.id)?;
+        client.sleeps = false;
         if request.operation == Operation::Ack {
             if client.offered != Some(request.arg0) {
                 return Err(Error::StaleAck);
@@ -731,17 +736,61 @@ impl Service {
                 Event::Cancel(cancel.reason),
             )));
         }
-        let result = if self.length != 0 {
-            self.queue[self.head]
-                .filter(|entry| {
-                    entry.token.owner().identity() == id && self.router.is_current(entry.token)
-                })
-                .map(|entry| (entry.sequence, entry.token.generation(), entry.event))
-        } else {
-            None
-        };
-        client.offered = result.map(|entry| entry.0);
+        let result = self
+            .head(id)
+            .map(|entry| (entry.sequence, entry.token.generation(), entry.event));
+        self.clients[slot].as_mut().unwrap().offered = result.map(|entry| entry.0);
         Ok(result)
+    }
+
+    /// Takes the message of a client that goes to sleep. It has no answer now. `false` for
+    /// every other message; the usual path then judges it.
+    pub fn sleep(&mut self, ingress: ReceiveEndpoint, message: &Received) -> bool {
+        let Ok(Route::Client(id)) = self.principal(ingress, message.sender()) else {
+            return false;
+        };
+        let request = Request::decode_window(message.payload(), self.configuration.epoch);
+        let (Ok(request), Ok(slot)) = (request, self.client_id(id)) else {
+            return false;
+        };
+        let client = self.clients[slot].as_mut().unwrap();
+        if self.halted
+            || !client.alive
+            || message.cap_count() != 0
+            || message.tag() != wire::TAG
+            || (request.operation, request.arg0) != (Operation::Wait, wire::ANY_FOCUS)
+            || Self::advance(&mut client.last_request, request.id).is_err()
+        {
+            return false;
+        }
+        client.sleeps = true;
+        true
+    }
+    /// The client sleeps and a peek would now give it an event. `woken` ends the sleep; until
+    /// then a full queue is tried again.
+    pub fn must_wake(&self, id: u64) -> bool {
+        let Ok(slot) = self.client_id(id) else {
+            return false;
+        };
+        !self.halted
+            && self.clients[slot].is_some_and(|client| {
+                client.sleeps
+                    && client.alive
+                    && (client.cancel.is_some() || self.head(id).is_some())
+            })
+    }
+    pub fn woken(&mut self, id: u64) {
+        if let Ok(slot) = self.client_id(id) {
+            self.clients[slot].as_mut().unwrap().sleeps = false;
+        }
+    }
+    /// The next event, when it is for this client.
+    fn head(&self, id: u64) -> Option<Queued> {
+        self.queue[self.head].filter(|entry| {
+            self.length != 0
+                && entry.token.owner().identity() == id
+                && self.router.is_current(entry.token)
+        })
     }
 
     /// Required immediately before kernel send in the serialized adapter loop.

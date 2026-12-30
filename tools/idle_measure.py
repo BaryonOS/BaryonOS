@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measurement branch only, never merged: the clock read once (after) or in every step (before)."""
+"""Measurement branch only, never merged: the desktop and init sleep (after) or look every tick (before)."""
 import os, re, subprocess, sys
 from pathlib import Path
 print("cpu:", next(l.split(":")[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")), flush=True)
