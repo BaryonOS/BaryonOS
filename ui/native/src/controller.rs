@@ -725,6 +725,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.document
                 .release()
                 .map_err(|e| self.storage_failed(e))?;
+            // Files no longer owns this draft or its return position.
+            self.place = None;
             self.workspace.metadata = None;
             self.history.clear();
             self.request_back()?;
