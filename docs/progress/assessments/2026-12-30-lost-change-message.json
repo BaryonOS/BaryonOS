@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "332fca0395b4696d05d3323f082b8145b3efa5d6",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/lost-change-message",
+  "task": "A message on the desktop that a saved change may be missing (#1862)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. After damage to the newest table copy of the volume the desktop says once, outside Files, that the last change may be missing; private behind the lock. Host tests and a native emulator run passed. No criterion gained formal acceptance."
+}

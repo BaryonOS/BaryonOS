@@ -255,8 +255,14 @@ Sheets and Files again. The default case retains the two-table handover check.
 ## System messages
 
 The panel behind the header status (Alt+N) lists at most three messages, the newest
-first; older ones come into view when a newer one goes. Two things leave a message:
-the clipboard, and an app that stopped by itself. Tab and the arrows go over the
+first; older ones come into view when a newer one goes. Three things leave a message:
+the clipboard, an app that stopped by itself, and a volume that may miss the last
+saved change (#1862). The settings service asks the volume for that when it starts or gets
+another volume service, and passes it in byte 40 of its answers. The volume tells it at each
+start until a save replaces the damaged copy. The message is private too and names Files as its
+source. A dismissed one comes back only after a restart of the display. When the volume service
+is replaced during a session, the message waits for the next answer of the settings
+service. Tab and the arrows go over the
 messages and Close, Delete dismisses the message with the focus. The message of an
 app goes when its window closes or the app runs again, and it is private: while the session is locked
 the panel and the header know nothing of it. The messages are kept in memory by

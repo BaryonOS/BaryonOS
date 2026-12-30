@@ -45,6 +45,15 @@ impl SignIn {
         self.core.is_open()
     }
 
+    /// A lock, an answer or a notice waits for its next try.
+    pub fn is_busy(&self) -> bool {
+        self.core.is_busy()
+    }
+
+    pub fn messages() -> ReceiveEndpoint {
+        ReceiveEndpoint::from_handle(handle(RECEIVE))
+    }
+
     pub fn screen_replaced(&mut self) {
         self.core.screen_replaced();
     }
@@ -55,7 +64,7 @@ impl SignIn {
         self.core.service(service.pid());
         // Bounded: the service cannot hold init.
         for _ in 0..4 {
-            let Ok(message) = native::receive(ReceiveEndpoint::from_handle(handle(RECEIVE))) else {
+            let Ok(message) = native::receive(Self::messages()) else {
                 break;
             };
             if message.cap_count() != 0 {

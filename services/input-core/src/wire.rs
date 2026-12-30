@@ -56,7 +56,8 @@ pub enum Operation {
     /// WindowSession only. Like PeekLook, with visual keyboard focus in
     /// byte 40 (0 or 1) of an empty reply. No event or input authority.
     PeekLookFocus = 52,
-    /// WindowSession only. The app is going to sleep; `arg0` is the keyboard focus it shows:
+    /// WindowSession, and the compositor itself towards the input service, always with
+    /// `ANY_FOCUS`. The app is going to sleep; `arg0` is the keyboard focus it shows:
     /// 0, 1 or `ANY_FOCUS`. The answer comes only when input or another focus waits for the
     /// app. It carries no event: the app peeks as before.
     Wait = 53,
