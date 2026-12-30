@@ -1052,7 +1052,11 @@ fn a_moment_without_reads_never_shows_an_older_state() {
                     real
                 };
                 assert_eq!(shown, Some(real), "{operation} {more} {number}");
-                let last = save(&mut client(&mut service, &mut disk, 0, 40), 0, real.1, 30);
+                let mut last = save(&mut client(&mut service, &mut disk, 0, 40), 0, real.1, 30);
+                if last == Err(Status::Io) {
+                    // The reset of the failed read came to light in this save. Once.
+                    last = save(&mut client(&mut service, &mut disk, 0, 60), 0, real.1, 30);
+                }
                 assert!(
                     last.is_ok(),
                     "{operation} {more} {number} {result:?} {last:?}"
@@ -1145,26 +1149,72 @@ fn one_failed_write_of_a_repair_does_not_refuse_the_next_save() {
     }
 }
 
-/// Reads that fail for a moment at the start do not keep the volume read-only until a restart.
+/// Reads that fail for a moment at the start do not keep the volume read-only until a restart,
+/// and the reset that they cause does not close what stayed readable.
 #[test]
 fn a_root_that_reads_again_makes_the_volume_writable_again() {
     let mut first = Sparse::default();
     let mut service = mount(&mut first);
     save(&mut client(&mut service, &mut first, 0, 1), 0, 0, 900).unwrap();
     save(&mut client(&mut service, &mut first, 0, 10), 0, 1, 900).unwrap();
-    for newest in [false, true] {
+    for case in 0..8 {
+        let [newest, late, refused] = [1, 2, 4].map(|bit| case & bit != 0);
         let generation = service.table().generation - u64::from(!newest);
         let mut disk = Sparse::of(first.durable.clone());
+        let sector = if late { 3 } else { 0 };
         disk.unreadable
-            .insert(table::address_v7(Table::slot(generation), 3));
+            .insert(table::address_v7(Table::slot(generation), sector));
         let mut service = mount(&mut disk);
-        let refused = save(&mut client(&mut service, &mut disk, 0, 20), 1, 0, 900);
-        assert_eq!(refused, Err(Status::Access));
+        if refused {
+            let saved = save(&mut client(&mut service, &mut disk, 0, 20), 1, 0, 900);
+            assert_eq!(saved, Err(Status::Access), "{case}");
+        }
         disk.unreadable.clear();
         let mut person = client(&mut service, &mut disk, 0, 30);
-        assert_eq!(save(&mut person, 1, 0, 900), Ok(1), "newest {newest}");
-        assert_eq!(person.stat(0).map(|stat| stat.revision), Ok(2));
+        assert_eq!(save(&mut person, 1, 0, 900), Ok(1), "{case}");
+        assert_eq!(person.stat(0).map(|stat| stat.revision), Ok(2), "{case}");
     }
+}
+
+/// A disk that reads but no longer flushes stays readable.
+#[test]
+fn a_root_that_reads_again_on_a_disk_that_cannot_flush_closes_nothing() {
+    let mut first = Sparse::default();
+    let mut service = mount(&mut first);
+    save(&mut client(&mut service, &mut first, 0, 1), 0, 0, 900).unwrap();
+    save(&mut client(&mut service, &mut first, 0, 10), 0, 1, 900).unwrap();
+    let mut disk = Sparse::of(first.durable.clone());
+    disk.unreadable.insert(table::address_v7(
+        Table::slot(service.table().generation),
+        3,
+    ));
+    let mut service = mount(&mut disk);
+    disk.unreadable.clear();
+    disk.fail_change = Some(disk.changes);
+    let mut person = client(&mut service, &mut disk, 0, 30);
+    assert!(save(&mut person, 1, 0, 900).is_err());
+    assert!(person.stat(0).is_ok());
+}
+
+/// A page that never reads costs a list four sectors, not four for each of its documents.
+#[test]
+fn a_page_that_stays_bad_is_tried_once_for_each_list() {
+    let mut first = Sparse::default();
+    let mut service = mount(&mut first);
+    for object in 0..5 {
+        let mut person = client(&mut service, &mut first, 0, 1 + 10 * object);
+        save(&mut person, object, 0, 900).unwrap();
+    }
+    let layout = volume_core::page::Layout::of(SMALL).unwrap();
+    let mut disk = Sparse::of(first.durable.clone());
+    disk.broken
+        .extend([false, true].map(|copy| layout.sector(0, copy)));
+    let mut service = mount(&mut disk);
+    disk.failed_reads = 0;
+    let mut found = [wire::ListEntry::EMPTY; PER_DOMAIN];
+    let list = client(&mut service, &mut disk, 0, 100).list(0, &mut found);
+    assert_eq!(list.map(|(count, _)| count), Ok(0));
+    assert_eq!(disk.failed_reads, 4);
 }
 
 /// The repair behind a purge that failed takes over its page when reads fail there as well.

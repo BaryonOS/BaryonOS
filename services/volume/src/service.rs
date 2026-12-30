@@ -743,11 +743,21 @@ impl Service {
     /// repaired now stays readable, and changes are refused.
     fn repair_large(&mut self, disk: &mut impl Disk) {
         let Some(large) = self.large else { return };
+        // The other root failed to read when the volume was opened, and reads now. That failure
+        // reset the disk, which the first flush reports; `open` would take it for its own. A disk
+        // that cannot flush stays readable as it is.
+        if !self.read_only
+            && self.store.unread_root_is_back(disk)
+            && self.store.read_anew(disk).is_ok()
+            && self.store.open(disk, large.sectors, false).is_err()
+        {
+            self.uncertain = true;
+            return;
+        }
         for _ in 0..4 {
             match self.store.health() {
                 // A root that does not read back, or a clean-up after an answered removal.
-                // Or the other root failed to read when the volume was opened, and reads now.
-                health if health == Health::Uncertain || self.store.unread_root_is_back(disk) => {
+                Health::Uncertain => {
                     if self
                         .store
                         .open(disk, large.sectors, self.read_only)
@@ -1476,11 +1486,18 @@ impl Service {
             && matches!(request.operation, wire::STAT | wire::LIST | wire::SEARCH)
             && request.aux == 0
         {
+            // Each page once: when it stays bad, its other documents fail as well.
+            let mut bad = None;
             for object in 0..PER_DOMAIN {
+                let page = Some(page::record_at(object as u32).0);
                 if self.large.is_some_and(|large| large.unread[object])
                     && (request.operation != wire::STAT || request.object == object as u64)
+                    && page != bad
                 {
                     self.refresh(object, disk);
+                    if self.large.is_some_and(|large| large.unread[object]) {
+                        bad = page;
+                    }
                 }
             }
         }
