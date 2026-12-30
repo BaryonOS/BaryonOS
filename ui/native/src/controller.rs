@@ -1675,6 +1675,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.query.fill(0);
         self.workspace.query[..value.len()].copy_from_slice(value.as_bytes());
         self.workspace.query_len = value.len();
+        self.list_scroll = 0;
         self.focus = Focus::Search;
         // An older failure must not hide a protected file that is not searched.
         if self.workspace.filter == ListFilter::Projects
@@ -2990,7 +2991,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.screen = Screen::Material;
             self.focus = self.first_focus();
             self.refresh()?;
-            // Enter in Search opens the first match. Only return there if it
+            // Enter in Search opens the first visible match. Only return there if it
             // still identifies the single document we just left.
             if self.editable && self.workspace.query_len != 0 && self.object_count == 1 {
                 let entry = &self.objects[0];
@@ -3900,7 +3901,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.screen == Screen::Material {
             if !(shift || control || alt || logo) && self.list_loaded {
                 let next = match (self.focus, event.key) {
-                    (Focus::Search, PhysicalKey::Down) => 0,
+                    (Focus::Search, PhysicalKey::Down) => self.list_scroll,
                     (Focus::Object(i), PhysicalKey::Down) => i + 1,
                     (Focus::Object(i), PhysicalKey::Up) if i > 0 => i - 1,
                     _ => self.object_count,
@@ -4007,8 +4008,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         if self.screen == Screen::Material && matches!(self.focus, Focus::Search) {
             if matches!(event.key, PhysicalKey::Enter | PhysicalKey::KeypadEnter) {
-                if self.object_count > 0 {
-                    return self.activate(Focus::Object(0));
+                if self.list_scroll < self.object_count {
+                    return self.activate(Focus::Object(self.list_scroll));
                 }
                 return self.invalidate();
             }

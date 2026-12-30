@@ -1068,6 +1068,66 @@ fn growing_the_window_moves_the_focus_from_a_page_button_that_disappears() {
 }
 
 #[test]
+fn search_operates_on_the_visible_page_and_new_queries_start_at_the_top() {
+    run(|| {
+        for enter in [true, false] {
+            let host = Host::new();
+            for i in 0..6 {
+                host.borrow_mut().seed_named(
+                    i,
+                    format!("Report {i}").as_bytes(),
+                    &[b'A' + i as u8],
+                );
+            }
+            let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadOnly,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.resize(Viewport::new(720, 400, Scale::Percent100, 2).unwrap())
+                .unwrap();
+            ui.refresh().unwrap();
+            ui.set_search_query("Rep").unwrap();
+            let mut seq = 0;
+            key(&mut ui, &mut seq, PhysicalKey::PageDown);
+            let first = ui.view().list_scroll;
+            assert!(first > 0);
+            let expected = ui.view().objects[first].object;
+            send(
+                &mut ui,
+                &mut seq,
+                Event::Key(KeyboardEvent {
+                    key: PhysicalKey::F,
+                    action: KeyAction::Press,
+                    modifiers: KeyboardModifiers {
+                        left_control: true,
+                        ..Default::default()
+                    },
+                }),
+            );
+            assert_eq!(ui.view().focus, Focus::Search);
+            if enter {
+                key(&mut ui, &mut seq, PhysicalKey::Enter);
+                assert_eq!(
+                    ui.view().contents.unwrap().as_bytes(),
+                    &[b'A' + expected as u8]
+                );
+            } else {
+                key(&mut ui, &mut seq, PhysicalKey::Down);
+                assert_eq!(ui.view().focus, Focus::Object(first));
+                ui.set_search_query("Report").unwrap();
+                assert_eq!(ui.view().list_scroll, 0);
+            }
+        }
+    });
+}
+
+#[test]
 fn listed_search_results_require_a_fresh_selection_after_replacement() {
     run(|| {
         for route in 0..3 {
