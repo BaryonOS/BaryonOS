@@ -1,5 +1,35 @@
 # TASK-H03-TRANSPORT-CONTRACT-1 — virtio-snd transport, reset, and epoch boundary
 
+## Shared controller boundary
+
+`controller::Controller<Access>` extracts the existing polling executor from
+`kernel/src/m2/snd.rs`. It does not discover, size, map or authorise a device.
+The caller supplies the already validated mapped common, notify and device
+regions, the existing six-page pool and a nonzero calibrated ticks-per-ms
+value. Shape validation is I/O-free; numeric addresses are not ownership or
+DMA-isolation evidence. The kernel retains PCI selection, mappings, frame
+ownership, user-frame copying, broker policy and the lifetime of those pins.
+
+The adapter contract includes a separate supervisor RO/NX used-page snapshot;
+ordinary mutable DMA access is not a substitute. The controller preserves the
+snapshot brackets, status-zero and BME-off readbacks, stable window, final
+observation and checked epoch transition as one fence operation. PCI read
+failure is treated as bus mastering still enabled. Diagnostic callbacks
+cannot acknowledge a fence or alter its verdict.
+
+The controller retains its adapter with `ManuallyDrop`, including constructor
+validation failures. There is no adapter-release or mutable-state accessor.
+This intentionally leaks the adapter when dropped; it is not proof that an
+arbitrary adapter retained its external mappings or pins. The trusted caller
+must keep all six pages and mappings pinned until VM exit, including after
+errors, successful fencing and quarantine. Timeouts grant no reuse authority.
+Existing time budgets remain bounded by the same caller clock; this is not
+physical timing calibration or a new production audio or capture permission.
+
+Host controller tests exercise the actual executor through scripted accesses;
+they do not demonstrate real DMA quiescence. Kernel-adapter integration and
+the existing native audio oracles remain separate requirements.
+
 Status: **contract. The kernel-only fixture subset of §3-§6 is implemented and
 executed in QEMU 8.2.2 (H03-T3a, §10); the broker, capability, syscall and
 revocation parts remain proposals.** No IRQ, capability, syscall or shared ABI
