@@ -163,6 +163,8 @@ extern "C" fn run() -> ! {
     paging.map_tables(frames);
     arch::protection();
     arch::activate(paging.root);
+    #[cfg(feature = "framebuffer")]
+    crate::framebuffer::activated();
     paging.audit(frames);
     assert_eq!(paging.leaf(text_start()) & (2 | (1 << 63)), 0);
     assert_eq!(paging.leaf(nx_probe()) & (2 | (1 << 63)), 2 | (1 << 63));

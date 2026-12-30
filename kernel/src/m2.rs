@@ -322,6 +322,8 @@ extern "C" fn run() -> ! {
     arch::stray_interrupt();
     arch::protection();
     arch::activate(paging.root);
+    #[cfg(feature = "framebuffer")]
+    crate::framebuffer::activated();
     let _discovery = acpi::discover(info, map_bytes, &mut paging);
     #[cfg(feature = "native-window-session-net")]
     m3::take_trial(info);
