@@ -408,7 +408,7 @@ class StoreEnded(EndedSaving):
         # The first list predates the fault. Wait for the next list reply, regardless
         # of its status, within the boot deadline. A save alone can take 105 seconds.
         yield lambda: any(
-            int(reply) // 256 == LIST
+            int(reply) // 256 % 256 == LIST
             for reply in re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n",
                                     self.serial.partition(b"WINDOW:SIGN_IN:STORE_ENDED")[2])
         )
