@@ -282,6 +282,12 @@ class UiTextTests(unittest.TestCase):
                 # Greek ends in "..." after "not sav", which says enough.
                 if width > (223 if path.stem == "el" else 192):
                     wide.append(f"{path.stem}: the short state and the buttons are {width} points wide")
+            # Three buttons beside each other on a desktop of 800 points at 200 %; else only one remains.
+            keys = ("search", "files", "restore_windows")
+            if messages.keys() >= set(keys):
+                width = sum(-(-sum(sizes[7][letter] for letter in messages[key]["text"]) // 64) for key in keys)
+                if width > 556:
+                    wide.append(f"{path.stem}: the desktop buttons are {width} of 556 points wide")
         self.assertFalse(wide, "\n" + "\n".join(wide))
 
     @staticmethod
