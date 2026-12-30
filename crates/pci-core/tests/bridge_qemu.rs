@@ -176,8 +176,8 @@ fn a_root_port_takes_and_keeps_the_check_of_numbers() {
     };
     let (behind, beside) = (route(&[0x18, 0]), route(&[0x28]));
     let checked = behind.check_source(&mut machine).unwrap();
-    assert!(checked.missing.iter().all(|bits| *bits == 0));
-    assert_eq!(behind.source_checked(&mut machine, &checked), Ok(()));
+    assert!(checked.missing().iter().all(|bits| *bits == 0));
+    assert_eq!(checked.holds(&mut machine), Ok(()));
     assert_eq!(beside.check_source(&mut machine), Err(AcsError::Ports));
 }
 

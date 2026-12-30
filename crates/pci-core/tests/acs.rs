@@ -112,15 +112,13 @@ fn run(mut model: Model) -> (Result<Checked, AcsError>, Model) {
     let result = route.check_source(&mut model);
     if let Ok(checked) = &result {
         let writes = model.writes.len();
-        assert_eq!(route.source_checked(&mut model, checked), Ok(()));
+        assert_eq!(checked.holds(&mut model), Ok(()));
         assert_eq!(model.writes.len(), writes, "a look must not write");
     }
     (result, model)
 }
-fn missing(result: Result<Checked, AcsError>) -> [u16; 3] {
-    let all = result.unwrap().missing;
-    assert!(all[3..].iter().all(|bits| *bits == 0));
-    [all[0], all[1], all[2]]
+fn missing(result: Result<Checked, AcsError>) -> Vec<u16> {
+    result.unwrap().missing().to_vec()
 }
 
 #[test]
@@ -134,7 +132,7 @@ fn the_root_port_and_each_downstream_port_check_and_redirect() {
         // Firmware left the two bits on that go around the IOMMU, and one that is not ours.
         model.chain[0].registers[ACS + 1] |= 0x01e0 << 16;
         let (result, model) = run(model);
-        assert_eq!(missing(result), [0; 3]);
+        assert_eq!(missing(result), vec![0; kinds.len() - 1]);
         assert_eq!(model.writes, ports);
         assert_eq!(model.control(0), 0x019f);
         assert!(ports[1..].iter().all(|&p| model.control(p.into()) == 0x1f));
@@ -178,13 +176,17 @@ fn a_lost_setting_is_seen() {
     let mut model = Model::new(&[4, 0]);
     let route = model.route();
     let checked = route.check_source(&mut model).unwrap();
-    let look = |model: &mut Model| route.source_checked(model, &checked);
+    let look = |model: &mut Model| checked.holds(model);
     for bit in 0..7 {
         model.chain[0].registers[ACS + 1] ^= 0x1_0000 << bit;
         assert_eq!(look(&mut model), Err(AcsError::Refused), "{bit}");
         model.chain[0].registers[ACS + 1] ^= 0x1_0000 << bit;
         assert_eq!(look(&mut model), Ok(()));
     }
+    // The port says that it is another kind.
+    model.chain[0].registers[0x40 / 4] ^= 3 << 20;
+    assert_eq!(look(&mut model), Err(AcsError::Ports));
+    model.chain[0].registers[0x40 / 4] ^= 3 << 20;
     // The port no longer offers what it lost.
     model.chain[0].registers[ACS + 1] = 0x1_0001;
     assert_eq!(look(&mut model), Err(AcsError::Refused));
@@ -201,7 +203,7 @@ fn a_port_that_passes_other_buses_on_is_refused() {
             model.chain[port].registers[6] ^= change;
             model.writes.clear();
             let error = AcsError::Changed;
-            assert_eq!(route.source_checked(&mut model, &checked), Err(error));
+            assert_eq!(checked.holds(&mut model), Err(error));
             assert_eq!(route.check_source(&mut model), Err(error));
             assert!(model.writes.is_empty());
         }

@@ -7,7 +7,7 @@
 //! function, so [`Route::new`] accepts one device on each bus.
 //!
 //! Nothing uses this yet. A caller finds the way anew with [`Route::new`], sets the bits before
-//! the first device behind the ports gets an entry, and asks [`Route::source_checked`] after a
+//! the first device behind the ports gets an entry, and asks [`Checked::holds`] after a
 //! reset and before each new entry. A port that lies about its settings is not found out.
 
 use crate::bridge::MAX_PATH;
@@ -72,13 +72,36 @@ impl From<ConfigError> for AcsError {
     }
 }
 
-/// What the ports above a function were set to.
+/// The ports above a function and what they were set to.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Checked {
+    route: Route,
+    missing: [u16; MAX_PATH],
+}
+
+impl Checked {
     /// For each bridge from bus 0 down, the bits of [`REDIRECT`] and [`TRANSLATED`] that a port
     /// does not offer. An upstream port of a switch has none of this and stays 0. A switch
     /// without Upstream Forwarding below a root port redirects in a way that is not defined.
-    pub missing: [u16; MAX_PATH],
+    pub fn missing(&self) -> &[u16] {
+        &self.missing[..self.route.bridges().len()]
+    }
+
+    /// Whether every port still has what [`Route::check_source`] gave it. It writes nothing.
+    pub fn holds<A: ExtendedConfig>(&self, access: &mut A) -> Result<(), AcsError> {
+        for (port, &missing) in self
+            .route
+            .ports(access)?
+            .zip(self.missing.iter().step_by(2))
+        {
+            let at = self.route.port(access, port)?;
+            let control = (access.read_extended(port, at + 4)? >> 16) as u16;
+            if control & DECIDED != wanted(missing) {
+                return Err(AcsError::Refused);
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Route {
@@ -87,13 +110,14 @@ impl Route {
     /// A function on bus 0 has no port, so nothing checks its number: that is
     /// [`AcsError::Ports`].
     pub fn check_source<A: ExtendedConfig>(&self, access: &mut A) -> Result<Checked, AcsError> {
-        if self.bridges().is_empty() || !self.keeps_requester(access)? {
-            return Err(AcsError::Ports);
-        }
         let mut checked = Checked {
+            route: *self,
             missing: [0; MAX_PATH],
         };
-        for (port, missing) in self.ports().zip(checked.missing.iter_mut().step_by(2)) {
+        for (port, missing) in self
+            .ports(access)?
+            .zip(checked.missing.iter_mut().step_by(2))
+        {
             let at = self.port(access, port)?;
             let now = access.read_extended(port, at + 4)?;
             if now as u16 & SOURCE == 0 {
@@ -103,30 +127,20 @@ impl Route {
             let old = (now >> 16) as u16;
             access.write_extended(port, at + 6, old & !DECIDED | wanted(*missing))?;
         }
-        self.source_checked(access, &checked)?;
+        checked.holds(access)?;
         Ok(checked)
-    }
-
-    /// Whether every port still has what [`Self::check_source`] gave it. It writes nothing.
-    pub fn source_checked<A: ExtendedConfig>(
-        &self,
-        access: &mut A,
-        checked: &Checked,
-    ) -> Result<(), AcsError> {
-        for (port, &missing) in self.ports().zip(checked.missing.iter().step_by(2)) {
-            let at = self.port(access, port)?;
-            let control = (access.read_extended(port, at + 4)? >> 16) as u16;
-            if control & DECIDED != wanted(missing) {
-                return Err(AcsError::Refused);
-            }
-        }
-        Ok(())
     }
 
     /// The root port and the downstream port of each switch. The upstream port between them has
     /// no such check.
-    fn ports(&self) -> impl Iterator<Item = PciAddress> + '_ {
-        self.bridges().iter().step_by(2).copied()
+    fn ports<A: ExtendedConfig>(
+        &self,
+        access: &mut A,
+    ) -> Result<impl Iterator<Item = PciAddress> + use<'_, A>, AcsError> {
+        if self.bridges().is_empty() || !self.keeps_requester(access)? {
+            return Err(AcsError::Ports);
+        }
+        Ok(self.bridges().iter().step_by(2).copied())
     }
 
     /// The place of ACS in a port that is the same one in both spaces, with the same buses.
