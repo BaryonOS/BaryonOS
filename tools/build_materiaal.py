@@ -251,8 +251,12 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
         for suffix in ("stdout.txt", "stderr.txt", "json"):
             private_path(BUILD / ("logs/build-materiaal-" + package + "." + suffix))
     output.mkdir(parents=True, exist_ok=True)
-    parallel = (image_viewer and hasattr(os, "sched_getaffinity") and len(os.sched_getaffinity(0)) >= 4
-                and not {"CARGO_BUILD_JOBS", "CARGO_MAKEFLAGS", "MAKEFLAGS"}.intersection(os.environ))
+    parallel = False
+    if window_session and not {"CARGO_BUILD_JOBS", "CARGO_MAKEFLAGS", "MAKEFLAGS"}.intersection(os.environ):
+        try:
+            parallel = hasattr(os, "sched_getaffinity") and len(os.sched_getaffinity(0)) >= 4
+        except OSError:
+            pass  # Keep the serial build if the CPU allowance is unknown.
 
     def compile_packages(packages):
         for package in packages:
@@ -276,8 +280,9 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
 
     if parallel:
         from concurrent.futures import ThreadPoolExecutor
-        # The document apps share one target. Build them in order on one
-        # worker, followed by the compositor. Join before publishing any ELF.
+        # Start the compositor alongside the services. If present, build
+        # the document apps first on its worker because they share a target.
+        # Join both workers before publishing any ELF.
         together = DOCUMENT_APPS | {"window-session"}
         with ThreadPoolExecutor(1) as pool:
             other = pool.submit(compile_packages, [p for p in targets if p in together])
