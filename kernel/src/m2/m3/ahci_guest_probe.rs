@@ -7,7 +7,7 @@ use baryon_os_ahci::{
 use core::sync::atomic::{fence, AtomicBool, Ordering};
 use pci_core::{Mechanism1, PciAddress, PciConfigAccess};
 
-#[path = "../../../../experiments/hardware/ahci-guest-probe/contract.rs"]
+#[path = "ahci_guest_probe/contract.rs"]
 mod contract;
 
 const BRIDGE: PciAddress = PciAddress {

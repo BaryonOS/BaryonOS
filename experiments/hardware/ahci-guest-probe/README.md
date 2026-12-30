@@ -3,6 +3,10 @@
 Goal: execute the existing controller-local Reader/Writer APIs inside the existing
 M6 UEFI guest with a fresh, synthetic virtual HBA. This is an opt-in TEST fixture.
 It grants no product, IOMMU, firmware or physical-device authority. P3 remains held.
+The host runner requires Linux with mounted procfs; Windows is not supported by
+this fixture. QMP connects through a held `/proc/self/fd/<directory-fd>/qmp.sock`
+path to avoid the AF_UNIX pathname limit in long build paths. The directory fd
+closes after QMP connects or refuses; the connected socket retains its lifetime.
 
 Invariant: the positive HBA must be absent before the guest-ready phase. The host
 pauses QEMU, verifies `query-status` is `paused` with `running=false`, creates the
@@ -47,6 +51,10 @@ mocked QMP and a bounded host child. They do not prove guest execution or hardwa
 compatibility. Native build/VM acceptance remains NOT RUN until separately executed.
 Raw serial, stderr, QMP trace, manifest, ESP and firmware/disk hashes are retained
 in a fresh `build/**/run/ahci-guest-*` directory for each case.
+Each case also retains the runner's before/after SHA256 because this experiment
+path is outside the canonical source fingerprint. Both the runner digest and the
+canonical source fingerprint must remain unchanged across execution; a change
+records `source_unchanged=false` and fails the case despite valid guest/disk output.
 
 QMP protocol references: [QEMU query-status, stop and device_add](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html).
 Context7 supplied v10.2.4 documentation for a v10.2.1 request; topology/property

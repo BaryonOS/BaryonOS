@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import socket
 import sys
 import tempfile
 import unittest
@@ -124,6 +125,68 @@ class Evidence(unittest.TestCase):
         self.assertEqual(len(child), 1)
         self.assertIsNotNone(child[0].poll())
 
+    @unittest.skipUnless(sys.platform == "linux" and Path("/proc/self/fd").is_dir(), "Linux procfs socket fixture")
+    def test_long_private_unix_path_connects_and_closes_directory_on_success_or_error(self):
+        for fail in (False, True):
+            with self.subTest(constructor_error=fail), tempfile.TemporaryDirectory() as tmp:
+                parent = Path(tmp) / ("long-private-directory-" * 6)
+                parent.mkdir()
+                path = parent / "qmp.sock"
+                self.assertGreater(len(os.fsencode(path)), 108)
+                directory_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)
+                server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                server.settimeout(1)
+                try:
+                    server.bind(f"/proc/self/fd/{directory_fd}/{path.name}")
+                    server.listen(1)
+                finally:
+                    os.close(directory_fd)
+                connector_fds = []
+                received = []
+                protocol = Protocol()
+                def connector(short_path, deadline, process):
+                    fd = int(short_path.parent.name)
+                    connector_fds.append(fd)
+                    os.fstat(fd)
+                    self.assertLess(len(os.fsencode(short_path)), 108)
+                    client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    observer_control.append(client)
+                    client.settimeout(1)
+                    client.connect(str(short_path))
+                    peer, _ = server.accept()
+                    observer_control.append(peer)
+                    peer.settimeout(1)
+                    if fail:
+                        raise ValueError("synthetic QMP constructor failure")
+                    def command(name, args=None):
+                        with self.assertRaises(OSError):
+                            os.fstat(fd)
+                        client.sendall(name.encode())
+                        received.append(peer.recv(64).decode())
+                        return Protocol.command(protocol, name, args)
+                    protocol.command = command
+                    protocol.close = lambda: (client.close(), peer.close())
+                    return protocol
+                observer_control = []
+                observer = runner.FreshHba(path)
+                try:
+                    with patch.object(runner, "Qmp", side_effect=connector):
+                        observer(runner.POSITIVE[0], None, 100)
+                        if fail:
+                            with self.assertRaisesRegex(ValueError, "synthetic QMP constructor failure"):
+                                observer(runner.POSITIVE[1], None, 100)
+                        else:
+                            observer(runner.POSITIVE[1], None, 100)
+                    self.assertEqual(len(connector_fds), 1)
+                    with self.assertRaises(OSError):
+                        os.fstat(connector_fds[0])
+                    self.assertEqual(observer.attached, not fail)
+                    self.assertEqual(received, [] if fail else ["stop", "query-status", "device_add", "device_add", "cont"])
+                finally:
+                    server.close()
+                    for connection in observer_control:
+                        connection.close()
+
     def test_run_case_keeps_guarded_runtime_disk_separate_from_ahci_target(self):
         import m6_disk
         with tempfile.TemporaryDirectory(prefix="host-only-", dir=ROOT / "build/e287-runner") as tmp:
@@ -167,8 +230,33 @@ class Evidence(unittest.TestCase):
                  patch.object(runner.subprocess, "check_output", return_value="host-only-version"), \
                  patch.object(runner, "execute", side_effect=execute), patch("builtins.print"):
                 report = runner.run()
+                self.assertTrue(all(case["source_unchanged"] for case in report["cases"]))
+                actual_sha256 = runner.sha256
+                for changed_source in ("runner", "canonical"):
+                    with self.subTest(changed_source=changed_source):
+                        executed = False
+                        def hash_runner(path):
+                            if Path(path) == Path(runner.__file__):
+                                return "changed-runner" if executed and changed_source == "runner" else "original-runner"
+                            return actual_sha256(path)
+                        def hash_source():
+                            return "changed-source" if executed and changed_source == "canonical" else "synthetic-source"
+                        def execute_changed(*args, **kwargs):
+                            nonlocal executed
+                            result = execute(*args, **kwargs)
+                            executed = True
+                            return result
+                        with patch.object(runner, "sha256", side_effect=hash_runner), \
+                             patch.object(runner, "source_hash", side_effect=hash_source), \
+                             patch.object(runner, "execute", side_effect=execute_changed):
+                            changed = runner.run_case(False)
+                        self.assertEqual(changed["raw_qemu_exit"], 33)
+                        self.assertTrue(changed["disk_oracle_passed"])
+                        self.assertTrue(runner.guest_pass(33, changed["stdout"], False, False))
+                        self.assertFalse(changed["source_unchanged"])
+                        self.assertFalse(changed["passed"])
             self.assertTrue(report["passed"])
-            self.assertEqual(observed, [False, True])
+            self.assertEqual(observed, [False, True, False, False])
 
 
 if __name__ == "__main__":

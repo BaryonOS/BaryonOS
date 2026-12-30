@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import time
 import uuid
 
@@ -64,7 +66,14 @@ class FreshHba:
             raise ValueError("AHCI absence/ready markers are not unique and ordered")
         if line != "AHCI:GUEST:READY":
             return
-        control = Qmp(self.path, deadline, process)
+        if sys.platform != "linux" or not Path("/proc/self/fd").is_dir():
+            raise RuntimeError("AHCI guest fixture requires Linux procfs socket paths")
+        directory_fd = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            # Linux resolves the held directory without the AF_UNIX pathname limit.
+            control = Qmp(Path(f"/proc/self/fd/{directory_fd}") / self.path.name, deadline, process)
+        finally:
+            os.close(directory_fd)
         try:
             control.command("stop")
             status = control.command("query-status")
@@ -80,6 +89,7 @@ class FreshHba:
 
 
 def run_case(preexisting, *, timeout=60):
+    runner_source_before = sha256(Path(__file__))
     if not 0 < timeout <= 60:
         raise ValueError("Invalid bounded M6a run")
     BUILD.resolve().relative_to(ROOT.resolve())
@@ -141,17 +151,23 @@ def run_case(preexisting, *, timeout=60):
         rc, timed_out = None, False
         out = (directory / "serial.txt").read_text(encoding="utf-8", errors="replace") if (directory / "serial.txt").exists() else ""
         err = (directory / "stderr.txt").read_text(encoding="utf-8", errors="replace") if (directory / "stderr.txt").exists() else ""
+    runner_source_after = sha256(Path(__file__))
+    source_after = source_hash()
+    source_unchanged = runner_source_before == runner_source_after and source == source_after
     after = image.read_bytes()
     oracle = disk_matches(before, after, preexisting)
     handoff = preexisting or observer.attached
-    report = {"preexisting": preexisting, "passed": error is None and handoff and oracle
+    report = {"preexisting": preexisting, "passed": source_unchanged and error is None and handoff and oracle
               and guest_pass(rc, out, timed_out, preexisting), "raw_qemu_exit": rc,
               "timeout_s": timeout, "timed_out": timed_out, "duration_s": time.monotonic()-started,
               "disk_oracle_passed": oracle, "fresh_hba_created": bool(observer and observer.attached),
               "qmp_trace": observer.trace if observer else [], "error": error,
               "runtime_volume_path": runtime_image.relative_to(BUILD).as_posix(),
               "runtime_volume_sha256": sha256(runtime_volume.guard()),
-              "source_sha256": source, "command": qemu_report_command(args),
+              "source_sha256": source, "source_sha256_after": source_after,
+              "runner_source_sha256_before": runner_source_before,
+              "runner_source_sha256_after": runner_source_after, "source_unchanged": source_unchanged,
+              "command": qemu_report_command(args),
               "qemu_version": subprocess.check_output([qemu, "--version"], env=env, text=True).strip(),
               "stdout": out, "stderr": err, "run_directory": directory.relative_to(BUILD).as_posix()}
     report["artifact_sha256"] = {p.relative_to(directory).as_posix(): sha256(p)
