@@ -5,6 +5,11 @@ use block_protocol::{journal, m6_wire as wire};
 use capability_core::{BlockScope, Message, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE};
 use virtio_blk_driver::{Device, Discovery, DmaPool};
 use virtio_core::{Binding, Completion, Operation, Phase, Policy, Request};
+#[cfg(feature = "test-m6a-ahci-guest")]
+#[path = "ahci_guest_probe.rs"]
+mod ahci_guest_probe;
+#[cfg(feature = "test-m6a-ahci-guest")]
+pub use ahci_guest_probe::poll;
 const TIMEOUT: u64 = 20;
 /// FLUSH waits for the host's durable write (fdatasync on the writeback
 /// volume): a 300 ms injected fdatasync delay reproduced the hosted panic at
@@ -163,6 +168,8 @@ fn runtime() -> &'static mut Runtime {
     unsafe { &mut *ptr::addr_of_mut!(RUNTIME) }
 }
 pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
+    #[cfg(feature = "test-m6a-ahci-guest")]
+    ahci_guest_probe::prepare(frames, kernel);
     #[cfg(not(feature = "test-m6a-device-rights"))]
     let mut pages = [0; 5];
     #[cfg(feature = "test-m6a-device-rights")]
@@ -1045,6 +1052,7 @@ pub fn received(s: &State, slot: usize, handle: u64, m: &Message) {
         cut(s, 6);
     }
 }
+#[cfg(not(feature = "test-m6a-ahci-guest"))]
 pub fn poll(s: &mut State) -> Option<*const u64> {
     advance(s);
     if runtime().need_restart

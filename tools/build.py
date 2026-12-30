@@ -18,7 +18,7 @@ from public_secret_scan import refuse_public_files
 M5_CASES = ("service-errors", "device-rights", "async", "bad-descriptor", "used-id",
             "used-index", "used-short", "used-long", "used-status", "io-error", "timeout",
             "reset-timeout", "restart", "cpu-mmio", "cpu-dma", "cpu-pci", "no-device")
-M6A_CASES = ("service-errors", "device-rights", "full", "write-error", "flush-error",
+M6A_CASES = ("service-errors", "device-rights", "ahci-guest", "full", "write-error", "flush-error",
              "write-timeout", "flush-timeout", "reset-timeout", "no-flush", "readonly",
              "bad-descriptor", "used-write", "used-flush", "torn-tail", "corrupt-all",
              "stale-generation", "no-device", *(f"service-cut-{i}" for i in range(1, 7)),

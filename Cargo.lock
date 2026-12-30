@@ -626,6 +626,7 @@ version = "0.1.0"
 name = "os-kernel"
 version = "0.1.0"
 dependencies = [
+ "baryon-os-ahci",
  "block-protocol",
  "boot-protocol",
  "capability-core",

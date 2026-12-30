@@ -107,7 +107,7 @@ def previous_stage(volume):
     return previous
 
 
-def execute(args, env, *, cut=None, timeout=60, capture_directory=None):
+def execute(args, env, *, cut=None, timeout=60, capture_directory=None, observer=None):
     """Consume both real pipes, killing only the live child after an exact cut.
 
     Unit tests can use a bounded child process; that is host-harness evidence,
@@ -133,6 +133,7 @@ def execute(args, env, *, cut=None, timeout=60, capture_directory=None):
     deadline = time.monotonic() + timeout
     timed_out = killed = running_before_kill = False
     witnessed = []
+    observer_error = None
     while process.poll() is None:
         left = deadline - time.monotonic()
         if left <= 0:
@@ -143,6 +144,14 @@ def execute(args, env, *, cut=None, timeout=60, capture_directory=None):
             line = events.get(timeout=min(left, 0.05)).decode("utf-8", "replace").rstrip("\r\n")
         except queue.Empty:
             continue
+        if observer is not None:
+            try:
+                observer(line, process, deadline)
+            except Exception as error:
+                observer_error = error
+                if process.poll() is None:
+                    process.kill()
+                break
         if line.startswith("M6A:CUT:"):
             witnessed.append(line)
         if cut is not None and line == f"M6A:CUT:{cut}":
@@ -171,6 +180,8 @@ def execute(args, env, *, cut=None, timeout=60, capture_directory=None):
         capture_directory.resolve(strict=True).relative_to((BUILD / "run").resolve())
         (capture_directory / "serial.txt").write_bytes(out_bytes)
         (capture_directory / "stderr.txt").write_bytes(err_bytes)
+    if observer_error is not None:
+        raise observer_error
     out = out_bytes.decode("utf-8", "replace")
     err = err_bytes.decode("utf-8", "replace")
     # Count all lines, including bytes drained after process exit. A process that
@@ -194,6 +205,14 @@ def execute(args, env, *, cut=None, timeout=60, capture_directory=None):
 
 
 def run_m6(case="normal", *, volume: Volume | None = None, label=None, timeout=60):
+    if case == "ahci-guest":
+        if volume is not None or label is not None:
+            raise ValueError("AHCI guest owns its fresh synthetic fixtures")
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("ahci_guest_probe", ROOT / "experiments/hardware/ahci-guest-probe/run.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.run(timeout=timeout), None
     if not BUILD.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("NOS_BUILD_DIR must be inside the checkout for QEMU runs")
     machine = qemu_machine()
@@ -285,7 +304,7 @@ def run_m6(case="normal", *, volume: Volume | None = None, label=None, timeout=6
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", choices=("normal",)+tuple(c for c in M6A_CASES if c != "recover"), default="normal")
+    parser.add_argument("--case", choices=("normal", "ahci-guest")+tuple(c for c in M6A_CASES if c not in ("recover", "ahci-guest")), default="normal")
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     raise SystemExit(0 if run_m6(args.case)[0]["passed"] else 1)

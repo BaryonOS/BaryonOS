@@ -1,0 +1,53 @@
+# Native guest AHCI component fixture
+
+Goal: execute the existing controller-local Reader/Writer APIs inside the existing
+M6 UEFI guest with a fresh, synthetic virtual HBA. This is an opt-in TEST fixture.
+It grants no product, IOMMU, firmware or physical-device authority. P3 remains held.
+
+Invariant: the positive HBA must be absent before the guest-ready phase. The host
+pauses QEMU, verifies `query-status` is `paused` with `running=false`, creates the
+HBA and its synthetic disk, then resumes. A controller present from boot is refused.
+No firmware ownership or BOHC handoff is inferred from BAR metadata or EBS.
+
+Write set: this directory and the optional `ahci-guest` dispatch/observer in
+`tools/run_m6.py`; kernel, feature and build hooks are integrated separately.
+The existing M6 ESP, manifest, OVMF, TCG/1CPU/256MiB route and 60-second per-case
+bound are preserved. No network, host disks, second platform stack or new dependency.
+The alias inherits `milestone-m6a`; its ordinary guarded virtio volume remains at
+`00:05.0` solely for existing Runtime initialization. It is separate from the AHCI
+target and this fixture does not claim complete ordinary M6-case acceptance.
+
+The empty bridge is fixed at root `00:06.0` with a 1 MiB reserved memory window.
+The guest validates its actual Type-1 secondary bus and memory window; the new HBA
+is at that bus's `01.0`. Missing/invalid aperture or unproven ownership must refuse.
+The four pinned DMA pages and driver quiescence/quarantine contracts remain required.
+The fixture does not broaden them.
+
+The host creates separate eight MiB disks for positive and preexisting-controller
+cases. Initial byte `i` is `(i*37 ^ (i>>9)) & 255`; sector 7 provides the guest's
+complete read oracle. Only sector 8 may change, to `(0xa5 ^ (i*13)) & 255` for
+sector-local `i`. Full host comparison requires every other byte unchanged.
+Positive requires exact ordered markers through IDENTIFY, READ,
+WRITE_FLUSH_READBACK, QUIESCED, PASS and M1:PASS plus raw exit 33. Preexisting
+requires the exact refusal marker, raw exit 35 and an entirely unchanged disk.
+The guest separately checks denied conversion and malformed writes before mutation.
+
+Acceptance commands (from the checkout root):
+
+```sh
+python3 -B experiments/hardware/ahci-guest-probe/test_run.py
+python3 -B -m unittest discover -s tests -p test_m6_harness.py
+python3 -B tools/build.py --kernel-feature test-m6a-ahci-guest
+python3 -B tools/run_m6.py --case ahci-guest --smoke
+```
+
+Use the required SSD admission wrapper and coordinated heavy-test window for the
+build and VM commands. This implementation's host tests use synthetic transcripts,
+mocked QMP and a bounded host child. They do not prove guest execution or hardware
+compatibility. Native build/VM acceptance remains NOT RUN until separately executed.
+Raw serial, stderr, QMP trace, manifest, ESP and firmware/disk hashes are retained
+in a fresh `build/**/run/ahci-guest-*` directory for each case.
+
+QMP protocol references: [QEMU query-status, stop and device_add](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html).
+Context7 supplied v10.2.4 documentation for a v10.2.1 request; topology/property
+realization must still be checked with the actual test binary.
