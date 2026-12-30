@@ -8,7 +8,7 @@ use crate::{
         AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply, BrokerTicket,
         RetryPolicy,
     },
-    shell::{EnrolFailure, EnrolReply, ListedAccount, ProfileEnrolment, Shell},
+    shell::{EnrolFailure, EnrolReply, ListedAccount, ProfileEnrolment, Shell, Unread},
 };
 use auth_core::wire::{self, Cause, Method, Reason, ENTRY, MAX_ACCOUNTS, MAX_NAME, SIZE};
 use core::cell::RefCell;
@@ -83,7 +83,7 @@ enum Answer {
     Created(AccountId),
     Failed(EnrolFailure),
     Accounts(Option<RetryPolicy>),
-    Unread,
+    Unread(Option<Cause>),
 }
 
 pub struct Broker<C>(RefCell<Desk<C>>);
@@ -126,7 +126,11 @@ impl<C: Channel> Broker<C> {
                 Some(Answer::Extension(answer)) => shell.extension_reply(answer),
                 Some(Answer::Created(id)) => shell.enrolment_reply(EnrolReply::Created(id)),
                 Some(Answer::Failed(failure)) => shell.enrolment_reply(EnrolReply::Failed(failure)),
-                Some(Answer::Unread) => shell.accounts_reply(None),
+                Some(Answer::Unread(cause)) => shell.accounts_unknown(match cause {
+                    Some(Cause::Disk) => Unread::Drive,
+                    Some(Cause::Records) => Unread::Damaged,
+                    _ => Unread::Unknown,
+                }),
                 Some(Answer::Accounts(retry)) => {
                     let (accounts, count) = {
                         let desk = self.0.borrow();
@@ -330,9 +334,9 @@ impl<C: Channel> Desk<C> {
                     self.ask_list();
                     None
                 }
-                None => Some(Answer::Unread),
+                None => Some(Answer::Unread(None)),
             },
-            (Ask::List, _) => Some(Answer::Unread),
+            (Ask::List, _) => Some(Answer::Unread(Cause::read(extra))),
             // It is locked, or it has stopped.
             (Ask::Lock, wire::GRANTED | wire::UNAVAILABLE) => None,
             (Ask::Lock, _) => self.again(pending),

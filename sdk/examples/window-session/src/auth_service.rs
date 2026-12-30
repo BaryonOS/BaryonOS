@@ -25,6 +25,9 @@ pub const PLACE_MAX: usize = nieuw_os_settings_volume_example::records::MAX;
 /// How long the record store may take to answer: a save can wait for three slow flushes
 /// of the disk, as in `SYSTEM_REPLY_TICKS`.
 const STORE_SECS: u64 = nieuw_os_sdk_runtime::SYSTEM_REPLY_TICKS.div_ceil(100);
+/// How long the disk may take for the records of a sign-in: the screen gives up after 30
+/// seconds, and then nobody hears that the disk is silent.
+pub const CHECK_SECS: u64 = 20;
 /// How long init may take for a message.
 const WAIT_SECS: u64 = 30;
 
@@ -309,7 +312,8 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
     fn go_on(&mut self) {
         let step = self.turn();
         let now = self.now();
-        // `Service` answers BUSY to every one of these while a task runs.
+        // `Service` answers BUSY to these while a task runs, except to a first use after the
+        // screen that waited for a key ended. That one is refused.
         let refused = match step {
             None => return,
             Some(Step::Verify { verification, .. }) => {
@@ -425,7 +429,10 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 self.desk.unsealed = false;
                 let missing = if !(self.drbg.is_some() || self.seed()) {
                     Some(None)
-                } else if self.load(true).is_err() {
+                } else if self
+                    .load_by(self.desk.now() + CHECK_SECS * self.desk.hz, true)
+                    .is_err()
+                {
                     Some(Some(Cause::Disk))
                 } else {
                     let damaged = current(&self.places).is_err();
@@ -466,11 +473,11 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                     Some(Branch::Open | Branch::Sealed) => Err(Some(Cause::TrialStart)),
                     None => Err(Some(Cause::NotApproved)),
                     Some(Branch::Closed) => {
-                        // Nobody writes a key down for an account that this TPM cannot make.
+                        // Nobody writes a key down when the TPM is silent or this start
+                        // cannot make an account.
                         let desk = &mut self.desk;
-                        Watched { tpm, desk }
-                            .run(Op::Pcrs, &[], &mut [0; Op::Pcrs.reply_len()])
-                            .map_err(|fault| cause(&fault.into()))
+                        protector::admits(&mut Watched { tpm, desk })
+                            .map_err(|error| cause(&error))
                             .and_then(|()| {
                                 self.seed()
                                     .then_some(self.drbg.as_mut())
@@ -512,7 +519,10 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     /// Reads both places as they are now. With `withdraw` it ends as soon as nobody
     /// waits for the task any more.
     fn load(&mut self, withdraw: bool) -> Result<(), StoreError> {
-        let until = self.desk.stored_by();
+        self.load_by(self.desk.stored_by(), withdraw)
+    }
+
+    fn load_by(&mut self, until: u64, withdraw: bool) -> Result<(), StoreError> {
         loop {
             match self.desk.records.load(&mut self.places) {
                 Some(_) if self.late => self.late = false,
@@ -545,14 +555,12 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         let read = self.load(false);
         let store = match current(&self.places) {
             _ if read == Err(StoreError::Pending) => Store::Reading,
-            _ if read.is_err() => Store::Unreadable(Cause::Disk),
+            _ if read.is_err() => self.unreadable(&read),
             Ok((_, state)) if self.desk.service.add_account(state.account, state.name) => {
                 Store::Read
             }
             _ if self.nothing() => Store::Read,
-            // It is empty, but a save without an answer can still come.
-            _ if self.empty() => Store::Unreadable(Cause::Disk),
-            _ => Store::Unreadable(Cause::Records),
+            _ => self.unreadable(&read),
         };
         self.desk.service.set_store(store);
         store == Store::Read
@@ -620,13 +628,9 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             return Err(None);
         }
         if read.is_err() || !self.empty() {
-            let cause = if read.is_ok() {
-                Cause::Records
-            } else {
-                Cause::Disk
-            };
-            self.desk.service.set_store(Store::Unreadable(cause));
-            return Err(Some(cause));
+            self.desk.service.set_store(self.unreadable(&read));
+            let damaged = read.is_ok();
+            return Err(Some(if damaged { Cause::Records } else { Cause::Disk }));
         }
         if !self.seed() {
             return Err(None);
@@ -682,14 +686,16 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             && stored.presence == Presence::Present(record.len())
             && stored.bytes[..record.len()] == *record;
         if !same && !(read.is_ok() && self.nothing()) {
-            let cause = if read.is_ok() {
-                Cause::Records
-            } else {
-                Cause::Disk
-            };
-            self.desk.service.set_store(Store::Unreadable(cause));
+            self.desk.service.set_store(self.unreadable(&read));
         }
         same
+    }
+
+    /// Why the places just read are no list. Empty ones are: a save without an answer can
+    /// still come, so the disk is to blame.
+    fn unreadable(&self, read: &Result<(), StoreError>) -> Store {
+        let damaged = read.is_ok() && !self.empty();
+        Store::Unreadable(if damaged { Cause::Records } else { Cause::Disk })
     }
 
     /// The disk just read has no account and gets none: an empty place proves nothing

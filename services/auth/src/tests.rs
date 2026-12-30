@@ -966,6 +966,16 @@ fn everything_that_ends_first_use_erases_it() {
 }
 
 #[test]
+fn a_lock_of_the_screen_never_replaces_a_lock_of_init_that_runs() {
+    let mut s = empty();
+    assert!(matches!(send(&mut s, 0, enrol_msg()), Step::Draw));
+    s.lock_started(LATER);
+    assert_eq!(reply_of(send(&mut s, 0, lock_msg())).0, BUSY);
+    s.lock_done(0, false);
+    assert_eq!(s.state(), State::Unavailable, "the keys may still be there");
+}
+
+#[test]
 fn a_lock_during_an_enrolment_is_answered_when_that_has_ended() {
     // By the screen: the answer is for the lock.
     for message in [lock_msg(), cancel_msg()] {

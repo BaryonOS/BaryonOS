@@ -16,6 +16,7 @@ use keyring_core::o2::records::Branch;
 use keyring_core::o2::{self, policy};
 use nieuw_os_tpm_crb::codec::{EAO_PUBLIC, MAX_PRIVATE, PAK_PUBLIC, SEALED_PUBLIC};
 use nieuw_os_tpm_crb::o2::{wrapped, PHASES};
+use nieuw_os_window_session::session::AUTH_TIMEOUT_MS;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -750,14 +751,13 @@ fn a_trial_start_signs_in_and_makes_no_account() {
     assert_eq!(computer.world.borrow().operations, 0);
     // Init is wrong about the start: the TPM is not.
     computer.world.borrow_mut().branch = Some(Branch::Closed);
-    let key = computer.enrol().extra;
-    let answer = computer.confirm(&key);
+    let answer = computer.enrol();
     let refused = (wire::UNAVAILABLE, vec![Cause::NotApproved as u8]);
     assert_eq!((answer.status, answer.extra), refused);
+    let operations = computer.world.borrow().operations;
     assert_eq!(
-        computer.world.borrow().operations,
-        2,
-        "only the PCRs were read, before the key and before the account"
+        operations, 1,
+        "only the PCRs were read, and no key was shown"
     );
     assert_eq!(computer.list(), Ok(vec![]));
 
@@ -1742,9 +1742,15 @@ fn a_silent_disk_ends_a_check_and_its_late_answer_is_not_used() {
     let (account, _) = computer.first_use();
     let before = computer.world.borrow().operations;
     computer.world.borrow_mut().silent = true;
+    let asked = computer.world.borrow().now;
     let answer = computer.verify(account, Method::Password, PASSWORD);
     assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
     assert_eq!(answer.extra, [Cause::Disk as u8]);
+    let waited = (computer.world.borrow().now - asked) * 1000 / HZ;
+    assert!(
+        waited < AUTH_TIMEOUT_MS,
+        "the screen still waits for the reason"
+    );
     assert_eq!(computer.world.borrow().operations, before);
     // The records are gone when the disk works again; its late answer still has them.
     {

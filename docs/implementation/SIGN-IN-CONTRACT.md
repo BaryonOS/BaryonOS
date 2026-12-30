@@ -146,7 +146,7 @@ flow is back in `CredentialEntry` with an empty field.
 | `Unavailable` from `submit` | this method cannot be used for this account now (`method_available` is false) | say so; offer another method if one exists; this is not the final phase |
 | `Unavailable` from a reply or from `activate` | the service has stopped for this boot | say so; offer restart and shut down only |
 | `HardwareRemoved`, `StartChanged` | this computer has no TPM, or this start is not approved | as the line above, with the reason in plain words |
-| `HardwareUnavailable`, `ChipLocked`, `DriveUnavailable` | the TPM or the disk did not answer, or the TPM is locked out | say which, put the focus in the field and take the next attempt without a restart. The password is cleared; the groups of a recovery key stay. For a lockout, name the 10 minutes after which one attempt comes back, and ask not to restart: a restart can cost an attempt. For a silent TPM, name the restart too: the kernel gives a TPM up until a restart when it also does not end the cancelled command, and the screen cannot tell that from a slow one |
+| `HardwareUnavailable`, `ChipLocked`, `DriveUnavailable` | the TPM or the disk did not answer, or the TPM is locked out | say which, put the focus in the field and take the next attempt without a restart. The password is cleared. The service waits 20 seconds for the disk at a sign-in, so that this reason comes before the 30 seconds of the screen. For a lockout, name the 10 minutes after which one attempt comes back, and ask not to restart: a restart can cost an attempt. For a silent TPM, name the restart too: the kernel gives a TPM up until a restart when it also does not end the cancelled command, and the screen cannot tell that from a slow one |
 | `RecordsDamaged` | the records are damaged or belong to another TPM | say both, and claim nothing about the files |
 | `ServiceFailure`, `InvalidReply` | the service failed, refused the request as malformed, or sent a wrong reply | stay locked, say that sign-in failed, allow a new attempt by the person; never retry by itself |
 | `Cancelled` | the adapter withdrew the request | show entry without a message |
@@ -179,7 +179,7 @@ For first use and the list (section 4):
 | `LOCKED` or `UNAVAILABLE` to `CONFIRM` | the reason of the byte below, or else `Rejected`: read the list again. The key is of no use any more |
 | `LOCKED` to `ENROL` | `Rejected`: a lock came before the key |
 | `UNAVAILABLE` to `ENROL` | the reason of the byte below, or else `Unavailable` |
-| `UNAVAILABLE` to `LIST` | not read; the service reads the disk again after this answer, so another request can succeed |
+| `UNAVAILABLE` to `LIST` | not read, with the reason of the byte below when that is 6 or 7; the service reads the disk again after this answer, so another request can succeed |
 | `BUSY` to `LIST` | nothing yet: the disk is being read, and the adapter asks again |
 
 `UNAVAILABLE` to `CONFIRM`, `ENROL` and `LIST` is final only when the state in the same
@@ -279,7 +279,11 @@ read would look free, and an enrolment would replace it.
    records. Otherwise the service keeps both in memory,
    makes the recovery key and answers with it as text: 32 symbols in 8 groups
    of 4, 39 bytes with the 7 hyphens. The symbols are the digits and the capital
-   letters without I, L, O and U. The TPM and the disk are not touched yet.
+   letters without I, L, O and U. Before it makes the key, it reads the PCRs once: a TPM
+   that is absent or silent, or a start that cannot make an account, is refused here with
+   its reason, and nobody copies a key for nothing. A TPM that is locked out shows that
+   only after the copy. A lock or a cancel during this reading ends first use. The disk is
+   not touched yet.
 2. The screen shows the key and asks the person to type it. Case, spaces and
    hyphens do not count.
 3. The screen sends the typed copy. The service compares it. A difference is
@@ -324,7 +328,8 @@ no account was made. A clock that steps back ends first use. The two required AU
 and at most 64 bytes of the typed copy. What the screen must do: `Unavailable`,
 say that an account cannot be made on this machine now, restart and shut down
 only; `Rejected`, read the list again and say that the account was not made only when
-the list is empty.
+the list is empty. After `CONFIRM`, `DriveUnavailable` means the same as `Rejected`: the
+save may still land. The other reasons come only before the save, so nothing was made.
 
 For #1257 the service also accepts an optional `EXTEND` (9) while the key
 awaits a copy. The screen must offer this only on explicit user action in
@@ -343,7 +348,9 @@ screen reader announcement require separate interaction evidence.
 
 `AuthBroker::list_accounts` asks for the accounts and only sends too. The answer
 goes to `Shell::accounts_reply` and has three outcomes: the accounts, none, or
-not read, which includes a service that is not ready or silent for 30 seconds.
+not read, which includes a service that is not ready or silent for 30 seconds. When
+the reply has the byte 6 or 7, `Shell::accounts_unknown` gets that reason and the screen
+says it.
 With the accounts comes a wait that is still running, so that a replaced screen
 shows it without an attempt. The screen shows at most three accounts.
 The adapter drops an answer to a list from before a lock or from before a newer

@@ -624,7 +624,8 @@ impl Service {
         }
         if self.pending.is_some() || self.state == State::Locking {
             let enrolling = self.enrolling.is_some() && self.state == State::Locked;
-            let drawing = self.pending.is_some_and(|(op, _)| op == ENROL);
+            let drawing =
+                self.state == State::Locked && self.pending.is_some_and(|(op, _)| op == ENROL);
             let withdraws = matches!(request, Request::Lock { .. } | Request::Cancel)
                 && (enrolling
                     || drawing

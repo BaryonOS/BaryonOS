@@ -259,6 +259,15 @@ pub enum EnrolFailure {
     /// The drive with the sign-in data does not answer.
     DriveUnavailable,
 }
+/// Why the accounts could not be read, for [`Shell::accounts_unknown`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Unread {
+    Unknown,
+    /// The drive does not answer.
+    Drive,
+    /// The stored data is damaged, or not of this computer.
+    Damaged,
+}
 /// What the enrolment service answers, for [`Shell::enrolment_reply`].
 pub enum EnrolReply<'a> {
     /// The recovery key: 8 groups of 4 with a hyphen between them.
@@ -2604,6 +2613,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.page == Page::Users {
             self.notice.set(UI.accounts_unread);
         }
+    }
+    /// Delivers that the list could not be read, and why.
+    pub fn accounts_unknown(&mut self, why: Unread) -> bool {
+        let changed = self.accounts_reply(None);
+        if changed && self.page == Page::Users {
+            self.notice.set(match why {
+                Unread::Unknown => UI.accounts_unread,
+                Unread::Drive => UI.drive_silent,
+                Unread::Damaged => UI.sign_in_damaged,
+            });
+        }
+        changed
     }
     /// Delivers the answer to `list_accounts`: every account, or `None` when
     /// the list could not be read. Returns whether the shell changed; an answer
@@ -8034,6 +8055,16 @@ mod profile_input_tests {
             assert_eq!(shell.notice(), UI.checking);
             assert!(shell.accounts_reply(Some(&[listed(9, "Anna")])));
             assert_eq!(rows(&shell)[0], (30, "Anna".into()));
+        }
+        for (why, text) in [
+            (Unread::Unknown, UI.accounts_unread),
+            (Unread::Drive, UI.drive_silent),
+            (Unread::Damaged, UI.sign_in_damaged),
+        ] {
+            let mut shell = list_shell();
+            assert!(shell.accounts_unknown(why));
+            assert_eq!((shell.notice(), rows(&shell)[0].0), (text, 35));
+            assert!(!shell.accounts_unknown(why), "nobody asked");
         }
         // A service that cannot even take the question.
         let mut shell = list_shell();
