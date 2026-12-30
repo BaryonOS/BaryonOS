@@ -192,7 +192,8 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
     if tcg_threads not in ("single", "multi"):
         raise ValueError("tcg_threads must be single or multi")
     if xhci_case is not None and (
-            xhci_case not in ("no-dmar", "fault", "readonly", "amd-fault", "amd-readonly") or cpus != 1
+            xhci_case not in ("no-dmar", "fault", "readonly", "amd-fault", "amd-readonly", "port", "switch",
+                              "old-bridge", "beside", "amd-port") or cpus != 1
             or tcg_threads != "single" or memory_mib != 256
             or m5_case is not None or rtc_base is not None or tpm_socket is not None
             or acpi_tables or reboot_on_reset or usb_hid_case is not None):
@@ -318,7 +319,9 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
             elif xhci_case != "no-dmar":
                 args += ["-device", "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits="
                          + ("48" if xhci_case == "readonly" else "39")]
-            args += ["-device", "qemu-xhci,id=xhci,bus=pcie.0,addr=0x5,p2=2,p3=0",
+            from run_xhci import bridges
+            above, place = bridges(xhci_case)
+            args += [*above, "-device", f"qemu-xhci,id=xhci,{place},p2=2,p3=0",
                      "-device", "usb-kbd,bus=xhci.0,port=1,usb_version=1"]
         if usb_hid_case is not None:
             from run_usb_hid import devices

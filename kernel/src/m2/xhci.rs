@@ -19,7 +19,14 @@ use nieuw_os_xhci::{
     controller::{self, written, Event, Takeover},
     input::Queue,
 };
-use pci_core::{ConfigError, PciConfigAccess};
+use pci_core::{
+    bridge::{self, PciPath},
+    route::{Registers, Route},
+    ConfigError, PciConfigAccess,
+};
+
+/// Serial bus, USB, xHCI.
+const CLASS: [u8; 3] = [0x0c, 3, 0x30];
 
 const COMMAND: u8 = 4;
 const MEMORY: u16 = 2;
@@ -61,7 +68,7 @@ enum Error {
     /// The picture comes from memory, through the same unit.
     #[cfg_attr(not(feature = "framebuffer"), allow(dead_code))]
     Picture,
-    /// The controller is behind a bridge.
+    /// The controller is behind a bridge that the kernel does not follow.
     Bridge,
     /// The unit cannot do what is needed.
     Hardware,
@@ -210,15 +217,51 @@ fn controllers_off(except: Option<PciAddress>) -> Result<(), Error> {
     off
 }
 
-/// The registers of the unit that can contain this controller.
-fn containment(discovery: &Discovery, address: PciAddress) -> Result<(u64, u64), Error> {
-    if address.segment != 0 || address.bus != 0 {
+/// The way from bus 0 to this controller. Behind a bridge it is the only device there, all of
+/// it is PCI Express and the firmware says which buses belong to root bus 0.
+fn route(address: PciAddress, last_bus: u8) -> Result<Route, Error> {
+    if address.segment != 0 {
         return Err(Error::Bridge);
     }
-    if let Some(unit) = discovery.native_amd_unit(address.device, address.function) {
-        return Ok((unit.register_base, boot_protocol::ivrs::REGISTER_BYTES));
+    let mut place = None;
+    if address.bus == 0 {
+        place = PciPath::new(&[address.device << 3 | address.function]);
+    } else {
+        bridge::find(&mut Pci, last_bus, CLASS, |path, found| {
+            if found == address {
+                place = Some(path);
+            }
+        })
+        .map_err(|_| Error::Pci)?;
     }
-    let unit = discovery.intel_unit(address.device, address.function)?;
+    let path = place.ok_or(Error::Bridge)?;
+    let route = Route::new(&mut Pci, last_bus, &path, CLASS).map_err(|_| Error::Bridge)?;
+    if route.function() != address || route.keeps_requester(&mut Pci) != Ok(true) {
+        return Err(Error::Bridge);
+    }
+    Ok(route)
+}
+
+fn root_bridge(route: &Route) -> Option<[u8; 2]> {
+    route
+        .root_bridge()
+        .map(|bridge| [bridge.device, bridge.function])
+}
+
+/// The registers of the unit that can contain the controller at the end of this way.
+fn containment(discovery: &Discovery, route: &Route) -> Result<(u64, u64), Error> {
+    let address = route.function();
+    let unit = match root_bridge(route) {
+        // The kernel uses an AMD unit for bus 0 only.
+        Some(_) if discovery.has_ivrs => return Err(Error::Bridge),
+        Some(bridge) => discovery.intel_unit_behind(bridge)?,
+        None => {
+            if let Some(unit) = discovery.native_amd_unit(address.device, address.function) {
+                return Ok((unit.register_base, boot_protocol::ivrs::REGISTER_BYTES));
+            }
+            discovery.intel_unit(address.device, address.function)?
+        }
+    };
     #[cfg(feature = "framebuffer")]
     if picture_needs(discovery, unit)? {
         return Err(Error::Picture);
@@ -413,7 +456,7 @@ enum State {
 }
 struct Live {
     controller: controller::Controller<Memory>,
-    address: PciAddress,
+    route: Route,
     domain: iommu::Domain<'static>,
     /// Never given back: the pages stay with the device until the computer restarts.
     _grants: [device::DmaGrant; 2],
@@ -443,7 +486,7 @@ impl Live {
     }
     /// The last step, also when the controller does not answer. The pages stay reserved.
     fn close(&mut self) {
-        let _ = set_command(self.address, MEMORY | INT_DISABLE);
+        let _ = self.route.set_bus_mastering(&mut Pci, false);
         let _ = self.domain.deny_all();
         self.state = State::Off;
         serial::write(b"USB:OFF\n");
@@ -453,7 +496,12 @@ impl Live {
             if !self.domain.translation_enabled() {
                 return Err(Error::Isolation);
             }
-            set_command(self.address, MEMORY | INT_DISABLE | BUS_MASTER)?;
+            if self.route.unchanged(&mut Pci) != Ok(true) {
+                return Err(Error::Bridge);
+            }
+            self.route
+                .set_bus_mastering(&mut Pci, true)
+                .map_err(|_| Error::Pci)?;
             self.state = State::Run;
         }
         // One line in a tick is enough: the serial port is slow.
@@ -546,7 +594,7 @@ pub(super) fn input_ready() -> bool {
 #[cfg(feature = "usb-input")]
 pub(super) fn quiet() {
     if let Some(live) = live() {
-        let _ = set_command(live.address, MEMORY | INT_DISABLE);
+        let _ = live.route.set_bus_mastering(&mut Pci, false);
     }
 }
 
@@ -555,6 +603,7 @@ pub(super) fn quiet() {
 /// away can turn that on again; there is no protection against that.
 fn start(
     discovery: &Discovery,
+    last_bus: u8,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
     event_page: Option<u64>,
@@ -565,7 +614,7 @@ fn start(
     {
         return Err(Error::Memory);
     }
-    let prepared = prepare(discovery, frames, paging, event_page);
+    let prepared = prepare(discovery, last_bus, frames, paging, event_page);
     let off = controllers_off(None);
     prepared?;
     if let Err(error) = off {
@@ -582,6 +631,7 @@ fn start(
 /// tests of the containment.
 fn prepare(
     discovery: &Discovery,
+    last_bus: u8,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
     event_page: Option<u64>,
@@ -589,7 +639,7 @@ fn prepare(
     // Why the first controller that was found has no containment.
     let mut refusal = None;
     let found = nieuw_os_xhci::discover(Pci, |address| {
-        let result = containment(discovery, address);
+        let result = route(address, last_bus).and_then(|route| containment(discovery, &route));
         refusal = refusal.or(result.err());
         result.is_ok()
     })
@@ -598,11 +648,23 @@ fn prepare(
         _ => Error::Pci,
     })?;
     let (address, bar) = (found.address(), found.bar0());
-    let (base, bytes) = containment(discovery, address)?;
+    let route = route(address, last_bus)?;
+    let (base, bytes) = containment(discovery, &route)?;
     if bar.size() > paging::XHCI_BYTES
         || bar.base() < base + bytes && base < bar.base() + bar.size()
     {
         return Err(Error::Registers);
+    }
+    if route.root_bridge().is_some() {
+        // `discover` has turned the memory decoding of the controller off.
+        let registers = Registers {
+            base: bar.base(),
+            size: bar.size(),
+        };
+        route
+            .passes_on(&mut Pci, registers)
+            .and_then(|()| route.open_bridges(&mut Pci))
+            .map_err(|_| Error::Bridge)?;
     }
     for offset in (0..bar.size()).step_by(PAGE as usize) {
         paging
@@ -621,6 +683,9 @@ fn prepare(
     };
     take_over(&mut memory)?;
     set_command(address, MEMORY | INT_DISABLE)?;
+    route
+        .set_bus_mastering(&mut Pci, false)
+        .map_err(|_| Error::Pci)?;
     mask_pci_interrupts(address)?;
     let pages = controller::pages_needed(&memory).map_err(|_| Error::Driver)?;
     if pages > device::MAX_DMA_PAGES {
@@ -671,7 +736,14 @@ fn prepare(
     ];
     // SAFETY: STARTED admits this once, before M3; the slot is never written or moved again.
     let lease = unsafe { (*ptr::addr_of_mut!(LEASE)).write(lease) };
-    let domain = iommu::establish(discovery, frames, paging, lease, &[&grants[0], &grants[1]])?;
+    let domain = iommu::establish(
+        discovery,
+        frames,
+        paging,
+        lease,
+        root_bridge(&route),
+        &[&grants[0], &grants[1]],
+    )?;
     let mut next = [(0, 0); 2];
     for (index, next) in next.iter_mut().enumerate() {
         let physical = lease
@@ -699,7 +771,7 @@ fn prepare(
     unsafe {
         *ptr::addr_of_mut!(LIVE) = Some(Live {
             controller,
-            address,
+            route,
             domain,
             _grants: grants,
             state: State::Reset,
@@ -717,7 +789,7 @@ pub(super) fn start_session(
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
 ) {
-    match start(discovery, frames, paging, None) {
+    match start(discovery, super::last_bus(), frames, paging, None) {
         Ok(()) => serial::write(b"USB:STARTED\n"),
         Err(error) => {
             use boot_protocol::acpi::Availability;
@@ -788,6 +860,9 @@ mod probe {
         }
     }
 
+    /// The machine of the fixture has one root bus.
+    const LAST_BUS: u8 = 0xff;
+
     fn fill(page: u64) {
         paging::physical(page, |bytes| {
             // SAFETY: The caller has this page for itself; this is exactly its length.
@@ -852,12 +927,17 @@ mod probe {
         // As firmware leaves them.
         let controllers = controllers_on(true);
         assert_eq!(controllers, if neighbour.is_some() { 2 } else { 1 });
-        let started = start(discovery, frames, paging, refused);
+        let started = start(discovery, LAST_BUS, frames, paging, refused);
         assert_eq!(controllers_on(false), 0, "bus mastering after the start");
         if cfg!(feature = "test-xhci-no-dmar") {
             assert_eq!(started, Err(Error::Table), "DMA without containment");
             paging.audit(frames);
             serial::write(b"XHCI:NO_DMAR:BUS_MASTER_BLOCKED\nXHCI:PASS\n");
+            serial::exit(0x10);
+        }
+        if started == Err(Error::Bridge) {
+            paging.audit(frames);
+            serial::write(b"XHCI:BRIDGE:BUS_MASTER_BLOCKED\nXHCI:PASS\n");
             serial::exit(0x10);
         }
         if let Err(error) = started {
@@ -873,7 +953,7 @@ mod probe {
             tick(now);
             // No other call runs while this reference lives.
             let live = live().expect("started");
-            let on = bus_mastering(live.address);
+            let on = bus_mastering(live.route.function());
             assert!(!on || matches!(live.state, State::Run | State::Stop));
             if on && !shown {
                 shown = true;
@@ -881,7 +961,7 @@ mod probe {
             }
             if let (Some(address), false) = (refused, denied) {
                 if let Some(fault) = live.domain.fault().expect("fault record") {
-                    let pci = live.address;
+                    let pci = live.route.function();
                     let requester = u16::from(pci.bus) << 8
                         | u16::from(pci.device) << 3
                         | u16::from(pci.function);
