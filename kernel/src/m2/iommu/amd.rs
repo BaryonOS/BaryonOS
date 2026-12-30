@@ -72,7 +72,7 @@ const _: () = {
     // more than one table do.
     let mut bit = 0;
     while bit < 64 {
-        let known = 0x0000_0200_017c_0fe2 & 1 << bit != 0;
+        let known = 0x0000_0200_017c_0fe2 & 1u64 << bit != 0;
         assert!(turned_on(1 << bit, false).is_some() == known);
         bit += 1;
     }
