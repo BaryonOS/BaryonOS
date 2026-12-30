@@ -1,5 +1,5 @@
 //! Turning on the check of requester numbers, on a model of the ports.
-use pci_core::acs::{AcsError, ExtendedConfig, REDIRECT};
+use pci_core::acs::{AcsError, Checked, ExtendedConfig};
 use pci_core::bridge::PciPath;
 use pci_core::route::{Route, RouteError};
 use pci_core::{ConfigError, PciAddress, PciConfigAccess};
@@ -107,13 +107,20 @@ impl ExtendedConfig for Model {
     }
 }
 /// Sets the bits, then looks again without a write.
-fn run(mut model: Model) -> (Result<u16, AcsError>, Model) {
+fn run(mut model: Model) -> (Result<Checked, AcsError>, Model) {
     let route = model.route();
     let result = route.check_source(&mut model);
-    let writes = model.writes.len();
-    assert_eq!(route.source_checked(&mut model), result);
-    assert_eq!(model.writes.len(), writes, "a look must not write");
+    if let Ok(checked) = &result {
+        let writes = model.writes.len();
+        assert_eq!(route.source_checked(&mut model, checked), Ok(()));
+        assert_eq!(model.writes.len(), writes, "a look must not write");
+    }
     (result, model)
+}
+fn missing(result: Result<Checked, AcsError>) -> [u16; 3] {
+    let all = result.unwrap().missing;
+    assert!(all[3..].iter().all(|bits| *bits == 0));
+    [all[0], all[1], all[2]]
 }
 
 #[test]
@@ -125,24 +132,23 @@ fn the_root_port_and_each_downstream_port_check_and_redirect() {
     ] {
         let mut model = Model::new(kinds);
         // Firmware left the two bits on that go around the IOMMU, and one that is not ours.
-        model.chain[0].registers[ACS + 1] |= 0x0160 << 16;
+        model.chain[0].registers[ACS + 1] |= 0x01e0 << 16;
         let (result, model) = run(model);
-        assert_eq!(result, Ok(0));
+        assert_eq!(missing(result), [0; 3]);
         assert_eq!(model.writes, ports);
-        assert_eq!(model.control(0), 0x011f);
+        assert_eq!(model.control(0), 0x019f);
         assert!(ports[1..].iter().all(|&p| model.control(p.into()) == 0x1f));
     }
 }
 
 #[test]
-fn a_redirect_that_one_port_lacks_is_reported_and_the_rest_is_set() {
+fn what_a_port_lacks_is_reported_and_the_rest_is_set() {
     let mut model = Model::new(&[4, 5, 6, 0]);
     model.chain[0].registers[ACS + 1] = 0b0_1101;
-    model.chain[2].registers[ACS + 1] = 0b1_1001;
+    model.chain[2].registers[ACS + 1] = 0b1_1011;
     let (result, model) = run(model);
-    assert_eq!(result, Ok(0b1_0100));
-    assert_eq!((model.control(0), model.control(2)), (0b0_1101, 0b1_1001));
-    assert_eq!(result.unwrap() & !REDIRECT, 0);
+    assert_eq!(missing(result), [0b1_0010, 0, 0b0_0100]);
+    assert_eq!((model.control(0), model.control(2)), (0b0_1101, 0b1_1011));
 }
 
 #[test]
@@ -171,17 +177,34 @@ fn a_port_that_cannot_check_or_does_not_keep_the_bit_is_refused() {
 fn a_lost_setting_is_seen() {
     let mut model = Model::new(&[4, 0]);
     let route = model.route();
-    assert_eq!(route.source_checked(&mut model), Err(AcsError::Refused));
-    assert_eq!(route.check_source(&mut model), Ok(0));
+    let checked = route.check_source(&mut model).unwrap();
+    let look = |model: &mut Model| route.source_checked(model, &checked);
     for bit in 0..7 {
         model.chain[0].registers[ACS + 1] ^= 0x1_0000 << bit;
-        assert_eq!(
-            route.source_checked(&mut model),
-            Err(AcsError::Refused),
-            "{bit}"
-        );
+        assert_eq!(look(&mut model), Err(AcsError::Refused), "{bit}");
         model.chain[0].registers[ACS + 1] ^= 0x1_0000 << bit;
-        assert_eq!(route.source_checked(&mut model), Ok(0));
+        assert_eq!(look(&mut model), Ok(()));
+    }
+    // The port no longer offers what it lost.
+    model.chain[0].registers[ACS + 1] = 0x1_0001;
+    assert_eq!(look(&mut model), Err(AcsError::Refused));
+}
+
+#[test]
+fn a_port_that_passes_other_buses_on_is_refused() {
+    for port in [0, 1, 2] {
+        // The secondary or the subordinate bus, before the bits are set and after.
+        for change in [0x100, 0xfe_0000] {
+            let mut model = Model::new(&[4, 5, 6, 0]);
+            let route = model.route();
+            let checked = route.check_source(&mut model).unwrap();
+            model.chain[port].registers[6] ^= change;
+            model.writes.clear();
+            let error = AcsError::Changed;
+            assert_eq!(route.source_checked(&mut model, &checked), Err(error));
+            assert_eq!(route.check_source(&mut model), Err(error));
+            assert!(model.writes.is_empty());
+        }
     }
 }
 
@@ -200,10 +223,6 @@ fn another_device_or_bus_in_the_extended_space_is_refused_before_a_write() {
         assert_eq!(result, Err(AcsError::Mismatch), "{differs:x?}");
         assert!(model.writes.is_empty());
     }
-    // Only the timer.
-    let mut model = Model::new(&[4, 0]);
-    model.differs = Some((0x18, 1 << 24));
-    assert_eq!(run(model).0, Ok(0));
 }
 
 #[test]

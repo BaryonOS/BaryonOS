@@ -175,9 +175,9 @@ fn a_root_port_takes_and_keeps_the_check_of_numbers() {
         Route::new(&mut machine, 255, &path, DISK).unwrap()
     };
     let (behind, beside) = (route(&[0x18, 0]), route(&[0x28]));
-    assert_eq!(behind.source_checked(&mut machine), Err(AcsError::Refused));
-    assert_eq!(behind.check_source(&mut machine), Ok(0));
-    assert_eq!(behind.source_checked(&mut machine), Ok(0));
+    let checked = behind.check_source(&mut machine).unwrap();
+    assert!(checked.missing.iter().all(|bits| *bits == 0));
+    assert_eq!(behind.source_checked(&mut machine, &checked), Ok(()));
     assert_eq!(beside.check_source(&mut machine), Err(AcsError::Ports));
 }
 

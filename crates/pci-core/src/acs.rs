@@ -6,20 +6,23 @@
 //! one safely only when each port checks it. A port checks the bus and not the device or
 //! function, so [`Route::new`] accepts one device on each bus.
 //!
-//! Nothing uses this yet. A caller sets the bits before the first device behind the ports gets
-//! an entry, and asks [`Route::source_checked`] again after a reset and before each new entry.
+//! Nothing uses this yet. A caller finds the way anew with [`Route::new`], sets the bits before
+//! the first device behind the ports gets an entry, and asks [`Route::source_checked`] after a
+//! reset and before each new entry. A port that lies about its settings is not found out.
 
+use crate::bridge::MAX_PATH;
 use crate::route::{Route, RouteError};
 use crate::{ConfigError, PciAddress, PciConfigAccess};
 
-const BUS_NUMBERS: u8 = 0x18;
+const BUS_NUMBERS: u16 = 0x18;
 const ACS: u16 = 0x0d;
 /// Source Validation.
 const SOURCE: u16 = 1;
-/// Requests with an address that the device says is translated already are blocked.
-const TRANSLATED: u16 = 1 << 1;
+/// Translation Blocking: only requests with an ordinary address pass. The kernel lets no device
+/// translate addresses by itself.
+pub const TRANSLATED: u16 = 1 << 1;
 /// Request Redirect, Completion Redirect and Upstream Forwarding: traffic between devices
-/// goes up to the IOMMU instead of straight across.
+/// goes up to the IOMMU instead of straight across. Completions with relaxed order still can.
 pub const REDIRECT: u16 = 0b1_1100;
 /// The bits decided here. Egress Control and Direct Translated, both of which let traffic
 /// pass the IOMMU by, are turned off.
@@ -52,8 +55,10 @@ pub enum AcsError {
     Capabilities,
     /// A port has no ACS, or cannot check numbers.
     Absent,
-    /// A bit did not take the value that was written.
+    /// A bit did not take the value that was written, or lost it.
     Refused,
+    /// A port passes other buses on than when the way was found.
+    Changed,
 }
 
 impl From<RouteError> for AcsError {
@@ -67,56 +72,79 @@ impl From<ConfigError> for AcsError {
     }
 }
 
+/// What the ports above a function were set to.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Checked {
+    /// For each bridge from bus 0 down, the bits of [`REDIRECT`] and [`TRANSLATED`] that a port
+    /// does not offer. An upstream port of a switch has none of this and stays 0. A switch
+    /// without Upstream Forwarding below a root port redirects in a way that is not defined.
+    pub missing: [u16; MAX_PATH],
+}
+
 impl Route {
     /// Makes every port above the function check the numbers, and reads each setting back.
     ///
-    /// Returns the [`REDIRECT`] bits that at least one port does not offer. A function on bus 0
-    /// has no port, so nothing checks its number: that is [`AcsError::Ports`].
-    pub fn check_source<A: ExtendedConfig>(&self, access: &mut A) -> Result<u16, AcsError> {
-        self.each_port(access, true)
-    }
-
-    /// As [`Self::check_source`], without a write: a port that lost its setting is
-    /// [`AcsError::Refused`].
-    pub fn source_checked<A: ExtendedConfig>(&self, access: &mut A) -> Result<u16, AcsError> {
-        self.each_port(access, false)
-    }
-
-    fn each_port<A: ExtendedConfig>(&self, access: &mut A, write: bool) -> Result<u16, AcsError> {
+    /// A function on bus 0 has no port, so nothing checks its number: that is
+    /// [`AcsError::Ports`].
+    pub fn check_source<A: ExtendedConfig>(&self, access: &mut A) -> Result<Checked, AcsError> {
         if self.bridges().is_empty() || !self.keeps_requester(access)? {
             return Err(AcsError::Ports);
         }
-        let mut missing = 0;
-        // The root port and the downstream port of each switch. The upstream port between
-        // them has no such check.
-        for &port in self.bridges().iter().step_by(2) {
-            missing |= set(access, port, write)?;
+        let mut checked = Checked {
+            missing: [0; MAX_PATH],
+        };
+        for (port, missing) in self.ports().zip(checked.missing.iter_mut().step_by(2)) {
+            let at = self.port(access, port)?;
+            let now = access.read_extended(port, at + 4)?;
+            if now as u16 & SOURCE == 0 {
+                return Err(AcsError::Absent);
+            }
+            *missing = (TRANSLATED | REDIRECT) & !(now as u16);
+            let old = (now >> 16) as u16;
+            access.write_extended(port, at + 6, old & !DECIDED | wanted(*missing))?;
         }
-        Ok(missing)
+        self.source_checked(access, &checked)?;
+        Ok(checked)
+    }
+
+    /// Whether every port still has what [`Self::check_source`] gave it. It writes nothing.
+    pub fn source_checked<A: ExtendedConfig>(
+        &self,
+        access: &mut A,
+        checked: &Checked,
+    ) -> Result<(), AcsError> {
+        for (port, &missing) in self.ports().zip(checked.missing.iter().step_by(2)) {
+            let at = self.port(access, port)?;
+            let control = (access.read_extended(port, at + 4)? >> 16) as u16;
+            if control & DECIDED != wanted(missing) {
+                return Err(AcsError::Refused);
+            }
+        }
+        Ok(())
+    }
+
+    /// The root port and the downstream port of each switch. The upstream port between them has
+    /// no such check.
+    fn ports(&self) -> impl Iterator<Item = PciAddress> + '_ {
+        self.bridges().iter().step_by(2).copied()
+    }
+
+    /// The place of ACS in a port that is the same one in both spaces, with the same buses.
+    fn port<A: ExtendedConfig>(&self, access: &mut A, port: PciAddress) -> Result<u16, AcsError> {
+        if !self.unchanged(access)? {
+            return Err(AcsError::Changed);
+        }
+        for register in [0, BUS_NUMBERS] {
+            if access.read_u32(port, register as u8)? != access.read_extended(port, register)? {
+                return Err(AcsError::Mismatch);
+            }
+        }
+        find(access, port)
     }
 }
 
-fn set<A: ExtendedConfig>(access: &mut A, port: PciAddress, write: bool) -> Result<u16, AcsError> {
-    let id = access.read_u32(port, 0)?;
-    // The fourth byte is a timer.
-    let buses = (access.read_u32(port, BUS_NUMBERS)? ^ access.read_extended(port, 0x18)?) << 8;
-    if id as u16 == u16::MAX || access.read_extended(port, 0)? != id || buses != 0 {
-        return Err(AcsError::Mismatch);
-    }
-    let at = find(access, port)?;
-    let offered = access.read_extended(port, at + 4)? as u16;
-    if offered & SOURCE == 0 {
-        return Err(AcsError::Absent);
-    }
-    let wanted = offered & (SOURCE | TRANSLATED | REDIRECT);
-    if write {
-        let old = (access.read_extended(port, at + 4)? >> 16) as u16;
-        access.write_extended(port, at + 6, old & !DECIDED | wanted)?;
-    }
-    if (access.read_extended(port, at + 4)? >> 16) as u16 & DECIDED != wanted {
-        return Err(AcsError::Refused);
-    }
-    Ok(REDIRECT & !offered)
+fn wanted(missing: u16) -> u16 {
+    (SOURCE | TRANSLATED | REDIRECT) & !missing
 }
 
 /// The place of the only ACS capability.
@@ -125,8 +153,8 @@ fn find<A: ExtendedConfig>(access: &mut A, port: PciAddress) -> Result<u16, AcsE
     // As many as fit behind the usual space, so a loop ends.
     for _ in 0..(4096 - 0x100) / 8 {
         let head = access.read_extended(port, at)?;
-        // An empty list, or no extended space.
-        if at == 0x100 && (head == 0 || head == u32::MAX) {
+        // No extended space.
+        if head == u32::MAX {
             return Err(AcsError::Absent);
         }
         if head as u16 == ACS && found.replace(at).is_some() {
