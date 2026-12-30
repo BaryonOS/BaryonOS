@@ -80,6 +80,8 @@ pub struct Queue {
     generation: u64,
     offered: Option<u64>,
     peek: Option<Operation>,
+    /// The app sleeps until something waits for it.
+    sleeps: Option<Request>,
     items: [Option<Item>; CAPACITY],
     head: usize,
     length: usize,
@@ -144,6 +146,7 @@ impl Queue {
             generation: 1,
             offered: None,
             peek: None,
+            sleeps: None,
             items: [None; CAPACITY],
             head: 0,
             length: 0,
@@ -166,6 +169,7 @@ impl Queue {
         self.epoch += nieuw_os_surface_protocol::RESIZE_EPOCH;
         self.last_request = 0;
         self.offered = None;
+        self.sleeps = None;
     }
     pub fn cancel(&mut self, reason: CancelReason) -> Result<(), Error> {
         self.reset(reason, None)
@@ -393,6 +397,7 @@ impl Queue {
             return Ok(wire::failure(request, self.id, Error::StaleRequest));
         }
         self.last_request = request.id;
+        self.sleeps = None;
         match request.operation {
             Operation::Peek
             | Operation::PeekTheme
@@ -415,6 +420,31 @@ impl Queue {
             }
             _ => Err(Error::WrongRole),
         }
+    }
+    /// Takes the message of an app that goes to sleep. It has no answer now. `false` for
+    /// every other message, and for one that belongs to another app or an older epoch.
+    pub fn sleep(&mut self, sender: u64, bytes: &[u8]) -> bool {
+        let request = Request::decode_window(bytes, self.epoch).ok().filter(|r| {
+            r.operation == Operation::Wait
+                && sender == self.pid
+                && !self.retired
+                && r.id > self.last_request
+        });
+        if let Some(request) = request {
+            self.last_request = request.id;
+            self.sleeps = Some(request);
+        }
+        request.is_some()
+    }
+    /// The message that wakes the app, once something waits for it. `woken` ends the sleep;
+    /// until then a full queue is tried again.
+    pub fn wake(&self, focused: bool) -> Option<[u8; wire::SIZE]> {
+        let request = self.sleeps?;
+        let other_focus = request.arg0 != wire::ANY_FOCUS && request.arg0 != u64::from(focused);
+        (self.length != 0 || other_focus).then(|| wire::response(request, self.id, None))
+    }
+    pub fn woken(&mut self) {
+        self.sleeps = None;
     }
     fn offer(&mut self, request: Request) -> [u8; wire::SIZE] {
         let item = self.items[self.head];
@@ -440,6 +470,7 @@ impl Queue {
     }
     pub fn retire(&mut self) {
         self.retired = true;
+        self.sleeps = None;
         self.items = [None; CAPACITY];
         self.head = 0;
         self.length = 0;
@@ -1048,5 +1079,49 @@ mod tests {
         let key = q.refresh_for_window(&empty, false).unwrap();
         assert_eq!(key[40], 1);
         assert!(word(&key, 56) > word(&fresh, 56));
+    }
+
+    #[test]
+    fn a_sleeping_app_is_woken_once_by_input_or_another_focus() {
+        let peek = Operation::PeekLookFocus;
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        q.handle(42, &req(peek, 1, 0)).unwrap();
+        // Another app, an old request and an old epoch put nobody to sleep.
+        assert!(!q.sleep(41, &req(Operation::Wait, 2, 0)));
+        assert!(!q.sleep(42, &req(Operation::Wait, 1, 0)));
+        assert!(!q.sleep(42, &req(peek, 2, 0)));
+        assert!(q.wake(true).is_none());
+
+        assert!(q.sleep(42, &req(Operation::Wait, 2, 0)));
+        assert!(q.wake(false).is_none());
+        assert!(q.wake(true).is_some());
+        q.push(Event::PointerLeave).unwrap();
+        let wake = q.wake(false).unwrap();
+        assert_eq!(
+            wake[6..8],
+            (Operation::Wait as u16 | wire::REPLY).to_le_bytes()
+        );
+        assert_eq!(word(&wake, 8), 2);
+        assert!(wake[40..].iter().all(|b| *b == 0));
+        q.woken();
+        assert!(q.wake(true).is_none());
+
+        // Input that came before the app went to sleep wakes it too.
+        assert!(q.sleep(42, &req(Operation::Wait, 3, wire::ANY_FOCUS)));
+        assert!(q.wake(true).is_some());
+        // Every other request ends the sleep, and so do another size and the end of the app.
+        q.handle(42, &req(peek, 4, 0)).unwrap();
+        assert!(q.wake(true).is_none());
+        assert!(q.sleep(42, &req(Operation::Wait, 5, 0)));
+        q.renew();
+        assert!(q.wake(true).is_none());
+        let epoch = 7 + nieuw_os_surface_protocol::RESIZE_EPOCH;
+        let mut later = req(Operation::Wait, 1, 0);
+        assert!(!q.sleep(42, &later));
+        later[16..24].copy_from_slice(&epoch.to_le_bytes());
+        assert!(q.sleep(42, &later));
+        q.retire();
+        assert!(q.wake(true).is_none());
+        assert!(!q.sleep(42, &later));
     }
 }

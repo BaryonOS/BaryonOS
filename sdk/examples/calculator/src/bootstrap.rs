@@ -267,6 +267,40 @@ pub mod presentation {
         Some(channels)
     }
 
+    /// Between two turns of an app without work. Input wakes it, so this is only how long a
+    /// lost message can hold up the app.
+    const SLEEP_TICKS: u64 = 100;
+
+    /// Like `end_turn`, but a quiet app sleeps until init speaks or the window compositor
+    /// has input for it. `shown` is the keyboard focus the app draws, if it draws it.
+    #[allow(dead_code)] // Shared with apps that still ask at every tick.
+    pub fn end_turn_until_input(
+        quiet: bool,
+        control: ReceiveEndpoint,
+        input: &mut Input<NativeTransport>,
+        shown: Option<bool>,
+    ) -> Result<(), Error> {
+        // A session that broke here shows it again at the next peek.
+        if !quiet
+            || !supports_ipc_wait(native::abi_info()?)
+            || !input.wake_me(shown).unwrap_or(false)
+        {
+            return end_turn(quiet, control);
+        }
+        let until = native::monotonic_ticks()?
+            .checked_add(SLEEP_TICKS)
+            .ok_or(Error::InvalidReturn)?;
+        let conditions = [
+            WaitCondition::receive(control),
+            WaitCondition::receive(input.binding().receive),
+        ];
+        match native::ipc_wait(&conditions, until) {
+            Ok(_) => Ok(()),
+            // The system took the channels of a display that ended. The next peek shows it.
+            Err(_) => native::yield_now(),
+        }
+    }
+
     /// End one turn of a format app. A `quiet` turn found no input and has a
     /// complete frame on screen: it sleeps until init speaks or the next clock
     /// tick, because input has no wake-up of its own (see `idle.rs`).

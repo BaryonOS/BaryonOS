@@ -175,6 +175,24 @@ fn modifiers(bits: u16) -> KeyboardModifiers {
     }
 }
 
+/// The late answer to a `Wait`: it may stand before the answer that the app now waits for,
+/// also from the epoch before another window size. Only a hint, so it gives no error.
+pub(super) fn is_wake(message: &Received, binding: Binding, before: u64) -> bool {
+    let b = message.payload();
+    message.sender() == binding.service_pid
+        && message.tag() == TAG
+        && message.cap_count() == 0
+        && b.len() == SIZE
+        && &b[..4] == b"INP1"
+        && u16::from_le_bytes([b[4], b[5]]) == VERSION
+        && u16::from_le_bytes([b[6], b[7]]) == Operation::Wait as u16 | REPLY
+        && u64at(b, 8) != 0
+        && (u64at(b, 16) < binding.epoch || u64at(b, 16) == binding.epoch && u64at(b, 8) < before)
+        && u64at(b, 32) == binding.client_id
+        && zeros(&b[24..32])
+        && zeros(&b[40..])
+}
+
 pub(super) fn decode(
     message: &Received,
     binding: Binding,
@@ -625,6 +643,105 @@ mod tests {
                 bad.data[offset] = value;
                 assert!(themed(&bad).is_err());
             }
+        }
+    }
+    #[test]
+    fn a_wake_message_is_skipped_and_never_taken_for_an_answer() {
+        use crate::{Outgoing, Peek, RuntimeError, Session, Transport};
+        extern crate alloc;
+        use alloc::collections::VecDeque;
+
+        /// Answers a peek with "empty", with this message in front of it.
+        #[derive(Default)]
+        struct Window {
+            queue: VecDeque<Received>,
+            front: Option<Received>,
+            sent: VecDeque<Request>,
+            full: bool,
+        }
+        impl Transport for Window {
+            fn send(&mut self, _: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
+                if self.full {
+                    return Err(RuntimeError::Kernel(-8));
+                }
+                let sent = Message::decode(message.as_bytes()).unwrap();
+                let request = Request::decode_window(&sent.data[..SIZE], binding().epoch).unwrap();
+                self.sent.push_back(request);
+                if request.operation.is_peek() {
+                    self.queue.extend(self.front.take());
+                    self.queue.push_back(message_of(request));
+                }
+                Ok(())
+            }
+            fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
+                Ok(self.queue.pop_front().unwrap())
+            }
+            fn yield_now(&mut self) -> Result<(), RuntimeError> {
+                panic!("unexpected retry")
+            }
+            fn close(&mut self, _: Handle) -> Result<(), RuntimeError> {
+                Ok(())
+            }
+        }
+        fn message_of(request: Request) -> Received {
+            let mut reply = response();
+            reply.data[..SIZE].copy_from_slice(&wire::response(request, 4, None));
+            Received::from_bytes(reply.encode(), SIZE as u64).unwrap()
+        }
+        let wake = |id, epoch| Request {
+            operation: Operation::Wait,
+            id,
+            epoch,
+            arg0: 0,
+            arg1: 0,
+        };
+        let session = |front: Option<Received>| {
+            let window = Window {
+                front,
+                ..Window::default()
+            };
+            Session::new(window, binding(), 4)
+                .unwrap()
+                .with_window_look_focus()
+        };
+
+        let mut app = session(None);
+        assert_eq!(app.peek(), Ok(Peek::Empty));
+        assert_eq!(app.wake_me(Some(true)), Ok(true));
+        assert_eq!(app.wake_me(None), Ok(true));
+        app.transport.front = Some(message_of(wake(3, 7)));
+        assert_eq!(app.peek(), Ok(Peek::Empty));
+        let sent: alloc::vec::Vec<_> = app.transport.sent.iter().map(|r| (r.id, r.arg0)).collect();
+        assert_eq!(sent, [(1, 0), (2, 1), (3, wire::ANY_FOCUS), (4, 0)]);
+        app.transport.full = true;
+        assert_eq!(app.wake_me(None), Ok(false));
+
+        // One of the window size before is skipped; one that nobody asked for is not.
+        assert_eq!(
+            session(Some(message_of(wake(9, 6)))).peek(),
+            Ok(Peek::Empty)
+        );
+        for (id, epoch) in [(1, 7), (1, 8)] {
+            let mut app = session(Some(message_of(wake(id, epoch))));
+            assert!(app.peek().is_err());
+            assert!(app.is_closed());
+        }
+        // A session that peeks without the look has no compositor that would wake it.
+        let mut plain = Session::new(Window::default(), binding(), 4).unwrap();
+        assert_eq!(plain.wake_me(None), Ok(false));
+        assert!(plain.transport.sent.is_empty());
+
+        for (at, value) in [(0, 0), (4, 2), (6, 52), (24, 1), (32, 5), (40, 1), (95, 1)] {
+            let mut bad = response();
+            bad.data[..SIZE].copy_from_slice(&wire::response(wake(1, 7), 4, None));
+            assert!(is_wake(
+                &Received::from_bytes(bad.encode(), SIZE as u64).unwrap(),
+                binding(),
+                2
+            ));
+            bad.data[at] = value;
+            let bad = Received::from_bytes(bad.encode(), SIZE as u64).unwrap();
+            assert!(!is_wake(&bad, binding(), 2), "accepted byte {at}");
         }
     }
     #[test]
