@@ -260,11 +260,11 @@ class InstalledDisk(unittest.TestCase):
             base = medium.STORE_START * disk.SECTOR
             slot = (disk.MANIFEST_SECTORS + disk.IMAGE_CAPACITY_SECTORS) * disk.SECTOR
             with path.open("r+b") as target:
-                digest = runner.hashlib.sha256(target.read(base + disk.SECTOR))
+                digest = runner.hashlib.sha256(target.read(base + disk.HEADER_SECTORS * disk.SECTOR))
                 target.seek(base + disk.INBOX_MANIFEST * disk.SECTOR)
                 digest.update(target.read(2 * slot))
                 target.seek(base + disk.HEADER_COPY * disk.SECTOR)
-                digest.update(target.read(disk.SECTOR))
+                digest.update(target.read(disk.HEADER_SECTORS * disk.SECTOR))
                 proof = bytearray(manifest)
                 struct.pack_into("<IIQ", proof, 12, 4, digest.digest_size, 7)
                 proof[36:68] = runner.hashlib.sha256(digest.digest()).digest()
@@ -398,6 +398,8 @@ class InstalledDisk(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, \
                 unittest.mock.patch.object(runner.install_disk, "INBOX_MANIFEST", 12), \
                 unittest.mock.patch.object(disk, "IMAGE_CAPACITY_SECTORS", 2), \
+                unittest.mock.patch.object(disk, "MANIFEST_SECTORS", 7), \
+                unittest.mock.patch.object(disk, "SLOT_A_MANIFEST", 1), \
                 unittest.mock.patch.object(disk, "RECOVERY_INBOX_MANIFEST", 15), \
                 unittest.mock.patch.object(disk, "RECOVERY_0_MANIFEST", 30), \
                 unittest.mock.patch.object(runner.shutil, "copyfile", side_effect=AssertionError("disk clone")):

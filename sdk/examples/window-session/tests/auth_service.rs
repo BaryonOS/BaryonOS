@@ -103,6 +103,7 @@ struct World {
     outstanding: Option<(usize, u64, Vec<u8>)>,
     entropy: Option<u64>,
     branch: Option<Branch>,
+    recovery_copy: bool,
     /// Operations of the TPM since the start, and what happens at one of them.
     operations: usize,
     event: Option<(usize, Event)>,
@@ -283,6 +284,9 @@ impl Machine for Clock {
     }
     fn branch(&mut self) -> Option<Branch> {
         self.0.borrow().branch
+    }
+    fn recovery_copy(&mut self) -> bool {
+        self.0.borrow().recovery_copy
     }
 }
 
@@ -514,6 +518,7 @@ fn new<T: Chip>(tpm: T) -> Computer<T> {
         outstanding: None,
         entropy: Some(0),
         branch: Some(Branch::Closed),
+        recovery_copy: false,
         operations: 0,
         event: None,
         steps: 0,
@@ -551,7 +556,7 @@ impl<T: Chip> Computer<T> {
         let decoded = replies.iter().map(|reply| {
             let (_, id, status, seen, extra) = wire::decode_reply(reply).expect("a reply");
             // This service has no Key Service and no public secret.
-            assert_eq!(seen.flags & !wire::UPDATE_TRIAL, 0);
+            assert_eq!(seen.flags & !(wire::UPDATE_TRIAL | wire::RECOVERY_COPY), 0);
             let extra = extra.to_vec();
             Answer {
                 id,
@@ -785,6 +790,53 @@ fn a_trial_start_signs_in_and_makes_no_account() {
         computer.world.borrow_mut().now += 100 * HZ;
         computer.sign_in(account, Method::Password, PASSWORD);
     }
+}
+
+/// The value for the page permits nothing: whatever the kernel says, the TPM of a start
+/// of the recovery copy gives no key.
+#[test]
+fn the_recovery_copy_signs_nobody_in_whatever_the_kernel_says() {
+    let mut computer = new(Model::default());
+    let (account, key) = computer.first_use();
+    for (branch, recovery_copy) in [
+        (None, true),
+        (None, false),
+        (Some(Branch::Closed), false),
+        (Some(Branch::Closed), true),
+        (Some(Branch::Open), true),
+    ] {
+        {
+            let mut world = computer.world.borrow_mut();
+            (world.branch, world.recovery_copy) = (branch, recovery_copy);
+        }
+        computer.restart();
+        computer.tpm.phase = Some([0x5A; 32]);
+        assert_eq!(computer.list(), Ok(vec![(account, NAME.to_vec())]));
+        for (method, secret, refused) in [
+            // The TPM says this, not the value of the kernel.
+            (
+                Method::Password,
+                PASSWORD,
+                (wire::LOCKED, vec![Cause::NotApproved as u8]),
+            ),
+            (Method::Recovery, &key[..], (wire::INVALID, vec![])),
+        ] {
+            let answer = computer.verify(account, method, secret);
+            let got = (answer.status, answer.extra);
+            assert_eq!(got, refused, "{branch:?} {recovery_copy}");
+            let told = answer.seen.flags & wire::RECOVERY_COPY != 0;
+            assert_eq!(told, recovery_copy);
+            computer.world.borrow_mut().now += 1000 * HZ;
+        }
+    }
+    // The account still works in an ordinary start.
+    {
+        let mut world = computer.world.borrow_mut();
+        (world.branch, world.recovery_copy) = (Some(Branch::Closed), false);
+    }
+    computer.restart();
+    computer.tpm.phase = None;
+    assert!(computer.is_whole());
 }
 
 /// The kernel confirms an update only while this holds.

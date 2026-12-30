@@ -278,8 +278,9 @@ fn orbit_windows_counts_open_slots_including_minimized_and_has_no_hidden_targets
     );
     scene.shell.lock();
     assert!(find(&nodes(&scene), sem1::WINDOWS).is_none());
+    // The app buttons become signs before Windows gives way.
     let scaled = Scene::with_apps(1920, 1080, 2, &[1, 2, 3]).unwrap();
-    assert!(find(&nodes(&scaled), sem1::WINDOWS).is_none());
+    assert!(find(&nodes(&scaled), sem1::WINDOWS).is_some());
     let narrow = Scene::with_apps(800, 500, 1, &[1, 2, 3, 4, 5, 6]).unwrap();
     assert!(!nodes(&narrow).iter().any(|n| n.label == label));
 }

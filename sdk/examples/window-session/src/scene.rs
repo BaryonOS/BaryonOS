@@ -2436,7 +2436,7 @@ impl Scene {
             Event::Key(key) if key.action != KeyAction::Release => {
                 key.key == PhysicalKey::Menu
                     || (key.key == PhysicalKey::F10 && !key.modifiers.shift())
-                    || (key.key == PhysicalKey::I && desktop_shortcut(key))
+                    || (matches!(key.key, PhysicalKey::I | PhysicalKey::S) && desktop_shortcut(key))
             }
             Event::Mouse { input, x, y } if input.buttons.left() && input.changed.left() => {
                 if self.on_app_board(x, y) {
@@ -2445,6 +2445,7 @@ impl Scene {
                 let orbit = self.orbit();
                 (self.header().contains(x as i32, y as i32) && x > self.width - 60 * self.scale)
                     || orbit.settings.contains(x as i32, y as i32)
+                    || orbit.quick.contains(x as i32, y as i32)
                     || orbit.power.contains(x as i32, y as i32)
                     || (self.shell.front().is_none() && orbit.keyboard.contains(x as i32, y as i32))
             }

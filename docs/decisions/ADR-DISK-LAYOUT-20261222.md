@@ -38,3 +38,11 @@ The contents of the store and of the volume do not change; their first sector is
 - The write right of the installer is not designed yet.
 
 **Rollback:** Revert the loader and kernel parts together. Separate drives keep working with either version; a disk that was installed with this layout then does not open its volume.
+
+## Amendment of 24 December 2026: size of the update store
+
+Source: Builder's answer on [issue #1755](https://github.com/BaryonOS/BaryonOS/issues/1755#issuecomment-8028175208). It replaces the size of the update store in the table under Layout.
+
+The update store has 196,672 sectors of 512 bytes instead of 196,652, because it now has layout version 3 with the magic `BOSSLOT1`. Rounded up to 1 MiB, the partition keeps its size, and the data volume keeps its place. Every range in the store now starts and ends on 4,096 bytes, so on a disk that our installer made, a power cut during a write to one range does not reach its neighbour when the disk writes 4,096 bytes at a time. This follows from the layout; no power cut was tried on a disk with blocks of 4,096 bytes. The loader also accepts a store that starts at another sector, from sector 34 on, and there it does not hold. The reason and the other numbers are in the amendment of the same date in ADR-B03-RECOVERY-SLOTS-20261222.
+
+A disk that was installed with the older store does not start with the new loader. The installer recognises only its own layout of the store, so it also refuses such a disk as not empty, even when that installation never ran. The disk must be erased with another tool first. No release with the older store was published. Disks with logical sectors of 4,096 bytes stay unsupported.

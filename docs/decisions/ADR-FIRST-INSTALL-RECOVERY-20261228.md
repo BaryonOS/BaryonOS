@@ -20,7 +20,7 @@ Loss of A before such an update therefore left no independent recovery image.
 2. The copied source remains in the target recovery inbox. Both recovery slots are
    initially zero; neither the installer service nor a host fixture populates them.
    The medium record retains its shape and offsets, with its exact payload count
-   increased to 196624 sectors. A separate retained padding page permits aligned
+   increased to 196640 sectors. A separate retained padding page permits aligned
    firmware reads of every valid range; it is not part of the authenticated payload.
 3. During authenticated first registration, after the final TPM anchor proof and
    before removing `PENDING`, the loader requires a fully verified recovery slot at
@@ -36,6 +36,11 @@ Loss of A before such an update therefore left no independent recovery image.
    introduce a new background recovery-repair operation.
 5. The update-service grant still ends before the recovery slots. Only the loader
    writes them. No additional application, kernel or service permission is granted.
+
+**Amendment of 30 December 2026 (Builder workstream):** the last sentence of item 4 is
+replaced for a computer that completed its registration. The loader may restore a missing
+recovery image from the recovery inbox, under the conditions of item 10 of
+ADR-B03-RECOVERY-SLOTS-20261222. During registration item 4 stays as it is.
 
 ## Verification requirements
 

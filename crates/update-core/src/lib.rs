@@ -30,7 +30,10 @@ pub mod trial_tpm;
 pub const SECTOR: usize = 512;
 pub const MANIFEST_MAGIC: [u8; 8] = *b"BOSMAN01";
 pub const MANIFEST_LEN: usize = 3500;
-pub const MANIFEST_SECTORS: u32 = 7;
+/// What a manifest takes on the disk: whole blocks of 4096 bytes.
+pub const MANIFEST_SECTORS: u32 = 8;
+/// The sectors of those that hold bytes of the manifest.
+pub const MANIFEST_CONTENT_SECTORS: u32 = MANIFEST_LEN.div_ceil(SECTOR) as u32;
 /// Canonical signed region: everything before the signatures.
 pub const SIGNED_LEN: usize = 84;
 pub const ED25519_SIGNATURE: usize = 64;
@@ -56,11 +59,13 @@ pub const FORMAT_VERSION: u32 = 1;
 pub const IMAGE_CAPACITY_SECTORS: u32 = 32768;
 pub const MAX_IMAGE_LEN: u32 = IMAGE_CAPACITY_SECTORS * SECTOR as u32;
 
-pub const STORE_MAGIC: [u8; 8] = *b"NOSSLOT1";
-pub const STORE_VERSION: u32 = 2;
+pub const STORE_MAGIC: [u8; 8] = *b"BOSSLOT1";
+pub const STORE_VERSION: u32 = 3;
 /// Fixed slot table (sectors). The header repeats it; decoders check equality.
+/// Only the first sector of a header has content.
+pub const HEADER_SECTORS: u32 = 8;
 pub const HEADER_SECTOR: u32 = 0;
-pub const SLOT_A_MANIFEST: u32 = 1;
+pub const SLOT_A_MANIFEST: u32 = HEADER_SECTOR + HEADER_SECTORS;
 pub const SLOT_A_IMAGE: u32 = SLOT_A_MANIFEST + MANIFEST_SECTORS;
 pub const SLOT_B_MANIFEST: u32 = SLOT_A_IMAGE + IMAGE_CAPACITY_SECTORS;
 pub const SLOT_B_IMAGE: u32 = SLOT_B_MANIFEST + MANIFEST_SECTORS;
@@ -79,7 +84,23 @@ pub const RECOVERY_1_IMAGE: u32 = RECOVERY_1_MANIFEST + MANIFEST_SECTORS;
 /// lost is still found, so recovery stays reachable. It only locates the store;
 /// its slot hint is never read.
 pub const HEADER_COPY_SECTOR: u32 = RECOVERY_1_IMAGE + IMAGE_CAPACITY_SECTORS;
-pub const STORE_SECTORS: u32 = HEADER_COPY_SECTOR + 1;
+pub const STORE_SECTORS: u32 = HEADER_COPY_SECTOR + HEADER_SECTORS;
+// No two ranges share a block of 4096 bytes: a cut in a write to one cannot harm
+// the other. The ranges follow each other, so their lengths are enough.
+const _: () = assert!(
+    HEADER_SECTORS.is_multiple_of(8)
+        && MANIFEST_SECTORS.is_multiple_of(8)
+        && IMAGE_CAPACITY_SECTORS.is_multiple_of(8)
+        && HEADER_SECTOR.is_multiple_of(8)
+        && STORE_SECTORS.is_multiple_of(8)
+);
+const _: () = assert!(MANIFEST_CONTENT_SECTORS <= MANIFEST_SECTORS);
+
+/// The bytes of a manifest in its sector `index`, below `MANIFEST_CONTENT_SECTORS`.
+pub fn manifest_part(index: u32) -> core::ops::Range<usize> {
+    let start = index as usize * SECTOR;
+    start..(start + SECTOR).min(MANIFEST_LEN)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reject {
@@ -691,12 +712,21 @@ mod tests {
     }
 
     #[test]
+    fn the_parts_of_a_manifest_end_at_its_last_byte() {
+        assert_eq!((MANIFEST_CONTENT_SECTORS, MANIFEST_SECTORS), (7, 8));
+        let parts = (0..MANIFEST_CONTENT_SECTORS).map(manifest_part);
+        let bytes: [u8; MANIFEST_LEN] = core::array::from_fn(|i| i as u8);
+        assert_eq!(manifest_part(6), 3072..3500);
+        assert!(parts.flat_map(|part| &bytes[part]).eq(&bytes));
+    }
+
+    #[test]
     fn header_round_trips_and_pins_the_fixed_table() {
         let header = Header {
             active: 1,
             generation: 7,
         };
-        assert_eq!([manifest_sector(0), manifest_sector(1)], [1, 32_776]);
+        assert_eq!([manifest_sector(0), manifest_sector(1)], [8, 32_784]);
         let bytes = header.encode();
         assert_eq!(Header::decode(&bytes), Ok(header));
         let mut bad_active = bytes;
@@ -708,18 +738,18 @@ mod tests {
         let mut tail = bytes;
         tail[511] = 1;
         assert_eq!(Header::decode(&tail), Err(Reject::Format));
-        assert_eq!(SLOT_A_IMAGE, 8);
-        assert_eq!(SLOT_B_MANIFEST, 32776);
-        assert_eq!(INBOX_IMAGE, 65558);
+        assert_eq!(SLOT_A_IMAGE, 16);
+        assert_eq!(SLOT_B_MANIFEST, 32_784);
+        assert_eq!(INBOX_IMAGE, 65_568);
         // The update service's grant ends exactly where recovery slot 0 starts.
-        assert_eq!(SERVICE_SECTORS, 131_101);
+        assert_eq!(SERVICE_SECTORS, 131_112);
         assert_eq!(recovery_manifest_sector(0), SERVICE_SECTORS);
-        assert_eq!(recovery_manifest_sector(1), 163_876);
+        assert_eq!(recovery_manifest_sector(1), 163_888);
         assert_eq!(
             recovery_image_sector(1) + IMAGE_CAPACITY_SECTORS,
             HEADER_COPY_SECTOR
         );
-        assert_eq!(STORE_SECTORS, 196_652);
+        assert_eq!(STORE_SECTORS, 196_672);
         // A header of the first layout is refused, not reinterpreted.
         let mut version_1 = bytes;
         version_1[8] = 1;

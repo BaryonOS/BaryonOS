@@ -200,11 +200,11 @@ catalog! {
     editor_close_app: "Close app", "App sluiten";
     editor_save_or_discard: "Save or discard your changes.", "Sla je wijzigingen op of verwerp ze.";
     editor_save_or_return: "Save your changes or go back.", "Sla je wijzigingen op of ga terug.";
-    kept_title: "Unsaved text found", "Unsaved text found";
-    kept_why: "Files stopped before this was saved. Discarding cannot be undone.", "Files stopped before this was saved. Discarding cannot be undone.";
-    kept_changed: "The saved file was changed later. Discarding cannot be undone.", "The saved file was changed later. Discarding cannot be undone.";
-    kept_missing: "This text has no saved file. Discarding cannot be undone.", "This text has no saved file. Discarding cannot be undone.";
-    kept_discard: "Discard text", "Discard text";
+    kept_title: "Unsaved text found", "Niet-opgeslagen tekst gevonden";
+    kept_why: "Files stopped before this was saved. Discarding cannot be undone.", "De app stopte vóór het opslaan. Weggooien is definitief.";
+    kept_changed: "The saved file was changed later. Discarding cannot be undone.", "Het opgeslagen bestand is later gewijzigd. Weggooien is definitief.";
+    kept_missing: "This text has no saved file. Discarding cannot be undone.", "Deze tekst heeft geen opgeslagen bestand. Weggooien is definitief.";
+    kept_discard: "Discard text", "Tekst weggooien";
     fs_unreadable_name: "Unreadable name", "Naam niet leesbaar";
     fs_item: "Document · On this device", "Document · Op dit apparaat";
     fs_view_versions: "View versions", "Versies bekijken";
@@ -445,14 +445,14 @@ catalog! {
     usb_later: "There is nothing you can change now. A later version of Baryon OS may support this computer.", "Je kunt er nu niets aan veranderen. Een latere versie van Baryon OS ondersteunt deze computer misschien wel.";
     usb_off_compact: "USB is off. Settings tells you why.", "USB is uit. In Instellingen staat waarom.";
     usb_u0_why: "USB is off. The reason is not known.", "USB is uit. De reden is niet bekend.";
-    usb_u1_why: "This computer does not offer that protection. It may be turned off, or it may be missing.", "Deze computer biedt die bescherming niet aan. Ze kan uit staan of ontbreken.";
-    usb_u1_do: "Open the settings of the computer (firmware) and turn on VT-d for Intel, or IOMMU for AMD. If you cannot find it, ask the maker of the computer.", "Open de instellingen van de computer (firmware) en zet VT-d (Intel) of IOMMU (AMD) aan. Kun je dit niet vinden, vraag het dan aan de fabrikant van de computer.";
+    usb_u1_why: "This computer does not offer that protection. It may be turned off, or it may be missing.", "Deze computer biedt die bescherming niet aan. Misschien staat ze uit, misschien ontbreekt ze.";
+    usb_u1_do: "Open the settings of the computer (firmware) and turn on VT-d for Intel, or IOMMU for AMD. If you cannot find it, ask the maker of the computer.", "Open de instellingen van de computer (firmware) en zet VT-d (Intel) of IOMMU (AMD) aan. Kun je dit niet vinden, vraag het dan aan de maker van de computer.";
     usb_u2_why: "Baryon OS does not know the protection in this computer yet.", "Baryon OS kent de bescherming in deze computer nog niet.";
     usb_u3_why: "In this computer USB may share that protection with the screen. Baryon OS cannot separate them yet.", "In deze computer deelt USB die bescherming mogelijk met het scherm. Baryon OS kan ze nog niet scheiden.";
     usb_u4_why: "The firmware of this computer keeps a part of the memory for another device or for itself. Baryon OS cannot separate that safely.", "De firmware van deze computer houdt een deel van het geheugen vrij voor een ander apparaat of voor zichzelf. Baryon OS kan dat niet veilig scheiden.";
     usb_u5_why: "The protection in this computer does not do everything Baryon OS needs.", "De bescherming in deze computer doet niet alles wat Baryon OS nodig heeft.";
     usb_u6_why: "That protection is already in use, and Baryon OS does not take it over.", "Die bescherming is al in gebruik en Baryon OS neemt haar niet over.";
-    usb_u7_why: "USB is off, because the firmware did not hand over the USB ports.", "USB is uit, omdat de firmware de USB-poorten niet heeft vrijgegeven.";
+    usb_u7_why: "USB is off, because the firmware did not hand over the USB ports.", "USB is uit, omdat de firmware de USB-poorten niet heeft overgedragen.";
     usb_u8_why: "USB is off. The USB ports of this computer are connected in a way Baryon OS does not support yet.", "USB is uit. De USB-poorten van deze computer zijn aangesloten op een manier die Baryon OS nog niet ondersteunt.";
     usb_u9_why: "Baryon OS found no USB ports of a kind that it supports.", "Baryon OS heeft geen USB-poorten gevonden van een soort die het ondersteunt.";
     usb_u10_why: "The same protection would stop the drive that Baryon OS runs from.", "Dezelfde bescherming zou de schijf stoppen waarvan Baryon OS draait.";
@@ -525,6 +525,7 @@ catalog! {
     storage_scope: "Open your documents in Files.", "Open je documenten in Bestanden.";
     temporary: "These choices are lost after restart.", "Deze keuzes gaan verloren na een herstart.";
     saved: "These choices are kept after restart.", "Deze keuzes blijven na een herstart bewaard.";
+    none_saved: "No choices are saved yet.", "Er zijn nog geen keuzes bewaard.";
     no_access: "Access information is unavailable.", "Toegangsgegevens zijn nu niet beschikbaar.";
     identity: "Baryon OS · Orbital v2 · Native Rust", "Baryon OS · Orbital v2 · Native Rust";
     no_settings: "These settings are unavailable.", "Deze instellingen zijn nu niet beschikbaar.";
@@ -901,6 +902,7 @@ catalog! {
     fs_copy_ungrouped: "Copy saved, but it may not be in the same project.", "Kopie opgeslagen, maar misschien niet in hetzelfde project.";
     fs_copy_ungrouped_compact: "Copy saved. Check its project.", "Kopie bewaard. Controleer project.";
     fs_answer_unknown: "It is not known whether the last change was stored.", "Het is onbekend of de laatste wijziging is opgeslagen.";
+    fs_no_versions: "No earlier versions yet.", "Nog geen eerdere versies.";
     calculator_memory: "Memory", "Geheugen";
     calculator_memory_empty: "Nothing in memory", "Niets in het geheugen";
     calculator_memory_store: "Store", "Opslaan";
@@ -981,6 +983,8 @@ catalog! {
     after_update_group: "After the update", "Na de update";
     updated: "Baryon OS was updated.", "Baryon OS is bijgewerkt.";
     updated_keep: "Signing in keeps the update.", "Als je je aanmeldt, blijft de update behouden.";
+    system_damaged: "Baryon OS is damaged", "Baryon OS is damaged";
+    system_damaged_why: "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.", "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.";
 }
 
 /// The words of the current language. Read them again for every frame.

@@ -1412,16 +1412,24 @@ tar() { echo extracted; exit 99; }
             'test -s "$scan/EFI/BOOT/BOOTX64.EFI"',
             'cp "$product/s2.elf" "$product/i2.elf" "$product/a2.elf" "$scan/"',
             scan,
-            "# The same journey with the random sources of a computer, and the refusals when one of them fails.",
-            command.replace("nvme ", "nvme --computer --timeout 500 "),
         ])
         upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
         self.assertLess(steps.index(account), steps.index(upload))
-        report = "build/a/run/installer-kernel/account.json"
+        # One day of use on that same installation, with its own report.
+        day = steps[steps.index(account) + 1]
+        self.assertEqual(day["run"], "python3 -B -u tools/run_installed_day.py")
+        self.assertEqual(day["if"], "${{ !cancelled() && steps.account.outcome == 'success' }}")
+        self.assertFalse(day.get("continue-on-error"))
+        self.assertEqual(day["env"], {"NOS_BUILD_DIR": account["env"]["NOS_BUILD_DIR"]})
+        # The same installation with the random sources of a computer comes after it.
+        computer = steps[steps.index(day) + 1]
+        self.assertEqual(computer["run"], command.replace("--account --target nvme", "--computer --account --target nvme --timeout 500"))
+        self.assertEqual((computer["if"], computer["env"]), (day["if"], account["env"]))
+        self.assertFalse(computer.get("continue-on-error"))
+        reports = [f"build/a/run/installer-kernel/{name}.json" for name in ("account", "account-computer", "day")]
         for key in ("path", "required-paths"):
             self.assertEqual([path for path in upload["with"][key].splitlines()
-                              if path.startswith("build/a/")],
-                             [report, report.replace("account", "account-computer")])
+                              if path.startswith("build/a/")], reports)
 
     def test_nightly_account_inventory_failure_stops_before_boot(self):
         job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["desktop"]
@@ -2587,6 +2595,24 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         for name in files:
             with self.subTest(file=name):
                 self.assertEqual(sum(fnmatch.fnmatchcase(name, pattern) for pattern in patterns), 1)
+
+    def test_every_host_test_file_runs(self):
+        """A file in tests/ that no workflow names goes stale unseen (#2293)."""
+        # Only what a step runs counts: not a path filter, a comment or the tests/ of another directory.
+        scripts = [step["run"] for path in (ROOT / ".github/workflows").glob("*.yml")
+                   for job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].values()
+                   for step in job.get("steps", []) if "run" in step]
+        patterns = set()
+        for script in scripts:
+            text = re.sub(r"(?m)^\s*#.*$", "", script)
+            patterns.update(re.findall(r"(?<![\w./-])tests[./](test_\w+)", text))
+            patterns.update(re.findall(r"-s tests -p ['\"]?(test_[^\s'\"]+)\.py", text))
+            for names in re.findall(r"for pattern in(.*?); do\n\s*coverage run [^\n]* -s tests ", text, re.DOTALL):
+                patterns.update(re.findall(r"(test_[^\s'\"]+)\.py", names))
+        self.assertGreater(len(patterns), 40)
+        forgotten = [path.name for path in sorted((ROOT / "tests").glob("test*.py"))
+                     if not any(fnmatch.fnmatchcase(path.stem, pattern) for pattern in patterns)]
+        self.assertEqual(forgotten, [])
 
     def test_host_python_lane_contract_rejects_weakened_steps(self):
         """The lane pin fails for a dropped command, a backgrounded tools/tests run, a bare wait, a
@@ -4524,7 +4550,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
           fi
         }
         """
-        for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link"):
+        for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link",
+                        "--features sign-in", "--features inter-atlas,", "ui/native/"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
@@ -4541,7 +4568,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                 for line in calls:
                     app = "materiaal/" in line or "calculator/" in line
                     target = "target-apps" if app else "target"
-                    self.assertEqual(line.split()[0], "target-assist" if "--features assist-link" in line else target)
+                    feature = re.search("--features (assist-link|sign-in|inter-atlas)", line)
+                    self.assertEqual(line.split()[0], "target-assist" if feature else target)
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
         step = self.step("host-checks", "scene-host.txt")
@@ -4554,6 +4582,9 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         for evidence, manifest, features in (
             ("scene-host.txt", scene, []),
             ("scene-host-assist.txt", scene, ["--features", "assist-link"]),
+            ("scene-host-sign-in.txt", scene, ["--lib", "--features", "sign-in,project-keys"]),
+            ("graphics-host-atlas.txt", "ui/graphics/Cargo.toml", ["--lib", "--features", "inter-atlas,compact-atlas"]),
+            ("ui-host-atlas.txt", "ui/native/Cargo.toml", ["--test", "library_contract", "--features", "inter-atlas"]),
             ("graphics-host.txt", "ui/graphics/Cargo.toml", []),
             ("$crate-host.txt", "sdk/examples/$crate/Cargo.toml", []),
         ):
@@ -4572,7 +4603,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 7 * len(CHECKED_HOST_PROFILE) + len(cold))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 10 * len(CHECKED_HOST_PROFILE) + len(cold))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]

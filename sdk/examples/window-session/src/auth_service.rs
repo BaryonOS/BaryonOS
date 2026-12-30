@@ -127,6 +127,9 @@ pub trait Machine: keyring_core::EntropySource {
     /// Of the running boot, so that first use can refuse before it shows a recovery key.
     /// The TPM decides: an enrolment reads PCR 13 itself.
     fn branch(&mut self) -> Option<Branch>;
+    /// The recovery copy runs because no installed copy can start. Only for the page
+    /// that says so: nothing is refused or permitted for it.
+    fn recovery_copy(&mut self) -> bool;
 }
 
 /// An unlock that init has not confirmed.
@@ -365,11 +368,13 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     /// `hz`: the ticks in a second.
     pub fn new(hz: u64, records: R, screen: S, session: I, mut machine: M) -> Self {
         let trial = machine.branch() == Some(Branch::Open);
+        let recovery_copy = machine.recovery_copy();
         Self {
             desk: Desk {
                 service: Service::new(hz, 0, false)
                     .without_keys()
-                    .in_update_trial(trial),
+                    .in_update_trial(trial)
+                    .in_recovery_copy(recovery_copy),
                 records,
                 screen,
                 session,
