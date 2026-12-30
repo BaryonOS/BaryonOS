@@ -369,6 +369,10 @@ class InstalledDisk(unittest.TestCase):
         pending = shown(0) + served + shown(runner.net.UNAVAILABLE)
         retry = b"WINDOW:SETTINGS:SERVED:00000000000000000003\n"
         committed = shown(runner.net.SHOWN | runner.run_settings.settings_value(1, False, 125))
+        self.assertEqual(runner.check_start_settings(pending + retry + committed),
+                         {"saw_unavailable": True, "final": "committed"})
+        self.assertEqual(runner.check_start_settings(served + confirmed),
+                         {"saw_unavailable": False, "final": "defaulted"})
         for transcript in (served + committed, shown(0) + served + confirmed,
                        pending + retry + committed, pending + retry + confirmed):
             runner.check_start_settings(transcript)
@@ -401,7 +405,7 @@ class InstalledDisk(unittest.TestCase):
             one = unittest.mock.Mock(directory=path.parent, target=path, transport="virtio")
 
             def starts(change=None, on="disk", token=True, source=None, preseed=False, install=True, prefix="",
-                       account=False, different=False, missing_settings=None):
+                       account=False, different=False, missing_settings=None, missing_log=None):
                 content = bytearray(60 * 512)
                 content[13 * 512] = token
                 release = bytearray(manifest)
@@ -424,7 +428,11 @@ class InstalledDisk(unittest.TestCase):
                         transcript = runner.SETTINGS_SERVED + b"\n"
                         if name != missing_settings:
                             transcript += b"WINDOW:SETTINGS:SHOWN:%020d\n" % runner.net.RELINK_SHOWN
-                        (path.parent / retained[name]).write_bytes(transcript)
+                        log = path.parent / retained[name]
+                        if name == missing_log:
+                            log.unlink(missing_ok=True)
+                        else:
+                            log.write_bytes(transcript)
                     with path.open("r+b") as file:
                         file.seek(13 * 512)
                         file.write(bytes(512))
@@ -438,7 +446,14 @@ class InstalledDisk(unittest.TestCase):
                             file.write(b"x")
 
                 one.start.side_effect = boot
-                digest = runner.first_starts(one, layout, prefix=prefix, account=account)
+                report = {}
+                digest = runner.first_starts(one, layout, prefix=prefix, account=account, report=report)
+                if account:
+                    self.assertEqual(report["start_settings"], {
+                        name: {"saw_unavailable": False, "final": "defaulted"} for name in retained
+                    })
+                else:
+                    self.assertNotIn("start_settings", report)
                 self.assertEqual(digest, runner.hashlib.sha256(b"alt" if different else image).hexdigest())
                 self.assertEqual(seen, [token, False])
                 self.assertEqual(list(retained), [prefix + "disk", prefix + "disk-again"])
@@ -453,8 +468,10 @@ class InstalledDisk(unittest.TestCase):
             starts(preseed=True)
             starts(account=True)
             for name in ("disk", "disk-again"):
-                with self.subTest(name=name), self.assertRaisesRegex(ValueError, "settings"):
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, rf"^{name}: .*settings"):
                     starts(account=True, missing_settings=name)
+                with self.subTest(missing_log=name), self.assertRaisesRegex(ValueError, rf"^{name}: cannot read settings"):
+                    starts(account=True, missing_log=name)
             starts(different=True)  # The standalone installer probe has its own recovery kernel.
             with self.assertRaisesRegex(ValueError, "recovery kernel"):
                 starts(account=True, different=True)
