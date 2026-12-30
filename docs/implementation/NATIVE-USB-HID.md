@@ -15,14 +15,13 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
   between, a second function of the same device, and a switch that shows more than one
   downstream port. So is every bridge on a computer with an
   AMD IOMMU, or when the loader does not know the buses.
-- USB stays off when the kernel uses an NVMe disk that can be behind the same unit. That
-  disk has no memory of its own in the IOMMU yet, so the computer would not start.
+- With an NVMe disk that the kernel uses, USB works only when both are on PCI bus 0 and
+  behind the same unit. Each has its own memory there. When one of them is behind a bridge,
+  or the disk is not clearly behind that unit, USB stays off.
 - USB works only behind an IOMMU that can contain the controller. Intel: one unit clearly
   stands before it, and no other device behind that unit has reserved memory. AMD: exactly
   one unit and no memory definitions. Otherwise USB stays off and the computer starts as
   before.
-- USB stays off when the kernel uses an NVMe disk that can be behind the same unit. That
-  disk has no memory of its own in the IOMMU yet, so the computer would not start.
 - There are no interrupts. The 100 Hz timer polls the controller.
 - Keyboards and mice work only through the HID boot protocol.
 - USB storage and every other kind of device are refused.
