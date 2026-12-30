@@ -444,7 +444,9 @@ impl Scene {
             }
             let mut selected = None;
             for (area, notice) in self.visible_notices() {
-                let id = MESSAGE + notice.source;
+                // The number after the last app is that of the switcher, so this
+                // message has the free one before the clipboard.
+                let id = MESSAGE + notice.source % super::notices::LOST_CHANGE;
                 let mut states = States::ENABLED;
                 if notice.selected {
                     states = states | States::SELECTED;
