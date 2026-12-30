@@ -2375,15 +2375,21 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         cargo = command.index("cargo")
         self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]), CHECKED_HOST_PROFILE)
         self.assertEqual(command[cargo:cargo + 5], ["cargo", "+1.100.0", "llvm-cov", "nextest", "--locked"])
-        # The runner must see all packages without default filters, config overrides or retries.
+        # The only override changes order. All packages still run without default filters or retries.
         packages = command[cargo + 5:command.index("--cobertura")]
         self.assertEqual(packages[::2], ["-p"] * len(packages[1::2]))
         clippy, = (shlex.split(line) for line in lines if "clippy --locked -p boot-protocol" in line)
         self.assertEqual(packages, clippy[clippy.index("--locked") + 1:clippy.index("--all-targets")])
         self.assertIn("config=$(mktemp --suffix=.toml)", step["run"])
+        marker = """cat >"$config" <<'PRIORITY'"""
+        self.assertIn(marker, step["run"])
+        config = step["run"].split(marker, 1)[1].split("\nPRIORITY", 1)[0]
+        self.assertEqual(tomllib.loads(config), {"profile": {"default": {"overrides": [
+            {"filter": "package(=update-core) | package(=volume-core)", "priority": 1},
+        ]}}})
         self.assertEqual(command[command.index("--cobertura"):], [
             "--cobertura", "--output-path", "build/coverage-raw/rust-cobertura.xml",
-            "--config-file", "$config", "--user-config-file", "$config", "--ignore-default-filter",
+            "--config-file", "$config", "--user-config-file", "none", "--ignore-default-filter",
             "--test-threads=4", "--retries", "0", "--no-fail-fast", "--status-level", "skip", "--no-tests=fail",
         ])
         # tests/crash.rs is compiled out of the coverage run, so this step must run it with the same checks.
