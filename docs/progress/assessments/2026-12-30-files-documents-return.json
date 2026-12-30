@@ -1,9 +1,9 @@
 {
   "date": "2026-12-30",
-  "source_commit": "139d6d8faeff15800ef8e555109218de9c8dd090",
+  "source_commit": "deea67e45755224917d0e41fbe8c4d64faacbb27",
   "assessment_basis": "parent_commit",
   "branch": "codex/files-documents-return",
   "task": "Browse filtered Files results and return to all documents",
   "previous_score": 49,
-  "summary": "49/100 unchanged. In a wide Files window, Documents clears search and project filters and refreshes the authorised list. Pointer, keyboard and semantic activation retained read-only access. Stale activation made no request. Down from Search focuses the first result. Up and Down keep the focused result visible without opening it or requesting content. The new host regression failed on the previous controller and passed with this change. All 389 host tests passed. Files verification measured 196555 code bytes on this source and with the private heap change. Installed arrow navigation remains unverified."
+  "summary": "49/100 unchanged. In a wide Files window, Documents clears search and project filters. A cleared query returns focus to Search. Clearing only a project filter returns focus to Projects. Down selects the first result. Arrows scroll without opening a file or requesting content. Compact search results share the current revision and permitted size with SEM1, omitting stale values. The previous focus and missing compact value each failed their regression before correction. All 389 host tests passed including the original display fingerprints. Files verification measured 196579 code bytes both directly and with the integrated heap and graphics changes. Installed focus and arrow behaviour remain unverified."
 }
