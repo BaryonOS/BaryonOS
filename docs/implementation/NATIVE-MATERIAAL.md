@@ -114,8 +114,9 @@ The supervisor protocol remains the existing SYSTEM tag: READY1 is only
 metadata/ELF ready, GO2 starts service use, STOP5 is an explicit supervisor
 request, STOP_REFUSED6 replies when dirty/saving, and DONE3 follows only
 clean/idle plus cleanup. The exact kernel sender, zero capabilities and a
-1-B payload are mandatory. No silent discard, autosave or change of PID/epoch
-authority through payloads.
+1-B payload are mandatory. No silent discard, save or change of PID/epoch
+authority through payloads. Unsaved text is kept beside the document, see
+[below](#unsaved-text-after-a-power-cut-2258).
 
 #### Unsaved work during a window session (FR-S04)
 
@@ -133,6 +134,49 @@ their own state. Cancel returns to the draft. Save and Discard return to
 the list. **Request shutdown or restart again** after resolving the draft.
 Init retains no permission to retry a refused stop automatically. This
 path adds no control opcode, app privilege, storage format or autosave.
+
+#### Unsaved text after a power cut (#2258)
+
+Files keeps the unsaved text of an ordinary document on the volume, so that a
+power cut, a crash or a restart does not lose it. Only the person saves: the
+document and its earlier versions do not change.
+
+- **Where.** The text of document `n` is personal record 32 + `n`
+  (`volume_core::KEPT`) of a format 7 volume. Name and text are one COMMIT.
+  LIST and SEARCH do not show these records and only the full personal client
+  can address them. The storage service lets every other upload go first, and
+  kept text never takes the room that one more save of a document needs.
+- **When.** While no input waits: once in ten seconds while the text changes,
+  within a second when nothing was written in the last ten, and unchanged text
+  never. A power cut can therefore cost up to ten seconds of typing. After an
+  error Files waits ten seconds as well, and a minute after the volume refused
+  a request for lack of access.
+- **Pause.** One text is written in one go, and Files waits for it. In the
+  software-emulated machine (30 December 2026) that took about 0.05 s for a
+  small text and 0.25 s for 50 KB. Not measured on hardware.
+- **At the next start** Files asks about each kept text: **Restore** or
+  **Discard text**. Restored text is open and unsaved. Files says when the
+  document was changed later or no longer exists. Kept text that equals the
+  document goes without a question. A text that cannot be read hides no other text;
+  Files asks about it again at a later list.
+- **Removal.** A save, a discard or a return to the stored text removes the
+  record with DELETE and PURGE. The next start finishes a removal that a power
+  cut interrupted.
+
+Limits: PURGE frees the blocks and removes the names, but the old bytes stay on
+the disk until something else is written there, as for every removed document
+(#2292). Discarding cannot be undone, but it is no erasure.
+Ordinary documents are not encrypted on the disk, and neither is this text.
+Files keeps nothing for protected projects, on a read-only volume or on an older
+volume format, and does not say so. Text in an open document is not kept while
+an earlier text of the same document waits for an answer. Sheets are not covered.
+
+`tools/run_kept_text.py` types in the signed desktop on a partitioned disk while
+QEMU logs every write. From the first save on it cuts the power after each write,
+with the writes since the last flush present, absent or partly present, and reads
+every result with the independent volume reader. Five of those disks, and the disk
+as the first run left it, are then started again. `desktop-nightly.yml` runs it
+every night, so a pull request that changes this path has to run it by hand.
 
 Local verification on [3aca8ec24](https://github.com/BaryonOS/BaryonOS/commit/3aca8ec2467a730964c6077ac59d7be9f8a62448)
 used the packaged `native-window-session-net` image under QEMU TCG
@@ -194,6 +238,13 @@ the strict check and end in `BROKERS_NOT_IDLE`.
 `tools/run_session_stop.py` shuts the product image down with F10: without a data
 disk one request is enough, and with a disk that refuses every write two are
 needed. No native case makes a disk fail completely while the system runs.
+
+Before the first process starts, the kernel waits for two ticks of the timer that
+everything else counts on, because programming it can give one by itself. Without
+them it writes `M1:FAIL:NO_CLOCK_TICK`,
+shows on the screen that the clock of the computer gives no signal, and restarts
+until the limit for restarts. The case `no-clock` of the same tool shows this on a
+machine without the timer chip. There is no second time source yet (issue 2287).
 
 The next record describes the behaviour before 23 December 2026, when a value
 other than 1 kept the session open.

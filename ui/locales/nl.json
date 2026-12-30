@@ -768,6 +768,31 @@
    "source": "69bd26bc",
    "status": "ai-verified"
   },
+  "kept_title": {
+   "text": "Niet-opgeslagen tekst gevonden",
+   "source": "b91af4d7",
+   "status": "machine-translated"
+  },
+  "kept_why": {
+   "text": "Bestanden stopte voordat dit was opgeslagen. Weggooien kun je niet terugdraaien.",
+   "source": "c32c477c",
+   "status": "machine-translated"
+  },
+  "kept_changed": {
+   "text": "Het opgeslagen bestand is later gewijzigd. Weggooien kun je niet terugdraaien.",
+   "source": "0df4bd08",
+   "status": "machine-translated"
+  },
+  "kept_missing": {
+   "text": "Deze tekst heeft geen opgeslagen bestand. Weggooien kun je niet terugdraaien.",
+   "source": "740face9",
+   "status": "machine-translated"
+  },
+  "kept_discard": {
+   "text": "Tekst weggooien",
+   "source": "fc549041",
+   "status": "machine-translated"
+  },
   "fs_unreadable_name": {
    "text": "Naam niet leesbaar",
    "source": "b46c42ed",
@@ -2321,6 +2346,11 @@
   "usb_later": {
    "text": "Je kunt er nu niets aan veranderen. Een latere versie van Baryon OS ondersteunt deze computer misschien wel.",
    "source": "42766f65",
+   "status": "machine-translated"
+  },
+  "usb_off_compact": {
+   "text": "USB is uit. In Instellingen staat waarom.",
+   "source": "a3807e7a",
    "status": "machine-translated"
   },
   "usb_u0_why": {

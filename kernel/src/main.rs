@@ -15,6 +15,8 @@ mod m2;
 #[cfg(feature = "native-smp-legacy")]
 #[path = "m2_legacy/mod.rs"]
 mod m2;
+#[cfg(feature = "native-window-session")]
+mod stop_screen;
 // m2_legacy never compiles m2/m3.rs: the FR-R02 cycle events would be absent.
 #[cfg(all(feature = "native-smp-legacy", feature = "diag-cycle-memory"))]
 compile_error!("diag-cycle-memory exists only in the current m2 kernel");
@@ -103,6 +105,8 @@ compile_error!(
     "native-smp-legacy has no product modules; build product features on the current m2 kernel"
 );
 mod memory;
+#[cfg(feature = "native-hw-inventory")]
+mod screen;
 mod serial;
 #[cfg(all(
     feature = "native-xhci-probe",
@@ -388,6 +392,11 @@ pub unsafe extern "sysv64" fn _start(info_pointer: *const BootInfo) -> ! {
             info.memory_map_len as usize,
         )
     };
+    #[cfg(feature = "native-hw-inventory")]
+    {
+        screen::open(&info, map);
+        serial::require();
+    }
     #[cfg(feature = "framebuffer")]
     let valid_map = boot_protocol::graphics::validate_graphics_memory_map(&info, map);
     #[cfg(not(feature = "framebuffer"))]

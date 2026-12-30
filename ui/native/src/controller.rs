@@ -17,7 +17,7 @@ use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::{
     byuf::is_project,
     volume::{
-        Buffers, DocumentSession, Error as StorageError, ListEntry, ListFilter, SaveProgress,
+        Buffers, DocumentSession, Error as StorageError, Kept, ListEntry, ListFilter, SaveProgress,
         VolumeSession,
     },
     EditMode, SaveOutcome,
@@ -34,6 +34,8 @@ pub enum Screen {
     Material,
     Editor,
     ConfirmClose,
+    /// Unsaved text of an earlier run: restore or discard it?
+    Kept,
     Rename,
     Organize,
     History,
@@ -197,6 +199,8 @@ pub struct View<'a> {
     pub status: Status,
     pub objects: &'a [ListEntry],
     pub workspace: &'a Workspace,
+    /// The unsaved text that `Screen::Kept` asks about.
+    pub kept: Option<&'a Kept>,
     pub list_loaded: bool,
     pub list_scroll: usize,
     pub contents: Option<&'a str>,
@@ -1062,9 +1066,9 @@ impl<'a, T: Transport> Controller<'a, T> {
             {
                 self.focus = Focus::FormCancel;
             } else if matches!(self.focus, Focus::SaveAndBack)
-                && self.screen != Screen::ConfirmClose
+                && !matches!(self.screen, Screen::ConfirmClose | Screen::Kept)
             {
-                // SaveAndBack exists only in the close dialog; keep focus on a
+                // SaveAndBack exists only in these two dialogs; keep focus on a
                 // control of the current screen so Enter/typing stay live.
                 self.focus = Focus::Save;
             }
@@ -1110,6 +1114,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Err(self.failed(Error::Storage(StorageError::UnsavedChanges)));
         }
         self.history.clear();
+        // What stays behind is the same text, or the next start asks about it.
+        let _ = self.document.forget_kept();
         self.document
             .close()
             .map_err(|e| self.failed(Error::Cleanup(e)))?;
@@ -1176,6 +1182,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             status: self.status,
             objects: &self.objects[..self.object_count],
             workspace: &self.workspace,
+            kept: self.document.kept(),
             list_loaded: self.list_loaded,
             list_scroll: self.list_scroll,
             contents,
@@ -1197,11 +1204,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                 && self.document.is_conflicted()
                 && !self.document.is_project()
                 && contents.is_some(),
-            can_save: writable_text
-                && (!matches!(
-                    self.screen,
-                    Screen::Editor | Screen::ConfirmClose | Screen::History
-                ) || self.tool == DocumentTool::Write),
+            can_save: self.screen == Screen::Kept
+                || writable_text
+                    && (!matches!(
+                        self.screen,
+                        Screen::Editor | Screen::ConfirmClose | Screen::History
+                    ) || self.tool == DocumentTool::Write),
             can_inspect,
             saving: self.document.is_saving(),
             document_dirty: self.document.is_dirty(),
@@ -1492,6 +1500,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.list_loaded = true;
                 self.workspace.detail_needs_refresh = false;
                 self.list_scroll = self.list_scroll.min(count.saturating_sub(1));
+                self.ask_kept();
                 self.invalidate()
             }
             Err(error) => {
@@ -1522,6 +1531,52 @@ impl<'a, T: Transport> Controller<'a, T> {
                 Err(error)
             }
         }
+    }
+    /// Ask about the next unsaved text of an earlier run, before a new one can need its
+    /// place. Without an answer from the volume the text stays there for a later list.
+    #[inline(never)]
+    fn ask_kept(&mut self) {
+        if self.workspace.all_asked
+            || !self.editable
+            || self.screen != Screen::Material
+            || self.document.is_dirty()
+        {
+            return;
+        }
+        if let Ok(found) = self.document.find_kept() {
+            self.workspace.all_asked = found.is_none();
+            if let Some(found) = found {
+                self.workspace.fill_form(&found.name[..found.name_length]);
+                self.end_press();
+                self.screen = Screen::Kept;
+                // The second click on Discard is not an answer about the next text.
+                self.question_at = self.cursor;
+                self.focus = Focus::SaveAndBack;
+            }
+        }
+    }
+    #[inline(never)]
+    fn answer_kept(&mut self, restore: bool) -> Result<(), Error> {
+        self.screen = Screen::Material;
+        self.focus = self.first_focus();
+        if !restore {
+            self.document
+                .discard_kept()
+                .map_err(|e| self.storage_failed(e))?;
+            return self.refresh();
+        }
+        self.document.restore_kept().map_err(|e| match e {
+            StorageError::Service(volume_core::Status::Full) => self.failed(Error::NoFreeObject),
+            e => self.storage_failed(e),
+        })?;
+        self.created()?;
+        // A document that was never saved has none.
+        self.workspace.metadata = self.document.metadata().ok();
+        Ok(())
+    }
+    /// See `DocumentSession::keep_unsaved`.
+    pub fn keep_unsaved(&mut self, now: u64) {
+        self.document.keep_unsaved(now);
     }
     pub fn open(&mut self, object: u64) -> Result<(), Error> {
         self.dismiss_document_menu();
@@ -3121,7 +3176,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             // that became ambiguous while the document was open.
             let select_row =
                 was_multiple || (self.workspace.query_len == 0 && self.object_count > 1);
-            if self.editable && (select_row || self.workspace.query_len != 0) {
+            if self.screen == Screen::Material
+                && self.editable
+                && (select_row || self.workspace.query_len != 0)
+            {
                 for (index, entry) in self.objects[..self.object_count].iter().enumerate() {
                     if self.opened_entry(entry) {
                         if select_row {
@@ -3317,6 +3375,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                     (Screen::Material, self.first_focus())
                 };
                 self.invalidate()
+            }
+            Focus::SaveAndBack | Focus::Discard if self.screen == Screen::Kept => {
+                self.answer_kept(self.focus == Focus::SaveAndBack)
             }
             Focus::SaveAndBack => {
                 if !self.can_save() {
@@ -3927,9 +3988,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                     stops.add(Focus::Document, true);
                 }
             }
-            Screen::ConfirmClose => {
+            Screen::ConfirmClose | Screen::Kept => {
                 stops.add(Focus::SaveAndBack, self.can_save());
-                stops.add(Focus::KeepEditing, true);
+                stops.add(Focus::KeepEditing, self.screen == Screen::ConfirmClose);
                 stops.add(Focus::Discard, true);
             }
             _ => {
@@ -4447,7 +4508,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             _ => first(&[
                 (&layout.modal_save, Focus::SaveAndBack, self.can_save()),
-                (&layout.modal_cancel, Focus::KeepEditing, true),
+                (
+                    &layout.modal_cancel,
+                    Focus::KeepEditing,
+                    self.screen == Screen::ConfirmClose,
+                ),
                 (&layout.modal_discard, Focus::Discard, true),
             ]),
         }
@@ -4578,7 +4643,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.cursor = Some((x, y));
                 // The hand moves a little within a double click.
                 self.question_at = self.question_at.filter(|at| {
-                    self.screen == Screen::Conflict && at.0.abs_diff(x).max(at.1.abs_diff(y)) <= 8
+                    matches!(self.screen, Screen::Conflict | Screen::Kept)
+                        && at.0.abs_diff(x).max(at.1.abs_diff(y)) <= 8
                 });
                 let x = x / self.viewport.scale().factor();
                 let y = y / self.viewport.scale().factor();
@@ -4617,8 +4683,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                     self.pressed = self.hit(x, y);
                     if self.question_at.is_some() {
                         // One press only: a place that stays dead looks broken.
-                        // Use stored drops the draft, so there the pointer must move.
-                        if self.pressed != Some(Focus::UseStored) {
+                        // These two drop text, so there the pointer must move.
+                        if !matches!(self.pressed, Some(Focus::UseStored | Focus::Discard)) {
                             self.question_at = None;
                         }
                         self.pressed = None;

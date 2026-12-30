@@ -54,7 +54,7 @@ impl Machine {
             slots: self.slots,
             hint: self.hint,
         };
-        product_step(&obs, health_list, true, &[image(9), None], 1)
+        product_step(&obs, health_list, true, &[image(9), None], 1, true)
     }
     fn start(&mut self) -> Plan {
         let plan = self.plan(Tpm::Ready(self.anchor), HEALTH_LIST_1);
