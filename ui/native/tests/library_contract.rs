@@ -1387,7 +1387,11 @@ fn arrows_browse_read_only_search_results_without_opening_or_reading_again() {
             let mut nodes = [sem::Node::default(); MAX_SEMANTIC_NODES];
             let n = sem::decode(&bytes[..len], sem1::surface(&view), &mut nodes).unwrap();
             let tree = &nodes[..n];
-            for action in [SemanticId::History, SemanticId::OpenDocument] {
+            for action in [
+                SemanticId::History,
+                SemanticId::OpenDocument,
+                SemanticId::DocumentTool,
+            ] {
                 assert!(!tree.iter().any(|node| node.id == sem1::id(action)));
             }
             let mut details = tree
@@ -2472,7 +2476,11 @@ fn files_preview_belongs_only_to_the_opened_revision() {
         key(&mut ui, &mut seq, PhysicalKey::Down);
         assert_ne!(tile(ui.view()), empty);
         let selected = tile(ui.view());
-        for focus in [Focus::FileVersions(1), Focus::FileOpen(1)] {
+        for focus in [
+            Focus::FileVersions(1),
+            Focus::FileOpen(1),
+            Focus::FileRead(1),
+        ] {
             key(&mut ui, &mut seq, PhysicalKey::Tab);
             assert_eq!(ui.view().focus, focus);
             assert_eq!(tile(ui.view()), selected);
@@ -2615,5 +2623,74 @@ fn duplicate_from_history_saves_only_the_selected_text_as_a_new_document() {
         ui.open(1).unwrap();
         assert_eq!(ui.view().revision, 1);
         assert_eq!(ui.view().contents, Some("Earlier"));
+    });
+}
+
+#[test]
+fn files_read_opens_only_the_selected_revision_without_editing() {
+    run(|| {
+        for (replaced, keyboard) in [(false, false), (false, true), (true, false)] {
+            let host = Host::new();
+            host.borrow_mut().seed_named(0, b"Note", b"First");
+            host.borrow_mut().seed_named(1, b"Note", b"Second");
+            let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadWrite,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.refresh().unwrap();
+            let mut seq = 0;
+            ui.resize(Viewport::new(900, 540, Scale::Percent100, 2).unwrap())
+                .unwrap();
+            for _ in 0..5 {
+                key(&mut ui, &mut seq, PhysicalKey::Tab);
+            }
+            assert_eq!(ui.view().focus, Focus::Object(1));
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+            let read = nodes[..count]
+                .iter()
+                .find(|n| n.id == SemanticId::DocumentTool)
+                .unwrap();
+            assert_eq!(read.label, UI.editor_read());
+            let r = read.bounds;
+            let before = mutations(&host.borrow());
+            if replaced {
+                host.borrow_mut().seed_named(1, b"Note", b"Replacement");
+                assert!(ui
+                    .activate_semantic(SemanticId::DocumentTool, ui.view().generation)
+                    .is_err());
+                assert_eq!(ui.view().screen, Screen::Material);
+            } else {
+                if keyboard {
+                    for _ in 0..3 {
+                        key(&mut ui, &mut seq, PhysicalKey::Tab);
+                    }
+                    assert_eq!(ui.view().focus, Focus::FileRead(1));
+                    key(&mut ui, &mut seq, PhysicalKey::Enter);
+                } else {
+                    for b in [1, 0] {
+                        send(
+                            &mut ui,
+                            &mut seq,
+                            mouse(r.x + r.width / 2, r.y + r.height / 2, b, 1),
+                        );
+                    }
+                }
+                assert_eq!(ui.view().screen, Screen::Editor);
+                assert_eq!(ui.view().tool, DocumentTool::Read);
+                assert_eq!(ui.view().contents, Some("Second"));
+                assert!(ui.save().is_err());
+                key(&mut ui, &mut seq, PhysicalKey::F4);
+                assert_eq!(ui.view().tool, DocumentTool::Write);
+                assert_eq!(ui.document().draft().unwrap().object, 1);
+            }
+            assert_eq!(mutations(&host.borrow()), before);
+        }
     });
 }

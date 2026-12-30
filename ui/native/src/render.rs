@@ -717,7 +717,9 @@ impl Layout {
                     .position(|row| row.object == *object && row.revision == *revision)?,
                 None => scroll,
             },
-            Focus::Object(i) | Focus::FileVersions(i) | Focus::FileOpen(i) => i,
+            Focus::Object(i) | Focus::FileVersions(i) | Focus::FileOpen(i) | Focus::FileRead(i) => {
+                i
+            }
             _ => scroll,
         };
         (scroll..scroll.saturating_add(self.list_rows()))
@@ -771,9 +773,9 @@ impl Layout {
         Some((self.detail(view)?.0, text.as_str()))
     }
 
-    /// Both actions belong to the same visible snapshot as the detail value.
+    /// All actions belong to the same visible snapshot as the detail value.
     /// Each reads after the last visible row overlapping its vertical band.
-    pub(crate) fn file_actions(&self, view: &View<'_>) -> Option<[FileAction; 2]> {
+    pub(crate) fn file_actions(&self, view: &View<'_>) -> Option<[FileAction; 3]> {
         let divider = self.detail_x?;
         view.workspace.file_detail.as_ref()?;
         let (index, row) = self.detail(view)?;
@@ -794,6 +796,12 @@ impl Layout {
             height: files::TARGET,
         };
         let last = (view.list_scroll + self.list_rows()).min(view.objects.len()) - 1;
+        let open = Rect {
+            y: versions.y + versions.height + files::DETAIL_PAD,
+            width: 118,
+            ..versions
+        };
+        let after = (view.list_scroll + 2).min(last);
         Some([
             FileAction {
                 focus: Focus::FileVersions(index),
@@ -802,12 +810,16 @@ impl Layout {
             },
             FileAction {
                 focus: Focus::FileOpen(index),
+                bounds: open,
+                after,
+            },
+            FileAction {
+                focus: Focus::FileRead(index),
                 bounds: Rect {
-                    y: versions.y + versions.height + files::DETAIL_PAD,
-                    width: 118,
-                    ..versions
+                    x: open.x + open.width + files::DETAIL_PAD,
+                    ..open
                 },
-                after: (view.list_scroll + 2).min(last),
+                after,
             },
         ])
     }
@@ -853,7 +865,7 @@ pub struct Frame<'a> {
     status: (&'a str, Rect),
     view: View<'a>,
     layout: Layout,
-    file_actions: Option<[FileAction; 2]>,
+    file_actions: Option<[FileAction; 3]>,
     rows: [Option<(usize, usize)>; MAX_TEXT_ROWS],
     caret: text::VisualPosition,
 }
@@ -1362,7 +1374,7 @@ impl<'a> Frame<'a> {
                         let selected = focused
                             || hovered
                             || matches!(self.view.focus, Focus::FileVersions(at) if at == index)
-                            || matches!(self.view.focus, Focus::FileOpen(at) if at == index);
+                            || matches!(self.view.focus, Focus::FileOpen(at) | Focus::FileRead(at) if at == index);
                         if layout.detail_x.is_some() && !self.view.high_contrast {
                             if selected
                                 || matches!(&self.view.workspace.file_detail, Some((id, revision, ..)) if *id == object.object && *revision == object.revision)
@@ -2076,6 +2088,8 @@ impl<'a> Frame<'a> {
                     {
                         let (id, label) = if matches!(action.focus, Focus::FileOpen(_)) {
                             (SemanticId::OpenDocument, ui.open_action())
+                        } else if matches!(action.focus, Focus::FileRead(_)) {
+                            (SemanticId::DocumentTool, ui.editor_read())
                         } else {
                             (SemanticId::History, ui.fs_view_versions())
                         };
@@ -3990,6 +4004,8 @@ impl Paint<'_> {
                 ui.open_action(),
                 r.x + r.width.saturating_sub(width + 23) / 2,
             )
+        } else if matches!(action.focus, Focus::FileRead(_)) {
+            (Icon::Material, ui.editor_read(), r.x + 10)
         } else {
             // The native Refresh icon maps to the board's Versions symbol.
             (Icon::Refresh, ui.fs_view_versions(), r.x + 10)
