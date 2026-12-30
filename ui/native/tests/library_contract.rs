@@ -2617,6 +2617,12 @@ fn duplicate_from_history_saves_only_the_selected_text_as_a_new_document() {
         assert_eq!(ui.view().screen, Screen::Editor);
         assert_eq!(ui.document().draft().unwrap().object, 1);
         assert_ne!(ui.view().title, b"Minutes");
+        ui.request_back().unwrap();
+        assert_eq!(ui.view().focus, Focus::Object(1));
+        assert_eq!(ui.view().objects[1].object, 1);
+        assert_eq!(ui.view().objects[1].revision, 1);
+        key(&mut ui, &mut seq, PhysicalKey::Enter);
+        assert_eq!(ui.view().contents, Some("Earlier"));
         ui.open(0).unwrap();
         assert_eq!(ui.view().revision, 2);
         assert_eq!(ui.view().contents, Some("Current"));
@@ -2725,4 +2731,49 @@ fn history_actions_fit_the_native_library_surfaces() {
             last = r.x + r.width;
         }
     }
+}
+
+#[test]
+fn returning_from_a_copy_requires_its_confirmed_revision() {
+    run(|| {
+        for replaced in [false, true] {
+            let host = Host::new();
+            host.borrow_mut().seed_named(0, b"Note", b"First");
+            for text in [b"One".as_slice(), b"Two", b"Three"] {
+                host.borrow_mut().seed_named(1, b"Note", text);
+            }
+            let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadWrite,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.refresh().unwrap();
+            ui.activate_semantic(SemanticId::Object(1), ui.view().generation)
+                .unwrap();
+            ui.begin_history().unwrap();
+            ui.activate_semantic(SemanticId::DuplicateDocument, ui.view().generation)
+                .unwrap();
+            while !ui.advance_save().unwrap() {}
+            assert_eq!(ui.document().draft().unwrap().object, 2);
+            if replaced {
+                host.borrow_mut().seed_named(2, ui.view().title, b"Other");
+            }
+            let before = mutations(&host.borrow());
+            ui.request_back().unwrap();
+            if replaced {
+                assert_eq!(ui.view().focus, Focus::New);
+            } else {
+                assert_eq!(ui.view().focus, Focus::Object(2));
+                ui.activate_semantic(SemanticId::Object(2), ui.view().generation)
+                    .unwrap();
+                assert_eq!(ui.view().contents, Some("Two"));
+            }
+            assert_eq!(mutations(&host.borrow()), before);
+        }
+    });
 }

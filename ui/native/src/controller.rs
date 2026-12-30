@@ -3008,7 +3008,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             _ => Ok(revision),
         };
         match grouped {
-            Ok(revision) => Status::Saved { revision },
+            Ok(revision) => {
+                self.place = self.document.draft().map(|d| (d.object, revision));
+                Status::Saved { revision }
+            }
             Err(error) => {
                 self.storage_failed(error);
                 self.copy_stored = self.document.is_uncertain();
@@ -3114,10 +3117,14 @@ impl<'a, T: Transport> Controller<'a, T> {
             let was_multiple = self.object_count > 1;
             self.refresh()?;
             // A refresh can move a document even without a search. Match its revision.
-            if self.editable && (was_multiple || self.workspace.query_len != 0) {
+            // A copy may have added the second row. Keep row focus off a search
+            // that became ambiguous while the document was open.
+            let select_row =
+                was_multiple || (self.workspace.query_len == 0 && self.object_count > 1);
+            if self.editable && (select_row || self.workspace.query_len != 0) {
                 for (index, entry) in self.objects[..self.object_count].iter().enumerate() {
                     if self.opened_entry(entry) {
-                        if was_multiple {
+                        if select_row {
                             self.focus = Focus::Object(index);
                         } else if self.object_count == 1 {
                             // Keep typing focus without losing the explicitly opened result.
