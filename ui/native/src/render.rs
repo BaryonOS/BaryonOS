@@ -3610,28 +3610,37 @@ impl Paint<'_> {
                 } else if !view.history_slots().is_empty() {
                     let slots = view.history_slots();
                     let count = slots.len();
-                    let first = l.history_target(0, count);
-                    let track = first.height > d::ROW_HEIGHT;
                     let palette = self.colors.palette;
-                    if track {
-                        let last = l.history_target(count - 1, count);
-                        let x = first.x + first.width / 2;
-                        self.fill(
-                            Rect {
-                                x,
-                                y: l.preview.y - 9,
-                                width: last.x + last.width / 2 - x,
-                                height: 2,
-                            },
-                            palette.muted,
-                        );
-                    }
+                    let mut previous = 0;
+                    let mut ink = if workspace.selected_history() == 0 {
+                        palette.muted
+                    } else {
+                        palette.accent
+                    };
                     for (at, &i) in slots.iter().enumerate() {
                         let mut r = l.history_target(at, count);
+                        let track = r.height > d::ROW_HEIGHT;
+                        let center = r.x + r.width / 2;
+                        let selected = workspace.selected_history() == i;
+                        if track && at != 0 {
+                            self.fill(
+                                Rect {
+                                    x: previous,
+                                    y: l.preview.y - 10,
+                                    width: center - previous,
+                                    height: 5,
+                                },
+                                ink,
+                            );
+                        }
+                        if selected {
+                            ink = palette.muted;
+                        }
+                        let radius = if selected { 5 } else { 3 };
+                        previous = center + radius;
                         r.x += d::GAP / 2;
                         r.width -= d::GAP;
                         r.height = d::ROW_HEIGHT;
-                        let selected = workspace.selected_history() == i;
                         self.choice(
                             r,
                             workspace.history_labels[i - 1].as_str(),
@@ -3639,10 +3648,9 @@ impl Paint<'_> {
                             selected,
                         );
                         if track {
-                            let radius = if selected { 5 } else { 3 };
                             self.rounded(
                                 Rect {
-                                    x: r.x + r.width / 2 - radius,
+                                    x: center - radius,
                                     y: l.preview.y - 8 - radius,
                                     width: 2 * radius,
                                     height: 2 * radius,
@@ -5276,7 +5284,11 @@ fn workspace_heading<'a>(view: &View<'a>) -> Option<(&'a str, &'static str)> {
             } else {
                 view.workspace.history_heading.as_str()
             },
-            ui.editor_restore_help(),
+            if view.can_restore() {
+                ui.editor_restore_help()
+            } else {
+                ui.editor_read_only()
+            },
         ),
         Screen::Conflict => (ui.conflict_title(), ui.conflict_help()),
         Screen::Filter => (ui.projects(), ui.browse()),
