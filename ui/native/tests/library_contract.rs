@@ -2114,3 +2114,49 @@ fn matching_names_show_listed_sizes_before_selection_without_extra_reads() {
         assert_eq!(host.borrow().requests.len(), requests);
     });
 }
+
+#[test]
+fn versions_return_to_the_same_unfiltered_document() {
+    run(|| {
+        for replaced in [false, true] {
+            let host = Host::new();
+            host.borrow_mut().seed(0, b"Other");
+            host.borrow_mut().seed(1, b"Earlier");
+            host.borrow_mut().seed(1, b"Current");
+            let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadWrite,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.refresh().unwrap();
+            ui.activate_semantic(SemanticId::Object(1), ui.view().generation)
+                .unwrap();
+            ui.begin_history().unwrap();
+            assert_eq!(ui.view().proposed, Some("Earlier"));
+            let mut seq = 0;
+            key(&mut ui, &mut seq, PhysicalKey::Escape);
+            assert_eq!(ui.view().contents, Some("Current"));
+            if replaced {
+                host.borrow_mut().seed(1, b"Replacement");
+            }
+            let before = mutations(&host.borrow());
+            key(&mut ui, &mut seq, PhysicalKey::Escape);
+            assert_eq!(ui.view().screen, Screen::Material);
+            if replaced {
+                assert_eq!(ui.view().focus, Focus::New);
+            } else {
+                assert_eq!(ui.view().focus, Focus::Object(1));
+                ui.activate_semantic(SemanticId::History, ui.view().generation)
+                    .unwrap();
+                assert_eq!(ui.view().contents, Some("Current"));
+                assert_eq!(ui.view().proposed, Some("Earlier"));
+            }
+            assert_eq!(mutations(&host.borrow()), before);
+        }
+    });
+}

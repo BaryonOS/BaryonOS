@@ -2992,8 +2992,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             // Preserve an explicit choice among matches even if it is now the only one.
             let was_multiple = self.object_count > 1;
             self.refresh()?;
-            // Search can move a result. Never restore focus by its old row number.
-            if self.editable && self.workspace.query_len != 0 {
+            // A refresh can move a document even without a search. Match its revision.
+            if self.editable && (was_multiple || self.workspace.query_len != 0) {
                 for (index, entry) in self.objects[..self.object_count].iter().enumerate() {
                     if self.place == Some((entry.object, entry.revision)) {
                         if was_multiple {
