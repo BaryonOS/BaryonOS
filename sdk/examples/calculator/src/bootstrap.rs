@@ -287,13 +287,18 @@ pub mod presentation {
         {
             return end_turn(quiet, control);
         }
+        sleep_until_input(control, input.binding().receive)
+    }
+
+    /// Only after the compositor took the request of `Session::wake_me`.
+    pub fn sleep_until_input(
+        control: ReceiveEndpoint,
+        input: ReceiveEndpoint,
+    ) -> Result<(), Error> {
         let until = native::monotonic_ticks()?
             .checked_add(SLEEP_TICKS)
             .ok_or(Error::InvalidReturn)?;
-        let conditions = [
-            WaitCondition::receive(control),
-            WaitCondition::receive(input.binding().receive),
-        ];
+        let conditions = [control, input].map(WaitCondition::receive);
         match native::ipc_wait(&conditions, until) {
             Ok(_) => Ok(()),
             // The system took the channels of a display that ended. The next peek shows it.
