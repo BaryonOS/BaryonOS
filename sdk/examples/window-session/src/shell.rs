@@ -4048,6 +4048,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if let Some(page) = settings::page_of(target) {
                 self.open(Page::Settings);
                 self.settings.select(page);
+                self.settings.show_start();
                 self.clear_query();
                 self.focus = self
                     .settings
@@ -5659,7 +5660,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if control.action == 34 {
                 continue;
             }
-            if self.page == Page::Users {
+            if self.page == Page::Users || self.page == Page::Search && i > 0 {
+                let available = if self.selected_result(i) {
+                    // Beside the hint for Enter.
+                    available.saturating_sub(small.measure(UI.enter_key()) + 34 * scale)
+                } else {
+                    available
+                };
                 entry_label(c, text_x, text_y, control.label, body, pal.text, available);
                 continue;
             }
