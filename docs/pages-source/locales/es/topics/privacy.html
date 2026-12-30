@@ -1,8 +1,9 @@
-<!-- source: 4644b833 status: ai-verified -->
+<!-- source: 936203f1 status: ai-verified -->
 <section class="head" aria-labelledby="h1">
 <div class="wrap">
-<h1 id="h1">¿Quién puede ver mi trabajo?</h1>
-<p class="lead">Eliges una tabla para una aplicación. ¿Qué otros documentos puede leer?</p>
+<h1 id="h1">Quién puede ver tu trabajo</h1>
+<p class="lead">Abres tu presupuesto en Hojas de cálculo desde Archivos, modificas un importe y guardas la tabla. En la prueba con una máquina virtual, el cambio se conservó tras reiniciar.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/docs/progress/assessments/2026-12-23-open-in-sheets.json">Resultado de la prueba de edición <span aria-hidden="true">↗</span></a><br><a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/sdk/examples/volume-docs/src/document_probe.rs#L179-L187">Código de la prueba de acceso <span aria-hidden="true">↗</span></a></p>
 <!-- table access -->
 </div>
 </section>
@@ -10,7 +11,7 @@
 <section id="look" class="chap wide" data-p aria-labelledby="h-look">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-look">¿Quién ve qué?</h2>
+<h2 id="h-look">Lo que puede ver cada parte</h2>
 <p>Los tres primeros ejemplos muestran cómo se prevé gestionar el acceso. El cuarto explica qué ocurre hoy cuando visitas este sitio.</p></header>
 <ul class="viewers" role="list">
 <li><h3>Una aplicación de fotos</h3><p>Compartes una foto. La aplicación puede editarla sin tener acceso a tus demás archivos.</p></li>
@@ -21,26 +22,26 @@
 <div class="under">
 <p class="res">Puedes consultar este sitio sin cuenta. Este sitio no usa cookies de seguimiento.</p>
 <details class="fold">
-<summary>¿Qué sigue siendo visible?[[i-plus]]</summary>
+<summary>Lo que sigue siendo visible[[i-plus]]</summary>
 <div>
 <p>Tu respuesta a la sugerencia de idioma se conserva hasta que borres los datos de tu navegador.</p>
 <p>El cifrado no lo oculta todo: en el almacenamiento compartido, el tamaño y la hora siguen siendo visibles. Quien administra el espacio puede eliminar la copia guardada allí.</p></div></details>
 <details id="assistant-control" class="fold">
-<summary>¿Quién decide lo que aprende el asistente?[[i-plus]]</summary>
+<summary>El control de la memoria del Asistente en el diseño[[i-plus]]</summary>
 <div>
 <p>El diseño exige un permiso distinto para cada uso. El asistente solo puede analizar la información que autorizas y que necesita. Un mensaje o un documento nunca pueden autorizar una acción.</p>
 <p>El trabajo y la vida personal se mantienen separados. Debes poder consultar, corregir o borrar lo que aprende el asistente y desactivarlo por completo.</p></div></details></div></div></section>
 <section id="ask" class="chap wide" data-p aria-labelledby="h-ask">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-ask">Tres preguntas</h2></header>
+<h2 id="h-ask">Tres reglas del diseño</h2></header>
 <ul class="plates">
-<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="18" width="50" height="54" rx="5"/><path class="k" d="M23 34h32M23 45h32M23 56h20"/><path class="l" d="M84 45h16M116 45h30"/><path class="g" d="M100 36v18M100 40h8M100 50h8"/></svg><b>¿Funciona sin internet?</b><span>Lo más importante tiene que funcionar. Aún no demostrado</span></li>
-<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="b" d="M80 8l34 12v24c0 20-16 32-34 40-18-8-34-20-34-40V20z"/><path class="cut" d="M66 45l10 10 19-20"/></svg><b>¿Puedo desactivar la protección sin querer?</b><span>No, la protección básica siempre está activa. Así tiene que ser</span></li>
-<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M16 76V40l24-20 24 20v36z"/><rect class="a" x="32" y="48" width="16" height="16" rx="2"/><path class="l" d="M94 76V40l24-20 24 20v36z"/><rect class="p" x="110" y="48" width="16" height="16" rx="2"/></svg><b>¿Y si cierra mi servicio de almacena­miento?</b><span>Conservas tus propias copias. El almacena­miento compartido aún está por construir</span></li></ul>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><rect class="w" x="14" y="18" width="50" height="54" rx="5"/><path class="k" d="M23 34h32M23 45h32M23 56h20"/><path class="l" d="M84 45h16M116 45h30"/><path class="g" d="M100 36v18M100 40h8M100 50h8"/></svg><b>Debe funcionar sin Internet</b><span>Se aplica a las tareas más importantes. Aún sin demostrar</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="b" d="M80 8l34 12v24c0 20-16 32-34 40-18-8-34-20-34-40V20z"/><path class="cut" d="M66 45l10 10 19-20"/></svg><b>La protección básica debe permanecer activa</b><span>No debe ser posible desactivarla por accidente. Es un requisito para cada versión</span></li>
+<li class="may"><svg class="drawing" viewBox="0 0 160 90" aria-hidden="true"><path class="g" d="M16 76V40l24-20 24 20v36z"/><rect class="a" x="32" y="48" width="16" height="16" rx="2"/><path class="l" d="M94 76V40l24-20 24 20v36z"/><rect class="p" x="110" y="48" width="16" height="16" rx="2"/></svg><b>Debes poder conservar tus propias copias</b><span>También si un servicio de almacenamiento cierra. El almacenamiento compartido aún está por construir</span></li></ul>
 <div class="under">
 <details class="fold">
-<summary>¿Qué abarca esa protección?[[i-plus]]</summary>
+<summary>Qué abarca la protección básica[[i-plus]]</summary>
 <div>
 <p>Las aplicaciones permanecen separadas, los permisos se comprueban y las actualizaciones tienen que ser auténticas. Una elección de privacidad no cambia eso. Es un requisito, no una demostración de que todo sea seguro.</p>
 <p>El permiso para usar internet es distinto del permiso para leer un documento.</p></div></details></div></div></section>
@@ -53,4 +54,4 @@
 <ul>
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Las reglas de privacidad vinculantes</a></li>
 <li><a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Diseño para el almacena­miento compartido e internet</a></li>
-<li><a href="/docs/organisations/">¿Y en el trabajo?</a></li></ul></div></div></section>
+<li><a href="/docs/organisations/">Privacidad en el trabajo</a></li></ul></div></div></section>

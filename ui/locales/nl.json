@@ -1373,11 +1373,6 @@
    "source": "3278cbc5",
    "status": "ai-verified"
   },
-  "window_unavailable": {
-   "text": "Venster niet beschikbaar",
-   "source": "83fc6616",
-   "status": "ai-verified"
-  },
   "switch_unavailable": {
    "text": "Niet beschikbaar",
    "source": "ca184496",
@@ -1446,6 +1441,11 @@
   "windows_swap": {
    "text": "Plaats wisselen",
    "source": "ea996f3a",
+   "status": "machine-translated"
+  },
+  "windows_choose": {
+   "text": "Venster kiezen…",
+   "source": "3b2ee498",
    "status": "machine-translated"
   },
   "windows_beside_none": {
@@ -1734,8 +1734,33 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Aanmelden kan niet. De beveiligingschip reageert niet.",
-   "source": "9f7ae3dd",
+   "text": "De beveiligingschip reageert niet. Probeer het opnieuw of herstart.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Beveiligingschip geblokkeerd. Probeer het over 10 minuten. Niet herstarten.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Deze computer is opgestart op een manier die niet is goedgekeurd.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Aanmeldgegevens beschadigd of niet van deze computer.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "De schijf reageert niet.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -3821,11 +3846,6 @@
   "downloads_fetch": {
    "text": "Ophalen",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Annuleren",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {

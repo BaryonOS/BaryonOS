@@ -258,6 +258,51 @@ pub fn draw_built_in() {
     ACTIVE.store(0, Ordering::Release);
 }
 
+// Only the built-in Inter metrics have these bounds. Keep external records full-width.
+#[cfg(feature = "compact-atlas")]
+fn built_in_glyph(index: usize) -> crate::Glyph {
+    // Store the four-byte span and three remaining metric bytes without padding.
+    #[derive(Clone, Copy)]
+    #[repr(C, packed)]
+    struct Metric {
+        span: u32,
+        top: i8,
+        advance: u16,
+    }
+    static METRICS: [Metric; atlas::GLYPHS.len()] = {
+        let mut table = [Metric {
+            span: 0,
+            top: 0,
+            advance: 0,
+        }; atlas::GLYPHS.len()];
+        let mut i = 0;
+        while i < table.len() {
+            let g = atlas::GLYPHS[i];
+            assert!(g.offset < 1 << 18 && g.width < 64 && g.height < 64);
+            assert!(g.left >= -3 && g.left <= 0 && g.top == g.top as i8 as i16);
+            table[i] = Metric {
+                span: g.offset
+                    | ((g.width as u32) << 18)
+                    | ((g.height as u32) << 24)
+                    | ((-g.left as u32) << 30),
+                top: g.top as i8,
+                advance: g.advance,
+            };
+            i += 1;
+        }
+        table
+    };
+    let Metric { span, top, advance } = METRICS[index];
+    crate::Glyph {
+        offset: span & 0x3_ffff,
+        left: -((span >> 30) as i16),
+        top: top.into(),
+        width: ((span >> 18) & 63) as u8,
+        height: ((span >> 24) & 63) as u8,
+        advance,
+    }
+}
+
 /// One record of the letters in use.
 struct Face {
     set: Option<&'static LetterSet<'static>>,
@@ -289,6 +334,9 @@ impl Face {
     fn glyph(&self, character: char) -> crate::Glyph {
         match self.set {
             Some(set) => set.draws(self.record, character),
+            #[cfg(feature = "compact-atlas")]
+            None => built_in_glyph(self.record + index(character)),
+            #[cfg(not(feature = "compact-atlas"))]
             None => atlas::GLYPHS[self.record + index(character)],
         }
     }
@@ -541,6 +589,15 @@ pub(crate) fn draw(
 mod tests {
     extern crate std;
     use super::*;
+
+    #[cfg(feature = "compact-atlas")]
+    #[test]
+    fn every_inter_metric_matches_the_generated_atlas() {
+        let fields = |g: crate::Glyph| (g.offset, g.left, g.top, g.width, g.height, g.advance);
+        for (i, glyph) in atlas::GLYPHS.iter().enumerate() {
+            assert_eq!(fields(built_in_glyph(i)), fields(*glyph), "glyph {i}");
+        }
+    }
 
     #[test]
     fn built_in_indices_match_the_atlas_and_fallback() {

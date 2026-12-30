@@ -26,5 +26,11 @@ SECTIONS {
      2026; code 176->192 KiB and data 256->512 KiB on 23 Dec 2026); R, startup, entry,
      stack and kernel per-process quotas stay unchanged. */
   ASSERT(SIZEOF(.text) <= 0x30000, "code exceeds 192 KiB")
+  /* The loader already zeroes the initial private heap. Keep the first
+     four pages for tile digests. No additional mapping or file payload. */
+  .files_app 0x60004000 (NOLOAD) : { KEEP(*(.files.app)) } :NONE
+  /* The IPC wait and session probes share this script without Files state. */
+  ASSERT(!DEFINED(materiaal_main) || SIZEOF(.files_app) > 0, "missing Files app state")
+  ASSERT(ADDR(.files_app) + SIZEOF(.files_app) <= 0x60010000, "Files app outside initial heap")
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) *(.llvm_addrsig) }
 }
