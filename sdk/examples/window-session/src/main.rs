@@ -39,7 +39,7 @@ use nieuw_os_window_session::{
     idle::{CompositorState, Idle, NativeIdle, Quiet},
     input::{PrimaryButton, Queue, Shown},
     install::{self, Message, Request as Wish},
-    network, quantum, retirement,
+    network, no_input, quantum, retirement,
     scene::{AckDecision, Damage, Invalid, Scene, MAX_PIXELS},
     settings,
     shell::Command as ShellCommand,
@@ -778,6 +778,11 @@ fn run() -> ! {
                 damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
                 support::put(network::REPORT, status.state as u64);
             }
+        }
+        if let Some(report) =
+            scene.follow_input(support::word(no_input::FACT), turn_now, &mut damage)
+        {
+            support::put(no_input::REPORT, report);
         }
         if turn_now.saturating_sub(clock_tick) >= 6000 {
             clock_tick = turn_now;

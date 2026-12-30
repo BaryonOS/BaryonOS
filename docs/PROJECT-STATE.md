@@ -1,5 +1,23 @@
 # Current project status
 
+## Shared virtio-snd controller — 30 December 2026
+
+Candidate `db86aff1f108` replaces the kernel audio executor with the shared
+`Controller<Access>`. PCI selection, mappings, six pinned pages and the
+independent RO used-ring alias remain kernel-owned. The shared controller
+preserves the full fence; the kernel caller preserves fence-before-terminal
+error handling. No dependency or capture path is added; production audio
+rights and deadlines are unchanged.
+
+The driver passes 94 host tests, Clippy, formatting and bare x86/ARM builds.
+Four final kernel profiles and the five existing T3a plus two PCM guest cases
+pass at source `ecf510ade472` on QEMU 11.2.0, `pc-q35-8.2`, all raw exits 33.
+Retained manifests, firmware, ESP snapshots, serial and WAV data pass 67 hash
+observations and the original frozen oracles. Source reviews are AI reviews;
+selected emitted frames do not establish a complete stack bound. H03 remains
+partial, the score remains 49/100, and P3 HOLD remains. See the
+[assessment](progress/assessments/2026-12-30-shared-sound-controller.json).
+
 ## Initial Settings read after delayed volume readiness — 30 December 2026
 
 The initial Settings GET could report unavailable before the volume mounted and

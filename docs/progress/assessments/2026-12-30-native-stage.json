@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "f9aa5cb76d0c40cd3e9145cbcd2bd90e756dcc3c",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-native-stage-30",
+  "task": "Avoid recompiling native dependencies when only the profile output directory changes.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Serial native builds can keep a stable remapped source path in the same private target. Source staging, Cargo validation, isolated outputs and all acceptance probes remain required."
+}

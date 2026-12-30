@@ -589,8 +589,14 @@ answers U18 for this profile):
 | H2 | init reports every service ready and none in recovery |
 | H3 | the compositor has drawn the first trusted frame |
 | H4 | the volume service serves the user volume |
+| H5 | a keyboard or mouse works, or USB runs and none is connected |
 
-All four for 10 seconds without a break → K1–K4. Not healthy after 120 seconds →
+H5 was part of H2 while a session without any input ended. Since
+[#1854](https://github.com/BaryonOS/BaryonOS/issues/1854) that session stays and says why,
+so the list names it: an update that turns the input off must not be kept, because nobody
+could choose the old release. Checked by `run_signed_desktop.py --case trial-input`.
+
+All five for 10 seconds without a break → K1–K4. Not healthy after 120 seconds →
 K3 only, `UPDATE:TRIAL:UNHEALTHY` and a reset. Markers: `UPDATE:TRIAL:ATTEMPT:<n>`
 for every record, then `CONFIRMED`, `CONFIRM_UNKNOWN`, `UNHEALTHY` or
 `HEALTH_LIST_MISMATCH`.

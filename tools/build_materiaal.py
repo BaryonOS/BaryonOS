@@ -151,12 +151,14 @@ def run_native(example: Path, command: list[str], environment: dict, **details):
 def native_workspace(example: Path, environment: dict, features: str):
     """Keep local crate identities relative to a private, locked workspace."""
     parent = private_path(Path(os.environ.get("NOS_BUILD_DIR", ROOT / "build")))
+    # Serial profiles keep separate evidence directories. Anchor the remap
+    # path to their explicit private target so Cargo can reuse dependencies.
+    if "NOS_TARGET_DIR" in environment:
+        parent = private_path(Path(environment["NOS_TARGET_DIR"]))
     parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=parent) as tmp:
         staged = Path(tmp) / "workspace"
         stage(staged, example, sources(example, environment, features))
-        # Cargo fingerprints the workspace path in --remap-path-prefix. Only
-        # the three document apps need a common path for their shared target.
         if example.name in DOCUMENT_APPS:
             owner = parent / ("document-apps-" + source_hash(ROOT))
         elif example.name == "materiaal":

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "de041c3b7549b5955c4fbb52f712da186157f302",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-timeline-navigation",
+  "task": "Navigate and identify the previewed revision in Files",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Home and End select available endpoints. A drag between revision stops selects on release. Crossing an action or leaving the window cannot activate it. The track and SEM1 selected state follow the preview independently of focus. Current and read-only previews show the read-only heading. Interrupted surface delivery shares a single cleanup path. The native UI host suite passed 406 tests, the Inter library contract passed 57 and the surface client suite passed 66. Formatting, Clippy, Files executable policy and static stack checks passed. Text used 196538 of 196608 bytes. The stack estimate was 57136 bytes with indirect calls excluded and recursion counted once. Of 36 host frames, only the two revision tracks changed. Requesting an absent historical slot previously left an accented track with no selected marker. The regression failed before the fix and passed after it. The renderer now starts the accent only at a visible marker. Installed KVM TEST on 85d37e7c verified navigation, drag cancellation and read-only actions with three saves and intact source history. This predates the missing-marker correction. Installed interaction on the final renderer and assistive output remain unverified."
+}
