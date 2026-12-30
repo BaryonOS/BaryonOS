@@ -161,8 +161,8 @@ struct Desk<R, S, I, M> {
     locking: Option<Locking>,
     /// The person asked for the list of a store that could not be read.
     read_again: bool,
-    /// The TPM accepted the secret of the check that runs. What fails after that has no
-    /// [`Cause`], because the screen would then show that the password was right.
+    /// The TPM accepted the secret of the check that runs. What fails after that has the
+    /// [`Cause`] of a silent TPM: another one would show that the password was right.
     unsealed: bool,
 }
 

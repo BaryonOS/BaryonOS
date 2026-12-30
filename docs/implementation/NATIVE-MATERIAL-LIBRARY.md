@@ -247,6 +247,9 @@ data/BSS, for the reader of the language file. The product with this reader and 
 five apps leaves 45,120 of 65,536 frames free ten seconds after the start (QEMU, 256 MiB). The tables of
 the reader take 200 KB in each of five processes: Files, Calculator, Photos,
 Diagnostics and the compositor. The data limit returns to 256 KiB with issue #1733.
+On 30 December 2026 the limits became 576 KiB data/BSS and code from `0x40140000`: each
+text takes 16 bytes in each of the 22 languages of the file, and the seven reasons for a
+refused sign-in no longer fitted.
 How the kernel gives the file to the apps is in
 [ADR-LANGUAGE-FILE-20261223](../decisions/ADR-LANGUAGE-FILE-20261223.md).
 
