@@ -579,8 +579,15 @@ class InstalledDisk(unittest.TestCase):
 
         on, off, contained = b"USB:STARTED", b"USB:SUPPORT:U10", b"IOMMU:DISK:CONTAINED"
         installed, captured = b"NVME:INSTALLED", b"DISK:CAPTURED"
+        ports, trusted = b"IOMMU:DISK:PORTS:CHECKED", contained
         for target, usb, other in (("nvme", on, off), ("nvme-bridge", off, on)):
             with self.subTest(target=target):
+                if target == "nvme-bridge":
+                    # The ports above the disk are checked before the disk may write.
+                    contained = b"\r\n".join((ports, trusted))
+                    self.assertFalse(accepts(target, usb, trusted, installed, captured))
+                    self.assertFalse(accepts(target, usb, trusted, ports, installed, captured))
+                    self.assertFalse(accepts(target, usb, b"IOMMU:DISK:PORTS:UNCHECKED:1", trusted, installed, captured))
                 self.assertTrue(accepts(target, usb, contained, installed, captured))
                 for wrong in ((), (b"USB:SUPPORT:U1", contained), (other, contained), (usb,), (contained,),
                               (off, on, contained), (usb, usb, contained), (usb, b"IOMMU:DISK:ABSENT"),
