@@ -293,4 +293,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    raise SystemExit("measurement branch: not run, so not a pass")
     raise SystemExit(main())
