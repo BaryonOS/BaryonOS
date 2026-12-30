@@ -1098,18 +1098,24 @@ fn search_operates_on_the_visible_page_and_new_queries_start_at_the_top() {
             let first = ui.view().list_scroll;
             assert!(first > 0);
             let expected = ui.view().objects[first].object;
-            send(
-                &mut ui,
-                &mut seq,
-                Event::Key(KeyboardEvent {
-                    key: PhysicalKey::F,
-                    action: KeyAction::Press,
-                    modifiers: KeyboardModifiers {
-                        left_control: true,
-                        ..Default::default()
-                    },
-                }),
-            );
+            let find = Event::Key(KeyboardEvent {
+                key: PhysicalKey::F,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers {
+                    left_control: true,
+                    ..Default::default()
+                },
+            });
+            send(&mut ui, &mut seq, find);
+            assert_eq!(ui.view().focus, Focus::Search);
+            let requests = host.borrow().requests.len();
+            key(&mut ui, &mut seq, PhysicalKey::Escape);
+            assert_eq!(ui.view().focus, Focus::Filter);
+            assert_eq!(ui.view().screen, Screen::Material);
+            assert_eq!(ui.view().workspace.query(), "Rep");
+            assert_eq!(ui.view().list_scroll, first);
+            assert_eq!(host.borrow().requests.len(), requests);
+            send(&mut ui, &mut seq, find);
             assert_eq!(ui.view().focus, Focus::Search);
             if enter {
                 key(&mut ui, &mut seq, PhysicalKey::Enter);
@@ -1282,6 +1288,9 @@ fn arrows_browse_read_only_search_results_without_opening_or_reading_again() {
         let requests = host.borrow().requests.len();
         key(&mut ui, &mut seq, Down);
         assert_eq!(ui.view().focus, Focus::Search);
+        key(&mut ui, &mut seq, PhysicalKey::Escape);
+        assert_eq!(ui.view().focus, Focus::Filter);
+        assert_eq!(ui.view().workspace.query(), "onbekend");
         assert_eq!(host.borrow().requests.len(), requests);
     });
 }

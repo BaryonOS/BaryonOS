@@ -3986,6 +3986,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         if event.key == PhysicalKey::Escape && press {
             return match self.screen {
+                // Leave the query intact without arming a result for Delete.
+                Screen::Material if self.focus == Focus::Search => self.tab(false),
                 Screen::ConfirmClose => self.activate_focus_semantically(Focus::KeepEditing),
                 Screen::Editor => self.activate_focus_semantically(Focus::Back),
                 _ => Ok(()),
