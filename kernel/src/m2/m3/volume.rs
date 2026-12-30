@@ -3921,7 +3921,7 @@ fn submit(
     }
     #[cfg(feature = "native-window-session-try")]
     if dev == 0 {
-        return memory::submit(r, binding, op, input, s.ticks);
+        return memory::copy_request(r, binding, op, input, s.ticks);
     }
     let Some(capacity) = lane.capacity() else {
         lane.policy.latch_operation(op);
@@ -4063,6 +4063,11 @@ fn reset(r: &mut Runtime, index: usize, now: u64) {
         lane.checking_header = false;
     }
     lane.reset_deadline = now + RESET_TIMEOUT;
+    // The disk in memory has no device that could acknowledge a reset.
+    #[cfg(feature = "native-window-session-try")]
+    if index == 0 {
+        return lane.finish_reset(true);
+    }
     #[cfg(feature = "native-window-session-net")]
     if let Some(port) = &mut lane.nvme {
         if port.drive.is_none() {

@@ -10,7 +10,7 @@ An installation changes a disk, the TPM and the UEFI variables. A person, or thi
 
 1. The try start is its own build profile, `native-window-session-try`, with its own image for a USB drive. It is not a switch in the installer, because a wrong choice there would write to a disk.
 2. The volume of the session lies in kernel memory (`volume_memory.rs`). The kernel looks for no disk, neither the drive that it started from nor one in the computer. The volume service and every app stay the same.
-3. The kernel sends no command to the TPM. The image has the ordinary loader, which knows no update store, no TPM and no UEFI variable. The kernel stops when a loader does give it a disk record.
+3. The kernel sends no command to the TPM. Every write to it goes through one check that ends the start in this profile, so a later user of the TPM cannot send one unseen. The image has the ordinary loader, which knows no update store, no TPM and no UEFI variable. The kernel stops when a loader does give it a disk record.
 4. There is no sign-in, no account and no key. The build refuses this profile together with one of them.
 5. The bar at the top of the desktop says in every state that nothing is kept after the computer is turned off. The entry page and the name of the desktop for assistive technology say it too. Files and Spreadsheets say "Kept until you turn off" where the installed system says "Saved to this device".
 

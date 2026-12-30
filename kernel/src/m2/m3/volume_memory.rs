@@ -18,7 +18,7 @@ pub(super) const fn capacity() -> u64 {
 }
 
 /// A request that is complete at once.
-pub(super) fn submit(
+pub(super) fn copy_request(
     r: &mut Runtime,
     binding: Binding,
     op: Operation,
