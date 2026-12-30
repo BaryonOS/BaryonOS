@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "738074abb518925c57fa722495992cf42bc9d2ed",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/owner-decisions-1230",
+  "task": "Record two decisions: document names on the desktop, repair from an installation drive",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Two decisions are recorded with their limits. Nothing is built or tested."
+}

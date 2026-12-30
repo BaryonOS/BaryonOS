@@ -40,6 +40,7 @@ class InstallerReadLimit(unittest.TestCase):
                        if "put(s, VOLUME, LINK," in line)
         method = item(consumer, "fn read_limit(&self)")
         expression = item(volume, "pub(super) fn read_limit()")
+        pair = item(volume, "fn virtio_read_pair(&self)")
         block_constants = "\n".join(constant(block, name) for name in
                                     ("SECTOR_SIZE", "RUN_MAX", "READ_RUN_MAX"))
         program = r'''
@@ -64,11 +65,15 @@ mod m5 {
  struct DiskState{present:bool,device:Device}
  impl DiskState{fn device(&mut self)->Option<&mut Device>{self.present.then_some(&mut self.device)}}
  struct Port{disk:DiskState}
- struct Lane{nvme:Option<Port>}
+ struct Lane{nvme:Option<Port>,read_tail:Option<()>,device:Option<()>}
+ impl Lane{
+''' + pair + r'''
+ }
  struct Runtime{lanes:[Lane;1]}
  fn runtime()->Runtime{
   let mode=MODE.load(Ordering::SeqCst);
-  Runtime{lanes:[Lane{nvme:(mode!=0).then_some(Port{disk:DiskState{present:mode!=1,device:Device{geometry:(mode!=2).then_some(Geometry{sector_bytes:mode as u32})}}})}]}
+  let virtio=mode>=3&&mode<=5;
+  Runtime{lanes:[Lane{read_tail:(virtio&&mode!=4).then_some(()),device:(virtio&&mode!=5).then_some(()),nvme:(mode!=0&&!virtio).then_some(Port{disk:DiskState{present:mode!=1,device:Device{geometry:(mode!=2).then_some(Geometry{sector_bytes:mode as u32})}}})}]}
  }
 ''' + expression + r'''
 }
@@ -96,10 +101,11 @@ mod producer {
 #[test]
 fn actual_fragments(){
  let s=State;
- // Explicit hardware stubs: pending/no device/no geometry/512/4096/other.
- for mode in [0,1,2,512,4096,1024]{
+ // Explicit hardware stubs: pending/no device/no geometry/512/4096/other, and
+ // virtio with a read pair/without a second page/without a device.
+ for mode in [0,1,2,512,4096,1024,3,4,5]{
   m5::MODE.store(mode,Ordering::SeqCst);
-  let expected=if cfg!(feature="native-window-session-net") && mode==512{8192}else{4096};
+  let expected=if mode==3 || cfg!(feature="native-window-session-net") && mode==512{8192}else{4096};
   PAGE.with(|p|*p.borrow_mut()=[[0;128];2]);
   producer::bootstrap(&s);
   assert_eq!(support::word(READ_LIMIT),expected);

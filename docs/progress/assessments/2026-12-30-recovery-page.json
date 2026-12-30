@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "979b84c51d9969ddb876aebdc6c0989d25a3695b",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/recovery-page",
+  "task": "One page for a start of the recovery copy instead of the accounts (#1845)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The screen and the sign-in service can show that the recovery copy started. Host tests only: the loader and kernel do not report such a start yet. No criterion gained formal acceptance."
+}

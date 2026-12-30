@@ -183,6 +183,7 @@ pub enum Target {
     StopMotion,
     Quick,
     EditPins,
+    Notifications,
     Pin(usize),
     TextSize,
     PointerSize,
@@ -216,6 +217,7 @@ impl Target {
             Self::StopMotion => 97,
             Self::Quick => 98,
             Self::EditPins => 99,
+            Self::Notifications => 80,
             Self::Pin(i) => 100 + i as u8,
             Self::TextSize => 79,
             Self::Lock => 81,
@@ -247,6 +249,7 @@ impl Target {
             97 => Self::StopMotion,
             98 => Self::Quick,
             99 => Self::EditPins,
+            80 => Self::Notifications,
             100..=111 => Self::Pin((action - 100) as usize),
             79 => Self::TextSize,
             81 => Self::Lock,
@@ -279,6 +282,7 @@ impl Target {
             Self::Search => UI.find_settings(),
             Self::Quick => UI.quick_controls(),
             Self::EditPins => UI.edit_pins(),
+            Self::Notifications => UI.notifications(),
             Self::Pin(i) => PINNABLE[i].label(theme, reduced_motion, pointer),
             Self::Category(i) => category_name(&UI, i),
             Self::About => UI.about(),
@@ -322,6 +326,7 @@ impl Target {
             Self::About
             | Self::Quick
             | Self::EditPins
+            | Self::Notifications
             | Self::Pin(_)
             | Self::Theme
             | Self::Motion
@@ -364,8 +369,10 @@ pub struct View<'a> {
     pub pointer: (PointerSize, bool),
     pub app_count: usize,
     pub network_detail: &'a str,
-    /// The settings service keeps these choices across a restart.
+    /// The settings service holds stored choices, which can be reset.
     pub persistent: bool,
+    /// Whether the choices outlive a restart, in words.
+    pub kept: &'static str,
 }
 
 /// Geometry shared by drawing, hit-testing and SEM1, in logical pixels. Letters and the
@@ -712,6 +719,15 @@ pub(super) const PINNABLE: [Target; 12] = [
     Target::Language,
     Target::TimeZone,
 ];
+/// Quick controls of a person who has not chosen any. They are stored only with a choice.
+pub(super) const DEFAULT_PINS: [u8; PINNABLE.len()] = {
+    let mut pins = [0; PINNABLE.len()];
+    pins[0] = Target::Theme.action();
+    pins[1] = Target::TextSize.action();
+    pins[2] = Target::Motion.action();
+    pins[3] = Target::BlankTimer.action();
+    pins
+};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Quick {
     Closed,
@@ -761,7 +777,7 @@ impl Settings {
         Self {
             quick: Quick::Closed,
             pin_state: PinState::Local,
-            pins: [0; PINNABLE.len()],
+            pins: DEFAULT_PINS,
             input: Input::DEFAULT,
             timers: Timers::DEFAULT,
             region: Region::DEFAULT,
@@ -799,7 +815,12 @@ impl Settings {
             .unwrap_or(self.pins.len())]
     }
     pub(super) fn reset_personal(&mut self, state: PinState) {
-        self.pins.fill(0);
+        // What was chosen is not known while it loads or cannot be read.
+        self.pins = if state == PinState::Local {
+            DEFAULT_PINS
+        } else {
+            [0; PINNABLE.len()]
+        };
         self.pin_state = state;
         if self.quick != Quick::Closed {
             self.quick = Quick::Controls;
@@ -809,7 +830,7 @@ impl Settings {
     pub(super) fn leave_quick(&mut self, forget: bool) {
         if forget {
             self.pin_state = PinState::Local;
-            self.pins.fill(0);
+            self.pins = DEFAULT_PINS;
         }
         self.quick = Quick::Closed;
     }
@@ -868,8 +889,8 @@ impl Settings {
             category_name(&UI, self.category)
         }
     }
-    /// `persistent`: a settings service keeps the choices across a restart.
-    pub fn detail(&self, query: &str, persistent: bool) -> &'static str {
+    /// `kept`: the sentence of `Client::kept`.
+    pub fn detail(&self, query: &str, kept: &'static str) -> &'static str {
         if !query.is_empty() {
             return UI.choose_category();
         }
@@ -888,15 +909,14 @@ impl Settings {
             4 => UI.apps_scope(),
             5 => UI.profile_scope(),
             6 => UI.storage_scope(),
-            TIME_LANGUAGE | ACCESSIBILITY if persistent => UI.saved(),
-            TIME_LANGUAGE | ACCESSIBILITY => UI.temporary(),
+            TIME_LANGUAGE | ACCESSIBILITY => kept,
             PRIVACY => UI.no_access(),
             11 => UI.identity(),
             _ => UI.no_settings(),
         }
     }
     /// Whether the choices outlive a restart, on a page whose `detail` does not say so.
-    pub fn note(&self, query: &str, persistent: bool) -> &'static str {
+    pub fn note(&self, query: &str, kept: &'static str) -> &'static str {
         match self.category {
             0 if query.is_empty()
                 && self.quick == Quick::Editing
@@ -905,18 +925,17 @@ impl Settings {
                 UI.fs_saving()
             }
             DISPLAY if !query.is_empty() => "",
-            DISPLAY if persistent => UI.saved(),
-            DISPLAY => UI.temporary(),
+            DISPLAY => kept,
             _ => "",
         }
     }
     /// The lines below `detail`, each on a line of its own; empty ones at the end.
-    pub fn notes(&self, query: &str, persistent: bool) -> [&'static str; 4] {
+    pub fn notes(&self, query: &str, kept: &'static str) -> [&'static str; 4] {
         if self.category == DEVICES && query.is_empty() {
             let [_, rest @ ..] = self.usb();
             return rest;
         }
-        [self.note(query, persistent), "", "", ""]
+        [self.note(query, kept), "", "", ""]
     }
     /// Why USB is off and what to do, without an empty line between them.
     fn usb(&self) -> [&'static str; 5] {
@@ -1278,9 +1297,9 @@ impl Settings {
         let detail = if self.category == 2 && view.query.is_empty() {
             view.network_detail
         } else {
-            self.detail(view.query, view.persistent)
+            self.detail(view.query, view.kept)
         };
-        let [a, b, c, d] = self.notes(view.query, view.persistent);
+        let [a, b, c, d] = self.notes(view.query, view.kept);
         [detail, a, b, c, d]
     }
     /// On the page Network each fact starts on a line of its own.
@@ -1347,8 +1366,10 @@ impl Settings {
                 for (slot, &id) in out[1..].iter_mut().zip(self.pins()) {
                     *slot = Target::from_action(id);
                 }
+                let after = 1 + self.pins().len();
+                out[after] = Some(Target::Notifications);
                 if self.changed.is_some() {
-                    out[1 + self.pins().len()] = Some(Target::UndoChange);
+                    out[after + 1] = Some(Target::UndoChange);
                 }
             }
             return out;
@@ -1871,6 +1892,15 @@ impl Client {
     /// SET): its choices are kept across a restart. A defaulted GET is not.
     pub const fn persistent(&self) -> bool {
         self.shown & (SHOWN | SHOWN_DEFAULTED) == SHOWN
+    }
+    /// What happens to the choices at a restart. Defaults come from an empty store,
+    /// which takes the next choice, or a damaged one, which refuses it.
+    pub fn kept(&self) -> &'static str {
+        match self.shown & (SHOWN | SHOWN_DEFAULTED) {
+            0 | SHOWN_DEFAULTED => UI.temporary(),
+            SHOWN => UI.saved(),
+            _ => UI.none_saved(),
+        }
     }
     pub(super) fn busy(&self) -> bool {
         self.pending.is_some()
