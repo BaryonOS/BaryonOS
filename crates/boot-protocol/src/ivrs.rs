@@ -24,6 +24,8 @@ pub struct Unit {
     pub capability: u16,
     pub register_base: u64,
     pub segment: u16,
+    /// The firmware asks to translate the traffic of a HyperTransport tunnel too.
+    pub tunnel: bool,
     all: bool,
     named_bus0: [u64; 4],
     /// Requests of these functions carry the ID of another device, or something else uses
@@ -41,6 +43,7 @@ const EMPTY: Unit = Unit {
     capability: 0,
     register_base: 0,
     segment: 0,
+    tunnel: false,
     all: false,
     named_bus0: [0; 4],
     shared_bus0: [0; 4],
@@ -162,6 +165,7 @@ impl Unit {
             capability: read_u16(block, 6)?,
             register_base: read_u64(block, 8)?,
             segment: read_u16(block, 16)?,
+            tunnel: block[1] & 1 != 0,
             ..EMPTY
         };
         if !(0x40..0x100).contains(&unit.capability)
@@ -344,7 +348,7 @@ mod tests {
             assert_eq!(unit.register_base, 0xfed8_0000);
             assert_eq!((unit.segment, table.physical_address_width), (0, 40));
             assert!(!table.has_memory_definitions && !table.has_other_blocks);
-            assert!(table.unit_for(31, 2).is_some());
+            assert!(table.unit_for(31, 2).is_some() && unit.tunnel);
             // The IOMMU itself, a function that the table does not name, and no function.
             let own = unit.device_id;
             assert!(table.unit_for((own >> 3) as u8, (own & 7) as u8).is_none());
@@ -435,6 +439,7 @@ mod tests {
             parse(&body(&[block])).unwrap()
         };
         assert!(elsewhere.unit_for(3, 0).is_none());
+        assert!(!entries(&all).unwrap().units()[0].tunnel);
         for unknown in [
             &[1, 0, 0, 0, 0x3f, 0, 0, 0][..],
             &[1, 0, 0, 0, 0x48, 0, 0, 0, 0, 0xa0, 0, 3],

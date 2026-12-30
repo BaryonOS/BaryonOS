@@ -102,11 +102,15 @@ its own and shared with no other source (`crates/boot-protocol/src/ivrs.rs`).
   11.2 does not check that size, and no case has a device on another bus. Interrupts of a
   function end at its entry, except those of the interrupt controllers and timers that the
   firmware lists. A request for system management mode (SMI) also passes, because an entry
-  cannot stop it; that takes the SMI filter of the IOMMU, which is not used yet.
+  cannot stop it. Only the SMI filter of the IOMMU can; it stays on when the firmware
+  turned it on, and this driver does not set it up itself.
 - An IOMMU that already runs, that lets a range of memory through untranslated, or whose
   control register has a bit this driver does not know, is refused; nothing is taken over.
   Bit 41 is known: newer hardware sets it at reset, and it only drops messages of a
-  function that stays off. Bits 18 to 21 are read-only and ignored.
+  function that stays off. Bits 18 to 21 are read-only and ignored. The driver turns the
+  log of the SMI filter off, because its events would count as faults of the device.
+- Traffic through a HyperTransport tunnel is translated too when the firmware asks for it.
+  When it does not ask, the driver does not check whether there is such a tunnel.
 - The registers may lie only where the memory map lists reserved or device memory, or
   nothing, and outside every configuration space of PCI. An address in memory, and so in
   the kernel, is refused before anything is mapped (`Discovery::place_units`).
@@ -125,9 +129,8 @@ document 48882; the result is in #886. No case covers the blocked interrupts, a 
 log, the exclusion range or the direction of a fault.
 
 Not covered: several IOMMUs, a table for more than bus 0, interrupt remapping, use of
-memory that the firmware reserves for a device, and a physical AMD computer. Firmware that
-turns on the SMI filter (control bits 22 and 24) is refused, although the filter protects
-the machine: accept it, with a test, before the first start on such a computer.
+memory that the firmware reserves for a device, and a physical AMD computer. QEMU has no SMI
+filter and never sets bit 41, so only checks at build time cover those two.
 
 ## Acceptance and evidence limits
 
