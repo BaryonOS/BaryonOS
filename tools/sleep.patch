@@ -1,78 +1,390 @@
-diff --git a/sdk/examples/window-session/src/init.rs b/sdk/examples/window-session/src/init.rs
-index f2a693a88..69b830bfe 100644
---- a/sdk/examples/window-session/src/init.rs
-+++ b/sdk/examples/window-session/src/init.rs
-@@ -576,7 +576,7 @@ fn run() -> ! {
-             // The first link can already have handles while the volume is
-             // mounting. Even an early app exit must not start an exchange yet.
-             if now.there.is_some() {
--                documents.end_rights(gone, tick());
-+                documents.end_rights(gone, seen);
-             }
-             if running && !stopping {
-                 // One that does not fit goes again after the next tick.
-@@ -714,7 +714,11 @@ fn run() -> ! {
-         // keeps the registry full does not hold it up. The kernel counts and delays the
-         // attempts (recovery contract, rule 7). Past the limit init ends, and the
-         // machine restarts.
--        let paused = settled(&[Bond::Stale, Bond::Pausing], start);
-+        let paused = if recovery.is_some() {
-+            settled(&[Bond::Stale, Bond::Pausing], start)
-+        } else {
-+            0
-+        };
-         let replaced = recovery
-             .as_ref()
-             .is_some_and(|state| (registry_empty || late(start)) && state.can_restart(paused))
-diff --git a/sdk/examples/window-session/src/main.rs b/sdk/examples/window-session/src/main.rs
-index 7d2b6b0b5..ad5d70692 100644
---- a/sdk/examples/window-session/src/main.rs
-+++ b/sdk/examples/window-session/src/main.rs
-@@ -360,7 +360,6 @@ fn repaint(
-     count: usize,
-     presentation: &mut Presentation,
- ) -> Result<(), ()> {
--    damage.track_title_controls(scene);
-     presentation.check_cover(scene, display, damage)?;
-     if presentation.frame.is_none() {
-         if let Some(page) = scene.batch_page() {
-@@ -1342,7 +1341,9 @@ fn run() -> ! {
-                 }
-             }
+diff --git b/crates/capability-core/src/lib.rs a/crates/capability-core/src/lib.rs
+index fd64869f8..93a8c8d5d 100644
+--- b/crates/capability-core/src/lib.rs
++++ a/crates/capability-core/src/lib.rs
+@@ -1984,6 +1984,10 @@ impl Engine {
+             }))
+     }
+     pub fn check_endpoint(&self, pid: u64, handle: u64, required: u64) -> Result<(), Error> {
++        self.endpoint_for(pid, handle, required).map(|_| ())
++    }
++    /// The complete check of `check_endpoint`, with the place of the endpoint it was made for.
++    fn endpoint_for(&self, pid: u64, handle: u64, required: u64) -> Result<usize, Error> {
+         let node = self.resolve(pid, handle)?;
+         if self.nodes[node].object.index as usize >= MAX_ENDPOINTS {
+             return Err(Error::Type);
+@@ -1994,7 +1998,7 @@ impl Engine {
+         {
+             return Err(Error::Access);
          }
--        scene.shell.tick_installer(tick());
-+        if scene.shell.installer().is_some() {
-+            scene.shell.tick_installer(tick());
+-        Ok(())
++        Ok(self.nodes[node].object.index as usize)
+     }
+     /// Whether `pid` may put a message in the queue. A sender that already has one there, or
+     /// that owns the endpoint, leaves a free place for each other process that may send and
+@@ -2053,12 +2057,10 @@ impl Engine {
+         if interest != SEND && interest != RECV {
+             return Err(Error::Invalid);
+         }
+-        self.check_endpoint(pid, handle, interest)?;
+         // This immutable query cannot interleave an engine mutation. Reuse the
+         // complete existing authority check rather than introducing a second
+         // rights/type/lifetime policy or retaining an unchecked object index.
+-        let node = self.resolve(pid, handle)?;
+-        let ep = self.nodes[node].object.index as usize;
++        let ep = self.endpoint_for(pid, handle, interest)?;
+         let endpoint = &self.endpoints[ep];
+         Ok(if interest == SEND {
+             self.place_for(ep, pid)
+@@ -2084,9 +2086,7 @@ impl Engine {
+         if interest != SEND && interest != RECV {
+             return Err(Error::Invalid);
+         }
+-        self.check_endpoint(pid, handle, interest)?;
+-        let node = self.resolve(pid, handle)?;
+-        let ep = self.nodes[node].object.index as usize;
++        let ep = self.endpoint_for(pid, handle, interest)?;
+         let endpoint = &self.endpoints[ep];
+         Ok(if interest == SEND {
+             self.place_for(ep, pid)
+diff --git b/crates/kernel-core/src/user.rs a/crates/kernel-core/src/user.rs
+index 68eed5c16..0e66571e4 100644
+--- b/crates/kernel-core/src/user.rs
++++ a/crates/kernel-core/src/user.rs
+@@ -162,6 +162,56 @@ pub fn valid_return_layout(
+ ) -> bool {
+     cs == 0x23 && ss == 0x1b && (0x40000000..0x60000000).contains(&rip) && stack.contains(&rsp)
+ }
++/// Pages of one process that its saved frame may return to. A page is remembered only after
++/// the page tables allowed it, and everything is forgotten once any page table was written.
++///
++/// The caller passes the number of such writes as `writes`. It must grow with every write to a
++/// table of this process, also when the process gets other tables. A refusal is never kept, so
++/// it always comes from the tables themselves.
++#[derive(Clone, Copy, Debug)]
++pub struct ReturnPages {
++    writes: u64,
++    /// The page address with the use in bit 0. No page that may be returned to is page 0.
++    pages: [u64; 8],
++}
++/// What a remembered page may be used for.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum ReturnUse {
++    Code = 0,
++    Stack = 1,
++}
++impl ReturnPages {
++    pub const EMPTY: Self = Self {
++        writes: 0,
++        pages: [0; 8],
++    };
++    /// Whether the page of `va` allows this use. `look` reads the page tables.
++    pub fn allows(
++        &mut self,
++        writes: u64,
++        va: u64,
++        purpose: ReturnUse,
++        look: impl FnOnce() -> bool,
++    ) -> bool {
++        if self.writes != writes {
++            *self = Self {
++                writes,
++                ..Self::EMPTY
++            };
 +        }
-         if let Some(link) = boot.installer {
-             let (to, message) = match scene.shell.wish() {
-                 Some(Wish::Look) => (link.send, Some(Message::Look)),
-@@ -1402,7 +1403,11 @@ fn run() -> ! {
-             }
-             appearance = Some(shown);
++        let page = va & !(PAGE - 1);
++        let entry = page | purpose as u64;
++        let place = &mut self.pages[((page / PAGE) as usize & 3) | (purpose as usize) << 2];
++        if page != 0 && *place == entry {
++            return true;
++        }
++        let allowed = look();
++        if allowed {
++            *place = entry;
++        }
++        allowed
++    }
++}
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub struct PageAccess {
+     pub physical: u64,
+@@ -658,6 +708,38 @@ mod tests {
+         assert_eq!(issue_pid(0), Err(Error::Range));
+     }
+     #[test]
++    fn a_return_page_is_looked_up_again_after_any_write_and_for_another_use() {
++        let mut pages = ReturnPages::EMPTY;
++        let mut look = |writes, va, purpose, answer| {
++            let mut looked = false;
++            let allowed = pages.allows(writes, va, purpose, || {
++                looked = true;
++                answer
++            });
++            (allowed, looked)
++        };
++        use ReturnUse::{Code, Stack};
++        // A refusal is never kept.
++        assert_eq!(look(7, 0x4000_0010, Code, false), (false, true));
++        assert_eq!(look(7, 0x4000_0010, Code, true), (true, true));
++        // The same page, also at another place in it, needs no second look.
++        assert_eq!(look(7, 0x4000_0fff, Code, false), (true, false));
++        // Another use, the next page and a page at the same place are looked up.
++        assert_eq!(look(7, 0x4000_0010, Stack, false), (false, true));
++        assert_eq!(look(7, 0x4000_1000, Code, false), (false, true));
++        assert_eq!(look(7, 0x4000_4000, Code, false), (false, true));
++        assert_eq!(look(7, 0x4000_4000, Code, true), (true, true));
++        assert_eq!(look(7, 0x4000_0010, Code, false), (false, true));
++        // Page 0 is never remembered, though an empty place holds a zero.
++        assert_eq!(look(7, 8, Code, true), (true, true));
++        assert_eq!(look(7, 8, Code, false), (false, true));
++        // One write to a table forgets all of them.
++        assert_eq!(look(7, 0x7fff_e000, Stack, true), (true, true));
++        assert_eq!(look(7, 0x7fff_e000, Stack, false), (true, false));
++        assert_eq!(look(8, 0x7fff_e000, Stack, false), (false, true));
++        assert_eq!(look(8, 0x4000_4000, Code, false), (false, true));
++    }
++    #[test]
+     fn user_return_layout_rejects_untrusted_stack_and_noncanonical_alias() {
+         const STACK: core::ops::Range<u64> = 0x7ffef000..0x7ffff000;
+         assert!(valid_return_layout(
+diff --git b/kernel/src/m2/m3.rs a/kernel/src/m2/m3.rs
+index f5a32e775..74967b54c 100644
+--- b/kernel/src/m2/m3.rs
++++ a/kernel/src/m2/m3.rs
+@@ -677,6 +677,7 @@ struct Process {
+     pid: u64,
+     status: Status,
+     paging: Option<Paging>,
++    returns: user::ReturnPages,
+     map_slot: usize,
+     count: usize,
+     kernel_frames: [u64; 4],
+@@ -725,6 +726,7 @@ impl Process {
+             pid: 0,
+             status: Status::Dead,
+             paging: None,
++            returns: user::ReturnPages::EMPTY,
+             map_slot: MAX,
+             count: 0,
+             kernel_frames: [0; 4],
+@@ -2006,20 +2008,25 @@ unsafe { probe::step(7) };
+                 };
+ unsafe { probe::step(8) };
+                 if self.processes[slot].status == Status::Ready {
+-                    let p = &self.processes[slot];
++                    let p = &mut self.processes[slot];
+                     let c = &p.context;
++                    let paging = p.paging.as_ref().unwrap();
++                    let code = || paging.permissions(c[17]).is_some_and(|x| x.2 && x.3);
++                    let stack = || {
++                        paging
++                            .permissions(c[20])
++                            .is_some_and(|x| x.1 && !x.2 && x.3)
++                    };
++                    let writes = super::paging::table_writes();
+                     let valid =
+                         user::valid_return_layout(c[17], c[20], c[18], c[21], STACK..STACK_END)
+-                            && p.paging
+-                                .as_ref()
+-                                .unwrap()
+-                                .permissions(c[17])
+-                                .is_some_and(|x| x.2 && x.3)
+-                            && p.paging
+-                                .as_ref()
+-                                .unwrap()
+-                                .permissions(c[20])
+-                                .is_some_and(|x| x.1 && !x.2 && x.3);
++                            && p.returns.allows(writes, c[17], user::ReturnUse::Code, code)
++                            && p.returns
++                                .allows(writes, c[20], user::ReturnUse::Stack, stack);
++                    // The gates of the kernel itself compare every remembered answer with
++                    // the page tables.
++                    #[cfg(not(feature = "native-window-session"))]
++                    assert!(!valid || (code() && stack()), "stale return page");
+ unsafe { probe::step(9) };
+                     if !valid {
+                         // Invalid saved user state is a process failure, never a
+@@ -3505,6 +3512,18 @@ fn read_word(pa: u64) -> u64 {
+         u64::from_le_bytes(bytes)
+     })
+ }
++/// Whole words of one page, through one mapping.
++#[cfg(feature = "native-window-session-net")]
++fn read_words<const N: usize>(pa: u64) -> [u64; N] {
++    let offset = (pa & (PAGE - 1)) as usize;
++    assert!(offset.is_multiple_of(8) && offset + 8 * N <= PAGE as usize);
++    paging::physical(pa & !(PAGE - 1), |p| {
++        core::array::from_fn(|i| {
++            // SAFETY: Aligned and inside the validated owned page, both asserted above.
++            unsafe { p.add(offset).cast::<u64>().add(i).read_volatile() }
++        })
++    })
++}
+ fn write_word(pa: u64, value: u64) {
+     let page = pa & !(PAGE - 1);
+     let offset = (pa & (PAGE - 1)) as usize;
+diff --git b/kernel/src/m2/m3/window_net.rs a/kernel/src/m2/m3/window_net.rs
+index fef1bee8e..6784bd355 100644
+--- b/kernel/src/m2/m3/window_net.rs
++++ a/kernel/src/m2/m3/window_net.rs
+@@ -71,6 +71,23 @@ fn word(s: &State, at: u64) -> u64 {
+     }
+     read_word(s.processes[NET].physical(DATA + at))
+ }
++/// The words `STARTED` up to and including `EXPIRES`, read at once: to read a page of a
++/// process costs a mapping of its own.
++struct Report([u64; REPORT_WORDS]);
++const REPORT_WORDS: usize = ((EXPIRES - STARTED) / 8 + 1) as usize;
++impl Report {
++    const NONE: Self = Self([0; REPORT_WORDS]);
++    /// All zero once the service has ended and its memory is gone, as with `word`.
++    fn read(s: &State) -> Self {
++        if s.processes[NET].status == Status::Dead {
++            return Self::NONE;
++        }
++        Self(read_words(s.processes[NET].physical(DATA + STARTED)))
++    }
++    fn word(&self, at: u64) -> u64 {
++        self.0[((at - STARTED) / 8) as usize]
++    }
++}
+ fn put(s: &State, at: u64, value: u64) {
+     write_word(s.processes[NET].physical(DATA + at), value);
+ }
+@@ -146,26 +163,27 @@ pub(super) fn poll(s: &mut State) {
+             *record() = Some(DOWN);
+             print(&DOWN);
          }
--        scene.appear(tick(), &mut damage);
-+        let before_paint = tick();
-+        scene.appear(before_paint, &mut damage);
-+        damage.track_title_controls(scene);
-+        // Without a change on the screen there is no copy time to include: one sample is enough.
-+        let paints = damage.has_pending();
-         repaint(
-             scene,
-             backing,
-@@ -1413,13 +1418,13 @@ fn run() -> ! {
-         )
-         .unwrap_or_else(|_| fail(25));
-         // A cover that became due while staging supersedes the unpublished frame.
--        let before_present = tick();
-+        let before_present = if paints { tick() } else { before_paint };
-         lock_if_idle!(before_present);
-         presentation
-             .publish(scene, &mut display, &mut damage)
-             .unwrap_or_else(|_| fail(25));
-         // Include display copy time in the original reply and idle deadlines.
--        let now = tick();
-+        let now = if paints { tick() } else { before_present };
-         if now != before_present {
-             lock_if_idle!(now);
+-        publish_shell(s);
++        publish_shell(s, &Report::NONE);
+         return;
+     }
+-    if !word(s, SEQUENCE).is_multiple_of(2) {
++    let r = Report::read(s);
++    if !r.word(SEQUENCE).is_multiple_of(2) {
+         // Half-written words are not shown. A state that shows none of them still is, so a
+         // service that never completes its report cannot keep an expired address on the screen.
+-        if state(s) != CONNECTED {
+-            publish_shell(s);
++        if state(s, &r) != CONNECTED {
++            publish_shell(s, &r);
          }
+         return;
+     }
+     let mut next = Record {
+         // The C4 TEST profiles end with the service's own exit, which
+         // detaches the broker; their records keep the started-only meaning.
+-        nic: word(s, STARTED) == 1 && (PROFILE != 3 || network::online()),
+-        ipv4: word(s, ADDRESS) as u32,
+-        gateway: word(s, GATEWAY) as u32,
+-        prefix: word(s, PREFIX).min(32) as u8,
+-        leases: word(s, LEASES),
+-        withdrawals: word(s, WITHDRAWALS),
++        nic: r.word(STARTED) == 1 && (PROFILE != 3 || network::online()),
++        ipv4: r.word(ADDRESS) as u32,
++        gateway: r.word(GATEWAY) as u32,
++        prefix: r.word(PREFIX).min(32) as u8,
++        leases: r.word(LEASES),
++        withdrawals: r.word(WITHDRAWALS),
+     };
+     // A withdrawn device/address must not retain an old lease in the UI.
+     if !next.nic || next.ipv4 == 0 {
+@@ -177,7 +195,7 @@ pub(super) fn poll(s: &mut State) {
+     // link generation counts. A stopped device keeps the last value, because
+     // the kernel cannot see the link until the replacement has started it.
+     if network::online() {
+-        let current = network::usable_link_epoch() == Some(word(s, LINK_EPOCH));
++        let current = network::usable_link_epoch() == Some(r.word(LINK_EPOCH));
+         // SAFETY: as for PUBLISHED.
+         unsafe { ptr::addr_of_mut!(LEASED).write(if current { next.ipv4 } else { 0 }) };
+     }
+@@ -185,7 +203,7 @@ pub(super) fn poll(s: &mut State) {
+         *record() = Some(next);
+         print(&next);
+     }
+-    publish_shell(s);
++    publish_shell(s, &r);
+ }
+ 
+ // The destination is the current kernel-owned compositor slot, not a PID or
+@@ -204,9 +222,9 @@ const CONNECTED: u64 = 6;
+ /// The compositor's report of the state that it shows.
+ const SHELL_SHOWN: u64 = 944;
+ static mut SHOWN: u64 = 0;
+-fn state(s: &State) -> u64 {
++fn state(s: &State, r: &Report) -> u64 {
+     let link_epoch = network::usable_link_epoch();
+-    if matches!(s.processes[NET].status, Status::Dead | Status::Dying) || word(s, STARTED) != 1 {
++    if matches!(s.processes[NET].status, Status::Dead | Status::Dying) || r.word(STARTED) != 1 {
+         1 + u64::from(services::off(NET))
+     } else if network::link_exhausted() {
+         2
+@@ -216,15 +234,14 @@ fn state(s: &State) -> u64 {
+         4
+     } else if link_epoch.is_none()
+         || current().ipv4 == 0
+-        || (PROFILE == 3
+-            && (link_epoch != Some(word(s, LINK_EPOCH)) || word(s, EXPIRES) <= s.ticks))
++        || (PROFILE == 3 && (link_epoch != Some(r.word(LINK_EPOCH)) || r.word(EXPIRES) <= s.ticks))
+     {
+         WAITING
+     } else {
+         CONNECTED
+     }
+ }
+-fn publish_shell(s: &State) {
++fn publish_shell(s: &State, r: &Report) {
+     // Bootstrap::decode requires reserved words to be zero. Word 472 is set
+     // only after the compositor has validated and copied its whole startup
+     // record; replacement processes must perform the same handshake.
+@@ -242,7 +259,7 @@ fn publish_shell(s: &State) {
+     }
+     // The serial record above describes the device lifetime. The shell shows a usable
+     // link, so a carrier-down edge clears its lease before the service withdraws it.
+-    let state = state(s);
++    let state = state(s, r);
+     let lease = current();
+     let shown = if state == CONNECTED {
+         [
+@@ -250,8 +267,8 @@ fn publish_shell(s: &State) {
+             u64::from(lease.ipv4),
+             u64::from(lease.gateway),
+             u64::from(lease.prefix),
+-            u64::from(word(s, NAME_SERVER) as u32),
+-            word(s, EXPIRES),
++            u64::from(r.word(NAME_SERVER) as u32),
++            r.word(EXPIRES),
+         ]
+     } else {
+         [state, 0, 0, 0, 0, 0]
+diff --git b/kernel/src/m2/paging.rs a/kernel/src/m2/paging.rs
+index 2cff32586..8ad92f521 100644
+--- b/kernel/src/m2/paging.rs
++++ a/kernel/src/m2/paging.rs
+@@ -1069,6 +1069,7 @@ impl Paging {
+             self.count < 2 || self.artifact_entry() == 0,
+             "L01: artifact window still linked at destroy"
+         );
++        TABLE_WRITES.fetch_add(1, Ordering::Relaxed);
+         for &table in &self.tables[..self.count] {
+             frames
+                 .free(table, Owner::PageTable(self.asid), zero_dynamic)
+@@ -1376,9 +1377,18 @@ fn read(table: u64, index: usize) -> u64 {
+         }
+     }
+ }
++/// How often an entry of any page table changed. Every entry except the scratch slots is set
++/// by `write`, and `destroy` counts the tables that it wipes, so an equal number means equal
++/// tables. Only the holder of KERNEL reads it.
++static TABLE_WRITES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
++#[cfg(feature = "milestone-m3")]
++pub fn table_writes() -> u64 {
++    TABLE_WRITES.load(Ordering::Relaxed)
++}
+ fn write(table: u64, index: usize, value: u64) {
+     assert_eq!(table % PAGE, 0);
+     assert!(index < 512);
++    TABLE_WRITES.fetch_add(1, Ordering::Relaxed);
+     // SAFETY: Callers pass validated, exclusively owned PageTable pages; the
+     // u64 slot is aligned and in bounds (asserted). Before the CR3 switch tables
+     // are identity mapped by firmware, afterwards reached via our identity map or
