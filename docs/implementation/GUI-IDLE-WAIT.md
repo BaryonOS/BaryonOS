@@ -36,6 +36,9 @@ in the contract above for a desktop on which nothing has happened for two second
   keeps the bound of one tick.
 - The two seconds start again with every message, input event, answer of a service and change on
   the screen that takes more than one turn.
+- An application that asks every tick keeps the compositor awake. Spreadsheets now sleeps like
+  Calculator, for at most one second. It notices another storage service within that second, and
+  before it handles a key or a message. Files still asks every tick: its code space is full.
 - The compositor asks the input service once a second in any case, so a lost message cannot stop
   the input.
 - Without the promise of the input service (a full queue) the compositor keeps asking every two
