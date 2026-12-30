@@ -263,6 +263,11 @@ impl<'a, T: Transport> Document<'a, T> {
     pub fn is_saving(&self) -> bool {
         self.session.as_ref().is_some_and(|s| s.is_saving())
     }
+    /// A save runs, or an uncertain one is read again after a number of turns: the
+    /// app must not sleep, because each `step` counts.
+    pub fn needs_turns(&self) -> bool {
+        self.is_saving() || self.retry_read != 0
+    }
     pub fn name(&self) -> Option<&str> {
         let draft = self.session.as_ref()?.draft()?;
         core::str::from_utf8(draft.name).ok()

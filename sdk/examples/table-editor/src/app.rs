@@ -505,8 +505,7 @@ pub extern "C" fn table_main() -> ! {
         }
         let ready = !lost && presented == editor.generation();
         support::put(400, u64::from(ready));
-        // A running save needs the next turn at once.
-        let idle = ready && input_empty && !editor.is_saving();
+        let idle = ready && input_empty && !editor.needs_turns();
         // Another storage service shows within a second, and before any key or message counts.
         end_turn_until_input(idle, config.control, &mut input, None).unwrap_or_else(|_| fail(97));
     }
