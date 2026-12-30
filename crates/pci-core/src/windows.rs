@@ -75,17 +75,6 @@ pub fn in_use<A: PciConfigAccess, const N: usize>(
     in_use_on_route(access, ranges, &[])
 }
 
-/// As [`in_use`] for the memory in `start..end` that BAR 0 of `target` names, whether
-/// `target` answers to it now or not. Its other BARs count.
-pub fn in_use_by_others<A: PciConfigAccess>(
-    access: &mut A,
-    target: PciAddress,
-    start: u64,
-    end: u64,
-) -> Result<bool, ConfigError> {
-    in_use_on_route(access, [(true, start, end)], &[target])
-}
-
 pub(crate) fn in_use_on_route<A: PciConfigAccess, const N: usize>(
     access: &mut A,
     ranges: [(bool, u64, u64); N],
