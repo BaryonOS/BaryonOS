@@ -38,15 +38,18 @@ fn a_window_waits_for_a_whole_frame_in_the_new_colours() {
     assert!(damage.has_pending());
     let background = theme::ORBITAAL_DARK.background;
     assert_eq!(middle(&scene, &backing), background);
-    // The app still finishes an old frame before it takes the look.
-    for (now, waits, frame) in [
-        (11, true, Some(4)),
-        (12, true, None),
-        (13, true, Some(5)),
-        (14, false, Some(5)),
-        (15, false, None),
+    // The app takes the look during frame 5, which it still finishes in the old colours.
+    for (now, frame) in [
+        (11, Some(4)),
+        (12, None),
+        (13, None),
+        (14, Some(5)),
+        (15, None),
     ] {
-        scene.follow_restyle(index, waits, frame, now, &mut damage);
+        if now == 13 {
+            scene.take_look(index, 5, now);
+        }
+        scene.follow_restyle(index, frame, now, &mut damage);
         assert_eq!(middle(&scene, &backing), background, "{now}");
     }
     // Its tiles go to the store, out of sight.
@@ -67,7 +70,7 @@ fn a_window_waits_for_a_whole_frame_in_the_new_colours() {
     }
     assert_eq!(middle(&scene, &backing), background);
     while damage.next_tile().is_some() {}
-    scene.follow_restyle(index, false, Some(6), 16, &mut damage);
+    scene.follow_restyle(index, Some(6), 16, &mut damage);
     assert!(damage.has_pending());
     assert!(!scene.is_restyling(index));
     assert_eq!(middle(&scene, &backing), NEW);
@@ -75,17 +78,26 @@ fn a_window_waits_for_a_whole_frame_in_the_new_colours() {
 
 #[test]
 fn an_app_that_does_not_draw_shows_what_it_has() {
-    for waits in [true, false] {
+    // It never takes the look, takes it and has nothing to draw, or stops after one tile.
+    for (taken, tile, end) in [
+        (false, false, 510),
+        (true, false, 120),
+        (false, true, 600),
+        (true, true, 600),
+    ] {
         let (mut scene, backing, mut damage) = start();
         let index = scene.focused;
         scene.restyle(index, 10, &mut damage);
-        scene.follow_restyle(index, true, Some(4), 10, &mut damage);
-        // A slow app that draws gets more time.
-        assert!(scene.restyle_tile(index, 400));
-        scene.follow_restyle(index, waits, Some(4), 899, &mut damage);
+        if taken {
+            scene.take_look(index, 4, 20);
+        }
+        if tile {
+            assert!(scene.restyle_tile(index, 100));
+        }
+        scene.follow_restyle(index, Some(4), end - 1, &mut damage);
         assert!(scene.is_restyling(index));
-        scene.follow_restyle(index, waits, Some(4), 900, &mut damage);
-        assert!(!scene.restyle_tile(index, 900));
+        scene.follow_restyle(index, Some(4), end, &mut damage);
+        assert!(!scene.restyle_tile(index, end));
         assert_eq!(middle(&scene, &backing), OLD);
     }
 }
@@ -95,11 +107,11 @@ fn an_ended_app_has_no_colours_to_wait_for() {
     let (mut scene, _, mut damage) = start();
     scene.restyle(1, 10, &mut damage);
     scene.retire_leaf(1, &mut damage).unwrap();
-    scene.follow_restyle(1, true, None, 11, &mut damage);
+    scene.follow_restyle(1, None, 11, &mut damage);
     assert!(!scene.is_restyling(1));
     scene.restyle(1, 12, &mut damage);
     assert!(!scene.is_restyling(1));
     // No such window.
     scene.restyle(99, 12, &mut damage);
-    scene.follow_restyle(99, true, None, 13, &mut damage);
+    scene.follow_restyle(99, None, 13, &mut damage);
 }
