@@ -685,8 +685,8 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         answers = serial.count(b"TEST:INSTALLER_GRANT_ANSWERED")
         good = found == expected and answers >= (expected is ENDED)
         reason = REASONS.get(name)
-        # Only missing random bytes, a refused trial index or endorsement key name its step and the answer of the TPM.
-        if (reason in (2, 9, 10)) != (b"BOOT:INSTALLER_TPM:" in serial):
+        # Only a refused trial index or endorsement key names its step and the answer of the TPM.
+        if (reason in (9, 10)) != (b"BOOT:INSTALLER_TPM:" in serial):
             return False, "the step of the TPM"
         good = good and (f"NO_TOKEN:{reason}" if reason else "TOKEN") in re.findall(
             r"^BOOT:INSTALLER:(.*?)\r?$", serial.decode("ascii", "replace"), re.M)

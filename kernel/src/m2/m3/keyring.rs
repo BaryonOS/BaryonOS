@@ -626,6 +626,11 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
             reclaim_completed(s.ticks);
             let r = runtime();
             r.requests += 1;
+            // Under a hypervisor with its device the other two are no source.
+            if !entropy::allowed(r.required, source) {
+                r.offline_errors += 1;
+                return Err(-14);
+            }
             let offline = match source {
                 Source::Platform => r.offline,
                 Source::Processor => r.processor_offline,
@@ -676,6 +681,8 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
                 let mut out = [0u8; 320];
                 out[..bytes.len()].copy_from_slice(bytes);
                 m4::write_plan(&plan, &out);
+                out.fill(0);
+                core::hint::black_box(&out);
                 Ok(())
             })
         }
@@ -743,6 +750,7 @@ fn from_tpm(now: u64, binding: EntropyBinding, length: u32) -> Result<u64, i64> 
 }
 #[cfg(not(feature = "native-window-session-net"))]
 fn from_tpm(_: u64, _: EntropyBinding, _: u32) -> Result<u64, i64> {
+    serial::write(b"ENTROPY:TPM:ABSENT\n");
     runtime().offline_errors += 1;
     Err(-14)
 }
@@ -758,15 +766,8 @@ fn advance_tpm(now: u64, pending: Pending) {
         r.orphans += 1;
         return;
     }
-    let result = match random::take() {
-        Some(Ok(gather)) => match gather.bytes() {
-            Some(bytes) if bytes.len() == pending.requested as usize => {
-                r.bytes[..bytes.len()].copy_from_slice(bytes);
-                Ok(pending.requested)
-            }
-            _ => Err(-12),
-        },
-        Some(Err(code)) => Err(code),
+    let result = match random::take(&mut r.bytes[..pending.requested as usize]) {
+        Some(result) => result.map(|()| pending.requested),
         None if now >= pending.deadline => {
             random::abandon();
             Err(-13)

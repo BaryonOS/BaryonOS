@@ -68,17 +68,17 @@ struct Pending {
 /// DHCP XIDs, retry jitter and DNS IDs/ports come only from the entropy grant
 /// this service already holds, in the product through its own generator; a failed read is
 /// an error, never a constant fallback.
-struct Entropy {
-    numbers: Numbers,
+struct Entropy<'a> {
+    numbers: Numbers<'a>,
     draws: u64,
 }
-enum Numbers {
+enum Numbers<'a> {
     /// TEST profiles in a virtual machine: each number straight from its random device.
     Device(EntropySource),
     /// The product: a generator with one seed from every source that the kernel requires.
     /// The ports, DNS IDs and TCP starts protect a connection, so the processor alone is
     /// not enough for them on a computer.
-    Seeded(Drbg),
+    Seeded(&'a mut Drbg),
 }
 struct Seed(EntropySource);
 impl keyring_core::EntropySource for Seed {
@@ -108,7 +108,7 @@ fn entropy_request(source: EntropySource, length: usize) -> Result<u64, ()> {
         }
     }
 }
-impl RandomSource for Entropy {
+impl RandomSource for Entropy<'_> {
     type Error = ();
     fn random_u32(&mut self) -> Result<u32, ()> {
         let mut bytes = [0; 4];
@@ -123,12 +123,12 @@ impl RandomSource for Entropy {
         Ok(u32::from_le_bytes(bytes))
     }
 }
-struct Bridge {
+struct Bridge<'a> {
     source: NetworkSource,
     pending: Option<Pending>,
     rx: [u8; 1514],
     /// Present only in the DHCP profile selected by the trusted manifest.
-    dhcp: Option<Entropy>,
+    dhcp: Option<Entropy<'a>>,
     /// N02-T3b test profile: follow the kernel link state (syscall 0x74).
     watch: bool,
     /// Last `(epoch, up)` the service acted on; None before the first sample.
@@ -143,7 +143,7 @@ struct Bridge {
     /// Resident profile: the address that the first link-up asks for.
     previous: Option<[u8; 4]>,
 }
-impl Bridge {
+impl Bridge<'_> {
     /// A refused or failed broker call: final for the service, unless this is
     /// the resident profile and the kernel reports the device offline.
     fn broker_error(&mut self, code: u64) {
@@ -407,7 +407,7 @@ fn resident() -> ! {
     }
     let mut drbg = None;
     let _ = keyring_core::seed(&mut Seed(entropy), &mut drbg);
-    let mut drbg = drbg.unwrap_or_else(|| fail(6));
+    let drbg = drbg.as_mut().unwrap_or_else(|| fail(6));
     let mut seed = [0; 8];
     drbg.fill(&mut seed);
     let random_seed = u64::from_le_bytes(seed);

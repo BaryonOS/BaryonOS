@@ -8,6 +8,7 @@ use super::{
     tpm_probe::{exchange, firmware_random, has_firmware_random, Fail, Tpm, Wiped},
     Firmware,
 };
+use crate::serial;
 use kernel_core::entropy::{processor, Gather};
 use keyring_core::{seed, EntropySource, HealthFailure, Status, SECOND_ENTROPY};
 use nieuw_os_tpm_crb::codec::{encode, Request, MAX_COMMAND, MAX_RANDOM, MAX_RESPONSE};
@@ -80,12 +81,20 @@ pub(super) fn secret(fw: &Firmware, purpose: &[u8], out: &mut [u8]) -> Result<()
     let mut generator = None;
     seed(&mut Computer(fw), &mut generator).map_err(|reason| {
         let source: &[u8] = match reason {
-            HealthFailure::SecondSource | HealthFailure::SecondRepetition => b"RNG_TPM",
-            _ => b"RNG_PROCESSOR",
+            // Named here, because a caller may say only that a TPM session failed.
+            HealthFailure::SecondSource | HealthFailure::SecondRepetition => {
+                serial::write(b"BOOT:RNG_TPM:FAILED\n");
+                b"RNG_TPM"
+            }
+            _ => {
+                serial::write(b"BOOT:RNG_PROCESSOR:FAILED\n");
+                b"RNG_PROCESSOR"
+            }
         };
         (source, reason as u64)
     })?;
-    let mut generator = generator.ok_or((b"RNG_PROCESSOR" as &[u8], 0))?;
+    // Used where it is: a moved generator would leave its key behind.
+    let generator = generator.as_mut().ok_or((b"RNG_PROCESSOR" as &[u8], 0))?;
     let mut extra = Wiped([0; 32]);
     if firmware_random(fw, &mut extra.0).is_ok() {
         generator.reseed(&extra.0);

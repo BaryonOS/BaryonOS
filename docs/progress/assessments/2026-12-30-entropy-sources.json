@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "HEAD",
+  "branch": "claude/random-on-hardware",
+  "task": "Random bytes on a physical computer (issue #2288)",
+  "previous_score": 49,
+  "summary": "",
+  "assessment_basis": "tested_commit"
+}

@@ -17,15 +17,18 @@ pub enum Stage {
     Release,
 }
 
+#[derive(Clone, Copy)]
 enum Work {
     Idle,
     /// `true`: the TPM works on it.
-    Asked(Gather, bool),
+    Asked(bool),
     /// The broker gave up while the TPM works; the answer is dropped.
     Abandoned,
-    Done(Result<Gather, i64>),
+    Done(Result<(), i64>),
 }
 static mut WORK: Work = Work::Idle;
+/// The answers stay in this one place, so that erasing them leaves no moved copy.
+static mut GATHER: Option<Gather> = None;
 
 fn work() -> &'static mut Work {
     // SAFETY: Used only by the broker calls and the selection hook, each with KERNEL held
@@ -33,40 +36,59 @@ fn work() -> &'static mut Work {
     unsafe { &mut *ptr::addr_of_mut!(WORK) }
 }
 
+fn gather() -> &'static mut Option<Gather> {
+    // SAFETY: As for `work`.
+    unsafe { &mut *ptr::addr_of_mut!(GATHER) }
+}
+
+fn wipe() {
+    if let Some(gather) = gather() {
+        gather.wipe();
+    }
+}
+
 /// `false`: an earlier request still keeps the TPM.
-pub(in crate::m2::m3) fn request(gather: Gather) -> bool {
+pub(in crate::m2::m3) fn request(empty: Gather) -> bool {
     let free = matches!(work(), Work::Idle);
     if free {
-        *work() = Work::Asked(gather, false);
+        *gather() = Some(empty);
+        *work() = Work::Asked(false);
     }
     free
 }
 
-/// The finished request, one time.
-pub(in crate::m2::m3) fn take() -> Option<Result<Gather, i64>> {
-    if !matches!(work(), Work::Done(_)) {
+/// The finished request, one time: its bytes go into `out`, which has their length.
+pub(in crate::m2::m3) fn take(out: &mut [u8]) -> Option<Result<(), i64>> {
+    let Work::Done(result) = *work() else {
         return None;
-    }
-    match core::mem::replace(work(), Work::Idle) {
-        Work::Done(result) => Some(result),
-        _ => None,
-    }
+    };
+    let result = result.and_then(|()| match gather().as_ref().and_then(Gather::bytes) {
+        Some(bytes) if bytes.len() == out.len() => {
+            out.copy_from_slice(bytes);
+            Ok(())
+        }
+        _ => Err(-12),
+    });
+    wipe();
+    *work() = Work::Idle;
+    Some(result)
 }
 
 pub(in crate::m2::m3) fn abandon() {
     *work() = match work() {
-        Work::Asked(_, true) | Work::Abandoned => Work::Abandoned,
+        Work::Asked(true) | Work::Abandoned => Work::Abandoned,
         _ => Work::Idle,
     };
+    wipe();
 }
 
 pub(super) fn queued() -> bool {
-    matches!(work(), Work::Asked(_, false))
+    matches!(work(), Work::Asked(false))
 }
 
 fn finish(result: Result<(), i64>) {
-    *work() = match core::mem::replace(work(), Work::Idle) {
-        Work::Asked(gather, _) => Work::Done(result.map(|()| gather)),
+    *work() = match *work() {
+        Work::Asked(_) => Work::Done(result),
         Work::Abandoned => Work::Idle,
         ended => ended,
     };
@@ -77,7 +99,7 @@ pub(super) fn begin(r: &mut Runtime, now: u64, deadline: u64) -> Step {
         finish(Err(-14));
         return r.step;
     }
-    if let Work::Asked(_, started) = work() {
+    if let Work::Asked(started) = work() {
         *started = true;
     }
     match r.transport.acquire(now, deadline) {
@@ -93,10 +115,10 @@ fn lost(error: Failure) -> Step {
 
 /// The command for the bytes that are still missing, or nothing when the request ended.
 fn ask(buffer: &mut [u8; MAX_COMMAND]) -> Option<codec::Command<'_>> {
-    let Work::Asked(gather, _) = work() else {
+    if !matches!(work(), Work::Asked(_)) {
         return None;
-    };
-    let count = gather.ask(MAX_RANDOM) as u8;
+    }
+    let count = gather().as_ref()?.ask(MAX_RANDOM) as u8;
     codec::encode(Request::GetRandom { count }, buffer).ok()
 }
 
@@ -141,7 +163,7 @@ pub(super) fn advance(
                 }
                 Err(error) => return lost(error),
             };
-            if let Work::Asked(gather, _) = work() {
+            if let (Work::Asked(_), Some(gather)) = (work(), gather()) {
                 match gather.answer(bytes) {
                     Ok(false) => {}
                     Ok(true) => finish(Ok(())),

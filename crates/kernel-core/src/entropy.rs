@@ -46,6 +46,12 @@ pub const fn required(hypervisor: bool, platform: bool) -> u64 {
     }
 }
 
+/// Whether a request for `source` may be served where `required` is the set. The others are
+/// refused also when they work, so no holder can make a seed of its own choice.
+pub const fn allowed(required: u64, source: Source) -> bool {
+    required & (1 << source as u64) != 0
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
     /// No answer within the bound. A later request may succeed.
@@ -132,12 +138,18 @@ impl Gather {
     pub fn bytes(&self) -> Option<&[u8]> {
         (self.filled == self.wanted).then_some(&self.bytes[..self.filled])
     }
+
+    /// Erases the bytes where they are. There is no complete request afterwards.
+    pub fn wipe(&mut self) {
+        self.bytes.fill(0);
+        core::hint::black_box(&self.bytes);
+        self.filled = 0;
+    }
 }
 
 impl Drop for Gather {
     fn drop(&mut self) {
-        self.bytes.fill(0);
-        core::hint::black_box(&self.bytes);
+        self.wipe();
     }
 }
 
@@ -162,6 +174,11 @@ mod tests {
             assert_eq!(required(hypervisor, platform), PROCESSOR | TPM);
         }
         assert_eq!([PLATFORM, PROCESSOR, TPM], [1, 2, 4]);
+        for source in [Source::Platform, Source::Processor, Source::Tpm] {
+            let device = matches!(source, Source::Platform);
+            assert_eq!(allowed(PLATFORM, source), device);
+            assert_eq!(allowed(PROCESSOR | TPM, source), !device);
+        }
         for raw in 0..3 {
             assert_eq!(Source::from_raw(raw).map(|source| source as u64), Some(raw));
         }
@@ -251,6 +268,8 @@ mod tests {
         let mut repeats = Gather::new(64).unwrap();
         assert_eq!(repeats.answer(&half), Ok(false));
         assert_eq!(repeats.answer(&half), Err(Fault::Stuck));
+        repeats.wipe();
+        assert_eq!((repeats.bytes(), repeats.bytes), (None, [0; 64]));
         assert_eq!(Gather::new(32).unwrap().answer(&[0; 32]), Err(Fault::Stuck));
         assert_eq!(Gather::new(8).unwrap().answer(&[1; 9]), Err(Fault::Stuck));
     }
