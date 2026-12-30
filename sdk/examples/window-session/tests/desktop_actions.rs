@@ -137,3 +137,49 @@ fn files_closing_during_a_press_cannot_trigger_another_action() {
     assert_eq!(scene.shell.page(), Page::Desktop);
     assert!(!scene.visible(1));
 }
+
+#[test]
+fn desktop_tiles_match_full_paint_even_after_files_closes() {
+    use nieuw_os_graphics::Rect;
+    use nieuw_os_window_session::scene::{Damage, MAX_PIXELS};
+
+    let mut scene = desktop();
+    let backing = vec![0; MAX_PIXELS];
+    for closed in [false, true] {
+        if closed {
+            scene
+                .close_leaf(0, &mut Damage::new(W, H).unwrap())
+                .unwrap();
+        }
+        let mut full = vec![0; (W * H) as usize];
+        scene
+            .render_reference(Rect::new(0, 0, W, H), &mut full, &backing)
+            .unwrap();
+        let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+        let n = scene.sem1_nodes(&mut nodes).unwrap();
+        for button in nodes[..n].iter().filter(|node| {
+            matches!(
+                node.id,
+                sem1::DESKTOP_SEARCH | sem1::DESKTOP_FILES | sem1::RESTORE_DESKTOP
+            )
+        }) {
+            let b = button.bounds;
+            for y in (b.y / 8 * 8..b.y + b.height).step_by(8) {
+                for x in (b.x / 32 * 32..b.x + b.width).step_by(32) {
+                    let mut tile = [0; 256];
+                    scene
+                        .render(Rect::new(x as i32, y as i32, 32, 8), &mut tile, &backing)
+                        .unwrap();
+                    for (dy, row) in tile.as_chunks::<32>().0.iter().enumerate() {
+                        let start = (y as usize + dy) * W as usize + x as usize;
+                        assert_eq!(
+                            row,
+                            &full[start..start + 32],
+                            "tile {x},{y}, closed={closed}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

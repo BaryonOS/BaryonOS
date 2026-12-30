@@ -3708,8 +3708,10 @@ impl Scene {
             || self.app_board().is_some()
             || self
                 .shell
-                .desktop_return(self.width, self.height, self.scale)
-                .is_some_and(|r| r.intersects(rect))
+                .desktop_actions(self.width, self.height, self.scale)
+                .into_iter()
+                .flatten()
+                .any(|action| action.bounds.intersects(rect))
         {
             self.shell.render_with_hover(
                 &mut c,
