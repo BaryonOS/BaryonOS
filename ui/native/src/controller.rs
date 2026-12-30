@@ -3737,14 +3737,19 @@ impl<'a, T: Transport> Controller<'a, T> {
                 let view = self.view();
                 let wide = self.viewport.logical_width() >= 700;
                 stops.add(Focus::Back, true);
-                stops.add(Focus::Tool, !saving);
-                stops.add(Focus::CancelSave, saving);
-                stops.add(Focus::Save, !saving && view.save_works());
-                stops.add(Focus::Rename, wide && !saving && view.can_save);
-                stops.add(Focus::Organize, wide && !saving && view.can_save);
-                stops.add(Focus::History, wide && !saving && view.can_inspect);
-                stops.add(Focus::ContextMenu, !saving);
-                stops.add(Focus::Document, !saving);
+                if saving {
+                    stops.add(Focus::CancelSave, true);
+                } else {
+                    stops.add(Focus::Tool, true);
+                    stops.add(Focus::Save, view.save_works());
+                    if wide {
+                        stops.add(Focus::Rename, view.can_save);
+                        stops.add(Focus::Organize, view.can_save);
+                        stops.add(Focus::History, view.can_inspect);
+                    }
+                    stops.add(Focus::ContextMenu, true);
+                    stops.add(Focus::Document, true);
+                }
             }
             Screen::ConfirmClose => {
                 stops.add(Focus::SaveAndBack, self.can_save());
@@ -3787,17 +3792,18 @@ impl<'a, T: Transport> Controller<'a, T> {
         } else {
             (at + 1) % count
         }];
+        self.reveal_focus()
+    }
+    fn reveal_focus(&mut self) -> Result<(), Error> {
         if let Focus::DeletedItem(index) = self.focus {
             self.focus_deleted(index);
         }
         if let Focus::Object(index) = self.focus {
             let rows = Layout::new(self.viewport).list_rows();
-            if index < self.list_scroll {
-                self.list_scroll = index;
-            }
-            if index >= self.list_scroll + rows {
-                self.list_scroll = index + 1 - rows;
-            }
+            self.list_scroll = self
+                .list_scroll
+                .min(index)
+                .max((index + 1).saturating_sub(rows));
         }
         self.invalidate()
     }
@@ -3894,6 +3900,19 @@ impl<'a, T: Transport> Controller<'a, T> {
             };
         }
         if self.screen == Screen::Material {
+            if !(shift || control || alt || logo) && self.list_loaded {
+                let next = match (self.focus, event.key) {
+                    (Focus::Search, PhysicalKey::Down) => 0,
+                    (Focus::Object(i), PhysicalKey::Down) => i + 1,
+                    (Focus::Object(i), PhysicalKey::Up) if i > 0 => i - 1,
+                    _ => self.object_count,
+                };
+                if next < self.object_count {
+                    self.end_press();
+                    self.focus = Focus::Object(next);
+                    return self.reveal_focus();
+                }
+            }
             if event.key == PhysicalKey::PageDown
                 && self.list_scroll + Layout::new(self.viewport).list_rows() < self.object_count
             {

@@ -1068,6 +1068,57 @@ fn growing_the_window_moves_the_focus_from_a_page_button_that_disappears() {
 }
 
 #[test]
+fn arrows_browse_read_only_search_results_without_opening_or_reading_again() {
+    use PhysicalKey::{Down, Up};
+    run(|| {
+        let host = Host::new();
+        for i in 0..6 {
+            host.borrow_mut()
+                .seed_named(i, format!("Reis {i}").as_bytes(), b"Duinen");
+        }
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadOnly,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.resize(Viewport::new(800, 400, Scale::Percent100, 2).unwrap())
+            .unwrap();
+        ui.refresh().unwrap();
+        ui.set_search_query("reis").unwrap();
+        assert_eq!(ui.view().focus, Focus::Search);
+        assert_eq!(ui.view().objects.len(), 6);
+        let rows = Layout::new(ui.view().viewport).list_rows();
+        assert!(rows < 6);
+        let requests = host.borrow().requests.len();
+        let mut seq = 0;
+        for (direction, positions) in [
+            (Down, &[0, 1, 2, 3, 4, 5, 5][..]),
+            (Up, &[4, 3, 2, 1, 0, 0][..]),
+        ] {
+            for &expected in positions {
+                key(&mut ui, &mut seq, direction);
+                let view = ui.view();
+                assert_eq!(view.screen, Screen::Material);
+                assert_eq!(view.focus, Focus::Object(expected));
+                assert!((view.list_scroll..view.list_scroll + rows).contains(&expected));
+                assert_eq!(host.borrow().requests.len(), requests);
+            }
+        }
+        ui.set_search_query("onbekend").unwrap();
+        assert!(ui.view().objects.is_empty());
+        let requests = host.borrow().requests.len();
+        key(&mut ui, &mut seq, Down);
+        assert_eq!(ui.view().focus, Focus::Search);
+        assert_eq!(host.borrow().requests.len(), requests);
+    });
+}
+
+#[test]
 fn documents_returns_to_the_full_read_only_list_by_semantics_pointer_and_tab() {
     use nieuw_os_document_session::volume::ListFilter;
     use SemanticId::Documents;
