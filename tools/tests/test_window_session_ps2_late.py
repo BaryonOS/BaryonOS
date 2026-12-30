@@ -46,7 +46,7 @@ class LatePs2(unittest.TestCase):
     def test_guest_has_exact_existing_iommu_controller_but_no_usb_input(self):
         devices = runner.ps2_late_devices()
         self.assertEqual(devices, runner.session_av_devices(".")[:4])
-        self.assertEqual(devices, ["-device", "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39",
+        self.assertEqual(devices, ["-device", "intel-iommu,caching-mode=on,intremap=on,device-iotlb=off,aw-bits=39",
                                    "-device", "qemu-xhci,id=xhci,bus=pcie.0,addr=0x9,p2=2,p3=0"])
         self.assertNotIn("i8042=off", " ".join(devices))
         self.assertFalse(any("usb-" in item or "sound" in item for item in devices))

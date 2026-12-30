@@ -20,7 +20,7 @@ The kernel used one IOMMU for one device, the USB controller. An IOMMU refuses e
 - Two devices share a unit only on bus 0. Behind a bridge one device could use the name of another, and the kernel cannot reach the registers that turn on the check in the bridge. The disk then goes first and USB stays off with U10. Access to extended configuration space (ECAM) can lift this later.
 - The kernel uses one unit. When the disk and USB have different ones, the disk goes first and USB stays off with U10.
 - On AMD the disk must be on bus 0.
-- There is no interrupt remapping. On Intel a hostile disk can send interrupts of its choice. #1857 must come before a physical controller.
+- On Intel the unit refuses every interrupt of the disk when it can (#1857). A unit that cannot, or that the firmware excludes from it, leaves them open and the start reports `IOMMU:INTERRUPTS:OPEN`: a hostile disk can then send interrupts of its choice.
 - The first device turns the unit on, and every other device behind it then loses memory. USB checks that the picture does not need that unit; the disk does not. That check must come before a physical controller.
 - Before the kernel opens a physical disk, every port on bus 0 with a device behind it must pass one check of its access control: the setting is written, read back, and read again after a reset. A port where that fails counts as unknown, and the disk stays closed. This is a requirement for a physical disk only; the kernel does not do it yet.
 - The record of a fault can appear later than the result of the same request. The result then gets through, and the next look closes the disk.

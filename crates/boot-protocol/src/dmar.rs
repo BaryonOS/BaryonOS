@@ -117,6 +117,8 @@ pub struct Structures {
     /// Devices with special demands on the translation: SATC and SIDP.
     special: Named,
     unknown: bool,
+    /// The firmware says that the kernel may use interrupt remapping (8.1).
+    pub interrupts: bool,
     /// `Discovery::place_units` found nothing else where the registers of the units are.
     pub(crate) placed: bool,
 }
@@ -126,6 +128,7 @@ impl Structures {
         reserved: Named::NONE,
         special: Named::NONE,
         unknown: false,
+        interrupts: false,
         placed: false,
     };
 }
@@ -142,6 +145,8 @@ pub struct Abilities {
     pub fault_count: u16,
     /// The firmware can have ranges of memory that no device reaches, whatever the tables say.
     pub protected_ranges: bool,
+    /// It has a table for interrupts, and the queue that such a table needs.
+    pub remaps_interrupts: bool,
 }
 
 /// Why the kernel does not use a unit.
@@ -161,6 +166,7 @@ impl Abilities {
         const POINTERS: u32 = 1 << 30 | 1 << 24;
         const DRAINS: u64 = 1 << 54 | 1 << 55;
         const WRITE_BUFFER: u64 = 1 << 4;
+        const REMAPS: u64 = 1 << 1 | 1 << 3;
         if version == u32::MAX || cap == u64::MAX || ecap == u64::MAX || status == u32::MAX {
             return Err(Unfit::Hardware);
         }
@@ -175,6 +181,7 @@ impl Abilities {
             faults: (cap >> 24 & 0x3ff) * 16,
             fault_count: (cap >> 40 & 0xff) as u16 + 1,
             protected_ranges: cap & (1 << 5 | 1 << 6) != 0,
+            remaps_interrupts: ecap & REMAPS == REMAPS,
         };
         let faults_end = found.faults + u64::from(found.fault_count) * 16;
         if !(1..=5).contains(&(version >> 4 & 15))
@@ -349,6 +356,7 @@ pub(crate) fn parse(table: &[u8], result: &mut Discovery) -> Result<(), Error> {
         return Err(Error::Dmar);
     }
     result.dmar_host_address_width = table[36] + 1;
+    result.dmar_structures.interrupts = table[37] & 1 != 0;
     let mut offset = 48;
     while offset < table.len() {
         let kind = read_u16(table, offset)?;
@@ -468,8 +476,13 @@ mod tests {
             faults: 0x220,
             fault_count: 1,
             protected_ranges: false,
+            remaps_interrupts: false,
         };
         assert_eq!(unit(cap, 0), Ok(expected));
+        for (more, remaps) in [(1 << 1, false), (1 << 3, false), (1 << 1 | 1 << 3, true)] {
+            let found = Abilities::new(0x10, cap, ecap | more, 0, 0x1000).unwrap();
+            assert_eq!(found.remaps_interrupts, remaps, "{more:x}");
+        }
         assert_eq!(unit(cap, 1 << 30 | 1 << 24), Ok(expected));
         let four = unit(cap ^ (1 << 9 | 1 << 10) | 1 << 5, 0).unwrap();
         assert_eq!((four.levels, four.protected_ranges), (4, true));

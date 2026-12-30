@@ -1022,6 +1022,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     if xhci_session and (av or no_input):
         # Like many computers: every key and click must come through USB.
         command[command.index("-machine") + 1] += ",i8042=off"
+    if any("intremap=on" in item for item in command) and qemu_accel() == "kvm":
+        command[command.index("-machine") + 1] += ",kernel-irqchip=split"
     if tpm is not None:
         command += tpm_args(tpm, directory)
     if parent is not None and (parent["qemu_sha256"] != qemu_hash or parent["command"] != command):

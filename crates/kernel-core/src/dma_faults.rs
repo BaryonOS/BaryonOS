@@ -8,7 +8,7 @@
 pub struct Fault {
     pub requester: u16,
     pub address: u64,
-    /// The page is not there or does not have this right.
+    /// The page is not there or does not have this right, or it was an interrupt.
     pub denied: bool,
     /// None when the IOMMU does not say, as AMD for a page that is not there.
     pub write: Option<bool>,
