@@ -175,7 +175,8 @@ an earlier text of the same document waits for an answer. Sheets are not covered
 QEMU logs every write. It cuts the power after each write, with the writes since
 the last flush present, absent or partly present, and reads every result with the
 independent volume reader. Five of those disks, and the disk as the first run left
-it, are then started again.
+it, are then started again. `desktop-nightly.yml` runs it every night, so a pull
+request that changes this path has to run it by hand.
 
 Local verification on [3aca8ec24](https://github.com/BaryonOS/BaryonOS/commit/3aca8ec2467a730964c6077ac59d7be9f8a62448)
 used the packaged `native-window-session-net` image under QEMU TCG

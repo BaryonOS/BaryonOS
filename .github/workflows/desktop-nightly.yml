@@ -193,6 +193,14 @@ jobs:
         run: |
           python3 -B -u tools/build.py --kernel-feature test-window-session-key-gates
           python3 -B -u tools/run_window_key_gates.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin
+      - name: Unsaved text after a power cut (#2258)
+        if: ${{ !cancelled() }}
+        env:
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/apps/kept
+        run: |
+          # The second trial starts from the disk of the first.
+          python3 -B -u tools/run_signed_desktop.py --case release --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin
+          python3 -B -u tools/run_kept_text.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin
       - name: Deleted documents, versions and keys only
         if: ${{ !cancelled() }}
         env:
@@ -225,7 +233,10 @@ jobs:
           required-paths: |
             build/apps/cap-bench/cap-bench-report.json
             build/apps/key/test-window-session-key-gates-report.json
+            build/apps/kept/run/product-boot/kept-text.json
           path: |
+            build/apps/kept/run/product-boot/*.json
+            build/apps/kept/run/product-boot/kept-*/*/serial-1.txt
             build/apps/*/manifest.json
             build/apps/*/*-report.json
             build/apps/*/run/*/serial.txt
