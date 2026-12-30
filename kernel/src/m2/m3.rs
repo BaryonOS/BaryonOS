@@ -3499,6 +3499,8 @@ fn timer_init() {
 /// off or its interrupt closed, and then the screen would stay as it is without a word.
 #[cfg(not(feature = "native-smp"))]
 fn require_tick() {
+    /// Programming the timer can give one interrupt by itself, also when the timer stands still.
+    const TICKS: u64 = 2;
     /// Cycles of the time stamp counter: 2.8 s at 6 GHz. A tick takes 10 ms.
     const LIMIT: u64 = 1 << 34;
     let start = clock();
@@ -3510,7 +3512,7 @@ fn require_tick() {
         ptr::addr_of_mut!(m3_idle_wakeups).write(0);
         ptr::addr_of_mut!(m3_idle_active).write(1);
         asm!("sti", options(nostack));
-        while ptr::addr_of!(m3_idle_wakeups).read_volatile() == 0
+        while ptr::addr_of!(m3_idle_wakeups).read_volatile() < TICKS
             && clock().wrapping_sub(start) < LIMIT
         {
             core::hint::spin_loop();
@@ -3519,7 +3521,7 @@ fn require_tick() {
         ptr::addr_of_mut!(m3_idle_active).write(0);
         ptr::addr_of!(m3_idle_wakeups).read_volatile()
     };
-    if ticks == 0 {
+    if ticks < TICKS {
         no_clock(b"NO_CLOCK_TICK");
     }
 }
