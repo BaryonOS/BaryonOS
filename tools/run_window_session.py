@@ -7,6 +7,7 @@ runner independently checks screenshots, protected chrome and final disk bytes.
 from __future__ import annotations
 import argparse
 from array import array
+from collections import Counter
 import hashlib
 import json
 import os
@@ -202,38 +203,83 @@ def ps2_late_devices() -> list[str]:
 
 
 class InputLost(Exception):
-    """The session ended as it must when nothing can give input."""
+    """The screen says that nothing can give input, and the session stays."""
 
 
-def check_lost_input(control, process, path, case, deadline):
-    """Without PS/2, the session must not stay up with an input service that has no source."""
+NO_INPUT_REASONS = {"absent": (1, 9), "no-iommu": (9, 1), "invalid-ivrs": (9, 2), "stopped": (None, 0), "connect": (None, 12)}
+
+
+def no_input_trace(raw: bytes, case: str) -> bool:
+    """Whether the session says why nothing gives input, in the kernel and on the screen."""
+    reason, code = NO_INPUT_REASONS[case]
+    lines = [line for line in raw.split(b"\n")[:-1]
+             if line.startswith((b"USB:SUPPORT:", b"USB:UNAVAILABLE:", b"USB:STARTED", b"INPUT:"))
+             or line in (b"PS2:ABSENT", b"WINDOW:FAIL:INIT_EXIT")]
+    # The older kind of keyboard is looked for again every 25 seconds.
+    absent = [line for line in lines if line == b"PS2:ABSENT"]
+    lines = [line for line in lines if line != b"PS2:ABSENT"]
+    fact = f"{0x100 | code:016x}".encode()
+    if case == "connect":
+        expected = [b"USB:STARTED", b"INPUT:MISSING:" + fact, b"INPUT:SHOWN:" + fact]
+    elif reason is None:
+        expected = [b"USB:STARTED", b"USB:SUPPORT:U0", b"INPUT:MISSING:" + fact, b"INPUT:SHOWN:" + fact]
+    else:
+        expected = [f"USB:UNAVAILABLE:{reason:016X}".encode(), f"USB:SUPPORT:U{code}".encode(),
+                    b"INPUT:MISSING:" + fact, b"INPUT:SHOWN:" + fact]
+    if lines != expected[:len(lines)]:
+        raise ValueError(f"The session without input said {lines}")
+    return bool(absent) and lines == expected
+
+
+def one_colour(picture: Path) -> float:
+    """The part of a picture that has its most frequent colour."""
+    pixels = picture.read_bytes().split(b"\n255\n", 1)[1]
+    return Counter(pixels[at:at + 3] for at in range(0, len(pixels), 3)).most_common(1)[0][1] * 3 / len(pixels)
+
+
+def check_lost_input(control, process, directory, case, deadline):
+    """Without PS/2 and USB the session stays, and the screen says why nothing reacts."""
+    path = directory / "serial.txt"
+
     def serial():
         return path.read_bytes().replace(b"\r", b"") if path.exists() else b""
 
-    if case == "stopped":
-        while not (serial().count(b"USB:READY\n") == 2 and b"PS2:ABSENT\n" in serial()):
+    def wait(done, message):
+        while not done():
             if process.poll() is not None or time.monotonic() > deadline:
-                raise ValueError("USB input did not start")
-            time.sleep(0.02)
+                raise ValueError(message)
+            time.sleep(0.05)
+
+    if case == "stopped":
+        wait(lambda: serial().count(b"USB:READY\n") == 2 and b"PS2:ABSENT\n" in serial(), "USB input did not start")
         # This image takes a controller without any device for one that failed.
         for device in ("hid-kbd", "hid-mouse"):
             control.command("device_del", {"id": device})
-    process.wait(timeout=max(0.1, deadline - time.monotonic()))
-    lines = [line for line in serial().split(b"\n") if line.startswith((b"USB:", b"PS2:", b"WINDOW:FAIL"))]
-    ready = [line for line in lines if line == b"USB:READY"]
-    lines = [line.partition(b"STOPPED")[0] + b"STOPPED" if line.startswith(b"USB:STOPPED:") else line
-             for line in lines if line not in (b"USB:READY", b"USB:REMOVED") and not line.startswith(b"USB:PAGES:")]
-    if case == "stopped":
-        expected = [b"USB:STARTED", b"PS2:ABSENT", b"USB:STOPPED", b"USB:SUPPORT:U0"]
-        # The controller may finish stopping before the session ends.
-        if lines[4:5] == [b"USB:OFF"]:
-            del lines[4]
-    else:
-        reason, code = {"absent": (1, "U9"), "no-iommu": (9, "U1"), "invalid-ivrs": (9, "U2")}[case]
-        expected = [f"USB:UNAVAILABLE:{reason:016X}".encode(), f"USB:SUPPORT:{code}".encode()]
-    expected.append(b"WINDOW:FAIL:INIT_EXIT")
-    if lines != expected or len(ready) != (2 if case == "stopped" else 0) or process.returncode != 35:
-        raise ValueError(f"The session without input ended with {process.returncode} and {lines}")
+    wait(lambda: no_input_trace(serial(), case), "The screen did not say that nothing gives input")
+    # It stays: nothing ends the session, and nothing covers the reason.
+    end = time.monotonic() + 5
+    while time.monotonic() < end:
+        if process.poll() is not None or not no_input_trace(serial(), case):
+            raise ValueError("The session without input did not stay")
+        time.sleep(0.25)
+    control.command("screendump", {"filename": "no-input.ppm"})
+    # Text on one colour: no window, bar or wallpaper is left.
+    share = one_colour(directory / "no-input.ppm")
+    if not 0.8 < share < 0.995:
+        raise ValueError(f"The screen without input is not the page with the reason: {share:.3f}")
+    if case == "connect":
+        # The page promises that it closes by itself.
+        control.command("device_add", {"driver": "usb-kbd", "id": "hid-kbd-1", "bus": "xhci.0", "port": "1", "usb_version": 1})
+        gone = f"USB:READY\nINPUT:MISSING:{0:016x}\nINPUT:SHOWN:{0:016x}\n".encode()
+        wait(lambda: gone in b"".join(line + b"\n" for line in serial().split(b"\n")[:-1]
+                                      if line.startswith((b"USB:READY", b"INPUT:"))),
+             "The page stayed after a keyboard was connected")
+        time.sleep(3)
+        control.command("screendump", {"filename": "closed.ppm"})
+        if one_colour(directory / "closed.ppm") > 0.8:
+            raise ValueError("The page is still on the screen after a keyboard was connected")
+    process.terminate()
+    process.wait(timeout=10)
 
 
 class InputTimedQmp(QmpPipe):
@@ -964,7 +1010,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                "-drive", volume_drive,
                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
-    if ps2_late:
+    if ps2_late or no_input == "connect":
         command += ps2_late_devices()
     if av:
         # Opt-in FR-H01/FR-H02 devices at fixed slots 00:09/00:08; the default line is unchanged.
@@ -1048,7 +1094,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 raise ValueError("Cold library QEMU implementation differs from parent")
             report["qemu_implementation"] = {"path": implementation.name, "sha256": implementation_hash}
             if no_input:
-                check_lost_input(control, process, directory / "serial.txt", no_input, deadline)
+                check_lost_input(control, process, directory, no_input, deadline)
                 raise InputLost
             captured = {}
             group_generation = [1]
@@ -2469,7 +2515,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
             if calculator_result:
                 report["calculator_result_gate"] = True
     except InputLost:
-        report.update(passed=True, xhci_session={"no_input": no_input, "scope": "A session without any input source ends"})
+        report.update(passed=True, xhci_session={"no_input": no_input, "scope": "A session without any input source says why on the screen"})
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
     finally:
@@ -2560,8 +2606,8 @@ if __name__ == "__main__":
     parser.add_argument("--av", action="store_true", help="Add the USB keyboard/mouse (xHCI 00:09.0) and virtio-snd (00:08.0, out.wav) devices; no audio or USB claim by itself")
     parser.add_argument("--xhci-session", action="store_true", help="With --smoke-only: boot the session-xhci-hid build; with --av all input comes from USB, without it there is no USB")
     parser.add_argument("--ps2-late", action="store_true", help="Separate TEST gate: late PS/2 recovery with xHCI present and no USB endpoints")
-    parser.add_argument("--no-input", choices=("absent", "no-iommu", "invalid-ivrs", "stopped"),
-                        help="--xhci-session without PS/2: USB is absent, refused, or stops (with --av)")
+    parser.add_argument("--no-input", choices=("absent", "no-iommu", "invalid-ivrs", "stopped", "connect"),
+                        help="--xhci-session without PS/2: USB is absent, refused, stops (with --av), or gets a keyboard later")
     parser.add_argument("--calculator-result", action="store_true", help="Only explicit current-result selection and clipboard transfer to Material")
     parser.add_argument("--leaf-loss", action="store_true", help="#589 TEST fixture: after the trusted lock checks, retire Materiaal's leaf by an injected lost reply; needs --workspace")
     args = parser.parse_args()

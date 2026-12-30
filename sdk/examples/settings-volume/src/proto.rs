@@ -3,8 +3,9 @@
 //! One request or reply is exactly `SIZE` bytes in the INP1 layout:
 //! magic `SET1` [0..4], version u16 [4..6], op u16 [6..8] (reply = op | `REPLY`),
 //! id u64 [8..16], epoch u64 [16..24], status u64 [24..32] (0 in requests),
-//! value u64 [32..40]; all remaining bytes are zero. `value` is the
-//! `encode` report-word encoding of a full `Settings` record.
+//! value u64 [32..40]; all remaining bytes are zero, except byte 40 of a reply:
+//! 1 when the volume may miss the last saved change (`change_lost`). `value` is
+//! the `encode` report-word encoding of a full `Settings` record.
 //!
 //! Only the configured compositor PID is served. Anything malformed or from
 //! anyone else gets no reply and changes no state; the drop is only counted.
@@ -108,13 +109,20 @@ pub fn parse_reply(bytes: &[u8], request: Request) -> Option<(u64, u64)> {
         || u16::from_le_bytes([bytes[6], bytes[7]]) != request.op | REPLY
         || word(bytes, 8) != request.id
         || word(bytes, 16) != request.epoch
-        || bytes[40..].iter().any(|byte| *byte != 0)
+        || bytes[40] > 1
+        || bytes[41..].iter().any(|byte| *byte != 0)
     {
         return None;
     }
     let status = word(bytes, 24);
     let value = word(bytes, 32);
     (status <= FAILED && (status != UNAVAILABLE || value == 0)).then_some((status, value))
+}
+
+/// Whether a reply that `parse_reply` accepted says that the volume may show an
+/// older state than the last saved one.
+pub fn change_lost(reply: &[u8]) -> bool {
+    reply.get(40) == Some(&1)
 }
 
 /// What GET reports; kept in step with the medium by `refresh`.
@@ -130,6 +138,7 @@ pub struct Service<M: SettingsMedia> {
     store: SettingsStore,
     view: View,
     compositor: u64,
+    change_lost: bool,
     served: u64,
     dropped: u64,
 }
@@ -143,6 +152,7 @@ impl<M: SettingsMedia> Service<M> {
             store: SettingsStore::new(),
             view: View::Unavailable,
             compositor,
+            change_lost: false,
             served: 0,
             dropped: 0,
         };
@@ -162,6 +172,16 @@ impl<M: SettingsMedia> Service<M> {
         self.media = media;
         self.store = SettingsStore::new();
         self.refresh();
+    }
+
+    /// False when the medium did not answer: another question would only wait again.
+    pub fn is_readable(&self) -> bool {
+        self.view != View::Unavailable
+    }
+
+    /// What the volume says about its last saved change; every later reply has it.
+    pub fn set_change_lost(&mut self, lost: bool) {
+        self.change_lost = lost;
     }
 
     pub fn generation(&self) -> Result<u64, Error> {
@@ -254,12 +274,8 @@ impl<M: SettingsMedia> Service<M> {
             self.set(request.value)
         };
         self.served += 1;
-        Some(frame(
-            request.op | REPLY,
-            request.id,
-            request.epoch,
-            status,
-            value,
-        ))
+        let mut reply = frame(request.op | REPLY, request.id, request.epoch, status, value);
+        reply[40] = u8::from(self.change_lost);
+        Some(reply)
     }
 }

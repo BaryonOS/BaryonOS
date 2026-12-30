@@ -2053,6 +2053,9 @@ main {
   .o-organisations {
     --clear: 44;
   }
+  .o-mission {
+    --clear: 30;
+  }
   .o-organisations .stick,
   .o-storage .stick {
     padding: 0;

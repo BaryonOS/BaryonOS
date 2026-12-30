@@ -1,5 +1,52 @@
 # Current project status
 
+## Scalar x86 word fill and bounded scan observations — 30 December 2026
+
+The kernel and native SDK `memset` fill complete words and an exact byte tail.
+The existing ABI, zero-length behavior, unaligned ranges, low-byte value,
+returned destination and cleared direction flag are preserved. No SIMD, memory
+permission, DMA contract, timeout, scan policy or admission limit is changed.
+
+The earlier paired TCG component passes both raw-33 cases with the original
+oracles and restored disk region. Its loaded kernel symbol changes from 15 to
+46 bytes. The separately signed TEST account candidate passes installation,
+cold saves and recovery at source `dfd535e7f809`; its SDK symbol is 48 bytes.
+These results retain their original source bindings and are not current-head
+product acceptance. See the [component](progress/assessments/2026-12-30-native-word-fill-component.json)
+and [account](progress/assessments/2026-12-30-native-word-fill-account.json) assessments.
+
+A paired canonical Files link on candidate `f6ae1e42b569` changes `.text` from
+196562 to 196594 of 196608 bytes, leaving 14 bytes. Both links and three
+actual-source boundary harness cases pass. This is a candidate-specific build
+result, not a general margin guarantee. The separate current product-input build
+at runtime `2bd6d2c992be` passes; retained release/recovery compositors use
+1935/2016 pages and Files executable loads use 193482/196608 bytes. These are
+build and embedded-byte checks, not a new native product pass. A bounded TCG scan with the
+retained word-fill account medium reads 564830208 bytes in 20.020937 seconds,
+with zero errors, writes or allocated target blocks. The guest source differs
+from the older R210 diagnostic, so no isolated speedup or complete installation
+pass is claimed. Whole R210, hardware and full-release acceptance remain open;
+the score remains 49/100 and P3 HOLD remains. See the
+[current assessment](progress/assessments/2026-12-30-native-word-fill-current-files.json).
+
+## Shared virtio-snd controller — 30 December 2026
+
+Candidate `db86aff1f108` replaces the kernel audio executor with the shared
+`Controller<Access>`. PCI selection, mappings, six pinned pages and the
+independent RO used-ring alias remain kernel-owned. The shared controller
+preserves the full fence; the kernel caller preserves fence-before-terminal
+error handling. No dependency or capture path is added; production audio
+rights and deadlines are unchanged.
+
+The driver passes 94 host tests, Clippy, formatting and bare x86/ARM builds.
+Four final kernel profiles and the five existing T3a plus two PCM guest cases
+pass at source `ecf510ade472` on QEMU 11.2.0, `pc-q35-8.2`, all raw exits 33.
+Retained manifests, firmware, ESP snapshots, serial and WAV data pass 67 hash
+observations and the original frozen oracles. Source reviews are AI reviews;
+selected emitted frames do not establish a complete stack bound. H03 remains
+partial, the score remains 49/100, and P3 HOLD remains. See the
+[assessment](progress/assessments/2026-12-30-shared-sound-controller.json).
+
 ## Initial Settings read after delayed volume readiness — 30 December 2026
 
 The initial Settings GET could report unavailable before the volume mounted and

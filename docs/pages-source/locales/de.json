@@ -1598,8 +1598,8 @@
       "status": "ai-verified"
     },
     "measure.scope": {
-      "text": "Der Test nutzte ein synthetisches Projekt von etwa 60 MB in einem Prototyp auf dem Hostsystem außerhalb von Baryon OS. Nach der Aufwärmphase folgten 15 Messungen.",
-      "source": "9291d184",
+      "text": "Der Test nutzte ein synthetisches Projekt von etwa 60 MB in einem Prototyp auf dem Hostsystem außerhalb von Baryon OS. Nach der Aufwärmphase folgten 15 Messungen. Die Apps nutzen diese schnellere Wiederherstellung noch nicht.",
+      "source": "9a65ed9b",
       "status": "ai-verified"
     },
     "measure.read": {

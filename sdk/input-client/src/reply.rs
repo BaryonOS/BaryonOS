@@ -712,6 +712,9 @@ mod tests {
         let mut plain = Session::new(Window::default(), binding(), 4).unwrap();
         assert_eq!(plain.wake_me(None), Ok(false));
         assert!(plain.transport.sent.is_empty());
+        // The compositor is such a session, and asks the input service.
+        assert_eq!(plain.wake_compositor(), Ok(true));
+        assert_eq!(plain.transport.sent[0].arg0, wire::ANY_FOCUS);
     }
     #[test]
     fn appearance_carries_only_the_contrast_bit() {

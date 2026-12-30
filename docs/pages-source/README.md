@@ -47,7 +47,7 @@ Raise the font version (`?v=`) in `site-4.css` and `layout-4.html` after a rebui
 
 ## Text
 
-Public text follows the [editorial standard](../EDITORIAL-STANDARD.md): British English, evidence before persuasion and a clear status for every capability claim.
+Public text follows the [editorial standard](../EDITORIAL-STANDARD.md): British English, evidence before persuasion and a clear status for every capability claim. Its section on structure has extra rules for the main pages: facts first, no question or story as an opening or heading. The main pages are the home page, Status and the topics apps, byuf, design, future, mission, mobile, organisations, privacy, recovery and research.
 
 ## Languages
 

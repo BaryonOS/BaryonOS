@@ -120,6 +120,11 @@ impl<K: SessionCalls> SignIn<K> {
         self.open.is_some() && !self.lock
     }
 
+    /// A lock, an answer or a notice waits for its next try.
+    pub fn is_busy(&self) -> bool {
+        self.lock || self.locked || self.answer.is_some() || self.notice.is_some()
+    }
+
     /// Init asks for a lock itself.
     pub fn ask_lock(&mut self) {
         self.lock = true;

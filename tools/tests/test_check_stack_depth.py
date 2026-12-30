@@ -38,6 +38,17 @@ class StackDepthTest(unittest.TestCase):
             found = self.depth(function(0x10, "f", "mov    %rax,%r11", f"sub    ${value},%r11"))
             self.assertEqual(found[0], 8)
 
+    def test_an_unrelated_instruction_breaks_a_probe_copy(self):
+        body = function(0x10, "f", "mov    %rsp,%r11", "nop", "sub    $0x8000,%r11", "cmp    %r11,%rsp")
+        with self.assertRaisesRegex(ValueError, "a stack loop of unknown size"):
+            self.depth(body)
+
+    def test_comments_do_not_change_frames_or_branch_targets(self):
+        listing = function(0x10, "f", "pushf", "sub    $0x20,%rsp  # frame",
+                           "nop # call   *%rax", "jne    20 <g>") + function(0x20, "g", "call   *%rax")
+        _, frames, calls, indirect = stack.parse(listing)
+        self.assertEqual((frames[0x10], calls[0x10], indirect), (48, {0x20}, 1))
+
     def test_a_loop_of_unknown_size_is_an_error(self):
         with self.assertRaisesRegex(ValueError, "f: a stack loop of unknown size"):
             self.depth(
@@ -103,6 +114,9 @@ class StackDepthTest(unittest.TestCase):
             "add    $0xffffffffffffff7f,%rsp",
             "enter  $0x100,$0x0",
             "mov    %rax,%rsp",
+            "mov    %eax,%esp",
+            "mov    %ax,%sp",
+            "mov    %al,%spl",
             "pop    %rsp",
         ):
             with self.subTest(line), self.assertRaisesRegex(ValueError, "in an unknown way"):

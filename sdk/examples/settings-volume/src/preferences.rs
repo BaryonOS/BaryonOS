@@ -2,27 +2,25 @@
 use nieuw_os_settings_volume_example::VolumeMedia;
 use volume_core::{client::Transport, Status, SYSTEM_DOMAIN};
 
-/// A fresh SET1 store is a valid default. generation() also fails for corrupt
-/// stores, so prove both complete slots blank instead of interpreting its error.
+/// No write of SET1 or AUTH may still be on its way: `auth_ok` and `media.settled()` say so.
+/// Without a recovered SET1 store the volume must also give a definite answer about both
+/// records. What is in them does not matter: a fresh system has none, and damaged settings
+/// must not block the preferences.
 pub fn system_settled<T: Transport>(
     media: &mut VolumeMedia<T>,
     generation_ok: bool,
     auth_ok: bool,
 ) -> bool {
-    use nieuw_os_settings_core::{SettingsMedia, SLOT_LEN};
-    if !auth_ok || !media.settled() {
-        return false;
-    }
-    if generation_ok {
-        return true;
-    }
-    let mut slot = [0; SLOT_LEN];
-    for side in 0..2 {
-        if media.read(side, &mut slot).is_err() || slot.iter().any(|b| *b != 0) {
-            return false;
-        }
-    }
-    true
+    auth_ok
+        && media.settled()
+        && (generation_ok
+            || (0..2).all(|side| {
+                let object = media.object(side);
+                matches!(
+                    media.client.stat(object),
+                    Ok(_) | Err((Status::NotFound, _))
+                )
+            }))
 }
 pub const USERS: usize = 8;
 pub const MAX_VALUE: usize = 480;

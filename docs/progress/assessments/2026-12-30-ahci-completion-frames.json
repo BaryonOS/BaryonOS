@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "8cb056a8c2aedaedd70a07fdb61e4df37205fbff",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ahci-completion-frames",
+  "task": "Accept the frame that belongs to each AHCI command and end every wait by time (#2261)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. IDENTIFY DEVICE now ends with a PIO Setup frame, as AHCI 1.3.1 describes; the other commands still need a register frame. A device fault never counts as success, a disk that announced itself before the start is no longer refused, and waits end after a time instead of 1024 looks. A controller model built from the specification and four trials on an emulated controller passed. The kernel does not use this driver yet, and nothing ran on a physical controller."
+}

@@ -69,7 +69,7 @@ pub(in crate::m2) fn open_nvme(
         .ok()
         .filter(nvme::Found::vm_endpoint)
         .unwrap_or_else(|| serial::fail(b"NVME_ROUTE"));
-    let clock = Clock::calibrate().unwrap_or_else(|| serial::fail(b"NVME_CLOCK"));
+    let clock = Clock::calibrate().unwrap_or_else(|| super::super::no_clock(b"NVME_CLOCK"));
     let mut disk = found
         .open(frames, kernel, pages, memory, clock.now())
         .unwrap_or_else(|_| serial::fail(b"NVME_OPEN"));

@@ -1245,8 +1245,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         let resized = self.viewport.text_percent != percent;
         if resized {
             self.viewport.text_percent = percent;
+            self.end_press();
             if matches!(self.screen, Screen::History | Screen::Conflict) {
-                self.end_press();
                 self.compare(self.workspace.comparison.top);
             }
             self.ensure_caret();
@@ -1261,7 +1261,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             || (!self.high_contrast && self.workspace.light != light);
         self.workspace.light = light;
         if repaint {
-            self.invalidate()?;
+            self.reveal_focus()?;
         }
         Ok(())
     }
@@ -3974,7 +3974,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Focus::DeletedItem(index) = self.focus {
             self.focus_deleted(index);
         }
-        if let Focus::Object(index) = self.focus {
+        if let Focus::Object(index)
+        | Focus::FileVersions(index)
+        | Focus::FileOpen(index)
+        | Focus::FileRead(index) = self.focus
+        {
             let rows = Layout::new(self.viewport).list_rows();
             self.list_scroll = self
                 .list_scroll
@@ -4153,9 +4157,14 @@ impl<'a, T: Transport> Controller<'a, T> {
                     let next = match event.key {
                         PhysicalKey::Left => at.checked_sub(1),
                         PhysicalKey::Right => Some(at + 1),
+                        PhysicalKey::Home => Some(0),
+                        PhysicalKey::End => Some(slots.len() - 1),
                         _ => None,
                     };
                     if let Some(&slot) = next.and_then(|j| slots.get(j)) {
+                        if slot == i && slot == self.workspace.selected_history() {
+                            return Ok(());
+                        }
                         return self.activate_focus_semantically(Focus::HistoryVersion(slot));
                     }
                 }
@@ -4635,14 +4644,19 @@ impl<'a, T: Transport> Controller<'a, T> {
                 if input.changed.left() && !input.buttons.left() {
                     self.dragging = false;
                     let pressed = self.pressed.take();
-                    if let Some(pressed) = pressed {
-                        if Some(pressed) == self.hit(x, y) {
-                            // A row click only selects; the footer acts on the selection.
-                            if !matches!(pressed, Focus::DeletedItem(_)) {
-                                self.activate(pressed)?;
-                                if self.library_change_pending() {
-                                    return Ok(());
-                                }
+                    if let Some(target) = self.hit(x, y) {
+                        let activate = match target {
+                            // Only revision stops share a track.
+                            Focus::HistoryVersion(_) => {
+                                matches!(pressed, Some(Focus::HistoryVersion(_)))
+                            }
+                            Focus::DeletedItem(_) => false,
+                            _ => pressed == Some(target),
+                        };
+                        if activate {
+                            self.activate(target)?;
+                            if self.library_change_pending() {
+                                return Ok(());
                             }
                         }
                     }

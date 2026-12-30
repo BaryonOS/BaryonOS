@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "1d1c301a6db4a184296430659dcd0797dbff2bd5",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/no-input-screen",
+  "task": "Say on the screen that no keyboard or mouse works, and why (#1854, point 2)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Without any input the session stays and a page gives the reason, the step to take and a number; five native QEMU cases passed. The Settings page and the notification of the issue stay open. No criterion gained formal acceptance."
+}

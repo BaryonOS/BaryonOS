@@ -1,5 +1,5 @@
-//! The messages of the system in the panel at the top: what the clipboard did and
-//! which app stopped by itself. Apps cannot post here.
+//! The messages of the system in the panel at the top: what the clipboard did, which
+//! app stopped by itself and that a saved change may be missing. Apps cannot post here.
 use super::*;
 use notification_core::{
     MessageReference, Notification, NotificationCore, NotificationId, Priority, ProducerIdentity,
@@ -12,6 +12,7 @@ const ROW: u32 = 64;
 const CLIPBOARD: u32 = 1;
 /// The message of the first app; the next numbers are the other apps.
 const APP: u32 = 2;
+pub(super) const LOST_CHANGE: u32 = APP + WINDOWS as u32;
 
 pub(super) struct NoticeRow {
     pub source: u32,
@@ -21,12 +22,14 @@ pub(super) struct NoticeRow {
 }
 
 pub(super) struct Notices {
-    core: NotificationCore<{ WINDOWS + 1 }>,
+    core: NotificationCore<{ WINDOWS + 2 }>,
     /// The id of the last message, and the clock: messages do not expire.
     pub(super) last: u64,
     /// Absolute newest-first index, or Close after the last available message.
     focus: usize,
     first: usize,
+    /// Said once: a later answer does not bring back a dismissed message.
+    lost_change: bool,
 }
 impl Notices {
     pub(super) fn new() -> Self {
@@ -35,10 +38,11 @@ impl Notices {
             last: 0,
             focus: 0,
             first: 0,
+            lost_change: false,
         }
     }
     fn withdraw(&mut self, message: u32) {
-        let mut all = (0..=WINDOWS).filter_map(|nth| self.core.newest(nth, false));
+        let mut all = (0..self.core.len()).filter_map(|nth| self.core.newest(nth, false));
         if let Some(view) = all.find(|view| view.message.get() == message) {
             let _ = self.core.dismiss(view.id);
         }
@@ -267,12 +271,24 @@ impl Scene {
             damage.mark(self.notifications_paint_bounds());
         }
     }
+    /// Say once that the last saved change may be missing, when the settings service
+    /// reported it: the next save replaces the damaged copy, so somebody who does
+    /// not open Files before it would never know. True if the message is new.
+    pub fn note_lost_change(&mut self) -> bool {
+        if self.notices.lost_change || !self.shell.change_lost() {
+            return false;
+        }
+        self.notices.lost_change = true;
+        self.change_notices(|notices| notices.post(LOST_CHANGE, Visibility::Private));
+        true
+    }
     /// Where a message comes from and what it says, the newest first.
     pub(super) fn notification(&self, row: usize) -> Option<NoticeRow> {
         let view = self.notices.core.newest(row, self.shell.blocks_apps())?;
         let source = view.message.get();
         let (from, text) = match source {
             CLIPBOARD => (UI.clipboard_title(), self.clipboard_notice.label()),
+            LOST_CHANGE => (UI.files(), UI.fs_change_lost_compact()),
             app => {
                 let index = (app - APP) as usize;
                 let text = match self.shell.run.get(index)? {

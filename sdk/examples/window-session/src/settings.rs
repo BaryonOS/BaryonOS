@@ -1795,6 +1795,8 @@ pub struct Client {
     retry_get: Option<u64>,
     /// The `REPORT` word of the last applied reply.
     shown: u64,
+    /// A reply said that the volume may miss the last saved change.
+    change_lost: bool,
 }
 
 impl Client {
@@ -1809,6 +1811,7 @@ impl Client {
             sent: 0,
             retry_get: None,
             shown: 0,
+            change_lost: false,
         }
     }
     fn start(&mut self, now: u64, op: u16, kind: Kind, value: u64) -> Option<[u8; proto::SIZE]> {
@@ -1971,6 +1974,7 @@ impl Client {
         }
         let (status, value) = proto::parse_reply(payload, request)?;
         self.pending = None;
+        self.change_lost |= proto::change_lost(payload);
         let confirmed = match (status, kind) {
             (proto::COMMITTED, _) | (proto::DEFAULTED, Kind::Get) => proto::decode(value),
             _ => None,
@@ -1997,6 +2001,9 @@ impl Client {
             pointer: (settings.pointer_size(), settings.keep_pointer_visible()),
             defaulted: status == proto::DEFAULTED,
         })
+    }
+    pub const fn change_lost(&self) -> bool {
+        self.change_lost
     }
     /// True once the service has confirmed a stored record.
     pub const fn has_record(&self) -> bool {
