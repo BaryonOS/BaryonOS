@@ -21,6 +21,7 @@ pub mod policy;
 pub mod policy_anchor;
 #[cfg(feature = "experimental-policy-test")]
 pub mod policy_envelope;
+pub mod recovery_request;
 pub mod registration;
 #[cfg(feature = "test-signing-anchors")]
 pub mod test_policy;
@@ -60,7 +61,7 @@ pub const IMAGE_CAPACITY_SECTORS: u32 = 32768;
 pub const MAX_IMAGE_LEN: u32 = IMAGE_CAPACITY_SECTORS * SECTOR as u32;
 
 pub const STORE_MAGIC: [u8; 8] = *b"BOSSLOT1";
-pub const STORE_VERSION: u32 = 3;
+pub const STORE_VERSION: u32 = 4;
 /// Fixed slot table (sectors). The header repeats it; decoders check equality.
 /// Only the first sector of a header has content.
 pub const HEADER_SECTORS: u32 = 8;
@@ -73,9 +74,13 @@ pub const INBOX_MANIFEST: u32 = SLOT_B_IMAGE + IMAGE_CAPACITY_SECTORS;
 pub const INBOX_IMAGE: u32 = INBOX_MANIFEST + MANIFEST_SECTORS;
 pub const RECOVERY_INBOX_MANIFEST: u32 = INBOX_IMAGE + IMAGE_CAPACITY_SECTORS;
 pub const RECOVERY_INBOX_IMAGE: u32 = RECOVERY_INBOX_MANIFEST + MANIFEST_SECTORS;
+/// One request for a start of the recovery image, see `recovery_request`. Only the
+/// first sector has content. It has a block of its own, so a torn write harms no slot.
+pub const RECOVERY_REQUEST: u32 = RECOVERY_INBOX_IMAGE + IMAGE_CAPACITY_SECTORS;
+pub const REQUEST_SECTORS: u32 = 8;
 /// The update service's block grant ends here: only the loader writes the
 /// recovery slots behind it (ADR-B03-PRODUCT-TPM-20261217 item 2).
-pub const SERVICE_SECTORS: u32 = RECOVERY_INBOX_IMAGE + IMAGE_CAPACITY_SECTORS;
+pub const SERVICE_SECTORS: u32 = RECOVERY_REQUEST + REQUEST_SECTORS;
 pub const RECOVERY_0_MANIFEST: u32 = SERVICE_SECTORS;
 pub const RECOVERY_0_IMAGE: u32 = RECOVERY_0_MANIFEST + MANIFEST_SECTORS;
 pub const RECOVERY_1_MANIFEST: u32 = RECOVERY_0_IMAGE + IMAGE_CAPACITY_SECTORS;
@@ -91,6 +96,7 @@ const _: () = assert!(
     HEADER_SECTORS.is_multiple_of(8)
         && MANIFEST_SECTORS.is_multiple_of(8)
         && IMAGE_CAPACITY_SECTORS.is_multiple_of(8)
+        && REQUEST_SECTORS.is_multiple_of(8)
         && HEADER_SECTOR.is_multiple_of(8)
         && STORE_SECTORS.is_multiple_of(8)
 );
@@ -742,14 +748,14 @@ mod tests {
         assert_eq!(SLOT_B_MANIFEST, 32_784);
         assert_eq!(INBOX_IMAGE, 65_568);
         // The update service's grant ends exactly where recovery slot 0 starts.
-        assert_eq!(SERVICE_SECTORS, 131_112);
+        assert_eq!((RECOVERY_REQUEST, SERVICE_SECTORS), (131_112, 131_120));
         assert_eq!(recovery_manifest_sector(0), SERVICE_SECTORS);
-        assert_eq!(recovery_manifest_sector(1), 163_888);
+        assert_eq!(recovery_manifest_sector(1), 163_896);
         assert_eq!(
             recovery_image_sector(1) + IMAGE_CAPACITY_SECTORS,
             HEADER_COPY_SECTOR
         );
-        assert_eq!(STORE_SECTORS, 196_672);
+        assert_eq!(STORE_SECTORS, 196_680);
         // A header of the first layout is refused, not reinterpreted.
         let mut version_1 = bytes;
         version_1[8] = 1;

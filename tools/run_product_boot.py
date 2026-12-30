@@ -194,6 +194,8 @@ PLAIN = (None, KNOWN_3, RUNS)
 UNWRITTEN = (None, (EMPTY_R1, "BOOT:RECOVERY:INBOX:REJECTED:WRITE", *FLOOR_1, "BOOT:RECOVERY:NOT_INSTALLED:3"), RUNS)
 UNCONFIRMED = "BOOT:RECOVERY:UNCONFIRMED:3"
 WAITS = (None, (*FLOOR_1, UNCONFIRMED), RUNS)
+IGNORED = "BOOT:RECOVERY:REQUEST:IGNORED"
+RECOVERS = (None, (EMPTY_R0, "BOOT:RECOVERY:REQUESTED", "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3"), RUNS)
 CHAINS = {
     "update": [START, "confirm", FINISH, PLAIN],
     # Three attempts without a confirmation, then the old release for good.
@@ -237,6 +239,21 @@ CHAINS = {
                            (None, (EMPTY_R0, "BOOT:FAIL:UEFI_FLOOR_MISSING", REQUIRED), HALT), "unenroll",
                            (None, (EMPTY_R0, "BOOT:FAIL:TPM_UNENROLLED", "BOOT:FAIL:UEFI_FLOOR_MISSING",
                                    "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3"), RUNS)],
+    # Somebody asked for one recovery start (issue #1832). A trial and an unfinished floor ignore that, and so does a
+    # start without the TPM. A settled computer starts the recovery image once.
+    "request": [START, "request", (None, (IGNORED, *trial(3, 2)), RUNS), "confirm", "request",
+                (None, (IGNORED, RETIRED, *final(3)), RUNS), "request", RECOVERS, PLAIN, "request", "tpm-out",
+                (None, (EMPTY_R0, IGNORED, "BOOT:TPM:ABSENT:ENROLLED", *KNOWN_3), RUNS), "tpm-in", PLAIN],
+    # The power goes when the request is erased: the next start is ordinary.
+    "request-cut": [START, "confirm", FINISH, "request", ("1P", (EMPTY_R0, "BOOT:CUT"), CUT), PLAIN],
+    "request-stale": [START, "confirm", FINISH, "request-stale", (None, (EMPTY_R0, IGNORED, *KNOWN_3), RUNS), PLAIN],
+    # Without a recovery image that verifies the request goes and the release starts.
+    "request-damaged": [START, "confirm", FINISH, "damage-1", "request",
+                        (None, (EMPTY_R0, "BOOT:RECOVERY:1:REJECTED:DIGEST", IGNORED, *KNOWN_3), RUNS)],
+    # A request that cannot be erased could count again and again, so it does not count yet.
+    "disk-request-refused": [START, "confirm", FINISH, "request", "refuse",
+                             (None, (EMPTY_R0, "BOOT:RECOVERY:REQUEST:ERASE_FAILED", *KNOWN_3), RUNS), "power-cut",
+                             "allow", RECOVERS, PLAIN],
     # The new recovery image is only in the write cache when the power fails before, during or after its flush.
     "disk-cut-before": ["refuse-copy", UNWRITTEN, WAITS, "power-cut", "allow", START, "confirm", FINISH, "power-cut",
                         PLAIN],
@@ -529,8 +546,15 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                 floors = (1, floors[1])
             elif step in ("tpm-out", "tpm-in"):
                 present = step == "tpm-in"
-            elif step in ("damage-0", "damage-A", "damage-B"):
-                region = dict(zip("0AB", ("recovery-0", "A", "B")))[step[-1]]
+            elif step in ("request", "request-stale"):
+                generation = disk.parse_header(start[:disk.SECTOR])["generation"] + (step == "request-stale")
+                at = disk.RECOVERY_REQUEST * disk.SECTOR
+                store = bytearray((state_dir / "store.img").read_bytes())
+                for data in (store, *([drive.medium] if drive else [])):
+                    data[at:at + disk.SECTOR] = disk.recovery_request(generation)
+                (state_dir / "store.img").write_bytes(store)
+            elif step in ("damage-0", "damage-1", "damage-A", "damage-B"):
+                region = dict(zip("01AB", ("recovery-0", "recovery-1", "A", "B")))[step[-1]]
                 store = bytearray((state_dir / "store.img").read_bytes())
                 # The comparison below is about what the loader changes.
                 for data in (store, start, *([drive.medium] if drive else [])):
@@ -570,6 +594,11 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                 same = [r for r in ("A", "B", "inbox", "recovery-inbox") if bundle(store, r) != bundle(start, r)]
                 if same or store[:disk.SECTOR] != start[:disk.SECTOR]:
                     raise ValueError(f"the loader changed {same or 'the header'}")
+                # A start leaves no request behind, unless the disk refused to lose it.
+                block = disk.RECOVERY_REQUEST, disk.REQUEST_SECTORS * disk.SECTOR
+                kept = any(disk.region(drive.medium if drive else store, *block))
+                if kept != ("BOOT:RECOVERY:REQUEST:ERASE_FAILED" in lines):
+                    raise ValueError(f"the request for a recovery start is {'still there' if kept else 'gone'}")
                 if floors[0] == 1 and bundle(store, "recovery-0") != bundle(start, "recovery-0"):
                     raise ValueError("the selected recovery image changed before the commit point")
         record = bytes.fromhex(facts["floor"]["value"])
