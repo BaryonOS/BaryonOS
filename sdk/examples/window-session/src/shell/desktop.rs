@@ -108,7 +108,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
     pub(crate) fn desktop_windows_band(&self, width: u32, height: u32, scale: u32) -> Rect {
         // Include the old row even when closing a window changes the wrap.
-        let h = (self.row(scale) * 4 + 12) * scale;
+        let rows = if self.app_count >= 5 { 3 } else { 2 };
+        let h = (rows * (self.row(scale) * 2 + 12) - 12) * scale;
         Rect::new(
             0,
             Orbit::bounds(width, height, scale).y - (h + 24 * scale) as i32,
@@ -159,18 +160,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let gap = 12 * scale;
         let room = width.saturating_sub(36 * scale);
-        let columns = if n * (minimum + gap) <= room {
+        if n == 0 {
+            return actions;
+        }
+        // Try the actual widths before wrapping. One long translation
+        // should not reserve the same space for every other window.
+        let required = |start: u32, count: u32| {
+            actions[3..]
+                .iter()
+                .flatten()
+                .skip(start as usize)
+                .take(count as usize)
+                .map(|c| c.bounds.width + gap)
+                .sum::<u32>()
+        };
+        let half = n.div_ceil(2);
+        let columns = if n * (minimum + gap) <= room || required(0, n) <= room {
             n
+        } else if n >= 5 && (required(0, half) > room || required(half, half) > room) {
+            n.div_ceil(3)
         } else {
-            n.div_ceil(2)
+            half
         };
-        let h = (band.height - gap) / 2;
-        let mut y = if columns == n {
-            band.y + (h + gap) as i32
-        } else {
-            band.y
-        };
-        if n == 0 || y < top.y + (top.height + 24 * scale) as i32 {
+        let h = self.row(scale) * 2 * scale;
+        let mut y = band.y + (band.height + gap) as i32 - (n.div_ceil(columns) * (h + gap)) as i32;
+        if y < top.y + (top.height + 24 * scale) as i32 {
             actions[3..].fill_with(|| None);
             return actions;
         }
