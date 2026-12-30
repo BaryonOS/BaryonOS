@@ -4,6 +4,7 @@
 //! The startup words are those of `kernel/src/m2/m3/window_sign_in.rs`.
 use crate::support;
 use auth_core::protector::{Fault, Op, Tpm};
+use auth_core::wire::{self, Cause};
 use keyring_core::o2::records::Branch;
 use nieuw_os_sdk_runtime::{native, EntropySource, Error, Handle, Outgoing, ReceiveEndpoint};
 use nieuw_os_sdk_runtime::{peer::Peer, SendEndpoint};
@@ -133,10 +134,19 @@ impl Screen for ScreenLink {
     }
     fn reply(&mut self, to: u32, message: &[u8; auth_core::wire::SIZE]) -> bool {
         let peer = screen();
-        let status = i32::from_le_bytes([message[12], message[13], message[14], message[15]]);
-        // 256 * the operation that it answers added.
-        let op = u64::from(message[0] & !auth_core::wire::REPLY);
-        count(REPLIES, u64::from(status.unsigned_abs()) + 256 * op);
+        let (status, cause) = auth_core::wire::decode_reply(message)
+            .map_or((0, None), |(_, _, status, _, extra)| {
+                (status, Cause::read(extra))
+            });
+        // Only these have a cause; the extra bytes of other replies are not for a report.
+        let cause = cause.filter(|_| matches!(status, wire::LOCKED | wire::UNAVAILABLE));
+        let cause = cause.map_or(0, |cause| cause as u64);
+        // 256 * the operation that it answers added, and 65536 * the cause.
+        let op = u64::from(message[0] & !wire::REPLY);
+        count(
+            REPLIES,
+            u64::from(status.unsigned_abs()) + 256 * op + 65536 * cause,
+        );
         // Each screen has its own endpoint, so no later one can read what is sent here.
         match peer.send() {
             Some(send) if peer.pid() == u64::from(to) => {
@@ -254,6 +264,7 @@ impl Tpm for O2 {
                     let now = native::monotonic_ticks().map_err(|_| Fault::Unavailable)?;
                     let _ = native::ipc_wait(&[], now + 1);
                 }
+                Err(Error::Kernel(-12)) => return Err(Fault::Absent),
                 Err(_) => return Err(Fault::Unavailable),
             }
         }

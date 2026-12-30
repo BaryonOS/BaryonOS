@@ -21,6 +21,10 @@ would stop it; a card with its own memory is not. The discovery remains inventor
 `dma_execution_allowed()` still returns `false`. The ordinary `DeviceLease` bus-master
 model remains test-only.
 
+An IOMMU refuses every device without an entry, and an NVMe disk does not have one yet.
+When the kernel is about to use such a disk and it can be behind the same unit, USB stays
+off. Behind an AMD unit that is always so.
+
 The native adapter holds the real lease and its opaque DMA grants. Its private
 domain constructor derives the requester from that lease, checks live pinned
 ownership, installs actual translation tables, waits for hardware completion

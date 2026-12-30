@@ -2498,7 +2498,7 @@
       "critical": false
     },
     "access.boundary": {
-      "text": "In the test build, Files can open all documents. Files can pass one table to Spreadsheets. That app then has access only to that table.",
+      "text": "A separate test used test apps in place of Files and Spreadsheets. An app could read the document it was given. When it tried to read two other documents, the system refused both requests.",
       "context": "Privacy and architecture visitor guide",
       "critical": true
     },

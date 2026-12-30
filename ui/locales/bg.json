@@ -1298,11 +1298,6 @@
    "source": "3278cbc5",
    "status": "ai-verified"
   },
-  "window_unavailable": {
-   "text": "Прозорецът не е наличен",
-   "source": "83fc6616",
-   "status": "ai-verified"
-  },
   "switch_unavailable": {
    "text": "Не е налично",
    "source": "ca184496",
@@ -1629,8 +1624,33 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Входът не е наличен. Чипът за сигурност не отговаря.",
-   "source": "9f7ae3dd",
+   "text": "Чипът за сигурност не реагира. Опитайте пак или рестартирайте.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Чипът за сигурност е заключен. Опитайте след 10 мин. Не рестартирайте.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Този компютър е стартиран по неодобрен начин.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Данните за вход са повредени или не са за този компютър.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Изпробва се актуализация. Рестартирайте, после създайте профила си.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Дискът не отговаря.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -3296,11 +3316,6 @@
   "downloads_fetch": {
    "text": "Изтегляне",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Отказ",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {

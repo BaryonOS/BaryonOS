@@ -1222,6 +1222,13 @@ fn the_window_menu_has_the_same_rows_for_pointer_and_keyboard() {
             assert!(item.states.contains(States::FOCUSED));
             assert_eq!(item.states.contains(States::ENABLED), i != 2);
             assert_eq!(item.description, (i == 2).then_some(UI.windows_beside_none));
+            if i == 2 {
+                let disabled = round_trip(&scene);
+                scene
+                    .palette_key(press(PhysicalKey::Enter), &mut damage)
+                    .unwrap();
+                assert_eq!(round_trip(&scene), disabled);
+            }
             scene
                 .palette_key(press(PhysicalKey::Down), &mut damage)
                 .unwrap();
@@ -1254,6 +1261,103 @@ fn the_window_menu_has_the_same_rows_for_pointer_and_keyboard() {
     }
 }
 
+fn menu_tap(scene: &mut Scene, damage: &mut Damage, mut event: KeyboardEvent) {
+    scene.palette_key(event, damage).unwrap();
+    event.action = KeyAction::Release;
+    scene.palette_key(event, damage).unwrap();
+}
+
+#[test]
+fn window_pair_chooser_names_the_actual_peer_and_uses_its_announced_bounds() {
+    use nieuw_os_graphics::text::labels::UI;
+    use PhysicalKey::{Down, Enter, Escape, Space};
+    for (width, height) in [(800, 500), (1280, 720)] {
+        let mut scene = Scene::with_apps(width, height, 1, &[17, 29, 31, 37, 41]).unwrap();
+        let mut damage = Damage::new(width, height).unwrap();
+        for i in [4, 3, 2, 1, 0] {
+            scene.select(i).unwrap();
+        }
+        let mut menu = press(Space);
+        menu.modifiers.left_alt = true;
+        menu_tap(&mut scene, &mut damage, menu);
+        for _ in 0..3 {
+            menu_tap(&mut scene, &mut damage, press(Down));
+        }
+        let tree = nodes(&scene);
+        let choose = find(&tree, sem1::WINDOW_MENU_CHOOSE).unwrap();
+        assert_eq!(choose.label, UI.windows_choose);
+        assert!(choose.states.contains(States::FOCUSED));
+        let button = choose.bounds;
+        menu_tap(&mut scene, &mut damage, press(Enter));
+        let tree = nodes(&scene);
+        let rows: Vec<_> = tree.iter().filter(|n| n.role == Role::MenuItem).collect();
+        assert_eq!(rows.len(), 6);
+        for (pair, (slot, name)) in rows.as_chunks::<2>().0.iter().zip([
+            (1, UI.calculator),
+            (3, UI.sheets),
+            (4, UI.diagnostics),
+        ]) {
+            for (axis, label) in [UI.windows_beside, UI.windows_above]
+                .into_iter()
+                .enumerate()
+            {
+                let item = pair[axis];
+                assert_eq!(item.id, sem1::WINDOW_MENU_PAIR + 2 * slot + axis as u32);
+                assert_eq!(item.parent, sem1::WINDOW_MENU);
+                assert_eq!(item.label, label);
+                assert_eq!(item.description, Some(name));
+                if height == 500 && axis == 1 {
+                    assert!(!item.states.contains(States::ENABLED));
+                }
+            }
+        }
+        if height == 720 {
+            assert!(rows[2].states.contains(States::ENABLED));
+        }
+        let sheets = rows[2].bounds;
+        if height == 500 {
+            menu_tap(&mut scene, &mut damage, press(Down));
+            menu_tap(&mut scene, &mut damage, press(Enter));
+            assert!(find(&nodes(&scene), sem1::WINDOW_MENU_PAIR + 3).is_some());
+            assert_eq!(scene.take_size_request(|_| true), None);
+        }
+        let mut escape = press(Escape);
+        for action in [KeyAction::Press, KeyAction::Repeat, KeyAction::Release] {
+            escape.action = action;
+            assert!(scene.palette_key(escape, &mut damage).unwrap());
+        }
+        assert!(find(&nodes(&scene), sem1::WINDOW_MENU_CHOOSE)
+            .unwrap()
+            .states
+            .contains(States::FOCUSED));
+        for b in [button, sheets] {
+            for down in [true, false] {
+                scene
+                    .mouse_with_damage(
+                        b.x + b.width / 2,
+                        b.y + b.height / 2,
+                        down,
+                        down,
+                        &mut damage,
+                    )
+                    .unwrap();
+            }
+            if height == 500 {
+                scene.retire_leaf(3, &mut damage).unwrap();
+                assert!(!scene.window_menu_is_open());
+                assert_eq!(scene.take_size_request(|_| true), None);
+                break;
+            }
+        }
+        if height == 720 {
+            assert!(!scene.window_menu_is_open());
+            assert_eq!(scene.coming_body(3).x, 640 + 4);
+            assert_eq!(scene.coming_body(1), scene.windows[1].body);
+            assert_eq!(scene.focused, 0);
+        }
+    }
+}
+
 #[test]
 fn paired_window_menu_keeps_action_ids_and_swaps_at_the_announced_bounds() {
     use nieuw_os_graphics::text::labels::UI;
@@ -1264,15 +1368,10 @@ fn paired_window_menu_keeps_action_ids_and_swaps_at_the_announced_bounds() {
     scene.select(0).unwrap();
     let mut menu = press(Space);
     menu.modifiers.left_alt = true;
-    let tap = |scene: &mut Scene, damage: &mut Damage, mut event: KeyboardEvent| {
-        scene.palette_key(event, damage).unwrap();
-        event.action = KeyAction::Release;
-        scene.palette_key(event, damage).unwrap();
-    };
-    tap(&mut scene, &mut damage, menu);
+    menu_tap(&mut scene, &mut damage, menu);
     assert!(find(&nodes(&scene), sem1::WINDOW_MENU_SWAP).is_none());
     for key in [Down, Down, Enter] {
-        tap(&mut scene, &mut damage, press(key));
+        menu_tap(&mut scene, &mut damage, press(key));
     }
     // Acknowledge both new surfaces. This test observes menu semantics only.
     for _ in 0..2 {
@@ -1282,7 +1381,7 @@ fn paired_window_menu_keeps_action_ids_and_swaps_at_the_announced_bounds() {
         scene.finish_size(index, &mut damage);
     }
     let before = [0, 1].map(|i| scene.frame(i));
-    tap(&mut scene, &mut damage, menu);
+    menu_tap(&mut scene, &mut damage, menu);
     let tree = nodes(&scene);
     let swap = find(&tree, sem1::WINDOW_MENU_SWAP).unwrap();
     assert_eq!(swap.label, UI.windows_swap);

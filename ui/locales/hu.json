@@ -1298,11 +1298,6 @@
    "source": "3278cbc5",
    "status": "ai-verified"
   },
-  "window_unavailable": {
-   "text": "Az ablak nem érhető el",
-   "source": "83fc6616",
-   "status": "ai-verified"
-  },
   "switch_unavailable": {
    "text": "Nem érhető el",
    "source": "ca184496",
@@ -1629,8 +1624,33 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "A bejelentkezés nem érhető el. A biztonsági chip nem válaszol.",
-   "source": "9f7ae3dd",
+   "text": "A biztonsági chip nem válaszol. Próbálja újra, vagy indítsa újra.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "A biztonsági chip zárolt. Próbálja újra 10 perc múlva. Ne indítsa újra a gépet.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Ez a számítógép nem jóváhagyott módon indult el.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "A belépési adatok sérültek, vagy nem ehhez a géphez tartoznak.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Egy frissítés próbája folyik. Indítsa újra a gépet, majd hozzon létre profilt.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "A lemez nem válaszol.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -3296,11 +3316,6 @@
   "downloads_fetch": {
    "text": "Lekérés",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Mégse",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {

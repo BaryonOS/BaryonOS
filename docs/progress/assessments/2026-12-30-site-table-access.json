@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "8856bdea55fc17ef68c66056b99ff260d0e8b294",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-access-evidence",
+  "task": "Connect document access, keyboard use and installed sign-in to the relevant test evidence in five languages.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The homepage links to a privacy example that separates a saved table edit from the access refusals observed with test applications. The profiles guide describes sequential key presses and the limits of local sign-in on an installed virtual machine. Generated output matched. All 68 site tests and nine reflow checks passed. Browser checks followed both routes at four widths in five languages. No new native, human or hardware acceptance."
+}

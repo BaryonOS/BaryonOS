@@ -9,7 +9,7 @@ on:
         default: false
   pull_request:
     types: [opened, synchronize, reopened]
-    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt']
+    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt', 'tests/test_pages_site.py']
   # Gates also report on the merge-queue commit (main plus the queued pull
   # requests), with no path filter, so a queue commit runs the full scope.
   merge_group:
@@ -1202,7 +1202,7 @@ jobs:
     needs: merge-group-gate
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
     runs-on: ubuntu-24.04
-    # Scale 1 budgets 18 min for network, 12 each for relink and write
+    # Scale 1 budgets 18 min for network, 12 for concurrent relink and write
     # failure, 12 for cold UI, 8 for VM-FR and 15 for display modes.
     # Reserve another 5 min for setup, packaging and evidence collection.
     timeout-minutes: 82
@@ -1358,30 +1358,26 @@ jobs:
               2>&1 | tee "$CI_EVIDENCE_DIR/settings-unavailable.txt"
           fi
           exit "$smoke_status"
-      - name: Relink the settings service after a compositor fault (#1198 part D TEST profile)
+      - name: Relink settings after a compositor fault and recover from a full volume and failed COMMIT
         if: ${{ success() && matrix.scale == 1 }}
         timeout-minutes: 12
-        # Own build tree, like C4 resolve. The runner stops QEMU itself and
-        # passes only on the relink order and the shown settings record.
+        # Both TEST profiles have private build and target trees. Join both
+        # before packaging the normal image, even if a product check fails.
         run: |
           set -eo pipefail
-          export CARGO_NET_OFFLINE=true
-          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-relink"
-          export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-relink"
-          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-relink-host"
-          python3 -B -u tools/build.py --kernel-feature test-window-session-net-relink \
-            2>&1 | tee "$CI_EVIDENCE_DIR/network-relink-build.txt"
-          python3 -B -u tools/run_window_session_net.py --case relink \
-            --bios-rom /usr/share/seabios/bios-256k.bin \
-            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
-            2>&1 | tee "$CI_EVIDENCE_DIR/network-relink.txt"
-      - name: Recover settings after a full volume (product) and a failed COMMIT (TEST)
-        if: ${{ success() && matrix.scale == 1 }}
-        timeout-minutes: 12
-        # The fault build has its own output tree. Run the full-volume case
-        # on the product image and require both cold reopens before packaging.
-        run: |
-          set -eo pipefail
+          (
+            export CARGO_NET_OFFLINE=true
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-relink"
+            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-relink"
+            export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-relink-host"
+            python3 -B -u tools/build.py --kernel-feature test-window-session-net-relink \
+              2>&1 | tee "$CI_EVIDENCE_DIR/network-relink-build.txt"
+            python3 -B -u tools/run_window_session_net.py --case relink \
+              --bios-rom /usr/share/seabios/bios-256k.bin \
+              --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+              2>&1 | tee "$CI_EVIDENCE_DIR/network-relink.txt"
+          ) &
+          relink_pid=$!
           (
             export CARGO_NET_OFFLINE=true
             export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-settings-fault"
@@ -1408,7 +1404,10 @@ jobs:
             2>&1 | tee "$CI_EVIDENCE_DIR/session-stop.txt" || stop_status=$?
           fault_status=0
           wait "$fault_pid" || fault_status=$?
-          echo "settings-full=$full_status settings-write-fail=$fault_status session-stop=$stop_status"
+          relink_status=0
+          wait "$relink_pid" || relink_status=$?
+          echo "settings-full=$full_status settings-write-fail=$fault_status session-stop=$stop_status relink=$relink_status"
+          if [ "$relink_status" -ne 0 ]; then exit "$relink_status"; fi
           if [ "$full_status" -ne 0 ]; then exit "$full_status"; fi
           if [ "$stop_status" -ne 0 ]; then exit "$stop_status"; fi
           exit "$fault_status"

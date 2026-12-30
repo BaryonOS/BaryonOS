@@ -1298,11 +1298,6 @@
    "source": "3278cbc5",
    "status": "ai-verified"
   },
-  "window_unavailable": {
-   "text": "Fönster inte tillgängligt",
-   "source": "83fc6616",
-   "status": "ai-verified"
-  },
   "switch_unavailable": {
    "text": "Inte tillgängligt",
    "source": "ca184496",
@@ -1629,8 +1624,33 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Inloggning är inte tillgänglig. Säkerhetschippet svarar inte.",
-   "source": "9f7ae3dd",
+   "text": "Säkerhetschippet svarar inte. Försök igen eller starta om.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Säkerhetschippet är låst. Försök igen om 10 minuter. Starta inte om.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Datorn har startats på ett sätt som inte är godkänt.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Inloggningsuppgifterna är skadade eller från en annan dator.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "En uppdatering provas. Starta om och skapa sedan din profil.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Disken svarar inte.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -3296,11 +3316,6 @@
   "downloads_fetch": {
    "text": "Hämta",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Avbryt",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {

@@ -56,11 +56,12 @@
 <section class="head" aria-labelledby="h1">
 <div class="wrap study-opening"><div>
 <h1 id="h1">Wie je werk kan zien</h1>
-<p class="lead">Je kiest één tabel voor een app. De app kan dan die tabel lezen en geen ander document.</p>
+<p class="lead">Je opent je begroting vanuit Bestanden in Spreadsheets, past een bedrag aan en slaat de tabel op. In de virtuele proef stond het nieuwe bedrag er na een herstart nog.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/docs/progress/assessments/2026-12-23-open-in-sheets.json">Testresultaat van de tabelbewerking <span aria-hidden="true">↗</span></a><br><a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/sdk/examples/volume-docs/src/document_probe.rs#L179-L187">Code van de toegangsproef <span aria-hidden="true">↗</span></a></p>
 <div class="row"><a href="/nl/docs/apps/">Apps en toestemmingen</a></div>
 </div><div class="budget-card">
 <h2>De huidige beperkingen</h2>
-<p>In de testversie kan Bestanden alle documenten openen. Bestanden kan één tabel doorgeven aan Spreadsheets. Die app krijgt dan alleen toegang tot die tabel.</p>
+<p>In een aparte proef namen testapps de plaats in van Bestanden en Spreadsheets. Een app kon het toegewezen document lezen. Toen de app twee andere documenten probeerde te lezen, weigerde het systeem beide verzoeken.</p>
 <p><strong>Doel</strong><br>Per app bepalen welke bestanden en verbindingen zijn toegestaan.</p>
 <p><strong>Grens</strong><br>Een programma kan informatie al hebben gelezen voordat je de toegang intrekt.</p>
 <p><strong>Onderbouwing</strong><br>
