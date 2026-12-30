@@ -27,6 +27,7 @@ const DONE: &[u8] =
     b"Complete. Nothing was written to a disk. Take a photo, then turn the computer off.";
 const STOPPED: &[u8] =
     b"Stopped early. Nothing was written to a disk. Take a photo, then turn the computer off.";
+const REFUSED: &[u8] = b"This display cannot show the result. Only the serial port gets it.";
 const TOO_SMALL: &[u8] =
     b"This screen is too small: the rows just before the last one are not shown.";
 
@@ -103,7 +104,11 @@ pub fn map(paging: &mut Paging, frames: &mut Frames<FRAME_COUNT>) {
     // Outside `with`, so that a failure in here can still reach the screen.
     if picture.is_some_and(|picture| paging.map_picture(frames, &picture).is_err()) {
         crate::serial::write(b"SCREEN:REFUSED:MAPPING\n");
-        with(|state| state.picture = None);
+        // The place of the firmware still works here, so the screen can say it first.
+        with(|state| {
+            compose(state, REFUSED);
+            state.picture = None;
+        });
     }
 }
 
@@ -143,22 +148,26 @@ fn draw_line(state: &mut State) {
     for row in rows(&state.log[state.line..state.length]) {
         if state.row >= page.capacity() {
             state.row = 0;
-            header(&picture, &page, BUSY_TEXT);
+            clear(&picture, &page);
+            status(&picture, &page, BUSY_TEXT);
         }
         page.row(state.row, &row, |x, y, lit| put(&picture, x, y, lit));
         state.row += 1;
     }
 }
 
-/// Clears the picture and draws the lines above the log.
-fn header(picture: &Picture, page: &Page, status: &[u8]) {
+/// Leaves only the title.
+fn clear(picture: &Picture, page: &Page) {
     for y in 0..picture.height {
         for x in 0..picture.width {
             put(picture, x, y, false);
         }
     }
     page.header(0, TITLE, |x, y, lit| put(picture, x, y, lit));
-    page.header(1, status, |x, y, lit| put(picture, x, y, lit));
+}
+
+fn status(picture: &Picture, page: &Page, text: &[u8]) {
+    page.header(1, text, |x, y, lit| put(picture, x, y, lit));
 }
 
 /// The whole log in text that is as large as fits. The computer stops after this.
@@ -166,7 +175,7 @@ pub fn finish(complete: bool) {
     with(|state| compose(state, if complete { DONE } else { STOPPED }));
 }
 
-fn compose(state: &mut State, status: &[u8]) {
+fn compose(state: &mut State, text: &[u8]) {
     let Some(picture) = state.picture.filter(|_| shown()) else {
         return;
     };
@@ -175,7 +184,7 @@ fn compose(state: &mut State, status: &[u8]) {
     let Some(page) = Page::fit(picture.width, picture.height, count) else {
         return;
     };
-    header(&picture, &page, status);
+    clear(&picture, &page);
     let draw = |x, y, lit| put(&picture, x, y, lit);
     const _: () = assert!(HEADER >= 3);
     // The end says how it went, so rows before it are left out when all do not fit.
@@ -190,6 +199,8 @@ fn compose(state: &mut State, status: &[u8]) {
             page.row(last, &row, draw);
         }
     }
+    // Last, so that it never stands above a log that is not complete yet.
+    status(&picture, &page, text);
 }
 
 fn put(picture: &Picture, x: u32, y: u32, lit: bool) {

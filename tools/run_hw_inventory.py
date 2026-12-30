@@ -188,7 +188,7 @@ def cpu_halted(control) -> bool:
     return isinstance(reply, str) and re.search(r"\bHLT=1\b", reply) is not None
 
 
-def evaluate_screen(shown: tuple | None, text: str, status: str, qmp_pci: set | None) -> dict:
+def evaluate_screen(shown: tuple | None, text: str, status: str, qmp_pci: set | None, spec: dict) -> dict:
     """Checks for the text read from the screen: `shown` is (header, log), `text` the serial log."""
     if shown is None:
         return {"screen_readable": False}
@@ -202,6 +202,15 @@ def evaluate_screen(shown: tuple | None, text: str, status: str, qmp_pci: set | 
         checks["screen_equals_serial_log"] = log == serial
     else:
         checks["screen_markers_in_order"] = [line for line in log if line in REQUIRED] == list(REQUIRED[1:])
+        # Nothing else checks this block when the serial log is empty.
+        block = log[log.index("HWINV:BEGIN"):] if "HWINV:BEGIN" in log else []
+        checks["screen_inventory_complete"] = (
+            len(block) > 6
+            and block[1] == f"HWINV:CPUID:VENDOR={spec['vendor']}:HYPERVISOR={spec['hypervisor']}".upper()
+            and block[2] in ("HWINV:SECUREBOOT=0", "HWINV:SECUREBOOT=ABSENT")
+            and block[3] == spec["dmar"]
+            and all(line.startswith("HWINV:PCI:0") for line in block[4:-2])
+            and block[-2] == f"HWINV:PCI:COUNT={len(block) - 6}" and block[-1] == "HWINV:PASS")
     if qmp_pci is not None:
         found = [line.removeprefix("HWINV:PCI:") for line in log if line.startswith("HWINV:PCI:0")]
         wanted = {":".join(function).upper() for function in qmp_pci}
@@ -220,7 +229,7 @@ def read_screen(control, directory: Path, deadline: float) -> tuple | None:
         if magic != b"P6" or maximum != b"255" or len(pixels) != width * height * 3:
             raise ValueError("Not a complete screendump")
         shown = screen_text(width, height, pixels)
-        if (shown is not None and not shown[0][1].startswith("BUSY")) or time.monotonic() >= deadline:
+        if (shown is not None and shown[0][1] in (DONE, STOPPED)) or time.monotonic() >= deadline:
             return shown
         time.sleep(0.5)
 
@@ -333,7 +342,7 @@ def run_case(case: str, *, build_directory: Path = BUILD, run_root: Path | None 
         checks, inventory, error = evaluate_fixture(text, case, alive_at_pass), None, None
         checks["cpu_halted"] = halted  # a terminal path ends in CLI/HLT, not a spin or a reset
     if has_screen:
-        checks |= evaluate_screen(shown, text, DONE if case in CASES else STOPPED, qmp_pci)
+        checks |= evaluate_screen(shown, text, DONE if case in CASES else STOPPED, qmp_pci, spec)
     checks["source_unchanged"] = source_hash() == frozen
     if image is not None:
         checks["image_unchanged"] = sha256(directory / "hw-inventory.img") == image["image_sha256"]

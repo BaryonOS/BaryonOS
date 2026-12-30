@@ -337,7 +337,8 @@ class ScreenTest(unittest.TestCase):
 
     def test_checks_fail_on_each_difference(self):
         def failed(header, log, text=LOG, qmp=QMP):
-            checks = run_hw_inventory.evaluate_screen((header, log), text, run_hw_inventory.DONE, qmp)
+            checks = run_hw_inventory.evaluate_screen((header, log), text, run_hw_inventory.DONE, qmp,
+                                                      run_hw_inventory.CASES["iommu"])
             return {name for name, ok in checks.items() if not ok}
 
         log = [line.upper() for line in LOG[LOG.index("KERNEL:ENTRY"):].splitlines()]
@@ -345,12 +346,18 @@ class ScreenTest(unittest.TestCase):
         self.assertEqual(failed(self.HEADER, log, text=""), set())
         self.assertEqual(failed([self.HEADER[0], run_hw_inventory.STOPPED, ""], log), {"screen_status"})
         self.assertEqual(failed(self.HEADER, log[:-1]), {"screen_equals_serial_log"})
-        self.assertEqual(failed(self.HEADER, log[:-1], text=""), {"screen_markers_in_order"})
+        self.assertEqual(failed(self.HEADER, log[:-1], text=""),
+                         {"screen_markers_in_order", "screen_inventory_complete"})
         self.assertEqual(failed(self.HEADER, log, qmp=QMP - {min(QMP)}), {"screen_pci_equals_qmp_query_pci"})
+        for part in ("HWINV:CPUID", "HWINV:SECUREBOOT", "HWINV:ACPI:DMAR"):
+            without = [line for line in log if not line.startswith(part)]
+            self.assertEqual(failed(self.HEADER, without, text=""), {"screen_inventory_complete"})
         lost = [line for line in log if "29C0" not in line]
-        self.assertEqual(failed(self.HEADER, lost, text=""), {"screen_pci_equals_qmp_query_pci"})
-        self.assertEqual(failed(self.HEADER, [*log, "HWINV:DISK:NAME=EXAMPLE"], text=""), {"screen_shows_known_lines_only"})
-        self.assertEqual(run_hw_inventory.evaluate_screen(None, LOG, run_hw_inventory.DONE, QMP),
+        self.assertEqual(failed(self.HEADER, lost, text=""),
+                         {"screen_pci_equals_qmp_query_pci", "screen_inventory_complete"})
+        self.assertEqual(failed(self.HEADER, ["HWINV:DISK:NAME=EXAMPLE", *log], text=""),
+                         {"screen_shows_known_lines_only"})
+        self.assertEqual(run_hw_inventory.evaluate_screen(None, LOG, run_hw_inventory.DONE, QMP, {}),
                          {"screen_readable": False})
 
 
