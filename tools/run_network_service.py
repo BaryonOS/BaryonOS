@@ -436,7 +436,7 @@ def sequence(stdout, case="normal"):
     if sweep and (len(sweep_ticks) != 3 or not sweep_ticks["PRE_RELEASE"] <= revoke_ticks
                   <= sweep_ticks["POST_BASE"] <= sweep_ticks["POST_RELEASE"] <= min(exit_ticks.values())):
         raise ValueError("Port sweeps are not at the quiescent points")
-    if entropy != 8:
+    if entropy != 32:
         raise ValueError("Actual service entropy acquisition missing")
     if any(set(values) != set(OFFSETS) for values in found.values()) or sub and set(extra) != set(SUBGRANT_EXTRA):
         raise ValueError("Incomplete native process snapshot")
