@@ -520,7 +520,11 @@ impl Scene {
                     id,
                     parent: ROOT,
                     role: Role::Button,
-                    states: States::ENABLED,
+                    states: if shell.desktop_focus == Some(action.id) {
+                        States::ENABLED | States::FOCUSED
+                    } else {
+                        States::ENABLED
+                    },
                     label: action.label,
                     description: Some(action.shortcut),
                     bounds: rect(action.bounds)?,

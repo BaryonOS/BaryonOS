@@ -1,7 +1,7 @@
 //! Desktop actions share their geometry with hit testing and SEM1.
 use super::{
-    AuthBroker, Orbit, ProfileEnrolment, Rect, Run, Shell, Size, Symbol, Weight, RESTORE_WINDOWS,
-    UI,
+    AuthBroker, Command, Effect, KeyAction, KeyboardEvent, Orbit, Page, PhysicalKey,
+    ProfileEnrolment, Rect, Run, Shell, Size, Symbol, Weight, RESTORE_WINDOWS, UI,
 };
 
 pub(super) const FIND: u8 = 46;
@@ -16,6 +16,59 @@ pub(crate) struct Action {
 }
 
 impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
+    pub(super) fn choose_desktop_action(&mut self, id: u8) -> Command {
+        self.desktop_focus = None;
+        match id {
+            FIND => self.open(Page::Search),
+            FILES => return self.activate_window(0),
+            RESTORE_WINDOWS => {
+                self.toggle_desktop();
+            }
+            _ => {}
+        }
+        Command::None
+    }
+
+    pub(super) fn desktop_key(
+        &mut self,
+        key: KeyboardEvent,
+        width: u32,
+        height: u32,
+        scale: u32,
+    ) -> Option<Effect> {
+        use PhysicalKey::{Enter, Escape, KeypadEnter, Space, Tab};
+        let m = key.modifiers;
+        if !matches!(key.key, Tab | Enter | KeypadEnter | Space | Escape)
+            || key.action != KeyAction::Press
+            || m.control()
+            || m.alt()
+            || m.super_key()
+            || (m.shift() && key.key != Tab)
+            || self.keyboard.is_some()
+        {
+            return None;
+        }
+        // Recheck the visible actions. A closed window can change the row between keys.
+        let mut actions = self.desktop_actions(width, height, scale);
+        let mut command = Command::None;
+        if key.key == Tab {
+            if m.shift() {
+                actions.reverse();
+            }
+            let mut ids = actions.iter().flatten().map(|a| a.id);
+            let first = ids.clone().next()?;
+            ids.find(|&id| Some(id) == self.desktop_focus);
+            self.desktop_focus = Some(ids.next().unwrap_or(first));
+        } else {
+            let id = self.desktop_focus.take()?;
+            if key.key != Escape && actions.iter().flatten().any(|a| a.id == id) {
+                command = self.choose_desktop_action(id);
+            }
+        }
+        self.activators |= 1u128 << key.key as u8;
+        Some(Effect::take(true, command))
+    }
+
     pub(crate) fn desktop_actions(
         &self,
         width: u32,

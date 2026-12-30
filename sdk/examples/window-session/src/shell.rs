@@ -618,6 +618,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     activators: u128,
     pub hidden: [bool; MAX_APPS],
     desktop_restore: Option<[bool; MAX_APPS]>,
+    pub(crate) desktop_focus: Option<u8>,
     /// Apps that exited cleanly and have no window (#1041).
     pub closed: [bool; MAX_APPS],
     pub(crate) run: [Run; MAX_APPS],
@@ -732,6 +733,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             held_keys: 0,
             activators: 0,
             desktop_restore: None,
+            desktop_focus: None,
             hidden: core::array::from_fn(|index| index >= 2),
             closed: core::array::from_fn(|index| index >= 2),
             run: [Run::Running; MAX_APPS],
@@ -2013,6 +2015,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if !refused || self.page != Page::Users {
             self.focus = 0;
         }
+        self.desktop_focus = None;
         let from = core::mem::replace(&mut self.page, page);
         if page == Page::Settings {
             self.settings.set_focus_visible(true);
@@ -3006,12 +3009,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub(crate) fn set_run(&mut self, index: usize, run: Run) {
         // A press to reveal Files must not start another process on release.
-        if index == 0
-            && self.run[0] != run
-            && self.page == Page::Desktop
-            && self.pressed == Some(desktop::FILES)
-        {
-            self.pressed = None;
+        if index == 0 && self.run[0] != run && self.page == Page::Desktop {
+            if self.pressed == Some(desktop::FILES) {
+                self.pressed = None;
+            }
+            if self.desktop_focus == Some(desktop::FILES) {
+                self.desktop_focus = None;
+            }
         }
         self.run[index] = run;
         if matches!(self.page, Page::Launcher | Page::Search) {
@@ -3779,6 +3783,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.desktop_restore.as_ref().unwrap_or(&self.hidden)[index]
     }
     pub(crate) fn reveal(&mut self, index: usize) {
+        self.desktop_focus = None;
         // Explicit selection starts a new workspace arrangement.
         self.desktop_restore = None;
         self.hidden[index] = false;
@@ -3796,6 +3801,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if !self.has_desktop_windows() {
             return false;
         }
+        self.desktop_focus = None;
         if let Some(hidden) = self.desktop_restore.take() {
             // A window can exit while the desktop is showing.
             self.hidden = core::array::from_fn(|i| hidden[i] || self.closed[i]);
@@ -4137,6 +4143,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.open(Page::Session);
                 return Effect::take(true, Command::None);
             }
+            if let Some(effect) = self.desktop_key(key, width, height, scale) {
+                return effect;
+            }
             return Effect::pass();
         }
         // The page can ask for the same request again.
@@ -4468,13 +4477,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     let mut command = Command::None;
                     if !held || down {
                         if !held && self.pressed == action {
-                            match action {
-                                Some(RESTORE_WINDOWS) => {
-                                    self.toggle_desktop();
-                                }
-                                Some(desktop::FIND) => self.open(Page::Search),
-                                Some(desktop::FILES) => command = self.activate_window(0),
-                                _ => {}
+                            if let Some(id) = action {
+                                command = self.choose_desktop_action(id);
                             }
                         }
                         self.pressed = None;
@@ -4482,6 +4486,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     return Effect::take(!held || down, command);
                 }
                 if action.is_some() {
+                    self.desktop_focus = None;
                     self.pressed = action;
                     return Effect::take(true, Command::None);
                 }
@@ -4978,7 +4983,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     k.dock_bar
                 };
                 c.rounded_rect(r, 14 * scale, fill);
-                c.stroke_rounded_rect(r, 14 * scale, scale, k.dock_accent);
+                let stroke = if self.desktop_focus == Some(action.id) {
+                    4
+                } else {
+                    1
+                };
+                c.stroke_rounded_rect(r, 14 * scale, stroke * scale, k.dock_accent);
                 c.symbol(
                     Rect::new(r.x + 16 * s, mid - 10 * s, 20 * scale, 20 * scale),
                     action.icon,
