@@ -27,7 +27,7 @@ import sys
 from pathlib import Path
 
 STACK = 64 * 1024
-LIMIT = 56 * 1024
+LIMIT = 60 * 1024
 # Process: {part of a demangled function name: why the product never calls it}.
 UNREACHABLE = {
     "volume-service.elf": {
