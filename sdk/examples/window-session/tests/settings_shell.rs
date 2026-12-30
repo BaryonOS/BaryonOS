@@ -751,7 +751,7 @@ fn category_rows(query: &str) -> Vec<usize> {
         app_count: 2,
         network_detail: "",
         persistent: true,
-        saves: true,
+        kept: UI.saved(),
     };
     let entries = Settings::new().controls(Rect::new(0, 0, 960, 690), 1, view);
     let rows: Vec<_> = entries
@@ -1314,5 +1314,44 @@ fn another_click_after_a_text_size_change_never_reaches_another_setting() {
         press(&mut shell, to);
         assert_eq!(shell.text_percent(), 125);
         assert_eq!(shell.settings().theme(), Theme::Light);
+    }
+}
+
+#[test]
+fn a_key_a_new_page_or_a_hidden_row_ends_the_repeated_text_size_click() {
+    use PhysicalKey::*;
+    for d in DISPLAYS {
+        for step in ["key", "reopen", "scroll"] {
+            let mut shell = enter(d);
+            focus(&mut shell, d, UI.display());
+            key(&mut shell, d, Enter);
+            let r = by_label(&shell, d, UI.text_size_100()).bounds;
+            let at = (r.x as u32 + 40, r.y as u32 + r.height / 2);
+            let press = |shell: &mut Shell| {
+                shell.mouse(at, true, true, d.0, d.1, d.2);
+                shell.mouse(at, false, false, d.0, d.1, d.2);
+            };
+            press(&mut shell);
+            assert_eq!(shell.text_percent(), 125);
+            match step {
+                "key" => {
+                    key(&mut shell, d, Tab);
+                }
+                "reopen" => {
+                    shell.open(Page::Desktop);
+                    shell.open(Page::Settings);
+                }
+                _ => {
+                    key(&mut shell, d, PageUp);
+                }
+            }
+            let under = controls(&shell, d)
+                .iter()
+                .find(|c| c.bounds.contains(at.0 as i32, at.1 as i32))
+                .map(|c| c.label.to_string());
+            press(&mut shell);
+            let same = under.as_deref() == Some(UI.text_size_125());
+            assert_eq!(shell.text_percent() != 125, same, "{step} {d:?} {under:?}");
+        }
     }
 }

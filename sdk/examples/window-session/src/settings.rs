@@ -370,8 +370,8 @@ pub struct View<'a> {
     pub network_detail: &'a str,
     /// The settings service holds stored choices, which can be reset.
     pub persistent: bool,
-    /// The settings service keeps a choice made now across a restart.
-    pub saves: bool,
+    /// Whether the choices outlive a restart, in words.
+    pub kept: &'static str,
 }
 
 /// Geometry shared by drawing, hit-testing and SEM1, in logical pixels. Letters and the
@@ -884,8 +884,8 @@ impl Settings {
             category_name(&UI, self.category)
         }
     }
-    /// `saves`: a settings service keeps the choices across a restart.
-    pub fn detail(&self, query: &str, saves: bool) -> &'static str {
+    /// `kept`: the sentence of `Client::kept`.
+    pub fn detail(&self, query: &str, kept: &'static str) -> &'static str {
         if !query.is_empty() {
             return UI.choose_category();
         }
@@ -903,15 +903,14 @@ impl Settings {
             4 => UI.apps_scope(),
             5 => UI.profile_scope(),
             6 => UI.storage_scope(),
-            TIME_LANGUAGE | ACCESSIBILITY if saves => UI.saved(),
-            TIME_LANGUAGE | ACCESSIBILITY => UI.temporary(),
+            TIME_LANGUAGE | ACCESSIBILITY => kept,
             PRIVACY => UI.no_access(),
             11 => UI.identity(),
             _ => UI.no_settings(),
         }
     }
     /// Whether the choices outlive a restart, on a page whose `detail` does not say so.
-    pub fn note(&self, query: &str, saves: bool) -> &'static str {
+    pub fn note(&self, query: &str, kept: &'static str) -> &'static str {
         match self.category {
             0 if query.is_empty()
                 && self.quick == Quick::Editing
@@ -920,8 +919,7 @@ impl Settings {
                 UI.fs_saving()
             }
             DISPLAY if !query.is_empty() => "",
-            DISPLAY if saves => UI.saved(),
-            DISPLAY => UI.temporary(),
+            DISPLAY => kept,
             _ => "",
         }
     }
@@ -1273,9 +1271,9 @@ impl Settings {
         let detail = if self.category == 2 && view.query.is_empty() {
             view.network_detail
         } else {
-            self.detail(view.query, view.saves)
+            self.detail(view.query, view.kept)
         };
-        [detail, self.note(view.query, view.saves)]
+        [detail, self.note(view.query, view.kept)]
     }
     /// On the page Network each fact starts on a line of its own.
     fn lines<'t>(
@@ -1868,10 +1866,14 @@ impl Client {
     pub const fn persistent(&self) -> bool {
         self.shown & (SHOWN | SHOWN_DEFAULTED) == SHOWN
     }
-    /// The service answered with its choices or the defaults of an empty store.
-    /// Either way it keeps the next choice; a failed save has its own message.
-    pub const fn saves(&self) -> bool {
-        self.shown & SHOWN != 0
+    /// What happens to the choices at a restart. Defaults come from an empty store,
+    /// which takes the next choice, or a damaged one, which refuses it.
+    pub fn kept(&self) -> &'static str {
+        match self.shown & (SHOWN | SHOWN_DEFAULTED) {
+            0 | SHOWN_DEFAULTED => UI.temporary(),
+            SHOWN => UI.saved(),
+            _ => UI.none_saved(),
+        }
     }
     pub(super) fn busy(&self) -> bool {
         self.pending.is_some()

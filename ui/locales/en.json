@@ -1889,6 +1889,9 @@
   "saved": {
    "text": "These choices are kept after restart."
   },
+  "none_saved": {
+   "text": "No choices are saved yet."
+  },
   "no_access": {
    "text": "Access information is unavailable.",
    "critical": true
