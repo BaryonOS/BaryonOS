@@ -4539,7 +4539,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
           fi
         }
         """
-        for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link"):
+        for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link",
+                        "--features sign-in", "--features inter-atlas,", "ui/native/"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
@@ -4556,7 +4557,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                 for line in calls:
                     app = "materiaal/" in line or "calculator/" in line
                     target = "target-apps" if app else "target"
-                    self.assertEqual(line.split()[0], "target-assist" if "--features assist-link" in line else target)
+                    feature = re.search("--features (assist-link|sign-in|inter-atlas)", line)
+                    self.assertEqual(line.split()[0], "target-assist" if feature else target)
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
         step = self.step("host-checks", "scene-host.txt")
@@ -4569,6 +4571,9 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         for evidence, manifest, features in (
             ("scene-host.txt", scene, []),
             ("scene-host-assist.txt", scene, ["--features", "assist-link"]),
+            ("scene-host-sign-in.txt", scene, ["--lib", "--features", "sign-in,project-keys"]),
+            ("graphics-host-atlas.txt", "ui/graphics/Cargo.toml", ["--lib", "--features", "inter-atlas,compact-atlas"]),
+            ("ui-host-atlas.txt", "ui/native/Cargo.toml", ["--test", "library_contract", "--features", "inter-atlas"]),
             ("graphics-host.txt", "ui/graphics/Cargo.toml", []),
             ("$crate-host.txt", "sdk/examples/$crate/Cargo.toml", []),
         ):
@@ -4587,7 +4592,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 7 * len(CHECKED_HOST_PROFILE) + len(cold))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 10 * len(CHECKED_HOST_PROFILE) + len(cold))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]
