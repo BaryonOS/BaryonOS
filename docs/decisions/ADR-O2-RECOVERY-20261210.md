@@ -802,6 +802,55 @@ integrator in [#1741](https://github.com/BaryonOS/BaryonOS/issues/1741).
 - An approval for the next epoch or for a later PCR 7 (items 4 and 5) cannot be made with
   `Approve`. The change that builds those transitions needs its own bounded operation.
 
+**Amendment of 30 December 2026: a new password in a recovery start.** Decided by the
+Builder workstream in [#1832](https://github.com/BaryonOS/BaryonOS/issues/1832#issuecomment-8232662055)
+(D1 to D4); not built. It carries out items 4, 5 and 7 for one case: the same TPM, an
+unchanged PCR 7, no operation pending, and a forgotten password.
+
+- **Request (D1).** The sign-in service asks the update service to write one request in
+  the update store: a magic, the store generation and a digest, in a block of 4 KiB of its
+  own. The loader uses it only with a Verified TPM. It first finds a recovery image that
+  qualifies, then erases the request, flushes, reads back that it is gone, and starts
+  recovery. When a step fails or no image qualifies, the ordinary start continues. During
+  a trial, a held trial or an unfinished raise of the floor, and without a Verified TPM,
+  the request is erased and ignored, so it never starts recovery at a later moment. It changes no floor, counter, trial or slot. The block is
+  reserved in layout version 3 of the store, together with the blocks of 4096 bytes for
+  every range (#1755), because no conversion between versions exists.
+- **Holder (D2, C7).** In a recovery profile of the kernel the sign-in service is the one
+  holder of the TPM operations, and only when the kernel itself read `P_RECOVERY` in PCR
+  13. That profile has no network, no apps and no session. It makes no account and removes
+  no index.
+- **The old state is proven first (D3, C2, item 3).** In an ordinary start the unseal
+  proves the stored approval. In a recovery start nothing does, and a record on the disk
+  proves nothing. `Approve` therefore takes the stored approval for `P_CLOSED`. The kernel
+  computes its digest from the PCR 7, the index name and the counter that it read and the
+  old blob generation, and the TPM verifies the signature against the loaded PAK. Only
+  then the kernel signs the three approvals of the new generation, bounded by the counter
+  plus one. `Mark` verifies the stored mark with the counter of now in the same way and
+  signs the same `tss_seq` and TSS digest with the counter plus one. The service learns
+  pass or fail. The bound is fixed by the profile and is never an argument.
+- **Exception to item 5.** Item 5 allows a new approval in recovery only through the full
+  check of item 3. For an unchanged PCR 7 this check replaces it, without a trust-state
+  statement and without a replay of the event log: the verified old approval already
+  covers the same PCR 7 at the same counter. For every other PCR 7 item 5 stays.
+- **The PAK is proven first (item 5).** The PAK also comes from the disk, and a foreign one
+  verifies an approval of its own. `Approve` and `Mark` therefore each begin with a `Sign`
+  under the authValue derived from `U`, over a fixed digest that the kernel chooses and
+  that is neither an approval nor a mark. The signature is discarded. Only when it
+  succeeds are the stored approval and mark verified, and only then is anything signed
+  that can be stored.
+- **Check before the write (D4).** A real unseal is impossible, because `P_RECOVERY` is
+  never approved. The service checks that the new records decode and that the recovery key
+  opens them, the TPM loads the new sealed object under the SRK and verifies the new
+  approvals. The first real unseal is the first sign-in, and the interface says so. The
+  recovery key keeps working when that fails.
+- A changed PCR 7, another TPM, a counter above the stored bounds or two complete sides
+  give no renewal. Those states need the full check of item 3 or the resume rule of item 6.
+- Required tests: an unsigned approval for another PCR 7, one of an older generation and
+  one below the counter are refused before anything is signed; a stored PAK that is not
+  the one of this account, with a valid approval of its own, is refused before that too; a request with a TPM that is not Verified; a cut after each step of the
+  request and of the renewal; a request without a recovery image that qualifies.
+
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
 decision (a fixed `PolicyOR` over PCR {7, 13} with `PolicyAuthValue`) without
 recovery. A PCR 7 change then means data loss for domain 1. The FR-S02 row

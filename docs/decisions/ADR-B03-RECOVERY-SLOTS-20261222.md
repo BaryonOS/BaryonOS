@@ -81,6 +81,54 @@ profiles only: no product profile, production key or real disk uses it.
    `a_held_trial_start_abandons_nothing` in
    `crates/update-core/tests/trial_product.rs`.
 
+10. **The loader restores a missing recovery image** (amendment of 30 December 2026,
+    Builder workstream, [#2276](https://github.com/BaryonOS/BaryonOS/pull/2276#issuecomment-8232620097);
+    decided, not built). A disk that confirmed a write and lost it, or a slot that
+    became unreadable later, leaves a computer without recovery until its next update,
+    while a signed copy is still in the recovery inbox. The loader then installs that
+    copy. Writing, reading back and verifying are those of item 8; the choice of the slot
+    is stricter:
+    - only a role-2 image from the recovery inbox, with a version at or above the
+      recovery floor of item 6, verified as at an update. The manifest of the inbox is
+      judged before its image is read;
+    - only into a slot that was read and holds no valid image at or above that floor. A
+      slot that cannot be read is unknown, not empty, and is left alone;
+    - one flush has to succeed before the first write. The copy counts only after a flush
+      that succeeded after the writes and a new reading of the whole slot;
+    - only with an existing UEFI floor and a Verified TPM; not during a first
+      registration, a trial, a held trial or an unfinished raise of the floor, which
+      have their own rule;
+    - at an ordinary start when neither recovery manifest is valid; and when recovery is
+      needed and no slot qualifies.
+
+    The restore writes no TPM record and no floor. A failure is reported and leaves the
+    choice of the release as it was: an ordinary start continues. It checks the same
+    signature, role and floor as an update, so it gives nobody a new right.
+
+    Two known limits. A disk that confirms the writes and loses them again gets the same
+    16 MiB at each start; that is accepted, because the loader has no trusted place to
+    count, and every such start reports it. When both slots cannot be read and no release
+    can start, nothing is written and the computer stops, although the inbox may hold a
+    good copy.
+
+    Required tests: a cut after each write, a refused flush before and after the writes,
+    an unreadable slot, an inbox below the recovery floor, a wrong role, and no write at
+    all when one slot is valid.
+
+11. **A flush that the firmware only reports** (amendment of 30 December 2026,
+    [#2285](https://github.com/BaryonOS/BaryonOS/issues/2285); decided, not built).
+    EDK2 returns success for a flush on SATA and SCSI without sending it. Before the
+    product supports such a disk:
+    - the kernel sends one flush through its own driver after each start, and writes
+      `CONFIRM` only when the disk confirmed it. That flush also covers what the loader
+      wrote before in the same start;
+    - the loader does not raise the floor in a start in which it wrote a recovery slot.
+      The raise waits for the next start, after a flush of the kernel. Otherwise no real
+      flush lies between the new copy, the higher floor and the erasure of the old copy.
+
+    Until then installation on such a disk stays refused. The first registration has no
+    kernel before it; item 10 covers a recovery image that is lost there.
+
 **Not decided or built here:**
 
 - The recovery environment. The TEST recovery image is the ordinary M1 test
