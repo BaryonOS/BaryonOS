@@ -1245,8 +1245,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         let resized = self.viewport.text_percent != percent;
         if resized {
             self.viewport.text_percent = percent;
+            self.end_press();
             if matches!(self.screen, Screen::History | Screen::Conflict) {
-                self.end_press();
                 self.compare(self.workspace.comparison.top);
             }
             self.ensure_caret();
@@ -1261,7 +1261,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             || (!self.high_contrast && self.workspace.light != light);
         self.workspace.light = light;
         if repaint {
-            self.invalidate()?;
+            self.reveal_focus()?;
         }
         Ok(())
     }
