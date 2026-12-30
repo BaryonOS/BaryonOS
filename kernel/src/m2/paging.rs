@@ -1500,7 +1500,6 @@ pub fn physical<R>(pa: u64, operation: impl FnOnce(*mut u8) -> R) -> R {
             scratch_busy();
         }
         entry.write_volatile(pa | PRESENT | WRITE | NX);
-        invalidate(va);
         let result = operation(va as *mut u8);
         entry.write_volatile(0);
         invalidate(va);
@@ -1519,7 +1518,6 @@ pub fn physical_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) -> R {
             scratch_busy();
         }
         entry.write_volatile(pa | PRESENT | NX);
-        invalidate(va);
         let result = operation(va as *const u8);
         entry.write_volatile(0);
         invalidate(va);
@@ -1541,7 +1539,6 @@ pub fn medium_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) -> R {
             scratch_busy();
         }
         entry.write_volatile(pa | PRESENT | NX);
-        invalidate(va);
         let result = operation(va as *const u8);
         entry.write_volatile(0);
         invalidate(va);
@@ -1590,7 +1587,6 @@ pub fn weight_physical<R>(pa: u64, operation: impl FnOnce(*mut u8) -> R) -> R {
             scratch_busy();
         }
         entry.write_volatile(pa | PRESENT | WRITE | NX);
-        invalidate(va);
         let result = operation(va as *mut u8);
         entry.write_volatile(0);
         invalidate(va);
@@ -1610,7 +1606,6 @@ pub fn weight_physical_read<R>(pa: u64, operation: impl FnOnce(*const u8) -> R) 
             scratch_busy();
         }
         entry.write_volatile(pa | PRESENT | NX);
-        invalidate(va);
         let result = operation(va as *const u8);
         entry.write_volatile(0);
         invalidate(va);

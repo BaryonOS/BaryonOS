@@ -14,14 +14,14 @@ def show(path):
 code = 0
 for name in ("after", "before"):
     if name == "before":
-        subprocess.check_call(["git", "apply", "-R", "tools/quiet.patch"])
+        subprocess.check_call(["git", "apply", "-R", "tools/scratch.patch"])
         code |= subprocess.call([sys.executable, "-B", "tools/build.py", "--kernel-feature", "native-window-session-net"], env=env, stdout=subprocess.DEVNULL)
     for turn in range(2):
         env["PROBE_SERIAL"] = f"/tmp/probe-{name}-{turn}"
         print("RUN", name, turn, flush=True)
         code |= subprocess.call([sys.executable, "-B", "tools/idle_minute.py", *sys.argv[1:]], env=env)
         if Path(env["PROBE_SERIAL"]).exists(): show(env["PROBE_SERIAL"])
-subprocess.check_call(["git", "apply", "tools/quiet.patch"])
+subprocess.check_call(["git", "apply", "tools/scratch.patch"])
 for extra in ():
     result = subprocess.run([sys.executable, "-B", "tools/run_ipc_wait.py", *extra], env=env, stdout=subprocess.DEVNULL)
     print("IPC_WAIT", extra, "exit", result.returncode, flush=True); code |= result.returncode
