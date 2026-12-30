@@ -68,7 +68,7 @@ fn another_language_changes_the_words_and_keeps_the_work() {
     for (tag, redrawn) in [("en", false), ("nl", true), ("nl", false), ("en", true)] {
         let generation = sheets.generation();
         sheets.system_language(Some(tag));
-        assert_eq!(UI.language_tag, tag);
+        assert_eq!(UI.language_tag(), tag);
         assert_eq!(sheets.generation() != generation, redrawn);
         assert_eq!(kept(&sheets), work);
         assert_eq!(draw(&sheets) == english, tag == "en");

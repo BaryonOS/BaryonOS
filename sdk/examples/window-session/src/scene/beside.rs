@@ -126,7 +126,7 @@ impl Scene {
     /// Quick action with the most recent eligible peer.
     pub(super) fn beside(&self, index: usize) -> Result<(usize, bool), &'static str> {
         if !resizable(index) {
-            return Err(UI.windows_beside_fixed);
+            return Err(UI.windows_beside_fixed());
         }
         let partners = self.partners(index);
         let other = self.order[..self.active_count]
@@ -134,7 +134,7 @@ impl Scene {
             .rev()
             .copied()
             .find(|&i| partners & (1 << i) != 0)
-            .ok_or(UI.windows_beside_none)?;
+            .ok_or(UI.windows_beside_none())?;
         let above = match self.meets(index) {
             (true, _) => true,
             (_, true) => false,
@@ -142,7 +142,7 @@ impl Scene {
         };
         self.pair_fits(index, other, above)
             .then_some((other, above))
-            .ok_or(UI.windows_beside_room)
+            .ok_or(UI.windows_beside_room())
     }
 
     pub(super) fn pair_fits(&self, index: usize, other: usize, above: bool) -> bool {

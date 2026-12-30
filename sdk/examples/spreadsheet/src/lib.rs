@@ -109,14 +109,14 @@ impl fmt::Display for Address {
 impl fmt::Display for CellError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match *self {
-            Self::Cycle => UI.sheets_cycle,
-            Self::UnknownName => UI.sheets_unknown_name,
-            Self::InvalidReference => UI.sheets_bad_reference,
-            Self::Gone => UI.sheets_gone_reference,
-            Self::AmbiguousComma => UI.sheets_unclear_comma,
-            Self::Text => UI.sheets_text_in_sum,
-            Self::NoNumbers => UI.sheets_no_numbers,
-            Self::TooMuchWork => UI.sheets_too_much_work,
+            Self::Cycle => UI.sheets_cycle(),
+            Self::UnknownName => UI.sheets_unknown_name(),
+            Self::InvalidReference => UI.sheets_bad_reference(),
+            Self::Gone => UI.sheets_gone_reference(),
+            Self::AmbiguousComma => UI.sheets_unclear_comma(),
+            Self::Text => UI.sheets_text_in_sum(),
+            Self::NoNumbers => UI.sheets_no_numbers(),
+            Self::TooMuchWork => UI.sheets_too_much_work(),
             Self::Arithmetic(kind) => {
                 Notice::Arithmetic(decimal::Error { kind, position: 0 }).label()
             }

@@ -2153,8 +2153,8 @@
       "status": "ai-verified"
     },
     "study.resume": {
-      "text": "Vier Dokumente von gestern. Du wählst, welche wieder geöffnet werden, und der Zugriff wird erneut geprüft.",
-      "source": "f32cdd8e",
+      "text": "Du wählst aus, welche Teile des Ausstellungsprojekts du wieder öffnest. Das System prüft die Zugriffsrechte erneut.",
+      "source": "025a5919",
       "status": "ai-verified"
     },
     "study.sheets": {

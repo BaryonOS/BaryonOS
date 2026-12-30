@@ -35,7 +35,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let mut left = width as i32 - (24 * scale) as i32;
         // Manual minimisation has no saved layout to restore.
         if self.desktop_restore.is_some() && self.has_desktop_windows() {
-            let w = font.measure(UI.restore_windows) + 60 * scale;
+            let w = font.measure(UI.restore_windows()) + 60 * scale;
             if w > width {
                 return actions;
             }
@@ -43,15 +43,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             actions[2] = Some(Action {
                 id: RESTORE_WINDOWS,
                 bounds: Rect::new(((width - w) / 2) as i32, row.y, w, row.height),
-                label: UI.restore_windows,
+                label: UI.restore_windows(),
                 icon: Symbol::Window,
                 shortcut: "Super+D",
             });
         }
         // Keep the centred return button alone when space is limited.
         for (i, id, label, icon, shortcut) in [
-            (1, FILES, UI.files, Symbol::Files, "Super+E"),
-            (0, FIND, UI.search, Symbol::Search, "F3"),
+            (1, FILES, UI.files(), Symbol::Files, "Super+E"),
+            (0, FIND, UI.search(), Symbol::Search, "F3"),
         ] {
             if id == FILES {
                 let available = match self.run[0] {

@@ -49,7 +49,7 @@ fn render(scene: &Scene, backing: &[u32]) -> Vec<u32> {
 }
 
 fn expected_apps() -> [&'static str; 6] {
-    match nieuw_os_graphics::text::labels::UI.language_tag {
+    match nieuw_os_graphics::text::labels::UI.language_tag() {
         "en" => [
             "Files",
             "Calculator",
@@ -98,7 +98,7 @@ fn launcher_keyboard_flow_activates_once_and_escape_closes() {
         .map(|c| c.label)
         .collect();
     let [files, calculator, ..] = expected_apps();
-    let back = match nieuw_os_graphics::text::labels::UI.language_tag {
+    let back = match nieuw_os_graphics::text::labels::UI.language_tag() {
         "nl" => "Terug naar bureaublad",
         _ => "Back to Desktop",
     };
@@ -473,7 +473,7 @@ fn enter_hint_and_selected_semantics_follow_only_the_actionable_result() {
                 .skip(1)
             {
                 let b = row.bounds;
-                let x = b.x as u32 + b.width - 22 * scale - font.measure(UI.enter_key) / 2;
+                let x = b.x as u32 + b.width - 22 * scale - font.measure(UI.enter_key()) / 2;
                 let y = b.y as u32 + (b.height - 24 * scale) / 2;
                 assert_eq!(
                     frame[(y * w + x) as usize] == ORBITAAL_DARK.muted,
@@ -512,7 +512,7 @@ fn menu_search_respects_the_boot_manifest() {
         let rows = shell.controls(1280, 720, 1);
         assert_eq!(rows.iter().flatten().count(), 1 + usize::from(count == 3));
         if count == 3 {
-            assert_eq!(rows[1].unwrap().label, UI.photos);
+            assert_eq!(rows[1].unwrap().label, UI.photos());
         }
         if count == 3 && !closed {
             assert_eq!(press(&mut shell, PhysicalKey::Enter), Command::Activate(2));
@@ -522,7 +522,11 @@ fn menu_search_respects_the_boot_manifest() {
             assert_eq!(shell.page(), Page::Search);
             assert_eq!(
                 shell.notice(),
-                if closed { UI.closed } else { UI.search_empty }
+                if closed {
+                    UI.closed()
+                } else {
+                    UI.search_empty()
+                }
             );
         }
     }
@@ -681,7 +685,7 @@ fn diagnostics_launcher_uses_the_device_tile_at_both_scales() {
     for scale in [1, 2] {
         let (w, h) = (960 * scale, 540 * scale);
         let row = shell.controls(w, h, scale)[4].unwrap();
-        assert_eq!(row.label, nieuw_os_graphics::text::labels::UI.diagnostics);
+        assert_eq!(row.label, nieuw_os_graphics::text::labels::UI.diagnostics());
         let b = row.bounds;
         let r = Rect::new(
             b.x + (6 * scale) as i32,
