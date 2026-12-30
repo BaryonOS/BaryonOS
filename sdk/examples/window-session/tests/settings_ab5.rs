@@ -365,15 +365,15 @@ fn settings_search_keeps_the_same_action_for_both_languages() {
 
     let state = Settings::new();
     for (index, aliases) in [
-        (0, [ENGLISH.system, DUTCH.system]),
-        (1, [ENGLISH.devices, DUTCH.devices]),
+        (0, [ENGLISH.system(), DUTCH.system()]),
+        (1, [ENGLISH.devices(), DUTCH.devices()]),
         (2, ["network", "NETWERK"]),
-        (3, [ENGLISH.display, DUTCH.display]),
+        (3, [ENGLISH.display(), DUTCH.display()]),
         (4, ["Apps", "apps"]),
-        (5, [ENGLISH.users, DUTCH.users]),
+        (5, [ENGLISH.users(), DUTCH.users()]),
         (6, ["storage", "opslag"]),
         (7, ["language", "taal"]),
-        (8, [ENGLISH.accessibility, DUTCH.accessibility]),
+        (8, [ENGLISH.accessibility(), DUTCH.accessibility()]),
         (9, ["security", "beveiliging"]),
         (10, ["Updates", "updates"]),
     ] {
@@ -408,19 +408,19 @@ fn about_aliases_keep_the_active_label_and_open_on_enter() {
 
     let state = Settings::new();
     for labels in [&ENGLISH, &DUTCH] {
-        assert_eq!(labels.product, "Baryon OS");
+        assert_eq!(labels.product(), "Baryon OS");
         for text in [
-            labels.about,
-            labels.welcome,
-            labels.identity,
-            labels.desktop_title,
+            labels.about(),
+            labels.welcome(),
+            labels.identity(),
+            labels.desktop_title(),
         ] {
-            assert!(text.contains(labels.product), "{text}");
+            assert!(text.contains(labels.product()), "{text}");
         }
     }
     for query in [
-        ENGLISH.about,
-        DUTCH.about,
+        ENGLISH.about(),
+        DUTCH.about(),
         "About BaryonOS",
         "Over BaryonOS",
         "Over Baryon OS",
@@ -443,7 +443,7 @@ fn about_aliases_keep_the_active_label_and_open_on_enter() {
         )[1]
         .unwrap();
         assert_eq!(result.target, Target::About, "{query}");
-        assert_eq!(result.label, UI.about);
+        assert_eq!(result.label, UI.about());
     }
 
     let mut shell = Shell::new(false);
@@ -471,7 +471,7 @@ fn about_aliases_keep_the_active_label_and_open_on_enter() {
         );
     }
     assert_eq!(shell.page(), Page::Settings);
-    assert_eq!(shell.heading(), UI.about);
+    assert_eq!(shell.heading(), UI.about());
     assert!(shell.query().is_empty());
 }
 
@@ -499,14 +499,14 @@ fn privacy_search_opens_the_category_without_activating_a_control() {
         }
         assert_eq!(shell.page(), Page::Settings);
         assert!(shell.query().is_empty());
-        assert_eq!(shell.heading(), UI.privacy);
+        assert_eq!(shell.heading(), UI.privacy());
         assert!(shell.notice().is_empty());
         let controls = shell.controls(1280, 720, 1);
-        assert_eq!(controls[shell.focus()].unwrap().label, UI.privacy);
+        assert_eq!(controls[shell.focus()].unwrap().label, UI.privacy());
         let labels: Vec<_> = controls.into_iter().flatten().map(|c| c.label).collect();
         assert_eq!(
             &labels[1 + settings::CATEGORIES..],
-            &[UI.about, UI.lock, UI.close]
+            &[UI.about(), UI.lock(), UI.close()]
         );
     }
 }

@@ -154,6 +154,13 @@ the compositor requests the original size of the first window again.
 The command uses the same hit area and label for the pointer and accessibility
 tree. The other menu actions keep their semantic identifiers.
 
+When at least two other visible windows can share the screen, **Choose a
+window…** lists each partner by name with side-by-side and stacked choices.
+Open the menu with Alt+Space or the title button. Use the arrow keys and
+Enter or select a row with the pointer. Escape returns to the parent menu.
+The compositor rechecks the available partners before acting. The quick
+pairing command remains available without opening the list.
+
 | Message on CONTROL | From, to | Meaning |
 |---|---|---|
 | `20, slot, width, height` | compositor, init | another size for this window |
@@ -187,6 +194,26 @@ wish follows. A window that is moved during a change stays where it was put. An 
 answers keeps its old size and picture, and its part of the store. An app that
 cannot open its surface after a change keeps its work, but it draws no more until
 the display is replaced.
+
+## Apps that wait for input
+
+An app without work does not ask for input at every clock tick (#2195). After an empty
+answer it sends WAIT (opcode 53) with the keyboard focus that it shows: 0, 1, or 2 when it
+shows none. Then it sleeps until one of these: a message of init, a message of the
+compositor, or one second. The second only limits what a lost message can cost.
+
+The compositor answers WAIT once, when input or another focus waits for the app, with an
+empty message under its own tag `0x4e49_4e50_5554_0002`. It carries no event and no right:
+the app asks for its input as before, and input that came before WAIT counts too. Every
+later request of the app, another window size and the end of the app end the wait. A wake
+message can arrive when the app is awake already, so the input client passes over it. Only
+a message of the compositor itself counts.
+
+When the display ends, init has the kernel close the channels of the app. The wait then returns
+an error, the next question shows the loss, and the app waits for its new channels.
+
+Diagnostics, Photos and Calculator sleep this way. Files and Spreadsheets still ask at every
+tick, because they also watch for another storage service.
 
 ## Opening an app again
 

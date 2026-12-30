@@ -34,14 +34,15 @@ execution result.
 
 | Trigger | Execution |
 |---|---|
-| PR opened, changed or reopened, including drafts | Required `host-quality` and `qemu-smoke`; applicable specialist workflows also run |
+| PR opened, changed or reopened, including drafts | Main requires all four core jobs in `ci.yml` and `merge-hold`. Applicable specialist workflows also run. |
 | PR that changes only desktop sources (`policy.unrelated.desktop` in `.github/ci-impact.toml`) | Eleven native workflows that do not build the desktop do not start. The merge queue runs them all before the change reaches main ([ADR-CI-PR-SELECTION-20261223](decisions/ADR-CI-PR-SELECTION-20261223.md)) |
+| Visitor site regression test (`tests/test_pages_site.py`) | `host-quality` runs the site check. The `@nonnative` workflows except `nas-core` and `native-system` add this exact file to their PR exclusions through `policy.unrelated.site`. Any path outside the respective list starts that workflow. The queue ignores this exclusion. |
 | PR opened or changed, or its text, labels or milestone changed | `label-and-milestone` names a missing label or milestone, and an older open PR that closes the same issue. It starts no other test and is not required for a merge |
 | Draft PR marked ready for review | No rerun of the same source |
 | Interim push to a draft PR with `[skip ci]` in the head commit message | No workflow runs; the required checks stay unreported, so the PR cannot merge |
 | Push to main | Required checks on the integrated source; specialist workflows skip only documentation and project metadata, so tooling-metadata changes skipped on the PR run here. The workflows with a merge-group gate leave out their jobs when the queue passed the same jobs on this commit ([ADR-CI-MAIN-REPEATS-20261223](decisions/ADR-CI-MAIN-REPEATS-20261223.md)); a commit without that proof runs everything |
 | Nightly at 01:17 UTC, and by hand before a release (`main-round.yml`, optional commit SHA) | The full round: everything left out on the newest `main` commit runs there. A failure opens or updates the issue "Full test round on main failed" with the landings since the last round that passed |
-| Nightly at 02:47 UTC, or by hand (`desktop-nightly.yml`) | Two long checks of the native desktop with KVM: leaks over ten rounds of work, and flashes in each theme. Also apps that close or stop and open again, four apps and the document cases that no other job starts, the machine of the full test release, installer refusals and power cuts, signed desktop installation on empty virtio and USB-to-NVMe test systems with cold document checks after removing the medium, and TEST-profile sign-in before and after updates and recovery. The volume host test also runs 40,000 concurrent save scenarios with disk faults per workflow run. Repeating the same run uses the same seeds. A failure opens or updates the issue "Nightly checks failed" |
+| Nightly at 02:47 UTC, or by hand (`desktop-nightly.yml`) | Two long checks of the native desktop with KVM: leaks over ten rounds of work, and flashes in each theme. Also apps that close or stop and open again, four apps and the document cases that no other job starts, the machine of the full test release, installer refusals and power cuts, the NVMe refusals and a fifth of the power cuts on an NVMe target (the run number chooses the part, so all are taken once five runs in a row reach that step), signed desktop installation on empty virtio and USB-to-NVMe test systems with cold document checks after removing the medium, and TEST-profile sign-in before and after updates and recovery. The volume host test also runs 40,000 concurrent save scenarios with disk faults per workflow run. Repeating the same run uses the same seeds. A failure opens or updates the issue "Nightly checks failed" |
 | Only `docs/**` or root Markdown changed | Required CI remains available; broad specialist workflows do not rerun. On PRs, tooling metadata (the catalogue's `core_only` paths, such as `.agents/**`, `plugins/**` or `LICENSE`) also skips 13 native workflows with a main backstop (`@nonnative`, docs/CI-CONTRACT.md); workflows without `@nonnative` keep their own filters, so `native-hid-input` and `native-xhci` still run (docs/CI-CONTRACT.md) |
 | Merge group in which no changed file can affect the Rust scan | `CodeQL Advanced (rust)` reports success without scanning and says why; `merge-hold` prints the answer of the rule for its own base. The pull request scan and the scan of `main` after the merge always run (ADR-CI-RUST-SCAN-20261222) |
 | Manual run through Actions | Each regular workflow can be started separately; evidence workflows provide `full_evidence` |
@@ -94,10 +95,11 @@ affect one of them. It builds no kernel. A failure stops the merge. The job `nat
 builds the kernel profile `native-nvme-probe` and runs it with an emulated NVMe disk
 (`tools/run_nvme.py`). A pass of either is no evidence for a physical disk.
 
-`ci.yml` deliberately has no path filters. The existing main and release
-rules require `host-quality` and `qemu-smoke`; skipping an entire workflow
-could otherwise leave a required check Pending. Both jobs have their own
-checkout and run in parallel. Both must pass. For a pull request to main the
+`ci.yml` deliberately has no path filters. Skipping an entire workflow
+could leave a required check pending. Main requires `host-quality`,
+`qemu-smoke`, `privacy-commits` and `host-components`. The release rules
+require `host-quality` and `qemu-smoke`. The four jobs have independent
+checkouts and can run in parallel. For a pull request to main the
 QEMU job first verifies the exact two parents of the tested merge. Only regular,
 non-executable documentation Markdown, progress assessment JSON and the listed
 website asset types under docs/pages and docs/pages-source can defer native
@@ -325,20 +327,18 @@ approvals was zero. CodeRabbit can still block merging through a submitted
 `CHANGES_REQUESTED` review or an open review conversation; a green
 `CodeRabbit` check only means that the review task has finished.
 
-On 29 December 2026 the effective [main rules](https://github.com/BaryonOS/BaryonOS/rules/25967588)
-required three status checks from GitHub Actions (app 15368). These were
-`host-quality`, `qemu-smoke` and `merge-hold`. The latter also enforced
-`privacy-commits` and `host-components`. All four core jobs in `ci.yml`
-have independent check names on both pull requests and merge groups.
+On 30 December 2026 the effective [main rules](https://github.com/BaryonOS/BaryonOS/rules/25967588)
+added `privacy-commits` and `host-components` alongside `host-quality`,
+`qemu-smoke` and `merge-hold`. All five checks come from GitHub Actions
+(app 15368). Both impact catalogues mark the four automatic core jobs
+in `ci.yml` as required. Verify their names on pull requests and merge
+groups against the effective rules before changing a producer.
 
-For a staged transition, verify these names against the effective rules
-and the checks on both event types. Add `privacy-commits` and
-`host-components` from the same app alongside the existing requirements
-before relying on them directly. Keep the existing hold until the remaining
-conditional gates, scan results and acceptance releases for the exact
-commit are enforced on both paths. A missing workflow after path filtering
-cannot supply a required status. The CodeQL alert threshold alone does
-not verify successful execution of every selected language job.
+Keep the existing hold until the remaining conditional gates, scan results
+and acceptance releases for the exact commit are enforced on both paths.
+A workflow omitted by a path filter cannot supply a required status.
+The CodeQL alert threshold alone does not verify successful execution
+of every selected language job.
 
 GitHub applies the rule on review conversations when a pull request enters
 the merge queue. Queue polling reads entry identities only. At the final

@@ -179,27 +179,27 @@ pub struct App {
 /// Localized phase status. It never includes fetched text.
 pub fn status(phase: Phase) -> &'static str {
     match phase {
-        Phase::Editing => UI.downloads_enter_address,
-        Phase::Fetching => UI.downloads_fetching,
-        Phase::Fetched { .. } => UI.downloads_fetched,
-        Phase::Saving { .. } => UI.downloads_saving,
-        Phase::Saved { .. } => UI.downloads_saved,
+        Phase::Editing => UI.downloads_enter_address(),
+        Phase::Fetching => UI.downloads_fetching(),
+        Phase::Fetched { .. } => UI.downloads_fetched(),
+        Phase::Saving { .. } => UI.downloads_saving(),
+        Phase::Saved { .. } => UI.downloads_saved(),
         Phase::Failed(failure) => match failure {
-            Failure::Url => UI.downloads_url,
-            Failure::Https => UI.downloads_https,
-            Failure::NotFound => UI.downloads_not_found,
-            Failure::Denied => UI.downloads_denied,
-            Failure::Timeout => UI.downloads_timeout,
-            Failure::Malformed => UI.downloads_malformed,
-            Failure::TooLarge => UI.downloads_too_large,
-            Failure::Quota => UI.downloads_quota,
-            Failure::Truncated => UI.downloads_truncated,
-            Failure::Redirect(_) => UI.downloads_redirect,
-            Failure::Status(_) => UI.downloads_refused,
-            Failure::Network => UI.downloads_network,
-            Failure::Cancelled => UI.downloads_cancelled,
-            Failure::SaveUnavailable => UI.downloads_save_unavailable,
-            Failure::SaveFailed => UI.downloads_save_failed,
+            Failure::Url => UI.downloads_url(),
+            Failure::Https => UI.downloads_https(),
+            Failure::NotFound => UI.downloads_not_found(),
+            Failure::Denied => UI.downloads_denied(),
+            Failure::Timeout => UI.downloads_timeout(),
+            Failure::Malformed => UI.downloads_malformed(),
+            Failure::TooLarge => UI.downloads_too_large(),
+            Failure::Quota => UI.downloads_quota(),
+            Failure::Truncated => UI.downloads_truncated(),
+            Failure::Redirect(_) => UI.downloads_redirect(),
+            Failure::Status(_) => UI.downloads_refused(),
+            Failure::Network => UI.downloads_network(),
+            Failure::Cancelled => UI.downloads_cancelled(),
+            Failure::SaveUnavailable => UI.downloads_save_unavailable(),
+            Failure::SaveFailed => UI.downloads_save_failed(),
         },
     }
 }
@@ -250,7 +250,7 @@ impl App {
 
     pub fn semantics(&self) -> Semantics<'_> {
         Semantics {
-            label: UI.downloads_label,
+            label: UI.downloads_label(),
             url: self.url(),
             phase: self.phase,
             status: status(self.phase),
@@ -262,10 +262,10 @@ impl App {
 
     fn action_label(&self) -> &'static str {
         match self.phase {
-            Phase::Editing | Phase::Failed(_) | Phase::Saved { .. } => UI.downloads_fetch,
-            Phase::Fetching => UI.downloads_cancel,
+            Phase::Editing | Phase::Failed(_) | Phase::Saved { .. } => UI.downloads_fetch(),
+            Phase::Fetching => UI.editor_cancel(),
             Phase::Saving { .. } => "",
-            Phase::Fetched { .. } => UI.downloads_save,
+            Phase::Fetched { .. } => UI.downloads_save(),
         }
     }
 
@@ -515,7 +515,7 @@ impl App {
         p.text(
             PAD,
             16,
-            UI.downloads_title,
+            UI.downloads_title(),
             Size::Title,
             Weight::Semibold,
             palette.text,
@@ -526,7 +526,7 @@ impl App {
         p.text(
             PAD,
             HEADER + 8,
-            UI.downloads_not_browser,
+            UI.downloads_not_browser(),
             Size::Body,
             Weight::Semibold,
             palette.text,
@@ -534,7 +534,7 @@ impl App {
         p.text(
             PAD,
             HEADER + 32,
-            UI.downloads_saves_only,
+            UI.downloads_saves_only(),
             Size::Small,
             Weight::Regular,
             palette.muted,
@@ -542,7 +542,7 @@ impl App {
         p.text(
             PAD,
             FIELD_LABEL,
-            UI.downloads_address,
+            UI.downloads_address(),
             Size::Small,
             Weight::Regular,
             palette.muted,
@@ -598,10 +598,10 @@ impl App {
         });
         let count = match self.phase {
             Phase::Fetched { bytes } | Phase::Saving { bytes } | Phase::Saved { bytes } => {
-                Some((UI.downloads_bytes, bytes))
+                Some((UI.downloads_bytes(), bytes))
             }
             Phase::Failed(Failure::Redirect(code) | Failure::Status(code)) => {
-                Some((UI.downloads_status, u64::from(code)))
+                Some((UI.downloads_status(), u64::from(code)))
             }
             _ => None,
         };
@@ -620,9 +620,9 @@ impl App {
             PAD,
             footer + 8,
             if action.is_empty() {
-                UI.downloads_waiting
+                UI.downloads_waiting()
             } else {
-                UI.downloads_keys
+                UI.downloads_keys()
             },
             Size::Small,
             Weight::Regular,

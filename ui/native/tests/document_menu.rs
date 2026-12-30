@@ -137,7 +137,7 @@ fn greek_menu_initials_move_focus_without_activation() {
     scenario(EditMode::ReadWrite, |host, ui| {
         use PhysicalKey::*;
         ui.set_language(Some("el")).unwrap();
-        assert!(UI.editor_select_all.starts_with('Ε'));
+        assert!(UI.editor_select_all().starts_with('Ε'));
         ui.insert("Draft").unwrap();
         let before = state(ui);
         let sends = host.borrow().sends;
@@ -193,7 +193,7 @@ fn menu_boundaries_and_localized_initials_only_move_focus() {
             check(Home, false, 0);
             check(D, true, 0);
             check(D, false, if writable { 5 } else { 0 });
-            if UI.editor_select_all.starts_with('A') {
+            if UI.editor_select_all().starts_with('A') {
                 // Alles selecteren and Annuleren share an initial, even when read-only.
                 check(Home, false, 0);
                 check(A, false, 3);
@@ -275,7 +275,7 @@ fn genuine_menu_keys_pointer_and_named_button_open_without_storage_or_selection_
                 .iter()
                 .find(|n| n.id == SemanticId::DocumentMenu)
                 .unwrap();
-            assert_eq!(button.label, UI.editor_open_actions);
+            assert_eq!(button.label, UI.editor_open_actions());
             click(ui, &mut sequence, button.bounds);
             assert!(ui.view().document_menu.is_some());
             let menu = ui.view().document_menu.unwrap();
@@ -740,15 +740,21 @@ fn menu_geometry_and_named_actions_are_stable_for_native_integration() {
             // (right) as two half-width items, as Opslaan and Dupliceren do, so
             // the menu keeps 208 px.
             for (index, id, label, x, width) in [
-                (0, SemanticId::SelectAll, UI.editor_select_all, 10, 228),
-                (1, SemanticId::DocumentTool, UI.editor_read, 10, 228),
-                (2, SemanticId::Save, UI.editor_save, 10, 110),
-                (2, SemanticId::DuplicateDocument, UI.fs_duplicate, 128, 110),
-                (3, SemanticId::DeleteDocument, UI.fs_delete, 10, 110),
+                (0, SemanticId::SelectAll, UI.editor_select_all(), 10, 228),
+                (1, SemanticId::DocumentTool, UI.editor_read(), 10, 228),
+                (2, SemanticId::Save, UI.editor_save(), 10, 110),
+                (
+                    2,
+                    SemanticId::DuplicateDocument,
+                    UI.fs_duplicate(),
+                    128,
+                    110,
+                ),
+                (3, SemanticId::DeleteDocument, UI.fs_delete(), 10, 110),
                 (
                     3,
                     SemanticId::CancelDocumentMenu,
-                    UI.editor_cancel,
+                    UI.editor_cancel(),
                     128,
                     110,
                 ),
@@ -996,7 +1002,7 @@ fn a_table_goes_to_sheets_and_files_returns_to_the_list() {
             .iter()
             .find(|n| n.id == SemanticId::OpenInSheets)
             .unwrap();
-        assert_eq!((entry.label, entry.enabled), (UI.open_in_sheets, true));
+        assert_eq!((entry.label, entry.enabled), (UI.open_in_sheets(), true));
         activate(ui, SemanticId::OpenInSheets);
         assert_eq!(grants(host), [(1, 1, 0, 1)]);
         // Nothing is said before the notice went out.
@@ -1014,6 +1020,26 @@ fn a_table_goes_to_sheets_and_files_returns_to_the_list() {
         assert_eq!(ui.view().status, Status::OpenedInSheets);
         // Files keeps no copy of a document that Sheets may change now.
         assert!(ui.view().contents.is_none());
+    });
+}
+
+#[test]
+fn search_after_sheets_lists_the_updated_table_before_opening() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        table(host, ui, b"cijfers.csv");
+        activate(ui, SemanticId::DocumentMenu);
+        activate(ui, SemanticId::OpenInSheets);
+        let notice = ui.take_handover().unwrap();
+        ui.handed_over(notice, true).unwrap();
+        ui.set_search_query("cijfers").unwrap();
+        assert_eq!(ui.view().objects[0].revision, 1);
+        host.borrow_mut()
+            .seed_named(1, b"cijfers.csv", b"a;b\n1;8\n");
+        let mut seq = 0;
+        send(ui, &mut seq, key(PhysicalKey::F, false, true));
+        assert_eq!(ui.view().objects[0].revision, 2);
+        send(ui, &mut seq, key(PhysicalKey::Enter, false, false));
+        assert_eq!(ui.view().contents, Some("a;b\n1;8\n"));
     });
 }
 
@@ -1445,7 +1471,7 @@ fn a_duplicate_has_the_text_name_and_groups_and_leaves_the_first_alone() {
         send(ui, &mut sequence, key(PhysicalKey::Enter, false, false));
         assert!(ui.view().saving);
         finish(ui).unwrap();
-        let name = format!("Document{}", UI.conflict_copy);
+        let name = format!("Document{}", UI.conflict_copy());
         assert_eq!(ui.view().title, name.as_bytes());
         assert!(matches!(ui.view().status, Status::Saved { .. }));
         assert!(!ui.view().document_dirty);
@@ -1576,7 +1602,7 @@ fn a_copy_with_a_lost_answer_stays_an_unsaved_draft() {
             ui.view().status,
             Status::Failed(Error::Storage(StorageError::Uncertain))
         );
-        let name = format!("Document{}", UI.conflict_copy);
+        let name = format!("Document{}", UI.conflict_copy());
         assert_eq!(ui.view().title, name.as_bytes());
         assert_eq!(ui.view().contents, Some(text.as_str()));
         assert!(ui.view().document_dirty && !ui.view().can_save);
@@ -1656,7 +1682,7 @@ fn a_stored_copy_without_its_groups_is_called_saved() {
             }
             duplicate(ui).unwrap();
             assert_eq!(ui.view().status, Status::CopySavedAssignmentFailed);
-            let name = format!("Document{}", UI.conflict_copy);
+            let name = format!("Document{}", UI.conflict_copy());
             assert_eq!(ui.view().title, name.as_bytes());
             assert!(!ui.view().document_dirty && !ui.view().saving);
             assert!(stat(host, 0) == first);
@@ -1695,8 +1721,11 @@ fn the_mark_of_a_copy_stands_before_the_extension_and_counts_on() {
     // The mark, and the mark with a number.
     fn mark(number: u32) -> String {
         match number {
-            1 => UI.conflict_copy.into(),
-            _ => format!("{} {number})", UI.conflict_copy.strip_suffix(')').unwrap()),
+            1 => UI.conflict_copy().into(),
+            _ => format!(
+                "{} {number})",
+                UI.conflict_copy().strip_suffix(')').unwrap()
+            ),
         }
     }
     let long = "\u{20ac}".repeat(9) + "x.csv";
@@ -1737,8 +1766,8 @@ fn the_mark_of_a_copy_stands_before_the_extension_and_counts_on() {
     });
     // A copy of a copy counts on; what only looks like a mark stays.
     let marked = |number| format!("budget{}.csv", mark(number));
-    let bare = UI.conflict_copy.trim_start();
-    let open = UI.conflict_copy.strip_suffix(')').unwrap();
+    let bare = UI.conflict_copy().trim_start();
+    let open = UI.conflict_copy().strip_suffix(')').unwrap();
     let one = mark(1);
     for (name, copy) in [
         (marked(1), marked(2)),
@@ -1824,5 +1853,30 @@ fn modified_enter_does_not_confirm_the_selected_delete_action() {
         send(ui, &mut sequence, key(Enter, false, false));
         assert!(ui.view().document_menu.is_none());
         assert!(host.borrow().sends > sends);
+    });
+}
+
+#[test]
+fn releasing_a_table_leaves_the_next_table_reachable_from_the_list_start() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        host.borrow_mut().seed_named(0, b"first.csv", b"a;b\n1;2\n");
+        host.borrow_mut().seed_named(1, b"next.csv", b"a;b\n3;4\n");
+        ui.offer_sheets();
+        ui.refresh().unwrap();
+        ui.open(0).unwrap();
+        activate(ui, SemanticId::DocumentMenu);
+        activate(ui, SemanticId::OpenInSheets);
+        let notice = ui.take_handover().unwrap();
+        ui.handed_over(notice, true).unwrap();
+        assert_eq!(ui.view().focus, Focus::New);
+        let mut seq = 0;
+        for _ in 0..5 {
+            send(ui, &mut seq, key(PhysicalKey::Tab, false, false));
+        }
+        assert_eq!(ui.view().focus, Focus::Object(1));
+        send(ui, &mut seq, key(PhysicalKey::Enter, false, false));
+        assert_eq!(ui.document().draft().unwrap().object, 1);
+        assert_eq!(ui.view().contents, Some("a;b\n3;4\n"));
+        assert!(!ui.view().document_dirty);
     });
 }

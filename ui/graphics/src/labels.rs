@@ -1,27 +1,57 @@
 //! English is the default. Each supported locale supplies every key at compile time.
 //! Internal API names, search aliases, user content and stored file names are not translated.
-use crate::language::{message_list, MessageList, Resource};
+use crate::language::{message_list, MessageList, Resource, Words};
 use crate::letters::Fault;
 use core::sync::atomic::{AtomicUsize, Ordering};
-use fill_once::{Fields, FillOnce};
+use fill_once::FillOnce;
 macro_rules! catalog {
     ($($key:ident: $en:literal, $nl:literal;)*) => {
+        const NAMES: &[&str] = &[$(stringify!($key)),*];
+        /// The number of each message, in the order of the language file.
+        #[allow(non_camel_case_types)]
         #[derive(Clone, Copy)]
-        #[repr(C)] // In the order of the file: see `Fields`.
-        pub struct Labels { $(pub $key: &'static str,)* }
+        pub enum Key { $($key),* }
+        #[allow(clippy::new_ret_no_self)] // One text has the name `new`.
         impl Labels {
-            /// The names of the messages, in the order of the language file.
-            pub const LIST: MessageList = message_list(&[$(stringify!($key),)*]);
+            $(pub fn $key(&self) -> &'static str { self.text(Key::$key) })*
         }
-        const COUNT: usize = [$(stringify!($key)),*].len();
-        impl Fields<&'static str, COUNT> for Labels {
-            const EXAMPLE: &'static Self = &ENGLISH;
-            const FIELDS: [&'static &'static str; COUNT] = [$(&Self::EXAMPLE.$key),*];
+        /// The same in the language of now.
+        #[allow(clippy::new_ret_no_self)]
+        impl Current {
+            $(pub fn $key(&self) -> &'static str { current(Key::$key) })*
         }
-        pub static ENGLISH: Labels = Labels { $($key:$en,)* };
-        pub static DUTCH: Labels = Labels { $($key:$nl,)* };
+        static ENGLISH_TEXTS: Texts = [$($en),*];
+        static DUTCH_TEXTS: Texts = [$($nl),*];
     }
 }
+
+type Texts = [&'static str; NAMES.len()];
+/// The texts of one language: those of the image, or the checked words of the language
+/// file, which are read there each time.
+#[derive(Clone, Copy)]
+pub enum Labels {
+    BuiltIn(&'static Texts),
+    File(Words<'static>),
+}
+impl Labels {
+    /// The names of the messages, in the order of the language file.
+    pub const LIST: MessageList = message_list(NAMES);
+    /// Not inlined: that would repeat it at every text.
+    #[inline(never)]
+    pub fn text(&self, key: Key) -> &'static str {
+        let own = LANGUAGES[OWN];
+        match (self, own) {
+            (Self::BuiltIn(texts), _) => texts[key as usize],
+            // `Words` has every message of `LIST`.
+            (Self::File(words), Self::BuiltIn(own)) => {
+                words.get(key as usize).unwrap_or(own[key as usize])
+            }
+            (Self::File(_), Self::File(_)) => "",
+        }
+    }
+}
+pub static ENGLISH: Labels = Labels::BuiltIn(&ENGLISH_TEXTS);
+pub static DUTCH: Labels = Labels::BuiltIn(&DUTCH_TEXTS);
 
 catalog! {
     calc_empty: "Enter a calculation.", "Voer een berekening in.";
@@ -251,7 +281,6 @@ catalog! {
     minimized: "Minimized", "Geminimaliseerd";
     not_installed: "This app is not in this image.", "Deze app staat niet in deze opstartimage.";
     not_responding: "Window not responding", "Dit venster reageert niet";
-    window_unavailable: "Window unavailable", "Venster niet beschikbaar";
     switch_unavailable: "Unavailable", "Niet beschikbaar";
     switch_selected: "Selected", "Geselecteerd";
     switch_open: "Open window", "Open venster";
@@ -266,6 +295,7 @@ catalog! {
     windows_beside: "Side by side", "Naast elkaar";
     windows_above: "One above the other", "Boven elkaar";
     windows_swap: "Swap places", "Plaats wisselen";
+    windows_choose: "Choose a window…", "Venster kiezen…";
     windows_beside_none: "No second window", "Geen tweede venster";
     windows_beside_fixed: "Fixed size", "Vaste grootte";
     windows_beside_room: "No room for both", "Geen plaats voor beide";
@@ -366,7 +396,7 @@ catalog! {
     divider_hint_short: "Split · Home/End · Enter · Esc", "Verdelen · Home/End · Enter · Esc";
     size_hint_short: "Size · Enter to keep · Esc to cancel", "Grootte · Enter bewaren · Esc terug";
     app_stopped: "This app stopped.", "Deze app is gestopt.";
-    app_loss: "Unsaved changes may be lost.", "Unsaved changes may be lost.";
+    app_loss: "Unsaved changes may be lost.", "Niet-opgeslagen wijzigingen kunnen weg zijn.";
     app_open_again: "Open again", "Opnieuw openen";
     app_starting: "Starting…", "Wordt gestart…";
     app_not_started: "This app did not start.", "Deze app is niet gestart.";
@@ -482,6 +512,7 @@ catalog! {
     zone_eastern: "Time zone · Athens, Helsinki", "Tijdzone · Athene, Helsinki";
     input: "Keyboard and mouse", "Toetsenbord en muis";
     guest_warning: "VM preview · Screen controls do not secure an account", "VM-preview · schermbediening is geen accountbeveiliging";
+    sign_in_warning: "Signing in does not encrypt your files yet", "Aanmelden versleutelt je bestanden nog niet";
     search_actions: "Search & actions", "Zoeken en acties";
     on_screen_keyboard: "On-screen keyboard", "Schermtoetsenbord";
     system_keyboard: "System keyboard", "Systeemtoetsenbord";
@@ -503,8 +534,8 @@ catalog! {
     fs_ask_later: "Asked too often. Try again in a few minutes.", "Te vaak gevraagd. Probeer het over een paar minuten opnieuw.";
     fs_damaged_not_searched_compact: "A damaged file was not searched.", "Beschadigd bestand niet doorzocht.";
     fs_ask_later_compact: "Asked too often. Try again later.", "Te vaak gevraagd. Probeer het later.";
-    fs_change_lost: "The last saved change may be missing. Check your latest files.", "The last saved change may be missing. Check your latest files.";
-    fs_change_lost_compact: "The last change may be missing.", "The last change may be missing.";
+    fs_change_lost: "The last saved change may be missing. Check your latest files.", "De laatst opgeslagen wijziging kan ontbreken. Controleer je nieuwste bestanden.";
+    fs_change_lost_compact: "The last change may be missing.", "De laatste wijziging kan ontbreken.";
     ask_restore: "Restore an older version?", "Oudere versie terugzetten?";
     ask_recover: "Recover a damaged file?", "Beschadigd bestand herstellen?";
     ask_export: "Export without protection?", "Exporteren zonder beveiliging?";
@@ -528,7 +559,7 @@ catalog! {
     not_signed_in: "Not signed in yet", "Nog niet aangemeld";
     keyboard_layout: "Keyboard: English (US)", "Toetsenbord: Engels (VS)";
     sign_in_failed: "Sign-in failed. Try again.", "Aanmelden is mislukt. Probeer het opnieuw.";
-    sign_in_no_chip: "Sign-in is unavailable. The security chip does not respond.", "Aanmelden kan niet. De beveiligingschip reageert niet.";
+    sign_in_no_chip: "The security chip does not respond. Try again or restart.", "De beveiligingschip reageert niet. Probeer het opnieuw of herstart.";
     sign_in_chip_removed: "Sign-in is unavailable. The security chip is missing.", "Aanmelden kan niet. De beveiligingschip ontbreekt.";
     password_length: "Use 8 to 128 characters.", "Gebruik 8 tot 128 tekens.";
     fs_compared_again: "The file changed. Check the differences and choose a version again.", "Het bestand is gewijzigd. Bekijk de verschillen en kies opnieuw een versie.";
@@ -709,7 +740,6 @@ catalog! {
     downloads_address: "Address (http:// only)", "Adres (alleen http://)";
     downloads_enter_address: "Enter an address and select Fetch.", "Voer een adres in en kies Ophalen.";
     downloads_fetch: "Fetch", "Ophalen";
-    downloads_cancel: "Cancel", "Annuleren";
     downloads_save: "Save to Files", "Opslaan in Bestanden";
     downloads_fetching: "Fetching...", "Bezig met ophalen...";
     downloads_fetched: "File fetched without opening it.", "Opgehaald. De inhoud wordt niet geopend.";
@@ -839,13 +869,13 @@ catalog! {
     app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
     fs_byte: "byte", "byte";
     fs_bytes: "bytes", "bytes";
-    fs_purge_all: "Delete all", "Delete all";
-    fs_purge_count: "Files to delete:", "Files to delete:";
-    fs_purge_all_warning: "This cannot be undone. Traces can stay on disk.", "This cannot be undone. Traces can stay on disk.";
+    fs_purge_all: "Delete all", "Alles wissen";
+    fs_purge_count: "Files to delete:", "Te verwijderen bestanden:";
+    fs_purge_all_warning: "This cannot be undone. Traces can stay on disk.", "Dit is onomkeerbaar. Sporen kunnen op de schijf blijven.";
     fs_duplicate: "Duplicate", "Dupliceren";
-    fs_copy_ungrouped: "Copy saved, but it may not be in the same project.", "Copy saved, but it may not be in the same project.";
-    fs_copy_ungrouped_compact: "Copy saved. Check its project.", "Copy saved. Check its project.";
-    fs_answer_unknown: "It is not known whether the last change was stored.", "It is not known whether the last change was stored.";
+    fs_copy_ungrouped: "Copy saved, but it may not be in the same project.", "Kopie opgeslagen, maar misschien niet in hetzelfde project.";
+    fs_copy_ungrouped_compact: "Copy saved. Check its project.", "Kopie bewaard. Controleer project.";
+    fs_answer_unknown: "It is not known whether the last change was stored.", "Het is onbekend of de laatste wijziging is opgeslagen.";
     calculator_memory: "Memory", "Geheugen";
     calculator_memory_empty: "Nothing in memory", "Niets in het geheugen";
     calculator_memory_store: "Store", "Opslaan";
@@ -868,7 +898,7 @@ catalog! {
     ins_c0_why: "The installation cannot start. The reason is not known.", "De installatie kan niet beginnen. De reden is niet bekend.";
     ins_c1_do: "Turn on the security chip in the settings of the computer (firmware). It can be called TPM 2.0, PTT or fTPM. If it is not there, ask the maker of the computer.", "Zet de beveiligingschip aan in de instellingen van de computer (firmware). Hij kan TPM 2.0, PTT of fTPM heten. Staat hij er niet, vraag het dan aan de maker van de computer.";
     ins_c1_why: "The firmware offers no security chip (TPM 2.0). It may be turned off, or it may be missing.", "De firmware biedt geen beveiligingschip (TPM 2.0) aan. Misschien staat hij uit, misschien ontbreekt hij.";
-    ins_c2_do: "To use the Baryon OS that is on this computer, take the installation drive out and start again.", "Wil je de Baryon OS gebruiken die al op deze computer staat, haal dan de installatieschijf eruit en start opnieuw.";
+    ins_c2_do: "To use the Baryon OS that is on this computer, take the installation drive out and start again.", "Wil je het Baryon OS gebruiken dat al op deze computer staat, haal dan de installatieschijf eruit en start opnieuw.";
     ins_c2_why: "Baryon OS was installed on this computer before. Whether that drive is still there is not known.", "Baryon OS is al eerder op deze computer geïnstalleerd. Of die schijf er nog is, is niet bekend.";
     ins_c3_do: "If you still have a drive with Baryon OS, start the computer from that drive.", "Heb je nog een schijf met Baryon OS, start de computer dan vanaf die schijf.";
     ins_c3_why: "The security chip still holds records of an earlier installation. Which drive they belong to is not known.", "In de beveiligingschip staan nog gegevens van een eerdere installatie. Bij welke schijf ze horen, is niet bekend.";
@@ -882,9 +912,9 @@ catalog! {
     text_size_125: "Text size · 125%", "Tekstgrootte · 125%";
     text_size_150: "Text size · 150%", "Tekstgrootte · 150%";
     text_size_200: "Text size · 200%", "Tekstgrootte · 200%";
-    recovery_extend: "Time low. F3: +10 min", "Time low. F3: +10 min";
-    recovery_extended: "10 minutes added.", "10 minutes added.";
-    recovery_retry: "No extra time. Try again.", "No extra time. Try again.";
+    recovery_extend: "Time low. F3: +10 min", "Tijd bijna om. F3: +10 min";
+    recovery_extended: "10 minutes added.", "10 minuten extra.";
+    recovery_retry: "No extra time. Try again.", "Geen extra tijd. Probeer opnieuw.";
     ins_d2_do: "Use another drive with 512-byte logical sectors. Do not format this drive.", "Gebruik een andere schijf met logische sectoren van 512 bytes. Formatteer deze schijf niet.";
     ins_d2_why: "This drive uses 4096-byte logical sectors. Baryon OS cannot install on it yet.", "Deze schijf gebruikt logische sectoren van 4096 bytes. Baryon OS kan hier nog niet op worden geïnstalleerd.";
     ins_d3_do: "Shut down and connect a different empty drive. Do not erase either drive.", "Zet de computer uit en sluit een andere lege schijf aan. Wis geen van beide schijven.";
@@ -909,12 +939,22 @@ catalog! {
     apply_blank_5: "Apply · 5 min", "Kies · 5 min";
     apply_blank_15: "Apply · 15 min", "Kies · 15 min";
     apply_blank_60: "Apply · 60 min", "Kies · 60 min";
+    pins_loading: "Loading your pins…", "Knoppen laden…";
+    pins_saved: "Pins are saved to your account.", "Je vastgezette knoppen zijn opgeslagen in je account.";
+    pins_error: "Could not confirm your pins. Reload to try again.", "Knoppen niet bevestigd. Probeer opnieuw te laden.";
+    pins_reload: "Reload pins", "Opnieuw laden";
     motion_normal: "Use normal motion", "Normale beweging gebruiken";
     show_desktop: "Show desktop", "Bureaublad tonen";
     restore_windows: "Restore windows", "Vensters herstellen";
+    sign_in_chip_locked: "The security chip is locked. Try again in 10 minutes. Do not restart.", "Beveiligingschip geblokkeerd. Probeer het over 10 minuten. Niet herstarten.";
+    sign_in_start_changed: "This computer started in a way that is not approved.", "Deze computer is opgestart op een manier die niet is goedgekeurd.";
+    sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
+    setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
+    drive_silent: "The drive does not respond.", "De schijf reageert niet.";
 }
 
 /// The words of the current language. Read them again for every frame.
+#[derive(Clone, Copy)]
 pub struct Current;
 pub static UI: Current = Current;
 /// Every language of this image.
@@ -923,16 +963,14 @@ pub static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
 const OWN: usize = cfg!(feature = "locale-nl") as usize;
 static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);
 /// The language file, and the languages of it that have been used. Their numbers follow
-/// those of `LANGUAGES`.
-static FILE: FillOnce<(Resource<'static>, &'static Read)> = FillOnce::new();
-type Read = [FillOnce<Labels>; 22];
+/// those of `LANGUAGES`. A language is checked once; its texts stay in the file.
+static FILE: FillOnce<Resource<'static>> = FillOnce::new();
+static CHECKED: [FillOnce<Labels>; 22] = [const { FillOnce::new() }; 22];
 
 /// Offer the languages of the language file from now on. On a fault, and without a
 /// file, there are the languages of the image only.
 pub fn open_languages(file: &'static [u8]) -> Result<(), Fault> {
-    // Named only here, so that a program without the file has no room for its languages.
-    static READ: Read = [const { FillOnce::new() }; 22];
-    FILE.set((Resource::parse(file)?, &READ));
+    FILE.set(Resource::parse(file)?);
     Ok(())
 }
 
@@ -940,7 +978,7 @@ pub fn open_languages(file: &'static [u8]) -> Result<(), Fault> {
 /// with a language that is missing or damaged, that is the language of the image.
 /// True when the words are now other ones: then draw everything again.
 pub fn set_language(tag: Option<&str>) -> bool {
-    let own = |tag| LANGUAGES.iter().position(|l| l.language_tag == tag);
+    let own = |tag| LANGUAGES.iter().position(|l| l.language_tag() == tag);
     let index = match tag.map(|tag| own(tag).ok_or(tag)) {
         Some(Err(tag)) => from_file(tag),
         built_in => {
@@ -955,12 +993,13 @@ pub fn set_language(tag: Option<&str>) -> bool {
 /// The number of a language of the file, after its letters are in use.
 fn from_file(tag: &str) -> Option<usize> {
     let read = || {
-        let (file, languages) = FILE.get()?;
+        let file = FILE.get()?;
         let words = file.words(tag, Labels::LIST).ok()?;
-        let known = |place: &FillOnce<Labels>| place.get().is_some_and(|l| l.language_tag == tag);
-        let at = languages.iter().position(known).or_else(|| {
-            let text = |index| words.get(index);
-            languages.iter().position(|place| place.set_fields(text))
+        let known = |place: &FillOnce<Labels>| place.get().is_some_and(|l| l.language_tag() == tag);
+        let at = CHECKED.iter().position(known).or_else(|| {
+            CHECKED
+                .iter()
+                .position(|place| place.set(Labels::File(words)))
         })?;
         super::draw_letters(file, words.letters()).ok()?;
         Some(LANGUAGES.len() + at)
@@ -974,35 +1013,39 @@ fn from_file(tag: &str) -> Option<usize> {
 
 /// The tags that can be chosen: those of the image and then those of the file.
 pub fn languages() -> impl Iterator<Item = &'static str> {
-    let built_in = LANGUAGES.iter().map(|labels| labels.language_tag);
-    let file = FILE
-        .get()
-        .into_iter()
-        .flat_map(|(file, _)| file.languages());
-    built_in.chain(file.filter(|tag| LANGUAGES.iter().all(|l| l.language_tag != *tag)))
+    let built_in = LANGUAGES.iter().map(|labels| labels.language_tag());
+    let file = FILE.get().into_iter().flat_map(|file| file.languages());
+    built_in.chain(file.filter(|tag| LANGUAGES.iter().all(|l| l.language_tag() != *tag)))
 }
 
 /// The tag after the current one, for a control that steps through them.
 pub fn next_language() -> &'static str {
-    let later = languages().skip_while(|tag| *tag != UI.language_tag).nth(1);
-    later.unwrap_or(LANGUAGES[0].language_tag)
+    let later = languages()
+        .skip_while(|tag| *tag != UI.language_tag())
+        .nth(1);
+    later.unwrap_or(LANGUAGES[0].language_tag())
 }
 
 /// The words of the next language of the image. English follows a language of the file.
 pub fn following(labels: &Labels) -> &'static Labels {
     let at = LANGUAGES
         .iter()
-        .position(|l| l.language_tag == labels.language_tag);
+        .position(|l| l.language_tag() == labels.language_tag());
     LANGUAGES[at.map_or(0, |at| at + 1) % LANGUAGES.len()]
+}
+
+/// Not inlined: that would repeat it at every text.
+#[inline(never)]
+fn current(key: Key) -> &'static str {
+    UI.text(key)
 }
 
 impl core::ops::Deref for Current {
     type Target = Labels;
-    /// Not inlined: that would repeat it at every text.
     #[inline(never)]
     fn deref(&self) -> &Labels {
         let index = LANGUAGE.load(Ordering::Relaxed);
-        let read = || FILE.get()?.1.get(index - LANGUAGES.len())?.get();
+        let read = || CHECKED.get(index - LANGUAGES.len())?.get();
         match LANGUAGES.get(index) {
             Some(labels) => labels,
             None => read().unwrap_or(LANGUAGES[OWN]),

@@ -24,7 +24,8 @@ pub struct Poll {
 }
 impl Poll {
     /// PEEK is a pull protocol. A new input event need not enqueue a reply, so
-    /// even an empty input observation may sleep only until the next PIT tick.
+    /// even an empty input observation may sleep only until the next PIT tick. Only a
+    /// compositor that took `Session::wake_me` allows a longer sleep.
     /// The stable control grant survives presentation retirement/rebinding.
     pub fn new(now: u64, control: ReceiveEndpoint) -> Option<Self> {
         Some(Self {

@@ -56,6 +56,10 @@ pub const SEARCH_CLOSE: u32 = 57;
 /// The running lockout time, next to the constant text of `NOTICE`.
 pub const COUNTDOWN: u32 = 58;
 pub const RESTORE_DESKTOP: u32 = 59;
+pub const DESKTOP_SEARCH: u32 = 870;
+pub const DESKTOP_FILES: u32 = 871;
+/// Add the boot-image slot, independent of the visible card position.
+pub const DESKTOP_WINDOW: u32 = 872;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
@@ -66,6 +70,9 @@ pub const WINDOW_MENU: u32 = 800;
 pub const WINDOW_MENU_ITEM: u32 = 801;
 pub const WINDOW_MENU_HINT: u32 = 806;
 pub const WINDOW_MENU_SWAP: u32 = 808;
+pub const WINDOW_MENU_CHOOSE: u32 = 809;
+/// Add twice the peer slot and one for a stacked arrangement.
+pub const WINDOW_MENU_PAIR: u32 = 850;
 pub const NOTIFICATIONS: u32 = 810;
 pub const CLOSE_NOTIFICATIONS: u32 = 811;
 pub const DISMISS: u32 = 812;
@@ -122,34 +129,34 @@ impl<'a> Out<'_, 'a> {
             parent: if board.is_for_app() { ROOT } else { PANEL },
             role: Role::Toolbar,
             states: States::ENABLED,
-            label: UI.on_screen_keyboard,
+            label: UI.on_screen_keyboard(),
             bounds: rect(board.bounds())?,
             ..Node::default()
         })?;
         for (key, bounds) in board.keys() {
             let (offset, label) = match key {
-                Key::Hide => (0, UI.hide_keyboard),
-                Key::Device if board.is_private() => (1, UI.private_typing),
-                Key::Device => (1, UI.system_keyboard),
-                Key::Left => (2, UI.move_left),
-                Key::Right => (3, UI.move_right),
-                Key::Up => (13, UI.move_up),
-                Key::Down => (14, UI.move_down),
-                Key::Tab => (15, UI.tab_key),
-                Key::Escape => (16, UI.escape_key),
-                Key::Shift => (4, UI.shift),
+                Key::Hide => (0, UI.hide_keyboard()),
+                Key::Device if board.is_private() => (1, UI.private_typing()),
+                Key::Device => (1, UI.system_keyboard()),
+                Key::Left => (2, UI.move_left()),
+                Key::Right => (3, UI.move_right()),
+                Key::Up => (13, UI.move_up()),
+                Key::Down => (14, UI.move_down()),
+                Key::Tab => (15, UI.tab_key()),
+                Key::Escape => (16, UI.escape_key()),
+                Key::Shift => (4, UI.shift()),
                 Key::Control => (10, key.modifier_label().ok_or(Error::Unsupported)?),
                 Key::Alt => (11, key.modifier_label().ok_or(Error::Unsupported)?),
                 Key::Super => (12, key.modifier_label().ok_or(Error::Unsupported)?),
-                Key::Backspace => (5, UI.backspace),
-                Key::Abc => (6, UI.keyboard_letters),
-                Key::Numbers => (7, UI.keyboard_numbers),
-                Key::Symbols => (8, UI.keyboard_symbols),
-                Key::Search if board.is_step() => (9, UI.setup_next),
-                Key::Search if board.is_private() => (9, UI.unlock),
-                Key::Search if board.is_for_app() => (9, UI.enter_key),
-                Key::Search => (9, UI.search),
-                Key::Text(' ') => (' ' as u32, UI.space),
+                Key::Backspace => (5, UI.backspace()),
+                Key::Abc => (6, UI.keyboard_letters()),
+                Key::Numbers => (7, UI.keyboard_numbers()),
+                Key::Symbols => (8, UI.keyboard_symbols()),
+                Key::Search if board.is_step() => (9, UI.setup_next()),
+                Key::Search if board.is_private() => (9, UI.unlock()),
+                Key::Search if board.is_for_app() => (9, UI.enter_key()),
+                Key::Search => (9, UI.search()),
+                Key::Text(' ') => (' ' as u32, UI.space()),
                 Key::Text(ch) => (
                     ch.to_ascii_lowercase() as u32,
                     key.character().ok_or(Error::Unsupported)?,
@@ -206,7 +213,7 @@ impl Scene {
             id: ROOT,
             role: Role::Window,
             states: States::ENABLED,
-            label: UI.product,
+            label: UI.product(),
             bounds: rect(Rect::new(0, 0, self.width, self.height))?,
             ..Node::default()
         })?;
@@ -228,9 +235,9 @@ impl Scene {
                 role: Role::Status,
                 label: name,
                 description: Some(if stay == Stay::Locked {
-                    UI.sticky_locked
+                    UI.sticky_locked()
                 } else {
-                    UI.sticky_once
+                    UI.sticky_once()
                 }),
                 bounds: rect(bounds)?,
                 live: Live::Polite,
@@ -280,7 +287,7 @@ impl Scene {
                     parent: SWITCHER,
                     role: Role::Button,
                     states: States::ENABLED,
-                    label: UI.close,
+                    label: UI.close(),
                     bounds: rect(close)?,
                     ..Node::default()
                 })?;
@@ -292,8 +299,8 @@ impl Scene {
                 parent: ROOT,
                 role: Role::Dialog,
                 states: States::ENABLED | States::MODAL,
-                label: UI.resume_work,
-                description: Some(UI.esc_back),
+                label: UI.resume_work(),
+                description: Some(UI.esc_back()),
                 bounds: rect(panel)?,
                 ..Node::default()
             })?;
@@ -304,11 +311,11 @@ impl Scene {
                 parent: PALETTE,
                 role: Role::TextField,
                 states: States::ENABLED | States::FOCUSED,
-                label: UI.find_window,
+                label: UI.find_window(),
                 description: Some(if self.first_palette_match().is_none() {
-                    UI.no_matching_window
+                    UI.no_matching_window()
                 } else {
-                    UI.choose_window
+                    UI.choose_window()
                 }),
                 value: Some(query),
                 selection: Some((end, end)),
@@ -340,7 +347,7 @@ impl Scene {
                 parent: ROOT,
                 role: Role::Dialog,
                 states: States::ENABLED | States::MODAL,
-                label: UI.menu,
+                label: UI.menu(),
                 description: Some(app_name(self.window_menu_target)),
                 bounds: rect(self.window_menu_bounds())?,
                 ..Node::default()
@@ -355,9 +362,14 @@ impl Scene {
                     states = states | States::FOCUSED;
                 }
                 out.push(Node {
-                    id: match self.menu_action(index) {
-                        5 => WINDOW_MENU_SWAP,
-                        action => WINDOW_MENU_ITEM + action as u32,
+                    id: if let Some((other, above)) = self.menu_pair(index) {
+                        WINDOW_MENU_PAIR + 2 * other as u32 + u32::from(above)
+                    } else {
+                        match self.menu_action(index) {
+                            5 => WINDOW_MENU_SWAP,
+                            6 => WINDOW_MENU_CHOOSE,
+                            action => WINDOW_MENU_ITEM + action as u32,
+                        }
                     },
                     parent: WINDOW_MENU,
                     role: Role::MenuItem,
@@ -385,9 +397,9 @@ impl Scene {
                 parent: ROOT,
                 role: Role::Dialog,
                 states: States::ENABLED | States::MODAL,
-                label: UI.system_notifications,
+                label: UI.system_notifications(),
                 description: Some(self.notification_hint()),
-                value: (!self.notification_is_present()).then_some(UI.no_notifications),
+                value: (!self.notification_is_present()).then_some(UI.no_notifications()),
                 bounds: rect(self.notifications_bounds())?,
                 ..Node::default()
             })?;
@@ -407,7 +419,7 @@ impl Scene {
             };
             out.push(button(
                 CLOSE_NOTIFICATIONS,
-                UI.close,
+                UI.close(),
                 close,
                 rect(self.notification_close_button())?,
                 None,
@@ -415,7 +427,7 @@ impl Scene {
             if let Some(bounds) = self.notification_next_button() {
                 out.push(button(
                     NEXT_NOTIFICATION,
-                    UI.setup_next,
+                    UI.setup_next(),
                     false,
                     rect(bounds)?,
                     None,
@@ -443,7 +455,7 @@ impl Scene {
             if self.notification_is_present() {
                 out.push(button(
                     DISMISS,
-                    UI.dismiss_notice,
+                    UI.dismiss_notice(),
                     !close,
                     rect(self.notification_dismiss_button())?,
                     selected,
@@ -487,8 +499,8 @@ impl Scene {
                         } else {
                             States::ENABLED
                         },
-                        label: UI.app_open_again,
-                        description: Some(UI.app_loss),
+                        label: UI.app_open_again(),
+                        description: Some(UI.app_loss()),
                         bounds: rect(button)?,
                         ..Node::default()
                     })?;
@@ -499,15 +511,26 @@ impl Scene {
                 out.keyboard(board)?;
                 return out.finish((self.width, self.height));
             }
-            if let Some(bounds) = shell.desktop_return(self.width, self.height, s) {
+            for (id, action) in [DESKTOP_SEARCH, DESKTOP_FILES, RESTORE_DESKTOP]
+                .into_iter()
+                .chain(DESKTOP_WINDOW..)
+                .zip(shell.desktop_actions(self.width, self.height, s))
+            {
+                let Some(action) = action else {
+                    continue;
+                };
                 out.push(Node {
-                    id: RESTORE_DESKTOP,
+                    id,
                     parent: ROOT,
                     role: Role::Button,
-                    states: States::ENABLED,
-                    label: UI.restore_windows,
-                    description: Some("Super+D"),
-                    bounds: rect(bounds)?,
+                    states: if shell.desktop_focus == Some(action.id) {
+                        States::ENABLED | States::FOCUSED
+                    } else {
+                        States::ENABLED
+                    },
+                    label: action.label,
+                    description: Some(action.description),
+                    bounds: rect(action.bounds)?,
                     ..Node::default()
                 })?;
             }
@@ -517,7 +540,7 @@ impl Scene {
                 id: DOCK,
                 parent: ROOT,
                 role: Role::Toolbar,
-                label: UI.orbit,
+                label: UI.orbit(),
                 states: States::ENABLED,
                 bounds: rect(dock)?,
                 ..Node::default()
@@ -527,7 +550,7 @@ impl Scene {
                 parent: DOCK,
                 role: Role::Button,
                 states: States::ENABLED,
-                label: UI.search,
+                label: UI.search(),
                 bounds: rect(orbit.search)?,
                 ..Node::default()
             })?;
@@ -542,7 +565,7 @@ impl Scene {
                 } else {
                     States::ENABLED
                 },
-                label: UI.desktop,
+                label: UI.desktop(),
                 description: Some("Super+D"),
                 bounds: rect(orbit.desktop)?,
                 ..Node::default()
@@ -575,7 +598,7 @@ impl Scene {
                 parent: DOCK,
                 role: Role::Button,
                 states: States::ENABLED,
-                label: UI.menu,
+                label: UI.menu(),
                 description: Some("Super+A"),
                 bounds: rect(orbit.menu)?,
                 ..Node::default()
@@ -585,7 +608,7 @@ impl Scene {
                 parent: DOCK,
                 role: Role::Button,
                 states: States::ENABLED,
-                label: UI.settings,
+                label: UI.settings(),
                 bounds: rect(orbit.settings)?,
                 ..Node::default()
             })?;
@@ -595,7 +618,7 @@ impl Scene {
                     parent: DOCK,
                     role: Role::Button,
                     states: States::ENABLED,
-                    label: UI.windows,
+                    label: UI.windows(),
                     value: Some(orbit.window_count()),
                     description: Some("Super+Tab"),
                     bounds: rect(orbit.windows)?,
@@ -608,7 +631,7 @@ impl Scene {
                     parent: DOCK,
                     role: Role::Button,
                     states: States::ENABLED,
-                    label: UI.on_screen_keyboard,
+                    label: UI.on_screen_keyboard(),
                     bounds: rect(orbit.keyboard)?,
                     ..Node::default()
                 })?;
@@ -618,8 +641,8 @@ impl Scene {
                 parent: DOCK,
                 role: Role::Button,
                 states: States::ENABLED,
-                label: UI.power,
-                description: Some(UI.session),
+                label: UI.power(),
+                description: Some(UI.session()),
                 bounds: rect(orbit.power)?,
                 ..Node::default()
             })?;
@@ -627,8 +650,9 @@ impl Scene {
             let panel = shell.panel(self.width, self.height, s);
             let lock = shell.page() == Page::Lock;
             let detail = shell.detail();
-            let quantum_status =
-                shell.page() == Page::Launcher && !detail.is_empty() && detail != UI.launcher_hint;
+            let quantum_status = shell.page() == Page::Launcher
+                && !detail.is_empty()
+                && detail != UI.launcher_hint();
             out.push(Node {
                 id: PANEL,
                 parent: ROOT,
@@ -636,7 +660,7 @@ impl Scene {
                 states: States::ENABLED | States::MODAL,
                 label: match (lock, shell.clock_valid()) {
                     (true, true) => shell.clock(),
-                    (true, false) => UI.lock_welcome,
+                    (true, false) => UI.lock_welcome(),
                     (false, _) => shell.heading(),
                 },
                 description: Some(detail).filter(|d| !lock && !quantum_status && !d.is_empty()),
@@ -744,7 +768,7 @@ impl Scene {
                     parent: PANEL,
                     role: Role::Button,
                     states: States::ENABLED,
-                    label: UI.close,
+                    label: UI.close(),
                     bounds: rect(crate::shell::search_close(panel, s))?,
                     ..Node::default()
                 })?;
@@ -771,7 +795,7 @@ impl Scene {
                     parent: PANEL,
                     role: Role::Status,
                     label: if counting {
-                        UI.sign_in_paused
+                        UI.sign_in_paused()
                     } else {
                         shell.notice()
                     },

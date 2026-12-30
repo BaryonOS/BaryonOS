@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "f3334378364a945870461e700ac293eeb971fdce",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/desktop-action-focus",
+  "task": "Navigate desktop actions and running windows with the keyboard and pointer",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The shell shares desktop action geometry between keyboard selection, pointer input, rendering and accessibility nodes. Running window cards use application labels and state without document contents. Selecting a card restores the saved arrangement before activating that window. All 14 desktop action tests passed within 903 host tests with two existing exclusions. The earlier installed KVM TEST session on fcc8c656dd44 covered keyboard controls before the cards were added. Hardware and human accessibility testing remain open."
+}

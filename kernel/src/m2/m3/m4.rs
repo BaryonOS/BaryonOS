@@ -291,7 +291,16 @@ fn dispatch(
     }
     let pid = state.processes[slot].pid;
     match number {
-        0x10 => engine().close(pid, args[0]).map(|_| 0),
+        0x10 => {
+            #[cfg(feature = "display-input")]
+            let display_key = engine().check_display(pid, args[0]).ok();
+            engine().close(pid, args[0])?;
+            #[cfg(feature = "display-input")]
+            if let Some(key) = display_key {
+                display::grant_closed(pid, key, state.frames);
+            }
+            Ok(0)
+        }
         0x11 => engine().derive(pid, args[0], args[1]),
         0x12 => engine().revoke(pid, args[0]).map(|_| 0),
         0x20 | 0x21 => {

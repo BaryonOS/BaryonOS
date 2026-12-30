@@ -109,6 +109,7 @@ class Target(unittest.TestCase):
             self.assertEqual(alone, install[:-1] + [install[-1] + ",bootindex=0"])
             self.assertTrue(install[-1].startswith("virtio-blk-pci," if target == "virtio" else "nvme,"))
             self.assertIn("drive=target", install[-1])
+            self.assertEqual("intel-iommu" in " ".join(install), target != "virtio")
             self.assertIn("bus=bridge" if target == "nvme-bridge" else "addr=0x5", install[-1])
             self.assertEqual("pcie-root-port" in " ".join(install), target == "nvme-bridge")
         with self.assertRaises(ValueError):
@@ -529,15 +530,18 @@ class InstalledDisk(unittest.TestCase):
             data = b"\r\n".join((*events, b"WINDOW:MANIFEST:PASS"))
             return runner.disk_ready(data, False, nvme=True)
 
-        installed, captured = b"NVME:INSTALLED", b"DISK:CAPTURED"
-        self.assertTrue(accepts(installed, captured))
-        boot = self.desktop_trace(installed, captured)
+        off, installed, captured = b"USB:SUPPORT:U10", b"NVME:INSTALLED", b"DISK:CAPTURED"
+        self.assertTrue(accepts(off, installed, captured))
+        for usb in ((), (b"USB:SUPPORT:U1",), (b"USB:STARTED",), (off, b"USB:STARTED"), (off, off)):
+            with self.subTest(usb=usb):
+                self.assertFalse(accepts(*usb, installed, captured))
+        boot = self.desktop_trace(off, installed, captured)
         self.assertFalse(runner.started(None, boot, {"actions": [{}]}, erase=False)[0])
         self.assertTrue(runner.started(None, boot, {"actions": [{}]}, erase=False, nvme=True)[0])
-        self.assertFalse(accepts(captured))
-        self.assertFalse(accepts(captured, installed))
-        self.assertFalse(accepts(b"NVME:TARGET", captured))
-        self.assertFalse(accepts(b"INSTALL_TOKEN:ERASED", installed, captured))
+        self.assertFalse(accepts(off, captured))
+        self.assertFalse(accepts(off, captured, installed))
+        self.assertFalse(accepts(off, b"NVME:TARGET", captured))
+        self.assertFalse(accepts(off, b"INSTALL_TOKEN:ERASED", installed, captured))
 
     def test_only_the_first_start_with_a_token_erases_it_before_access(self):
         erased, captured = b"INSTALL_TOKEN:ERASED", b"DISK:CAPTURED"
@@ -603,6 +607,21 @@ class PowerCuts(unittest.TestCase):
         self.assertEqual({upto for upto, _ in runner.moments(many)}, {1, 3, 4, 9, 10, 15, 16})
         with self.assertRaises(ValueError):
             runner.moments(self.requests(log(WRITES[:3])))
+
+    def test_five_nights_take_every_cut_once_and_each_night_both_halves(self):
+        cuts = [(upto, odd) for upto in range(18) for odd in (0, 1)]
+        nights = [runner.tonight(cuts, night) for night in range(7, 12)]
+        self.assertEqual(sorted(cut for night in nights for cut in night), cuts)
+        for night in nights:
+            self.assertEqual({odd for _, odd in night}, {0, 1})
+
+    def test_a_night_is_a_run_on_nvme_without_an_account(self):
+        args = ["installer", "--bios-rom", "bios", "--vga-rom", "vga", "--night", "3"]
+        for invalid in ([], ["--target", "nvme", "--account"], ["--target", "nvme", "--night", "-1"]):
+            with unittest.mock.patch.object(sys, "argv", args + invalid), unittest.mock.patch.object(sys, "stderr"), \
+                    self.assertRaises(SystemExit) as exc:
+                runner.main()
+            self.assertEqual(exc.exception.code, 2)
 
     def test_another_log_or_request_is_refused(self):
         for data in (log(WRITES, magic=1), log(WRITES, flags=4)):

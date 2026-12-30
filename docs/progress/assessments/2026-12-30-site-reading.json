@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "494a7d730735981b9e36e28681ea654a7d3f538b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-home-reading",
+  "task": "Follow one budget from the reserve calculation to file access and the proposal for resuming work.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The five homepages retain the factual overview and separate the virtual machine screenshot from the graphical calculator design. All 68 site tests and nine reflow checks passed. Chromium followed the graph link and checked image enlargement, focus return and live theme changes at four widths in five languages. No new native or human evidence."
+}

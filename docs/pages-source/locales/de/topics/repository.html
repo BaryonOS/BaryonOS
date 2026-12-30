@@ -1,7 +1,9 @@
-<!-- source: 28cfc1aa status: ai-verified -->
+<!-- source: 55a309b5 status: ai-verified -->
 <section class="visitor-example">
 <h2 id="example-1">Beginne mit der richtigen Version</h2>
 <p>Den aktuellen Code findest du im Branch <code>main</code>. Verwende für einen früheren Test den dazu angegebenen Quellcodestand. Unterschiede können erklären, warum du etwas anderes siehst.</p>
+<h3>Wie wurde die Suche getestet?</h3>
+<p>In Version <code>d9351e6323</code> öffnete <a href="https://github.com/BaryonOS/BaryonOS/blob/d9351e63237906462ad1f0e4aae37147db192851/sdk/examples/window-session/src/shell.rs#L4123-L4126">der Desktop</a> die Suche mit F3. Das <a href="https://github.com/BaryonOS/BaryonOS/blob/d9351e63237906462ad1f0e4aae37147db192851/tools/run_window_flashes.py#L199-L205">Testskript</a> wiederholte die Tastenfolge F3 und Esc dreimal. Die <a href="https://github.com/BaryonOS/BaryonOS/pull/2221">Messwerte</a> zeigen die höchste Anzahl von Blitzen innerhalb einer Sekunde. Wie schnell die Suchergebnisse erschienen, wurde dabei nicht gemessen.</p>
 </section>
 
 <h2>Wo liegt das native System?</h2>

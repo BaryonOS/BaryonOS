@@ -6,7 +6,7 @@
 //! there is no USB. All work is done by [`tick`], a few steps at a time.
 use super::{iommu, paging, FRAME_COUNT};
 use crate::serial;
-use boot_protocol::{acpi::Discovery, dmar::Refusal};
+use boot_protocol::{acpi::Discovery, dmar::Refusal, MemoryMap};
 use core::{
     arch::asm,
     mem::MaybeUninit,
@@ -19,7 +19,7 @@ use nieuw_os_xhci::{
     controller::{self, written, Event, Takeover},
     input::Queue,
 };
-use pci_core::{ConfigError, PciConfigAccess};
+use pci_core::{windows::in_use_by_others, ConfigError, PciConfigAccess};
 
 const COMMAND: u8 = 4;
 const MEMORY: u16 = 2;
@@ -38,7 +38,7 @@ enum Error {
     /// There is no controller.
     None = 1,
     Pci,
-    /// The registers do not fit in the window, or lie over those of the IOMMU.
+    /// The registers do not fit in the window, or lie where they cannot be.
     Registers,
     /// The controller asks for more memory than one device may have.
     TooManyPages,
@@ -71,6 +71,8 @@ enum Error {
     Protected,
     /// The clock stands still.
     Clock,
+    /// The kernel uses a disk that can be behind the same unit, which then stops the disk.
+    Disk,
 }
 impl From<Refusal> for Error {
     fn from(refusal: Refusal) -> Self {
@@ -210,20 +212,44 @@ fn controllers_off(except: Option<PciAddress>) -> Result<(), Error> {
     off
 }
 
-/// The registers of the unit that can contain this controller.
-fn containment(discovery: &Discovery, address: PciAddress) -> Result<(u64, u64), Error> {
+/// Whether an NVMe disk can be behind this unit. A disk behind a bridge counts as behind it.
+fn disk_needs(discovery: &Discovery, unit: &boot_protocol::acpi::DmarUnit) -> Result<bool, Error> {
+    let mut needs = false;
+    pci_core::inventory(&mut Pci, |found| {
+        let place = found.address;
+        needs |= (found.class, found.subclass) == (1, 8)
+            && (place.bus != 0 || discovery.may_share(unit, [place.device, place.function]));
+    })
+    .map_err(|_| Error::Pci)?;
+    Ok(needs)
+}
+
+/// Whether a unit can contain this controller. `disk`: the kernel uses an
+/// NVMe disk. The unit refuses every other device behind it, and the disk has no pages of its
+/// own there yet, so without this refusal the computer does not start.
+fn containment(discovery: &Discovery, disk: bool, address: PciAddress) -> Result<(), Error> {
     if address.segment != 0 || address.bus != 0 {
         return Err(Error::Bridge);
     }
-    if let Some(unit) = discovery.native_amd_unit(address.device, address.function) {
-        return Ok((unit.register_base, boot_protocol::ivrs::REGISTER_BYTES));
+    if discovery
+        .native_amd_unit(address.device, address.function)
+        .is_some()
+    {
+        // The only unit, so the disk is behind it too.
+        if disk {
+            return Err(Error::Disk);
+        }
+        return Ok(());
     }
     let unit = discovery.intel_unit(address.device, address.function)?;
+    if disk && disk_needs(discovery, unit)? {
+        return Err(Error::Disk);
+    }
     #[cfg(feature = "framebuffer")]
     if picture_needs(discovery, unit)? {
         return Err(Error::Picture);
     }
-    Ok((unit.register_base, unit.register_bytes))
+    Ok(())
 }
 
 /// Whether the picture can come from memory through this unit, which then stops it. A card
@@ -555,6 +581,8 @@ pub(super) fn quiet() {
 /// away can turn that on again; there is no protection against that.
 fn start(
     discovery: &Discovery,
+    disk: bool,
+    map: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
     event_page: Option<u64>,
@@ -565,7 +593,7 @@ fn start(
     {
         return Err(Error::Memory);
     }
-    let prepared = prepare(discovery, frames, paging, event_page);
+    let prepared = prepare(discovery, disk, map, frames, paging, event_page);
     let off = controllers_off(None);
     prepared?;
     if let Err(error) = off {
@@ -582,6 +610,8 @@ fn start(
 /// tests of the containment.
 fn prepare(
     discovery: &Discovery,
+    disk: bool,
+    map: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
     event_page: Option<u64>,
@@ -589,7 +619,7 @@ fn prepare(
     // Why the first controller that was found has no containment.
     let mut refusal = None;
     let found = nieuw_os_xhci::discover(Pci, |address| {
-        let result = containment(discovery, address);
+        let result = containment(discovery, disk, address);
         refusal = refusal.or(result.err());
         result.is_ok()
     })
@@ -598,9 +628,15 @@ fn prepare(
         _ => Error::Pci,
     })?;
     let (address, bar) = (found.address(), found.bar0());
-    let (base, bytes) = containment(discovery, address)?;
+    containment(discovery, disk, address)?;
+    // The device or the firmware names the address, and the driver writes there: not to
+    // memory or the platform, not to an IOMMU or PCI configuration space, and not to
+    // another PCI device.
     if bar.size() > paging::XHCI_BYTES
-        || bar.base() < base + bytes && base < bar.base() + bar.size()
+        || !boot_protocol::registers::free(map, bar.base(), bar.size())
+        || discovery.names(bar.base(), bar.size())
+        || in_use_by_others(&mut Pci, address, bar.base(), bar.base() + bar.size())
+            .map_err(|_| Error::Pci)?
     {
         return Err(Error::Registers);
     }
@@ -710,14 +746,17 @@ fn prepare(
     Ok(())
 }
 
-/// USB for the desktop. Without it, the computer starts as before.
+/// USB for the desktop. Without it, the computer starts as before. `disk`: the kernel is
+/// about to use an NVMe disk.
 #[cfg(feature = "usb-input")]
 pub(super) fn start_session(
     discovery: &Discovery,
+    disk: bool,
+    map: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
 ) {
-    match start(discovery, frames, paging, None) {
+    match start(discovery, disk, map, frames, paging, None) {
         Ok(()) => serial::write(b"USB:STARTED\n"),
         Err(error) => {
             use boot_protocol::acpi::Availability;
@@ -740,6 +779,8 @@ pub(super) fn start_session(
                 Error::Firmware => b"USB:SUPPORT:U7\n",
                 Error::Bridge => b"USB:SUPPORT:U8\n",
                 Error::None => b"USB:SUPPORT:U9\n",
+                Error::Disk => b"USB:SUPPORT:U10\n",
+                Error::Registers => b"USB:SUPPORT:U11\n",
                 _ => b"USB:SUPPORT:U0\n",
             });
         }
@@ -820,8 +861,62 @@ mod probe {
             .is_ok_and(|command| command & u32::from(BUS_MASTER) != 0)
     }
 
+    /// The driver refuses the registers of a controller over the interrupt controller, over
+    /// PCI configuration space and over another device, before it maps or writes them.
+    #[cfg(not(feature = "test-xhci-no-dmar"))]
+    fn registers_elsewhere(
+        discovery: &Discovery,
+        map: &MemoryMap,
+        frames: &mut Frames<FRAME_COUNT>,
+        paging: &mut paging::Paging,
+    ) {
+        let mut controllers = [None; 2];
+        let mut other = 0;
+        pci_core::inventory(&mut Pci, |found| {
+            if nieuw_os_xhci::is_controller(&found) {
+                let free = controllers.iter_mut().find(|place| place.is_none());
+                *free.expect("two controllers") = Some(found.address);
+            } else if found.class != 6 {
+                for register in (0x10..0x28).step_by(4) {
+                    let bar = Pci.read_u32(found.address, register).expect("BAR");
+                    // Memory below 4 GiB, and not the upper half of a wide address.
+                    if bar & 7 == 0 && bar >= 0x8000_0000 {
+                        other = bar;
+                    }
+                }
+            }
+        })
+        .expect("PCI scan");
+        assert_ne!(other, 0, "no other device with registers");
+        let configuration = discovery.mcfg[0].base;
+        for place in [0xfee0_0000, configuration, other.into()] {
+            let mut before = [[0; 2]; 2];
+            for (address, before) in controllers.iter().flatten().zip(&mut before) {
+                set_command(*address, INT_DISABLE).expect("command");
+                for (index, register) in [0x10, 0x14].into_iter().enumerate() {
+                    before[index] = Pci.read_u32(*address, register).expect("BAR");
+                    Pci.write_u32(*address, register, (place >> (32 * index)) as u32)
+                        .expect("BAR");
+                }
+            }
+            assert_eq!(
+                prepare(discovery, false, map, frames, paging, None),
+                Err(Error::Registers),
+                "registers at {place:#x}"
+            );
+            for (address, before) in controllers.iter().flatten().zip(before) {
+                for (register, value) in [0x10, 0x14].into_iter().zip(before) {
+                    Pci.write_u32(*address, register, value).expect("BAR");
+                }
+            }
+        }
+        controllers_on(true);
+        serial::write(b"XHCI:REGISTERS:REFUSED\n");
+    }
+
     pub(in crate::m2) fn run(
         discovery: &Discovery,
+        map: &MemoryMap,
         frames: &mut Frames<FRAME_COUNT>,
         paging: &mut paging::Paging,
     ) {
@@ -852,7 +947,9 @@ mod probe {
         // As firmware leaves them.
         let controllers = controllers_on(true);
         assert_eq!(controllers, if neighbour.is_some() { 2 } else { 1 });
-        let started = start(discovery, frames, paging, refused);
+        #[cfg(not(feature = "test-xhci-no-dmar"))]
+        registers_elsewhere(discovery, map, frames, paging);
+        let started = start(discovery, false, map, frames, paging, refused);
         assert_eq!(controllers_on(false), 0, "bus mastering after the start");
         if cfg!(feature = "test-xhci-no-dmar") {
             assert_eq!(started, Err(Error::Table), "DMA without containment");

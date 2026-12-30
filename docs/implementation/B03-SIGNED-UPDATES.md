@@ -217,7 +217,8 @@ checks below. Only disposable QEMU files and the repository's TEST keys are used
   and check both saved versions on disk. The installation itself ends with an
   immediate VM stop to test durability before any orderly shutdown.
 - With `--case usb-nvme`, the empty virtio case runs first. The next installation
-  uses a virtual xHCI USB medium and an NVMe target. Require one NVMe selection
+  uses a virtual xHCI USB medium and an NVMe target, with an Intel IOMMU in the
+  machine. USB must stay off, because the unit would stop the disk. Require one NVMe selection
   and the same write order, disk checks and cold edits. Both installations check
   the EFI loader and kernel against the signed desktop build manifest before
   preparing the medium. This comparison does not establish Secure Boot trust.

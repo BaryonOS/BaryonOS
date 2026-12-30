@@ -103,8 +103,8 @@
       "status": "ai-verified"
     },
     "search.overview.summary": {
-      "text": "Een nieuw besturingssysteem waarin jij bepaalt welke app wat ziet. In ontwikkeling, nog niet te installeren.",
-      "source": "89c9fb08",
+      "text": "Een Europees besturingssysteem voor de pc met een eigen kernel, bureaublad en apps. In ontwikkeling: het werkt in virtuele computers.",
+      "source": "c76688d8",
       "status": "ai-verified"
     },
     "search.docs.summary": {
@@ -168,8 +168,8 @@
       "status": "ai-verified"
     },
     "topic.future.summary": {
-      "text": "Waar was ik gebleven? Wat onderzoek naar onderbrekingen en onjuiste adviezen ons leert over de rol van een lokale assistent.",
-      "source": "5f75add6",
+      "text": "Onderzoek naar onderbrekingen en foute AI-adviezen, en wat dat betekent voor de pc van de toekomst.",
+      "source": "5afe7aa8",
       "status": "ai-verified"
     },
     "topic.independence.title": {
@@ -178,13 +178,13 @@
       "status": "ai-verified"
     },
     "topic.independence.summary": {
-      "text": "Hoeveel keuze houd je als je van aanbieder wilt veranderen?",
-      "source": "1f8209e4",
+      "text": "Wat onafhankelijkheid betekent voor Baryon OS, laag voor laag, en waar het nog van anderen afhangt.",
+      "source": "c8ab702a",
       "status": "ai-verified"
     },
     "topic.fit.title": {
-      "text": "Is Baryon OS iets voor mij?",
-      "source": "34f90fcc",
+      "text": "Voor wie Baryon OS is",
+      "source": "763c37be",
       "status": "ai-verified"
     },
     "topic.fit.summary": {
@@ -198,18 +198,18 @@
       "status": "ai-verified"
     },
     "topic.capabilities.summary": {
-      "text": "Wat moet er eerst werken voordat de volgende stap mogelijk is?",
-      "source": "2de62ac2",
+      "text": "Welke functies zijn gepland en wat er eerst moet werken.",
+      "source": "00a31588",
       "status": "ai-verified"
     },
     "topic.choices.title": {
-      "text": "Waarom deze keuzes?",
-      "source": "af415af6",
+      "text": "De ontwerpkeuzes en de redenen",
+      "source": "16599f13",
       "status": "ai-verified"
     },
     "topic.choices.summary": {
-      "text": "Wanneer helpt het als het systeem een bestand voorstelt en wanneer zoek je liever zelf?",
-      "source": "ec5da4a2",
+      "text": "De belangrijkste keuzes in het ontwerp van Baryon OS, met bij elke keuze de reden.",
+      "source": "d681e253",
       "status": "ai-verified"
     },
     "topic.functions.title": {
@@ -258,8 +258,8 @@
       "status": "ai-verified"
     },
     "topic.faq.summary": {
-      "text": "Wat kun je al proberen en wat moet nog worden getest?",
-      "source": "5adf0dfe",
+      "text": "Korte antwoorden over wat je nu kunt gebruiken en waaraan nog wordt gewerkt.",
+      "source": "c4c60d61",
       "status": "ai-verified"
     },
     "group.experience": {
@@ -273,8 +273,8 @@
       "status": "ai-verified"
     },
     "topic.design.summary": {
-      "text": "Gisteren had je vier documenten open. Vandaag heb je er misschien maar twee nodig. Welke wil je terugzien?",
-      "source": "29fc3d31",
+      "text": "Het ontwerp van het bureaublad: taakbalk, menu, zoeken, vensters en het heropenen van documenten die jij kiest.",
+      "source": "c5ad0246",
       "status": "ai-verified"
     },
     "topic.profiles.title": {
@@ -283,8 +283,8 @@
       "status": "ai-verified"
     },
     "topic.profiles.summary": {
-      "text": "Heb je meer contrast of minder beweging nodig? Deze website volgt beide voorkeuren van je apparaat. Je kunt ze combineren.",
-      "source": "67799710",
+      "text": "Baryon OS is ontworpen voor instellingen die je combineert, zoals meer contrast, grotere tekst en minder beweging. Deze site volgt de instellingen voor contrast en beweging van je apparaat.",
+      "source": "88781c64",
       "status": "ai-verified"
     },
     "topic.apps.title": {
@@ -303,8 +303,8 @@
       "status": "ai-verified"
     },
     "topic.byuf.summary": {
-      "text": "Wat zit er in een .byuf-bestand? Bekijk hoe je een tabel, een grafiek en de bijbehorende notities samen zou kunnen blijven bewerken.",
-      "source": "3ce175b0",
+      "text": "Een bestandsformaat dat is ontworpen om tekst, tabellen, grafieken en notities samen bewerkbaar te houden.",
+      "source": "a5399cf5",
       "status": "ai-verified"
     },
     "topic.haven.title": {
@@ -313,8 +313,8 @@
       "status": "ai-verified"
     },
     "topic.haven.summary": {
-      "text": "Stel dat je een app installeert. Welke bestanden mag die daarna openen?",
-      "source": "f3470894",
+      "text": "De geplande appwinkel van Baryon OS. Een app installeren geeft die app geen toegang tot je bestanden.",
+      "source": "ad84e6e8",
       "status": "ai-verified"
     },
     "topic.storage.title": {
@@ -343,8 +343,8 @@
       "status": "ai-verified"
     },
     "topic.local-ai.summary": {
-      "text": "Als je een tekst laat samenvatten, waar wordt die dan verwerkt? Het ontwerp van Baryon OS houdt die verwerking op je apparaat.",
-      "source": "ba519f31",
+      "text": "Baryon OS is ontworpen om AI op je eigen apparaat te laten draaien, zodat je tekst daar blijft.",
+      "source": "5ffc7836",
       "status": "ai-verified"
     },
     "group.system": {
@@ -368,8 +368,8 @@
       "status": "ai-verified"
     },
     "topic.security.summary": {
-      "text": "Een app wil een document openen dat je niet hebt gekozen. Wat moet er dan gebeuren?",
-      "source": "e2730f1f",
+      "text": "Een app die een document opvraagt dat je niet hebt gekozen, moet worden geweigerd. Deze pagina legt uit hoe.",
+      "source": "c0e199f3",
       "status": "ai-verified"
     },
     "topic.recovery.title": {
@@ -378,8 +378,8 @@
       "status": "ai-verified"
     },
     "topic.recovery.summary": {
-      "text": "Wat kun je doen als de nieuwste versie van je werk niet meer opent?",
-      "source": "ba2f5ee3",
+      "text": "Wat Baryon OS na een storing kan herstellen, wat niet, en wat er is getest.",
+      "source": "ce038b91",
       "status": "ai-verified"
     },
     "topic.packages.title": {
@@ -388,8 +388,8 @@
       "status": "ai-verified"
     },
     "topic.packages.summary": {
-      "text": "Een update kan een fout oplossen en tegelijk een andere taak verstoren. Hoe merk je dat op tijd?",
-      "source": "30510823",
+      "text": "Hoe updates worden ondertekend en gecontroleerd, en hoe de computer teruggaat naar de vorige versie als er een mislukt.",
+      "source": "a7b98f32",
       "status": "ai-verified"
     },
     "topic.autoference.title": {
@@ -398,8 +398,8 @@
       "status": "ai-verified"
     },
     "topic.autoference.summary": {
-      "text": "Welke instellingen passen bij je AI-model? Wat kun je met de losse app onderzoeken en wat is voor Baryon OS gepland?",
-      "source": "74659e84",
+      "text": "Autoference zoekt geschikte instellingen voor een AI-model. Het bestaat als losse app; het deel binnen Baryon OS is gepland.",
+      "source": "e5d6b7b2",
       "status": "ai-verified"
     },
     "topic.research.title": {
@@ -418,13 +418,13 @@
       "status": "ai-verified"
     },
     "topic.try.title": {
-      "text": "Kan ik Baryon OS installeren?",
-      "source": "4f985e67",
+      "text": "Een testversie draaien",
+      "source": "91f27536",
       "status": "ai-verified"
     },
     "topic.try.summary": {
-      "text": "Wat heb je nodig om Baryon OS in een virtuele machine te testen zonder het op je eigen schijf te installeren?",
-      "source": "46810f22",
+      "text": "Wat je nodig hebt om Baryon OS in een virtuele computer te draaien: een schriftelijke licentie, QEMU en het ontwikkelgereedschap.",
+      "source": "8677c90e",
       "status": "ai-verified"
     },
     "topic.hardware.title": {
@@ -443,8 +443,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Een schermafbeelding laat zien wat er in beeld stond. Hoe controleer je of je de taak ook kunt afronden?",
-      "source": "030df092",
+      "text": "Wat is er gemeten, met welke versie en wat is nog niet aangetoond?",
+      "source": "00e912a3",
       "status": "ai-verified"
     },
     "group.project": {
@@ -458,8 +458,8 @@
       "status": "ai-verified"
     },
     "topic.workflow.summary": {
-      "text": "Kun je een fout opnieuw laten optreden? Beschrijf de stappen zodat iemand anders ze kan herhalen.",
-      "source": "039a580a",
+      "text": "Hoe je een fout zo meldt dat iemand anders die kan herhalen, en hoe een wijziging wordt gecontroleerd.",
+      "source": "2163a172",
       "status": "ai-verified"
     },
     "topic.repository.title": {
@@ -468,8 +468,8 @@
       "status": "ai-verified"
     },
     "topic.repository.summary": {
-      "text": "Wil je een uitspraak zelf controleren? Begin bij de code van de geteste versie.",
-      "source": "1bda9e01",
+      "text": "Waar de broncode staat, en hoe je de versie vindt die is getest.",
+      "source": "9761a9d6",
       "status": "ai-verified"
     },
     "topic.sources.title": {
@@ -823,8 +823,8 @@
       "status": "ai-verified"
     },
     "org.title": {
-      "text": "Wat heeft je team nodig?",
-      "source": "3b3b1f8b",
+      "text": "Een opzet voor je team",
+      "source": "dd811c56",
       "status": "ai-verified"
     },
     "project.title": {
@@ -843,13 +843,13 @@
       "status": "ai-verified"
     },
     "adaptive.title": {
-      "text": "Wat gebeurt er met je videogesprek als je foto’s exporteert?",
-      "source": "1a778067",
+      "text": "Voorrang voor een videogesprek",
+      "source": "35122f01",
       "status": "ai-verified"
     },
     "adaptive.intro": {
-      "text": "Stel dat je beide tegelijk doet op je laptop. Wat moet dan voorrang krijgen? Dit voorbeeld onderzoekt je apparaat niet en verandert er niets aan.",
-      "source": "2427ed00",
+      "text": "In dit voorbeeld lopen een videogesprek en het exporteren van foto’s tegelijk op één laptop. Het onderzoekt je apparaat niet en verandert er niets aan.",
+      "source": "9cc629c0",
       "status": "ai-verified"
     },
     "adaptive.workload": {
@@ -1028,8 +1028,8 @@
       "status": "ai-verified"
     },
     "day.title": {
-      "text": "Wat wil je precies zo terugvinden als je het achterliet?",
-      "source": "1455a431",
+      "text": "Een dag met Baryon OS",
+      "source": "907abfe8",
       "status": "ai-verified"
     },
     "day.intro": {
@@ -1218,8 +1218,8 @@
       "status": "ai-verified"
     },
     "resume.title": {
-      "text": "Waar was je gebleven?",
-      "source": "12461c44",
+      "text": "Verdergaan waar je was gestopt",
+      "source": "7e498668",
       "status": "ai-verified"
     },
     "resume.scope": {
@@ -1383,8 +1383,8 @@
       "status": "ai-verified"
     },
     "xray.title": {
-      "text": "Wie kan dit bestand nog openen?",
-      "source": "29d8457e",
+      "text": "Wie dit bestand kan openen",
+      "source": "f4cb164a",
       "status": "ai-verified"
     },
     "xray.family": {
@@ -1503,8 +1503,8 @@
       "status": "ai-verified"
     },
     "assistant.title": {
-      "text": "Hoe weet je computer welke agenda je bedoelt?",
-      "source": "e8f667d7",
+      "text": "De Assistent en je agenda",
+      "source": "31f05cf5",
       "status": "ai-verified"
     },
     "assistant.friend": {
@@ -1553,8 +1553,8 @@
       "status": "ai-verified"
     },
     "gravity.title": {
-      "text": "Wat hoort bij elkaar?",
-      "source": "25dd9110",
+      "text": "Documenten die bij elkaar horen",
+      "source": "8fd88be1",
       "status": "ai-verified"
     },
     "gravity.budget": {
@@ -1593,8 +1593,8 @@
       "status": "ai-verified"
     },
     "measure.title": {
-      "text": "Wat kun je doen als het opslaan wordt onderbroken?",
-      "source": "932f67f2",
+      "text": "Als het opslaan is onderbroken",
+      "source": "c76ef5dd",
       "status": "ai-verified"
     },
     "measure.scope": {
@@ -1713,18 +1713,18 @@
       "status": "ai-verified"
     },
     "assistant.noAccess": {
-      "text": "Wat als je geen toegang tot je agenda geeft?",
-      "source": "7aa21e02",
+      "text": "Zonder toegang tot je agenda",
+      "source": "526aa956",
       "status": "ai-verified"
     },
     "history.title": {
-      "text": "Wie bepaalt wat er morgen weer opengaat?",
-      "source": "bcfd683a",
+      "text": "Jij bepaalt wat weer opengaat",
+      "source": "fc263373",
       "status": "ai-verified"
     },
     "history.intro": {
-      "text": "Je hebt in een artikel precies de passage gevonden die je zocht. Vind je die na een telefoontje weer terug?",
-      "source": "cd89c6de",
+      "text": "Hoe elke generatie computers mensen hielp om hun plek in een document terug te vinden.",
+      "source": "0c29db9b",
       "status": "ai-verified"
     },
     "history.command": {
@@ -1733,8 +1733,8 @@
       "status": "ai-verified"
     },
     "history.commandHint": {
-      "text": "Op de opdrachtregel kun je een document openen door de naam te typen. Maar wat als je alleen de redenering nog weet?",
-      "source": "30db700f",
+      "text": "Op de opdrachtregel open je een document door de naam te typen. Die naam moet je onthouden.",
+      "source": "8416c47a",
       "status": "ai-verified"
     },
     "history.desktop": {
@@ -1753,8 +1753,8 @@
       "status": "ai-verified"
     },
     "history.assistHint": {
-      "text": "Stel dat je je vraag bij de tabel bewaart. Een lokale AI-assistent zou ze samen kunnen terughalen. Jij bepaalt wat hij bewaart en wanneer hij het weer vergeet.",
-      "source": "bfc86c9d",
+      "text": "In het ontwerp van Baryon OS bewaar je je vraag bij de tabel. Een lokale AI-assistent kan ze samen terughalen. Jij bepaalt wat hij bewaart en wanneer hij het weer vergeet.",
+      "source": "26651542",
       "status": "ai-verified"
     },
     "resume.scene": {
@@ -1858,8 +1858,8 @@
       "status": "ai-verified"
     },
     "gravity.coincidence": {
-      "text": "Je wisselde een paar keer tussen deze tabbladen. Was dat toevallig?",
-      "source": "22c5283e",
+      "text": "Je wisselde een paar keer tussen deze tabbladen, maar verder is er geen verband.",
+      "source": "e7ad9238",
       "status": "ai-verified"
     },
     "xray.familyApp": {
@@ -2003,8 +2003,8 @@
       "status": "ai-verified"
     },
     "horizons.title": {
-      "text": "Wat wil je er weer bij hebben?",
-      "source": "a8d758a3",
+      "text": "De pc in 2031, 2036 en 2051",
+      "source": "57f10a79",
       "status": "ai-verified"
     },
     "horizons.intro": {
@@ -2028,8 +2028,8 @@
       "status": "ai-verified"
     },
     "horizons.question": {
-      "text": "Een dag later wil je verder. Je ziet de alinea uit het verslag en de regel uit de begroting bij je vraag. Heb ik de reserve dubbel meegeteld?",
-      "source": "e0037edf",
+      "text": "De volgende dag opent je vraag naast de alinea uit het verslag en de rij uit de begroting. Je kunt dan nagaan of de reserve dubbel is meegeteld.",
+      "source": "c2690193",
       "status": "ai-verified"
     },
     "horizons.boundary": {
@@ -2043,8 +2043,8 @@
       "status": "ai-verified"
     },
     "org.firstOffice": {
-      "text": "Acht ontwerpers delen één kantoor. Kunnen ze hun ontwerpen op de overgebleven mini-pc bewaren? Controleer eerst of hij het drukste uur aankan en of iemand de bestanden van gisteren kan terugzetten.",
-      "source": "e525ca22",
+      "text": "Acht ontwerpers delen één kantoor. Een overgebleven mini-pc kan genoeg zijn om de gedeelde ontwerpen te bewaren. Controleer eerst of hij het drukste uur aankan en of iemand de bestanden van gisteren kan terugzetten.",
+      "source": "11a135b0",
       "status": "ai-verified"
     },
     "org.threeOffices": {
@@ -2063,8 +2063,8 @@
       "status": "ai-verified"
     },
     "org.restoreTitle": {
-      "text": "Kun je de bestanden van gisteren terughalen?",
-      "source": "19386b77",
+      "text": "De bestanden van gisteren terughalen",
+      "source": "338dbd41",
       "status": "ai-verified"
     },
     "history.network": {
@@ -2073,8 +2073,8 @@
       "status": "ai-verified"
     },
     "history.networkHint": {
-      "text": "Op het web kan de hele klas via één link hetzelfde artikel lezen. Als je samen in de cloud aan de tekst werkt, zie je via die link dan nog de versie die je hebt geciteerd?",
-      "source": "16ede086",
+      "text": "Op het web kan een hele klas via één link hetzelfde artikel lezen. Wordt de tekst samen in de cloud bewerkt, dan kan de link later een andere versie tonen dan die je hebt geciteerd.",
+      "source": "51eea2a4",
       "status": "ai-verified"
     },
     "history.touch": {
@@ -2083,8 +2083,8 @@
       "status": "ai-verified"
     },
     "history.touchHint": {
-      "text": "In de trein blader je op je telefoon door het artikel. Met twee vingers vergroot je de tabel. Terug aan je bureau vraag je je af welk getal je ook alweer wilde controleren.",
-      "source": "a2779072",
+      "text": "Op een telefoon blader je door een artikel en vergroot je een tabel met twee vingers. De telefoon onthoudt niet welk getal je aan het controleren was.",
+      "source": "90386e36",
       "status": "ai-verified"
     },
     "history.evidence": {
@@ -2153,8 +2153,8 @@
       "status": "ai-verified"
     },
     "study.resume": {
-      "text": "Gisteren had je vier documenten open. Welke heb je vandaag nodig? Controleer je keuze voordat je ze weer opent. De toegang moet opnieuw worden gecontroleerd.",
-      "source": "86124cd5",
+      "text": "Je werkt verder aan de tentoonstelling en kiest wat je opnieuw opent. Het systeem controleert de toegang opnieuw.",
+      "source": "025a5919",
       "status": "ai-verified"
     },
     "study.sheets": {
@@ -2213,8 +2213,8 @@
       "status": "ai-verified"
     },
     "study.sum": {
-      "text": "De rekenmachine blijft naast je document staan terwijl je een bedrag controleert.",
-      "source": "943d1361",
+      "text": "Op het scherm staat 0. Er is nog geen berekening ingevoerd.",
+      "source": "feb595e0",
       "status": "ai-verified"
     },
     "study.group": {
@@ -2223,8 +2223,8 @@
       "status": "ai-verified"
     },
     "reading.fit": {
-      "text": "Wat mag je geen dag missen?",
-      "source": "91ffce82",
+      "text": "Voor wie Baryon OS is",
+      "source": "763c37be",
       "status": "ai-verified"
     },
     "reading.faq": {
@@ -2233,8 +2233,8 @@
       "status": "ai-verified"
     },
     "reading.design": {
-      "text": "Wat wil je weer openen?",
-      "source": "9be9cc15",
+      "text": "Het bureaublad van Baryon OS",
+      "source": "27d0ac01",
       "status": "ai-verified"
     },
     "reading.profiles": {
@@ -2243,8 +2243,8 @@
       "status": "ai-verified"
     },
     "reading.apps": {
-      "text": "Welke tabel mag de app lezen?",
-      "source": "6d5501b0",
+      "text": "Waar een app bij kan",
+      "source": "0d8f5590",
       "status": "ai-verified"
     },
     "reading.haven": {
@@ -2263,8 +2263,8 @@
       "status": "ai-verified"
     },
     "reading.capabilities": {
-      "text": "Welke functies staan op de planning?",
-      "source": "ca9a5460",
+      "text": "Geplande functies",
+      "source": "92dec99c",
       "status": "ai-verified"
     },
     "reading.try": {
@@ -2273,23 +2273,23 @@
       "status": "ai-verified"
     },
     "reading.hardware": {
-      "text": "Werkt mijn laptop straks ook?",
-      "source": "fab84414",
+      "text": "Voor welke computers Baryon OS is",
+      "source": "25d87054",
       "status": "ai-verified"
     },
     "reading.progress": {
-      "text": "Wat is er veranderd?",
-      "source": "88d886da",
+      "text": "Recente wijzigingen",
+      "source": "f66a12ef",
       "status": "ai-verified"
     },
     "reading.architecture": {
-      "text": "Hoe komt de tabel bij de app?",
-      "source": "b06666f0",
+      "text": "Hoe Baryon OS is opgebouwd",
+      "source": "e1bd1c50",
       "status": "ai-verified"
     },
     "reading.security": {
-      "text": "Waartegen moet Baryon OS je beschermen?",
-      "source": "96c8ce9d",
+      "text": "Hoe Baryon OS je documenten beschermt",
+      "source": "8dac71cf",
       "status": "ai-verified"
     },
     "reading.recovery": {
@@ -2303,13 +2303,13 @@
       "status": "ai-verified"
     },
     "reading.testing": {
-      "text": "Hoe is dit getest?",
-      "source": "71bffc9a",
+      "text": "Hoe Baryon OS wordt getest",
+      "source": "a0186ca3",
       "status": "ai-verified"
     },
     "reading.repository": {
-      "text": "Waar staat de broncode?",
-      "source": "83ae169b",
+      "text": "De broncode",
+      "source": "c788a094",
       "status": "ai-verified"
     },
     "reading.workflow": {
@@ -2318,8 +2318,8 @@
       "status": "ai-verified"
     },
     "reading.project": {
-      "text": "Waarom een Europees besturingssysteem?",
-      "source": "d05c9f08",
+      "text": "Over het project",
+      "source": "c6c67de4",
       "status": "ai-verified"
     },
     "reading.independence": {
@@ -2328,8 +2328,8 @@
       "status": "ai-verified"
     },
     "reading.choices": {
-      "text": "Waarom deze ontwerpkeuzes?",
-      "source": "6338c4bb",
+      "text": "De ontwerpkeuzes en de redenen",
+      "source": "16599f13",
       "status": "ai-verified"
     },
     "reading.index": {
@@ -2343,8 +2343,8 @@
       "status": "ai-verified"
     },
     "reading.glossary": {
-      "text": "Wat betekent dat?",
-      "source": "326ef43e",
+      "text": "Begrippen uitgelegd",
+      "source": "50387d4b",
       "status": "ai-verified"
     },
     "study.power": {
@@ -2353,8 +2353,8 @@
       "status": "ai-verified"
     },
     "study.fitTitle": {
-      "text": "Wat moet ik controleren?",
-      "source": "334058e9",
+      "text": "Wat je moet controleren voordat je overstapt",
+      "source": "913159be",
       "status": "ai-verified"
     },
     "study.fitFiles": {
@@ -2483,18 +2483,18 @@
       "status": "ai-verified"
     },
     "study.document": {
-      "text": "En als je het verslag wilt aanpassen in plaats van de begroting? In dit ontwerp laat Baryon OS zien welk document de tekstapp vraagt en wat die ermee mag doen.",
-      "source": "6331a7c5",
+      "text": "De tekstapp vraagt om één document. Baryon OS laat zien welk document dat is en wat de app ermee mag doen.",
+      "source": "7d4ac35b",
       "status": "ai-verified"
     },
     "study.seePrivacy": {
-      "text": "Wie ziet wat?",
-      "source": "c1a78da3",
+      "text": "Wie wat ziet",
+      "source": "cca6d974",
       "status": "ai-verified"
     },
     "study.seeArchitecture": {
-      "text": "Hoe werkt de controle?",
-      "source": "aab6b07b",
+      "text": "Hoe toegang wordt gecontroleerd",
+      "source": "eee4678c",
       "status": "ai-verified"
     },
     "access.apps": {
@@ -2503,13 +2503,13 @@
       "status": "ai-verified"
     },
     "access.boundaryTitle": {
-      "text": "Waar ligt de grens nu?",
-      "source": "a1ae5d06",
+      "text": "De huidige beperkingen",
+      "source": "7ca1aca8",
       "status": "ai-verified"
     },
     "access.boundary": {
-      "text": "In de testversie kan Bestanden alle documenten openen. Bestanden kan één tabel doorgeven aan Spreadsheets. Die app krijgt dan alleen toegang tot die tabel.",
-      "source": "e79f5492",
+      "text": "In een aparte proef namen testapps de plaats in van Bestanden en Spreadsheets. Een app kon het toegewezen document lezen. Toen de app twee andere documenten probeerde te lezen, weigerde het systeem beide verzoeken.",
+      "source": "79dd8502",
       "status": "ai-verified"
     },
     "access.goalLabel": {
@@ -2543,13 +2543,13 @@
       "status": "ai-verified"
     },
     "access.storage": {
-      "text": "Waar staan de bestanden?",
-      "source": "2dcfaed3",
+      "text": "Waar bestanden staan",
+      "source": "5958e15c",
       "status": "ai-verified"
     },
     "access.architecture": {
-      "text": "Hoe werkt de controle?",
-      "source": "6e3bb0b9",
+      "text": "Hoe de toegangscontrole werkt",
+      "source": "954fc730",
       "status": "ai-verified"
     },
     "access.designSource": {
@@ -2583,18 +2583,18 @@
       "status": "ai-verified"
     },
     "access.list": {
-      "text": "Wat moet ik controleren?",
-      "source": "334058e9",
+      "text": "Wat je moet controleren",
+      "source": "5d4b90ac",
       "status": "ai-verified"
     },
     "horizons.test": {
-      "text": "Vind je de juiste begrotingsrij de volgende dag sneller terug zonder meer fouten te maken?",
-      "source": "caf6c13c",
+      "text": "Een onderzoek zou meten of mensen de juiste begrotingsrij de volgende dag sneller terugvinden zonder meer fouten te maken.",
+      "source": "688cf01f",
       "status": "ai-verified"
     },
     "horizons.method": {
-      "text": "Hoe is dit te toetsen?",
-      "source": "0ba7b7b6",
+      "text": "Hoe dit te toetsen is",
+      "source": "4b6277df",
       "status": "ai-verified"
     },
     "horizons.windows": {

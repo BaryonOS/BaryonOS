@@ -731,11 +731,11 @@ fn rename_collision_rechecks_the_live_domain_and_never_switches_target() {
                 };
                 let field = node(SemanticId::FormInput);
                 assert_eq!(field.role, Role::TextEditor);
-                assert_eq!(field.label, UI.editor_name);
+                assert_eq!(field.label, UI.editor_name());
                 assert!(field.states.contains(States::FOCUSED));
                 let warning = node(SemanticId::Heading);
                 assert_eq!(warning.role, Role::Heading);
-                assert_eq!(warning.label, UI.editor_name_taken);
+                assert_eq!(warning.label, UI.editor_name_taken());
             }
             keys.press(&mut ui, PhysicalKey::Escape);
             assert_eq!(ui.view().screen, Screen::Editor);

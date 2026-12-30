@@ -113,11 +113,11 @@ fn without_a_granted_source_no_status_is_invented() {
     let semantics = app.semantics();
     assert_eq!(semantics.tab, Tab::Diagnostics);
     assert_eq!(semantics.source, Source::NotGranted);
-    assert_eq!(semantics.status, UI.help_no_source);
+    assert_eq!(semantics.status, UI.help_no_source());
     assert_eq!(app.entries().count(), 0);
     assert_eq!(
         export(&app),
-        format!("{PRODUCT}\n{}\n{}\n", UI.help_title, UI.help_no_source)
+        format!("{PRODUCT}\n{}\n{}\n", UI.help_title(), UI.help_no_source())
     );
 }
 
@@ -158,7 +158,7 @@ fn an_empty_source_exports_that_there_are_no_messages() {
     press(&mut app, PhysicalKey::Tab);
     assert_eq!(
         export(&app),
-        format!("{PRODUCT}\n{}\nNo messages\n", UI.help_title)
+        format!("{PRODUCT}\n{}\nNo messages\n", UI.help_title())
     );
 }
 
@@ -169,10 +169,10 @@ fn denial_drops_everything_that_was_shown() {
     app.deny().unwrap();
     assert_eq!(app.entries().count(), 0);
     press(&mut app, PhysicalKey::Tab);
-    assert_eq!(app.semantics().status, UI.help_denied);
+    assert_eq!(app.semantics().status, UI.help_denied());
     assert_eq!(
         export(&app),
-        format!("{PRODUCT}\n{}\n{}\n", UI.help_title, UI.help_denied)
+        format!("{PRODUCT}\n{}\n{}\n", UI.help_title(), UI.help_denied())
     );
 }
 
@@ -198,14 +198,14 @@ fn export_holds_only_redacted_fields_and_never_writes_partially() {
         text,
         format!(
             "{PRODUCT}\n{}\n{}\n3\t{}\t{}\t{}\n18446744073709551615\t{}\t{}\t{}\n",
-            UI.help_title,
-            UI.help_overwritten,
-            UI.help_severity_warning,
-            UI.help_area_storage,
-            UI.help_details_omitted,
-            UI.help_severity_critical,
-            UI.help_area_security,
-            UI.help_no_details,
+            UI.help_title(),
+            UI.help_overwritten(),
+            UI.help_severity_warning(),
+            UI.help_area_storage(),
+            UI.help_details_omitted(),
+            UI.help_severity_critical(),
+            UI.help_area_security(),
+            UI.help_no_details(),
         )
     );
     let mut short = vec![0xAAu8; text.len() - 1];
@@ -223,8 +223,8 @@ fn export_holds_only_redacted_fields_and_never_writes_partially() {
     assert_eq!(app.export(&mut [0u8; 4096]), Err(Error::NothingToExport));
     press(&mut app, PhysicalKey::Enter);
     let help = export(&app);
-    assert!(help.starts_with(&format!("{PRODUCT}\n{}\n\n", UI.help_welcome)));
-    assert!(help.ends_with(&format!("{}\n", UI.help_welcome_choose)));
+    assert!(help.starts_with(&format!("{PRODUCT}\n{}\n\n", UI.help_welcome())));
+    assert!(help.ends_with(&format!("{}\n", UI.help_welcome_choose())));
 }
 
 #[test]
@@ -623,7 +623,7 @@ fn compact_help_shows_a_scroll_hint_clear_of_the_language_switch() {
     for scale in [1u16, 2] {
         let mut app = App::new(geometry(320 * scale, 176 * scale), scale.into()).unwrap();
         let scale = u32::from(scale);
-        let hint = UI.help_hint_scroll;
+        let hint = UI.help_hint_scroll();
         for key in [PhysicalKey::Enter, PhysicalKey::End] {
             press(&mut app, key);
             assert!(app.semantics().open);
@@ -749,9 +749,9 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
             press(&mut app, PhysicalKey::End);
             let lines = wrapped_test_lines(
                 &[
-                    |l| l.help_no_source_log,
-                    |l| l.help_no_source_status,
-                    |l| l.help_no_source_help,
+                    |l| l.help_no_source_log(),
+                    |l| l.help_no_source_status(),
+                    |l| l.help_no_source_help(),
                 ],
                 scale,
             );
@@ -903,11 +903,11 @@ fn compact_system_tab_is_reachable_in_both_directions_at_both_scales() {
                 );
             }
         };
-        check_page(&app, [UI.help_work_area, UI.help_window]);
+        check_page(&app, [UI.help_work_area(), UI.help_window()]);
         let start = app.generation();
         press(&mut app, PhysicalKey::End);
         assert!(app.generation() > start);
-        check_page(&app, [UI.help_scale, UI.help_kernel_abi]);
+        check_page(&app, [UI.help_scale(), UI.help_kernel_abi()]);
         let last = app.generation();
         press(&mut app, PhysicalKey::PageDown);
         assert_eq!(app.generation(), last);
@@ -948,7 +948,7 @@ fn language_change_preserves_topic_and_invalidates_only_once() {
         app.input(change(KeyAction::Repeat)).unwrap();
         assert_eq!(app.generation(), generation + 1);
         assert!(app.semantics().open);
-        assert_eq!(app.semantics().topic, following(&UI).help_keys);
+        assert_eq!(app.semantics().topic, following(&UI).help_keys());
         assert_ne!(before, export(&app));
         click(&mut app, 260 * u32::from(scale), 160 * u32::from(scale));
         assert_eq!(export(&app), before);
@@ -956,13 +956,13 @@ fn language_change_preserves_topic_and_invalidates_only_once() {
         // The other tabs keep the language of the desktop.
         app.input(change(KeyAction::Press)).unwrap();
         press(&mut app, PhysicalKey::Tab);
-        assert_eq!(app.semantics().status, UI.help_no_source);
+        assert_eq!(app.semantics().status, UI.help_no_source());
         visible_text(
             &app,
             (320 * u32::from(scale), 176 * u32::from(scale)),
             u32::from(scale),
             (24, 112),
-            &wrapped_test_lines(&[|l| l.help_no_source_log], u32::from(scale))[0],
+            &wrapped_test_lines(&[|l| l.help_no_source_log()], u32::from(scale))[0],
             theme::ORBITAAL_DARK.background,
             theme::ORBITAAL_DARK.text,
         );

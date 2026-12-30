@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "bbb3895f4eed4756d95b0471bd30c687f1bc10f3",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sign-in-refusals",
+  "task": "Give each refused sign-in and first use its reason (#1741)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The sign-in service names the reason of a refusal in one byte and the screen shows it; a first use checks the TPM before it shows a recovery key. Host tests and the sign-in cases on a virtual machine with a virtual TPM passed. A sign-in does not encrypt files. No criterion gained formal acceptance."
+}

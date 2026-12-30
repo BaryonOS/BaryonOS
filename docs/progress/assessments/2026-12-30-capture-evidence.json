@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "f6f6f813e803a3afc0ade8ff25fec035ab986e80",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-try-smoke",
+  "task": "Follow the startup result to the original desktop capture, its failed motion test and the measurements on a later revision.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In five languages a passing startup test leaves release approval, personal data and daily use open. The roadmap and the separately tested desktop actions remain reachable from the result. The testing card and navigation index agree. All 72 site tests, four focused Chromium checks and nine reflow checks passed. No new native or human evidence."
+}

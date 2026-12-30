@@ -1,4 +1,5 @@
 """Host checks of what tools/run_window_files_projects.py reads from a screen and a disk."""
+import json
 import sys
 import tempfile
 import unittest
@@ -16,6 +17,17 @@ def screen(*lit) -> bytes:
     for x, y in lit:
         pixels[(y * 1280 + x) * 3:(y * 1280 + x) * 3 + 3] = b"\xff\xff\xff"
     return b"P6\n1280 720\n255\n" + bytes(pixels)
+
+
+def clock_screen(hour, *extra) -> bytes:
+    # Native fixed-RTC captures, cropped to both Inter 100% hour digits.
+    packed = {
+        "09": "0000000000000000000000003c3c2666624242424266423c621026183c0c0000000000000000000000000000",
+        "12": "000000000000000000000000183c16661042106010201010100810047e7e0000000000000000000000000000",
+    }
+    bits = int.from_bytes(bytes.fromhex(packed[hour]), "little")
+    ink = [(1190 + i % 16, 690 + i // 16) for i in range(16 * 22) if bits >> i & 1]
+    return screen(*ink, *extra)
 
 
 class DesktopCleanupTests(unittest.TestCase):
@@ -61,6 +73,49 @@ class DesktopCleanupTests(unittest.TestCase):
         self.assertEqual((desktop.directory.parent / "failed-screen.png").read_bytes(),
                          files.encode_png(desktop.last))
 
+    def test_sheets_main_keeps_last_frame_without_reopening_qmp(self):
+        build = self.directory.parent / "sheets"
+        build.mkdir()
+        qemu = build / "qemu"
+        qemu.write_bytes(b"inert host fixture")
+        source = "0" * 64
+        (build / "manifest.json").write_text(json.dumps({
+            "kernel_feature": sheets.FEATURE, "source_sha256": source,
+        }))
+
+        def desktop(directory, *args):
+            directory.mkdir()
+            frame = screen()
+            (directory / "screen-00.ppm").write_bytes(frame)
+            return mock.Mock(directory=directory, last=frame, steps=[], remaining_s=[])
+
+        def fails(start):
+            start("again", None)
+            raise TimeoutError("G0 shared deadline")
+
+        with (mock.patch.object(sheets, "BUILD", build),
+              mock.patch.object(files, "BUILD", build),
+              mock.patch.object(sheets, "source_hash", return_value=source),
+              mock.patch.object(sheets.net, "check_esp"),
+              mock.patch.object(sheets, "environment", return_value={"PATH": ""}),
+              mock.patch.object(sheets.shutil, "which", return_value=str(qemu)),
+              mock.patch.object(sheets, "Desktop", side_effect=desktop),
+              mock.patch.object(sheets.v, "create_image",
+                                side_effect=lambda path, *_: path.write_bytes(b"fixture")),
+              mock.patch.object(sheets, "CASES", {sheets.FEATURE: fails}),
+              mock.patch.object(sheets.argparse.ArgumentParser, "parse_args",
+                                return_value=mock.Mock(reopen=False)),
+              mock.patch("builtins.print")):
+            self.assertEqual(sheets.main(), 1)
+
+        report = json.loads((build / f"window-sheets-{sheets.FEATURE}-report.json").read_text())
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["error"], "G0 shared deadline")
+        root = build / report["run_directory"]
+        self.assertEqual((root / "failed-screen.png").read_bytes(), files.encode_png(screen()))
+        self.assertEqual(report["screen"], str((root / "again/screen-00.ppm").relative_to(build)))
+        self.popen.assert_not_called()
+
     def assert_reaped(self):
         self.process.terminate.assert_called_once_with()
         self.process.wait.assert_called_once()
@@ -92,18 +147,69 @@ class WaitTests(unittest.TestCase):
             desktop.until.side_effect = lambda name, check: next(
                 value for _ in range(10) if (value := check()))
         # A partial repaint and a single wrong sample must not become the reference.
-        first.frame.side_effect = ["utc", "partial", "utc", "local", "local", "late"]
-        second.frame.side_effect = ["local"] * 4 + ["utc", "utc"]
+        utc, local = "6122ee12b769e78e", "47c3cc74740cc841"
+        first.frame.side_effect = [utc, "partial", utc, local, local, "late"]
+        second.frame.side_effect = [local] * 4 + [utc, utc]
 
         def shown(zone):
             return f"WINDOW:SETTINGS:SHOWN:{zone << 9:020d}\r\n".encode()
 
         first.serial.side_effect = [shown(n) for n in (2, 3, 4, 5, 4, 5, 5, 5, 5, 5)]
         second.serial.side_effect = [b"", shown(0), shown(5), shown(5), shown(1), shown(1)]
-        with mock.patch.object(files, "fingerprint", side_effect=lambda frame, box: frame):
+        with (mock.patch.object(files, "fingerprint", side_effect=lambda frame, box: frame),
+              mock.patch.object(files, "lit", return_value=b"\x01")):
             files.time_zone(mock.Mock(side_effect=[first, second]), b"")
         self.assertEqual(first.frame.call_count, 5)
         self.assertEqual(second.frame.call_count, 6)
+
+    def test_clock_rejects_blank_regions_before_reference_and_after_cold_start(self):
+        first, second = mock.MagicMock(), mock.MagicMock()
+        for desktop in (first, second):
+            desktop.__enter__.return_value = desktop
+            desktop.until.side_effect = lambda name, check: next(
+                value for _ in range(20) if (value := check()))
+        blank = screen()
+        utc, local = clock_screen("09"), clock_screen("12")
+        first.frame.side_effect = [blank, utc, blank, blank, utc, local, local]
+        second.frame.side_effect = [blank, local, local, utc, utc]
+
+        def shown(zone):
+            return f"WINDOW:SETTINGS:SHOWN:{zone << 9:020d}\r\n".encode()
+
+        first.serial.side_effect = [shown(n) for n in (2, 3, 4, 5, 4, 5)] + [shown(5)] * 10
+        second.serial.side_effect = [shown(5)] * 3 + [shown(1)] * 2
+        files.time_zone(mock.Mock(side_effect=[first, second]), b"")
+        self.assertEqual(first.frame.call_count, 7)
+        self.assertEqual(second.frame.call_count, 5)
+
+    def test_clock_hour_excludes_colon_and_minute_repaints(self):
+        for hour, expected in (("09", "6122ee12b769e78e"), ("12", "47c3cc74740cc841")):
+            with self.subTest(hour=hour):
+                original = clock_screen(hour)
+                repainted = clock_screen(hour, *[(x, y) for y in range(690, 712)
+                                                for x in range(1206, 1228)])
+                self.assertEqual(files.fingerprint(original, files.HOURS), expected)
+                self.assertEqual(files.fingerprint(repainted, files.HOURS), expected)
+
+    def test_clock_does_not_learn_a_bright_overlay_as_the_hour(self):
+        first, second = mock.MagicMock(), mock.MagicMock()
+        for desktop in (first, second):
+            desktop.__enter__.return_value = desktop
+            desktop.until.side_effect = lambda name, check: next(
+                value for _ in range(20) if (value := check()))
+        utc, local = clock_screen("09"), clock_screen("12")
+        covered = screen(*[(x, y) for y in range(690, 712) for x in range(1190, 1228)])
+        first.frame.side_effect = [utc, covered, covered, local, local]
+        second.frame.side_effect = [local, local, utc, utc]
+
+        def shown(zone):
+            return f"WINDOW:SETTINGS:SHOWN:{zone << 9:020d}\r\n".encode()
+
+        first.serial.side_effect = [shown(n) for n in (2, 3, 4, 5, 4, 5)] + [shown(5)] * 8
+        second.serial.side_effect = [shown(5)] * 2 + [shown(1)] * 2
+        files.time_zone(mock.Mock(side_effect=[first, second]), b"")
+        self.assertEqual(first.frame.call_count, 5)
+        self.assertEqual(second.frame.call_count, 4)
 
     def test_expired_wait_identifies_the_pending_step_without_claiming_it(self):
         desktop = object.__new__(files.Desktop)

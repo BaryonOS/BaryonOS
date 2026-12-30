@@ -7,7 +7,7 @@
 use crate::apps::window_slot;
 use crate::shell::entry_label;
 use nieuw_os_graphics::icon::orbital::Symbol;
-use nieuw_os_graphics::text::labels::{Labels, DUTCH, ENGLISH, UI};
+use nieuw_os_graphics::text::labels::{Key, Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_settings_core as record;
 use nieuw_os_settings_volume_example::proto;
@@ -145,20 +145,25 @@ pub(super) fn category_focus(category: usize) -> usize {
 
 pub const CATEGORIES: usize = 11;
 
-pub const fn categories(labels: &Labels) -> [(&'static str, Icon); CATEGORIES] {
-    [
-        (labels.system, Icon::Settings),
-        (labels.devices, Icon::Apps),
-        (labels.internet, Icon::Network),
-        (labels.display, Icon::Maximize),
-        (labels.settings_apps, Icon::Apps),
-        (labels.users, Icon::User),
-        (labels.storage, Icon::Folder),
-        (labels.time_language, Icon::Refresh),
-        (labels.accessibility, Icon::User),
-        (labels.privacy, Icon::Shield),
-        (labels.settings_updates, Icon::Refresh),
-    ]
+const CATEGORY: [(Key, Icon); CATEGORIES] = [
+    (Key::system, Icon::Settings),
+    (Key::devices, Icon::Apps),
+    (Key::internet, Icon::Network),
+    (Key::display, Icon::Maximize),
+    (Key::settings_apps, Icon::Apps),
+    (Key::users, Icon::User),
+    (Key::storage, Icon::Folder),
+    (Key::time_language, Icon::Refresh),
+    (Key::accessibility, Icon::User),
+    (Key::privacy, Icon::Shield),
+    (Key::settings_updates, Icon::Refresh),
+];
+/// The name of one category. A text is looked up each time, so ask only for the one needed.
+fn category_name(labels: &Labels, index: usize) -> &'static str {
+    labels.text(CATEGORY[index].0)
+}
+pub fn categories(labels: &Labels) -> [(&'static str, Icon); CATEGORIES] {
+    CATEGORY.map(|(key, icon)| (labels.text(key), icon))
 }
 pub(super) const DISPLAY: usize = 3;
 const TIME_LANGUAGE: usize = 7;
@@ -270,49 +275,49 @@ impl Target {
         pointer: (PointerSize, bool),
     ) -> &'static str {
         match self {
-            Self::Search => UI.find_settings,
-            Self::Quick => UI.quick_controls,
-            Self::EditPins => UI.edit_pins,
+            Self::Search => UI.find_settings(),
+            Self::Quick => UI.quick_controls(),
+            Self::EditPins => UI.edit_pins(),
             Self::Pin(i) => PINNABLE[i].label(theme, reduced_motion, pointer),
-            Self::Category(i) => categories(&UI)[i].0,
-            Self::About => UI.about,
+            Self::Category(i) => category_name(&UI, i),
+            Self::About => UI.about(),
             Self::Theme => match theme {
-                Theme::Dark => UI.dark,
-                Theme::Light => UI.light,
-                Theme::Contrast => UI.contrast,
+                Theme::Dark => UI.dark(),
+                Theme::Light => UI.light(),
+                Theme::Contrast => UI.contrast(),
             },
-            Self::Motion if reduced_motion => UI.reduce_on,
-            Self::Motion => UI.reduce,
-            Self::StopMotion => UI.motion_stop,
-            Self::TextSize => UI.text_size_100,
+            Self::Motion if reduced_motion => UI.reduce_on(),
+            Self::Motion => UI.reduce(),
+            Self::StopMotion => UI.motion_stop(),
+            Self::TextSize => UI.text_size_100(),
             Self::PointerSize => match pointer.0 {
-                PointerSize::Standard => UI.pointer_standard,
-                PointerSize::Large => UI.pointer_large,
-                PointerSize::ExtraLarge => UI.pointer_extra_large,
+                PointerSize::Standard => UI.pointer_standard(),
+                PointerSize::Large => UI.pointer_large(),
+                PointerSize::ExtraLarge => UI.pointer_extra_large(),
             },
-            Self::KeepPointer if pointer.1 => UI.keep_pointer_on,
-            Self::KeepPointer => UI.keep_pointer,
-            Self::PrimaryButton => UI.primary_left,
-            Self::StickyKeys => UI.sticky_keys,
-            Self::BlankTimer => UI.blank_never,
-            Self::LockTimer => UI.lock_5,
-            Self::Language => UI.language,
-            Self::TimeZone => UI.zone_utc,
-            Self::Reset => UI.reset_settings,
-            Self::UndoReset => UI.undo_reset,
-            Self::UndoChange => UI.undo_change,
-            Self::Lock => UI.lock,
-            Self::Users => UI.switch_user,
-            Self::OpenApp(i) => window_slot(i).map_or(UI.unavailable, |a| a.label()),
-            Self::Shutdown => UI.shutdown,
-            Self::Restart => UI.restart,
-            Self::Back => UI.close,
+            Self::KeepPointer if pointer.1 => UI.keep_pointer_on(),
+            Self::KeepPointer => UI.keep_pointer(),
+            Self::PrimaryButton => UI.primary_left(),
+            Self::StickyKeys => UI.sticky_keys(),
+            Self::BlankTimer => UI.blank_never(),
+            Self::LockTimer => UI.lock_5(),
+            Self::Language => UI.language(),
+            Self::TimeZone => UI.zone_utc(),
+            Self::Reset => UI.reset_settings(),
+            Self::UndoReset => UI.undo_reset(),
+            Self::UndoChange => UI.undo_change(),
+            Self::Lock => UI.lock(),
+            Self::Users => UI.switch_user(),
+            Self::OpenApp(i) => window_slot(i).map_or(UI.unavailable(), |a| a.label()),
+            Self::Shutdown => UI.shutdown(),
+            Self::Restart => UI.restart(),
+            Self::Back => UI.close(),
         }
     }
     pub fn icon(self) -> Icon {
         match self {
             Self::Search => Icon::Search,
-            Self::Category(i) => categories(&UI)[i].1,
+            Self::Category(i) => CATEGORY[i].1,
             Self::About
             | Self::Quick
             | Self::EditPins
@@ -458,11 +463,9 @@ fn physical(area: Rect, scale: u32, logical: Rect) -> Rect {
 }
 fn category_matches(index: usize, query: &str) -> bool {
     // Keep the built-in names searchable when a language file supplies the visible text.
-    const EN: [(&str, Icon); 11] = categories(&ENGLISH);
-    const NL: [(&str, Icon); 11] = categories(&DUTCH);
-    matches(EN[index].0, query)
-        || matches(NL[index].0, query)
-        || matches(categories(&UI)[index].0, query)
+    [&ENGLISH, &DUTCH, &*UI]
+        .iter()
+        .any(|labels| matches(category_name(labels, index), query))
 }
 /// Match the name of an action, independent of its current value.
 fn action_name(label: &str) -> &str {
@@ -507,32 +510,32 @@ pub(super) fn matched_control(category: usize, query: &str) -> Option<Target> {
     }
     [&ENGLISH, &DUTCH, &*UI].into_iter().find_map(|labels| {
         let actions: &[_] = match category {
-            0 if query.len() >= 3 => &[(Target::Quick, labels.quick_controls)],
+            0 if query.len() >= 3 => &[(Target::Quick, labels.quick_controls())],
             TIME_LANGUAGE if query.len() >= 3 => &[
-                (Target::Language, labels.language),
-                (Target::TimeZone, labels.zone_utc),
+                (Target::Language, labels.language()),
+                (Target::TimeZone, labels.zone_utc()),
             ],
             DISPLAY => &[
-                (Target::BlankTimer, labels.blank_never),
-                (Target::LockTimer, labels.lock_5),
-                (Target::TextSize, labels.text_size_100),
+                (Target::BlankTimer, labels.blank_never()),
+                (Target::LockTimer, labels.lock_5()),
+                (Target::TextSize, labels.text_size_100()),
             ],
             ACCESSIBILITY => {
-                if [labels.dark, labels.light, labels.contrast]
+                if [labels.dark(), labels.light(), labels.contrast()]
                     .into_iter()
                     .any(|label| matches(label, query))
                 {
                     return Some(Target::Theme);
                 }
                 &[
-                    (Target::Motion, labels.reduce),
-                    (Target::Motion, labels.motion_normal),
-                    (Target::StopMotion, labels.motion_stop),
-                    (Target::StopMotion, labels.motion_stopped),
-                    (Target::PointerSize, labels.pointer_standard),
-                    (Target::KeepPointer, labels.keep_pointer),
-                    (Target::PrimaryButton, labels.primary_left),
-                    (Target::StickyKeys, labels.sticky_keys),
+                    (Target::Motion, labels.reduce()),
+                    (Target::Motion, labels.motion_normal()),
+                    (Target::StopMotion, labels.motion_stop()),
+                    (Target::StopMotion, labels.motion_stopped()),
+                    (Target::PointerSize, labels.pointer_standard()),
+                    (Target::KeepPointer, labels.keep_pointer()),
+                    (Target::PrimaryButton, labels.primary_left()),
+                    (Target::StickyKeys, labels.sticky_keys()),
                 ]
             }
             _ => return None,
@@ -579,12 +582,12 @@ pub(super) fn navigation_targets(query: &str) -> impl Iterator<Item = Target> + 
 }
 fn about_matches(query: &str) -> bool {
     [
-        ENGLISH.about,
-        DUTCH.about,
-        ENGLISH.about_alias,
-        DUTCH.about_alias,
-        UI.about,
-        UI.about_alias,
+        ENGLISH.about(),
+        DUTCH.about(),
+        ENGLISH.about_alias(),
+        DUTCH.about_alias(),
+        UI.about(),
+        UI.about_alias(),
     ]
     .into_iter()
     .any(|label| matches(label, query))
@@ -693,7 +696,7 @@ impl Region {
 }
 
 // Only value controls can be pinned. Keep their order stable for the pin buttons' SEM1 IDs.
-const PINNABLE: [Target; 12] = [
+pub(super) const PINNABLE: [Target; 12] = [
     Target::Theme,
     Target::Motion,
     Target::StopMotion,
@@ -715,9 +718,18 @@ enum Quick {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum PinState {
+    Local,
+    Loading,
+    Ready,
+    Saving,
+    Failed,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Settings {
+    pub(super) pin_state: PinState,
     quick: Quick,
-    pins: [u8; PINNABLE.len()],
+    pub(super) pins: [u8; PINNABLE.len()],
     pub(super) motion_stopped: bool,
     pub input: Input,
     pub timers: Timers,
@@ -744,6 +756,7 @@ impl Settings {
     pub const fn new() -> Self {
         Self {
             quick: Quick::Closed,
+            pin_state: PinState::Local,
             pins: [0; PINNABLE.len()],
             input: Input::DEFAULT,
             timers: Timers::DEFAULT,
@@ -780,18 +793,37 @@ impl Settings {
             .position(|&id| id == 0)
             .unwrap_or(self.pins.len())]
     }
+    pub(super) fn reset_personal(&mut self, state: PinState) {
+        self.pins.fill(0);
+        self.pin_state = state;
+        if self.quick != Quick::Closed {
+            self.quick = Quick::Controls;
+            self.show_start();
+        }
+    }
     pub(super) fn leave_quick(&mut self, forget: bool) {
         if forget {
+            self.pin_state = PinState::Local;
             self.pins.fill(0);
         }
         self.quick = Quick::Closed;
     }
+    pub(super) fn loading(&self, target: Target) -> bool {
+        target == Target::EditPins && self.pin_state == PinState::Loading
+    }
     pub(super) fn quick_action(&mut self, target: Target) {
         match (self.quick, target) {
             (Quick::Closed, Target::Quick) if self.category == 0 => self.quick = Quick::Controls,
+            (Quick::Controls, Target::EditPins) if self.pin_state == PinState::Failed => {
+                self.pin_state = PinState::Loading
+            }
+            _ if self.loading(target) => return,
             (Quick::Controls, Target::EditPins) => self.quick = Quick::Editing,
             (Quick::Editing, Target::EditPins) => self.quick = Quick::Controls,
             (Quick::Editing, Target::Pin(i)) => {
+                if self.pin_state == PinState::Ready {
+                    self.pin_state = PinState::Saving;
+                }
                 let id = PINNABLE[i].action();
                 if let Some(at) = self.pins.iter().position(|&pin| pin == id) {
                     self.pins.copy_within(at + 1.., at);
@@ -822,41 +854,53 @@ impl Settings {
     }
     pub fn heading(&self, query: &str) -> &'static str {
         if !query.is_empty() {
-            UI.find_settings
+            UI.find_settings()
         } else if self.quick != Quick::Closed {
-            UI.quick_controls
+            UI.quick_controls()
         } else if self.category == CATEGORIES {
-            UI.about
+            UI.about()
         } else {
-            categories(&UI)[self.category].0
+            category_name(&UI, self.category)
         }
     }
     /// `persistent`: a settings service keeps the choices across a restart.
     pub fn detail(&self, query: &str, persistent: bool) -> &'static str {
         if !query.is_empty() {
-            return UI.choose_category;
+            return UI.choose_category();
         }
         match self.category {
-            0 if self.quick == Quick::Editing => UI.choose_pins,
-            0 if self.quick == Quick::Controls => UI.pins_scope,
-            0 => UI.session_controls,
-            DISPLAY => UI.display_scope,
-            4 => UI.apps_scope,
-            5 => UI.profile_scope,
-            6 => UI.storage_scope,
-            TIME_LANGUAGE | ACCESSIBILITY if persistent => UI.saved,
-            TIME_LANGUAGE | ACCESSIBILITY => UI.temporary,
-            PRIVACY => UI.no_access,
-            11 => UI.identity,
-            _ => UI.no_settings,
+            0 if self.quick == Quick::Editing => UI.choose_pins(),
+            0 if self.quick == Quick::Controls => match self.pin_state {
+                PinState::Local => UI.pins_scope(),
+                PinState::Loading => UI.pins_loading(),
+                PinState::Ready => UI.pins_saved(),
+                PinState::Saving => UI.fs_saving(),
+                PinState::Failed => UI.pins_error(),
+            },
+            0 => UI.session_controls(),
+            DISPLAY => UI.display_scope(),
+            4 => UI.apps_scope(),
+            5 => UI.profile_scope(),
+            6 => UI.storage_scope(),
+            TIME_LANGUAGE | ACCESSIBILITY if persistent => UI.saved(),
+            TIME_LANGUAGE | ACCESSIBILITY => UI.temporary(),
+            PRIVACY => UI.no_access(),
+            11 => UI.identity(),
+            _ => UI.no_settings(),
         }
     }
     /// Whether the choices outlive a restart, on a page whose `detail` does not say so.
     pub fn note(&self, query: &str, persistent: bool) -> &'static str {
         match self.category {
+            0 if query.is_empty()
+                && self.quick == Quick::Editing
+                && self.pin_state == PinState::Saving =>
+            {
+                UI.fs_saving()
+            }
             DISPLAY if !query.is_empty() => "",
-            DISPLAY if persistent => UI.saved,
-            DISPLAY => UI.temporary,
+            DISPLAY if persistent => UI.saved(),
+            DISPLAY => UI.temporary(),
             _ => "",
         }
     }
@@ -925,7 +969,7 @@ impl Settings {
         let whole = || {
             let names = categories(&UI).into_iter().map(|(name, _)| name);
             names
-                .chain([UI.about, UI.find_settings])
+                .chain([UI.about(), UI.find_settings()])
                 .all(|name| bold.measure(name) <= room)
         };
         let beside = self.text_percent <= 100 || nav_step >= row && whole();
@@ -934,7 +978,7 @@ impl Settings {
             height,
             bar,
             back_height,
-            back: (body.measure(UI.close).div_ceil(scale) + sign + 26).max(118),
+            back: (body.measure(UI.close()).div_ceil(scale) + sign + 26).max(118),
             search,
             nav: if beside { nav } else { 0 },
             nav_top,
@@ -999,12 +1043,12 @@ impl Settings {
             && view.query.is_empty()
             && view.persistent
             && [
-                UI.reset_settings,
-                UI.undo_reset,
-                UI.undo_change,
+                UI.reset_settings(),
+                UI.undo_reset(),
+                UI.undo_change(),
                 self.label(Target::TextSize, view),
-                UI.motion_stop,
-                UI.motion_stopped,
+                UI.motion_stop(),
+                UI.motion_stopped(),
             ]
             .iter()
             .all(|label| body.measure(label) <= half.saturating_sub(flow.l.sign + 26) * scale);
@@ -1191,9 +1235,10 @@ impl Settings {
         let row = (start..ROWS).find(|&i| flow.rows[i].width != 0);
         row.map_or(still, |row| before + row)
     }
-    /// Whether Tab passes this control: a page in a list that is closed.
+    /// Skip pending controls and hidden pages in a closed list.
     pub fn skips(&self, target: Target) -> bool {
-        self.compact && !self.list && target.is_navigation() && target != self.page()
+        self.loading(target)
+            || (self.compact && !self.list && target.is_navigation() && target != self.page())
     }
     /// The entry of the page that is open.
     fn page(&self) -> Target {
@@ -1250,10 +1295,15 @@ impl Settings {
             Rect::new(first.x, y, first.width, height)
         })
     }
+    /// Same tab order as controls(), including rows outside the viewport.
+    pub(super) fn targets<'a>(&'a self, view: View<'a>) -> impl Iterator<Item = Target> + 'a {
+        core::iter::once(Target::Search)
+            .chain(navigation_targets(view.query))
+            .chain(self.items(false, view))
+            .chain(core::iter::once(Target::Back))
+    }
     pub(super) fn control_focus(&self, target: Target, view: View<'_>) -> Option<usize> {
-        self.items(false, view)
-            .position(|item| item == target)
-            .map(|row| 1 + navigation_targets(view.query).count() + row)
+        self.targets(view).position(|item| item == target)
     }
     pub fn first_match(&self, query: &str) -> Option<usize> {
         navigation_matches(query).next()
@@ -1339,37 +1389,39 @@ impl Settings {
     }
     fn label(&self, target: Target, view: View<'_>) -> &'static str {
         match target {
-            Target::EditPins if self.quick == Quick::Editing => UI.finish_pins,
+            _ if self.loading(target) => UI.pins_loading(),
+            Target::EditPins if self.pin_state == PinState::Failed => UI.pins_reload(),
+            Target::EditPins if self.quick == Quick::Editing => UI.finish_pins(),
             Target::Pin(i) => self.label(PINNABLE[i], view),
-            Target::PrimaryButton if self.input.right_primary => UI.primary_right,
-            Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on,
-            Target::Motion if self.motion_stopped => UI.motion_normal,
-            Target::StopMotion if self.motion_stopped => UI.motion_stopped,
+            Target::PrimaryButton if self.input.right_primary => UI.primary_right(),
+            Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on(),
+            Target::Motion if self.motion_stopped => UI.motion_normal(),
+            Target::StopMotion if self.motion_stopped => UI.motion_stopped(),
             Target::TimeZone => match self.region.clock_zone() {
-                Zone::None | Zone::Utc => UI.zone_utc,
-                Zone::Azores => UI.zone_azores,
-                Zone::Western => UI.zone_western,
-                Zone::Central => UI.zone_central,
-                Zone::Eastern => UI.zone_eastern,
+                Zone::None | Zone::Utc => UI.zone_utc(),
+                Zone::Azores => UI.zone_azores(),
+                Zone::Western => UI.zone_western(),
+                Zone::Central => UI.zone_central(),
+                Zone::Eastern => UI.zone_eastern(),
             },
             Target::TextSize => match self.text_percent {
-                125 => UI.text_size_125,
-                150 => UI.text_size_150,
-                200 => UI.text_size_200,
-                _ => UI.text_size_100,
+                125 => UI.text_size_125(),
+                150 => UI.text_size_150(),
+                200 => UI.text_size_200(),
+                _ => UI.text_size_100(),
             },
             Target::BlankTimer => match self.timers.blank_minutes() {
-                0 => UI.blank_never,
-                1 => UI.blank_1,
-                5 => UI.blank_5,
-                15 => UI.blank_15,
-                _ => UI.blank_60,
+                0 => UI.blank_never(),
+                1 => UI.blank_1(),
+                5 => UI.blank_5(),
+                15 => UI.blank_15(),
+                _ => UI.blank_60(),
             },
             Target::LockTimer => match self.timers.lock_minutes() {
-                1 => UI.lock_1,
-                5 => UI.lock_5,
-                15 => UI.lock_15,
-                _ => UI.lock_60,
+                1 => UI.lock_1(),
+                5 => UI.lock_5(),
+                15 => UI.lock_15(),
+                _ => UI.lock_60(),
             },
             _ => target.label(self.theme, view.reduced_motion, view.pointer),
         }
@@ -1399,7 +1451,7 @@ impl Settings {
                     && flow.l.nav == 0
                     && !flow.list
                 {
-                    UI.quick_controls
+                    UI.quick_controls()
                 } else {
                     self.label(target, view)
                 },
@@ -1470,7 +1522,7 @@ impl Settings {
         c.text(
             area.x + (l.sign as i32 + 30) * s,
             area.y + (l.bar as i32 - 44) / 2 * s + 10 * s,
-            UI.settings,
+            UI.settings(),
             bold,
             k.text,
         );
@@ -1498,10 +1550,10 @@ impl Settings {
         }
         if l.group_height > 0 && l.nav != 0 {
             let names = [
-                UI.settings_device,
-                UI.settings_connections,
-                UI.settings_workspace,
-                UI.settings_maintenance,
+                UI.settings_device(),
+                UI.settings_connections(),
+                UI.settings_workspace(),
+                UI.settings_maintenance(),
             ];
             for (row, label) in GROUPS.into_iter().zip(names) {
                 let b = l.bounds(Target::Category(NAVIGATION[row]), row);
@@ -1524,7 +1576,7 @@ impl Settings {
                     } else {
                         l.detail as i32 + 52
                     } * s,
-                UI.no_results,
+                UI.no_results(),
                 body,
                 k.text,
             );
@@ -1554,7 +1606,7 @@ impl Settings {
             // The page that opens the list is a button.
             let opens = navigation && l.nav == 0 && !flow.list;
             let inset = !navigation || opens;
-            if inset || selected {
+            if (inset || selected) && !self.loading(entry.target) {
                 c.rounded_rect(b, 7 * scale, if selected { k.selection } else { k.inset });
             }
             if selected {
@@ -1572,6 +1624,7 @@ impl Settings {
                 _ if entry.icon == Icon::Check => Symbol::Check,
                 Target::Pin(_) => Symbol::Add,
                 Target::Quick => Symbol::Always,
+                _ if self.loading(entry.target) => Symbol::Clock,
                 Target::EditPins if self.quick == Quick::Editing => Symbol::Check,
                 Target::StickyKeys => Symbol::Keyboard,
                 Target::KeepPointer => Symbol::Visible,

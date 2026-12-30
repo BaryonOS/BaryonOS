@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "cdb4b87762df0496256d9a894e073aec5d6a43c9",
+  "branch": "codex/e-ivrs-special",
+  "task": "Borrowed AMD IVHD special-device inventory",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The opt-in parse_with_special_devices constructor returns a complete borrowed inventory of selected IVHD units without adding records to Unit, Ivrs or BootInfo. It preserves full 16-bit source IDs, unit identity, IOAPIC or HPET variety and handle. The existing parser and DMA selection remain unchanged. The new metadata path alone rejects tables over 4096 bytes, unknown selected-unit entries or blocks, reserved special fields and duplicate kind/handle keys before exposing an infallible iterator. Lower IVHD descriptions remain ignored after complete structural validation. Host checks passed 134 tests by default and 133 with smp-legacy-wire, including eleven new API tests covering malformed inputs, selected-type precedence, ambiguity and 503 records at the exact table budget. All-target/all-feature Clippy, formatting and no_std x86_64/ARM64 compile checks passed. Unit remains 120 bytes, Ivrs 976 bytes, standard BootInfo 128 bytes and legacy BootInfo 152 bytes; new records are 8 bytes and the borrowed iterator 40 bytes. Independent AI source review found no blocker; this is not human review. Field interpretation follows AMD IOMMU Specification 48882 revision 3.11 (April 2026), tables 107 and 109, https://docs.amd.com/v/u/en-US/48882_IOMMU. Local evidence is retained under build/e291. No kernel caller, wire change, interrupt-remapping activation, routing permission, DMA grant, native execution or physical acceptance is included. Issue #1857 remains open. Required hosted checks remain pending.",
+  "assessment_basis": "tested_commit"
+}

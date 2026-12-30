@@ -929,9 +929,6 @@
   "not_responding": {
    "text": "Window not responding"
   },
-  "window_unavailable": {
-   "text": "Window unavailable"
-  },
   "switch_unavailable": {
    "text": "Unavailable"
   },
@@ -973,6 +970,9 @@
   },
   "windows_swap": {
    "text": "Swap places"
+  },
+  "windows_choose": {
+   "text": "Choose a window…"
   },
   "windows_beside_none": {
    "text": "No second window"
@@ -1169,7 +1169,32 @@
    "critical": true
   },
   "sign_in_no_chip": {
-   "text": "Sign-in is unavailable. The security chip does not respond.",
+   "text": "The security chip does not respond. Try again or restart.",
+   "critical": true
+  },
+  "sign_in_chip_locked": {
+   "text": "The security chip is locked. Try again in 10 minutes. Do not restart.",
+   "context": "After too many wrong passwords, or during first use when the chip is still locked from earlier attempts",
+   "critical": true
+  },
+  "sign_in_start_changed": {
+   "text": "This computer started in a way that is not approved.",
+   "context": "A start from another release or without approval; no password can work",
+   "critical": true
+  },
+  "sign_in_damaged": {
+   "text": "The sign-in data is damaged or does not fit this computer.",
+   "context": "For this account; another account may still work",
+   "critical": true
+  },
+  "setup_after_restart": {
+   "text": "An update is being tried. Restart, then create your profile.",
+   "context": "First use is refused for now",
+   "critical": true
+  },
+  "drive_silent": {
+   "text": "The drive does not respond.",
+   "context": "Sign-in and first use are not possible",
    "critical": true
   },
   "sign_in_chip_removed": {
@@ -1599,6 +1624,18 @@
   "pins_scope": {
    "text": "Pins last until you lock or sign out."
   },
+  "pins_loading": {
+   "text": "Loading your pins…"
+  },
+  "pins_saved": {
+   "text": "Pins are saved to your account."
+  },
+  "pins_error": {
+   "text": "Could not confirm your pins. Reload to try again."
+  },
+  "pins_reload": {
+   "text": "Reload pins"
+  },
   "choose_pins": {
    "text": "Choose settings to pin or unpin. Values stay unchanged."
   },
@@ -1834,6 +1871,11 @@
   },
   "guest_warning": {
    "text": "VM preview · Screen controls do not secure an account",
+   "critical": true
+  },
+  "sign_in_warning": {
+   "text": "Signing in does not encrypt your files yet",
+   "context": "Security: small line below the sign-in page. It must not promise that files are protected on the disk",
    "critical": true
   },
   "search_actions": {
@@ -2683,10 +2725,6 @@
   "downloads_fetch": {
    "text": "Fetch",
    "context": "Button: get the file from the web address"
-  },
-  "downloads_cancel": {
-   "text": "Cancel",
-   "context": "Button: stop the running download"
   },
   "downloads_save": {
    "text": "Save to Files",

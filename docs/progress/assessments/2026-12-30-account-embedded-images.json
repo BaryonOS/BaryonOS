@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "09b64a34536443e6297dfbd446dfc730432b6fea",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-account-embedded",
+  "task": "Check the embedded ELF contents of each TEST account kernel against its software inventory.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The host matched the complete multiset of embedded ELF digests for the installer, release and recovery in three retained builds and rejected cross-profile substitutions. This comparison does not establish process identity, execution or release authenticity."
+}

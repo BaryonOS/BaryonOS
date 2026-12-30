@@ -473,7 +473,7 @@ fn a_stop_timeout_keeps_both_windows_and_returns_to_session_controls() {
                 )
                 .unwrap());
             assert_eq!(scene.shell.page(), page);
-            assert_eq!(scene.shell.notice(), UI.app_stop_locked);
+            assert_eq!(scene.shell.notice(), UI.app_stop_locked());
         }
     }
     assert_eq!((capture, hover, scene.focused), (Some(1), Some(0), 1));
@@ -624,7 +624,7 @@ fn an_unconfirmed_write_asks_once_and_then_lets_the_session_stop() {
     assert_eq!(scene.shell.page(), Page::Session);
     // A settings service that does not answer must not take the place of the notice.
     scene.shell.settings_tick(100);
-    assert_eq!(scene.shell.notice(), UI.storage_unconfirmed);
+    assert_eq!(scene.shell.notice(), UI.storage_unconfirmed());
     // A double click asks twice before the warning is on the screen, or just after.
     let at = |scene: &mut Scene, now, painted| {
         scene.shell.set_time(now);

@@ -439,8 +439,11 @@ class MarkTests(unittest.TestCase):
         done = [*self.RIGHT, "INSTALLER:DONE"]
         for wrong in ([], ["NVME:INSTALLED"], ["NVME:TARGET"] * 2):
             with self.subTest(wrong=wrong), self.assertRaises(ValueError):
-                ri.said("usb-nvme", [*wrong, *done])
-        self.assertEqual(ri.said("usb-nvme", ["NVME:TARGET", *done]), done)
+                ri.said("usb-nvme", ["USB:SUPPORT:U10", *wrong, *done])
+        for wrong in ([], ["USB:SUPPORT:U1"], ["USB:STARTED"], ["USB:SUPPORT:U10", "USB:STARTED"]):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                ri.said("usb-nvme", [*wrong, "NVME:TARGET", *done])
+        self.assertEqual(ri.said("usb-nvme", ["USB:SUPPORT:U10", "NVME:TARGET", *done]), done)
 
     def test_the_wrong_refusal_does_not_prove_the_requested_fault(self):
         for case in ("foreign-byte", "flush-fails"):

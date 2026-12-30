@@ -1,40 +1,27 @@
-<!-- source: 494475d7 status: ai-verified -->
+<!-- source: 72f51abd status: ai-verified -->
 <header class="wrap app-intro">
-<h1 id="h1">Kan ik al overstappen?</h1>
-<p class="lead">Baryon OS draait in een virtuele testcomputer. Er is nog geen versie beschikbaar voor dagelijks gebruik op je pc.</p>
-<p>Bewaar je huidige installatie. Een geslaagde virtuele proef zegt nog niet of jouw apparatuur werkt.</p>
-<p><a href="/docs/hardware/">Controleer de hardwarevereisten [[i-fwd]]</a></p>
+<h1 id="h1">Wat werkt en wat niet</h1>
+<p class="lead">Baryon OS draait voor tests in virtuele computers. Er is nog geen versie voor dagelijks gebruik op je pc.</p>
+<p>Houd je huidige systeem. Een test in een virtuele computer laat niet zien of het op je eigen apparatuur werkt.</p>
+<p><a href="/docs/hardware/">Eisen aan de hardware [[i-fwd]]</a></p>
 </header>
 <section id="parts" class="chap" aria-labelledby="h-parts">
-<div class="wrap"><div class="say">
-<h2 id="h-parts">Hoe ver is elk onderdeel?</h2>
-<p>De testopname uit QEMU toont Bestanden en Rekenmachine naast elkaar. In de testversie kan Bestanden alle documenten openen en één tabel doorgeven aan Spreadsheets. Die app krijgt dan alleen toegang tot die tabel.</p>
-<p><a href="/docs/testing/#example-2">Bekijk de testopname [[i-fwd]]</a> · <code>native-window-session-net</code> · <a href="https://github.com/BaryonOS/BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f">74c5c8d66</a> · 2026-12-24</p>
-<p>Bij een afzonderlijke proef in een virtuele machine is Baryon OS op een lege virtuele schijf geïnstalleerd en zonder installatiemedium gestart.</p>
-<p>In een testversie met een virtuele beveiligingschip lukte het om een account te maken, opnieuw aan te melden en bewaard werk te heropenen.</p>
-<p>Bij een proef met een beschadigde installatie op een kopie van de virtuele schijf startte Baryon OS vanaf het herstelbeeld zonder naar die schijf te schrijven. Het terughalen van verloren documenten viel buiten de proef.</p>
+<div class="wrap">
+<h2 id="h-parts">De stand per onderdeel</h2>
+<p>Alle resultaten hieronder komen uit virtuele computers. <a href="/docs/testing/#example-2">Bekijk de schermafbeelding van de test [[i-fwd]]</a></p>
+<dl class="home-facts"><div><dt>Installatie</dt><dd>Een USB-medium installeert het systeem op een lege virtuele schijf. Daarna start het vanaf die schijf, zonder het medium. <span class="small">Testverslag <a href="https://github.com/BaryonOS/BaryonOS/pull/1956">#1956</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/1957">#1957</a></span></dd></div><div><dt>Account en aanmelden</dt><dd>Bij de eerste start maak je een account met een wachtwoord. Na afsluiten meld je je opnieuw aan en vind je je opgeslagen document terug. Hiervoor is een beveiligingschip nodig; in de tests was dat een virtuele. <span class="small">Testverslag <a href="https://github.com/BaryonOS/BaryonOS/pull/2044">#2044</a></span></dd></div><div><dt>Bestanden</dt><dd>Tekstdocumenten schrijven, ordenen en doorzoeken, eerdere versies vergelijken en verwijderde documenten terugzetten. Je slaat zelf op. <span class="small">Testverslag <a href="https://github.com/BaryonOS/BaryonOS/pull/1876">#1876</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/2127">#2127</a></span></dd></div><div><dt>Spreadsheets</dt><dd>Eén tabel (CSV) openen vanuit Bestanden, rekenen met formules en opslaan. De app heeft alleen toegang tot die tabel. <span class="small">Testverslag <a href="https://github.com/BaryonOS/BaryonOS/pull/1794">#1794</a>, <a href="https://github.com/BaryonOS/BaryonOS/pull/1991">#1991</a></span></dd></div><div><dt>Bureaublad</dt><dd>Taakbalk, menu, verplaatsbare vensters, licht en donker, grotere tekst en een schermtoetsenbord. Het nieuwe ontwerp zit er nog niet in.</dd></div><div><dt>Talen</dt><dd>24 talen. AI maakte en controleerde de vertalingen; er heeft geen mens naar gekeken.</dd></div><div><dt>Herstel</dt><dd>Met een beschadigd systeembeeld startte de computer vanaf de herstelkopie, zonder naar de schijf te schrijven. Het terughalen van verloren documenten is niet getest. <span class="small">Testverslag <a href="https://github.com/BaryonOS/BaryonOS/pull/2079">#2079</a></span></dd></div><div><dt>Uitgevallen diensten</dt><dd>De diensten voor netwerk, opslag en beeld worden vervangen als ze uitvallen, een beperkt aantal keren. <span class="small">Testverslag <a href="https://github.com/BaryonOS/BaryonOS/pull/1898">#1898</a></span></dd></div><div><dt>Netwerk</dt><dd>De testversie krijgt een netwerkadres in de virtuele computer. Toestemming per app bestaat alleen in proeven.</dd></div><div><dt>AI op je eigen apparaat</dt><dd>Een kleine berekening draaide in een testversie. Er draait nog geen echt AI-model in het systeem.</dd></div></dl>
 <p><a href="https://github.com/BaryonOS/BaryonOS/blob/103fecbbef52bc114bfc0c33d24c040fa07616aa/tools/run_install.py#L357-L408">Herstelproef · 103fecbbef · 2026-12-28</a></p>
-<div id="parts7" class="say">
-<p><b>De kern.</b> De bewezen delen vormen samen nog niet één compleet systeem.</p>
-<p><b>Documenten.</b> Je bewaart nog zelf. Tekst die je niet bewaarde, kan na stroomuitval weg zijn.</p>
-<p><b>Na een storing.</b> Een uitgevallen netwerkdienst wordt vervangen, met een grens aan hoe vaak. Volledig herstel, zoals een release dat nodig heeft, staat nog open.</p>
-<p><b>Bureaublad en vensters.</b> Het nieuwe ontwerp zit er nog niet in.</p>
-<p><b>Netwerk.</b> Dit is getoond in een testversie. Vensters die jou om toestemming vragen, zijn er alleen in proeven.</p>
-<p><b>Instellingen.</b> Of ze bewaard blijven na opnieuw starten, is nog niet volledig aangetoond.</p>
-<p><b>Talen en toetsenbord.</b> Deels geprobeerd in een testcomputer. Geen mens heeft de vertalingen nagekeken.</p>
-<p><b>AI op je eigen apparaat.</b> In een testversie draaide een kleine rekentest. Er draait nog geen echt model in het systeem.</p>
-</div>
-</div></div></section>
+</div></section>
 <section id="left" class="chap wide" aria-labelledby="h-left">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-left">Wat is er nog nodig voor dagelijks gebruik?</h2>
-<p>Zonder datum: iets telt pas als het bewezen is.</p></header>
+<h2 id="h-left">Nog nodig voor dagelijks gebruik</h2>
+<p>Er is geen datum. Een onderdeel telt pas als bewezen is dat het werkt.</p></header>
 <ul class="plates six small">
 <li class="plan">[[i-device]]<b>Echte computers</b></li>
 <li class="plan">[[i-apps]]<b>Apps voor elke dag</b></li>
-<li class="plan">[[i-user]]<b>Aanmelden</b></li>
-<li class="plan">[[i-download]]<b>Veilig installeren</b></li>
+<li class="plan">[[i-user]]<b>Meerdere gebruikers op één computer</b></li>
+<li class="plan">[[i-download]]<b>Installeren op een echte pc</b></li>
 <li class="plan">[[i-lock]]<b>Versleutelde opslag, op meer apparaten</b></li>
 <li class="plan">[[try-undo]]<b>Volledig herstel</b></li>
 <li class="plan">[[v-mb-help]]<b>Bruikbaar voor iedereen</b></li>
@@ -46,7 +33,7 @@
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Hierna</p><a class="go1" href="/docs/privacy/">
-<h2 id="h-next">Wat kan wie over jou zien?</h2><span>Een app, de Assistent, gedeelde opslag en deze site.</span>[[i-fwd]]</a>
+<h2 id="h-next">Wie welke gegevens over je kan zien</h2><span>Een app, de Assistent, gedeelde opslag en deze site.</span>[[i-fwd]]</a>
 <div class="onward">
 <h3>Meer hierover</h3>
 <ul>

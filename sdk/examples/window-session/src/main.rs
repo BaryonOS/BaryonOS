@@ -4,7 +4,9 @@
 #[path = "../../system/src/support.rs"]
 mod support;
 use core::{cell::UnsafeCell, mem::MaybeUninit};
-use nieuw_os_display_client::{wire::Rectangle as NativeRect, DisplayClient, NativeTransport};
+use nieuw_os_display_client::{
+    wire::Rectangle as NativeRect, DisplayClient, FrameToken, NativeTransport,
+};
 use nieuw_os_graphics::{cursor, Rect};
 use nieuw_os_input_client::{
     clipboard as clip, AckOutcome, Binding, Event, Peek, Session as Input,
@@ -29,13 +31,13 @@ use nieuw_os_window_session::{
 };
 use nieuw_os_window_session::{
     app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, OPEN_ANSWER, SHOW_APP, STOP_REFUSED},
-    apps::MAX_APPS,
+    apps::{APP_SLOTS, MAX_APPS},
     boot::{AppEnd, Bootstrap, CONTROL, STARTED_AT},
     clipboard::{
         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
     },
     idle::{CompositorState, Idle, NativeIdle},
-    input::{PrimaryButton, Queue},
+    input::{PrimaryButton, Queue, Shown},
     install::{self, Message, Request as Wish},
     network, quantum, retirement,
     scene::{AckDecision, Damage, Invalid, Scene, MAX_PIXELS},
@@ -91,8 +93,10 @@ impl<T, const N: usize> Kept<T, N> {
 }
 // With its `Result`, so that no second copy of the scene passes over the stack.
 static SCENE: Kept<Result<Scene, Invalid>, 1> = Kept::new();
-static SURFACES: Kept<Receiver, MAX_APPS> = Kept::new();
-static QUEUES: Kept<Queue, MAX_APPS> = Kept::new();
+// WINCOMP1 can describe more slots than this image can open. Scene::with_apps
+// rejects every unlisted slot before these arrays are indexed.
+static SURFACES: Kept<Receiver, { APP_SLOTS.len() }> = Kept::new();
+static QUEUES: Kept<Queue, { APP_SLOTS.len() }> = Kept::new();
 // Bounded per-app inline slots, no allocator. The enum keeps plaintext Outgoing
 // messages structurally separate from the ticket-only clipboard retry state.
 #[allow(clippy::large_enum_variant)]
@@ -223,6 +227,7 @@ fn present(
     backing: &[u32],
     display: &mut DisplayClient<NativeTransport>,
     rect: Rect,
+    frame: Option<&FrameToken>,
 ) -> Result<(), ()> {
     if rect.x < 0 || rect.y < 0 || rect.width > 32 || rect.height > 8 {
         return Err(());
@@ -234,17 +239,78 @@ fn present(
     for (p, b) in colors.iter().zip(bytes[..length].chunks_exact_mut(4)) {
         b.copy_from_slice(&p.to_le_bytes());
     }
-    display
-        .blit(
-            NativeRect {
-                x: rect.x as u32,
-                y: rect.y as u32,
-                width: rect.width as u16,
-                height: rect.height as u16,
-            },
-            &bytes[..length],
-        )
-        .map_err(|_| ())
+    let tile = NativeRect {
+        x: rect.x as u32,
+        y: rect.y as u32,
+        width: rect.width as u16,
+        height: rect.height as u16,
+    };
+    match frame {
+        Some(token) => display.stage_tile(token, tile, &bytes[..length]),
+        None => display.blit(tile, &bytes[..length]),
+    }
+    .map_err(|_| ())
+}
+
+#[derive(Default)]
+struct Presentation {
+    frame: Option<(nieuw_os_window_session::shell::Page, FrameToken)>,
+}
+
+impl Presentation {
+    fn abort(
+        &mut self,
+        display: &mut DisplayClient<NativeTransport>,
+        damage: &mut Damage,
+    ) -> Result<(), ()> {
+        if self.frame.take().is_some() {
+            damage.abort_batch();
+            display.abort_frame().map_err(|_| ())?;
+        }
+        Ok(())
+    }
+
+    fn check_cover(
+        &mut self,
+        scene: &Scene,
+        display: &mut DisplayClient<NativeTransport>,
+        damage: &mut Damage,
+    ) -> Result<(), ()> {
+        if self
+            .frame
+            .as_ref()
+            .is_some_and(|(page, _)| Some(*page) != scene.batch_page())
+        {
+            self.abort(display, damage)?;
+            if scene.needs_full_cover() {
+                damage.mark(Rect::new(0, 0, scene.width, scene.height));
+            }
+        }
+        Ok(())
+    }
+
+    fn publish(
+        &mut self,
+        scene: &Scene,
+        display: &mut DisplayClient<NativeTransport>,
+        damage: &mut Damage,
+    ) -> Result<(), ()> {
+        self.check_cover(scene, display, damage)?;
+        if damage.batch_ready() {
+            if let Some((_, frame)) = self.frame.take() {
+                if display.present_frame(frame).is_err() {
+                    damage.abort_batch();
+                    let _ = display.abort_frame();
+                    return Err(());
+                }
+            }
+            damage.finish_batch();
+        } else if damage.restaging_exhausted() {
+            self.abort(display, damage)?;
+            damage.drain_interrupted();
+        }
+        Ok(())
+    }
 }
 // Everything on the working screen except the amount completed. Only Stop
 // can have focus or be pressed here. Unknown totals have no progress bar.
@@ -292,13 +358,26 @@ fn repaint(
     display: &mut DisplayClient<NativeTransport>,
     damage: &mut Damage,
     count: usize,
+    presentation: &mut Presentation,
 ) -> Result<(), ()> {
     damage.track_title_controls(scene);
+    presentation.check_cover(scene, display, damage)?;
+    if presentation.frame.is_none() {
+        if let Some(page) = scene.batch_page() {
+            if damage.begin_batch() {
+                presentation.frame = Some((page, display.begin_frame().map_err(|_| ())?));
+            }
+        }
+    }
     for _ in 0..count {
         let Some(rect) = damage.next_tile() else {
             break;
         };
-        present(scene, backing, display, rect)?;
+        let token = presentation.frame.as_ref().map(|(_, token)| token);
+        if present(scene, backing, display, rect, token).is_err() {
+            presentation.abort(display, damage)?;
+            return Err(());
+        }
     }
     Ok(())
 }
@@ -505,6 +584,12 @@ fn run() -> ! {
             .shell
             .connect_settings(link.pid, link.epoch, SETTINGS_TIMEOUT_TICKS, tick());
     }
+    #[cfg(feature = "sign-in")]
+    let mut pins = nieuw_os_window_session::personal_pins::PersonalPins::new(
+        nieuw_os_sdk_runtime::preferences::Native {
+            word: support::word,
+        },
+    );
     let mut projects = boot.projects.map(|link| link.service);
     if let Some(service) = projects {
         scene.shell.connect_projects(service.pid());
@@ -579,7 +664,7 @@ fn run() -> ! {
     damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
     // Complete the initial trusted frame before declaring compositor readiness.
     while let Some(rect) = damage.next_tile() {
-        present(scene, backing, &mut display, rect).unwrap_or_else(|_| fail(13));
+        present(scene, backing, &mut display, rect, None).unwrap_or_else(|_| fail(13));
         if (rect.y as u32).is_multiple_of(64) {
             let _ = native::yield_now();
         }
@@ -590,6 +675,7 @@ fn run() -> ! {
     support::put(472, 1);
     let mut opened = false;
     let mut io = NativeIpc;
+    let mut presentation = Presentation::default();
     let mut pending_slots: [PendingReply; MAX_APPS] = core::array::from_fn(|_| None);
     let pending = &mut pending_slots[..boot.app_count];
     let mut close_requests = CloseRequests::default();
@@ -608,7 +694,7 @@ fn run() -> ! {
     let mut quantum_results = 0u64;
     let mut clock_tick = tick();
     // Nothing delivered yet: apps may have kept a value from a previous compositor.
-    let mut appearance = None;
+    let mut appearance: Option<Shown> = None;
     // Both existing clock samples must revoke old input before delivering
     // replies. Repaint itself can take the turn across the deadline.
     macro_rules! lock_if_idle {
@@ -1198,6 +1284,12 @@ fn run() -> ! {
             changed |= SIGN_IN
                 .0
                 .pump(turn_now.saturating_mul(10), &mut scene.shell);
+            let binding = nieuw_os_sdk_runtime::preferences::Transport::binding(
+                &mut nieuw_os_sdk_runtime::preferences::Native {
+                    word: support::word,
+                },
+            );
+            changed |= scene.shell.update_personal_pins(&mut pins, binding);
         }
         if let Some(link) = boot.settings {
             changed |= scene.shell.settings_tick(turn_now);
@@ -1303,18 +1395,35 @@ fn run() -> ! {
         }
         // Only a confirmed, shown setting can reach app presentation.
         if let Some(shown) = scene.look_change(appearance, &mut damage) {
-            for queue in queues.iter_mut() {
-                queue
-                    .push_look(shown, appearance)
-                    .unwrap_or_else(|_| fail(43));
-            }
+            scene
+                .push_look(&mut queues[..], shown, appearance, tick(), &mut damage)
+                .unwrap_or_else(|_| fail(43));
             appearance = Some(shown);
         }
+        for (index, surface) in surfaces.iter().enumerate() {
+            scene.follow_restyle(index, surface.completed_frame(), tick(), &mut damage);
+        }
         scene.appear(tick(), &mut damage);
-        repaint(scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
-        // Deadlines in this pass use one non-decreasing time taken here, so a
-        // staged tile can expire at most one ingress batch late or early.
+        repaint(
+            scene,
+            backing,
+            &mut display,
+            &mut damage,
+            32,
+            &mut presentation,
+        )
+        .unwrap_or_else(|_| fail(25));
+        // A cover that became due while staging supersedes the unpublished frame.
+        let before_present = tick();
+        lock_if_idle!(before_present);
+        presentation
+            .publish(scene, &mut display, &mut damage)
+            .unwrap_or_else(|_| fail(25));
+        // Include display copy time in the original reply and idle deadlines.
         let now = tick();
+        if now != before_present {
+            lock_if_idle!(now);
+        }
         if !damage.has_pending() {
             scene.question_painted(now);
             if scene.shell.shuts_down(installer_drawn.0)
@@ -1328,7 +1437,6 @@ fn run() -> ! {
                 );
             }
         }
-        lock_if_idle!(now);
         for index in 0..scene.active_count() {
             if let Some(to) = boot.apps[index]
                 .surface_reply
@@ -1365,6 +1473,20 @@ fn run() -> ! {
                 );
             }
         }
+        // An app that sleeps hears once that something waits; it then asks as always. An end of
+        // the app shows at its next answer, so only a full queue counts here.
+        for (index, queue) in queues.iter_mut().enumerate() {
+            let Some(to) = boot.apps[index]
+                .input_reply
+                .filter(|_| queue.must_wake(scene.keyboard_focus_visible(index)))
+            else {
+                continue;
+            };
+            let message = Outgoing::new(wire::WAKE_TAG, &[]).unwrap_or_else(|_| fail(32));
+            if !io.send(to, &message).is_err_and(|e| e.is_again()) {
+                queue.woken();
+            }
+        }
         for _ in 0..16 {
             let message = match io.receive(boot.ingress) {
                 Ok(m) => m,
@@ -1385,6 +1507,9 @@ fn run() -> ! {
                 && message.tag() == CONTROL
                 && message.payload() == [5]
             {
+                presentation
+                    .abort(&mut display, &mut damage)
+                    .unwrap_or_else(|_| fail(25));
                 clipboard.clear(queues).unwrap_or_else(|_| fail(39));
                 for reply in pending.iter_mut() {
                     *reply = None;
@@ -1404,6 +1529,9 @@ fn run() -> ! {
                 if message.payload() == SESSION_LOCKED {
                     opened = false;
                     // Not a second time after a lock of the person: that asked for this one.
+                    presentation
+                        .abort(&mut display, &mut damage)
+                        .unwrap_or_else(|_| fail(25));
                     if scene.session_locked() {
                         damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
                     }
@@ -1582,6 +1710,7 @@ fn run() -> ! {
                     surfaces[index] = Receiver::new(boot.apps[index].pid, geometry, 200)
                         .unwrap_or_else(|_| fail(10));
                     queues[index].renew();
+                    scene.restart_frames(index);
                 }
             }
             if message.tag() == clip::TAG {
@@ -1623,6 +1752,11 @@ fn run() -> ! {
                 }
                 continue;
             }
+            if message.tag() == wire::TAG
+                && queues[index].sleep(message.sender(), message.payload())
+            {
+                continue;
+            }
             let (tag, payload, to) = if message.tag() == sur::TAG {
                 let reply = if let Some(reply) =
                     surfaces[index].expire(now).unwrap_or_else(|_| fail(30))
@@ -1641,18 +1775,25 @@ fn run() -> ! {
                                     let damaged = scene
                                         .copy_tile(index, rect, pixels, backing)
                                         .map_err(|_| ())?;
-                                    if scene.size_is_bound(index) {
+                                    if scene.restyle_tile(index, now) || scene.size_is_bound(index)
+                                    {
                                         // Not on screen before the whole frame is there.
                                         return Ok(());
                                     }
                                     if scene.switcher_is_open() {
                                         damage.mark(scene.switcher_preview(index).map_err(|_| ())?);
                                     }
-                                    present(scene, backing, &mut display, damaged)
+                                    // A large desktop frame can outlast the SUR reply deadline.
+                                    // Restore its damage before submitting this tile directly.
+                                    if presentation.frame.is_some() {
+                                        presentation.abort(&mut display, &mut damage)?;
+                                        damage.drain_interrupted();
+                                    }
+                                    present(scene, backing, &mut display, damaged, None)
                                 })
                                 .unwrap_or_else(|_| fail(30))
                             else {
-                                // A deferred batch tile: blitted, no reply until
+                                // A deferred batch tile: copied, no reply until
                                 // the batch's closing tile.
                                 commits += 1;
                                 continue;
@@ -1684,7 +1825,13 @@ fn run() -> ! {
                     surface_reply,
                 )
             } else if message.tag() == wire::TAG {
-                let reply = match queues[index].handle(message.sender(), message.payload()) {
+                let reply = match scene.answer_input(
+                    index,
+                    &mut queues[index],
+                    (message.sender(), message.payload()),
+                    surfaces[index].frame(),
+                    now,
+                ) {
                     Ok(r) => r,
                     Err(_) => {
                         rejected += 1;
@@ -1702,9 +1849,6 @@ fn run() -> ! {
             };
             let _ = tag;
             pending[index] = Some(ReplyWork::Message(to, payload, now));
-            // A COMMIT response exists only after the validated backing copy
-            // and real DisplayClient write above. Do not defer that ACK behind
-            // the next input RPC/main-loop yield when its queue is writable.
             if flush_reply(
                 index,
                 now,
@@ -1788,7 +1932,7 @@ fn run() -> ! {
         for (at, v) in [
             (400, 1),
             (408, received),
-            // From SUR1 version 2 on, COMMITS counts blitted tiles, including
+            // From SUR1 version 2 on, COMMITS counts backing copies, including
             // deferred tiles of a batch that later fails: not confirmed tiles.
             (416, commits),
             (424, input_events),

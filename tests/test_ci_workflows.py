@@ -736,11 +736,41 @@ tar() { echo extracted; exit 99; }
         # #730 (run 46891930968) exceeded the old 4 MiB cap (main was already 4,168,034 bytes);
         # one byte over it must now be retained.
         self.assert_coverage_report_retained("Rust", 4 * 1024 * 1024 + 1, 6 * 1024 * 1024)
-        # The report leaves the step without indentation, which was over a third of it.
+        # The report leaves the step without indentation and without the methods, whose lines are
+        # also in their class. Every line of a class stays (#1837).
         report = "build/coverage-raw/rust-cobertura.xml"
         run, = (step["run"] for step in self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
                 if f"--output-path {report}" in step.get("run", ""))
-        self.assertLess(run.index(f"--output-path {report}"), run.index(f"sed -i 's/^ *//' {report}"))
+        shorten, = (line.strip() for line in run.splitlines() if line.strip().startswith("sed -i"))
+        self.assertTrue(shorten.endswith(f" {report}"))
+        self.assertLess(run.index(f"--output-path {report}"), run.index(shorten))
+        full = """<class filename="a.rs">
+                    <methods>
+                        <method name="one">
+                            <lines>
+                                <line hits="1" number="2"/>
+                            </lines>
+                        </method>
+                        <method name="two">
+                            <lines>
+                            </lines>
+                        </method>
+                        <method name="three"/>
+                    </methods>
+                    <lines>
+                        <line hits="1" number="2"/>
+                        <line hits="0" number="3"/>
+                    </lines>
+                </class>
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, report)
+            path.parent.mkdir(parents=True)
+            path.write_text(full)
+            subprocess.run(["bash", "-euc", shorten], cwd=directory, check=True)
+            self.assertEqual(path.read_text().split("\n"), [
+                '<class filename="a.rs">', "<methods>", '<method name="three"/>', "</methods>", "<lines>", '<line hits="1" number="2"/>',
+                '<line hits="0" number="3"/>', "</lines>", "</class>", ""])
 
     def test_net_tls_feature_suites_run_in_the_hosted_gate(self):
         """p3-test suites (loopback, TLS1) exist only behind the feature; without these steps no gate runs them."""
@@ -1359,7 +1389,7 @@ tar() { echo extracted; exit 99; }
         steps = job["steps"]
         setup, = (step for step in steps if step.get("uses") == "./.github/actions/setup-qemu")
         self.assertEqual(setup["with"]["swtpm"], "true")
-        account, = (step for step in steps if "tools/run_installer_service.py" in step.get("run", ""))
+        account, = (step for step in steps if "run_installer_service.py --account" in step.get("run", ""))
         self.assertEqual(job["env"]["NOS_QEMU_ACCEL"], "kvm")
         self.assertEqual(account["if"], "${{ !cancelled() }}")
         self.assertFalse(account.get("continue-on-error"))
@@ -1392,7 +1422,7 @@ tar() { echo extracted; exit 99; }
 
     def test_nightly_account_inventory_failure_stops_before_boot(self):
         job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["desktop"]
-        account, = (step for step in job["steps"] if "tools/run_installer_service.py" in step.get("run", ""))
+        account, = (step for step in job["steps"] if "run_installer_service.py --account" in step.get("run", ""))
         script = """python3() {
     case "$*" in
         *--build) return 0 ;;
@@ -1406,6 +1436,25 @@ tar() { echo extracted; exit 99; }
                                     env=dict(os.environ, RUNNER_TEMP=root), capture_output=True)
         self.assertEqual(result.returncode, 42, result.stderr)
         self.assertEqual(result.stdout, b"")
+
+    def test_nightly_repeats_the_nvme_refusals_and_a_part_of_the_power_cuts(self):
+        job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["desktop"]
+        trial, = (step for step in job["steps"] if "--night" in step.get("run", ""))
+        self.assertEqual(trial["if"], "${{ !cancelled() }}")
+        self.assertFalse(trial.get("continue-on-error"))
+        # Not the directory of the account image: that is another build.
+        self.assertEqual(trial["env"]["NOS_BUILD_DIR"], "${{ github.workspace }}/build/n")
+        roms = '--bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"'
+        self.assertEqual(trial["run"].splitlines(), [
+            f"python3 -B -u tools/run_installer_service.py --build {roms}",
+            "python3 -B -u tools/run_installer_service.py --target nvme-bridge "
+            f'--night "$GITHUB_RUN_NUMBER" --timeout 900 {roms}'])
+        upload, = (step for step in job["steps"] if step.get("uses") == "./.github/actions/preserve-evidence")
+        self.assertLess(job["steps"].index(trial), job["steps"].index(upload))
+        for key in ("path", "required-paths"):
+            self.assertIn("build/n/run/installer-kernel/service.json", upload["with"][key].splitlines())
+        # service-<id>/<case>/start-<name>-serial.txt
+        self.assertIn("build/n/run/installer-kernel/*/*/*serial.txt", upload["with"]["path"].splitlines())
 
     def test_nightly_unlock_and_digest_preserve_their_reports(self):
         apps = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["apps"]
@@ -1874,7 +1923,11 @@ python3() {
         concurrency = self.workflows[".github/workflows/codeql.yml"]["concurrency"]
         self.assertEqual(concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}")
         # One pending run per group: a shared main group would still drop queued main scans.
-        self.assertIn("(github.event_name == 'push' && github.sha)", concurrency["group"])
+        # The queue can reuse a ref for a different commit while the old scan still runs.
+        self.assertEqual(concurrency["group"],
+                         "${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || "
+                         "(github.event_name == 'push' && github.sha) || "
+                         "github.ref }}${{ github.event_name == 'merge_group' && github.sha || '' }}")
 
     def test_codeql_premerge_filter_leaves_out_only_consistency_counts(self):
         """Pre-merge scans may skip CodeQL's own counts, never a security query; main skips nothing."""
@@ -2175,6 +2228,9 @@ sudo() { echo install; }
         self.assertIn("run run_installer_kernel i ", script)
         evidence, = [s["with"] for s in readonly["steps"] if s.get("uses") == "./.github/actions/preserve-evidence"]
         self.assertIn("build/run/window_*/*-report.json", evidence["path"].splitlines())
+        screen = "build/run/window_sheets/run/window-sheets-*/failed-screen.png"
+        self.assertIn(screen, evidence["path"].splitlines())
+        self.assertNotIn(screen, evidence["required-paths"].splitlines())
         workspace, env, _, _, combination = self.window_evidence_fixture("qsim")
         inputs = dict(self.window_evidence_callers(workspace, env, combination))["final"]
         report = "build/run/key/test-window-session-key-gates-report.json"
@@ -2326,15 +2382,21 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         cargo = command.index("cargo")
         self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]), CHECKED_HOST_PROFILE)
         self.assertEqual(command[cargo:cargo + 5], ["cargo", "+1.100.0", "llvm-cov", "nextest", "--locked"])
-        # The runner must see all packages without default filters, config overrides or retries.
+        # The only override changes order. All packages still run without default filters or retries.
         packages = command[cargo + 5:command.index("--cobertura")]
         self.assertEqual(packages[::2], ["-p"] * len(packages[1::2]))
         clippy, = (shlex.split(line) for line in lines if "clippy --locked -p boot-protocol" in line)
         self.assertEqual(packages, clippy[clippy.index("--locked") + 1:clippy.index("--all-targets")])
         self.assertIn("config=$(mktemp --suffix=.toml)", step["run"])
+        marker = """cat >"$config" <<'PRIORITY'"""
+        self.assertIn(marker, step["run"])
+        config = step["run"].split(marker, 1)[1].split("\nPRIORITY", 1)[0]
+        self.assertEqual(tomllib.loads(config), {"profile": {"default": {"overrides": [
+            {"filter": "package(=update-core) | package(=volume-core)", "priority": 1},
+        ]}}})
         self.assertEqual(command[command.index("--cobertura"):], [
             "--cobertura", "--output-path", "build/coverage-raw/rust-cobertura.xml",
-            "--config-file", "$config", "--user-config-file", "$config", "--ignore-default-filter",
+            "--config-file", "$config", "--user-config-file", "none", "--ignore-default-filter",
             "--test-threads=4", "--retries", "0", "--no-fail-fast", "--status-level", "skip", "--no-tests=fail",
         ])
         # tests/crash.rs is compiled out of the coverage run, so this step must run it with the same checks.
@@ -2912,6 +2974,8 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 mandatory = {job["id"] for job in ci["job"]
                              if job["class"] == "core" and job["activation"] == "automatic"}
                 self.assertLessEqual(set(core), mandatory)
+                required = {job["id"] for job in ci["job"] if job.get("ruleset_required")}
+                self.assertEqual(required, set(core))
                 scan, = [entry for entry in catalogue["workflow"] if entry["path"] == ".github/workflows/codeql.yml"]
                 self.assertLessEqual({"pull_request", "merge_group"}, set(scan["events"]))
                 analyze, = [job for job in scan["job"] if job["id"] == "analyze"]
@@ -3013,6 +3077,8 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         #494 phase 5 C2 (N12): a pull_request filter is METADATA or, for exactly the
         backstopped native workflows, NONNATIVE; a push filter is always METADATA."""
         filtered, nonnative, skipping = 0, set(), set()
+        site_workflows = NONNATIVE_WORKFLOWS - {"nas-core", "native-system"}
+        site = ["tests/test_pages_site.py"]
         desktop = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))["policy"]["unrelated"]["desktop"]
         for path, workflow in self.workflows.items():
             for event in ("pull_request", "push"):
@@ -3020,6 +3086,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 if isinstance(trigger, dict) and "paths-ignore" in trigger:
                     filtered += 1
                     with self.subTest(path=path, event=event):
+                        if event == "pull_request" and Path(path).stem in site_workflows:
+                            self.assertEqual(trigger["paths-ignore"][-1:], site)
+                            trigger = {"paths-ignore": trigger["paths-ignore"][:-1]}
                         if event == "pull_request" and trigger["paths-ignore"][-len(desktop):] == desktop:
                             skipping.add(Path(path).stem)
                             trigger = {"paths-ignore": trigger["paths-ignore"][:-len(desktop)]}
@@ -3036,7 +3105,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         # A job of a workflow that skips the desktop checks its own build output for it
         # (ADR-CI-PR-SELECTION-20261223); only jobs that build nothing are left out.
         self.assertEqual(skipping, DESKTOP_SKIPPING_WORKFLOWS)
-        for stem in sorted(skipping):
+        for stem in sorted(skipping | site_workflows):
             for job_id, job in self.workflows[f".github/workflows/{stem}.yml"]["jobs"].items():
                 with self.subTest(workflow=stem, job=job_id):
                     steps = yaml.safe_dump(job["steps"])
@@ -3062,7 +3131,8 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                         backstopped.add(Path(entry["path"]).stem)
                         self.assertEqual(push, {"branches": ["main"], "paths-ignore": METADATA_PATHS_IGNORE})
                 else:
-                    skipped = desktop if Path(entry["path"]).stem in skipping else []
+                    stem = Path(entry["path"]).stem
+                    skipped = (desktop if stem in skipping else []) + (site if stem in site_workflows else [])
                     self.assertIn(trigger["paths-ignore"],
                                   (METADATA_PATHS_IGNORE + skipped, NONNATIVE_PATHS_IGNORE + skipped))
         self.assertEqual(allowlists, {"reproducibility", "storage-resilience", "volume-acceptance"})
@@ -3486,6 +3556,43 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             report = f"build/window-session-ci/{case}/test-window-session-{case}-report.json"
             self.assertIn(report, upload["with"]["path"])
             self.assertIn(report, upload["with"]["required-paths"])
+
+    def test_project_builds_overlap_but_both_must_pass_before_the_first_boot(self):
+        steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["steps"]
+        step = next(s for s in steps if "tools/run_window_projects.py" in s.get("run", ""))
+        fixture = r'''
+python3() {
+    local profile="${NOS_BUILD_DIR##*/}"
+    [[ "$NOS_BUILD_DIR" == "$GITHUB_WORKSPACE/build/window-session-ci/$profile" &&
+       "$NOS_TARGET_DIR" == "$GITHUB_WORKSPACE/target/window-session-ci-$profile" &&
+       "$CARGO_TARGET_DIR" == "$NOS_TARGET_DIR-host" && "$CARGO_NET_OFFLINE" == true ]] || return 41
+    if [[ "$*" == *"tools/build.py --kernel-feature test-window-session-$profile" ]]; then
+        [[ "$CARGO_BUILD_JOBS" == 2 ]] || return 42
+        touch "$profile.build"
+        for i in {1..100}; do [[ -f projects.build && -f projects-end.build ]] && break; sleep 0.02; done
+        [[ -f projects.build && -f projects-end.build ]] || return 43
+        [[ "$FAIL" != "$profile" ]] || return 19
+        touch "$profile.done"
+    else
+        [[ "$*" == *tools/run_window_projects.py* && -f projects.done && -f projects-end.done ]] || return 44
+        echo "$profile" >> boots
+        [[ "$FAIL" != "boot-$profile" ]] || return 20
+    fi
+}
+'''
+        for fail in ("none", "projects", "projects-end", "boot-projects", "boot-projects-end"):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as root:
+                env = dict(PATH=os.environ["PATH"], GITHUB_WORKSPACE=root, CI_EVIDENCE_DIR=root, FAIL=fail)
+                result = subprocess.run(["bash", "-eo", "pipefail", "-c", fixture + step["run"]],
+                                        cwd=root, env=env, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 0 if fail == "none" else 20 if fail.startswith("boot-") else 19,
+                                 result.stderr)
+                boots = Path(root) / "boots"
+                if fail in ("projects", "projects-end"):
+                    self.assertFalse(boots.exists())
+                else:
+                    expected = ["projects"] if fail == "boot-projects" else ["projects", "projects-end"]
+                    self.assertEqual(boots.read_text().splitlines(), expected)
 
     def test_the_image_sbom_runs_on_the_product_image_and_stays_private(self):
         """R03 item 3 and A-R6: the product image gets an SBOM; only its digest is published."""
@@ -4586,25 +4693,43 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         job = "normal-and-package"
         steps = self.jobs[job]["steps"]
         step = self.step(job, "--case settings-full")
+        self.assertIs(step, self.step(job, "--case relink"))
+        self.assertEqual(step["timeout-minutes"], "12")
         self.assertIn("matrix.scale == 1", step["if"])
         self.assertLess(steps.index(self.step(job, "--case settings-unavailable")), steps.index(step))
         self.assertLess(steps.index(step), steps.index(self.step(job, "tools/package_windows_qemu.py")))
         self.assertNotIn("continue-on-error", step)
         fixture = r'''
+nice() {
+    [[ "$1 $2 $3" == "-n 10 python3" && "$CARGO_BUILD_JOBS" == 2 ]] || return 43
+    shift 2
+    BACKGROUND_BUILD=1 "$@"
+}
 python3() {
     case "$*" in
+        *"--kernel-feature test-window-session-net-relink"*) role=relink_build ;;
+        *"--case relink"*) role=relink ;;
         *"--case settings-full"*) role=full ;;
         *tools/run_session_stop.py*) role=stop ;;
         *"--case settings-write-fail"*) role=fault ;;
         *"--kernel-feature test-window-session-net-settings-fault"*) role=build ;;
         *) return 42 ;;
     esac
+    case "$role" in
+        build|relink_build) [[ "$BACKGROUND_BUILD" == 1 ]] || return 44 ;;
+        *) [[ -z "$BACKGROUND_BUILD" ]] || return 45 ;;
+    esac
     printf '%s\n' "$NOS_BUILD_DIR" "$NOS_TARGET_DIR" "$CARGO_TARGET_DIR" > "$role"
+    # The relink build must overlap the product checks, and its status must be joined.
+    if [[ "$role" == relink_build || "$role" == full ]]; then
+        for i in {1..100}; do [[ -e full && -e relink_build ]] && break; sleep 0.02; done
+        [[ -e full && -e relink_build ]] || return 41
+    fi
     if [[ "$FAIL" == both && "$role" == fault ]]; then return 20; fi
     if [[ "$role" == "$FAIL" || ( "$FAIL" == both && "$role" == full ) ]]; then return 19; fi
 }
 '''
-        for fail in ("none", "full", "stop", "build", "fault", "both"):
+        for fail in ("none", "full", "stop", "build", "fault", "relink_build", "relink", "both"):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 env = dict(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, CI_EVIDENCE_DIR=directory,
@@ -4616,6 +4741,14 @@ python3() {
                     self.assertIn(b"settings-full=19 settings-write-fail=20", result.stdout)
                 for role in ("full", "stop"):
                     self.assertEqual((root / role).read_text().splitlines(), ["normal", "target", "host"])
+                relink = (root / "relink_build").read_text().splitlines()
+                self.assertEqual(relink, [str(root / name) for name in (
+                    "build/window-session-ci/net-relink", "target/window-session-ci-net-relink",
+                    "target/window-session-ci-net-relink-host")])
+                if fail == "relink_build":
+                    self.assertFalse((root / "relink").exists())
+                else:
+                    self.assertEqual((root / "relink").read_text().splitlines(), relink)
                 paths = (root / "build").read_text().splitlines()
                 self.assertTrue(all("net-settings-fault" in p for p in paths))
                 if fail == "build":
@@ -5177,6 +5310,8 @@ class NativeCoreOnlyClosureTests(unittest.TestCase):
             checked.add(f"{stem}#{job['id']}")
             with self.subTest(job=f"{stem}#{job['id']}"):
                 self.assertEqual(self.violations(reached, job.get("inputs", [])), [])
+                if "site" in entry["trigger"]["pull_request"].get("unrelated", []):
+                    self.assertNotIn("tests/test_pages_site.py", reached)
                 if self.violations(reached, []):
                     users.add(stem)
                     self.assertNotIn(stem, NONNATIVE_WORKFLOWS)
@@ -5981,7 +6116,7 @@ class MergeGroupGateTests(unittest.TestCase):
                 self.assertNotIn(record["class"], ("core", "publication"))
                 self.assertFalse(record.get("ruleset_required", False))
                 self.assertNotIn(self.workflows[key[0]]["jobs"][key[1]].get("name", key[1]),
-                                 ("host-quality", "qemu-smoke", "merge-hold"))
+                                 ("host-quality", "qemu-smoke", "merge-hold", "privacy-commits", "host-components"))
         required = {key for key, record in records.items() if record.get("ruleset_required")}
         self.assertTrue(required)
         self.assertFalse({path for path, _ in required} & self.gated)

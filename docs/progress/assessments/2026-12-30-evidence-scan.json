@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "494a7d730735981b9e36e28681ea654a7d3f538b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/f-evidence-scan-30",
+  "task": "Distribute privacy rules over complete large evidence texts on Linux runners with at least four CPUs.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The scanner uses the same rule tables, complete inputs, reporting levels and upload decision. No product acceptance is inferred from host timings."
+}
