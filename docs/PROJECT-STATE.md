@@ -1,5 +1,28 @@
 # Current project status
 
+## Initial Settings read after delayed volume readiness — 30 December 2026
+
+The initial Settings GET could report unavailable before the volume mounted and
+never be repeated. The client now retries that initial read at the existing read
+interval, using a fresh request identity. Unavailable remains visible until a
+matching service confirmation; confirmed records and refused sends stop retries.
+SET requests are never replayed. Authentication, account binding, IPC, storage
+formats and admission limits are unchanged.
+
+Runtime `0dbdd706b8b6` passes 899 window-session host tests (two existing ignores),
+Clippy and formatting. The regression fails on the previous implementation.
+Combined KVM TEST candidate `155d95d14dd1` passes USB-to-NVMe account installation,
+two medium-free cold saves and recovery/refusal. Both cold starts show unavailable,
+then volume readiness and a confirmed defaulted read with the unavailable flag
+cleared. Manifest-matched release and recovery compositors use 1933/2016 pages.
+An existing saved SET1 record and hosted integration remain pending; these runs
+do not establish per-account preference isolation or hardware acceptance.
+See the [assessment](progress/assessments/2026-12-30-settings-initial-read.json).
+
+The preceding display and preferences deliveries are verified on main at
+`d9351e632379` (#2182) and `58e694ba8ea4` (#2164), respectively. Their source-bound
+flash and leaf-loss evidence remains separate from this Settings change.
+
 ## Preferences and accepted UI catalog integration — 30 December 2026
 
 The actual preferences queue conflict is resolved by a normal join of accepted
