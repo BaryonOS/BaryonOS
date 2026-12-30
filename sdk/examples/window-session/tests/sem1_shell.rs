@@ -1303,15 +1303,15 @@ fn window_pair_chooser_names_the_actual_peer_and_uses_its_announced_bounds() {
                 }
             }
         }
+        if height == 720 {
+            assert!(rows[2].states.contains(States::ENABLED));
+        }
         let sheets = rows[2].bounds;
         if height == 500 {
             menu_tap(&mut scene, &mut damage, press(Down));
             menu_tap(&mut scene, &mut damage, press(Enter));
             assert!(find(&nodes(&scene), sem1::WINDOW_MENU_PAIR + 3).is_some());
             assert_eq!(scene.take_size_request(|_| true), None);
-        }
-        if height == 720 {
-            assert!(rows[2].states.contains(States::ENABLED));
         }
         let mut escape = press(Escape);
         for action in [KeyAction::Press, KeyAction::Repeat, KeyAction::Release] {
