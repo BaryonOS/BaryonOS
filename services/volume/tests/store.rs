@@ -799,17 +799,28 @@ fn a_power_cut_at_every_write_of_a_repair_ends_in_the_same_repair() {
         }
     };
     let (mut again, mut done) = (0, 0);
+    // Recovery starts from the complete sector map alone. Bound retained images to a small batch.
+    let mut checked = std::collections::BTreeMap::new();
     cuts(&disk, action, |image| {
-        let mut disk = Sparse::of(image);
-        let mut store = open(&mut disk);
-        if store.health() == Health::Good {
+        if checked.len() == 16 {
+            checked.clear();
+        }
+        let good = checked.entry(image).or_insert_with_key(|image| {
+            let mut disk = Sparse::of(image.clone());
+            let mut store = open(&mut disk);
+            let good = store.health() == Health::Good;
+            if !good {
+                assert!(save(&mut store, &mut disk, 1, 1, b"x").is_err());
+                repair(&mut store, &mut disk).unwrap();
+            }
+            assert_lost_page_repaired(&mut store, &mut disk);
+            good
+        });
+        if *good {
             done += 1;
         } else {
             again += 1;
-            assert!(save(&mut store, &mut disk, 1, 1, b"x").is_err());
-            repair(&mut store, &mut disk).unwrap();
         }
-        assert_lost_page_repaired(&mut store, &mut disk);
     });
     assert!(again > 100 && done > 0, "{again} {done}");
 }
