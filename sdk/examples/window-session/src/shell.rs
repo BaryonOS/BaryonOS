@@ -3027,7 +3027,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             status
         } else if self.closed[index] {
             UI.closed()
-        } else if self.hidden[index] {
+        } else if self.minimized(index) {
             UI.minimized()
         } else {
             UI.switch_open()

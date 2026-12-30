@@ -213,7 +213,7 @@ impl Switcher {
     fn status(self, index: usize, scene: &Scene) -> &'static str {
         if scene.retired[index] {
             UI.switch_unavailable()
-        } else if scene.shell.hidden[index] {
+        } else if scene.shell.minimized(index) {
             UI.minimized()
         } else if self.selected == Some(index) {
             UI.switch_selected()
