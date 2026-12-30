@@ -768,6 +768,31 @@
    "source": "69bd26bc",
    "status": "ai-verified"
   },
+  "kept_title": {
+   "text": "Instab test mhux issejvjat",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "L-app Fajls waqfet qabel ma dan ġie ssejvjat. Ir-rimi ma jistax jitreġġa' lura.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "Il-fajl issejvjat inbidel wara. Ir-rimi ma jistax jitreġġa' lura.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Dan it-test m'għandux fajl issejvjat. Ir-rimi ma jistax jitreġġa' lura.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Armi t-test",
+   "source": "fc549041",
+   "status": "ai-verified"
+  },
   "fs_unreadable_name": {
    "text": "Isem li ma jinqarax",
    "source": "b46c42ed",
@@ -1713,6 +1738,26 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Inbeda wara aġġornament",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "Wara l-aġġornament",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "Baryon OS ġie aġġornat.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Meta tidħol, l-aġġornament jinżamm.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Ħriġt mill-kont",
    "source": "80c6e7ca",
@@ -2291,6 +2336,106 @@
   "network_time_left": {
    "text": "Indirizz validu għal",
    "source": "5b762ad5",
+   "status": "ai-verified"
+  },
+  "no_input": {
+   "text": "L-ebda tastiera jew maws ma jaħdem",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "Baryon OS ma sab l-ebda tastiera jew maws li jista' juża.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Qabbad tastiera jew maws direttament ma' dan il-kompjuter. Imbagħad dan l-iskrin jingħalaq waħdu.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "Biex titfi l-kompjuter, żomm il-buttuna tal-qawwa magħfusa sakemm l-iskrin jiskura.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "Il-USB huwa mitfi. Baryon OS jixgħel il-USB biss meta l-kompjuter jista' jżomm l-apparati USB barra mill-memorja tiegħu.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "M'hemm xejn li tista' tibdel issa. Verżjoni aktar tard ta' Baryon OS tista' tappoġġja dan il-kompjuter.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "Il-USB mitfi. Ara għaliex fl-Issettjar.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "Il-USB huwa mitfi. Ir-raġuni mhix magħrufa.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Dan il-kompjuter ma joffrix dik il-protezzjoni. Tista' tkun mitfija, jew tista' tkun nieqsa.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Iftaħ l-issettjar tal-kompjuter (firmware) u ixgħel VT-d għal Intel, jew IOMMU għal AMD. Jekk ma ssibhiex, staqsi lill-manifattur tal-kompjuter.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS għadu ma jafx il-protezzjoni f'dan il-kompjuter.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "F'dan il-kompjuter il-USB jista' jaqsam dik il-protezzjoni mal-iskrin. Baryon OS għadu ma jistax jifridhom.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "Il-firmware ta' dan il-kompjuter iżomm parti mill-memorja għal apparat ieħor jew għalih innifsu. Baryon OS ma jistax jifridha b'mod sikur.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "Il-protezzjoni f'dan il-kompjuter ma tagħmilx dak kollu li jeħtieġ Baryon OS.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Dik il-protezzjoni diġà qed tintuża, u Baryon OS ma jeħodhiex f'idejh.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "Il-USB huwa mitfi, għax il-firmware ma ċediex il-portijiet USB.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "Il-USB huwa mitfi. Il-portijiet USB ta' dan il-kompjuter huma mqabbda b'mod li Baryon OS għadu ma jappoġġjax.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS ma sabx portijiet USB ta' tip li jappoġġja.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "L-istess protezzjoni twaqqaf id-diska li minnha jaħdem Baryon OS.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "Il-USB huwa mitfi. Il-portijiet USB jużaw indirizzi fil-memorja li Baryon OS ma jistax jilħaq b'mod sikur.",
+   "source": "c1b2e9cd",
    "status": "ai-verified"
   },
   "notifications": {

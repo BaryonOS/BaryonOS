@@ -768,6 +768,31 @@
    "source": "69bd26bc",
    "status": "ai-verified"
   },
+  "kept_title": {
+   "text": "Atrasts nesaglabāts teksts",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "„Faili” apstājās pirms saglabāšanas. Atmešanu nevar atsaukt.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "Saglabātais fails vēlāk tika mainīts. Atmešanu nevar atsaukt.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Šim tekstam nav saglabāta faila. Atmešanu nevar atsaukt.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Atmest tekstu",
+   "source": "fc549041",
+   "status": "ai-verified"
+  },
   "fs_unreadable_name": {
    "text": "Nosaukums nav salasāms",
    "source": "b46c42ed",
@@ -1713,6 +1738,26 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Startēts pēc atjaunināšanas",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "Pēc atjaunināšanas",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "Baryon OS ir atjaunināta.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Pierakstoties atjauninājums tiek paturēts.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Jūs izrakstījāties",
    "source": "80c6e7ca",
@@ -2291,6 +2336,106 @@
   "network_time_left": {
    "text": "Adrese vēl derīga",
    "source": "5b762ad5",
+   "status": "ai-verified"
+  },
+  "no_input": {
+   "text": "Nedarbojas neviena tastatūra vai pele",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "Baryon OS neatrada tastatūru vai peli, ko tā var izmantot.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Pievienojiet tastatūru vai peli tieši šim datoram. Tad šis ekrāns aizvērsies pats.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "Lai izslēgtu datoru, turiet nospiestu barošanas pogu, līdz ekrāns kļūst tumšs.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "USB ir izslēgts. Baryon OS ieslēdz USB tikai tad, ja dators spēj neielaist USB ierīces savā atmiņā.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Pašlaik jūs neko nevarat mainīt. Kāda vēlāka Baryon OS versija, iespējams, atbalstīs šo datoru.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB ir izslēgts. Iemesls ir Iestatījumos.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "USB ir izslēgts. Iemesls nav zināms.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Šis dators nepiedāvā šādu aizsardzību. Tā var būt izslēgta, vai arī tās var nebūt.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Atveriet datora iestatījumus (programmaparatūru) un ieslēdziet VT-d (Intel) vai IOMMU (AMD). Ja to nevarat atrast, jautājiet datora ražotājam.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS vēl nepazīst šī datora aizsardzību.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "Šajā datorā USB, iespējams, izmanto šo aizsardzību kopā ar ekrānu. Baryon OS vēl nevar tos nodalīt.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "Šī datora programmaparatūra patur daļu atmiņas citai ierīcei vai sev. Baryon OS nevar to droši nodalīt.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "Šī datora aizsardzība nedara visu, kas Baryon OS ir vajadzīgs.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Šī aizsardzība jau tiek izmantota, un Baryon OS to nepārņem.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "USB ir izslēgts, jo programmaparatūra nenodeva USB portus.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "USB ir izslēgts. Šī datora USB porti ir savienoti tā, kā Baryon OS vēl neatbalsta.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS neatrada tāda veida USB portus, ko tā atbalsta.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "Tā pati aizsardzība apturētu disku, no kura darbojas Baryon OS.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "USB ir izslēgts. USB porti izmanto atmiņas adreses, kurām Baryon OS nevar droši piekļūt.",
+   "source": "c1b2e9cd",
    "status": "ai-verified"
   },
   "notifications": {
