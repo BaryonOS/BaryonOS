@@ -31,10 +31,13 @@ in the contract above for a desktop on which nothing has happened for two second
 - The compositor then waits at most 10 ticks for a message from its clients, from its services or
   from the input service. It still wakes for its own timers (screen, lock, clock) and for the words
   that the kernel writes without a message; these can be noticed 100 ms later.
-- Window-init waits at most 5 ticks for its registry. It notices the end of a process up to 50 ms
-  later.
-- The two seconds start again with every message, event, reply or change on the screen. Short
-  timers follow such an event, so they keep the bound of one tick.
+- Window-init waits at most 5 ticks for a message from an application or from the sign-in
+  service. It notices the end of a process up to 50 ms later. A lock that must be tried again
+  keeps the bound of one tick.
+- The two seconds start again with every message, input event, answer of a service and change on
+  the screen that takes more than one turn.
+- The compositor asks the input service once a second in any case, so a lost message cannot stop
+  the input.
 - Without the promise of the input service (a full queue) the compositor keeps asking every two
   ticks.
 
