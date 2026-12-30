@@ -2324,6 +2324,28 @@ fn files_preview_belongs_only_to_the_opened_revision() {
             let f = scale.factor();
             for (height, lines) in [(410, 1), (520, 3)] {
                 other.viewport = Viewport::new(800 * f, height * f, scale, 2).unwrap();
+                // A short final visible line still needs a continuation mark
+                // when another paragraph exists below the preview.
+                let last = |contents| {
+                    let mut sample = other;
+                    sample.contents = Some(contents);
+                    let frame = Frame::new(sample);
+                    let l = frame.layout();
+                    let mut tile = [0; TILE_PIXELS];
+                    let y =
+                        l.object(1).y + 100 + (lines - 1) * nieuw_os_materiaal::design::LINE_HEIGHT;
+                    frame
+                        .render_tile((l.search.x + 19) * f, (y + 8) * f, &mut tile)
+                        .unwrap();
+                    tile
+                };
+                let (whole, longer, changed) = if lines == 1 {
+                    ("i", "i\nMore", "i\nOther")
+                } else {
+                    ("A\nB\ni", "A\nB\ni\nMore", "A\nB\ni\nOther")
+                };
+                assert_ne!(last(whole), last(longer), "{height} at {f}x");
+                assert_eq!(last(longer), last(changed));
                 let mut blank = other;
                 blank.protected = true;
                 for line in 0..4 {

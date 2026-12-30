@@ -3182,6 +3182,9 @@ impl Paint<'_> {
             self.text_in(x, y, value, font, color);
             return;
         }
+        self.with_ellipsis(x, y, value, limit, font, color);
+    }
+    fn with_ellipsis(&mut self, x: u32, y: u32, value: &str, limit: u32, font: Font, color: u32) {
         let reserve = font.measure("…");
         let mut end = 0;
         for (at, ch) in value.char_indices() {
@@ -3875,6 +3878,21 @@ impl Paint<'_> {
                         break;
                     }
                     let (line, rest) = split_line(text, width, self.scale, BODY);
+                    if !rest.is_empty() && (i == 2 || y + 2 * d::LINE_HEIGHT > bottom) {
+                        if self.rect.y + self.rect.height > y * scale
+                            && self.rect.x + self.rect.width > divider * scale
+                        {
+                            self.with_ellipsis(
+                                x,
+                                y,
+                                line,
+                                width * scale,
+                                self.font(BODY.0, BODY.1),
+                                p.text,
+                            );
+                        }
+                        break;
+                    }
                     self.label(x, y, line, p.text);
                     text = rest;
                 }
