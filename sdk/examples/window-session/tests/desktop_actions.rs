@@ -1,0 +1,294 @@
+//! Desktop actions through the shell's announced bounds and keyboard routes.
+use nieuw_os_window_session::{
+    scene::{sem1, Scene},
+    shell::{Command, Page},
+};
+use ui_core::{
+    semantics::{Node, Role, States},
+    KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey,
+};
+
+const W: u32 = 1280;
+const H: u32 = 720;
+
+fn tap(scene: &mut Scene, key: PhysicalKey, left_super: bool) -> Command {
+    let mut event = KeyboardEvent {
+        key,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers {
+            left_super,
+            ..Default::default()
+        },
+    };
+    let effect = scene.shell.key(event, W, H, 1);
+    assert!(effect.consumed);
+    event.action = KeyAction::Release;
+    assert_eq!(scene.shell.key(event, W, H, 1).command, Command::None);
+    effect.command
+}
+
+fn desktop() -> Scene {
+    let mut scene = Scene::new(W, H, 1, [1, 2]).unwrap();
+    assert!(scene.visible(0));
+    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+    let n = scene.sem1_nodes(&mut nodes).unwrap();
+    assert!(!nodes[..n].iter().any(|node| matches!(
+        node.id,
+        sem1::DESKTOP_SEARCH | sem1::DESKTOP_FILES | sem1::RESTORE_DESKTOP
+    )));
+    assert_eq!(tap(&mut scene, PhysicalKey::D, true), Command::None);
+    assert!(!scene.visible(0) && !scene.visible(1));
+    scene
+}
+
+fn enabled_button<'a>(nodes: &'a [Node<'_>], id: u32) -> &'a Node<'a> {
+    let node = nodes.iter().find(|node| node.id == id).unwrap();
+    assert_eq!(node.role, Role::Button);
+    assert!(node.states.contains(States::ENABLED));
+    node
+}
+
+#[test]
+fn manually_minimized_windows_offer_search_and_files_without_restore() {
+    let mut scene = Scene::new(W, H, 1, [1, 2]).unwrap();
+    let mut damage = nieuw_os_window_session::scene::Damage::new(W, H).unwrap();
+    for index in [0, 1] {
+        assert!(scene.visible(index));
+        scene.minimize(index, &mut damage).unwrap();
+    }
+    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+    let n = scene.sem1_nodes(&mut nodes).unwrap();
+    let tree = &nodes[..n];
+    assert!(!tree.iter().any(|node| node.id == sem1::RESTORE_DESKTOP));
+    enabled_button(tree, sem1::DESKTOP_SEARCH);
+    let b = enabled_button(tree, sem1::DESKTOP_FILES).bounds;
+    let at = (b.x + b.width / 2, b.y + b.height / 2);
+    assert_eq!(
+        scene.shell.mouse(at, true, true, W, H, 1).command,
+        Command::None
+    );
+    assert!(!scene.visible(0) && !scene.visible(1));
+    assert_eq!(
+        scene.shell.mouse(at, false, false, W, H, 1).command,
+        Command::Activate(0)
+    );
+    assert!(scene.visible(0) && !scene.visible(1));
+}
+
+#[test]
+fn desktop_actions_require_release_on_the_same_button() {
+    for id in [sem1::DESKTOP_SEARCH, sem1::DESKTOP_FILES] {
+        let mut scene = desktop();
+        let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+        let n = scene.sem1_nodes(&mut nodes).unwrap();
+        let button = |id| enabled_button(&nodes[..n], id).bounds;
+        let b = button(id);
+        let restore = button(sem1::RESTORE_DESKTOP);
+        for other in [
+            restore,
+            button(if id == sem1::DESKTOP_SEARCH {
+                sem1::DESKTOP_FILES
+            } else {
+                sem1::DESKTOP_SEARCH
+            }),
+        ] {
+            assert!(
+                b.x + b.width <= other.x
+                    || other.x + other.width <= b.x
+                    || b.y + b.height <= other.y
+                    || other.y + other.height <= b.y
+            );
+        }
+        let at = (b.x + b.width / 2, b.y + b.height / 2);
+        let away = (
+            restore.x + restore.width / 2,
+            restore.y + restore.height / 2,
+        );
+        for end in [away, at] {
+            let down = scene.shell.mouse(at, true, true, W, H, 1);
+            assert!(down.consumed);
+            assert_eq!(down.command, Command::None);
+            assert_eq!(scene.shell.page(), Page::Desktop);
+            assert!(!scene.visible(0));
+            let up = scene.shell.mouse(end, false, false, W, H, 1);
+            assert!(up.consumed);
+            if end == away {
+                assert_eq!(up.command, Command::None);
+                assert_eq!(scene.shell.page(), Page::Desktop);
+                assert!(!scene.visible(0) && !scene.visible(1));
+            } else if id == sem1::DESKTOP_SEARCH {
+                assert_eq!(up.command, Command::None);
+                assert_eq!(scene.shell.page(), Page::Search);
+            } else {
+                assert_eq!(up.command, Command::Activate(0));
+                assert!(scene.visible(0) && !scene.visible(1));
+            }
+        }
+    }
+}
+
+#[test]
+fn desktop_shortcuts_still_open_search_and_files() {
+    let mut scene = desktop();
+    assert_eq!(tap(&mut scene, PhysicalKey::F3, false), Command::None);
+    assert_eq!(scene.shell.page(), Page::Search);
+    assert_eq!(tap(&mut scene, PhysicalKey::Escape, false), Command::None);
+    assert_eq!(scene.shell.page(), Page::Desktop);
+    assert_eq!(tap(&mut scene, PhysicalKey::E, true), Command::Activate(0));
+    assert!(scene.visible(0) && !scene.visible(1));
+}
+
+#[test]
+fn files_closing_during_a_press_cannot_trigger_another_action() {
+    let mut scene = desktop();
+    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+    let n = scene.sem1_nodes(&mut nodes).unwrap();
+    let b = nodes[..n]
+        .iter()
+        .find(|node| node.id == sem1::DESKTOP_FILES)
+        .unwrap()
+        .bounds;
+    let at = (b.x + b.width / 2, b.y + b.height / 2);
+    assert!(scene.shell.mouse(at, true, true, W, H, 1).consumed);
+    scene
+        .close_leaf(
+            0,
+            &mut nieuw_os_window_session::scene::Damage::new(W, H).unwrap(),
+        )
+        .unwrap();
+    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+    let n = scene.sem1_nodes(&mut nodes).unwrap();
+    assert!(!nodes[..n].iter().any(|node| node.id == sem1::DESKTOP_FILES));
+    assert_eq!(
+        scene.shell.mouse(at, false, false, W, H, 1).command,
+        Command::None
+    );
+    assert_eq!(scene.shell.page(), Page::Desktop);
+    assert!(!scene.visible(1));
+}
+
+#[test]
+fn desktop_tiles_match_full_paint_even_after_files_closes() {
+    use nieuw_os_graphics::Rect;
+    use nieuw_os_window_session::scene::{Damage, MAX_PIXELS};
+
+    let mut scene = desktop();
+    let backing = vec![0; MAX_PIXELS];
+    for closed in [false, true] {
+        if closed {
+            scene
+                .close_leaf(0, &mut Damage::new(W, H).unwrap())
+                .unwrap();
+        }
+        let mut full = vec![0; (W * H) as usize];
+        scene
+            .render_reference(Rect::new(0, 0, W, H), &mut full, &backing)
+            .unwrap();
+        let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+        let n = scene.sem1_nodes(&mut nodes).unwrap();
+        for button in nodes[..n].iter().filter(|node| {
+            matches!(
+                node.id,
+                sem1::DESKTOP_SEARCH | sem1::DESKTOP_FILES | sem1::RESTORE_DESKTOP
+            )
+        }) {
+            let b = button.bounds;
+            for y in (b.y / 8 * 8..b.y + b.height).step_by(8) {
+                for x in (b.x / 32 * 32..b.x + b.width).step_by(32) {
+                    let mut tile = [0; 256];
+                    scene
+                        .render(Rect::new(x as i32, y as i32, 32, 8), &mut tile, &backing)
+                        .unwrap();
+                    for (dy, row) in tile.as_chunks::<32>().0.iter().enumerate() {
+                        let start = (y as usize + dy) * W as usize + x as usize;
+                        assert_eq!(
+                            row,
+                            &full[start..start + 32],
+                            "tile {x},{y}, closed={closed}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn closing_files_repaints_actions_outside_both_window_frames() {
+    check_repaint(desktop(), |scene, damage| {
+        scene.close_leaf(0, damage).unwrap()
+    });
+}
+
+#[test]
+fn minimizing_the_last_window_paints_the_new_actions_above_the_old_frame() {
+    check_repaint(Scene::new(W, H, 1, [1, 2]).unwrap(), |scene, damage| {
+        scene.minimize(0, damage).unwrap();
+        scene.minimize(1, damage).unwrap();
+    });
+}
+
+fn check_repaint(
+    mut scene: Scene,
+    change: impl FnOnce(&mut Scene, &mut nieuw_os_window_session::scene::Damage),
+) {
+    use nieuw_os_graphics::Rect;
+    use nieuw_os_window_session::scene::{Damage, MAX_PIXELS};
+
+    for window in &mut scene.windows[..2] {
+        window.body.y = 220;
+        window.body.height = 300;
+    }
+    let backing = vec![0; MAX_PIXELS];
+    let screen = Rect::new(0, 0, W, H);
+    let mut painted = vec![0; (W * H) as usize];
+    scene
+        .render_reference(screen, &mut painted, &backing)
+        .unwrap();
+    let mut damage = Damage::new(W, H).unwrap();
+    while damage.next_tile().is_some() {}
+    change(&mut scene, &mut damage);
+    while let Some(tile) = damage.next_tile() {
+        let mut pixels = vec![0; (tile.width * tile.height) as usize];
+        scene.render(tile, &mut pixels, &backing).unwrap();
+        for (dy, row) in pixels.chunks_exact(tile.width as usize).enumerate() {
+            let at = (tile.y as usize + dy) * W as usize + tile.x as usize;
+            painted[at..at + row.len()].copy_from_slice(row);
+        }
+    }
+    let mut full = vec![0; painted.len()];
+    scene.render_reference(screen, &mut full, &backing).unwrap();
+    assert_eq!(painted.iter().zip(full).position(|(a, b)| *a != b), None);
+}
+
+#[test]
+#[cfg(not(feature = "project-keys"))]
+fn desktop_files_reopens_only_on_a_fresh_click_with_a_document_link() {
+    let mut scene = Scene::with_apps(W, H, 1, &[1, 2, 3, 4, 5]).unwrap();
+    let mut damage = nieuw_os_window_session::scene::Damage::new(W, H).unwrap();
+    tap(&mut scene, PhysicalKey::D, true);
+    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+    let n = scene.sem1_nodes(&mut nodes).unwrap();
+    let b = enabled_button(&nodes[..n], sem1::DESKTOP_FILES).bounds;
+    let at = (b.x + b.width / 2, b.y + b.height / 2);
+    assert!(scene.shell.mouse(at, true, true, W, H, 1).consumed);
+    scene.close_leaf(0, &mut damage).unwrap();
+    assert_eq!(
+        scene.shell.mouse(at, false, false, W, H, 1).command,
+        Command::None
+    );
+    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+    let n = scene.sem1_nodes(&mut nodes).unwrap();
+    let b = enabled_button(&nodes[..n], sem1::DESKTOP_FILES).bounds;
+    let at = (b.x + b.width / 2, b.y + b.height / 2);
+    assert!(scene.shell.mouse(at, true, true, W, H, 1).consumed);
+    assert_eq!(
+        scene.shell.mouse(at, false, false, W, H, 1).command,
+        Command::Open(0)
+    );
+    scene.ask_open(0);
+    assert_eq!(scene.take_open_request(&mut damage), Some([25, 0]));
+    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+    let n = scene.sem1_nodes(&mut nodes).unwrap();
+    assert!(!nodes[..n].iter().any(|node| node.id == sem1::DESKTOP_FILES));
+}
