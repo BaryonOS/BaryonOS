@@ -76,3 +76,20 @@ merge group gates. This is a selection result only.
 Items 2–4 and the rollback thresholds above still apply. If either workflow
 starts consuming the test, remove its site exclusion from the trigger and both
 catalogues in the same change and update the contract tests.
+
+### Extension to the remaining checked site filters on 30 December 2026
+
+The same single-file exclusion applies to the workflows with the
+`@nonnative` filter except `nas-core` and `native-system`. The NAS workspace
+job lacks the compiler input check. Both workflows retain their existing
+triggers. Each participating workflow explicitly lists `site` in the
+catalogue and the exact test path in its pull request trigger. Adding a
+workflow to `@nonnative` does not grant this exclusion.
+
+The automatic job closure check covers all participating harnesses. The
+compiler input check and the original rollback criteria still apply.
+Replay of the 289 paths from #2194 against the previous and proposed
+catalogues changed the expected pull request gate count from 59 to 28.
+The merge group retained all 65 expected gates and the push retained 78.
+Mixed changes to a build input and a 301-path change retained their gates.
+These counts describe selection, without measuring elapsed time.

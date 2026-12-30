@@ -3068,7 +3068,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         #494 phase 5 C2 (N12): a pull_request filter is METADATA or, for exactly the
         backstopped native workflows, NONNATIVE; a push filter is always METADATA."""
         filtered, nonnative, skipping = 0, set(), set()
-        site_workflows = {"native-smp", "signed-updates"}
+        site_workflows = NONNATIVE_WORKFLOWS - {"nas-core", "native-system"}
         site = ["tests/test_pages_site.py"]
         desktop = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))["policy"]["unrelated"]["desktop"]
         for path, workflow in self.workflows.items():
