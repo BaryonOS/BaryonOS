@@ -7,7 +7,7 @@
 ## What the desktop gets
 
 - At most six lines, each with a name of bounded length and a number that is valid only in that list. No content, path, document key or right to read.
-- The possibility to let Files open one of these six and bring it to the front. A misused desktop can do this without a click of the person. The display service draws every window, so a misused one can then also see the text that Files shows of that document. Today it sees only what the person opens.
+- The possibility to let Files open one of these six and bring it to the front. A misused desktop can do this without a click of the person. The display service draws every window, so a misused one can then also see the text that Files shows of that document. The display service also passes on all input, so a misused one can probably do this today as well. New are the six names without a visible Files window, and a direct way to open these documents.
 - No date and no "last opened": the store keeps only an order of change.
 
 The volume service and the kernel do not change. Files gets no `AUTH_QUERY` right, no user and no session number. From a request for a new list Files can conclude that the desktop is in view again, and so sometimes that the screen was unlocked. The owner accepted this signal.
@@ -21,7 +21,7 @@ The volume service and the kernel do not change. Files gets no `AUTH_QUERY` righ
 5. The number of accounts is the total in the account list that the authentication service already sends to the screen. Not exactly one, unknown or not read means no names.
 6. Names never appear on the lock screen. A setting turns them off.
 7. Names are drawn as plain text and never interpreted.
-8. The name of a protected project never appears. Projects have their own storage domain and object numbers (`PROJECT_DOMAIN`), and Files takes the six names only from the list of ordinary documents. A project file can also lie among those as ordinary bytes, for example after a copy. So before Files sends a name, it reads the start of that revision and leaves the document out when the project signature is there (`byuf::is_project`, the first eight bytes). A document that cannot be read, or whose revision has changed since, is unknown and is left out too. The cost is at most six short reads for each new list.
+8. A document that is recognised as a protected project never gives a name. Projects have their own storage domain and object numbers (`PROJECT_DOMAIN`), and Files takes the six names only from the list of ordinary documents. A project file can also lie among those as ordinary bytes, for example after a copy. So before Files sends a name, it reads the start of that revision and leaves the document out when the project signature is there (`refuse_project` in `sdk/document-session/src/volume.rs`, the first eight bytes). A copy with damaged first bytes, or a project inside another file, looks like an ordinary document and is not recognised. A document that cannot be read, or whose revision has changed since, is unknown and is left out too. The cost is at most six short reads for each new list.
 
 ## Limits accepted with this decision
 
