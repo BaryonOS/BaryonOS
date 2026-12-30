@@ -11,7 +11,7 @@ from run import is_success, run_guest
 FEATURES = {"no-dmar": "test-xhci-no-dmar", "fault": "test-xhci-dma-fault", "readonly": "test-xhci-readonly-fault",
             "amd-fault": "test-xhci-dma-fault", "amd-readonly": "test-xhci-readonly-fault"}
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS")
-START = ("XHCI:BEGIN", "XHCI:PAGING:PASS", "XHCI:DOMAIN:PASS", "XHCI:BUS_MASTER:CONTAINED")
+START = ("XHCI:BEGIN", "XHCI:REGISTERS:REFUSED", "XHCI:PAGING:PASS", "XHCI:DOMAIN:PASS", "XHCI:BUS_MASTER:CONTAINED")
 # The two cases with the Intel table use both depths of the page tables.
 LEVELS = {"fault": ("IOMMU:LEVELS:0000000000000003",), "readonly": ("IOMMU:LEVELS:0000000000000004",)}
 END = ("XHCI:GUARD:UNCHANGED", "XHCI:QUIESCE:PASS", "XHCI:PAGES:RETAINED", "XHCI:PASS")
