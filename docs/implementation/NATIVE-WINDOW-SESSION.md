@@ -154,6 +154,13 @@ the compositor requests the original size of the first window again.
 The command uses the same hit area and label for the pointer and accessibility
 tree. The other menu actions keep their semantic identifiers.
 
+When at least two other visible windows can share the screen, **Choose a
+window…** lists each partner by name with side-by-side and stacked choices.
+Open the menu with Alt+Space or the title button. Use the arrow keys and
+Enter or select a row with the pointer. Escape returns to the parent menu.
+The compositor rechecks the available partners before acting. The quick
+pairing command remains available without opening the list.
+
 | Message on CONTROL | From, to | Meaning |
 |---|---|---|
 | `20, slot, width, height` | compositor, init | another size for this window |

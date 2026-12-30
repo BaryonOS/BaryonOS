@@ -971,6 +971,9 @@
   "windows_swap": {
    "text": "Swap places"
   },
+  "windows_choose": {
+   "text": "Choose a window…"
+  },
   "windows_beside_none": {
    "text": "No second window"
   },
