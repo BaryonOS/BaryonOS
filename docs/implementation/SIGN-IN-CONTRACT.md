@@ -246,7 +246,7 @@ Limits the screen may rely on: a password of 1 to 128 bytes at sign-in and 8 to
 128 bytes at first use, no byte below 32 and not 127; a PIN of ASCII digits; an
 account name of 1 to 32 bytes of UTF-8; methods Password and LocalPin. No account has
 a PIN yet: the service refuses that method. The wire also has the method Recovery, with
-the 32 symbols of the key without spaces and hyphens; the service refuses it too.
+the 32 symbols of the key without spaces and hyphens; an ordinary start refuses it too.
 
 **A replaced screen** gets a new endpoint. The service answers only when the process that
 the kernel names as the screen is the one that asked, so no answer to an earlier screen
@@ -477,18 +477,22 @@ step yet (issue #1832). In that start:
    `EXTEND` are answered `INVALID`, so no session opens.
 2. Every failure makes the next try wait at least 2 seconds, and later ones as long as a
    wrong password does. The right key does not shorten a wait: during it `VERIFY` is
-   answered `THROTTLED` and the key is not examined. A right key does not reset the count,
-   and a check that the screen withdrew counts as a failure.
+   answered `THROTTLED` and the key is not examined. A right key does not reset the count.
+   A check that the screen withdrew waits as long as a wrong key; it counts as a failure
+   only when the key was wrong.
 3. A wrong key, an account that does not exist and a computer without an account get the
-   same answer, `DENIED` without a reason, after the same work.
+   same answer: `DENIED` without a reason. The part that will check the key must keep this
+   true: it does the same work in each case, also without records, and reports each as a
+   wrong secret and not as a fault of the records.
 4. The right key gives a ticket for 600 seconds, the time to choose a password. `RENEW`
    uses it once: `ticket[32] | secret_len u16 | secret (8..=128)`. A wrong ticket ends the
    attempt and counts as a failure.
 5. `GRANTED` to `RENEW` means that the new password counts. Until that is known every
    request except a lock or a cancel gets `BUSY`. `UNAVAILABLE`, with a reason where there
-   is one, means that the old password still counts.
+   is one, means that the old password still counts. So does `LOCKED`: a lock came first.
 6. A lock, a cancel, another screen or the end of the 600 seconds erases the opened
-   secret at once. A write that was already sent completes; the lock is answered after it.
+   secret at once. A write that was already sent completes; the lock is answered after it,
+   and that answer does not tell which password counts.
 
 **Rules for later changes of the records.** They keep room for several users,
 administrators and companies without a change of the format now.

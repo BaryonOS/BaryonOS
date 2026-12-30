@@ -6,7 +6,8 @@
 //! (auth → T5f-1 → UNLOCK → T5f-2), the per-boot rate limit and the secret
 //! buffer. [`Service`] verifies nothing itself: [`protector`] asks the TPM, which
 //! compares the user secret and returns `U`. `U` stays here with its ticket, for
-//! at most [`TICKET_SECS`]: it is wiped when the unlock ends, on a lock or a
+//! at most [`TICKET_SECS`], or [`RENEW_SECS`] and then until the outcome of the renewal in a
+//! recovery start: it is wiped when the unlock ends, on a lock or a
 //! cancel, when the surface exits before the unlock, and at the deadline. There is no partial unlock.
 //!
 //! # Migrating verifier callbacks
@@ -142,7 +143,8 @@ pub enum Supply<'a> {
 
 pub enum Step {
     /// No reply now. The sender is not the bound surface, the outcome belongs to an
-    /// unlock that was withdrawn, or a lock waits for [`Service::enrolled`].
+    /// unlock that was withdrawn, or a lock waits for [`Service::enrolled`]
+    /// or [`Service::renewed`].
     Drop,
     Reply([u8; SIZE]),
     /// Run the verifier with equivalent work for unknown accounts, then
@@ -682,7 +684,7 @@ impl Service {
     fn made(&mut self) -> bool {
         self.making = None;
         let stopped = self.state == State::Locking;
-        if stopped {
+        if self.state != State::Unavailable {
             self.state = self.locked();
         }
         stopped
@@ -804,6 +806,15 @@ impl Service {
                 }
                 self.fail(now);
                 DENIED
+            }
+            Request::Renew { .. }
+                if self.state == State::Authenticated && self.lock_epoch != epoch =>
+            {
+                // A lock began and its notice is still on its way.
+                self.wipe();
+                self.account = None;
+                self.state = State::Locked;
+                LOCKED
             }
             Request::Renew { ticket, secret } => {
                 let account = self.account.take();
@@ -973,8 +984,10 @@ impl Service {
     fn fail(&mut self, now: u64) {
         self.failures = self.failures.saturating_add(1);
         self.retry_at = now.saturating_add(self.wait(self.failures));
-        // An unlocked session keeps its LOCK path; `locked` re-checks the budget.
+        // An unlocked session keeps its LOCK path, and so does what is being made;
+        // `locked` re-checks the budget.
         if self.failures >= MAX_FAILURES
+            && self.making.is_none()
             && !matches!(
                 self.state,
                 State::Unlocked | State::Unlocking | State::Locking

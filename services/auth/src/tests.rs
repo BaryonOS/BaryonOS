@@ -1245,7 +1245,67 @@ fn a_withdrawn_recovery_key_waits_as_a_wrong_one() {
         assert!(s
             .verified(verification, 0, u.as_ref(), [9; TICKET])
             .is_none());
-        assert_eq!(s.snapshot(0).retry_after_ms, 2000);
+        let snap = s.snapshot(0);
+        assert_eq!((snap.retry_after_ms, snap.failures), (2000, !opens as u32));
+    }
+}
+
+#[test]
+fn a_renewal_never_starts_after_a_lock_whose_notice_is_late() {
+    let mut s = recovery();
+    with_key(&mut s, 0, 42, true);
+    let mut msg = wire::renew(10, &[9; TICKET], NEW).unwrap();
+    let step = s.request(SURFACE, 1, LATER, &mut msg);
+    assert_eq!(reply_of(step).0, LOCKED);
+    assert_eq!((s.state(), s.snapshot(1).failures), (State::Locked, 0));
+    assert_wiped(&mut s);
+}
+
+#[test]
+fn a_used_up_budget_waits_for_the_outcome_of_a_renewal() {
+    for replaced in [false, true] {
+        let mut s = recovery();
+        renewing(&mut s);
+        for _ in 0..MAX_FAILURES {
+            assert_eq!(reply_of(send(&mut s, 2, [0xFF; SIZE])).0, INVALID);
+        }
+        assert!(!s.stopped() && s.renewal_secret().is_some());
+        if replaced {
+            s.rebind(SURFACE);
+        } else {
+            assert!(matches!(send(&mut s, 2, lock_msg()), Step::Drop));
+        }
+        assert_eq!(s.unsealed[..], [0; 32]);
+        assert_eq!(s.renewed(3, Ok(())).is_none(), replaced);
+        assert_eq!(s.state(), State::Unavailable);
+    }
+    // Without a lock the outcome is told, and then nothing more is accepted.
+    let mut s = recovery();
+    renewing(&mut s);
+    for _ in 0..MAX_FAILURES {
+        send(&mut s, 2, [0xFF; SIZE]);
+    }
+    assert_eq!(decode(s.renewed(3, Ok(())).unwrap()).0, GRANTED);
+    assert_eq!(s.state(), State::Unavailable);
+    assert_wiped(&mut s);
+}
+
+#[test]
+fn what_ends_an_accepted_recovery_key_erases_it() {
+    let ends: [fn(&mut Service); 5] = [
+        |s| assert_eq!(reply_of(send(s, 1, cancel_msg())).0, GRANTED),
+        |s| assert_eq!(reply_of(send(s, 1, lock_msg())).0, GRANTED),
+        |s| s.surface_exited(),
+        |s| assert!(matches!(s.rebind(SURFACE), Step::Drop)),
+        |s| s.lock_started(LATER),
+    ];
+    for end in ends {
+        let mut s = recovery();
+        with_key(&mut s, 0, 42, true);
+        end(&mut s);
+        assert_wiped(&mut s);
+        s.lock_done(1, true);
+        assert_eq!(reply_of(renew(&mut s, 1, 9)).0, DENIED);
     }
 }
 
@@ -1287,6 +1347,7 @@ fn what_ends_a_renewal_erases_at_once_and_waits_for_its_outcome() {
         renewing(&mut s);
         s.lock_started(LATER);
         assert!(s.stopped() && s.renewal_secret().is_none());
+        assert_eq!(s.unsealed[..], [0; 32]);
         assert!(s.lock_done(2, true).is_none());
         let expected = if outcome.is_ok() { GRANTED } else { LOCKED };
         assert_eq!(decode(s.renewed(3, outcome).unwrap()).0, expected);
