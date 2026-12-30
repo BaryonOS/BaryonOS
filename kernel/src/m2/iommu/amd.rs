@@ -13,7 +13,7 @@
 
 use super::{
     flush_table, paging, ptr, table_write, Error, Fault, Faults, Frames, Granted, Ordering, Owner,
-    Registers, DEVICES, FRAME_COUNT, PAGE,
+    Registers, DEVICES, FRAME_COUNT, PAGE, TIMER_LIMIT,
 };
 use boot_protocol::ivrs::Unit;
 use core::{ops::Range, sync::atomic::fence};
@@ -262,11 +262,18 @@ impl Iommu {
         }
         let tail = self.registers.read64(EVENT_TAIL) % RING;
         while self.head != tail {
-            fence(Ordering::Acquire);
-            let [event, address] = words(self.events, self.head);
+            // The tail can be visible before the event is. One that never comes is unclear.
+            let mut event = [0; 2];
+            for _ in 0..TIMER_LIMIT {
+                fence(Ordering::Acquire);
+                event = words(self.events, self.head);
+                if event[0] >> 60 != 0 {
+                    break;
+                }
+                core::hint::spin_loop();
+            }
+            let [event, address] = event;
             match event >> 60 {
-                // The tail can be visible before the event is.
-                0 => break,
                 // A page fault: no page there, or not this right.
                 2 => faults.record(Fault {
                     requester: event as u16,

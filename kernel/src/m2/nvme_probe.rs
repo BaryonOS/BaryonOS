@@ -276,7 +276,11 @@ impl Trial {
         }
         let now = self.now();
         self.disk.restart(now);
-        if self.disk.poll(now) != Err(Error::Offline) || self.disk.device().is_some() {
+        // `Io`: the request ended before the kernel saw the fault, so this start finds it.
+        if !matches!(self.disk.poll(now), Err(Error::Io | Error::Offline))
+            || self.disk.poll(now) != Err(Error::Offline)
+            || self.disk.device().is_some()
+        {
             stop(b"OPEN_AFTER_FAULT");
         }
         self.reaches(false);
