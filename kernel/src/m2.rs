@@ -332,6 +332,8 @@ extern "C" fn run() -> ! {
     arch::stray_interrupt();
     arch::protection();
     arch::activate(paging.root);
+    #[cfg(feature = "framebuffer")]
+    crate::framebuffer::activated();
     #[cfg(feature = "native-hw-inventory")]
     {
         crate::screen::moved();
