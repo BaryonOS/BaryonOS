@@ -32,7 +32,8 @@ class DiskRecordGateTests(unittest.TestCase):
         self.assertEqual(attributes(run, "static mut DISK: BootDisk = BootDisk::Rejected;"), [GATE])
         self.assertEqual(attributes(run, "DISK = BootDisk::decode(&bytes);"), [GATE])
         self.assertEqual(attributes(run, "static mut INSTALL: Install = Install(Err(NO_RECORD));"), [GATE])
-        self.assertEqual(attributes(run, "INSTALL = Install::decode(&record.read());"), [GATE])
+        self.assertEqual(attributes(run, "let decoded = Install::decode(&record.read());"), [GATE])
+        self.assertEqual(attributes(run, "INSTALL = decoded;"), [])
         self.assertEqual(attributes((KERNEL / "m2/m3.rs").read_text(), "mod window_session;"), [GATE])
 
     def test_the_grant_uses_the_record_and_has_no_default(self):
