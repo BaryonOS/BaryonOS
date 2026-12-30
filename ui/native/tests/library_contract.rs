@@ -1952,3 +1952,64 @@ fn a_small_screen_still_says_what_use_stored_does() {
         assert!(width <= room, "{width} of {room}");
     }
 }
+
+#[test]
+fn returning_to_multiple_matches_restores_only_the_same_document_revision() {
+    run(|| {
+        for (remaining, replaced) in [(4, false), (4, true), (1, false)] {
+            let host = Host::new();
+            for index in 0..6 {
+                host.borrow_mut()
+                    .seed_named(index, format!("Report {index}").as_bytes(), b"text");
+            }
+            let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadWrite,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.resize(Viewport::new(720, 400, Scale::Percent100, 2).unwrap())
+                .unwrap();
+            ui.refresh().unwrap();
+            ui.set_search_query("Report").unwrap();
+            let mut seq = 0;
+            for _ in 0..5 {
+                key(&mut ui, &mut seq, PhysicalKey::Down);
+            }
+            assert_eq!(ui.view().focus, Focus::Object(4));
+            let selected = ui.view().objects[4].object;
+            key(&mut ui, &mut seq, PhysicalKey::Enter);
+            assert_eq!(ui.view().screen, Screen::Editor);
+            // The first two rows no longer match, so the selected row moves.
+            host.borrow_mut().seed_named(0, b"Other", b"text");
+            host.borrow_mut().seed_named(1, b"Another", b"text");
+            if remaining == 1 {
+                for index in [2, 3, 5] {
+                    host.borrow_mut().seed_named(index, b"Other", b"text");
+                }
+            }
+            if replaced {
+                host.borrow_mut()
+                    .seed_named(selected, b"Report changed", b"replacement");
+            }
+            key(&mut ui, &mut seq, PhysicalKey::Escape);
+            let view = ui.view();
+            assert_eq!(view.screen, Screen::Material);
+            assert_eq!(view.objects.len(), remaining);
+            if replaced {
+                assert_eq!(view.focus, Focus::New);
+            } else {
+                let row = if remaining == 1 { 0 } else { 2 };
+                assert_eq!(view.objects[row].object, selected);
+                assert_eq!(view.focus, Focus::Object(row));
+                assert!((view.list_scroll
+                    ..view.list_scroll + Layout::new(view.viewport).list_rows())
+                    .contains(&row));
+            }
+        }
+    });
+}

@@ -2990,18 +2990,24 @@ impl<'a, T: Transport> Controller<'a, T> {
         } else {
             self.screen = Screen::Material;
             self.focus = self.first_focus();
+            let multiple = self.object_count > 1;
             self.refresh()?;
-            // Enter in Search opens the first visible match. Only return there if it
-            // still identifies the single document we just left.
-            if self.editable && self.workspace.query_len != 0 && self.object_count == 1 {
-                let entry = &self.objects[0];
-                if self.place == Some((entry.object, entry.revision)) {
-                    self.focus = Focus::Search;
+            // Search can move a result. Never restore focus by its old row number.
+            if self.editable && self.workspace.query_len != 0 {
+                for (index, entry) in self.objects[..self.object_count].iter().enumerate() {
+                    if self.place == Some((entry.object, entry.revision)) {
+                        if multiple {
+                            self.focus = Focus::Object(index);
+                        } else if self.object_count == 1 {
+                            self.focus = Focus::Search;
+                        }
+                        break;
+                    }
                 }
             }
         }
         self.end_press();
-        self.invalidate()
+        self.reveal_focus()
     }
     fn activate(&mut self, focus: Focus) -> Result<(), Error> {
         match focus {
