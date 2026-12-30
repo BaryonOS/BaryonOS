@@ -210,6 +210,29 @@ THEME = (*net.run_settings.MOTION_KEYS[:-2], "ret", "esc")
 THEMES = ("dark", "light", "contrast")
 
 
+ROUNDS = 8
+
+
+def paths(frames: list) -> list:
+    """The most common courses of luminance of the points that flash after the theme key."""
+    late = [frame for frame in frames if frame[0] > 5.4]
+    changed = [late[0]] + [new for old, new in zip(late, late[1:]) if new[1] != old[1]]
+    moments = [moment for moment, _ in changed]
+    found: Counter = Counter()
+    for history in zip(*(zip(*channels) for _, channels in changed)):
+        if len(set(history)) < 3:
+            continue
+        values = [levels(point)[0] for point in history]
+        if len(turns([(moment, value) for moment, value in zip(moments, values)], 0.8)) < 2:
+            continue
+        course = [(round(moments[0], 2), round(values[0], 2))]
+        for moment, value in zip(moments[1:], values[1:]):
+            if round(value, 2) != course[-1][1]:
+                course.append((round(moment, 2), round(value, 2)))
+        found[tuple(course)] += 1
+    return [[count, *course] for course, count in found.most_common(12)]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bios-rom", type=Path, required=True)
@@ -238,34 +261,18 @@ def main() -> int:
         with Watched(root / "desktop", (root / "blank.img").read_bytes(), args, qemu, env) as desktop:
             desktop.until("desktop", lambda: cold.product_ready(desktop.serial(), viewer=True))
             desktop.settle()
-            shown: list = []
-            for theme in THEMES[:THEMES.index(args.theme) + 1]:
-                if theme != THEMES[0]:
-                    report["scenes"][f"to {theme}"] = judge(desktop.photograph(8, desktop.taps(*THEME, every=0.3)))
-                    desktop.settle()
-                picture = measured(desktop.last)
-                # The name of a theme says nothing when a key was lost on the way to it.
-                if any(differs(picture, other) < 0.25 for other in shown):
-                    raise ValueError(f"the theme did not change: {theme}")
-                shown.append(picture)
-            publish(root / f"{theme}.png", encode_png(desktop.last))
-            for name, keys in SCENES:
-                seen: list[float] = []
-                if isinstance(keys, str):
-                    frames = desktop.photograph(4, desktop.holds(keys, 3))
-                elif keys:
-                    frames = desktop.photograph(150, desktop.plays(keys, seen))
-                    if len(seen) < len(keys):
-                        raise ValueError(f"key {len(seen) + 1} was not seen on the screen: {theme}: {name}")
-                else:
-                    frames = desktop.photograph(5)
-                result = report["scenes"][f"{theme}: {name}"] = judge(frames) | dict(seconds_per_key=seen)
-                if isinstance(keys, str) and not result["changed"]:
-                    raise ValueError(f"nothing changed on the screen: {theme}: {name}")
+            # MEASUREMENT ONLY, never for main: the change of theme, round after round.
+            for turn in range(ROUNDS * len(THEMES)):
+                theme = THEMES[(turn + 1) % len(THEMES)]
+                before = measured(desktop.last)
+                frames = desktop.photograph(8, desktop.taps(*THEME, every=0.3))
+                result = judge(frames) | dict(paths=paths(frames))
+                report["scenes"][f"{turn:02} to {theme}"] = result
                 desktop.settle()
-                publish(root / f"{theme} {name}.png", encode_png(desktop.last))
-                desktop.keys("esc")
-                desktop.settle()
+                if differs(before, measured(desktop.last)) < 0.25:
+                    raise ValueError(f"the theme did not change: {turn} {theme}")
+                print(turn, theme, result["most_flashes"], result["most_flashes_anywhere"],
+                      result["flash_groups_seconds"]["luminance"], flush=True)
         slow = [name for name, result in report["scenes"].items() if result["frames_per_second"] < FEWEST]
         if slow:
             raise ValueError(f"too few photos: {', '.join(slow)}")
@@ -277,7 +284,7 @@ def main() -> int:
         report["error"] = report_error(error)
     publish_json(path, report)
     print(json.dumps({key: report[key] for key in ("passed", "error", "scenes")}, indent=1))
-    return 0 if report["passed"] else 1
+    return 0
 
 
 if __name__ == "__main__":
