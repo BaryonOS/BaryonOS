@@ -360,7 +360,6 @@ fn repaint(
     count: usize,
     presentation: &mut Presentation,
 ) -> Result<(), ()> {
-    damage.track_title_controls(scene);
     presentation.check_cover(scene, display, damage)?;
     if presentation.frame.is_none() {
         if let Some(page) = scene.batch_page() {
@@ -1342,7 +1341,9 @@ fn run() -> ! {
                 }
             }
         }
-        scene.shell.tick_installer(tick());
+        if scene.shell.installer().is_some() {
+            scene.shell.tick_installer(tick());
+        }
         if let Some(link) = boot.installer {
             let (to, message) = match scene.shell.wish() {
                 Some(Wish::Look) => (link.send, Some(Message::Look)),
@@ -1402,7 +1403,11 @@ fn run() -> ! {
             }
             appearance = Some(shown);
         }
-        scene.appear(tick(), &mut damage);
+        let before_paint = tick();
+        scene.appear(before_paint, &mut damage);
+        damage.track_title_controls(scene);
+        // Without a change on the screen there is no copy time to include: one sample is enough.
+        let paints = damage.has_pending();
         repaint(
             scene,
             backing,
@@ -1413,13 +1418,13 @@ fn run() -> ! {
         )
         .unwrap_or_else(|_| fail(25));
         // A cover that became due while staging supersedes the unpublished frame.
-        let before_present = tick();
+        let before_present = if paints { tick() } else { before_paint };
         lock_if_idle!(before_present);
         presentation
             .publish(scene, &mut display, &mut damage)
             .unwrap_or_else(|_| fail(25));
         // Include display copy time in the original reply and idle deadlines.
-        let now = tick();
+        let now = if paints { tick() } else { before_present };
         if now != before_present {
             lock_if_idle!(now);
         }
