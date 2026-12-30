@@ -773,6 +773,31 @@
    "source": "69bd26bc",
    "status": "ai-verified"
   },
+  "kept_title": {
+   "text": "Našiel sa neuložený text",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "Aplikácia Súbory skončila skôr, ako sa to uložilo. Zahodenie sa nedá vrátiť.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "Uložený súbor bol neskôr zmenený. Zahodenie sa nedá vrátiť.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Tento text nemá uložený súbor. Zahodenie sa nedá vrátiť.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Zahodiť text",
+   "source": "fc549041",
+   "status": "ai-verified"
+  },
   "fs_unreadable_name": {
    "text": "Nečitateľný názov",
    "source": "b46c42ed",
@@ -1718,6 +1743,26 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Spustené po aktualizácii",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "Po aktualizácii",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "Baryon OS bol aktualizovaný.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Prihlásením si aktualizáciu ponecháte.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Odhlásené",
    "source": "80c6e7ca",
@@ -2296,6 +2341,106 @@
   "network_time_left": {
    "text": "Adresa platí ešte",
    "source": "5b762ad5",
+   "status": "ai-verified"
+  },
+  "no_input": {
+   "text": "Nefunguje žiadna klávesnica ani myš",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "Baryon OS nenašiel klávesnicu ani myš, ktorú by mohol použiť.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Pripojte klávesnicu alebo myš priamo k tomuto počítaču. Táto obrazovka sa potom sama zavrie.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "Ak chcete počítač vypnúť, podržte tlačidlo napájania, kým obrazovka nezhasne.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "USB je vypnuté. Baryon OS zapne USB len vtedy, keď počítač dokáže udržať zariadenia USB mimo svojej pamäte.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Teraz nemôžete nič zmeniť. Neskoršia verzia Baryon OS možno bude tento počítač podporovať.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB je vypnuté. Pozrite Nastavenia.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "USB je vypnuté. Dôvod nie je známy.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Tento počítač takú ochranu neponúka. Môže byť vypnutá alebo môže chýbať.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Otvorte nastavenia počítača (firmvér) a zapnite VT-d pri Inteli alebo IOMMU pri AMD. Ak to neviete nájsť, opýtajte sa výrobcu počítača.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS ochranu v tomto počítači zatiaľ nepozná.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "V tomto počítači môže USB zdieľať túto ochranu s obrazovkou. Baryon OS ich zatiaľ nevie oddeliť.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "Firmvér tohto počítača si drží časť pamäte pre iné zariadenie alebo pre seba. Baryon OS ju nevie bezpečne oddeliť.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "Ochrana v tomto počítači nerobí všetko, čo Baryon OS potrebuje.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Táto ochrana sa už používa a Baryon OS ju nepreberá.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "USB je vypnuté, pretože firmvér neodovzdal porty USB.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "USB je vypnuté. Porty USB tohto počítača sú pripojené spôsobom, ktorý Baryon OS zatiaľ nepodporuje.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS nenašiel žiadne porty USB, ktorých druh podporuje.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "Rovnaká ochrana by zastavila disk, z ktorého Baryon OS beží.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "USB je vypnuté. Porty USB používajú adresy v pamäti, ku ktorým sa Baryon OS nedostane bezpečne.",
+   "source": "c1b2e9cd",
    "status": "ai-verified"
   },
   "notifications": {
