@@ -24,23 +24,6 @@ LEVELS = {"fault": THREE, "readonly": ("IOMMU:LEVELS:0000000000000004",), "port"
 END = ("XHCI:GUARD:UNCHANGED", "XHCI:QUIESCE:PASS", "XHCI:PAGES:RETAINED", "XHCI:PASS")
 
 
-def bridges(case: str) -> tuple[list[str], str]:
-    """The devices above the controller, and its own place."""
-    port = ["-device", "pcie-root-port,id=above,chassis=1,addr=0x5"]
-    if case in ("port", "amd-port"):
-        return port, "bus=above"
-    if case == "switch":
-        return [*port, "-device", "x3130-upstream,id=up,bus=above",
-                "-device", "xio3130-downstream,id=down,bus=up,chassis=2"], "bus=down"
-    if case == "old-bridge":
-        return [*port, "-device", "pcie-pci-bridge,id=old,bus=above"], "bus=old,addr=0x1"
-    if case == "beside":
-        # Another function of the same device: it has the same way to memory.
-        return ([*port, "-device", "virtio-rng-pci,bus=above,addr=0x0.0x1"],
-                "bus=above,addr=0x0.0x0,multifunction=on")
-    return [], "bus=pcie.0,addr=0x5"
-
-
 def markers(case: str) -> tuple[str, ...]:
     if case not in FEATURES:
         raise ValueError("Unknown xHCI gate case")

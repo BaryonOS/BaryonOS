@@ -4,7 +4,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from run_xhci import AMD, BOOT, FEATURES, LEVELS, REFUSED, bridges, evaluate, markers
+from run import xhci_bridges
+from run_xhci import AMD, BOOT, FEATURES, LEVELS, REFUSED, evaluate, markers
 
 
 def transcript(case):
@@ -25,7 +26,7 @@ class XhciOracleTests(unittest.TestCase):
                 evaluate(wanted, transcript(shown), 33, False)
 
     def test_only_the_bridge_cases_have_devices_above_the_controller(self):
-        above = {case: len(bridges(case)[0]) // 2 for case in FEATURES}
+        above = {case: len(xhci_bridges(case)[0]) // 2 for case in FEATURES}
         self.assertEqual({case: count for case, count in above.items() if count},
                          {"port": 1, "switch": 3, "old-bridge": 2, "beside": 2, "amd-port": 1})
 
