@@ -557,3 +557,48 @@ fn publication_refuses_invalid_or_busy_requests_before_copy_and_dma() {
         .is_err());
     assert_eq!(model.0.borrow().io, before);
 }
+
+#[test]
+fn control_timeout_keeps_request_owned_and_fence_does_not_authorize_reinit() {
+    let model = Model::new();
+    let mut device = Controller::new(model.clone(), regions(), pool(), 1).unwrap();
+    device.initialize().unwrap();
+    model.0.borrow_mut().complete = false;
+    assert!(matches!(
+        device.open_stream(),
+        Err(Fault::Timeout(b"CONTROL_TIMEOUT"))
+    ));
+    assert_eq!(device.rings()[CONTROL].outstanding(), 1);
+    let pages = device.pool().pages();
+    assert_eq!(device.fence(100, b"ACK\n"), Ok(1));
+    let before = model.0.borrow().io.clone();
+    assert_eq!(device.initialize(), Err(Fault::State));
+    assert_eq!(model.0.borrow().io, before);
+    assert_eq!(device.pool().pages(), pages);
+    {
+        let _retained_until_here = device;
+    }
+    assert_eq!(model.0.borrow().drops, 0);
+}
+
+#[test]
+fn malformed_device_tx_completion_never_releases_the_published_slot() {
+    for (id, length, expected) in [
+        (7, 8, queue::Error::UnknownId),
+        (0, 7, queue::Error::Length),
+    ] {
+        let model = Model::new();
+        let mut device = Controller::new(model.clone(), regions(), pool(), 1).unwrap();
+        device.initialize().unwrap();
+        let mut stream = device.open_stream().unwrap();
+        device.configure(&mut stream).unwrap();
+        device.publish_tx(&stream, 0, 4, |_| 0x1234).unwrap();
+        device.start_stream(&mut stream).unwrap();
+        let entry = pool().used(queue::TXQ).unwrap() + 4;
+        store(&mut model.0.borrow_mut().memory, entry, 4, id);
+        store(&mut model.0.borrow_mut().memory, entry + 4, 4, length);
+        assert_eq!(device.poll_tx(&mut stream), Err(Fault::Queue(expected)));
+        assert_eq!(device.rings()[TX].outstanding(), 1);
+        assert_eq!(device.rings()[TX].used_index(), 0);
+    }
+}
