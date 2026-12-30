@@ -158,7 +158,7 @@ No component test or native test case was removed for this change.
 | Runner | Default `ubuntu-24.04`, Linux x64 | `.github/workflows/` |
 | Python on Ubuntu 24.04 | [3.15.3](https://www.python.org/downloads/release/python-3153/) | `.github/actions/setup-python/action.yml` |
 | PyYAML for host tests | [6.0.5](https://pypi.org/project/PyYAML/6.0.5/), hashed CPython 3.15/Linux x64 wheel | `setup-python/requirements.txt` |
-| Python coverage on host-quality | [7.18.0](https://pypi.org/project/coverage/7.18.0/), hashed CPython 3.15/Linux x64 wheel | `setup-python/coverage/requirements.txt` |
+| Python coverage on host-quality | [7.18.1](https://pypi.org/project/coverage/7.18.1/), hashed CPython 3.15/Linux x64 wheel | `setup-python/coverage/requirements.txt` |
 | Rust | 1.100.0 | `rust-toolchain.toml` and workflow steps |
 | cargo-deny licence gate on host-quality | [0.22.3](https://github.com/EmbarkStudios/cargo-deny/releases/tag/0.22.3), musl release archive with its SHA-256 pinned | `.github/workflows/ci.yml` |
 | Node | [26.15.1 LTS](https://nodejs.org/en/blog/release/v26.15.1) for prototype/NAS tests, the net-tls H2 OpenSSL peer and Copilot | CI and Copilot setup |
@@ -173,7 +173,7 @@ No component test or native test case was removed for this change.
 Dependabot checks the CI Python requirements weekly and can open one version
 update at a time. Each update requires verification of the
 [PyYAML release](https://github.com/yaml/pyyaml/releases/tag/6.0.5),
-or [coverage.py release](https://coverage.readthedocs.io/en/7.18.0/changes.html),
+or [coverage.py release](https://coverage.readthedocs.io/en/7.18.1/changes.html),
 the applicable licence (MIT or Apache-2.0) and the Linux x64 wheel digest.
 Both installations require matching hashes and binary packages and disable
 dependency resolution. Only the host-quality job installs coverage.py.

@@ -2,8 +2,8 @@
   "date": "2026-12-31",
   "source_commit": "c471af3b2f69577c11980710480457dc07da7b26",
   "branch": "claude/project-thread-7eyi5o",
-  "task": "Patched minimatch in the JavaScript coverage reporter of CI",
+  "task": "Patched coverage reporters of CI and an up-to-date status page",
   "assessment_basis": "parent_commit",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Reporting tool of CI only, absent from the OS image. Dependabot could not raise the exact override and failed three times. npm audit reports no known vulnerability after the change, all 54 packages have a registry signature, and both versions give the same Cobertura report over the same UI and NAS V8 data."
+  "summary": "49/100 unchanged. Coverage.py moves to 7.18.1 with the hash of the same wheel type as before; docs/STATUS.md now follows main for installation, sign-in and reopening. JavaScript part: reporting tool of CI only, absent from the OS image. Dependabot could not raise the exact override and failed three times. npm audit reports no known vulnerability after the change, all 54 packages have a registry signature, and both versions give the same Cobertura report over the same UI and NAS V8 data."
 }
