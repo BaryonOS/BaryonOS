@@ -353,9 +353,11 @@ pub(crate) fn side_names(deciding: bool) -> [&'static str; 2] {
         [UI.compare_current(), UI.compare_proposed()]
     }
 }
-pub(crate) fn no_preview(deciding: bool) -> &'static str {
-    if deciding {
+pub(crate) fn no_preview(view: &crate::controller::View<'_>) -> &'static str {
+    if view.screen == crate::controller::Screen::Conflict {
         UI.conflict_gone()
+    } else if view.status == crate::controller::Status::NoVersions {
+        UI.fs_no_versions()
     } else {
         UI.editor_no_preview()
     }

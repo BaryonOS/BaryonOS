@@ -245,6 +245,10 @@ impl Machine for Kernel {
             _ => None,
         }
     }
+    /// Such a start has no branch of the kernel, so it makes no account either.
+    fn recovery_copy(&mut self) -> bool {
+        support::word(BRANCH) == 3
+    }
 }
 
 pub struct O2;
