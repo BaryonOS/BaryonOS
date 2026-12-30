@@ -2261,8 +2261,8 @@ impl Scene {
     }
     /// The clock is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
-        if self.shell.page() == crate::shell::Page::Desktop {
-            damage.mark(self.clock_bounds());
+        if !self.shell.blocks_apps() || self.shell.shows_desktop() {
+            damage.mark(self.orbit().status);
         }
         damage.mark(Rect::new(0, 0, self.width, 44 * self.scale));
         if self.shell.page() == crate::shell::Page::Lock {

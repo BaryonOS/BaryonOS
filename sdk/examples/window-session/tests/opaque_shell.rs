@@ -182,6 +182,15 @@ fn panel_damage_matches_complete_frame_for_every_transition_with_clock_and_point
                 &expected,
                 &format!("transition to {page:?} at {w}x{h}@{scale}"),
             );
+            // A minute later only the clocks change, also the one in the dimmed Orbit.
+            scene.shell.set_clock(Some(1_793_649_600));
+            scene.mark_clock_damage(&mut damage);
+            repaint(&scene, &pixels, &mut damage, &mut screen);
+            assert_screen(
+                &screen,
+                &reference(&scene, &pixels),
+                &format!("clock on {page:?} at {w}x{h}@{scale}"),
+            );
         }
     }
 }
@@ -854,6 +863,23 @@ fn only_four_pages_show_the_desktop_and_never_through_their_panel() {
                     beside, shows,
                     "{page:?} {w}x{h}@{scale} contrast {contrast}"
                 );
+                if !shows && panel.width < w {
+                    // Orbit marks which windows are open: that stays hidden as well.
+                    let hidden = scene.shell.hidden;
+                    scene.shell.hidden[0] = !hidden[0];
+                    // Search may list the windows inside its own panel.
+                    let leak =
+                        reference(&scene, &a)
+                            .iter()
+                            .zip(&x)
+                            .enumerate()
+                            .any(|(i, (now, then))| {
+                                let at = ((i as u32 % w) as i32, (i as u32 / w) as i32);
+                                now != then && !panel.contains(at.0, at.1)
+                            });
+                    assert!(!leak, "{page:?} shows Orbit");
+                    scene.shell.hidden = hidden;
+                }
             }
         }
     }
