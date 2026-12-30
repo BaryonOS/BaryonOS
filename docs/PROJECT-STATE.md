@@ -1,5 +1,33 @@
 # Current project status
 
+## Personal preferences with accepted display and bounded atlas — 30 December 2026
+
+Display PR #2182 is verified on main at `d9351e632379`. Its complete expected
+merge tree matches Git. A subsequent KVM run passes all 24 flash scenes with
+at least 29.9 frames/s; 69 retained hashes and equal runtime sources are checked.
+The earlier selected leaf-loss result remains bound to its recorded raw-exit-33
+source. These results do not establish physical scanout or full-release acceptance.
+
+The preferences branch now normally joins accepted main and the released public
+#2209 prerequisite. Only documentation and the clarified frame-receipt comment
+required manual conflict resolution. A failed intermediate signed account build
+exceeded the compositor quota before its VM; it remains retained. The existing
+lossless compact-atlas row sharing resolves that measured integration failure
+without changing quotas, external fonts, authentication or capability grants.
+
+Runtime candidate `a1fafa245f1c` passes 895 window-session tests, 107 graphics tests,
+both Clippy checks and formatting; each test group retains two existing ignores.
+The preceding unchanged workflow inputs pass 204 contract cases and actionlint.
+A source-equal installed KVM TEST candidate fits at 2010/2016 compositor pages and
+passes account installation, cold saves, recovery/refusal and the positive PPR
+copy. The pin record advances from absent to revision 1, then to revision 2 after
+cold reopening. Note/history, volume ID, both initially empty system records and
+outside data remain equal. All 24 supplied evidence hashes and the complete source
+tree match. Visual pin presentation, filled system records, multi-account,
+hardware and human acceptance are not inferred. Required current hosted checks,
+reviews and acceptance of parent #2209 remain integration conditions.
+See the [assessment](progress/assessments/2026-12-30-ppr-display-atlas-integration.json).
+
 ## Personal-preferences review isolation — 30 December 2026
 
 The build-flag host tests now stub the native-build adapter before importing the
