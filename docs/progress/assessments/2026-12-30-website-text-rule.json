@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "80074384f7020b6b9f9b4035dc8c11abde7d33fd",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-fhmayr",
+  "task": "Point the documentation agent instructions to the rules for website text",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Agent instructions only: a pointer to existing editorial rules. No product behaviour, criterion or evidence changes."
+}
