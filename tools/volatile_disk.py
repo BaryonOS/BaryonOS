@@ -3,6 +3,8 @@
 QEMU alone cannot show this. It does not pass on a flush when it wrote nothing itself since the last one, so a
 start that only reads never reaches the disk with its flush. Here the disk is a small NBD server that outlives
 each QEMU: `path` holds what the computer reads, `medium` what is left without power.
+QEMU 11 flushes the disk itself when it ends in order. A power failure has no such moment, so what a flush
+directly before the goodbye confirmed goes back to the cache. `flushes` does count it.
 Only the part of the NBD protocol that QEMU needs: fixed newstyle handshake, simple replies, one connection."""
 from __future__ import annotations
 from pathlib import Path
@@ -100,12 +102,17 @@ class VolatileDisk:
                 raise EOFError
 
     def _transmit(self, wire, view) -> None:
+        own: list[tuple[int, bytes]] = []  # What the flushes since the last read or write replaced.
+        dirty = list(self.dirty)
         while True:
             magic, _, kind, cookie, at, length = struct.unpack(">IHHQQI", self._take(wire, 28))
             if magic != REQUEST:
                 raise ValueError("this is no NBD request")
             data, error = b"", 0
             if kind == CLOSE:
+                for start, old in reversed(own):
+                    self.medium[start:start + len(old)] = old
+                self.dirty = dirty
                 return
             if kind in (READ, WRITE) and at + length > len(self.medium):
                 raise ValueError("a request goes past the disk")
@@ -126,9 +133,13 @@ class VolatileDisk:
                 else:
                     for start, size in self.dirty:
                         view.seek(start)
+                        own.append((start, bytes(self.medium[start:start + size])))
                         self.medium[start:start + size] = view.read(size)
                     self.dirty.clear()
             else:
                 error = EINVAL
+            if kind in (READ, WRITE):
+                own.clear()
+                dirty = list(self.dirty)
             wire.write(struct.pack(">IIQ", ANSWER, error, cookie) + data)
             wire.flush()

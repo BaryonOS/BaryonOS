@@ -71,7 +71,13 @@ class Disk(unittest.TestCase):
 
     def test_a_flush_of_a_later_start_confirms_an_earlier_write(self):
         self.start((WRITE, 0, 512, b"a" * 512))
-        self.start((FLUSH,))
+        self.start((FLUSH,), (READ, 0, 512))
+        self.disk.power_cut()
+        self.assertEqual(self.path.read_bytes()[:512], b"a" * 512)
+
+    def test_the_flushes_with_which_qemu_closes_the_disk_confirm_nothing(self):
+        self.start((WRITE, 0, 512, b"a" * 512), (FLUSH,), (WRITE, 0, 512, b"b" * 512), (FLUSH,), (FLUSH,))
+        self.assertEqual((self.disk.writes, self.disk.flushes), (2, 3))
         self.disk.power_cut()
         self.assertEqual(self.path.read_bytes()[:512], b"a" * 512)
 
