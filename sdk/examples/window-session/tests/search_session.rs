@@ -85,3 +85,34 @@ fn shut_down_and_restart_are_found_and_never_run_from_search() {
         assert_eq!(node(&scene, States::FOCUSED).0, UI.cover_preview());
     }
 }
+
+#[test]
+fn a_double_click_on_the_result_presses_nothing_in_session() {
+    for screen in SCREENS {
+        let (w, h, s) = screen;
+        for (wait, page) in [(200, Page::Session), (600, Page::Users)] {
+            let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+            press(&mut scene, &[F3, L, O, C, K], screen);
+            let click = |scene: &mut Scene, b: ui_core::semantics::Rect| {
+                let at = (b.x + b.width / 2, b.y + b.height / 2);
+                scene.shell.mouse(at, true, true, w, h, s);
+                scene.shell.mouse(at, false, false, w, h, s);
+            };
+            let result = node(&scene, States::SELECTED).1;
+            scene.shell.advance_time(10_000);
+            click(&mut scene, result);
+            assert_eq!(scene.shell.page(), Page::Session);
+            scene.shell.advance_time(10_000 + wait);
+            // The row that lies under the result at some sizes.
+            let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+            let count = scene.sem1_nodes(&mut nodes).unwrap();
+            let user = nodes[..count]
+                .iter()
+                .find(|n| n.label == UI.switch_user())
+                .unwrap()
+                .bounds;
+            click(&mut scene, user);
+            assert_eq!(scene.shell.page(), page, "{screen:?} {wait}");
+        }
+    }
+}

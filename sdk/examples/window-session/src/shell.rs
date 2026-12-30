@@ -601,6 +601,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     stop_said: u64,
     /// The last time that the on-screen keyboard was there.
     board_at: Option<u64>,
+    /// When a result in Search opened Session.
+    session_at: Option<u64>,
     /// An app kept the computer on while the page covered its question.
     pub(crate) asks: bool,
     /// The person asked to see the password of this attempt.
@@ -723,6 +725,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             countdown: false,
             stop_said: 0,
             board_at: None,
+            session_at: None,
             asks: false,
             revealed: false,
             #[cfg(test)]
@@ -3760,7 +3763,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             // Search opens the function; the person locks, or not, on that page.
-            4 if self.page == Page::Search => self.open(Page::Session),
+            4 if self.page == Page::Search => {
+                self.open(Page::Session);
+                self.session_at = Some(self.now_ms);
+            }
             4 => self.lock(),
             5 => {
                 if self.flow.begin_guest().is_ok() {
@@ -4498,6 +4504,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                             && r.contains(x as i32, y as i32)
                     })
                     .map(|(_, letter)| (letter, board.bounds(), board.is_for_app()));
+            }
+            // The second half of a double click on a result must not reach Session's rows.
+            if self.page == Page::Session
+                && (self.session_at).is_some_and(|t| self.now_ms.saturating_sub(t) < 500)
+            {
+                self.cancel_pointer();
+                return Effect::take(false, Command::None);
             }
             // The board lay over these. A tap that was meant for one of its keys
             // must not stop the computer when the board just went away.
