@@ -1298,11 +1298,6 @@
    "source": "3278cbc5",
    "status": "ai-verified"
   },
-  "window_unavailable": {
-   "text": "Aken pole saadaval",
-   "source": "83fc6616",
-   "status": "ai-verified"
-  },
   "switch_unavailable": {
    "text": "Pole saadaval",
    "source": "ca184496",
@@ -1629,8 +1624,33 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Sisselogimine pole saadaval. Turvakiip ei reageeri.",
-   "source": "9f7ae3dd",
+   "text": "Turvakiip ei reageeri. Proovi uuesti või taaskäivita.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Turvakiip on lukustatud. Proovi uuesti 10 minuti pärast. Ära taaskäivita.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "See arvuti käivitati viisil, mida pole heaks kiidetud.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Sisselogimisandmed on kahjustatud või ei sobi selle arvutiga.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Uuendust proovitakse. Taaskäivita ja loo siis oma profiil.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Ketas ei reageeri.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -1842,6 +1862,11 @@
    "text": "Võta lähtestamine tagasi",
    "source": "c4961cf5",
    "status": "ai-verified"
+  },
+  "undo_change": {
+   "text": "Võta viimane muudatus tagasi",
+   "source": "1095dd19",
+   "status": "machine-translated"
   },
   "settings_already_default": {
    "text": "Vaikesätted on juba kasutusel.",
@@ -3291,11 +3316,6 @@
   "downloads_fetch": {
    "text": "Laadi alla",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Tühista",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {

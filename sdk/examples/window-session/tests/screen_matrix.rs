@@ -99,7 +99,26 @@ fn every_text_is_whole_and_readable() {
                     for what in probe::overlaps(&texts) {
                         note(format!("{name}: {what}"));
                     }
-                    for control in scene.shell.controls(w, h, s).iter().flatten() {
+                    let controls = scene.shell.controls(w, h, s);
+                    if matches!(
+                        scene.shell.page(),
+                        Page::Summary | Page::Question | Page::Capability
+                    ) {
+                        let panel = scene.shell.panel(w, h, s);
+                        for (i, c) in controls.iter().flatten().enumerate() {
+                            assert!(
+                                inside(c.bounds, panel),
+                                "{name} {w} {percent} {:?}",
+                                c.bounds
+                            );
+                            assert!(controls
+                                .iter()
+                                .flatten()
+                                .take(i)
+                                .all(|other| !other.bounds.intersects(c.bounds)));
+                        }
+                    }
+                    for control in controls.iter().flatten() {
                         let b = control.bounds;
                         for t in texts.iter().filter(|t| t.ink.intersects(b)) {
                             if !inside(t.ink, b) {
@@ -262,7 +281,9 @@ fn enlarged_window_names_stop_before_the_menu_button() {
     scene.select(1).unwrap();
     let button = scene.window_menu_button(1);
     let texts = drawn(&scene);
-    assert!(texts.iter().any(|t| t.text.starts_with("Calc")));
+    let prefix: String = UI.calculator.chars().take(4).collect();
+    assert_eq!(prefix.chars().count(), 4);
+    assert!(texts.iter().any(|t| t.text.starts_with(&prefix)));
     assert!(!texts.iter().any(|t| t.ink.intersects(button)));
 }
 
@@ -325,6 +346,7 @@ fn unavailable_text_stays_inside_the_switcher_card() {
     appearance(&mut scene, Theme::Dark, 200);
     scene.shell.open(Page::Desktop);
     let mut damage = Damage::new(800, 500).unwrap();
+    scene.minimize(2, &mut damage).unwrap();
     scene.retire_leaf(1, &mut damage).unwrap();
     scene.app_stopped(1);
     let key = KeyboardEvent {
@@ -344,6 +366,13 @@ fn unavailable_text_stays_inside_the_switcher_card() {
         .collect();
     assert_eq!(labels.len(), 1);
     assert!(inside(labels[0].ink, card));
+
+    let minimized = scene.switcher_card(2);
+    let status = texts
+        .iter()
+        .find(|t| t.text == UI.minimized && t.ink.intersects(minimized))
+        .unwrap();
+    assert!(inside(status.ink, minimized));
 }
 
 #[test]
@@ -384,7 +413,8 @@ fn populated_lock_date_and_zone_fit() {
     scene.shell.open(Page::Lock);
     let texts = drawn(&scene);
     let zone = texts.iter().find(|t| t.text == UI.clock_utc).unwrap();
-    let date = texts.iter().find(|t| t.text.contains("September")).unwrap();
+    let september = UI.long_months.split_whitespace().nth(8).unwrap();
+    let date = texts.iter().find(|t| t.text.contains(september)).unwrap();
     let sign = scene.shell.controls(800, 500, 1)[0].unwrap().bounds;
     assert!(!zone.ink.intersects(date.ink));
     assert!(zone.ink.y + (zone.ink.height as i32) < sign.y);
@@ -489,4 +519,62 @@ fn header_distinguishes_an_unresponsive_window_from_a_confirmed_exit() {
     check(&scene, UI.not_responding, UI.app_stopped);
     scene.app_stopped(1);
     check(&scene, UI.app_stopped, UI.not_responding);
+}
+
+#[test]
+fn partner_menu_and_both_axis_labels_fit_their_panel() {
+    // Four active surfaces at 1920 × 1080 with scale 2 exceed MAX_PIXELS.
+    // 1600 × 1000 admits the three resizable peers including the target.
+    for (w, h, s, count) in [
+        (800, 500, 1, 5),
+        (1280, 720, 1, 5),
+        (1920, 1080, 1, 5),
+        (1600, 1000, 2, 4),
+    ] {
+        for percent in [100, 125, 150, 200] {
+            let mut scene = Scene::with_apps(w, h, s, &[11, 12, 13, 14, 15][..count]).unwrap();
+            appearance(&mut scene, Theme::Dark, percent);
+            scene.shell.open(Page::Desktop);
+            for slot in (0..count).rev() {
+                scene.select(slot).unwrap();
+            }
+            let mut damage = Damage::new(w, h).unwrap();
+            let mut key = |scene: &mut Scene, key| {
+                for action in [KeyAction::Press, KeyAction::Release] {
+                    let event = KeyboardEvent {
+                        key,
+                        action,
+                        modifiers: KeyboardModifiers {
+                            left_alt: key == PhysicalKey::Space,
+                            ..Default::default()
+                        },
+                    };
+                    assert!(scene.palette_key(event, &mut damage).unwrap());
+                }
+            };
+            let under = drawn(&scene).len();
+            key(&mut scene, PhysicalKey::Space);
+            for chooser in [false, true] {
+                if chooser {
+                    for _ in 0..3 {
+                        key(&mut scene, PhysicalKey::Down);
+                    }
+                    key(&mut scene, PhysicalKey::Enter);
+                }
+                let area = scene.window_menu_bounds();
+                let texts = &drawn(&scene)[under..];
+                assert!(texts.iter().any(|t| t.text
+                    == if chooser {
+                        UI.windows_above
+                    } else {
+                        UI.windows_choose
+                    }));
+                assert!(inside(area, Rect::new(0, 0, w, h)));
+                assert!(texts.iter().all(|t| inside(t.ink, area)));
+                let mut faults = probe::faults(texts);
+                faults.extend(probe::overlaps(texts));
+                assert!(faults.is_empty(), "{w}x{h}@{s} {percent} {faults:?}");
+            }
+        }
+    }
 }

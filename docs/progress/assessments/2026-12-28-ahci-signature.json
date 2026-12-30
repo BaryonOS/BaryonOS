@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-28",
+  "source_commit": "ddb8420e5071d2c7e2b426bf6d64d1aed48161c6",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-ahci-signature",
+  "task": "Distinguish ATA and ATAPI signatures on active AHCI ports",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. OVMF register replay distinguished empty, ATA and ATAPI ports. The AArch64 guest reported an unavailable signature before initialization. No storage access or physical acceptance."
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "7959d613dcdeb8cb071905e606cf8cc54622d20c",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/ci-throughput-27",
+  "task": "Batch leaf checks and overlap host tests without dropping coverage",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Local readability test 241.90 to 85.60 seconds. Verified both catalogue revisions, grouped builds, 190 workflow, 134 selector and 202 hold tests. No new native acceptance or hosted throughput claim."
+}

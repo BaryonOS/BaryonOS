@@ -11,6 +11,15 @@ synthetic one of the earlier report: 59.6 MB of parts, 48 MB as BYUF.
 
 ## Recovery after an interrupted save
 
+For a new host run, use `bash measure.sh recovery-small recovery-large` in the
+prepared work directory. The small project uses its own table edit and interrupts the
+third save after 100 bytes because it can finish before the larger interruption point.
+The large case retains the original offset of twelve pages plus 100 bytes. After each
+read mode, the harness repeats recovery outside the timed interval and checks the
+confirmed table, text, image and index byte for byte. Discard the entire run if the
+command fails, even if it already printed timings. The historical results below
+predate this additional check.
+
 The earlier report measured 211 ms. The same program needs 197 ms here. `recover` ran the
 full `verify`, which reads the file twice: once per save for the digest, and once per part
 to hash it again, decrypt it and unpack it. Now it has two steps:
@@ -59,6 +68,18 @@ Milliseconds. Times include opening the files, with exceptions that favour BYUF 
 its file is already open for "Read 1000 parts" and for both rows after an interrupted save,
 as in the recovery table above. The save times were measured with one flush per save, before
 the extra flush of #1903.
+
+The historical plain-file saves and the folder text save rewrote unchanged bytes.
+The plain-file part read also assumed a fixed 5,123 bytes. Exclude these cells
+from comparisons of equivalent edits or reads.
+
+For a new host run, use `bash measure.sh everyday-small everyday-large` with
+the prepared fixtures. The plain file now reads the actual table length and
+alternates between two distinct tables of that length. The plain file and
+folder alternate the same middle text byte as BYUF. Both rewrites patch a
+temporary copy before flushing and renaming it. The harness checks the affected
+range before each timed rewrite and after the last one. This can warm the cache.
+The checks cover the rewritten range only. Discard all rows if the run fails.
 
 | Situation | Plain file | Folder | Packed archive | BYUF | BYUF, large reads |
 |---|---:|---:|---:|---:|---:|
@@ -138,3 +159,21 @@ measurement with production code before they change.
 image. The runs without the file cache need root on a disposable machine. The "before" column
 is [recovery-before.csv](evidence/faster/recovery-before.csv), made with the code of
 `deb4bac0`; its lines marked "experiment" belong to a first version that was not kept.
+
+## Reproduce a host summary
+
+For one raw, headerless CSV from the current host measurement program, run
+`python3 -B experiments/byuf/aggregate.py everyday small warm COMMIT CSV_SHA256 FILE`
+from the repository root. Supply the actual suite (`everyday` or `recovery`), fixture
+(`small`, `mid` or `large`), cache condition, full source commit and CSV digest from
+the run record. Keep the fixture hashes and test conditions with that record.
+The runner replaces each CSV only after the measurement command succeeds.
+If it fails, a previous CSV may still exist. Check the exit status for that run.
+Only the CSV digest can be checked against the supplied metadata. Do not label
+an unverified cache state as cold.
+
+The JSON output separates logical bytes from nanoseconds. Each timed series has
+15 trials after one excluded warm-up. The nearest-rank 95th percentile is the
+maximum for this sample size. Missing comparisons and operation-specific limits
+travel with the measurements. In particular, deleting an unfinished write and
+checking all previously committed content provide different guarantees.

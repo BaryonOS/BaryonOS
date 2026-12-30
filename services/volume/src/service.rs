@@ -400,6 +400,8 @@ pub struct Service {
     /// copy of the first eight records, without blocks, and the root never holds them.
     store: Store,
     large: Option<Large>,
+    // One extra personal document across consecutive READs. Zero is never an extra ID.
+    extra: (usize, Entry),
     /// The content of the save in domain 0 of a large volume; `sessions` has the rest.
     upload: Upload,
     sessions: [Option<Staged>; DOMAINS],
@@ -507,6 +509,7 @@ impl Service {
             epoch,
             store: Store::with(table),
             large: None,
+            extra: (0, Entry::EMPTY),
             upload: Upload::NONE,
             sessions: [None; DOMAINS],
             cache: Cache {
@@ -697,6 +700,7 @@ impl Service {
         }
         self.cache.valid = false;
         self.admission_checked = true;
+        self.extra.0 = 0;
         self.large = Some(Large {
             sectors,
             volume,
@@ -711,6 +715,12 @@ impl Service {
                     self.wipe_unused(disk);
                 }
                 Ok(false)
+            }
+            // A blank range or an interrupted first format cannot replace
+            // a volume mounted earlier in this boot.
+            Err(Status::NotFound) if self.expected => {
+                self.uncertain = true;
+                Err(Status::Corrupt)
             }
             Err(Status::NotFound) => Ok(false),
             Err(Status::Foreign) => {
@@ -756,6 +766,19 @@ impl Service {
 
     /// Take over the record of a document after it changed.
     fn refresh(&mut self, object: usize, disk: &mut impl Disk) {
+        self.cache.valid = false;
+        self.extra.0 = 0;
+        if object >= PER_DOMAIN {
+            return;
+        }
+        let record = self.large_entry(object, disk);
+        if let Some(large) = &mut self.large {
+            large.unread[object] = record.is_err();
+        }
+        self.store.table.entries[object] = record.unwrap_or(Entry::EMPTY);
+    }
+
+    fn large_entry(&mut self, object: usize, disk: &mut impl Disk) -> Result<Entry, Status> {
         // Without a repair an older state is all there is to rescue.
         let record = if self.read_only {
             self.store
@@ -764,11 +787,31 @@ impl Service {
         } else {
             self.store.current_record(disk, object as u32)
         };
-        if let Some(large) = &mut self.large {
-            large.unread[object] = record.is_err();
+        record.map(|record| view(&record))
+    }
+
+    fn documents(&self, domain: usize, binding: Binding) -> u32 {
+        if self.is_large(domain) && matches!(binding, Binding::Full) && self.refused.is_none() {
+            self.store.layout().documents
+        } else {
+            crate::OBJECTS as u32
         }
-        self.cache.valid = false;
-        self.store.table.entries[object] = record.map_or(Entry::EMPTY, |record| view(&record));
+    }
+
+    fn document(&mut self, object: usize, disk: &mut impl Disk) -> Result<&Entry, (Status, u64)> {
+        if object < crate::OBJECTS {
+            return self.entry(object);
+        }
+        if self.extra.0 != object {
+            let entry = if self.format_initialized {
+                self.large_entry(object, disk)
+                    .map_err(|_| (Status::Io, 0))?
+            } else {
+                Entry::EMPTY
+            };
+            self.extra = (object, entry);
+        }
+        Ok(&self.extra.1)
     }
 
     fn is_large(&self, domain: usize) -> bool {
@@ -861,7 +904,9 @@ impl Service {
         disk: &mut impl Disk,
     ) -> [u8; SIZE] {
         assert!(domain < DOMAINS);
-        if let Ok(request) = wire::validate_request(body, self.epoch, domain) {
+        if let Ok(request) =
+            wire::validate_for_volume(body, self.epoch, domain, self.documents(domain, binding))
+        {
             // Binding class, identifier and session rule (3.3 steps 2-3)
             // before every pre-check below and before any session is taken.
             if let Err(status) = self.admit(domain, binding, &request) {
@@ -916,7 +961,12 @@ impl Service {
     ) -> [u8; SIZE] {
         use crate::upload;
         assert!(domain < DOMAINS);
-        let (request, token, canonical) = match upload::validate_request(body, self.epoch, domain) {
+        let (request, token, canonical) = match upload::validate_for_volume(
+            body,
+            self.epoch,
+            domain,
+            self.documents(domain, binding),
+        ) {
             Ok(parts) => parts,
             Err(status) => {
                 self.counters.rejected += 1;
@@ -1327,7 +1377,12 @@ impl Service {
         disk: &mut impl Disk,
     ) -> [u8; SIZE] {
         assert!(domain < DOMAINS);
-        let request = match wire::validate_request(body, self.epoch, domain) {
+        let request = match wire::validate_for_volume(
+            body,
+            self.epoch,
+            domain,
+            self.documents(domain, binding),
+        ) {
             Ok(request) => request,
             Err(status) => {
                 self.counters.rejected += 1;
@@ -1357,6 +1412,7 @@ impl Service {
         let mutating = !matches!(
             request.operation,
             wire::STAT
+                | wire::SPACE
                 | wire::READ
                 | wire::LIST
                 | wire::COLLECTION_STAT
@@ -1406,7 +1462,7 @@ impl Service {
                     self.counters.aborted_sessions += 1;
                     Err((Status::Io, 0))
                 }
-                wire::STAT => self.stat(binding, &request),
+                wire::STAT => self.stat(binding, &request, disk),
                 wire::BEGIN => self.begin(domain, binding, &request, body, disk),
                 wire::APPEND => self.append(domain, &request, body, disk),
                 wire::COMMIT => self.commit(domain, &request, disk),
@@ -1439,7 +1495,8 @@ impl Service {
                 wire::COLLECTION => self.collection(domain, &request, body, disk),
                 wire::SHUTDOWN => self.shutdown(&request, disk),
                 wire::DOMAIN_STAT => Ok(self.domain_stat(domain, &request)),
-                wire::VERSION_STAT => self.version_stat(&request),
+                wire::SPACE => self.personal_space(&request),
+                wire::VERSION_STAT => self.version_stat(&request, disk),
                 #[cfg(feature = "l2-install")]
                 wire::INSTALL_BEGIN => self.install_begin(domain, &request, body, disk),
                 #[cfg(feature = "l2-install")]
@@ -1480,8 +1537,9 @@ impl Service {
         }
     }
 
-    fn stat(&self, binding: Binding, request: &Header) -> Outcome {
-        let entry = self.entry(request.object as usize)?;
+    fn stat(&mut self, binding: Binding, request: &Header, disk: &mut impl Disk) -> Outcome {
+        let epoch = self.epoch;
+        let entry = self.document(request.object as usize, disk)?;
         if !entry.present {
             return Err((Status::NotFound, entry.revision));
         }
@@ -1511,7 +1569,7 @@ impl Service {
         }
         let mut body = reply(
             request,
-            self.epoch,
+            epoch,
             entry.revision,
             entry.current.length as u64,
             0,
@@ -1543,12 +1601,15 @@ impl Service {
         if self.installing(domain) {
             return Err((Status::Busy, 0));
         }
+        let object = request.object as usize;
+        let large = self.is_large(domain);
+        if large && !self.store.can_stage(object as u32, self.format_initialized) {
+            return Err((Status::Range, 0));
+        }
         if self.sessions[domain].take().is_some() {
             self.counters.aborted_sessions += 1;
         }
-        let object = request.object as usize;
-        let large = self.is_large(domain);
-        if self.entry(object)?.revision != request.revision {
+        if self.document(object, disk)?.revision != request.revision {
             return Err((Status::Stale, 0));
         }
         let length = request.aux as usize;
@@ -1770,8 +1831,8 @@ impl Service {
         if replace && domain != PROJECT_DOMAIN {
             return Err((Status::Access, 0));
         }
+        let current = *self.document(session.object, disk)?;
         self.sessions[domain] = None;
-        let current = self.store.table.entries[session.object];
         if current.revision != session.expected {
             self.counters.aborted_sessions += 1;
             return Err((Status::Stale, 0));
@@ -1907,7 +1968,7 @@ impl Service {
         disk: &mut impl Disk,
     ) -> Outcome {
         let object = request.object as usize;
-        let current = *self.entry(object)?;
+        let current = *self.document(object, disk)?;
         let needs_present = matches!(request.operation, wire::DELETE | wire::RENAME | wire::META);
         if needs_present && !current.present
             || request.operation == wire::PURGE && current.revision == 0
@@ -2041,6 +2102,35 @@ impl Service {
         body
     }
 
+    fn personal_space(&self, request: &Header) -> Outcome {
+        if !self.is_large(0) {
+            // The physical legacy pool is shared. Never disclose another domain's use.
+            let used = self.store.table.domain_chunks(0);
+            return Ok(reply(
+                request,
+                self.epoch,
+                used as u64,
+                quota(0) as u64,
+                0,
+                &[],
+            ));
+        }
+        let (used, capacity) = if self.format_initialized {
+            self.store.allocation().ok_or((Status::Io, 0))?
+        } else {
+            // A blank range stays unformatted until the first change.
+            (0, self.store.layout().blocks)
+        };
+        Ok(reply(
+            request,
+            self.epoch,
+            used.into(),
+            capacity.into(),
+            1,
+            &[],
+        ))
+    }
+
     /// The caller's own clock and generation only: never `table.generation`,
     /// the global sum of all clocks, which would reveal other domains' commits.
     /// `count` 1: this mount may show an older state than the last saved one.
@@ -2065,8 +2155,9 @@ impl Service {
     /// stay unnamed (R2). An absent slot names only `s == 1`, the version its
     /// DELETE pushed (FR-O03 "Recently deleted"); its older versions stay
     /// unnamed. Archives ask absent slots for selector 0 only.
-    fn version_stat(&self, request: &Header) -> Outcome {
-        let entry = self.entry(request.object as usize)?;
+    fn version_stat(&mut self, request: &Header, disk: &mut impl Disk) -> Outcome {
+        let epoch = self.epoch;
+        let entry = self.document(request.object as usize, disk)?;
         if entry.revision != request.revision {
             return if entry.revision == 0 {
                 Err((Status::NotFound, 0))
@@ -2080,14 +2171,7 @@ impl Service {
             data[..8].copy_from_slice(&entry.created.to_le_bytes());
             data[8..].copy_from_slice(&entry.modified.to_le_bytes());
             let present = u32::from(entry.present);
-            return Ok(reply(
-                request,
-                self.epoch,
-                entry.revision,
-                0,
-                present,
-                &data,
-            ));
+            return Ok(reply(request, epoch, entry.revision, 0, present, &data));
         }
         let deleted = !entry.present && selector == 1 && entry.history_count > 0;
         if !deleted && (!entry.present || selector > Self::prefix(entry)) {
@@ -2096,7 +2180,7 @@ impl Service {
         let version = &entry.history[selector - 1];
         let mut body = reply(
             request,
-            self.epoch,
+            epoch,
             entry.revision,
             version.revision,
             0,
@@ -2140,9 +2224,15 @@ impl Service {
             if !current.present {
                 return Err((Status::NotFound, current.revision));
             }
-            let in_use = self.store.table.entries[domain * PER_DOMAIN..(domain + 1) * PER_DOMAIN]
-                .iter()
-                .any(|entry| usize::from(entry.collection) == index);
+            let in_use = if self.is_large(domain) {
+                self.store
+                    .collection_in_use(disk, index)
+                    .map_err(|status| (status, 0))?
+            } else {
+                self.store.table.entries[domain * PER_DOMAIN..(domain + 1) * PER_DOMAIN]
+                    .iter()
+                    .any(|entry| usize::from(entry.collection) == index)
+            };
             if in_use {
                 return Err((Status::Busy, 0));
             }
@@ -2445,7 +2535,7 @@ impl Service {
 
     fn read(&mut self, request: &Header, disk: &mut impl Disk) -> Outcome {
         let object = request.object as usize;
-        let entry = *self.entry(object)?;
+        let entry = *self.document(object, disk)?;
         if entry.revision != request.revision {
             // Freshness first: the selector refers to this exact object state.
             return if entry.revision == 0 {
@@ -2511,7 +2601,7 @@ impl Service {
         self.cache.valid = false;
         let used = core::cmp::min(CHUNK, version.length - chunk * CHUNK);
         let sectors = used.div_ceil(SECTOR);
-        if self.is_large(object / PER_DOMAIN) {
+        if self.is_large(object / PER_DOMAIN) || object >= crate::OBJECTS {
             self.load_large(version, object, chunk, disk)
                 .map_err(|status| {
                     (

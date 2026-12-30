@@ -1298,11 +1298,6 @@
    "source": "3278cbc5",
    "status": "ai-verified"
   },
-  "window_unavailable": {
-   "text": "Μη διαθέσιμο παράθυρο",
-   "source": "83fc6616",
-   "status": "ai-verified"
-  },
   "switch_unavailable": {
    "text": "Μη διαθέσιμο",
    "source": "ca184496",
@@ -1629,8 +1624,33 @@
    "status": "ai-verified"
   },
   "sign_in_no_chip": {
-   "text": "Η σύνδεση δεν είναι διαθέσιμη. Το τσιπ ασφαλείας δεν αποκρίνεται.",
-   "source": "9f7ae3dd",
+   "text": "Το τσιπ ασφαλείας δεν απαντά. Δοκιμάστε ξανά ή επανεκκινήστε.",
+   "source": "05e889ad",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_locked": {
+   "text": "Τσιπ ασφαλείας κλειδωμένο. Δοκιμάστε σε 10 λεπτά. Μην επανεκκινήσετε.",
+   "source": "fbcd8fc1",
+   "status": "ai-verified"
+  },
+  "sign_in_start_changed": {
+   "text": "Αυτός ο υπολογιστής ξεκίνησε με τρόπο που δεν έχει εγκριθεί.",
+   "source": "20177d71",
+   "status": "ai-verified"
+  },
+  "sign_in_damaged": {
+   "text": "Στοιχεία σύνδεσης κατεστραμμένα ή από άλλον υπολογιστή.",
+   "source": "99127ce0",
+   "status": "ai-verified"
+  },
+  "setup_after_restart": {
+   "text": "Δοκιμάζεται ενημέρωση. Επανεκκινήστε και μετά δημιουργήστε προφίλ.",
+   "source": "44f6442c",
+   "status": "ai-verified"
+  },
+  "drive_silent": {
+   "text": "Ο δίσκος δεν αποκρίνεται.",
+   "source": "e2c6cf96",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -1842,6 +1862,11 @@
    "text": "Αναίρεση επαναφοράς",
    "source": "c4961cf5",
    "status": "ai-verified"
+  },
+  "undo_change": {
+   "text": "Αναίρεση τελευταίας αλλαγής",
+   "source": "1095dd19",
+   "status": "machine-translated"
   },
   "settings_already_default": {
    "text": "Οι προεπιλογές ισχύουν ήδη.",
@@ -3291,11 +3316,6 @@
   "downloads_fetch": {
    "text": "Λήψη",
    "source": "cd7d61bf",
-   "status": "ai-verified"
-  },
-  "downloads_cancel": {
-   "text": "Ακύρωση",
-   "source": "19766ed6",
    "status": "ai-verified"
   },
   "downloads_save": {

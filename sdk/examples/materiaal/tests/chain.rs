@@ -1353,7 +1353,7 @@ scenario!(
 );
 
 fn assert_retained_material_pixels(a: &App<'_, Port, Port, Port>, h: &Host) {
-    let frame = Frame::new(a.controller().view());
+    let frame = Frame::for_files(a.controller().view());
     let geometry = geometry();
     let mut pixels = [0; 256];
     for tile in 0..geometry.tiles() {
@@ -1490,6 +1490,46 @@ fn lost_retained_reply_never_presents_or_drops_material_draft() {
     assert!(!a.can_idle());
     assert!(h.borrow().engine.check_invariants());
 }
+
+fn clean_focus_loss_retains_presented_pixels() {
+    let h = Host::new_window();
+    h.borrow_mut().surface = surface::Receiver::new_retained(APP, geometry(), 100).unwrap();
+    let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut cache = [0; nieuw_os_materiaal_app::DAMAGE_TILES];
+    let mut a = configured_app_with(
+        &h,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+        Scale::Percent100,
+        EditMode::ReadWrite,
+        Some(&mut cache),
+    );
+    a.enable_retained().unwrap();
+    finish_paint(&mut a);
+    assert_eq!(a.surface_counts().committed_tiles, geometry().tiles());
+    let before = a.surface_counts();
+    let generation = a.controller().view().generation;
+    h.borrow_mut().cancel_input();
+    a.step().unwrap();
+    finish_paint(&mut a);
+    let after = a.surface_counts();
+    assert_eq!(after.committed_tiles, before.committed_tiles);
+    assert_eq!(
+        after.retained_tiles - before.retained_tiles,
+        geometry().tiles()
+    );
+    assert_eq!(a.controller().presented_generation(), Some(generation + 1));
+    assert_eq!(h.borrow().surface.completed_frame(), Some(generation + 1));
+    assert_retained_material_pixels(&a, &h.borrow());
+    assert!(h.borrow().engine.check_invariants());
+}
+scenario!(
+    clean_focus_loss_keeps_complete_retained_coverage,
+    clean_focus_loss_retains_presented_pixels
+);
 
 fn retained_with_digest_cache_accounts_for_every_tile() {
     let h = Host::new();
@@ -2233,7 +2273,10 @@ fn independent_ready_requires_current_complete_frame() {
             staging: &mut s,
         },
     );
+    assert!(a.controller().view().list_loaded);
+    assert!(!a.ready_with_list());
     finish_paint(&mut a);
+    assert!(a.ready_with_list());
     assert!(a.evidence().ready);
     let old = a.controller().view().generation;
     assert_eq!(a.evidence().presented_generation, old);
@@ -2242,6 +2285,7 @@ fn independent_ready_requires_current_complete_frame() {
     assert!(a.controller().view().dirty);
     assert!(a.controller().view().generation > old);
     assert_eq!(a.evidence().frames, 1);
+    assert!(!a.ready_with_list());
     assert!(
         !a.evidence().ready,
         "Ready remained true while current generation has only its first tile ACK"
@@ -2249,6 +2293,8 @@ fn independent_ready_requires_current_complete_frame() {
     assert_eq!(a.evidence().presented_generation, old);
     finish_paint(&mut a);
     assert!(a.evidence().ready);
+    assert_eq!(a.observation().screen, 2);
+    assert!(a.ready_with_list());
     assert_eq!(
         a.evidence().presented_generation,
         a.controller().view().generation
@@ -3278,7 +3324,7 @@ fn damage_cache_rebind_requires_dense_frame() {
     assert_eq!(a.controller().view().contents, Some("hi"));
     // Recovery can change status text; compare every pixel to the complete
     // renderer of the current model, not a stale screenshot from before fault.
-    let frame = Frame::new(a.controller().view());
+    let frame = Frame::for_files(a.controller().view());
     let after = &h.borrow().framebuffer;
     for tile in 0..g.tiles() {
         let r = g.rectangle(tile).unwrap();
@@ -4001,4 +4047,66 @@ fn text_typed_after_the_handover_waits_until_the_notice_went_out() {
     a.step().unwrap();
     assert_eq!(a.evidence().input_acks - before, 2);
     assert_eq!(a.controller().view().status, Status::OpenedInSheets);
+}
+
+fn document_menu_keeps_paste_out_of_the_clipboard_impl() {
+    use ui_core::PhysicalKey::*;
+    let h = Host::new_window();
+    let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    a.enable_clipboard();
+    for key in [Enter, H, I] {
+        window_key(&h, &mut a, key, false);
+    }
+    window_key(&h, &mut a, A, true);
+    window_key(&h, &mut a, C, true);
+    window_key(&h, &mut a, End, false);
+    window_key(&h, &mut a, Menu, false);
+    assert!(a.controller().view().document_menu.is_some());
+    let before = h.borrow().clipboard_trace.len();
+    window_key(&h, &mut a, V, true);
+    assert_eq!(h.borrow().clipboard_trace.len(), before);
+    assert!(a.controller().view().document_menu.is_some());
+    assert_eq!(a.controller().view().contents, Some("hi"));
+    window_key(&h, &mut a, Escape, false);
+    window_key(&h, &mut a, V, true);
+    assert_eq!(a.controller().view().contents, Some("hihi"));
+
+    // Read mode keeps copy available but never requests paste contents.
+    for key in [Menu, Tab, Enter] {
+        window_key(&h, &mut a, key, false);
+    }
+    assert!(!a.controller().view().editable);
+    window_key(&h, &mut a, A, true);
+    window_key(&h, &mut a, C, true);
+    assert_eq!(a.controller().view().status, Status::ClipboardCopied);
+    let copied = h.borrow().clipboard_trace.len();
+    window_key(&h, &mut a, V, true);
+    assert_eq!(h.borrow().clipboard_trace.len(), copied);
+    assert_eq!(a.controller().view().contents, Some("hihi"));
+    assert!(h.borrow().engine.check_invariants());
+}
+scenario!(
+    document_menu_keeps_paste_out_of_the_clipboard,
+    document_menu_keeps_paste_out_of_the_clipboard_impl
+);
+
+#[test]
+fn observation_keeps_the_original_six_field_literal() {
+    // External consumers need not supply an internal readiness diagnostic.
+    let _observation = nieuw_os_materiaal_app::Observation {
+        screen: 1,
+        dirty: false,
+        draft_length: 0,
+        draft_checksum: 0,
+        object: u64::MAX,
+        scale: 1,
+    };
 }

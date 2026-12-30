@@ -72,7 +72,7 @@ service are made only at the start of the machine.
   the two gates of an unlock (B01-KEYRING-LOCK.md, 7.1) that ends when Gate 2 opens again,
   and it also holds when the Key Service ended on its own. Without the gates nothing ends
   it before the next start of the machine.
-  Behind a sign-in (`test-window-session-sign-in`) the Key Service does not decide. The
+  Behind a sign-in (`native-sign-in`) the Key Service does not decide. The
   kernel starts an app only when a session was opened in the present lock epoch and was not
   locked or retired since, no LOCK waits, and the sign-in service has not ended. The check
   and the start are one system call. Init also drops every waiting request at a lock.
@@ -88,6 +88,25 @@ that whole path. `run_window_key_gates.py` tests the phase with the kernel in th
 `run_window_sign_in.py --case reopen` tests it before and after a new sign-in, and after the
 lock epoch changed behind an open desktop. Nobody can ask from the lock page, so the refusals
 before the first sign-in and during a waiting LOCK have host tests only (`keylock::signed_in`).
+
+**The profiles of the sign-in.** `native-sign-in` holds the parts that a product needs: the
+right to make the first account, the session calls, the links and the restart of the sign-in
+service, and its part in the health of an update. `native-window-session-product` is
+`native-window-session-net` with it. For the signed VM journey, pass `--account` to both
+the build and the run of `tools/run_installer_service.py`. This case installs the release
+with sign-in from a virtual USB drive. Its password sessions are TEST evidence on a disposable virtual TPM (ADR O2).
+The default power-cut run keeps the desktop without accounts.
+The installer itself runs from `native-window-session-net`. A kernel with the sign-in that
+starts as an installer stops before it makes any process. `test-window-session-sign-in` is the
+product profile with the orders of `run_window_sign_in.py`, the reports to it and the checks of
+the stacks. `tools/build.py` refuses any other kernel that holds the text of these orders.
+**Files are not encrypted behind the sign-in:** it opens no keys, so whoever has the disk can read
+them. **A real computer is not supported by this profile yet:** the conditions for a physical TPM
+in [TPM2-CRB.md](../contracts/TPM2-CRB.md) are open, among them encrypted and salted sessions, so
+secrets cross the TPM interface in clear. Until then a kernel with `native-sign-in` stops before it
+makes any process when the processor does not name a hypervisor, with
+`WINDOW:FAIL:NOT_A_VIRTUAL_MACHINE` on the serial port (`--case physical`). The screen does not
+work yet at that moment, so it shows no reason. All evidence is from QEMU with a virtual TPM.
 
 Every failure of a service and every session that ended by itself goes into one
 bounded log on the volume. The kernel reports it, the settings service stores it;
@@ -114,10 +133,33 @@ than wide, or too narrow for two windows, that order is reversed. The row names 
 other window or says why nothing can happen: this window has a fixed size, there is
 no second window that can change its size, or there is no room for both. Windows on
 opposite halves or quarters share one line, however they got there. Dragging that
-line, or Alt+F8 with the arrows, sizes all of them at once. The line stays between
+line, or Alt+F8 with the arrows, sizes all of them at once. A double click on
+a shared edge centres its divider on the second release. Moving the pointer
+while holding the button instead drags the divider. Cancelling the gesture
+discards the pending click. For a single divider,
+Left or Up reduces the first share and Right or Down increases it. Each step is
+five percent of the available span rounded to the nearest pixel. Shift keeps
+fine adjustment. Home and End preview the two limits. Enter applies the change
+and Escape cancels it. The line stays between
 30 and 70 percent of the desktop, and no window gets smaller than its smallest size.
 It starts in the middle again when a window gets a place there and no other open
 window has one.
+
+The window menu offers **Swap places** when two running windows occupy
+opposite halves and both have finished resizing. The focus stays with the
+same application. The divider stays in place. Equal-sized windows exchange
+positions directly. Otherwise the larger window draws its smaller frame first,
+then the other window draws its larger frame. If the second request is refused,
+the compositor requests the original size of the first window again.
+The command uses the same hit area and label for the pointer and accessibility
+tree. The other menu actions keep their semantic identifiers.
+
+When at least two other visible windows can share the screen, **Choose a
+window…** lists each partner by name with side-by-side and stacked choices.
+Open the menu with Alt+Space or the title button. Use the arrow keys and
+Enter or select a row with the pointer. Escape returns to the parent menu.
+The compositor rechecks the available partners before acting. The quick
+pairing command remains available without opening the list.
 
 | Message on CONTROL | From, to | Meaning |
 |---|---|---|

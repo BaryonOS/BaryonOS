@@ -125,6 +125,9 @@ fn line(editor: &Editor) -> Picture {
 }
 /// The line above the grid with these parts, from left to right.
 fn said(address: &str, reason: &str, text: &str) -> Picture {
+    explained(address, reason, text, "")
+}
+fn explained(address: &str, reason: &str, text: &str, reading: &str) -> Picture {
     let font = font(1);
     Picture::new(SIZE.0, pixels::LINE, LOOK.palette.surface, |canvas| {
         let y = ((pixels::LINE - font.height()) / 2) as i32;
@@ -149,7 +152,12 @@ fn said(address: &str, reason: &str, text: &str) -> Picture {
                 let width = font.measure(&part) as i32;
                 canvas.text(x as i32 + width, y, "…", font, color);
             }
-            canvas.text(x as i32, y, &part, font, color);
+            if !reading.is_empty() && color == LOOK.palette.text {
+                canvas.text(x as i32, 0, &part, font, color);
+                canvas.text(x as i32, 18, reading, font, LOOK.palette.muted);
+            } else {
+                canvas.text(x as i32, y, &part, font, color);
+            }
             x += font.measure(&part) + 12;
         }
     })
@@ -946,4 +954,167 @@ fn formula_results_follow_the_fitted_font_even_with_the_same_grid() {
         let draw = |e: &Editor| Picture::of(&Frame::new(e, 400, height, scale), window);
         assert!(draw(&editor) == draw(&document(csv)), "{percent}%");
     }
+}
+
+#[test]
+fn the_selected_formula_marks_only_direct_local_references_without_covering_values() {
+    let csv = "N,M,Total\n2,=A2*3,=SUM($B$3:A2)+A4\n4,5,6\n7,8,9\n";
+    let mut editor = document(csv);
+    select(&mut editor, 1, 2);
+    for scale in [1, 2] {
+        let (w, h) = size(4, 3, scale);
+        let grid = Frame::new(&editor, w, h, scale);
+        for look in [
+            render::Look::DARK,
+            render::Look::LIGHT,
+            render::Look::CONTRAST,
+        ] {
+            let picture = Picture::new(w, h, look.palette.surface, |canvas| {
+                grid.draw(canvas, 0, &look)
+            });
+            for ((row, column), rect) in grid.cells() {
+                let marked = (1..=2).contains(&row) && column < 2 || (row, column) == (3, 0);
+                let (x, y) = (rect.x as u32, rect.y as u32);
+                assert_eq!(
+                    picture.at(x, y) == look.reference(),
+                    marked,
+                    "{row},{column}"
+                );
+                if marked {
+                    assert_eq!(picture.at(x + scale, y + scale), look.reference());
+                    assert_ne!(picture.at(x + 12 * scale, y + scale), look.reference());
+                }
+            }
+        }
+        assert_eq!(place(&grid, (w, h), scale, 1, 1), number("6"));
+        assert_eq!(place(&grid, (w, h), scale, 1, 2), number("24"));
+    }
+    let marks = |editor: &Editor| {
+        let grid = frame(editor);
+        Picture::of(&grid, SIZE)
+            .pixels
+            .into_iter()
+            .filter(|&p| p == LOOK.reference())
+            .count()
+    };
+    keys(&mut editor, &[F2]);
+    assert_eq!(marks(&editor), 0);
+    keys(&mut editor, &[Escape]);
+    assert!(marks(&editor) > 0);
+    assert_eq!(editor.table().export_kept().unwrap(), csv.as_bytes());
+    assert_eq!(editor.edits(), 0);
+    select(&mut editor, 1, 0);
+    assert_eq!(marks(&editor), 0);
+    let mut refs = vec![];
+    nieuw_os_spreadsheet::reference_ranges("=\"A2\"+'Other'!A3+E1+1E5", |a, b| refs.push((a, b)));
+    let e = Address::parse("E1").unwrap();
+    assert_eq!(refs, [(e, e)]);
+}
+
+#[test]
+fn the_complete_formula_stands_above_unambiguous_names() {
+    for (head, formula, reading) in [
+        ("Units,Rate", "=A2*B2", "Units × Rate"),
+        ("Units,Rate", "=(A2+B2)*A2", "(Units + Rate) × Units"),
+        ("X,Y", "=$A$2/(b2-A2)", "X ÷ (Y - X)"),
+        ("X,Y", "=A2+B2*A2", "X + Y × X"),
+        ("X,Y", "=A2+B2*A3", ""),
+        ("X,Y", "=(A2+B2)*2", ""),
+        ("X,Y", "=A2+SUM(B2:B3)", ""),
+        ("X,Y", "=A2+-B2", ""),
+        ("Quantity,Discount", "=(A2+B2)*(A2+B2)", ""),
+        ("Units,Rate", "=$b$2 - a2", "Rate - Units"),
+        ("Units,Rate", "=A3+B2", ""),
+        ("Units,units", "=A2+B2", ""),
+        ("A3,B4", "=A2+B2", ""),
+        ("Units,a3", "=A2+B2", ""),
+        ("Été,été", "=A2+B2", ""),
+        ("冰,水", "=A2+B2", ""),
+        ("Café,Rate", "=A2+B2", "Café + Rate"),
+        ("Units,B+C", "=A2+B2", ""),
+        ("Units,Rate", "=A2+B2+1", ""),
+        (
+            "Units,An exceptionally long column name that does not fit",
+            "=A2+B2",
+            "",
+        ),
+    ] {
+        let csv = format!("{head},Total\n2,3,{formula}\n4,5,6\n");
+        let mut editor = document(&csv);
+        select(&mut editor, 1, 2);
+        let expected = explained("C2", "", formula, reading);
+        assert!(line(&editor) == expected, "{head} {formula}");
+        keys(&mut editor, &[F2]);
+        assert_eq!(editor.draft(), Some(formula));
+        keys(&mut editor, &[Escape]);
+        assert!(line(&editor) == expected);
+        assert_eq!(editor.table().export_kept().unwrap(), csv.as_bytes());
+    }
+}
+
+fn assert_pair(
+    grid: &Frame,
+    window: (u32, u32),
+    scale: u32,
+    at: (usize, usize),
+    before: &str,
+    after: &str,
+) {
+    let (_, rect) = grid.cells().find(|&(cell, _)| cell == at).unwrap();
+    let font = font(scale);
+    let (width, height) = (rect.width, rect.height);
+    let expected = Picture::new(width, height, LOOK.palette.surface, |canvas| {
+        let y = ((height - font.height()) / 2) as i32;
+        let x = width - 4 * scale - font.measure(after);
+        let prefix = format!("{before} ›");
+        let left = x - font.measure(" ") - font.measure(&prefix);
+        canvas.text(left as i32, y, &prefix, font, LOOK.palette.muted);
+        canvas.text(x as i32, y, after, font, LOOK.palette.text);
+    });
+    let edge = 3 * scale;
+    let actual = Picture::of(grid, window).part(rect.x as u32, rect.y as u32, width, height);
+    let inside = |image: Picture| image.part(edge, edge, width - 2 * edge, height - 2 * edge);
+    assert_eq!(inside(actual), inside(expected));
+}
+
+#[test]
+fn the_proposed_number_keeps_all_digits_when_the_pair_would_not_fit() {
+    let mut editor = document("N,Total\n1,=A2+12345678\n");
+    select(&mut editor, 1, 0);
+    keys(&mut editor, &[Digit4]);
+    assert_eq!(place(&frame(&editor), SIZE, 1, 1, 1), number("12345682"));
+}
+
+#[test]
+fn numeric_drafts_preview_changed_dependents_without_touching_the_saved_cells() {
+    let csv = "N,M,Total\n1,2,=A2+B2\n3,=A2*0,=C2*2\n";
+    let mut editor = document(csv);
+    select(&mut editor, 1, 0);
+    let (w, h) = size(3, 3, 1);
+    let original = Picture::of(&Frame::new(&editor, w, h, 1), (w, h));
+    keys(&mut editor, &[Digit4]);
+    for scale in [1, 2] {
+        let window = size(3, 3, scale);
+        let grid = Frame::new(&editor, window.0, window.1, scale);
+        assert_pair(&grid, window, scale, (1, 2), "3", "6");
+        assert_pair(&grid, window, scale, (2, 2), "6", "12");
+        let image = Picture::of(&grid, window);
+        for ((row, column), rect) in grid.cells() {
+            let (x, y) = (rect.x as u32, rect.y as u32);
+            assert_eq!(image.at(x, y) == LOOK.reference(), row > 0 && column == 2);
+            assert_ne!(image.at(x + 5 * scale, y), LOOK.reference());
+        }
+    }
+    assert_eq!(editor.edits(), 0);
+    assert_eq!(editor.table().export_kept().unwrap(), csv.as_bytes());
+    keys(&mut editor, &[Digit2]);
+    assert_pair(&Frame::new(&editor, w, h, 1), (w, h), 1, (2, 2), "6", "88");
+    keys(&mut editor, &[X]);
+    assert_eq!(
+        place(&Frame::new(&editor, w, h, 1), (w, h), 1, 2, 2),
+        number("6")
+    );
+    keys(&mut editor, &[Escape]);
+    assert!(Picture::of(&Frame::new(&editor, w, h, 1), (w, h)) == original);
+    assert_eq!(editor.edits(), 0);
 }

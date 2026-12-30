@@ -295,7 +295,10 @@ class WindowRunnerTests(unittest.TestCase):
         pid = lambda n: f"{n:020d}".encode()
         lines = [b"KERNEL:ENTRY", b"WINDOW:MANIFEST:PASS", b"WINDOW:ASSIST:MANIFEST:PASS",
                  b"WINDOW:INIT:SNAPSHOT:BEGIN", b"WINDOW:INIT_PID:" + pid(1),
-                 b"WINDOW:INITMASK:" + pid(31), b"RES:1000:10:20:7:8:5:6", *window.ASSIST_CASES,
+                 b"WINDOW:INITMASK:" + pid(31), b"WINDOW:INIT_STARTED:" + pid(1),
+                 b"WINDOW:STORAGE_STATE:" + pid(1), b"WINDOW:GENERATION:" + pid(1),
+                 b"WINDOW:RECOVERIES:" + pid(0), b"WINDOW:REBIND_ACKS:" + pid(0),
+                 b"WINDOW:INIT:SNAPSHOT:END", b"RES:1000:10:20:7:8:5:6", *window.ASSIST_CASES,
                  b"SYSTEM:LOCK:LOCKED", b"WINDOW:EXIT_PID:" + pid(1), b"WINDOW:ASSIST:RETIRE:PASS",
                  b"WINDOW:LIVE_PROCESSES:" + pid(0), b"WINDOW:LIVE_HANDLES:" + pid(0),
                  b"WINDOW:CLEANUP:PASS", b"WINDOW:CASE:PASS", b"M1:PASS", b"POWER:S5:WRITE"]

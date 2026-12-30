@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "f63d50501ebad574133fe49a3c353ea94788bcfb",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/find-native-notifications",
+  "task": "Open the existing system notification panel from Search in English and Dutch",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a native QEMU desktop at 200% scale, both queries opened the same panel as Alt+N. Escape restored the desktop and the disk remained unchanged. Host tests cover pointer selection and refusal on the lock screen. Full integrated release acceptance remains open."
+}

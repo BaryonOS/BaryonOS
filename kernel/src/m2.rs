@@ -45,7 +45,7 @@ use boot_protocol::install::{Install, INSTALL_OFFSET, INSTALL_SIZE, NO_RECORD};
 use boot_protocol::medium::{Medium, MEDIUM_OFFSET, MEDIUM_SIZE};
 #[cfg(feature = "native-window-session")]
 use boot_protocol::{
-    boot_disk::{BootDisk, BOOT_DISK_SIZE},
+    boot_disk::{BootDisk, BOOT_DISK_SIZE, VOLUME_ID_OFFSET},
     disk::DISK_OFFSET,
 };
 use boot_protocol::{BootInfo, MemoryMap, MAP_LIMIT};
@@ -59,6 +59,8 @@ static mut MAP: [u8; MAP_LIMIT as usize] = [0; MAP_LIMIT as usize];
 /// session reads it before it grants sectors of the volume disk.
 #[cfg(feature = "native-window-session")]
 static mut DISK: BootDisk = BootDisk::Rejected;
+#[cfg(feature = "native-window-session")]
+static mut VOLUME_ID: [u8; 16] = [0; 16];
 /// The token of an installer start, or why there is none; taken once.
 #[cfg(feature = "native-window-session")]
 static mut INSTALL: Install = Install(Err(NO_RECORD));
@@ -112,6 +114,11 @@ fn disk() -> BootDisk {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { DISK }
 }
+#[cfg(feature = "native-window-session")]
+pub(crate) fn volume_id() -> [u8; 16] {
+    // SAFETY: As for DISK, only the boot processor writes this before scheduling.
+    unsafe { VOLUME_ID }
+}
 #[cfg(feature = "native-window-session-installer")]
 fn medium() -> Option<Medium> {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
@@ -153,11 +160,14 @@ extern "C" fn run() -> ! {
     };
     #[cfg(feature = "native-window-session")]
     // SAFETY: The loader's retained BootInfo page, identity mapped here, has
-    // this extension in bounds; any bytes are a valid array. Nothing else runs
-    // yet, and this is the only write of DISK.
+    // both extensions in bounds. Any bytes are valid arrays. Nothing else runs
+    // yet, and this is the only write of DISK and VOLUME_ID.
     unsafe {
         let bytes = ((info.bootinfo_start + DISK_OFFSET) as *const [u8; BOOT_DISK_SIZE]).read();
         DISK = BootDisk::decode(&bytes);
+        if matches!(DISK, BootDisk::Captured { .. }) {
+            VOLUME_ID = ((info.bootinfo_start + VOLUME_ID_OFFSET) as *const [u8; 16]).read();
+        }
     }
     #[cfg(feature = "native-window-session-net")]
     let choosing;
@@ -176,11 +186,17 @@ extern "C" fn run() -> ! {
     }
     #[cfg(feature = "automatic-reset")]
     session::adopt(info);
-    // An installer start has no sign-in, key or project service: a TEST image with
-    // projects stops before it makes any process.
-    #[cfg(feature = "test-window-session-projects")]
+    // An installer start has no sign-in, key or project service: an image with
+    // one of them stops before it makes any process.
+    #[cfg(any(feature = "native-sign-in", feature = "test-window-session-projects"))]
     if from_medium() {
-        serial::fail_in(b"WINDOW", b"PROJECTS_ON_MEDIUM");
+        serial::fail_in(b"WINDOW", b"SERVICES_ON_MEDIUM");
+    }
+    // The sign-in runs only in a virtual machine. This stop may go when the conditions for a
+    // physical TPM in docs/contracts/TPM2-CRB.md are met. There is no screen here yet.
+    #[cfg(feature = "native-sign-in")]
+    if !arch::hypervisor_bit() {
+        serial::fail_in(b"WINDOW", b"NOT_A_VIRTUAL_MACHINE");
     }
     #[cfg(feature = "framebuffer")]
     boot_protocol::graphics::validate_graphics_memory_map(info, map_bytes)

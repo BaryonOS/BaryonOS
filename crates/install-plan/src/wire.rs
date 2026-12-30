@@ -67,6 +67,9 @@ pub struct Place {
     pub total: u8,
 }
 
+/// Kernel refusal, outside the range of loader registration reasons.
+pub const SECTOR_SIZE: u8 = 128;
+
 /// Why nothing can be installed in this start of the computer. The codes are those of issue
 /// 1854, and a code never changes its meaning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,9 +87,12 @@ pub enum Cannot {
     /// The medium has no release that may be installed here.
     Medium,
     NoDrive,
+    SectorSize,
+    /// The drive list contains only the installation drive and matching copies.
+    MatchingMedia,
 }
 impl Cannot {
-    /// From the number of the loader, `update_core::registration::Refusal`.
+    /// From the loader registration reason or a kernel refusal.
     pub fn from_reason(reason: u8) -> Self {
         match reason {
             1 => Self::NoChip,
@@ -95,6 +101,7 @@ impl Cannot {
             5 => Self::Records,
             6 | 7 => Self::Medium,
             9 | 10 => Self::Chip,
+            SECTOR_SIZE => Self::SectorSize,
             _ => Self::Unknown,
         }
     }
@@ -108,6 +115,8 @@ impl Cannot {
             Self::Firmware => "C5",
             Self::Medium => "C6",
             Self::NoDrive => "D1",
+            Self::SectorSize => "D2",
+            Self::MatchingMedia => "D3",
         }
     }
 }
@@ -130,7 +139,7 @@ pub enum Message {
     TooMany(u32),
     Drive(Place, Drive),
     /// Service to screen, in the place of a list: nothing can be installed in this start.
-    /// The number of the loader for the reason; 0 when that is not known.
+    /// The loader or kernel refusal number, or zero when unknown.
     Cannot(u8),
     /// `total` is never 0, and `done` is never more.
     Working(Progress),

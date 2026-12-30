@@ -8,6 +8,7 @@
 //! tab truthfully reports that no diagnostics source was granted. A scoped
 //! journal-read grant is a separate, reviewed step.
 
+use nieuw_os_sdk_runtime::app_control;
 #[path = "../../system/src/support.rs"]
 mod support;
 // The app-slot startup words are the window-session slot ABI; reuse its reader.
@@ -21,7 +22,7 @@ use bootstrap::{
 };
 use nieuw_os_diagnostics_help::App;
 use nieuw_os_input_client::{AckOutcome, Peek};
-use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
+use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_surface_protocol::RESIZE_CONTROL;
 
 const TAG: u64 = 0x5359_5354_454d_0001;
@@ -47,6 +48,16 @@ fn fail(step: u64) -> ! {
     support::put(240, step);
     native::exit(1)
 }
+/// Only the window compositor supports these operations after authenticated INFO.
+fn window_channels(mut channels: Channels) -> Channels {
+    channels.input = channels.input.with_window_look_focus();
+    channels
+        .surface
+        .enable_cursor()
+        .unwrap_or_else(|_| fail(43));
+    channels
+}
+
 fn send(to: SendEndpoint, op: u8) {
     let message = Outgoing::new(TAG, &[op]).unwrap_or_else(|_| fail(90));
     for _ in 0..POLLS {
@@ -61,24 +72,15 @@ fn send(to: SendEndpoint, op: u8) {
     fail(92)
 }
 /// Only init may steer this app; any cap, other sender or shape is refused.
-fn control(config: &Bootstrap) -> Option<Received> {
-    match native::receive(config.control) {
-        Ok(message) => {
-            if message.cap_count() != 0 {
-                let _ = native::close_received_caps(&message);
-                fail(93)
-            }
-            if message.sender() != config.init_pid
-                || message.tag() != TAG
-                || message.payload().len() != 1
-            {
-                fail(94)
-            }
-            Some(message)
-        }
-        Err(error) if error.is_again() => None,
-        Err(_) => fail(95),
-    }
+fn control(config: &Bootstrap) -> Option<app_control::Command> {
+    app_control::receive(
+        config.control,
+        config.init_pid,
+        TAG,
+        support::word(656) == 1,
+        None,
+    )
+    .unwrap_or_else(|fault| fail(fault as u64))
 }
 fn done(config: &Bootstrap, notify: bool) -> ! {
     if notify {
@@ -121,14 +123,16 @@ pub extern "C" fn help_main() -> ! {
         fail(4)
     }
     let window_session = support::word(656) == 1;
+    let channels = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
     let Channels {
         mut input,
         mut surface,
         geometry,
-    } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
-    if window_session {
-        input = input.with_window_look();
-    }
+    } = if window_session {
+        window_channels(channels)
+    } else {
+        channels
+    };
     let abi = native::abi_info().ok().and_then(|version| {
         nieuw_os_sdk_runtime::validate_abi(version).ok()?;
         Some(((version >> 32) as u32, version as u32))
@@ -173,7 +177,8 @@ pub extern "C" fn help_main() -> ! {
                     if let Some(next) = next {
                         // A live but invalid replacement cannot be repaired by waiting for input.
                         app.rebind(next.geometry).unwrap_or_else(|_| fail(66));
-                        (input, surface) = (next.input.with_window_look(), next.surface);
+                        let next = window_channels(next);
+                        (input, surface) = (next.input, next.surface);
                         (frame, next_tile, presented) = (0, 0, 0);
                         send(config.registry, RESIZE_CONTROL);
                     }
@@ -186,8 +191,8 @@ pub extern "C" fn help_main() -> ! {
                     let channels =
                         open(&next, true, POLLS).unwrap_or_else(|step| fail(step.reopen_code()));
                     app.rebind(channels.geometry).unwrap_or_else(|_| fail(66));
-                    surface = channels.surface;
-                    input = channels.input.with_window_look();
+                    let channels = window_channels(channels);
+                    (input, surface) = (channels.input, channels.surface);
                     config = next;
                     frame = 0;
                     next_tile = 0;
@@ -207,13 +212,17 @@ pub extern "C" fn help_main() -> ! {
         }
         // At most four input offers per turn, like the calculator slot.
         let mut input_empty = false;
+        let mut handled_input = false;
         for _ in 0..4 {
-            let offer = match input.peek() {
-                Ok(Peek::Empty) => {
+            let offer = match input.peek_with_focus() {
+                Ok((Peek::Empty, focus)) => {
+                    if let Some(focused) = focus {
+                        app.set_visual_focus(focused).unwrap_or_else(|_| fail(33));
+                    }
                     input_empty = true;
                     break;
                 }
-                Ok(Peek::Offer(offer)) => offer,
+                Ok((Peek::Offer(offer), _)) => offer,
                 Err(
                     nieuw_os_input_client::Error::Interrupted { protocol: None, .. }
                     | nieuw_os_input_client::Error::Closed,
@@ -242,6 +251,18 @@ pub extern "C" fn help_main() -> ! {
                 }
                 Err(input::Error::Session(_)) => fail(31),
                 Err(input::Error::App(_)) => fail(32),
+            }
+            handled_input = true;
+        }
+        // Superseded offers cancel hover. SUR1 sends only on a role change.
+        if window_session && handled_input && !lost {
+            match surface.set_cursor(app.cursor_role().wire()) {
+                Ok(()) => {}
+                Err(
+                    nieuw_os_surface_protocol::client::Error::Interrupted { .. }
+                    | nieuw_os_surface_protocol::client::Error::Closed,
+                ) => lost = true,
+                Err(_) => fail(44),
             }
         }
         // At most eight tile transactions; ACK only after the real COMMIT reply.

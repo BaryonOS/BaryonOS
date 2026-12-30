@@ -36,14 +36,15 @@ execution result.
 |---|---|
 | PR opened, changed or reopened, including drafts | Required `host-quality` and `qemu-smoke`; applicable specialist workflows also run |
 | PR that changes only desktop sources (`policy.unrelated.desktop` in `.github/ci-impact.toml`) | Eleven native workflows that do not build the desktop do not start. The merge queue runs them all before the change reaches main ([ADR-CI-PR-SELECTION-20261223](decisions/ADR-CI-PR-SELECTION-20261223.md)) |
+| Visitor site regression test (`tests/test_pages_site.py`) | `host-quality` runs the site check. The `@nonnative` workflows except `nas-core` and `native-system` add this exact file to their PR exclusions through `policy.unrelated.site`. Any path outside the respective list starts that workflow. The queue ignores this exclusion. |
 | PR opened or changed, or its text, labels or milestone changed | `label-and-milestone` names a missing label or milestone, and an older open PR that closes the same issue. It starts no other test and is not required for a merge |
 | Draft PR marked ready for review | No rerun of the same source |
 | Interim push to a draft PR with `[skip ci]` in the head commit message | No workflow runs; the required checks stay unreported, so the PR cannot merge |
 | Push to main | Required checks on the integrated source; specialist workflows skip only documentation and project metadata, so tooling-metadata changes skipped on the PR run here. The workflows with a merge-group gate leave out their jobs when the queue passed the same jobs on this commit ([ADR-CI-MAIN-REPEATS-20261223](decisions/ADR-CI-MAIN-REPEATS-20261223.md)); a commit without that proof runs everything |
 | Nightly at 01:17 UTC, and by hand before a release (`main-round.yml`, optional commit SHA) | The full round: everything left out on the newest `main` commit runs there. A failure opens or updates the issue "Full test round on main failed" with the landings since the last round that passed |
-| Nightly at 02:47 UTC, or by hand (`desktop-nightly.yml`) | Two long checks of the native desktop with KVM: leaks over ten rounds of work, and flashes in each theme. Also apps that close or stop and open again, four apps and the document cases that no other job starts, the machine of the full test release, every installer case including power cuts, and TEST-profile sign-in before and after updates and recovery. The volume host test also runs 40,000 concurrent save scenarios with disk faults per workflow run. Repeating the same run uses the same seeds. A failure opens or updates the issue "Nightly checks failed" |
+| Nightly at 02:47 UTC, or by hand (`desktop-nightly.yml`) | Two long checks of the native desktop with KVM: leaks over ten rounds of work, and flashes in each theme. Also apps that close or stop and open again, four apps and the document cases that no other job starts, the machine of the full test release, installer refusals and power cuts, the NVMe refusals and a fifth of the power cuts on an NVMe target (the run number chooses the part, so all are taken once five runs in a row reach that step), signed desktop installation on empty virtio and USB-to-NVMe test systems with cold document checks after removing the medium, and TEST-profile sign-in before and after updates and recovery. The volume host test also runs 40,000 concurrent save scenarios with disk faults per workflow run. Repeating the same run uses the same seeds. A failure opens or updates the issue "Nightly checks failed" |
 | Only `docs/**` or root Markdown changed | Required CI remains available; broad specialist workflows do not rerun. On PRs, tooling metadata (the catalogue's `core_only` paths, such as `.agents/**`, `plugins/**` or `LICENSE`) also skips 13 native workflows with a main backstop (`@nonnative`, docs/CI-CONTRACT.md); workflows without `@nonnative` keep their own filters, so `native-hid-input` and `native-xhci` still run (docs/CI-CONTRACT.md) |
-| Merge group in which no changed file can affect the Rust scan | `Analyze (rust)` reports success without scanning and says why; `merge-hold` prints the answer of the rule for its own base. The pull request scan and the scan of `main` after the merge always run (ADR-CI-RUST-SCAN-20261222) |
+| Merge group in which no changed file can affect the Rust scan | `CodeQL Advanced (rust)` reports success without scanning and says why; `merge-hold` prints the answer of the rule for its own base. The pull request scan and the scan of `main` after the merge always run (ADR-CI-RUST-SCAN-20261222) |
 | Manual run through Actions | Each regular workflow can be started separately; evidence workflows provide `full_evidence` |
 | `docs/pages/**` changed on `main`, or `pages-publish.yml` started by hand | Checks, packs and publishes `docs/pages` of that commit, and compares the live site with it. By hand, an earlier commit of `main` is a rollback. From another branch: only a package to look at (ADR-CI-PAGES-PUBLISH-20261222) |
 | Copilot setup changed | Targeted setup check; after merging, the configuration becomes the Copilot development environment |
@@ -68,8 +69,15 @@ waited in the busiest half hour. Every owner of pull requests therefore follows 
 2. Repair, review and queue your own pull requests before you open another one. With three of
    them still waiting for tests, review or repair, continue on a local branch or push to an
    existing draft with `[skip ci]`. Ownership follows ADR-PR-OWNERSHIP-20261222.
-3. With more than four pull requests in the merge queue, push drafts only with the marker. The
-   queue tests four at a time.
+3. With more than four pull requests in the merge queue, push drafts only with the marker.
+
+The threshold for draft pushes is independent of build concurrency. On 29 December 2026,
+the effective [main rules](https://github.com/BaryonOS/BaryonOS/rules/25967588) allowed
+six concurrent group builds and one to four passing entries per merge, with no wait for
+additional entries. Increasing the merge limit cannot combine builds. See GitHub,
+[Managing a merge queue](https://docs.github.com/en/enterprise-cloud@latest/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)
+(Enterprise Cloud, consulted 29 December 2026). Check the effective rule again before
+using those values for capacity planning.
 
 The rules limit test runs, not parallel work. CI adjusts the numbers when the measured capacity
 changes.
@@ -90,9 +98,27 @@ builds the kernel profile `native-nvme-probe` and runs it with an emulated NVMe 
 `ci.yml` deliberately has no path filters. The existing main and release
 rules require `host-quality` and `qemu-smoke`; skipping an entire workflow
 could otherwise leave a required check Pending. Both jobs have their own
-checkout and build and now run in parallel. Both must pass.
+checkout and run in parallel. Both must pass. For a pull request to main the
+QEMU job first verifies the exact two parents of the tested merge. Only regular,
+non-executable documentation Markdown, progress assessment JSON and the listed
+website asset types under docs/pages and docs/pages-source can defer native
+execution to the merge group. The summary records this as a scope decision,
+never native evidence. Empty, mixed and uncertain changes run all cases.
+The queue, main, manual runs, host checks, coverage and security checks retain
+their previous tests. Revisit the list if native inputs begin consuming these files.
 
 Superseded PR runs are cancelled through the existing concurrency groups.
+A cancelled first attempt on the current head may instead be a deliberate
+deferral. When merge-group jobs wait, `merge-queue-cleanup.yml` can cancel
+unstarted pull request runs and record their run IDs in a cache key on
+`main`. Before requesting a rerun, check the current head, attempt and
+status, then look for the exact run ID among the hyphen-separated IDs in
+`merge-queue-deferred-*` keys on `refs/heads/main` through the repository
+monitor. Leave a recorded first attempt to the scheduled resumption pass.
+A marker can outlive a rerun. Neither a cancellation nor a marker counts
+as a passing check. See `deferral_markers` and `prioritise_pull_runs` in
+[`merge_hold_recheck.py`](../tools/merge_hold_recheck.py).
+
 The SMP workflow also protects the running main run; this does not guarantee
 that every queued intermediate commit is executed separately.
 
@@ -146,7 +172,7 @@ checks exact package versions, `pc-q35-8.2`, TCG and the SHA256 of OVMF
 CODE/VARS and the VGA ROM. There is no fallback to other tool versions.
 Firmware paths:
 
-The milestone, storage, volume and joint-service gates keep the disposable images of the job's `$NOS_BUILD_DIR/run`
+The milestone, storage, volume, Files TEST and joint-service gates keep the disposable images of the job's `$NOS_BUILD_DIR/run`
 in memory (`run-in-memory`), so a guest flush does not wait for the disk of the runner (#1271).
 In `native-system` this includes the network and TCP steps, which have their own `NOS_BUILD_DIR`;
 its other steps attach no volume.
@@ -210,6 +236,17 @@ experiments with their own lock file, including quantum. The additional existing
 and M6c host tests from PR #249 remain included. New configuration regression
 tests guard runner selection, restricted permissions, pinned Action SHAs,
 required gates and preservation of the combined component checks.
+
+Within `host-quality`, the root Rust checks overlap the Python lanes on one runner.
+Python stays in the foreground with a 15-minute timeout. Both exit statuses must
+be zero. Cargo may reuse downloaded registry entries across lockfile changes.
+Build outputs retain their manifest-specific keys. Coverage still runs on all events.
+
+The component matrix groups suites with the same toolchain, features and scalar
+build requirements. A change to any member selects the group. During the transition
+from catalogue revision 58, a base plan that requests an old check name also
+runs that manifest separately. Once the base requests the groups, the extra
+executions disappear. The full component matrix then has ten entries.
 
 On pull requests and merge groups, `host-quality` also checks the licences of
 every Rust workspace whose `Cargo.lock` or a `Cargo.toml` inside it changed against the approved set in
@@ -289,10 +326,26 @@ approvals was zero. CodeRabbit can still block merging through a submitted
 `CHANGES_REQUESTED` review or an open review conversation; a green
 `CodeRabbit` check only means that the review task has finished.
 
+On 29 December 2026 the effective [main rules](https://github.com/BaryonOS/BaryonOS/rules/25967588)
+required three status checks from GitHub Actions (app 15368). These were
+`host-quality`, `qemu-smoke` and `merge-hold`. The latter also enforced
+`privacy-commits` and `host-components`. All four core jobs in `ci.yml`
+have independent check names on both pull requests and merge groups.
+
+For a staged transition, verify these names against the effective rules
+and the checks on both event types. Add `privacy-commits` and
+`host-components` from the same app alongside the existing requirements
+before relying on them directly. Keep the existing hold until the remaining
+conditional gates, scan results and acceptance releases for the exact
+commit are enforced on both paths. A missing workflow after path filtering
+cannot supply a required status. The CodeQL alert threshold alone does
+not verify successful execution of every selected language job.
+
 GitHub applies the rule on review conversations when a pull request enters
-the merge queue, not afterwards. `merge-hold` therefore reads the
-conversations of the pull request of a merge group again, after all other
-gates have finished, and fails when one is open. The review bot needs about
+the merge queue. Queue polling reads entry identities only. At the final
+decision, `merge-hold` reads the group's own conversations in the same query
+as the queue. An open conversation, a missing response or a different PR
+number or head SHA blocks the group. The review bot needs about
 five minutes after a pull request is marked ready: wait for its check, answer
 and resolve its remarks, and only then queue. A check that ends without a
 review because the bot's limit was reached counts as finished. Graphify's check

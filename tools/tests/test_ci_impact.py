@@ -1359,6 +1359,21 @@ class CatalogueValidationTests(TestCase):
                         self.assertIs(ci_impact.job_runs(jobs, job["id"], "merge_group"), True)
         self.assertGreaterEqual(checked, 38)
 
+    def test_sound_generator_inputs_select_small_suites(self):
+        with REAL_CATALOGUE.open("rb") as handle:
+            catalogue = tomllib.load(handle)
+
+        def read(path):
+            manifest = TOOLS.parent / path
+            return manifest.read_bytes() if manifest.is_file() else None
+
+        execs = ci_impact.executions(catalogue)
+        ci_impact.attach_globs(catalogue, execs, [read])
+        for path in ("masters/access.anchor.wav", "native/events.json", "native/pcm/access.anchor.s16le"):
+            with self.subTest(path=path):
+                _, hits, _ = ci_impact.classify(["ui/sounds/1.3.0/" + path], catalogue["policy"], execs)
+                self.assertIn("component-leaves#component-quality/small-suites", hits)
+
     def test_real_catalogue_registers_the_token_guard_script_for_its_native_users(self):
         # #494 C1 (D-2): tools/tokenguard.py runs this core_only script in both workflows.
         with REAL_CATALOGUE.open("rb") as handle:
@@ -1387,6 +1402,39 @@ class CatalogueValidationTests(TestCase):
         self.assertTrue(nonnative)
         self.assertTrue(all(planner.blocked(x, changed, catalogue["policy"]) for x in nonnative))
 
+    def test_site_regression_is_unrelated_only_before_the_queue(self):
+        with REAL_CATALOGUE.open("rb") as handle:
+            catalogue = tomllib.load(handle)
+        policy = catalogue["policy"]
+        # #2194 changed the generated site, its sources, assessment and visitor test.
+        site = ["docs/pages/index.html", "docs/pages-source/build_docs.py",
+                "docs/progress/assessments/site.json", "tests/test_pages_site.py"]
+        planner = ci_impact.Planner.__new__(ci_impact.Planner)
+        planner.event, planner.filter_uncertain = "pull_request", False
+        workflows = {Path(w["path"]).stem: w for w in catalogue["workflow"]}
+
+        def blocked(stem, paths):
+            return planner.blocked({"workflow": workflows[stem]}, paths, policy)
+
+        deferred = {
+            "entropy-keys", "milestone-acceptance", "native-display-input",
+            "native-foundation", "native-hw-inventory", "native-power", "native-rtc",
+            "native-smp", "native-window-session", "net-broker-quality", "process-management",
+            "signed-updates",
+        }
+        self.assertEqual({name for name in workflows if blocked(name, site) and not blocked(name, site + [
+            "tests/test_policy_ingress.py"])}, deferred)
+        self.assertFalse(blocked("ci", site))
+        for stem in deferred:
+            for path in ("boot/loader/src/signed.rs", "tests/test_pages_site_extra.py", "tools/build.py",
+                         "Cargo.lock", ".github/ci-impact.toml", workflows[stem]["path"]):
+                with self.subTest(stem=stem, path=path):
+                    self.assertFalse(blocked(stem, site + [path]))
+            self.assertNotIn(workflows[stem]["path"], ci_impact.pull_request_filter_blocked(catalogue, site, policy))
+        for planner.event in ("merge_group", "push"):
+            for stem in deferred:
+                self.assertFalse(blocked(stem, site))
+
     def test_desktop_part_holds_only_sources_and_starts_the_workflows_that_build_it(self):
         with REAL_CATALOGUE.open("rb") as handle:
             catalogue = tomllib.load(handle)
@@ -1405,7 +1453,7 @@ class CatalogueValidationTests(TestCase):
                     if not planner.blocked({"workflow": entry}, list(changed), policy)}
 
         skipping = {Path(entry["path"]).stem for entry in catalogue["workflow"]
-                    if "unrelated" in entry.get("trigger", {}).get("pull_request", {})}
+                    if "desktop" in entry.get("trigger", {}).get("pull_request", {}).get("unrelated", [])}
         # Run 51201058214: a font change broke the link of an app in native-hid-input.
         found = started("ui/graphics/scripts/generate_font.py", "ui/graphics/src/font.rs")
         self.assertLessEqual({"ci", "native-window-session", "native-hid-input", "native-display-input",
@@ -2258,6 +2306,108 @@ class EscapeScopeTests(TestCase):
 
 
 
+class AppQueueSelectionTests(FixtureTestCase):
+    workflow = ".github/workflows/app-management-quality.yml"
+    catalogue = MERGE_GROUP_SELECT.replace('mode = "shadow"', 'mode = "select"', 1).replace(
+        "workflows/net.yml", "workflows/app-management-quality.yml").replace(
+        'id = "broker"', 'id = "app-package-quality"').replace('needs = ["broker"]', 'needs = ["app-package-quality"]')
+
+    def setUp(self):
+        super().setUp()
+        self.repo.git("update-ref", "refs/remotes/origin/main", self.base)
+
+    def render(self, head, *, change=None, mode="select", ref="refs/heads/main", event="merge_group"):
+        plan = self.plan(head, event=event, base_ref=ref)
+        if change:
+            change(plan)
+        with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": event, "GITHUB_SHA": head}):
+            return ci_impact.select_outputs(plan, tomllib.loads(self.catalogue), self.workflow, head,
+                                            mode, ref, repo=self.repo.root)
+
+    def test_only_the_unaffected_app_job_can_skip(self):
+        head = self.branch({"docs/guide.md": "new guide"})
+        out = self.render(head)
+        self.assertEqual(out["run-app-package-quality"], "false")
+        self.assertEqual(out["run-native"], "true")
+        for kwargs in ({"mode": "full"}, {"event": "push"}, {"ref": "refs/heads/release"},
+                       {"change": lambda p: p.update(excluded=[])},
+                       {"change": lambda p: p.update(plan_id="sha256:" + "0" * 64)},
+                       {"change": lambda p: p["shas"].update(head=self.base)},
+                       {"change": lambda p: p["selector"].update(trusted=False)}):
+            with self.subTest(kwargs=kwargs):
+                self.assertEqual(self.render(head, **kwargs)["run-app-package-quality"], "true")
+        self.repo.git("update-ref", "refs/remotes/origin/main", head)
+        self.assertEqual(self.render(head)["run-app-package-quality"], "true")
+
+    def test_ambiguous_or_missing_base_and_wrong_event_sha_keep_the_job(self):
+        head = self.branch({"docs/guide.md": "new guide"})
+        plan = self.plan(head, event="merge_group", base_ref="refs/heads/main")
+        with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "merge_group", "GITHUB_SHA": head}):
+            for result in ((1, b""), (0, f"{self.base}\n{head}\n".encode())):
+                with mock.patch.object(ci_impact, "git", side_effect=[(0, (head + "\n").encode()), result]):
+                    self.assertFalse(ci_impact.queue_exclusions(self.repo.root, plan, head))
+            os.environ["GITHUB_SHA"] = self.base
+            self.assertFalse(ci_impact.queue_exclusions(self.repo.root, plan, head))
+
+    def test_full_policy_rollback_keeps_the_job(self):
+        self.base = self.repo.commit(files={".github/ci-impact.toml":
+                                            self.catalogue.replace('merge_group = "select"', 'merge_group = "full"')})
+        self.repo.git("update-ref", "refs/remotes/origin/main", self.base)
+        head = self.branch({"docs/guide.md": "new guide"})
+        self.assertEqual(self.render(head)["run-app-package-quality"], "true")
+
+    def test_actual_app_inputs_including_dev_dependencies_and_fixtures(self):
+        catalogue = tomllib.loads(REAL_CATALOGUE.read_text())
+        app, = [x for x in ci_impact.executions(catalogue) if x["id"] == "app-management-quality#app-package-quality"]
+
+        def read(path):
+            source = REAL_CATALOGUE.parents[1] / path
+            return source.read_bytes() if source.is_file() else None
+
+        ci_impact.attach_globs(catalogue, [app], [read])
+        for path in ("sdk/app-management/tests/fixtures/test-v1.pkg", "crates/app-package-core/src/lib.rs",
+                     "crates/update-core/src/lib.rs", "crates/kernel-core/src/lib.rs", "sdk/runtime/src/lib.rs"):
+            with self.subTest(path=path):
+                central, hits, _ = ci_impact.classify([path], catalogue["policy"], [app])
+                self.assertTrue(central or app["id"] in hits)
+
+    def test_prior_entry_or_uncertain_inputs_keep_the_job(self):
+        for path in ("svc/stack/src/lib.rs", "unknown/x.rs", "tools/ci_impact.py", ".github/ci-impact.toml"):
+            with self.subTest(path=path):
+                self.branch({path: "changed"})
+                head = self.repo.commit(files={"docs/guide.md": "later"})
+                self.assertEqual(self.render(head)["run-app-package-quality"], "true")
+
+
+class LeafQueueSelectionTests(FixtureTestCase):
+    workflow = ".github/workflows/component-leaves.yml"
+    catalogue = MERGE_GROUP_SELECT.replace('mode = "shadow"', 'mode = "select"', 1).replace(
+        ".github/workflows/leaves.yml", workflow).replace(
+        'events = ["pull_request", "push", "workflow_dispatch"]',
+        'events = ["pull_request", "merge_group", "push", "workflow_dispatch"]').replace(
+        'id = "quality"', 'id = "component-quality"').replace('id = "viewer"', 'id = "image-viewer"').replace(
+        'id = "crop"', 'id = "media-tools"')
+
+    def test_only_reviewed_unaffected_variants_can_skip(self):
+        self.repo.git("update-ref", "refs/remotes/origin/main", self.base)
+        head = self.branch({"apps/viewer/src/lib.rs": "// changed"})
+        head = self.repo.commit(files={"docs/guide.md": "later"})
+        plan = self.plan(head, event="merge_group", base_ref="refs/heads/main")
+        catalogue = tomllib.loads(self.catalogue)
+        for variant in catalogue["workflow"][1]["job"][0]["variant"]:
+            variant["matrix"] = {"component": variant["id"], "manifest": variant["cargo"][0]}
+
+        def components():
+            out = ci_impact.select_outputs(plan, catalogue, self.workflow, head, "select",
+                                           "refs/heads/main", repo=self.repo.root)
+            return [row["component"] for row in json.loads(out["matrix-component-quality"])["include"]]
+
+        with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "merge_group", "GITHUB_SHA": head}):
+            self.assertEqual(components(), ["image-viewer", "sheet", "deck", "solo", "config"])
+            plan["excluded"] = []
+            self.assertIn("media-tools", components())
+
+
 class SelectOutputTests(TestCase):
     """Phase 4: the select job narrows only for a trusted, select-mode pull_request plan."""
 
@@ -2322,6 +2472,27 @@ class SelectOutputTests(TestCase):
             with self.subTest(plan=garbage):
                 out = self.outputs(garbage)
                 self.assertEqual((out["narrowed"], out["run-quality"]), ("false", "true"))
+
+    def test_leaf_transition_adds_real_checks_only_for_old_plan(self):
+        catalogue = tomllib.loads(REAL_CATALOGUE.read_text())
+        workflow = ".github/workflows/component-leaves.yml"
+        def matrix(names):
+            plan = {"selected": [{"id": f"component-leaves#component-quality/{name}"} for name in names],
+                    "excluded": []}
+            out = ci_impact.select_outputs(plan, catalogue, workflow, "a" * 40)
+            return json.loads(out["matrix-component-quality"])["include"]
+
+        current = matrix([])
+        old = ["ai-model-reader", "ai-reference-forward", "power-lifecycle-core", "acpi-power",
+               "virtio-snd", "usb", "document-import", "document-export", "table-editor",
+               "spreadsheet", "image-crop", "image-export", "audio-clip", "presentation"]
+        both = matrix(old + ["usb", "bad", "diagnostics-help"])
+        self.assertEqual(both[:len(current)], current)
+        self.assertCountEqual([row["component"] for row in both[len(current):]], old)
+        self.assertEqual(matrix([row["component"] for row in current]), current)
+        for row in both[len(current):]:
+            parent, = [g for g in current if row["manifest"] in g["manifest"].split()]
+            self.assertEqual(row, dict(parent, manifest=row["manifest"], component=row["component"]))
 
     def test_variants_and_jobs_unknown_to_the_base_plan_always_run(self):
         catalogue = self.catalogue()

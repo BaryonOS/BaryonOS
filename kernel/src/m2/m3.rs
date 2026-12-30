@@ -170,14 +170,14 @@ mod sdk_app;
     )
 ))]
 compile_error!("the H03 audio bootstrap is a separate TEST fixture");
-// A03 session principal syscalls 0xD0-0xD4 (GOLF K-KERNEL K1c), TEST-only for
-// now; the task-grant volume profile has only 0xD0/0xD1 (A03 slice K, #536).
+// A03 session principal syscalls 0xD0-0xD4 (GOLF K-KERNEL K1c), in TEST
+// profiles and behind a sign-in; the task-grant volume profile has only 0xD0/0xD1 (A03 slice K, #536).
 #[cfg(any(
     feature = "test-session-principal",
     feature = "native-task-grant-volume",
     feature = "native-system-nas-probe",
     feature = "test-window-session-assist",
-    feature = "test-window-session-sign-in"
+    feature = "native-sign-in"
 ))]
 mod session;
 #[cfg(all(
@@ -705,6 +705,21 @@ struct Process {
     retired_stack: [u64; 8],
 }
 impl Process {
+    #[cfg(not(feature = "native-smp-m3"))]
+    fn ready_for_dispatch(&self, slot: usize, initial_apps_ready: bool) -> bool {
+        if self.status != Status::Ready {
+            return false;
+        }
+        #[cfg(feature = "native-window-session")]
+        {
+            window_session::initial_app_admitted(slot, self.selected, initial_apps_ready)
+        }
+        #[cfg(not(feature = "native-window-session"))]
+        {
+            let _ = (slot, initial_apps_ready);
+            true
+        }
+    }
     const fn new() -> Self {
         Self {
             pid: 0,
@@ -1909,12 +1924,25 @@ impl State {
                 }
                 continue;
             }
+            // KERNEL held, IF=0: cleanup/observer paths below return or restart
+            // 'selection before reusing this sample; no user code runs in between.
+            #[cfg(not(feature = "native-smp-m3"))]
+            let initial_apps_ready = {
+                #[cfg(feature = "native-window-session")]
+                {
+                    window_session::initial_apps_ready(self)
+                }
+                #[cfg(not(feature = "native-window-session"))]
+                {
+                    true
+                }
+            };
             // Revalidated after the refreshes above; `take` makes it single-use (I5).
             #[cfg(not(feature = "native-smp-m3"))]
             let candidate = continuation.take().filter(|&slot| {
                 slot < self.amount
                     && slot == self.current
-                    && self.processes[slot].status == Status::Ready
+                    && self.processes[slot].ready_for_dispatch(slot, initial_apps_ready)
                     && self.quantum.can_continue(self.schedule_events())
             });
             for _ in 0..self.amount {
@@ -1924,7 +1952,7 @@ impl State {
                 let Some(slot) = candidate.or_else(|| {
                     let processes = &self.processes;
                     self.turns.next(clock(), self.amount, |slot| {
-                        processes[slot].status == Status::Ready
+                        processes[slot].ready_for_dispatch(slot, initial_apps_ready)
                     })
                 }) else {
                     break;
@@ -2189,13 +2217,13 @@ impl State {
     #[cfg(feature = "keyring-lock-core")]
     fn lock_keys(&mut self, slot: usize, args: [u64; 6]) -> i64 {
         let code = system::lock(self, slot, args);
-        #[cfg(feature = "test-window-session-sign-in")]
+        #[cfg(feature = "native-sign-in")]
         window_session::sign_in::lock_asked(code);
         // K6: the lock epoch advances only here, under the same KERNEL hold.
         #[cfg(feature = "native-auth-signal")]
         if code == 0 {
             self.auth.lock();
-            #[cfg(feature = "test-window-session-sign-in")]
+            #[cfg(feature = "native-sign-in")]
             window_session::sign_in::epoch(self);
         }
         code
@@ -2791,7 +2819,7 @@ fn event(source: *const u64) -> *const u64 {
         let supervisor_call = matches!(number, 0x30 | 0x50..=0x52 | 0x60 | 0x61)
             || cfg!(feature = "native-system-net") && matches!(number, 0x70..=0x72)
             || cfg!(feature = "native-net-link") && number == 0x74
-            || cfg!(feature = "native-window-session") && number == 0x53
+            || cfg!(feature = "native-window-session") && matches!(number, 0x53 | 0x55)
             || cfg!(feature = "native-window-session-installer") && number == 0x54;
         #[cfg(feature = "native-system-clock")]
         let supervisor_call = supervisor_call || number == 0x73;
@@ -2817,8 +2845,15 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = rdx;
         }
         #[cfg(feature = "native-window-session")]
-        if number == 0x53 {
-            let (rax, rdx) = window_session::restart(state, current, args);
+        if matches!(number, 0x53 | 0x55) {
+            let (rax, rdx) = if number == 0x53 {
+                window_session::restart(state, current, args)
+            } else {
+                match window_session::select_volume(state, current, args) {
+                    Ok(handle) => (0, handle),
+                    Err(code) => (code, 0),
+                }
+            };
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
         }
@@ -2900,7 +2935,7 @@ fn event(source: *const u64) -> *const u64 {
             };
             let code = state.auth.signal(caller, args, state.ticks);
             // The sign-in service asks in every turn.
-            if !cfg!(feature = "test-window-session-sign-in")
+            if !cfg!(feature = "native-sign-in")
                 && current == AUTH_SLOT
                 && args == [0; 6]
                 && code > 0
@@ -2943,7 +2978,7 @@ fn event(source: *const u64) -> *const u64 {
             feature = "native-task-grant-volume",
             feature = "native-system-nas-probe",
             feature = "test-window-session-assist",
-            feature = "test-window-session-sign-in"
+            feature = "native-sign-in"
         ))]
         let supervisor_call = supervisor_call
             || matches!(number, 0xd0..=0xd4)
@@ -2956,7 +2991,7 @@ fn event(source: *const u64) -> *const u64 {
             feature = "native-task-grant-volume",
             feature = "native-system-nas-probe",
             feature = "test-window-session-assist",
-            feature = "test-window-session-sign-in"
+            feature = "native-sign-in"
         ))]
         if matches!(number, 0xd0..=0xd4)
             || cfg!(any(

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "78b805b3f7cba387f2fce85edd2f917e61e56659",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/window-pair-swap",
+  "task": "Exchange paired windows while keeping the divider and focus",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The window session passed 134 focused host tests. All 15 text checks passed. Four exchange tests passed after adding the five-app case. Source 59e56ddb3c23 passed TEST USB installation to virtual NVMe with two cold document saves. At 1280 by 720 an isolated KVM copy exchanged Files and Calculator at dividers 640 and 704. Both interiors and title samples matched equal-width references. An earlier cross-width title comparison failed because the focused gradient depends on the frame width. A later test harness reused a disk digest variable for a coordinate. Independent disk checks and the corrected run passed. Both return frames matched the original work area. S5, TPM and disk equality checks passed. Stacked exchange and refusal recovery have host coverage only. No hardware claim."
+}

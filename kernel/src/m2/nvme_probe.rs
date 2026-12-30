@@ -122,6 +122,26 @@ impl Trial {
         }
     }
 
+    fn holds_pair(&mut self, sector: u64, round: impl Fn(u64) -> u8) {
+        let mut bytes = [0xa5; 8194];
+        let operation = Operation::Read {
+            sector,
+            offset: 0,
+            length: 8192,
+        };
+        if self.request(operation, None, &mut bytes[1..8193]) != Ok(Completion::Success) {
+            stop(b"READ_PAIR");
+        }
+        if bytes[0] != 0xa5 || bytes[8193] != 0xa5 {
+            stop(b"READ_PAIR_BOUNDS");
+        }
+        for (part, at) in bytes[1..8193].chunks_exact(512).zip(sector..) {
+            if part != pattern(at, round(at)) {
+                stop(b"READ_PAIR_COMPARE");
+            }
+        }
+    }
+
     fn flush(&mut self) -> bool {
         match self.request(Operation::Flush, None, &mut []) {
             Ok(Completion::Success) => true,
@@ -240,6 +260,7 @@ fn with_disk(mut trial: Trial) {
         trial.write(sector, 4, 1);
     }
     trial.holds(FIRST, 16, 1);
+    trial.holds_pair(FIRST, |_| 1);
     // Parts of a larger sector, and a request over the edge between two of them.
     trial.write(FIRST + 3, 1, 2);
     trial.write(FIRST + 6, 4, 3);
@@ -267,6 +288,11 @@ fn with_disk(mut trial: Trial) {
     }
     trial.restart();
     trial.holds(FIRST + 6, 4, 3);
+    trial.holds_pair(FIRST, |sector| match sector - FIRST {
+        3 => 2,
+        6..=9 => 3,
+        _ => 1,
+    });
     // A synthetic inbox on the same disk, after identity was checked again.
     let erased = super::install_token::erase(2048, |operation, input| {
         let mut data = [0; 512];

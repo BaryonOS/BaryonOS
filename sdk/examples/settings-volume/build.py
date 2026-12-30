@@ -2,15 +2,14 @@
 """Build the native U05-N1 settings app; this never boots or grants capabilities."""
 from __future__ import annotations
 import argparse
-import json
 from pathlib import Path
-import subprocess
 import sys
 
 EXAMPLE = Path(__file__).resolve().parent
 ROOT = EXAMPLE.parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from common import environment
+from build_materiaal import run_native
 from build_users import path_remaps
 
 
@@ -37,9 +36,8 @@ def main() -> int:
                "--bin", args.bin, "--target", "x86_64-unknown-none"]
     if action == "clippy":
         command += ["--", "-D", "warnings"]
-    print(json.dumps({"command": command, "target_dir": env["CARGO_TARGET_DIR"],
-                      "scope": "native target ELF only, not a running settings acceptance"}), flush=True)
-    return subprocess.run(command, cwd=ROOT, env=env, check=False).returncode
+    return run_native(EXAMPLE, command, env,
+                      scope="native target ELF only, not a running settings acceptance").returncode
 
 
 if __name__ == "__main__":

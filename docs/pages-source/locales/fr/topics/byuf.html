@@ -1,70 +1,35 @@
-<!-- source: b1ffc75f status: ai-verified -->
-<section class="open o-head o-byuf" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-byuf-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-byuf-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-byuf-light.webp">
-<img src="/assets/stage-byuf-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Texte et photo dans un seul fichier</h1>
-<p class="lead">Ainsi, rien n’est oublié quand vous envoyez votre invitation. Ce type de fichier s’appelle .byuf.</p>
-<p class="label plan">Testé, mais pas encore dans le système ordinaire</p></div></div></section>
-<section id="who" class="chap wide" data-p aria-labelledby="h-who">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-who">Qu’est-ce qui s’ouvre, et pour qui ?</h2>
-<p>Le fichier contient trois enveloppes. Choisissez qui l’ouvre.</p></header>
-<div class="choose">
-<div class="seg" role="group" aria-label="Qui ouvre le fichier">
-<label><input type="radio" name="key" value="1" checked><span>Quelqu’un d’autre</span></label>
-<label><input type="radio" name="key" value="2"><span>Recherche</span></label>
-<label><input type="radio" name="key" value="3"><span>Une liste de fichiers</span></label>
-<label><input type="radio" name="key" value="4"><span>Vous</span></label></div>
-<div class="cover" id="cover"><b><span data-a="1 2">Un fichier .byuf · 48 Ko</span><span data-a="3 4">Mamie fête ses 80 ans !</span></b>
-<ul>
-<li class="e0">[[i-zoeken]]<b>Mots pour la recherche</b><span class="veil">[[i-lock]]<span>sous clé</span></span></li>
-<li class="e1">[[i-list]]<b>Nom et détails</b><span class="veil">[[i-lock]]<span>sous clé</span></span></li>
-<li class="e2">[[i-doc]]<b>Le texte et la photo</b><span class="veil">[[i-lock]]<span>sous clé</span></span></li></ul></div>
-<p class="res" aria-live="polite"><span data-a="1">Quelqu’un d’autre ne voit que le type de fichier, sa taille et la date de sa modification. Cela reste toujours visible.</span><span data-a="2">La recherche reçoit des mots séparés, et trouve ainsi votre invitation. Le texte lui-même reste fermé.</span><span data-a="3">La liste montre le nom, la date et la taille. Ce que vous avez écrit reste fermé.</span><span data-a="4">Avec votre clé, tout s’ouvre.</span></p></div>
-<div class="under">
-<p class="label plan">Personne en dehors du projet n’a encore vérifié la sécurité</p>
-<details class="fold">
-<summary>Où s’arrête la protection ?[[i-plus]]</summary>
-<div>
+<!-- source: ee9e9c6a status: ai-verified -->
+<header class="byuf-intro wrap">
+<h1 id="h1">Le format de fichier .byuf</h1>
+<p class="lead">Un fichier .byuf garde ensemble les parties d’un document, les chiffre et vérifie chaque partie que vous ouvrez. Le format est en cours de développement.</p>
+</header>
+<section id="parts" class="chap" aria-labelledby="check-parts">
+<div class="wrap"><div class="say">
+<h2 id="check-parts">Comment les dommages sont détectés</h2>
+<p>Chaque partie est comparée aux informations enregistrées lors de la sauvegarde. On voit ainsi quelle partie est endommagée. Pour la réparer, il faut une copie lisible ou assez de données de récupération.</p>
+<p>Le test de restauration compare le contenu restauré à l’original, octet par octet.</p>
+<div class="row"><a href="/docs/recovery/">Récupération après une panne [[i-fwd]]</a>
+<a href="/docs/testing/">Résultats d’un test [[i-fwd]]</a></div>
+</div></div></section>
+<section id="who" class="chap" aria-labelledby="h-who">
+<div class="wrap"><div class="say">
+<h2 id="h-who">Ce que les autres peuvent voir</h2>
+<p>Le projet distingue les droits d’accès aux termes de recherche, aux informations du fichier et au contenu. Une recherche pourrait ainsi retrouver votre rapport sans ouvrir le texte.</p>
+<p>Quelqu’un d’autre ne voit que le type de fichier, sa taille et la date de sa modification. Cela reste toujours visible.</p>
 <p>Le test actuel ne cherche pas encore de cette façon.</p>
 <p>Ce que vous demandez est vérifié avant d’être montré. Si quelqu’un l’a altéré, cela reste fermé.</p>
 <p>Le texte que vous copiez hors du fichier n’est plus sous clé. Quand vous supprimez un fichier, des restes chiffrés demeurent sur le disque jusqu’à ce que l’espace soit réutilisé.</p>
-<p>Un fichier .byuf n’est jamais un programme : ni macros, ni code.</p></div></details></div></div></section>
-<section id="why" class="chap wide" data-p aria-labelledby="h-why">
+<p>Un fichier .byuf n’est jamais un programme : ni macros, ni code.</p>
+<p class="label plan">Personne en dehors du projet n’a encore vérifié la sécurité</p>
+</div></div></section>
+<section id="why" class="chap wide" aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-why">Rapide à modifier, lent à récupérer</h2>
-<p>.byuf gagne quand vous modifiez quelque chose, et perd quand il doit récupérer. Ici, tout prend moins d’un quart de seconde.</p></header>
-<div class="measures">
-<div>
-<h3>Modifier un tableau</h3>
-<ul>
-<li class="own"><span>.byuf</span><i><b class="w6"></b></i><em>6 ms</em></li>
-<li><span>Dossier ordinaire</span><i><b class="w10"></b></i><em>10 ms</em></li>
-<li><span>Dossier compressé</span><i><b class="w107"></b></i><em>107 ms</em></li></ul></div>
-<div>
-<h3>Récupérer après un enregis­trement interrompu</h3>
-<ul>
-<li class="own"><span>.byuf</span><i><b class="w211"></b></i><em>211 ms</em></li>
-<li><span>Dossier ordinaire</span><i><b class="w5"></b></i><em>5 ms</em></li>
-<li><span>Dossier compressé</span><i><b class="w8"></b></i><em>8 ms</em></li></ul></div></div>
-<div class="under">
-<details class="fold">
-<summary>Pourquoi notre propre format de fichier ?[[i-plus]]</summary>
-<div>
+<h2 id="h-why">Pourquoi Baryon OS a son propre format de fichier</h2>
 <p>Un fichier pour une chose. Ses parties voyagent avec lui, et ses serrures aussi. Le système garde les versions antérieures à côté.</p>
-<p>Les autres systèmes ne connaissent pas un nouveau format de fichier : l’exportation vers un format ordinaire en fait donc partie. Un fichier ordinaire convient mieux pour un texte que tout le monde doit pouvoir ouvrir, ou une photo destinée à un autre programme.</p></div></details>
-<details class="fold">
-<summary>Comment cela a-t-il été mesuré ?[[i-plus]]</summary>
-<div>
-<p>Un seul projet d’essai d’environ 48 Mo sur un ordinateur de développement, avec une version de recherche de .byuf. Un dossier est aussi plus rapide à lire, et un dossier comme une archive sont plus rapides pour la recherche. Aucun des deux n’était chiffré.</p></div></details></div></div></section>
-<section id="old" class="chap wide" data-p aria-labelledby="h-old">
+<p>Un format peut réunir les éléments. Les modifications possibles dépendent du logiciel. Si vous exportez le graphique sous forme d’image, le destinataire voit le résultat, mais cette image seule ne lui permet pas de modifier les chiffres. Gardez le projet d’origine pour vos prochaines modifications.</p>
+<p>Les autres systèmes ne connaissent pas un nouveau format de fichier : l’exportation vers un format ordinaire en fait donc partie. Un fichier ordinaire convient mieux pour un texte que tout le monde doit pouvoir ouvrir, ou une photo destinée à un autre programme.</p></header></div></section>
+<section id="old" class="chap wide" aria-labelledby="h-old">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-old">Vos anciens fichiers restent tels quels</h2></header>
@@ -75,11 +40,11 @@
 <div class="under">
 <p class="label plan">Prévu. Sans ces trois points, la première version n’est pas terminée</p>
 <details class="fold">
-<summary>Où en est-il ?[[i-plus]]</summary>
+<summary>Ce qui fonctionne aujourd’hui[[i-plus]]</summary>
 <div>
 <p>De petits fichiers jusqu’à environ 65 Ko, serrures comprises : du texte et au plus une image PNG. On peut les créer, les lire, les vérifier et les restaurer, surtout sur un ordinateur de développement, et dans Fichiers aussi dans un ordinateur de test.</p>
 <p>Ensuite, .byuf devrait devenir le format de fichier standard dans chaque application de Baryon OS. Les tableaux, diapositives, dessins, sons et vidéos ne s’ajoutent qu’une fois leur utilité prouvée.</p></div></details></div></div></section>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">Ensuite</p><a class="go1" href="/docs/mobile/">
-<h2 id="h-next">La même chose, pour une seule main</h2><span>Que devient votre travail quand quelqu’un appelle ?</span>[[i-fwd]]</a></div></section>
+<h2 id="h-next">La même chose, pour une seule main</h2>[[i-fwd]]</a></div></section>

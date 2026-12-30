@@ -30,7 +30,7 @@ const LONG_ENOUGH: u64 = 1600;
 const MARK: &[u8; 16] = b"INSTALLER-PROBE1";
 const SECTOR: u64 = 2048;
 /// Sectors of the medium that the loader put in memory.
-const COPY: u64 = 163_849;
+const COPY: u64 = install_plan::PIECES_SECTORS;
 /// In 100 Hz ticks, longer than init waits.
 const LIMIT: u64 = 1500;
 
@@ -85,6 +85,8 @@ fn word(bytes: &[u8], at: usize) -> u64 {
 #[link_section = ".text.entry"]
 pub extern "C" fn _start() -> ! {
     check(native::check_abi().is_ok(), 1);
+    // A report written before the grant must not survive it.
+    support::put(PHASE, 5);
     let mut sectors = [0u8; 9 * 512];
     let Some(medium) = device(MEDIUM) else {
         // Not the disk of the record: nothing to install from, so also no right.
@@ -127,6 +129,8 @@ pub extern "C" fn _start() -> ! {
         // The kernel refuses one wait of this length.
         (0..LIMIT / 10).for_each(|_| sleep(10));
         check(support::word(WRITE) == 0, 23);
+        // A service's own status words cannot establish a grant or completion.
+        support::put(WRITE, 1);
         native::exit(100);
     };
     check(support::word(WRITE) == 0, 24);
@@ -143,6 +147,7 @@ pub extern "C" fn _start() -> ! {
         waited += 10;
     }
     let write = device(WRITE).unwrap_or_else(|| native::exit(30));
+    check(support::word(PHASE) == 0, 9);
     let capacity = word(&drive, 0);
     if capacity == ENDS {
         native::exit(101);

@@ -3,8 +3,9 @@
 //! firmware volume, the update store and the data volume. The firmware volume is a
 //! copy of the installation medium. The store has the header of the medium, and in
 //! slot A the release that waits in the inbox of the medium: the installer image
-//! itself is never copied. Its own inbox holds the token that the first start
-//! registers the computer with. Everything else is zero, and the first start makes
+//! itself is never copied. The recovery inbox is copied to the recovery inbox;
+//! both recovery slots remain empty for the loader. Its own inbox holds the token
+//! that the first start registers the computer with. Everything else is zero, and the first start makes
 //! the volume in the zeros of the data partition.
 use crate::{Classification, Failure, ReadOnlyTarget, CHUNK, SECTOR};
 use core::ops::Range;
@@ -46,6 +47,8 @@ const SLOT: u64 = (STORE_SECTORS - 2) / 6;
 const SLOT_A: u64 = 1;
 /// `update_core::INBOX_MANIFEST`: no loader chooses a system from there.
 pub const INBOX: u64 = SLOT_A + 2 * SLOT;
+/// `update_core::RECOVERY_INBOX_MANIFEST`: verified independently by the loader.
+pub const RECOVERY_INBOX: u64 = INBOX + SLOT;
 /// In front of the 32 bytes of the token, in the first sector of the inbox.
 pub const TOKEN_MAGIC: [u8; 16] = *b"BARYON-INSTALL-1";
 /// Sectors of the 128 partition entries; each copy has a header beside them.
@@ -70,13 +73,14 @@ pub enum Part {
 
 /// What an installation reads of the medium: the part, its first sector and the number
 /// of sectors. The loader puts these pieces in memory one after the other.
-pub const PIECES: [(Part, u64, u64); 4] = [
+pub const PIECES: [(Part, u64, u64); 5] = [
     (Part::Firmware, 0, FIRMWARE_SECTORS),
     (Part::Store, 0, 1),
     (Part::Store, INBOX, SLOT),
+    (Part::Store, RECOVERY_INBOX, SLOT),
     (Part::Store, STORE_SECTORS - 1, 1),
 ];
-pub const PIECES_SECTORS: u64 = FIRMWARE_SECTORS + SLOT + 2;
+pub const PIECES_SECTORS: u64 = FIRMWARE_SECTORS + 2 * SLOT + 2;
 
 /// Where these sectors are among the pieces. `None` when one piece does not have them all.
 pub fn packed(part: Part, first: u64, count: u64) -> Option<u64> {
@@ -173,6 +177,7 @@ pub(crate) fn content<M: Medium>(
         FIRMWARE_AT,
         STORE_AT,
         STORE_AT + SLOT_A,
+        STORE_AT + RECOVERY_INBOX,
         STORE_AT + STORE_SECTORS - 1,
     ];
     for ((part, source, count), at) in PIECES.into_iter().zip(places) {
@@ -319,6 +324,13 @@ pub(crate) fn ends(capacity: u64) -> [Range<u64>; 2] {
     ]
 }
 
+// Revalidation visits every block of a blank target. Check whole words without
+// assuming alignment or skipping a final partial word.
+fn has_nonzero_byte(bytes: &[u8]) -> bool {
+    let (words, tail) = bytes.as_chunks::<8>();
+    words.iter().any(|word| u64::from_ne_bytes(*word) != 0) || tail.iter().any(|byte| *byte != 0)
+}
+
 /// What these sectors say about the disk. `go_on` hears how many were read.
 pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
     capacity: u64,
@@ -331,22 +343,42 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
         return Err(Failure::Disk);
     }
     let (mut ids, mut done, mut complete) = (None, 0, false);
-    let (mut have, mut want) = ([0; CHUNK * SECTOR], [0; CHUNK * SECTOR]);
+    // Bulk target reads may span two aligned pages; medium and write chunks stay unchanged.
+    const READ_CHUNK: usize = 16;
+    let large = target.read_limit() >= READ_CHUNK * SECTOR;
+    let mut buffer = [0u8; READ_CHUNK * SECTOR + 4095];
+    let offset = buffer.as_ptr().align_offset(4096);
+    let have = &mut buffer[offset..offset + READ_CHUNK * SECTOR];
+    let mut want = [0; CHUNK * SECTOR];
     for range in ranges {
-        for first in range.clone().step_by(CHUNK) {
-            let count = (range.end - first).min(CHUNK as u64);
-            let (have, want) = (
-                &mut have[..count as usize * SECTOR],
-                &mut want[..count as usize * SECTOR],
-            );
+        let mut first = range.start;
+        while first < range.end {
+            // A complete old copy is ignored, even when its boundary splits a bulk read.
+            // Stop before it rather than reading bytes that the old scan never needed.
+            let end = if complete && first < FIRMWARE_AT {
+                range.end.min(FIRMWARE_AT)
+            } else if complete && first < DATA_AT {
+                range.end.min(DATA_AT)
+            } else {
+                range.end
+            };
+            let remaining = end - first;
+            let count = if large && remaining >= READ_CHUNK as u64 {
+                READ_CHUNK as u64
+            } else {
+                remaining.min(CHUNK as u64)
+            };
+            let have = &mut have[..count as usize * SECTOR];
             // The consent is for a new copy, so the old one may be of any version.
             let copy = complete && first >= FIRMWARE_AT && first + count <= DATA_AT;
             if !copy {
                 // A byte that the read does not fill must not pass for zero.
                 have.fill(0xff);
+                #[cfg(test)]
+                assert!(have.as_ptr().addr().is_multiple_of(4096));
                 exactly(target.read(first, have), have.len()).ok_or(Failure::Disk)?;
             }
-            if !copy && (complete || have.iter().any(|byte| *byte != 0)) {
+            if !copy && (complete || has_nonzero_byte(have)) {
                 if capacity < MIN_TARGET_SECTORS {
                     return Ok(Classification::Unknown);
                 }
@@ -354,27 +386,33 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
                     ids = Some(Ids::found(target, capacity).ok_or(Failure::Disk)?);
                 }
                 let ids = ids.as_ref().ok_or(Failure::Disk)?;
-                content(capacity, ids, medium, first, want).ok_or(Failure::Medium)?;
-                // The first header comes last: with it the installation is complete.
-                // Its first start removes the token, before any system can run.
-                let header = SECTOR..2 * SECTOR;
-                if first == 0 && have[header.clone()] == want[header] {
-                    if ids.1 == [0; 32] {
+                // Build expected bytes in the original chunks: no medium read grows.
+                for (part, have) in have.chunks(CHUNK * SECTOR).enumerate() {
+                    let first = first + (part * CHUNK) as u64;
+                    let want = &mut want[..have.len()];
+                    content(capacity, ids, medium, first, want).ok_or(Failure::Medium)?;
+                    // The first header comes last: with it the installation is complete.
+                    // Its first start removes the token, before any system can run.
+                    let header = SECTOR..2 * SECTOR;
+                    if first == 0 && have[header.clone()] == want[header] {
+                        if ids.1 == [0; 32] {
+                            return Ok(Classification::Unknown);
+                        }
+                        complete = true;
+                    }
+                    // A power cut leaves each byte old, which was zero, or new. `Ids::found`
+                    // also needs pieces of at least 128 bytes, not smaller ones.
+                    let ours = |(have, want): (&u8, &u8)| *have == 0 || have == want;
+                    if !have.iter().zip(&*want).all(ours) {
                         return Ok(Classification::Unknown);
                     }
-                    complete = true;
-                }
-                // A power cut leaves each byte old, which was zero, or new. `Ids::found`
-                // also needs pieces of at least 128 bytes, not smaller ones.
-                let ours = |(have, want): (&u8, &u8)| *have == 0 || have == want;
-                if !have.iter().zip(&*want).all(ours) {
-                    return Ok(Classification::Unknown);
                 }
             }
             done += count;
             if !go_on(done) {
                 return Err(Failure::Cancelled);
             }
+            first += count;
         }
     }
     Ok(match ids {
@@ -386,6 +424,21 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn has_nonzero_byte_checks_every_lane_and_tail_without_reading_padding() {
+        let mut bytes = [0xff; CHUNK * SECTOR + 2];
+        for n in [0, 1, 7, 8, 9, SECTOR, CHUNK * SECTOR - 1, CHUNK * SECTOR] {
+            let block = &mut bytes[1..1 + n];
+            block.fill(0);
+            assert!(!has_nonzero_byte(block));
+            for i in 0..n {
+                block[i] = 0x80;
+                assert!(has_nonzero_byte(block));
+                block[i] = 0;
+            }
+        }
+    }
 
     /// Written by hand from the UEFI specification and issue #1623, for the small
     /// layout of these tests. `tools/install_disk.py` reads the real one.

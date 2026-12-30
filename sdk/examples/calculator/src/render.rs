@@ -12,10 +12,10 @@ use nieuw_os_graphics::{
     blend, rounded_coverage, Canvas, Font, Rect as GraphicRect, Scale, Size, Weight,
 };
 
-// Field first, then the Horizon grid. Index by stable focus ID so pointer,
+// Field, Horizon grid, then History and Memory. Index by stable focus ID so pointer,
 // damage and keyboard traversal all use the same positions.
-pub(crate) const TAB_POSITION: [usize; 21] = [
-    0, 5, 6, 7, 8, 1, 9, 10, 11, 12, 4, 13, 14, 15, 16, 2, 17, 18, 19, 20, 3,
+pub(crate) const TAB_POSITION: [usize; MEMORY_BUTTON + 2] = [
+    0, 5, 6, 7, 8, 1, 9, 10, 11, 12, 4, 13, 14, 15, 16, 2, 17, 18, 19, 20, 3, 21, 22,
 ];
 
 fn mask(color: u32) -> u32 {
@@ -90,9 +90,10 @@ pub struct Layout {
     pub expression: Rect,
     /// Hit and repaint area for both history and memory, stacked left of the keys in a low window.
     pub history: Rect,
-    /// The row with the buttons of the history and the memory, which cover the whole
-    /// window: the lowest row, or in a low window the first, in the place of the title.
+    /// Action row of the overlay, or of the aside in a split layout.
     panel: Rect,
+    side: Option<Rect>,
+    scale: Scale,
     /// Where the keys start, and how wide they are together.
     keys: (u32, u32),
     /// The height that the rows of the history and the memory share.
@@ -116,7 +117,13 @@ impl Layout {
         let compact = h < 360;
         let pad = if compact { 16 } else { 24 };
         let width = (w - 2 * pad).min(calculator::WIDTH);
-        let x = (w - width) / 2;
+        // Horizon switches above 50 rem, with a 22 px gutter and a 17–21 rem aside.
+        let side_width = if w > 800 {
+            (w - 2 * pad - width - 22).min(336)
+        } else {
+            0
+        };
+        let x = (w - width - if side_width > 0 { side_width + 22 } else { 0 }) / 2;
         // The narrow app stacks History below the grid. Even 320x240 keeps
         // five 24px keys, a selectable result and a separate notice line.
         let low = h < 240;
@@ -171,6 +178,12 @@ impl Layout {
             expression,
             history,
             panel,
+            side: (side_width != 0).then_some(Rect {
+                x: x + width + 22,
+                width: side_width,
+                ..panel
+            }),
+            scale: view.scale,
             keys,
             rows: h - if low { panel.height } else { 2 * panel.height },
             low,
@@ -261,11 +274,64 @@ impl Layout {
             ..row
         }
     }
+    /// Share the warning's line breaks between painting, hit testing and damage.
+    fn warning(self, text: &str, mut draw: impl FnMut(u32, &str)) -> Rect {
+        let font = self.scale.font(Size::Small, Weight::Regular);
+        let mut y = 44;
+        wrap(text, font, (self.width - 16) * self.scale, |line| {
+            draw(y, line);
+            y += 18;
+        });
+        // Stay clear of both the warning and a second click on the original button.
+        Rect {
+            y: 112.max(y + 4),
+            ..self.panel
+        }
+    }
+    pub(crate) fn split(self, model: &Model) -> bool {
+        self.side.is_some() && !model.clearing_history()
+    }
+
+    fn panel_layout(self, model: &Model) -> Self {
+        let Some(side) = self.side else { return self };
+        let panel = if model.clearing_history() {
+            Rect {
+                x: self.x + (side.width + 22) / 2,
+                ..self.panel
+            }
+        } else {
+            side
+        };
+        Self {
+            x: panel.x,
+            width: panel.width,
+            panel,
+            side: None,
+            ..self
+        }
+    }
+
+    /// Margins and the gutter belong to neither column.
+    pub(crate) fn panel_column(self, x: u32) -> Option<bool> {
+        let side = self.side?;
+        if (self.x..self.x + self.width).contains(&x) {
+            Some(false)
+        } else {
+            (side.x..side.x + side.width).contains(&x).then_some(true)
+        }
+    }
+
     pub fn history_action(self, model: &Model, index: usize) -> Rect {
+        self.panel_layout(model).panel_action(model, index)
+    }
+
+    fn panel_action(self, model: &Model, index: usize) -> Rect {
         let count = model.panel_rows();
         if index >= model.history_actions() {
             Rect::default()
-        } else if index < count {
+        } else if model.clearing_history() && index == 0 {
+            self.warning(UI.sheets_no_undo, |_, _| {})
+        } else if !model.clearing_history() && index < count {
             let height = (self.rows / count as u32).min(70);
             Rect {
                 y: self.panel.height + index as u32 * height,
@@ -274,7 +340,8 @@ impl Layout {
             }
         } else if model.memory_open() && index + 1 < model.history_actions() {
             self.memory_action(index - count)
-        } else if index == count && count != 0 && !model.memory_open() {
+        } else if index == count && count != 0 && !model.memory_open() && !model.clearing_history()
+        {
             self.actions()
         } else {
             Rect {
@@ -311,7 +378,11 @@ impl Layout {
             x: self.x,
             y: self.status_y,
             // Long words go on to the edge of the window.
-            width: self.width + self.x - 4,
+            width: if self.side.is_some() {
+                self.width
+            } else {
+                self.width + self.x - 4
+            },
             height: scale.cover(scale.font(Size::Small, Weight::Regular).height()),
         }
     }
@@ -440,9 +511,11 @@ pub fn render_tile(
         high_contrast: model.high_contrast(),
     };
     let layout = Layout::new(view);
-    if model.history_focus().is_some() {
-        paint.history(model, layout);
-        return Ok(());
+    if model.history_focus().is_some() || (layout.split(model) && model.panel_visible()) {
+        paint.history(model, layout.panel_layout(model));
+        if !layout.split(model) {
+            return Ok(());
+        }
     }
     let (history, memory) = (layout.history_button(), layout.memory_button());
     if paint.physical(history).intersects(paint.canvas.bounds()) {
@@ -468,12 +541,16 @@ pub fn render_tile(
         let room = layout.width * view.scale;
         let fraction = answer.fraction.map(|(n, d)| (n.format(), d.format()));
         // `=` marks the exact value and `~`, as in History, the rounded one.
-        let exact = fraction
+        let parts = fraction
             .as_ref()
-            .map_or([""; 5], |(n, d)| ["= ", n.as_str(), "/", d.as_str(), " ~ "]);
+            .map(|(n, d)| ["= ", n.as_str(), "/", d.as_str(), " ~ "]);
+        let mut exact = parts.as_ref().map_or(&[][..], |p| p.as_slice());
         let mut exact_width = exact.iter().map(|part| small.measure(part)).sum();
-        if body.measure(result) + exact_width > room {
-            exact_width = 0; // Never cut: without room there is no fraction.
+        // Selection and notices replace the status hint. Keep the rounding
+        // sign beside the value even when the fraction is absent or too wide.
+        if answer.rounded && (exact_width == 0 || body.measure(result) + exact_width > room) {
+            exact = &["~ "];
+            exact_width = small.measure(exact[0]);
         }
         let font = if title.measure(result) + exact_width <= room {
             title
@@ -552,8 +629,8 @@ pub fn render_tile(
         }
         let primary = index == 17;
         let operator = matches!(index, 3 | 8 | 13 | 18);
-        let hover = model.hover() == Some(index);
-        let pressed = model.pressed() == Some(index);
+        let hover = model.history_focus().is_none() && model.hover() == Some(index);
+        let pressed = model.history_focus().is_none() && model.pressed() == Some(index);
         let contrast = model.high_contrast();
         let radius = if contrast {
             0
@@ -575,7 +652,7 @@ pub fn render_tile(
         } else {
             paint.keycap(physical, radius, primary, hover, pressed);
         }
-        if model.focus() == index + 1 && model.active() {
+        if model.history_focus().is_none() && model.focus() == index + 1 && model.active() {
             let focus = if primary && !contrast {
                 primary_text
             } else {
@@ -725,8 +802,14 @@ impl Paint<'_> {
     }
     fn history_row(&mut self, rect: Rect, model: &Model, id: usize) {
         let r = self.physical(rect);
-        let focus = model.active() && model.history_focus() == Some(id);
-        let hot = model.hover() == Some(id) || model.pressed() == Some(id);
+        let owns_focus = model.history_focus().is_some() == (id < HISTORY_BUTTON);
+        let focus = owns_focus
+            && model.active()
+            && match model.history_focus() {
+                Some(row) => row == id,
+                None => model.focus() == id + 1,
+            };
+        let hot = owns_focus && (model.hover() == Some(id) || model.pressed() == Some(id));
         let radius = if self.high_contrast {
             0
         } else {
@@ -785,20 +868,28 @@ impl Paint<'_> {
         self.history_row(r, model, MEMORY_BUTTON);
         let newest = model.memory_value(0);
         let color = newest.map_or(self.palette.muted, |_| self.palette.text);
-        self.small(r.x + 8, r.y + 3, "M", color);
+        let font = self.scale.font(Size::Small, Weight::Regular);
+        let scale = self.scale;
+        let width = |text: &str| scale.cover(font.measure(text));
+        let mut room = r.width - 16;
         if let Some(answer) = newest {
-            let font = self.scale.font(Size::Small, Weight::Regular);
             let value = answer.value.format();
             let prefix = if answer.rounded { "~" } else { "" };
-            let width = |text: &str| self.scale.cover(font.measure(text));
             let (sign, number) = (width(prefix), width(value.as_str()));
+            room = room.saturating_sub(sign + number + 4);
             // A number that does not fit is left out, never cut.
-            if width("M") + sign + number + 20 <= r.width {
+            if width("M") <= room {
                 let x = r.x + r.width - 8 - number;
                 self.small(x - sign, r.y + 3, prefix, self.palette.muted);
                 self.small(x, r.y + 3, value.as_str(), self.palette.muted);
             }
         }
+        let label = if width(UI.calculator_memory) <= room {
+            UI.calculator_memory
+        } else {
+            "M"
+        };
+        self.small(r.x + 8, r.y + 3, label, color);
     }
 
     fn history(&mut self, model: &Model, layout: Layout) {
@@ -813,6 +904,20 @@ impl Paint<'_> {
         // In a low window the buttons need this row, and name what is shown.
         if !layout.low || model.history_actions() == 1 {
             self.heading(layout.x, 1, title);
+        }
+        if model.clearing_history() {
+            let clear = layout.warning(UI.sheets_no_undo, |y, line| {
+                self.small(layout.x + 8, y, line, p.text);
+            });
+            let close = layout.history_action(model, 1);
+            for (id, (r, label)) in [(clear, UI.calculator_history_clear), (close, UI.close)]
+                .into_iter()
+                .enumerate()
+            {
+                self.history_row(r, model, id);
+                self.small(r.x + 12, r.y + 3, label, p.text);
+            }
+            return;
         }
         if count == 0 {
             self.heading(layout.x + 8, 44, empty);
@@ -908,7 +1013,7 @@ impl Paint<'_> {
             self.canvas
                 .rounded_rect(bounds, radius, token!(self.light, COLOR_SURFACE_INSET));
         }
-        let border = if model.active() && model.focus() == 0 {
+        let border = if model.history_focus().is_none() && model.active() && model.focus() == 0 {
             self.palette.accent
         } else if self.high_contrast {
             self.palette.border
@@ -1000,7 +1105,11 @@ impl Paint<'_> {
                 glyph_x += i64::from(font.advance(ch));
             }
         }
-        if model.focus() == 0 && model.active() && !model.result_selected() {
+        if model.history_focus().is_none()
+            && model.focus() == 0
+            && model.active()
+            && !model.result_selected()
+        {
             self.canvas.fill_rect(
                 GraphicRect::new(
                     (origin + caret) as i32,
@@ -1061,5 +1170,21 @@ mod tests {
         );
         assert_eq!(fitting_notice("Saved.", font, width - 1, height), "");
         assert_eq!(fitting_notice("Saved.", font, width, height - 1), "");
+    }
+
+    #[test]
+    fn four_line_warning_moves_clear_below_the_last_line() {
+        let layout = Layout::new(Viewport::new(320, LOW, 1).unwrap());
+        let mut lines = 0;
+        let clear = layout.warning(
+            concat!(
+                "This change cannot be undone. This change cannot be undone. ",
+                "This change cannot be undone. This change cannot be undone."
+            ),
+            |_, _| lines += 1,
+        );
+        assert_eq!(lines, 4);
+        assert!(clear.y >= 44 + 4 * 18);
+        assert!(clear.y + clear.height <= LOW);
     }
 }

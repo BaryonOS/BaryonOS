@@ -287,7 +287,10 @@ impl Queue {
     ) -> Result<(), Error> {
         let high_contrast = theme == Theme::Contrast;
         if previous.is_some_and(|old| (old == Theme::Contrast) == high_contrast)
-            && self.peek != Some(Operation::PeekLook)
+            && !matches!(
+                self.peek,
+                Some(Operation::PeekLook | Operation::PeekLookFocus)
+            )
             && !(self.peek == Some(Operation::PeekTheme) && theme_changed)
         {
             // Before the first PEEK, update the queued initial appearance in
@@ -309,15 +312,11 @@ impl Queue {
     }
     /// The press and the release of one key from the on-screen keyboard. Without room for
     /// both the app gets neither, so no key can stay down.
-    pub fn push_tap(&mut self, key: PhysicalKey, shift: bool) {
+    pub fn push_tap(&mut self, key: PhysicalKey, modifiers: KeyboardModifiers) {
         if self.retired || self.length + 2 > CAPACITY || self.next.checked_add(2).is_none() {
             return;
         }
         for action in [KeyAction::Press, KeyAction::Release] {
-            let modifiers = KeyboardModifiers {
-                left_shift: shift,
-                ..Default::default()
-            };
             let event = Event::Key(KeyboardEvent {
                 key,
                 action,
@@ -395,7 +394,10 @@ impl Queue {
         }
         self.last_request = request.id;
         match request.operation {
-            Operation::Peek | Operation::PeekTheme | Operation::PeekLook => {
+            Operation::Peek
+            | Operation::PeekTheme
+            | Operation::PeekLook
+            | Operation::PeekLookFocus => {
                 self.peek = Some(request.operation);
                 Ok(self.offer(request))
             }
@@ -428,7 +430,9 @@ impl Queue {
                     reply[42] = u8::from(item.extra.light);
                     reply[43..45].copy_from_slice(&item.extra.language);
                 }
-                Operation::PeekLook => reply[Look::AT].copy_from_slice(&item.extra.encode()),
+                Operation::PeekLook | Operation::PeekLookFocus => {
+                    reply[Look::AT].copy_from_slice(&item.extra.encode())
+                }
                 _ => {}
             }
         }
@@ -444,12 +448,22 @@ impl Queue {
     /// Rebuild a prepared PEEK immediately before a delayed send. Focus loss
     /// or overflow may have superseded an offer while the reply queue was full.
     /// This does not consume another request ID or acknowledge any event.
-    pub fn refresh(&mut self, prepared: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Error> {
+    /// Re-evaluate visual focus on every send attempt. A cancel or a newly
+    /// arrived event takes precedence over an empty-poll observation.
+    pub fn refresh_for_window(
+        &mut self,
+        prepared: &[u8; wire::SIZE],
+        focused: bool,
+    ) -> Result<[u8; wire::SIZE], Error> {
+        if self.retired {
+            return Err(Error::ActorDead);
+        }
         let operation = u16::from_le_bytes([prepared[6], prepared[7]]) & !wire::REPLY;
         let status = u64::from_le_bytes(prepared[24..32].try_into().unwrap());
         if (operation != Operation::Peek as u16
             && operation != Operation::PeekTheme as u16
-            && operation != Operation::PeekLook as u16)
+            && operation != Operation::PeekLook as u16
+            && operation != Operation::PeekLookFocus as u16)
             || status > 1
         {
             return Ok(*prepared);
@@ -464,7 +478,11 @@ impl Queue {
         if self.peek != Some(request.operation) {
             return Err(Error::WrongRole);
         }
-        Ok(self.offer(request))
+        let mut reply = self.offer(request);
+        if request.operation == Operation::PeekLookFocus && self.length == 0 {
+            reply[40] = u8::from(focused);
+        }
+        Ok(reply)
     }
 }
 
@@ -518,6 +536,55 @@ mod tests {
         }
     }
     #[test]
+    fn retirement_invalidates_prepared_window_replies() {
+        for operation in [
+            Operation::Peek,
+            Operation::PeekTheme,
+            Operation::PeekLook,
+            Operation::PeekLookFocus,
+        ] {
+            let mut queue = Queue::new(42, 1, 7).unwrap();
+            let reply = queue.handle(42, &req(operation, 1, 0)).unwrap();
+            queue.retire();
+            assert_eq!(
+                queue.refresh_for_window(&reply, true),
+                Err(Error::ActorDead)
+            );
+            assert!(!queue.has_pending());
+        }
+    }
+
+    #[test]
+    fn focus_sample_is_fresh_and_never_acknowledges_input() {
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        let peek = req(Operation::PeekLookFocus, 1, 0);
+        assert_eq!(q.handle(43, &peek), Err(Error::Access));
+        let empty = q.handle(42, &peek).unwrap();
+        let generation = q.generation;
+        let on = q.refresh_for_window(&empty, true).unwrap();
+        assert_eq!(word(&on, 24), 1);
+        assert_eq!(on[40], 1);
+        assert_eq!(q.refresh_for_window(&on, true).unwrap(), on);
+        assert!(on[41..].iter().all(|&b| b == 0));
+        assert_eq!(q.refresh_for_window(&on, false).unwrap(), empty);
+        assert_eq!(q.generation, generation);
+        assert_eq!(q.offered, None);
+        q.leave(CancelReason::FocusLost).unwrap();
+        let cancel = q.refresh_for_window(&on, true).unwrap();
+        assert_eq!(word(&cancel, 24), 0);
+        assert_eq!(q.refresh_for_window(&cancel, false).unwrap(), cancel);
+        assert_eq!(q.offered, Some(word(&cancel, 48)));
+        q.handle(42, &req(Operation::Ack, 2, word(&cancel, 48)))
+            .unwrap();
+        assert_eq!(q.refresh_for_window(&on, true), Err(Error::StaleRequest));
+        for legacy in [Operation::Peek, Operation::PeekTheme, Operation::PeekLook] {
+            let mut queue = Queue::new(42, 1, 7).unwrap();
+            let old = queue.handle(42, &req(legacy, 1, 0)).unwrap();
+            assert_eq!(queue.refresh_for_window(&old, true).unwrap(), old);
+        }
+    }
+
+    #[test]
     fn only_look_receives_text_and_motion_changes() {
         let start = shown(Theme::Light, "nl");
         let larger = Shown {
@@ -525,16 +592,21 @@ mod tests {
             reduced_motion: true,
             ..start
         };
-        for op in [Operation::Peek, Operation::PeekTheme, Operation::PeekLook] {
+        for op in [
+            Operation::Peek,
+            Operation::PeekTheme,
+            Operation::PeekLook,
+            Operation::PeekLookFocus,
+        ] {
             let mut q = Queue::new(42, 1, 7).unwrap();
             q.push_look(start, None).unwrap();
             q.push_look(larger, Some(start)).unwrap();
-            if op == Operation::PeekLook {
+            if matches!(op, Operation::PeekLook | Operation::PeekLookFocus) {
                 assert_eq!(Request::decode(&req(op, 1, 0), 7), Err(Error::Malformed));
                 assert_eq!(q.handle(42, &req(op, 1, 1)), Err(Error::Malformed));
             }
             let first = q.handle(42, &req(op, 1, 0)).unwrap();
-            if op == Operation::PeekLook {
+            if matches!(op, Operation::PeekLook | Operation::PeekLookFocus) {
                 assert_eq!(&first[42..48], &[0; 6]);
                 assert_eq!(&first[Look::AT], &[1, 8, 3, 0, b'n', b'l', 150, 0]);
             } else {
@@ -544,8 +616,8 @@ mod tests {
                 .unwrap();
             let empty = q.handle(42, &req(op, 3, 0)).unwrap();
             q.push_look(start, Some(larger)).unwrap();
-            let fresh = q.refresh(&empty).unwrap();
-            if op == Operation::PeekLook {
+            let fresh = q.refresh_for_window(&empty, false).unwrap();
+            if matches!(op, Operation::PeekLook | Operation::PeekLookFocus) {
                 assert_eq!(&fresh[Look::AT], &[1, 8, 1, 0, b'n', b'l', 100, 0]);
             } else {
                 assert_eq!(fresh, empty);
@@ -568,14 +640,14 @@ mod tests {
         assert_eq!(word(&empty, 24), 1);
         assert_eq!(empty[6], 50);
         q.push_theme(Theme::Light, "en", None).unwrap();
-        let reply = q.refresh(&empty).unwrap();
+        let reply = q.refresh_for_window(&empty, false).unwrap();
         assert_eq!(&reply[40..43], &[5, 0, 1]);
         assert_eq!(reply[6], 50);
         let stale = q.handle(42, &extended).unwrap();
         assert_eq!(stale[6], 50);
         assert_eq!(word(&stale, 24), Error::StaleRequest as u64);
         q.cancel(CancelReason::FocusLost).unwrap();
-        let cancelled = q.refresh(&reply).unwrap();
+        let cancelled = q.refresh_for_window(&reply, false).unwrap();
         assert_eq!(cancelled[40], 3);
         assert_eq!(cancelled[42], 0);
         let stale_ack = q
@@ -959,13 +1031,13 @@ mod tests {
         q.push(Event::Cancel(CancelReason::Resync)).unwrap();
         let old = q.handle(42, &req(Operation::Peek, 1, 0)).unwrap();
         q.cancel(CancelReason::FocusLost).unwrap();
-        let fresh = q.refresh(&old).unwrap();
+        let fresh = q.refresh_for_window(&old, false).unwrap();
         assert!(word(&fresh, 48) > word(&old, 48));
         assert_eq!(fresh[41], 1);
         let ack = q
             .handle(42, &req(Operation::Ack, 2, word(&fresh, 48)))
             .unwrap();
-        assert_eq!(q.refresh(&ack).unwrap(), ack);
+        assert_eq!(q.refresh_for_window(&ack, false).unwrap(), ack);
         let empty = q.handle(42, &req(Operation::Peek, 3, 0)).unwrap();
         q.push(Event::Key(ui_core::KeyboardEvent {
             key: ui_core::PhysicalKey::A,
@@ -973,7 +1045,7 @@ mod tests {
             modifiers: ui_core::KeyboardModifiers::default(),
         }))
         .unwrap();
-        let key = q.refresh(&empty).unwrap();
+        let key = q.refresh_for_window(&empty, false).unwrap();
         assert_eq!(key[40], 1);
         assert!(word(&key, 56) > word(&fresh, 56));
     }

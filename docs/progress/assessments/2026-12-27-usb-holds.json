@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "50ade519dbd8f1c6bc67e8c80faa686ea0422da9",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/e-usb-holds",
+  "task": "Retain shared USB keys and buttons until the last interface releases them",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Synthetic per-interface input changes cover shared holds, detach, queue loss and exact capacity. Controller tests run under QEMU. No physical input claim."
+}

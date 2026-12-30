@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "e93496acc557871a0d5345a4cbe491aed9cf2e88",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-account-scan-binding",
+  "task": "Bind the nightly release scan to the installed TEST account medium.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The scan compares the bytes it reads with all three role inventories and checks the installation receipt against the same source, profiles, medium and release. A retained matching run passed and a receipt from another run failed. This checks evidence consistency without establishing release authenticity, hardware support or a new native boot."
+}

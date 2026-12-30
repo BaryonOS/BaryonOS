@@ -8,9 +8,9 @@ use crate::{
         AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply, BrokerTicket,
         RetryPolicy,
     },
-    shell::{EnrolFailure, EnrolReply, ListedAccount, ProfileEnrolment, Shell},
+    shell::{EnrolFailure, EnrolReply, ListedAccount, ProfileEnrolment, Shell, Unread},
 };
-use auth_core::wire::{self, Method, Reason, ENTRY, MAX_ACCOUNTS, MAX_NAME, SIZE};
+use auth_core::wire::{self, Cause, Method, Reason, ENTRY, MAX_ACCOUNTS, MAX_NAME, SIZE};
 use core::cell::RefCell;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -38,6 +38,7 @@ enum Ask {
     Verify(AuthRequest),
     Activate(AuthRequest),
     Enrol,
+    Extend,
     Confirm,
     List,
     Lock,
@@ -68,7 +69,7 @@ struct Desk<C> {
     /// The person asked for the list while something else ran.
     list: bool,
     /// The service has a password or a recovery key of a new account.
-    enrolling: bool,
+    enrolling: Option<u64>,
     stopped: bool,
     accounts: [Option<Entry>; MAX_ACCOUNTS],
     listed: usize,
@@ -78,10 +79,11 @@ struct Desk<C> {
 enum Answer {
     Broker(BrokerReply),
     Key(Bytes, usize),
+    Extension(Option<(u8, u64)>),
     Created(AccountId),
     Failed(EnrolFailure),
     Accounts(Option<RetryPolicy>),
-    Unread,
+    Unread(Option<Cause>),
 }
 
 pub struct Broker<C>(RefCell<Desk<C>>);
@@ -95,7 +97,7 @@ impl<C: Channel> Broker<C> {
             pending: None,
             message: [0; SIZE],
             list: false,
-            enrolling: false,
+            enrolling: None,
             stopped: false,
             accounts: [None; MAX_ACCOUNTS],
             listed: 0,
@@ -121,9 +123,14 @@ impl<C: Channel> Broker<C> {
                 Some(Answer::Key(text, length)) => shell.enrolment_reply(EnrolReply::Key(
                     core::str::from_utf8(&text[..length]).unwrap_or(""),
                 )),
+                Some(Answer::Extension(answer)) => shell.extension_reply(answer),
                 Some(Answer::Created(id)) => shell.enrolment_reply(EnrolReply::Created(id)),
                 Some(Answer::Failed(failure)) => shell.enrolment_reply(EnrolReply::Failed(failure)),
-                Some(Answer::Unread) => shell.accounts_reply(None),
+                Some(Answer::Unread(cause)) => shell.accounts_unknown(match cause {
+                    Some(Cause::Disk) => Unread::Drive,
+                    Some(Cause::Records) => Unread::Damaged,
+                    _ => Unread::Unknown,
+                }),
                 Some(Answer::Accounts(retry)) => {
                     let (accounts, count) = {
                         let desk = self.0.borrow();
@@ -164,7 +171,7 @@ impl<C: Channel> Desk<C> {
     /// Whatever ran is over for the screen; the service must end it as well.
     fn withdraw(&mut self) {
         self.list |= matches!(&self.pending, Some(Pending { ask: Ask::List, .. }));
-        self.enrolling = false;
+        self.enrolling = None;
         self.ask(Ask::Lock, |id| {
             wire::request(wire::LOCK, id, &(Reason::User as u64).to_le_bytes())
         });
@@ -200,7 +207,7 @@ impl<C: Channel> Desk<C> {
                     )))
                 }
                 Some(Ask::List) => self.list = true,
-                _ if enrolling => return Some(Answer::Failed(EnrolFailure::Rejected)),
+                _ if enrolling.is_some() => return Some(Answer::Failed(EnrolFailure::Rejected)),
                 _ => {}
             }
         }
@@ -252,11 +259,26 @@ impl<C: Channel> Desk<C> {
             wire::THROTTLED => {
                 AuthFailure::TemporarilyLocked(retry.unwrap_or(RetryPolicy::new(self.now)))
             }
-            wire::UNAVAILABLE => AuthFailure::Unavailable,
-            _ => AuthFailure::ServiceFailure,
+            _ => match Cause::read(extra) {
+                Some(cause) => stopped_by(cause),
+                None if status == wire::UNAVAILABLE => AuthFailure::Unavailable,
+                None => AuthFailure::ServiceFailure,
+            },
+        };
+        let not_made = match (Cause::read(extra), status) {
+            (Some(Cause::TrialStart), _) => EnrolFailure::TrialStart,
+            (Some(Cause::NoTpm), _) => EnrolFailure::NoChip,
+            (Some(Cause::TpmSilent), _) => EnrolFailure::ChipSilent,
+            (Some(Cause::NotApproved), _) => EnrolFailure::StartChanged,
+            (Some(Cause::TpmLockout), _) => EnrolFailure::ChipLocked,
+            (Some(Cause::Disk), _) => EnrolFailure::DriveUnavailable,
+            (_, wire::UNAVAILABLE) if matches!(pending.ask, Ask::Enrol) => {
+                EnrolFailure::Unavailable
+            }
+            _ => EnrolFailure::Rejected,
         };
         match (pending.ask, status) {
-            (Ask::Verify(_) | Ask::Enrol | Ask::Confirm | Ask::List, wire::BUSY) => {
+            (Ask::Verify(_) | Ask::Enrol | Ask::Extend | Ask::Confirm | Ask::List, wire::BUSY) => {
                 self.again(pending)
             }
             (Ask::Verify(request), wire::GRANTED) => {
@@ -276,22 +298,35 @@ impl<C: Channel> Desk<C> {
                 Some(Answer::Key(text, extra.len()))
             }
             (Ask::Enrol, _) => {
-                self.enrolling = false;
-                Some(Answer::Failed(if status == wire::UNAVAILABLE {
-                    EnrolFailure::Unavailable
-                } else {
-                    EnrolFailure::Rejected
-                }))
+                self.enrolling = None;
+                Some(Answer::Failed(not_made))
             }
+            (Ask::Extend, wire::GRANTED) if !self.stopped => {
+                let [count @ 1..=10, ticks @ ..] = extra else {
+                    return Some(Answer::Failed(EnrolFailure::Rejected));
+                };
+                let until = ticks
+                    .try_into()
+                    .ok()
+                    .map(u64::from_le_bytes)
+                    .and_then(|ticks| ticks.checked_mul(10));
+                Some(match until {
+                    Some(ms) if ms > self.now => Answer::Extension(Some((*count, ms))),
+                    _ => Answer::Failed(EnrolFailure::Rejected),
+                })
+            }
+            // ENROL can reach the service a few ticks after the screen started its clock.
+            (Ask::Extend, wire::INVALID) if !self.stopped => Some(Answer::Extension(None)),
+            (Ask::Extend, _) => Some(Answer::Failed(EnrolFailure::Rejected)),
             (Ask::Confirm, wire::INVALID) if matches!(extra, [1..=8]) => {
                 Some(Answer::Failed(EnrolFailure::Group(extra[0])))
             }
             (Ask::Confirm, _) => {
-                self.enrolling = false;
+                self.enrolling = None;
                 let account = extra.try_into().ok().map(u64::from_le_bytes);
                 Some(match account.and_then(AccountId::new) {
                     Some(id) if status == wire::GRANTED => Answer::Created(id),
-                    _ => Answer::Failed(EnrolFailure::Rejected),
+                    _ => Answer::Failed(not_made),
                 })
             }
             (Ask::List, wire::GRANTED) => match self.page(extra) {
@@ -300,9 +335,9 @@ impl<C: Channel> Desk<C> {
                     self.ask_list();
                     None
                 }
-                None => Some(Answer::Unread),
+                None => Some(Answer::Unread(None)),
             },
-            (Ask::List, _) => Some(Answer::Unread),
+            (Ask::List, _) => Some(Answer::Unread(Cause::read(extra))),
             // It is locked, or it has stopped.
             (Ask::Lock, wire::GRANTED | wire::UNAVAILABLE) => None,
             (Ask::Lock, _) => self.again(pending),
@@ -342,6 +377,19 @@ impl<C: Channel> Desk<C> {
             self.list = true;
         }
         self.pending.is_none() && self.peer != 0 && !self.stopped
+    }
+}
+
+fn stopped_by(cause: Cause) -> AuthFailure {
+    match cause {
+        // Only first use is refused for it.
+        Cause::TrialStart => AuthFailure::ServiceFailure,
+        Cause::NoTpm => AuthFailure::HardwareRemoved,
+        Cause::TpmSilent => AuthFailure::HardwareUnavailable,
+        Cause::NotApproved => AuthFailure::StartChanged,
+        Cause::TpmLockout => AuthFailure::ChipLocked,
+        Cause::Records => AuthFailure::RecordsDamaged,
+        Cause::Disk => AuthFailure::DriveUnavailable,
     }
 }
 
@@ -400,18 +448,32 @@ impl<C: Channel> ProfileEnrolment for &Broker<C> {
         let mut desk = self.0.borrow_mut();
         let sent =
             desk.free() && desk.ask(Ask::Enrol, |id| wire::enrol(id, name.as_bytes(), secret));
-        desk.enrolling |= sent;
+        if sent {
+            desk.enrolling = Some(desk.last);
+        }
         asked(sent, EnrolFailure::Unavailable)
+    }
+    fn extend(&mut self) -> Result<(), EnrolFailure> {
+        let mut desk = self.0.borrow_mut();
+        let enrol = desk.enrolling.ok_or(EnrolFailure::Rejected)?;
+        asked(
+            desk.free()
+                && desk.ask(Ask::Extend, |id| {
+                    wire::request(wire::EXTEND, id, &enrol.to_le_bytes())
+                }),
+            EnrolFailure::Rejected,
+        )
     }
     fn confirm(&mut self, copy: &[u8]) -> Result<(), EnrolFailure> {
         let mut desk = self.0.borrow_mut();
-        let sent =
-            desk.enrolling && desk.free() && desk.ask(Ask::Confirm, |id| wire::confirm(id, copy));
+        let sent = desk.enrolling.is_some()
+            && desk.free()
+            && desk.ask(Ask::Confirm, |id| wire::confirm(id, copy));
         asked(sent, EnrolFailure::Rejected)
     }
     fn abandon(&mut self) {
         let mut desk = self.0.borrow_mut();
-        if desk.enrolling {
+        if desk.enrolling.is_some() {
             desk.withdraw();
         }
     }
@@ -451,10 +513,11 @@ pub mod native {
             if pid == 0 || message.sender() != pid {
                 return message.tag() == AUTH_TAG;
             }
-            if message.tag() == AUTH_TAG && message.cap_count() == 0 {
-                if message.payload().len() == SIZE {
-                    self.answer.borrow_mut().copy_from_slice(message.payload());
-                }
+            if message.tag() == AUTH_TAG
+                && message.cap_count() == 0
+                && message.payload().len() == SIZE
+            {
+                self.answer.borrow_mut().copy_from_slice(message.payload());
             }
             true
         }
@@ -509,7 +572,7 @@ mod tests {
         let mut desk = broker.0.borrow_mut();
         assert!(desk.turn(0).is_none());
         assert!(desk.ask(Ask::Enrol, |id| wire::enrol(id, b"name", b"a password")));
-        desk.enrolling = true;
+        desk.enrolling = Some(desk.last);
         assert!(desk.turn(1).is_none() && desk.channel.sent == 1);
         drop(desk);
         broker
@@ -533,6 +596,58 @@ mod tests {
     }
 
     #[test]
+    fn extra_time_is_bound_to_the_original_enrolment_and_the_latest_request() {
+        let broker = asked();
+        let reply = |id, extra: &[u8]| {
+            Zeroizing::new(wire::reply(
+                wire::EXTEND,
+                id,
+                wire::GRANTED,
+                wire::Snapshot {
+                    state: auth_core::State::Locked as u8,
+                    flags: 0,
+                    failures: 0,
+                    retry_after_ms: 0,
+                },
+                extra,
+            ))
+        };
+        let original = {
+            let mut desk = broker.0.borrow_mut();
+            assert!(matches!(
+                answered(&mut desk, wire::GRANTED),
+                Some(Answer::Key(..))
+            ));
+            desk.last
+        };
+        for count in 1..=2 {
+            (&broker).extend().unwrap();
+            let mut desk = broker.0.borrow_mut();
+            assert!(
+                matches!(wire::parse(&desk.message), Some(wire::Request::Extend {enrol}) if enrol == original)
+            );
+            assert!(desk.turn(3).is_none());
+            let mut extra = [count; 9];
+            extra[1..].copy_from_slice(&120_000u64.to_le_bytes());
+            let id = desk.last;
+            desk.channel.answer = Some(reply(id - 1, &extra));
+            assert!(desk.turn(4).is_none());
+            desk.channel.answer = Some(reply(id, &extra));
+            assert!(
+                matches!(desk.turn(5), Some(Answer::Extension(Some((n, 1_200_000)))) if n == count)
+            );
+        }
+        (&broker).extend().unwrap();
+        let mut desk = broker.0.borrow_mut();
+        assert!(desk.turn(6).is_none());
+        desk.channel.answer = Some(reply(desk.last, &[3; 8]));
+        assert!(matches!(
+            desk.turn(7),
+            Some(Answer::Failed(EnrolFailure::Rejected))
+        ));
+    }
+
+    #[test]
     fn a_password_is_erased_in_its_place_when_its_request_ends() {
         let broker = asked();
         let desk = &mut *broker.0.borrow_mut();
@@ -547,5 +662,57 @@ mod tests {
         assert!(desk.turn(2 + AGAIN_MS).is_none() && desk.channel.sent == 2);
         assert!(answered(desk, wire::DENIED).is_some());
         assert_eq!(desk.message, [0; SIZE], "refused");
+    }
+
+    /// What the desk makes of one reply, without a queue.
+    fn told(ask: Ask, status: i32, extra: &[u8]) -> Option<Answer> {
+        let broker = asked();
+        let desk = &mut *broker.0.borrow_mut();
+        let mut pending = desk.pending.take().unwrap();
+        pending.ask = ask;
+        desk.answer(pending, status, None, extra)
+    }
+
+    #[test]
+    fn a_sign_in_tells_why_it_cannot_be_done_now() {
+        use AuthFailure::*;
+        let seen: [_; 8] = core::array::from_fn(|byte| {
+            Cause::read(&[byte as u8 + 1]).map(|cause| (cause as usize, stopped_by(cause)))
+        });
+        let expected = [
+            ServiceFailure,
+            HardwareRemoved,
+            HardwareUnavailable,
+            StartChanged,
+            ChipLocked,
+            RecordsDamaged,
+            DriveUnavailable,
+        ];
+        for (at, failure) in expected.into_iter().enumerate() {
+            assert_eq!(seen[at], Some((at + 1, failure)));
+        }
+        assert!(seen[7].is_none() && Cause::read(&[]).is_none() && Cause::read(&[1, 1]).is_none());
+    }
+
+    #[test]
+    fn first_use_tells_why_nothing_was_made() {
+        use EnrolFailure::*;
+        for (cause, failure) in [
+            (1, TrialStart),
+            (2, NoChip),
+            (3, ChipSilent),
+            (4, StartChanged),
+            (5, ChipLocked),
+            (7, DriveUnavailable),
+        ] {
+            for ask in [Ask::Enrol, Ask::Confirm] {
+                let answer = told(ask, wire::UNAVAILABLE, &[cause]);
+                assert!(matches!(answer, Some(Answer::Failed(told)) if told == failure));
+            }
+        }
+        let answer = told(Ask::Enrol, wire::UNAVAILABLE, &[]);
+        assert!(matches!(answer, Some(Answer::Failed(Unavailable))));
+        let answer = told(Ask::Confirm, wire::UNAVAILABLE, &[]);
+        assert!(matches!(answer, Some(Answer::Failed(Rejected))));
     }
 }

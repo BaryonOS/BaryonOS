@@ -57,6 +57,8 @@ pub enum Fault {
     Disk,
 }
 thread_local! {
+    /// Requested v7 byte ranges, when a test records them.
+    pub static READS: RefCell<Option<Vec<(u64, u32)>>> = const { RefCell::new(None) };
     /// The fault, and how many places of its kind pass before it.
     pub static FAULT: Cell<Option<(Fault, usize)>> = const { Cell::new(None) };
 }
@@ -154,7 +156,15 @@ impl Transport for Port {
                     body = upload::wrap(body, token ^ 1);
                 }
                 // The endpoint fixes the domain; here the object tells which.
-                let domain = volume_core::domain_of(wire::header(&body).object as usize);
+                let h = wire::header(&body);
+                let domain = volume_core::domain_of(h.object as usize);
+                if h.operation == wire::READ {
+                    READS.with_borrow_mut(|reads| {
+                        if let Some(reads) = reads {
+                            reads.push((h.aux, h.count));
+                        }
+                    });
+                }
                 let data = host.volume.handle_for(domain, 1, &body, &mut host.disk);
                 reply.data[..wire::SIZE].copy_from_slice(&data);
                 if host.lose_commit_reply && wire::header(&body).operation == wire::COMMIT {

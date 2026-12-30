@@ -136,6 +136,11 @@ catalog! {
     documents: "Documents", "Documenten";
     new: "New", "Nieuw";
     new_document: "New document", "Nieuw document";
+    space_used: "Used", "Bezet";
+    space_free: "Free", "Vrij";
+    quota_left: "Quota left", "Quotum over";
+    editor_column: "Column", "Kolom";
+    editor_characters: "Characters", "Tekens";
     editor_back: "Back", "Terug";
     editor_read: "Read", "Lezen";
     editor_write: "Write", "Schrijven";
@@ -246,7 +251,6 @@ catalog! {
     minimized: "Minimized", "Geminimaliseerd";
     not_installed: "This app is not in this image.", "Deze app staat niet in deze opstartimage.";
     not_responding: "Window not responding", "Dit venster reageert niet";
-    window_unavailable: "Window unavailable", "Venster niet beschikbaar";
     switch_unavailable: "Unavailable", "Niet beschikbaar";
     switch_selected: "Selected", "Geselecteerd";
     switch_open: "Open window", "Open venster";
@@ -260,6 +264,8 @@ catalog! {
     arrange_windows: "Arrange windows", "Vensters schikken";
     windows_beside: "Side by side", "Naast elkaar";
     windows_above: "One above the other", "Boven elkaar";
+    windows_swap: "Swap places", "Plaats wisselen";
+    windows_choose: "Choose a window…", "Venster kiezen…";
     windows_beside_none: "No second window", "Geen tweede venster";
     windows_beside_fixed: "Fixed size", "Vaste grootte";
     windows_beside_room: "No room for both", "Geen plaats voor beide";
@@ -356,6 +362,8 @@ catalog! {
     move_hint: "Move · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Verplaatsen · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
     move_hint_short: "Move · Enter to keep · Esc to cancel", "Verplaatsen · Enter bewaren · Esc terug";
     size_hint: "Size · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Grootte · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
+    divider_hint: "Divider · Arrows 5% · Shift for fine steps · Home/End limits · Enter to keep · Esc to cancel", "Verdeling · Pijlen 5% · Shift voor kleine stappen · Home/End grenzen · Enter bewaren · Esc terug";
+    divider_hint_short: "Split · Home/End · Enter · Esc", "Verdelen · Home/End · Enter · Esc";
     size_hint_short: "Size · Enter to keep · Esc to cancel", "Grootte · Enter bewaren · Esc terug";
     app_stopped: "This app stopped.", "Deze app is gestopt.";
     app_loss: "Unsaved changes may be lost.", "Unsaved changes may be lost.";
@@ -422,6 +430,8 @@ catalog! {
     dark: "Theme · Dark", "Thema · Donker";
     light: "Theme · Light", "Thema · Licht";
     contrast: "Theme · High contrast", "Thema · Hoog contrast";
+    motion_stop: "Stop animations", "Animaties stoppen";
+    motion_stopped: "Animations off", "Animaties uit";
     reduce_on: "Reduce motion · On", "Beweging verminderen · Aan";
     reduce: "Reduce motion · Off", "Beweging verminderen · Uit";
     pointer_standard: "Pointer size · Standard", "Aanwijzergrootte · Standaard";
@@ -518,7 +528,7 @@ catalog! {
     not_signed_in: "Not signed in yet", "Nog niet aangemeld";
     keyboard_layout: "Keyboard: English (US)", "Toetsenbord: Engels (VS)";
     sign_in_failed: "Sign-in failed. Try again.", "Aanmelden is mislukt. Probeer het opnieuw.";
-    sign_in_no_chip: "Sign-in is unavailable. The security chip does not respond.", "Aanmelden kan niet. De beveiligingschip reageert niet.";
+    sign_in_no_chip: "The security chip does not respond. Try again or restart.", "De beveiligingschip reageert niet. Probeer het opnieuw of herstart.";
     sign_in_chip_removed: "Sign-in is unavailable. The security chip is missing.", "Aanmelden kan niet. De beveiligingschip ontbreekt.";
     password_length: "Use 8 to 128 characters.", "Gebruik 8 tot 128 tekens.";
     fs_compared_again: "The file changed. Check the differences and choose a version again.", "Het bestand is gewijzigd. Bekijk de verschillen en kies opnieuw een versie.";
@@ -632,9 +642,19 @@ catalog! {
     recovery_no_u: "The key has no letter U. It may be a V.", "In de sleutel staat geen letter U. Misschien is het een V.";
     accounts_unread: "The accounts on this computer could not be read.", "De accounts op deze computer konden niet worden gelezen.";
     read_again: "Read again", "Opnieuw lezen";
+    sheet_use: "Use", "Gebruik";
+    sheet_leave: "Leave it", "Behoud";
+    sheet_target: "Set a goal", "Kies doel";
+    sheet_target_hint: "Type the result you want.", "Typ het gewenste resultaat.";
+    sheet_no_target: "No closer value found.", "Geen betere waarde gevonden.";
     sheets_empty: "Open a .csv file from Files.", "Open een .csv-bestand vanuit Bestanden.";
     sheets_no_table: "Not a CSV table. Not opened.", "Geen CSV-tabel. Niet geopend.";
     sheets_reopen: "Open it again from Files.", "Open het opnieuw vanuit Bestanden.";
+    sheets_nothing_to_undo: "Nothing to undo", "Niets om ongedaan te maken";
+    sheets_nothing_to_redo: "Nothing to redo", "Niets om opnieuw te doen";
+    sheets_pin: "Pin", "Vastzetten";
+    sheets_unpin: "Unpin", "Losmaken";
+    sheets_pins_full: "3 pinned", "3 vast";
     sheets_keep: "Keep my text open", "Mijn tekst open houden";
     sheets_error: "#ERROR", "#FOUT";
     sheets_refused: "Refused", "Geweigerd";
@@ -689,7 +709,6 @@ catalog! {
     downloads_address: "Address (http:// only)", "Adres (alleen http://)";
     downloads_enter_address: "Enter an address and select Fetch.", "Voer een adres in en kies Ophalen.";
     downloads_fetch: "Fetch", "Ophalen";
-    downloads_cancel: "Cancel", "Annuleren";
     downloads_save: "Save to Files", "Opslaan in Bestanden";
     downloads_fetching: "Fetching...", "Bezig met ophalen...";
     downloads_fetched: "File fetched without opening it.", "Opgehaald. De inhoud wordt niet geopend.";
@@ -810,7 +829,7 @@ catalog! {
     sheets_cycle: "circular cell reference", "circulaire celverwijzing";
     sheets_unknown_name: "unknown name", "onbekende naam";
     sheets_bad_reference: "cell reference outside A1:P256", "celverwijzing buiten A1:P256";
-    sheets_gone_reference: "reference to a cell that is gone", "verwijzing naar een verwijderde cel";
+    sheets_gone_reference: "reference to a cell that is gone", "verwijzing naar verwijderde cel";
     sheets_unclear_comma: "ambiguous comma; use ;", "onduidelijke komma; gebruik ;";
     sheets_text_in_sum: "text where a number is needed", "tekst waar een getal nodig is";
     sheets_no_numbers: "no numbers", "geen getallen";
@@ -862,6 +881,41 @@ catalog! {
     text_size_125: "Text size · 125%", "Tekstgrootte · 125%";
     text_size_150: "Text size · 150%", "Tekstgrootte · 150%";
     text_size_200: "Text size · 200%", "Tekstgrootte · 200%";
+    recovery_extend: "Time low. F3: +10 min", "Time low. F3: +10 min";
+    recovery_extended: "10 minutes added.", "10 minutes added.";
+    recovery_retry: "No extra time. Try again.", "No extra time. Try again.";
+    ins_d2_do: "Use another drive with 512-byte logical sectors. Do not format this drive.", "Gebruik een andere schijf met logische sectoren van 512 bytes. Formatteer deze schijf niet.";
+    ins_d2_why: "This drive uses 4096-byte logical sectors. Baryon OS cannot install on it yet.", "Deze schijf gebruikt logische sectoren van 4096 bytes. Baryon OS kan hier nog niet op worden geïnstalleerd.";
+    ins_d3_do: "Shut down and connect a different empty drive. Do not erase either drive.", "Zet de computer uit en sluit een andere lege schijf aan. Wis geen van beide schijven.";
+    ins_d3_why: "Another drive has the same ID as the installation drive. Copies share this ID.", "Een andere schijf heeft dezelfde ID als de installatieschijf. Kopieën delen deze ID.";
+    move_up: "Move up", "Naar boven";
+    move_down: "Move down", "Naar beneden";
+    tab_key: "Tab", "Tab";
+    escape_key: "Escape", "Escape";
+    quick_controls: "Quick controls", "Snelknoppen";
+    edit_pins: "Edit pins", "Knoppen kiezen";
+    finish_pins: "Done", "Klaar";
+    pins_scope: "Pins last until you lock or sign out.", "Vastgezet tot je het scherm vergrendelt of je afmeldt.";
+    choose_pins: "Choose settings to pin or unpin. Values stay unchanged.", "Kies welke instellingen je vastzet of losmaakt. De waarden blijven gelijk.";
+    review_blank: "Review screen timer", "Schermtimer bekijken";
+    blank_proposal: "Screen off", "Scherm uit";
+    keep_blank_never: "Keep · Never", "Behoud · Nooit";
+    keep_blank_1: "Keep · 1 min", "Behoud · 1 min";
+    keep_blank_5: "Keep · 5 min", "Behoud · 5 min";
+    keep_blank_15: "Keep · 15 min", "Behoud · 15 min";
+    keep_blank_60: "Keep · 60 min", "Behoud · 60 min";
+    apply_blank_1: "Apply · 1 min", "Kies · 1 min";
+    apply_blank_5: "Apply · 5 min", "Kies · 5 min";
+    apply_blank_15: "Apply · 15 min", "Kies · 15 min";
+    apply_blank_60: "Apply · 60 min", "Kies · 60 min";
+    motion_normal: "Use normal motion", "Normale beweging gebruiken";
+    show_desktop: "Show desktop", "Bureaublad tonen";
+    restore_windows: "Restore windows", "Vensters herstellen";
+    sign_in_chip_locked: "The security chip is locked. Try again in 10 minutes. Do not restart.", "Beveiligingschip geblokkeerd. Probeer het over 10 minuten. Niet herstarten.";
+    sign_in_start_changed: "This computer started in a way that is not approved.", "Deze computer is opgestart op een manier die niet is goedgekeurd.";
+    sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
+    setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
+    drive_silent: "The drive does not respond.", "De schijf reageert niet.";
 }
 
 /// The words of the current language. Read them again for every frame.

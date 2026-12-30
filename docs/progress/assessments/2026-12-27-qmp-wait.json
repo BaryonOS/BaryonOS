@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "39d45656b25b9c3fde50b8e4dea721d30cdb9cc9",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-qmp-phase",
+  "task": "Identify which screen wait exhausted a shared VM deadline.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. No timeout, acceptance condition or guest behavior changed."
+}

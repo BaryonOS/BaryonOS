@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-29",
+  "source_commit": "6b2466c95c843d0c54df5d75cdf585d239793c08",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/dq-account-inventory",
+  "task": "Bind private installer, release and recovery inventories to one account installation medium.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The inventory covers TEST build inputs and the USB image. It does not establish a successful boot, a production signing chain or distribution readiness."
+}

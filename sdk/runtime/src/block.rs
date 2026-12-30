@@ -8,8 +8,20 @@ pub const SECTOR_SIZE: usize = 512;
 pub const DRIVE_SIZE: usize = 128;
 /// The broker returns at most this many bytes per READ completion envelope.
 pub const READ_MAX: usize = 128;
-/// Most bytes of a request for whole sectors (native-volume broker only).
+/// Most bytes of a WRITE request for whole sectors (native-volume broker only).
 pub const RUN_MAX: usize = 8 * SECTOR_SIZE;
+/// Maximum whole-sector READ: exactly 16 sectors on namespace-aligned NVMe;
+/// other batches contain at most 8 sectors.
+pub const READ_RUN_MAX: usize = 16 * SECTOR_SIZE;
+
+/// Use the larger supported batch only when it is complete.
+pub fn read_batch(maximum: usize, remaining: usize) -> usize {
+    if maximum == READ_RUN_MAX && remaining >= READ_RUN_MAX {
+        READ_RUN_MAX
+    } else {
+        remaining.min(RUN_MAX)
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BlockDevice(Handle);

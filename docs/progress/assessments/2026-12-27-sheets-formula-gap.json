@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-27",
+  "source_commit": "555cfe16f803be194894d368fc04658ac970b75e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/sheets-preview-search",
+  "task": "Offer a formula for a typed number between matching calculations in Sheets",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In a native VM, declining kept the original value. After another edit, accepting the displayed formula and saving produced revision 2. A cold reopen showed the same calculation and preserved the original revision. The proposal is limited to pairs of same-row references with matching neighbours and a third supporting formula."
+}

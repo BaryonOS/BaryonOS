@@ -287,7 +287,12 @@ impl Installer {
         }
         // That a choice was lost is said first, on the page of the plan.
         if self.choosing() && !self.lost && !self.drives().any(|drive| !drive.medium) {
-            return self.cannot(Cannot::NoDrive);
+            let reason = if self.drives().count() > 1 {
+                Cannot::MatchingMedia
+            } else {
+                Cannot::NoDrive
+            };
+            return self.cannot(reason);
         }
         self.first = 0;
         // A number in the list may now be another drive.

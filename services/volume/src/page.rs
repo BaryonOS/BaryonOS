@@ -403,14 +403,30 @@ pub fn load(
 ) -> Result<Found, Status> {
     let kind = layout.kind(number);
     let second = root.second(number);
+    let mut pair = [0; 2 * CHUNK];
+    let paired = if disk.read_batch_max() >= pair.len() {
+        match disk.read_run(layout.sector(number, false), &mut pair) {
+            Ok(()) => true,
+            Err(Status::Io) => false,
+            Err(error) => return Err(error),
+        }
+    } else {
+        false
+    };
     let mut unread = false;
     let mut read = |second, out: &mut Block| {
         let first = layout.sector(number, second);
         // shortcut: a lost write is not seen while the other place cannot be read, twice in
         // a row. Refusing would make one bad sector stop every save.
-        let result = match disk.read_run(first, out) {
-            Err(Status::Io) => disk.read_run(first, out),
-            result => result,
+        let result = if paired {
+            let at = usize::from(second) * CHUNK;
+            out.copy_from_slice(&pair[at..at + CHUNK]);
+            Ok(())
+        } else {
+            match disk.read_run(first, out) {
+                Err(Status::Io) => disk.read_run(first, out),
+                result => result,
+            }
         };
         match result {
             Ok(()) => Ok(match check(out, kind, number, &root.volume) {
@@ -750,6 +766,27 @@ impl Record {
 pub fn record_at(document: u32) -> (u32, core::ops::Range<usize>) {
     let at = HEAD + (document % RECORDS_PER_PAGE) as usize * RECORD;
     (document / RECORDS_PER_PAGE, at..at + RECORD)
+}
+
+/// Count allocated blocks in the first `valid` bits of a verified free map page.
+/// The last page may describe fewer blocks than fit in the bitmap.
+pub fn allocated(page: &Block, valid: u32) -> Option<u32> {
+    const _: () = assert!(BLOCKS_PER_PAGE.is_multiple_of(64));
+    if valid > BLOCKS_PER_PAGE {
+        return None;
+    }
+    let (words, _) = page[HEAD..TAIL].as_chunks::<8>();
+    let (whole, remaining) = words.split_at((valid / 64) as usize);
+    let mut count: u32 = whole
+        .iter()
+        .map(|word| u64::from_le_bytes(*word).count_ones())
+        .sum();
+    let bits = valid % 64;
+    if bits != 0 {
+        let mask = (1u64 << bits) - 1;
+        count += (u64::from_le_bytes(remaining[0]) & mask).count_ones();
+    }
+    Some(count)
 }
 
 /// One bit per content block of a free map page: 1 is in use.

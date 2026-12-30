@@ -204,6 +204,8 @@ pub struct Viewer<'a> {
     theme: Option<Theme>,
     /// The button that Enter and Space press, after Tab.
     control: Option<usize>,
+    /// A mark hidden by the compositor. Never an Enter or Space target.
+    suspended_control: Option<usize>,
 }
 
 impl<'a> Viewer<'a> {
@@ -232,6 +234,7 @@ impl<'a> Viewer<'a> {
             attached: true,
             theme: None,
             control: None,
+            suspended_control: None,
         })
     }
 
@@ -263,6 +266,7 @@ impl<'a> Viewer<'a> {
         }
         self.drag = None;
         self.focused = false;
+        self.clear_controls();
         Ok(())
     }
 
@@ -283,7 +287,6 @@ impl<'a> Viewer<'a> {
         }
         self.drag = None;
         self.focused = false;
-        self.control = None;
         self.attached = true;
         Ok(())
     }
@@ -318,6 +321,7 @@ impl<'a> Viewer<'a> {
             return Err(Error::Configuration);
         }
         self.changed()?;
+        self.clear_controls();
         self.image = None;
         self.selection = Some(selection);
         self.state = State::Loading;
@@ -435,6 +439,7 @@ impl<'a> Viewer<'a> {
     pub fn revoke(&mut self) -> Result<(), Error> {
         self.live()?;
         self.changed()?;
+        self.clear_controls();
         self.image = None;
         self.selection = None;
         self.drag = None;
@@ -447,6 +452,7 @@ impl<'a> Viewer<'a> {
             return Ok(());
         }
         self.changed()?;
+        self.clear_controls();
         self.image = None;
         self.selection = None;
         self.drag = None;
@@ -540,6 +546,7 @@ impl<'a> Viewer<'a> {
         }
         if command == Command::Cancel {
             self.changed()?;
+            self.clear_controls();
             self.image = None;
             self.selection = None;
             self.drag = None;
@@ -687,7 +694,7 @@ impl<'a> Viewer<'a> {
             Event::Cancel(_) => {
                 self.drag = None;
                 self.focused = false;
-                self.focus_control(None)?;
+                self.visual_focus(false)?;
             }
             Event::Key(key) => {
                 self.focused = true;
@@ -700,11 +707,13 @@ impl<'a> Viewer<'a> {
                 }
                 let step = (32 * self.scale) as i32;
                 let command = match key.key {
-                    PhysicalKey::Tab => {
+                    // A held Tab must not skip the chosen button. Shift belongs
+                    // to reverse traversal, not to button activation.
+                    PhysicalKey::Tab if key.action == KeyAction::Press => {
                         return self.focus_control(self.next_control(key.modifiers.shift()));
                     }
                     PhysicalKey::Enter | PhysicalKey::KeypadEnter | PhysicalKey::Space
-                        if matches!(key.action, KeyAction::Press) =>
+                        if key.action == KeyAction::Press && !key.modifiers.shift() =>
                     {
                         self.control
                             .filter(|at| self.available(*at))

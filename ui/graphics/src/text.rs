@@ -191,6 +191,14 @@ impl Font {
         };
         ((advance * em + base / 2) / base).saturating_sub(tracking)
     }
+    /// Whether this character draws from the active set without the replacement glyph.
+    pub fn supports(self, character: char) -> bool {
+        character != '\u{fffd}'
+            && match Face::of(self).set {
+                Some(set) => set.has(character),
+                None => index(character) != atlas::GLYPH_COUNT - 1,
+            }
+    }
     /// Exact 26.6-pixel advance used by `Canvas::text`, including fallback.
     /// Consumers must accumulate before rounding; summing rounded character
     /// widths would make selection and caret drift from rendered text.
@@ -212,6 +220,10 @@ impl Font {
     }
 }
 fn index(ch: char) -> usize {
+    // Both built-in atlases start with the printable ASCII range in order.
+    if (' '..='~').contains(&ch) {
+        return ch as usize - ' ' as usize;
+    }
     atlas::CHARS
         .binary_search(&(ch as u32))
         .unwrap_or(atlas::GLYPH_COUNT - 1)
@@ -531,6 +543,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn built_in_indices_match_the_atlas_and_fallback() {
+        for (i, &code) in atlas::CHARS.iter().enumerate() {
+            assert_eq!(index(char::from_u32(code).unwrap()), i);
+        }
+        for ch in ['\0', '\x1f', '\x7f', '🪐'] {
+            assert_eq!(index(ch), index('\u{fffd}'));
+        }
+    }
+
+    #[test]
     fn clock_metrics_follow_the_physical_em_and_horizon_tracking() {
         assert_eq!(Font::clock(0), Font::clock(64));
         assert_eq!(Font::clock(u32::MAX), Font::clock(384));
@@ -756,6 +778,9 @@ mod tests {
     #[test]
     fn missing_characters_use_visible_fixed_replacement() {
         let f = Font::new(Size::Body, Weight::Regular, false);
+        assert!(f.supports('é'));
+        assert!(!f.supports('漢'));
+        assert!(!f.supports('\u{fffd}'));
         assert_eq!(f.measure("漢"), f.measure("\u{fffd}"));
     }
     #[cfg(not(feature = "inter-atlas"))]

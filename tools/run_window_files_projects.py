@@ -71,6 +71,7 @@ import uuid
 from common import BUILD, environment, sha256, source_hash
 from capture_graphics import encode_png
 from run_fpu import private_path, publish, publish_json
+import run_disk_layouts
 import run_materiaal_preview as preview
 import run_settings
 import run_window_projects as projects
@@ -135,18 +136,47 @@ LIST = (110, 226, 440, 350)  # the first two names in the list
 FOUND = ("d9d704b7df7f830f", "261bb7d5375f7de8")  # "r p", and only the file with "winter plan" in the list
 
 
+LIT_CHANNEL = bytes(value > 120 for value in range(256))
+
+
 def lit(frame: bytes, box: tuple[int, int, int, int]) -> bytes:
     """One byte for each pixel in `box`: whether it is text rather than background."""
     width, height, pixels = preview.ppm(frame)
     if (width, height) != (1280, 720):
         raise ValueError(f"unexpected mode {width}x{height}")
     x0, y0, x1, y1 = box
-    return bytes(max(pixels[(y * width + x) * 3:(y * width + x) * 3 + 3]) > 120
-                 for y in range(y0, y1) for x in range(x0, x1))
+    if not (0 <= x0 <= x1 <= width and 0 <= y0 <= y1 <= height):
+        raise ValueError("screen region outside the frame")
+    rgb = b"".join(pixels[(y * width + x0) * 3:(y * width + x1) * 3] for y in range(y0, y1))
+    # Each channel is now 0 or 1. OR all pixels at once, keeping a byte per pixel
+    # (including trailing zeroes) for the existing screen fingerprints.
+    flags = rgb.translate(LIT_CHANNEL)
+    red, green, blue = (int.from_bytes(flags[i::3], "little") for i in range(3))
+    return (red | green | blue).to_bytes(len(rgb) // 3, "little")
 
 
 def fingerprint(frame: bytes, box) -> str:
     return hashlib.sha256(lit(frame, box)).hexdigest()[:16]
+
+
+def failure_evidence(report, running, root=None):
+    """A failed QMP dump can leave a partial PPM. Keep the primary error in the report."""
+    if running is None:
+        return
+    if getattr(running, "last", None):
+        try:
+            report["status_line"] = fingerprint(running.last, STATUS)
+        except ValueError as error:
+            report["status_error"] = type(error).__name__
+    if root is not None:
+        try:
+            screens = sorted(running.directory.glob("screen-*.ppm"))
+            if screens:
+                path = private_path(screens[-1], regular=True)
+                publish(root / "failed-screen.png", encode_png(path.read_bytes()))
+                report["screen"] = str(path.relative_to(BUILD))
+        except (OSError, ValueError) as error:
+            report["screen_error"] = type(error).__name__
 
 
 class Desktop:
@@ -156,13 +186,19 @@ class Desktop:
         directory.mkdir(parents=True)
         net.stage(directory, args.bios_rom, args.vga_rom)
         publish(directory / "volume.img", image)
-        self.directory, self.deadline, self.steps = directory, time.monotonic() + args.timeout, []
-        self.stderr = (directory / "stderr.txt").open("xb")
-        self.process = subprocess.Popen([*net.guest_command(qemu), "-nic", "none", *extra, "-qmp", "stdio"],
-                                        cwd=directory,
-                                        env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr,
-                                        bufsize=0)
-        self.control = preview.QmpPipe(self.process, self.deadline)
+        self.directory, self.deadline = directory, time.monotonic() + args.timeout
+        self.steps, self.remaining_s = [], []
+        command = [*net.guest_command(qemu), "-nic", "none", *extra, "-qmp", "stdio"]
+        with (directory / "stderr.txt").open("xb") as stderr:
+            self.process = subprocess.Popen(command, cwd=directory, env=env, stdin=subprocess.PIPE,
+                                            stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
+        self.control = None
+        try:
+            self.control = preview.QmpPipe(self.process, self.deadline)
+        except BaseException:
+            # The caller has no context manager yet if the greeting fails.
+            self.__exit__()
+            raise
 
     def __enter__(self):
         return self
@@ -170,14 +206,21 @@ class Desktop:
     def __exit__(self, _=None, error=None, *__):
         if error:
             error.desktop = self  # for the screen that main keeps
-        if self.process.poll() is None:
-            self.process.terminate()
-            try:
-                self.process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
-        self.stderr.close()
+        try:
+            if self.process.poll() is None:
+                self.process.terminate()
+                try:
+                    self.process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait()
+        finally:
+            if self.control is not None:
+                self.control.close()
+                self.control = None
+            else:
+                self.process.stdin.close()
+                self.process.stdout.close()
 
     def serial(self) -> bytes:
         if self.process.poll() is not None or time.monotonic() >= self.deadline:
@@ -186,11 +229,28 @@ class Desktop:
         return path.read_bytes() if path.exists() else b""
 
     def until(self, what: str, test):
-        while not (found := test()):
-            self.serial()
-            time.sleep(0.3)
-        self.steps.append(what)
+        started = time.monotonic()
+        try:
+            while not (found := test()):
+                self.serial()
+                time.sleep(0.3)
+        except (TimeoutError, ValueError) as error:
+            if type(error) not in (TimeoutError, ValueError):
+                raise  # Subclasses such as UnicodeDecodeError require their original arguments.
+            # Both runners serialize str(error). Keep incomplete waits out of the passed steps.
+            elapsed = time.monotonic() - started
+            detail = f"{error} while waiting for {what} ({elapsed:.1f}s waited, {self.deadline - started:.1f}s left at entry)"
+            raise type(error)(detail) from error
+        self.record_step(what)
         return found
+
+    def record_step(self, what: str) -> None:
+        # Keep repeated names in order and retain the original per-boot deadline.
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"desktop deadline elapsed before confirming {what}")
+        self.steps.append(what)
+        self.remaining_s.append(round(remaining, 1))
 
     def keys(self, *codes: str) -> None:
         for code in codes:
@@ -263,12 +323,13 @@ class Desktop:
 
     def ready(self, serving: int) -> None:
         def look():
-            seen = projects.outcome(self.serial())
+            raw = self.serial()
+            seen = projects.outcome(raw)
             try:
-                projects.desktop(self.serial())
+                projects.desktop(raw)
             except ValueError:
                 return False
-            return seen["serving"] == [serving]
+            return seen["serving"] == [serving] and run_disk_layouts.files_ready(raw) is not None
         self.until("desktop", look)
 
     def protected(self) -> None:
@@ -369,8 +430,8 @@ def expect(name: str, got, wanted) -> None:
 
 
 def together(*rows) -> None:
-    """Run every row, three at a time; the first that failed ends the test after the others."""
-    with ThreadPoolExecutor(3) as pool:
+    """Run every row, four at a time; the first that failed ends the test after the others."""
+    with ThreadPoolExecutor(4) as pool:
         for done in [pool.submit(row) for row in rows]:
             done.result()
 
@@ -529,9 +590,9 @@ def works(start, report: dict) -> None:
             image[damaged_copy + v.TRAILER:damaged_copy + v.SECTOR] = b"\xff" * (v.SECTOR - v.TRAILER)
             expect("disk after a lost change", files.stop() == image, True)
 
-    # The longest first.
+    # Start the two-boot time zone check before the short lost-change check.
     together(older_version, lambda: one_key_at_a_time(start, saved), lambda: language(start, saved),
-             searches, recovery, damaged_keys, lost_change, lambda: time_zone(start, saved))
+             searches, recovery, damaged_keys, lambda: time_zone(start, saved), lost_change)
 
 
 def language(start, image: bytes) -> None:
@@ -567,9 +628,27 @@ def time_zone(start, image: bytes) -> None:
     def hours(files) -> str:
         return fingerprint(files.frame(), HOURS)
 
-    def zone(files) -> int:
+    def zone(files) -> int | None:
         """The zone in the last record that the service stored and the desktop shows."""
-        return int(ZONE.findall(files.serial())[-1]) >> 9 & 31
+        records = ZONE.findall(files.serial())
+        return (int(records[-1]) >> 9 & 31) if records else None
+
+    def confirmed_hour(files, step, number, matches):
+        # The clock can still be repainting after the settings record changes.
+        previous = None
+
+        def observe():
+            nonlocal previous
+            current = hours(files)
+            if zone(files) != number or not matches(current):
+                previous = None
+                return None
+            if previous == current:
+                return current
+            previous = current
+            return None
+
+        return files.until(step, observe)
 
     # Far from a new hour, and in summer: Athens is three hours ahead.
     clock = ("-rtc", "base=2026-07-01T09:30:00")
@@ -589,14 +668,13 @@ def time_zone(start, image: bytes) -> None:
             files.until(f"undone: {city}", lambda: zone(files) == number)
         files.keys("esc")  # Settings covers the clock
         files.settle()
-        files.until("the hour of Athens", lambda: hours(files) != universal)
-        athens = hours(files)
+        athens = confirmed_hour(files, "the hour of Athens", 5, lambda hour: hour != universal)
         changed = files.stop()
     with start("next start in the zone", changed, *clock) as files:
         files.ready(1)
-        files.until("the hour of Athens again", lambda: hours(files) == athens)
+        confirmed_hour(files, "the hour of Athens again", 5, lambda hour: hour == athens)
         files.keys(*run_settings.ZONE_KEYS, "esc")  # goes round to universal time
-        files.until("universal time", lambda: hours(files) == universal)
+        confirmed_hour(files, "universal time", 1, lambda hour: hour == universal)
         files.stop()
 
 
@@ -754,6 +832,17 @@ def disturbed(start, report: dict) -> None:
     absent(image, "orchard notes", "moved")
 
 
+def accelerator_args(command: list[str], expected: str) -> list[str]:
+    """Keep only the accelerator argument from the actual QEMU invocation."""
+    if command.count("-accel") != 1:
+        raise ValueError("expected one QEMU accelerator")
+    index = command.index("-accel")
+    pair = command[index:index + 2]
+    if pair != ["-accel", expected]:
+        raise ValueError("unexpected QEMU accelerator")
+    return pair
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bios-rom", type=Path, required=True)
@@ -774,27 +863,29 @@ def main() -> int:
     blank = root / "blank.img"
     v.create_image(blank, "empty", v.VOLUME_SECTORS_V5)
     report = dict(schema_version=1, passed=False, feature=feature, source_sha256=manifest["source_sha256"],
-                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], starts={}, began_s={}, error=None)
+                  qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1],
+                  starts={}, remaining_s={}, began_s={}, accelerators={}, error=None)
     started = time.monotonic()
 
     def start(name: str, image: bytes | None, *extra: str) -> Desktop:
         running = Desktop(root / name, image if image is not None else blank.read_bytes(), args, qemu, env, extra)
+        try:
+            report["accelerators"][name] = accelerator_args(running.process.args, expected)
+        except ValueError:
+            running.__exit__()  # The caller has not entered the context yet.
+            raise
         report["starts"][name] = running.steps
+        report["remaining_s"][name] = running.remaining_s
         report["began_s"][name] = round(time.monotonic() - started, 1)
         return running
 
     try:
+        expected = net.qemu_accel()
         CASES[feature](start, report)
         report["passed"] = True
     except (OSError, RuntimeError, ValueError) as error:
         report["error"] = f"{error}"
-        running = getattr(error, "desktop", None)
-        if running and getattr(running, "last", None):
-            report["status_line"] = fingerprint(running.last, STATUS)
-        if running and (screens := sorted(running.directory.glob("screen-*.ppm"))):
-            # CI keeps this one screen, and no file above 1 MB; those of the other steps stay on the machine.
-            publish(root / "failed-screen.png", encode_png(screens[-1].read_bytes()))
-            report["screen"] = str(screens[-1].relative_to(BUILD))
+        failure_evidence(report, getattr(error, "desktop", None), root)
     report["duration_s"] = round(time.monotonic() - started, 1)
     publish_json(path, report)
     print(json.dumps({k: report[k] for k in ("feature", "passed", "error", "duration_s", "began_s", "starts")}, indent=1))

@@ -5,7 +5,7 @@
 //! writes are `PENDING`, and before that the removal of the `REGISTERED` of a
 //! registration that this `PENDING` shows to be unfinished.
 use super::{
-    super::{screen, serial, tpm_probe, Firmware, Result},
+    super::{disk::OtherStorage, screen, serial, tpm_probe, Firmware, Result},
     cut, fail, floor, image, loadable, manifest, media, report_recovery, Loaded, Store,
     FLOOR_ATTRIBUTES, FLOOR_GUID, FLOOR_NAME, MIN_RECOVERY_VERSION,
 };
@@ -23,9 +23,10 @@ use update_core::{
     recovery_image_sector, recovery_manifest_sector,
     registration::{medium, Found, Pending, Refusal, Registered, Variable},
     sha256,
-    test_policy::{verify_installer, verify_manifest},
+    test_policy::{verify_installer, verify_manifest, verify_medium, verify_recovery},
     trial_tpm::{EVENT_INSTALL, P_INSTALL},
-    Reject, IMAGE_CAPACITY_SECTORS, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_SECTORS, SECTOR,
+    verify_image, Manifest, Reject, IMAGE_CAPACITY_SECTORS, INBOX_IMAGE, INBOX_MANIFEST,
+    MANIFEST_SECTORS, RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST, SECTOR, SLOT_A_MANIFEST,
 };
 
 const _: () = assert!(PIECES_SECTORS == MEDIUM_SECTORS);
@@ -41,6 +42,7 @@ pub fn start(
     store: &Store,
     boot: efi::Handle,
     disk: BootDisk,
+    storage: OtherStorage,
     scratch: u64,
     file_address: u64,
 ) -> Result<Loaded> {
@@ -51,21 +53,48 @@ pub fn start(
     let least = uefi_floor.max(MIN_RECOVERY_VERSION);
     let mut printed = [false; 2];
     let installer = (0..2u8).find_map(|slot| {
-        manifest(store, recovery_manifest_sector(slot), scratch, verify_installer)
-            .and_then(|m| {
-                let length = image(store, recovery_image_sector(slot), &m, file_address)?;
-                Ok((m, length))
-            })
-            .map_err(|reject| report_recovery(slot, reject, &mut printed))
-            .ok()
-            .filter(|(m, _)| m.version >= least)
+        manifest(
+            store,
+            recovery_manifest_sector(slot),
+            scratch,
+            verify_installer,
+        )
+        .and_then(|m| {
+            let length = image(store, recovery_image_sector(slot), &m, file_address)?;
+            Ok((m, length))
+        })
+        .map_err(|reject| report_recovery(slot, reject, &mut printed))
+        .ok()
+        .filter(|(m, _)| m.version >= least)
     });
     let Some((installer, length)) = installer else {
         fail(b"NO_INSTALLER");
     };
     // Before anything is written to this computer.
+    // Slot A on installation media is outside the copy and cannot boot as a release.
+    let proof = manifest(store, SLOT_A_MANIFEST, scratch, verify_medium).ok();
     let medium = copy(fw, store, boot)?;
-    let release = release(&medium);
+    let release = proof.and_then(|proof| release(&medium, &proof));
+    // Even the test of available TPM space temporarily creates indices.
+    match preview(fw, storage) {
+        Some(true) => serial::write(b"BOOT:INSTALLER_PREVIEW:CONTINUE\n"),
+        choice => {
+            if choice.is_none() {
+                screen::note(&[
+                    b"Cannot use the screen or keyboard.\r\nTurn off the computer.\r\n",
+                ]);
+                serial::write(b"BOOT:INSTALLER_PREVIEW:UNAVAILABLE\n");
+            } else {
+                screen::note(&[b"Installation cancelled. Turn off the computer.\r\n"]);
+                serial::write(b"BOOT:INSTALLER_PREVIEW:CANCELLED\n");
+            }
+            serial::halt()
+        }
+    }
+    // A GOP mode change can invalidate the firmware text console. Keep it
+    // until the choice, then validate the graphics handoff before any write.
+    #[cfg(feature = "framebuffer")]
+    let framebuffer = super::super::graphics::prepare(fw)?;
     let tpm = match tpm_probe::Tpm::present(fw) {
         Ok(tpm) => tpm,
         Err(reason) => tpm_failed(reason),
@@ -87,7 +116,10 @@ pub fn start(
     // Also without a token, so that no seal of an account opens for an installer.
     // Before the first write: a TPM that fails here leaves the token of an earlier
     // copy as it was.
-    if tpm.as_ref().is_some_and(|tpm| tpm.enter(EVENT_INSTALL, P_INSTALL).is_err()) {
+    if tpm
+        .as_ref()
+        .is_some_and(|tpm| tpm.enter(EVENT_INSTALL, P_INSTALL).is_err())
+    {
         fail(b"INSTALLER_PCR");
     }
     let token = found.and_then(|found| prepare(fw, tpm.as_ref(), &found));
@@ -109,6 +141,8 @@ pub fn start(
         disk: Some(disk),
         install: Some(Install(token.map_err(|reason| reason as u64))),
         medium: Some(medium),
+        #[cfg(feature = "framebuffer")]
+        framebuffer,
     })
 }
 
@@ -167,7 +201,11 @@ fn copy(fw: &Firmware, store: &Store, boot: efi::Handle) -> Result<Medium> {
                 // SAFETY: Both spans fit in our allocation. The aligned firmware
                 // read just filled the source. Shifting it down may overlap.
                 unsafe {
-                    core::ptr::copy(buffer as *const u8, destination as *mut u8, step as usize * SECTOR);
+                    core::ptr::copy(
+                        buffer as *const u8,
+                        destination as *mut u8,
+                        step as usize * SECTOR,
+                    );
                 }
             }
             done += step;
@@ -182,18 +220,16 @@ fn copy(fw: &Firmware, store: &Store, boot: efi::Handle) -> Result<Medium> {
 
 /// The version of the release that will be installed, checked in the copy that the
 /// installer reads.
-fn release(medium: &Medium) -> Option<u64> {
+fn release(medium: &Medium, proof: &Manifest) -> Option<u64> {
+    let (_, start) = medium.transfer(0, MEDIUM_SECTORS)?;
+    // SAFETY: transfer checked the whole contiguous range. The loader owns it,
+    // copy filled it, and there are no further writes to the reserved pages.
+    let copy =
+        unsafe { slice::from_raw_parts(start as *const u8, MEDIUM_SECTORS as usize * SECTOR) };
+    verify_image(proof, &sha256(copy)).ok()?;
     let bytes = |sector: u32, sectors: u32| {
-        let at = packed(Part::Store, u64::from(sector), u64::from(sectors))?;
-        let (page, offset) = medium.sector(at)?;
-        // SAFETY: `packed` gives a whole range inside the copy, which `copy` filled. Nothing
-        // changes it any more, so it can be shared.
-        Some(unsafe {
-            slice::from_raw_parts(
-                (page + offset as u64) as *const u8,
-                sectors as usize * SECTOR,
-            )
-        })
+        let at = packed(Part::Store, u64::from(sector), u64::from(sectors))? as usize * SECTOR;
+        copy.get(at..at + sectors as usize * SECTOR)
     };
     let manifest = bytes(INBOX_MANIFEST, MANIFEST_SECTORS)?;
     let image = bytes(INBOX_IMAGE, IMAGE_CAPACITY_SECTORS)?;
@@ -203,9 +239,92 @@ fn release(medium: &Medium) -> Option<u64> {
             .get(..manifest.image_length as usize)
             .ok_or(Reject::Format)?;
         loadable(&manifest, image)?;
+        let recovery = verify_recovery(
+            bytes(RECOVERY_INBOX_MANIFEST, MANIFEST_SECTORS)
+                .and_then(|bytes| bytes.first_chunk())
+                .ok_or(Reject::Format)?,
+        )?;
+        let recovery_image = bytes(RECOVERY_INBOX_IMAGE, IMAGE_CAPACITY_SECTORS)
+            .and_then(|image| image.get(..recovery.image_length as usize))
+            .ok_or(Reject::Format)?;
+        loadable(&recovery, recovery_image)?;
+        if recovery.version < manifest.version {
+            return Err(Reject::Format);
+        }
         Ok(manifest.version)
     };
-    check().ok()
+    check().ok().filter(|version| *version == proof.version)
+}
+
+/// Wait in firmware without a timeout. No input or console failure can start setup.
+fn preview(fw: &Firmware, storage: OtherStorage) -> Option<bool> {
+    // SAFETY: Firmware::new validated the live table. Boot services are still active.
+    let input = unsafe { (*fw.table).con_in };
+    if !super::super::aligned(input) {
+        return None;
+    }
+    // SAFETY: The firmware owns this live console protocol until ExitBootServices.
+    let (read, mut event) = unsafe { ((*input).read_key_stroke, (*input).wait_for_key) };
+    let label = storage.label();
+    if event.is_null()
+        || !screen::note(&[
+            b"Baryon OS installation drive\r\n\r\n",
+            if label.is_some() {
+                b"Firmware also reports "
+            } else {
+                b""
+            },
+            label.unwrap_or_default(),
+            if label.is_some() {
+                b" drives.\r\n\r\n"
+            } else {
+                b""
+            },
+            b"F8   Prepare installation\r\n",
+            b"Esc  Cancel and stop\r\n\r\n",
+            b"Preparation can change firmware and TPM settings.\r\n",
+            b"You will choose and confirm a disk separately.\r\n",
+        ])
+    {
+        return None;
+    }
+    // Discard buffered keys without resetting every device of a combined console.
+    let mut key = r_efi::protocols::simple_text_input::InputKey::default();
+    for n in 0..=64 {
+        // SAFETY: The live input protocol receives one writable key record.
+        match unsafe { read(input, &mut key) } {
+            efi::Status::NOT_READY => break,
+            efi::Status::SUCCESS if n < 64 => {}
+            _ => return None,
+        }
+    }
+    if let Some(name) = label {
+        serial::write(b"BOOT:STORAGE:");
+        serial::write(name);
+        serial::write(b"\n");
+    }
+    serial::write(b"BOOT:INSTALLER_PREVIEW:READY\n");
+    loop {
+        let mut index = usize::MAX;
+        // SAFETY: One live console event and a writable index at application TPL.
+        if unsafe { (fw.services().wait_for_event)(1, &mut event, &mut index) }
+            != efi::Status::SUCCESS
+            || index != 0
+        {
+            return None;
+        }
+        let mut key = r_efi::protocols::simple_text_input::InputKey::default();
+        // SAFETY: The live input protocol receives one writable key record.
+        match unsafe { read(input, &mut key) } {
+            efi::Status::NOT_READY => continue,
+            efi::Status::SUCCESS => match (key.scan_code, key.unicode_char) {
+                (0x12, 0) => return Some(true),  // F8
+                (0x17, 0) => return Some(false), // Esc
+                _ => {}
+            },
+            _ => return None,
+        }
+    }
 }
 
 /// The computer has a TPM, but what it holds is unknown, so nothing starts and nothing
@@ -236,9 +355,7 @@ fn prepare(
     tpm_probe::random(fw, &mut token).map_err(|_| Refusal::NoRandom)?;
     // The first start of the new disk needs both, and by then the disk is erased.
     tpm.endorsement()
-        .and_then(|name| {
-            tpm_probe::prove(fw, tpm.protocol, &name).map_err(tpm_probe::session_fail)
-        })
+        .and_then(|name| tpm_probe::prove(fw, tpm.protocol, &name).map_err(tpm_probe::session_fail))
         .map_err(|reason| {
             tpm_step(reason);
             Refusal::TpmKey

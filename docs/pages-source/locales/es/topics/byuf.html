@@ -1,70 +1,35 @@
-<!-- source: b1ffc75f status: ai-verified -->
-<section class="open o-head o-byuf" data-p aria-labelledby="h1">
-<div class="stick">
-<div class="stage">
-<picture class="plate">
-<source media="(max-aspect-ratio:1/1) and (prefers-color-scheme:light)" srcset="/assets/stage-byuf-light-tall.webp">
-<source media="(max-aspect-ratio:1/1)" srcset="/assets/stage-byuf-dark-tall.webp">
-<source media="(prefers-color-scheme:light)" srcset="/assets/stage-byuf-light.webp">
-<img src="/assets/stage-byuf-dark.webp" alt="" width="1920" height="1080" fetchpriority="high"></picture></div>
-<div class="wrap front-say"><h1 id="h1">Texto y foto en un solo archivo</h1>
-<p class="lead">Así nada se queda atrás cuando envías tu invitación. Este tipo de archivo se llama .byuf.</p>
-<p class="label plan">Probado, pero aún no está en el sistema normal</p></div></div></section>
-<section id="who" class="chap wide" data-p aria-labelledby="h-who">
-<div class="wrap">
-<header class="say mid">
-<h2 id="h-who">¿Qué se abre y para quién?</h2>
-<p>En el archivo hay tres sobres. Elige quién lo abre.</p></header>
-<div class="choose">
-<div class="seg" role="group" aria-label="Quién abre el archivo">
-<label><input type="radio" name="key" value="1" checked><span>Otra persona</span></label>
-<label><input type="radio" name="key" value="2"><span>La búsqueda</span></label>
-<label><input type="radio" name="key" value="3"><span>Una lista de archivos</span></label>
-<label><input type="radio" name="key" value="4"><span>Tú</span></label></div>
-<div class="cover" id="cover"><b><span data-a="1 2">Un archivo .byuf · 48 KB</span><span data-a="3 4">¡La abuela cumple 80 años!</span></b>
-<ul>
-<li class="e0">[[i-zoeken]]<b>Palabras para buscar</b><span class="veil">[[i-lock]]<span>bajo llave</span></span></li>
-<li class="e1">[[i-list]]<b>Nombre y detalles</b><span class="veil">[[i-lock]]<span>bajo llave</span></span></li>
-<li class="e2">[[i-doc]]<b>El texto y la foto</b><span class="veil">[[i-lock]]<span>bajo llave</span></span></li></ul></div>
-<p class="res" aria-live="polite"><span data-a="1">Otra persona solo ve el tipo de archivo, su tamaño y cuándo cambió. Eso siempre queda visible.</span><span data-a="2">La búsqueda recibe palabras sueltas y así encuentra tu invitación. El texto en sí sigue cerrado.</span><span data-a="3">La lista muestra el nombre, la fecha y el tamaño. Lo que escribiste sigue cerrado.</span><span data-a="4">Con tu llave se abre todo.</span></p></div>
-<div class="under">
-<p class="label plan">Nadie ajeno al proyecto ha comprobado todavía la seguridad</p>
-<details class="fold">
-<summary>¿Dónde termina la protección?[[i-plus]]</summary>
-<div>
+<!-- source: ee9e9c6a status: ai-verified -->
+<header class="byuf-intro wrap">
+<h1 id="h1">El formato de archivo .byuf</h1>
+<p class="lead">Un archivo .byuf mantiene juntas las partes de un documento, las cifra y comprueba cada parte que abres. El formato está en desarrollo.</p>
+</header>
+<section id="parts" class="chap" aria-labelledby="check-parts">
+<div class="wrap"><div class="say">
+<h2 id="check-parts">Cómo se detectan los daños</h2>
+<p>Cada parte se compara con la información registrada al guardar. Así se ve qué parte está dañada. Para repararla hace falta una copia legible o suficientes datos de recuperación.</p>
+<p>En una prueba de recuperación, se comparó el contenido recuperado con el original byte a byte.</p>
+<div class="row"><a href="/docs/recovery/">Recuperación tras un fallo [[i-fwd]]</a>
+<a href="/docs/testing/">Resultados de una prueba [[i-fwd]]</a></div>
+</div></div></section>
+<section id="who" class="chap" aria-labelledby="h-who">
+<div class="wrap"><div class="say">
+<h2 id="h-who">Lo que pueden ver los demás</h2>
+<p>El diseño separa los permisos de acceso a los términos de búsqueda, los datos del archivo y el contenido. Así, una búsqueda podría encontrar tu informe sin abrir el texto.</p>
+<p>Otra persona solo ve el tipo de archivo, su tamaño y cuándo cambió. Eso siempre queda visible.</p>
 <p>La prueba actual todavía no busca de esta manera.</p>
 <p>Lo que pides se comprueba antes de mostrarse. Si alguien lo ha manipulado, sigue cerrado.</p>
 <p>El texto que copias fuera del archivo ya no está bajo llave. Después de eliminar un archivo, quedan restos cifrados en el disco hasta que ese espacio se vuelve a usar.</p>
-<p>Un archivo .byuf nunca es un programa: ni macros ni código.</p></div></details></div></div></section>
-<section id="why" class="chap wide" data-p aria-labelledby="h-why">
+<p>Un archivo .byuf nunca es un programa: ni macros ni código.</p>
+<p class="label plan">Nadie ajeno al proyecto ha comprobado todavía la seguridad</p>
+</div></div></section>
+<section id="why" class="chap wide" aria-labelledby="h-why">
 <div class="wrap">
 <header class="say mid">
-<h2 id="h-why">Rápido al cambiar, lento al recuperar</h2>
-<p>.byuf gana cuando cambias algo y pierde cuando tiene que recuperarse. Todo lo de aquí tarda menos de un cuarto de segundo.</p></header>
-<div class="measures">
-<div>
-<h3>Cambiar una tabla</h3>
-<ul>
-<li class="own"><span>.byuf</span><i><b class="w6"></b></i><em>6 ms</em></li>
-<li><span>Carpeta corriente</span><i><b class="w10"></b></i><em>10 ms</em></li>
-<li><span>Carpeta comprimida</span><i><b class="w107"></b></i><em>107 ms</em></li></ul></div>
-<div>
-<h3>Recuperarse tras un guardado interrumpido</h3>
-<ul>
-<li class="own"><span>.byuf</span><i><b class="w211"></b></i><em>211 ms</em></li>
-<li><span>Carpeta corriente</span><i><b class="w5"></b></i><em>5 ms</em></li>
-<li><span>Carpeta comprimida</span><i><b class="w8"></b></i><em>8 ms</em></li></ul></div></div>
-<div class="under">
-<details class="fold">
-<summary>¿Por qué un formato de archivo propio?[[i-plus]]</summary>
-<div>
+<h2 id="h-why">Por qué Baryon OS tiene su propio formato de archivo</h2>
 <p>Un solo archivo para cada cosa. Sus partes viajan con él, y sus cerraduras también. El sistema conserva al lado las versiones anteriores.</p>
-<p>Otros sistemas no conocen un formato de archivo nuevo, así que exportar a un formato corriente está incluido. Un archivo corriente es mejor para un texto que todo el mundo tiene que poder abrir o una foto para otro programa.</p></div></details>
-<details class="fold">
-<summary>¿Cómo se midió esto?[[i-plus]]</summary>
-<div>
-<p>Un solo proyecto de prueba de unos 48 MB en un ordenador de desarrollo, con una versión de investigación de .byuf. Una carpeta también se lee más rápido, y tanto en una carpeta como en una carpeta comprimida se busca más rápido. Ninguna de las dos estaba cifrada.</p></div></details></div></div></section>
-<section id="old" class="chap wide" data-p aria-labelledby="h-old">
+<p>Un formato puede reunir los distintos elementos. El programa determina qué puedes modificar. Si exportas el gráfico como imagen, quien lo recibe ve el resultado, pero no puede editar los datos a partir de esa imagen. Conserva el proyecto original para futuros cambios.</p>
+<p>Otros sistemas no conocen un formato de archivo nuevo, así que exportar a un formato corriente está incluido. Un archivo corriente es mejor para un texto que todo el mundo tiene que poder abrir o una foto para otro programa.</p></header></div></section>
+<section id="old" class="chap wide" aria-labelledby="h-old">
 <div class="wrap">
 <header class="say mid">
 <h2 id="h-old">Tus archivos antiguos se quedan como están</h2></header>
@@ -75,11 +40,11 @@
 <div class="under">
 <p class="label plan">Previsto. Sin estas tres cosas, la primera versión no está terminada</p>
 <details class="fold">
-<summary>¿En qué punto está?[[i-plus]]</summary>
+<summary>Lo que funciona ahora[[i-plus]]</summary>
 <div>
 <p>Archivos pequeños de hasta unos 65 KB, con las cerraduras incluidas: texto y como máximo una imagen PNG. Se pueden crear, leer, comprobar y restaurar, sobre todo en un ordenador de desarrollo y, en Archivos, también en un ordenador de pruebas.</p>
 <p>Después, .byuf debería convertirse en el formato de archivo estándar en todas las aplicaciones de Baryon OS. Las tablas, las diapositivas, los dibujos, el sonido y el vídeo se añaden solo cuando cada uno haya demostrado ser útil.</p></div></details></div></div></section>
 <section class="chap next" aria-labelledby="h-next">
 <div class="wrap">
 <p class="year">A continuación</p><a class="go1" href="/docs/mobile/">
-<h2 id="h-next">Lo mismo, hecho para una mano</h2><span>¿Qué pasa con tu trabajo cuando llama alguien?</span>[[i-fwd]]</a></div></section>
+<h2 id="h-next">Lo mismo, hecho para una mano</h2>[[i-fwd]]</a></div></section>

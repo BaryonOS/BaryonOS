@@ -1360,6 +1360,64 @@ impl Making {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Selection {
+    Legacy,
+    Large,
+    /// A header could not be read. Call `Service::expect_volume` before
+    /// `mount_large` so only a fully recovered v7 table can be used.
+    ExistingLarge,
+}
+
+/// Choose the recovery geometry on a confirmed large partition. Slot zero is
+/// shared, but slot one may be the only surviving copy. Read at most three
+/// headers relative to the volume start, before granting disk access.
+/// Recovery still checks the entire unclaimed range before formatting.
+pub fn select_v7(
+    sectors: u64,
+    mut read: impl FnMut(u64) -> Result<[u8; SECTOR], Status>,
+) -> Result<Selection, Status> {
+    Layout::of(sectors).ok_or(Status::Range)?;
+    let (mut legacy, mut large, mut conflict) = (false, false, false);
+    let (mut unread, mut making) = (false, false);
+    for (slot, sector) in [(0, 0), (1, address(1, 0)), (1, address_v7(1, 0))] {
+        let header = match read(sector) {
+            Ok(header) => header,
+            Err(Status::Io) => {
+                unread = true;
+                continue;
+            }
+            Err(status) => return Err(status),
+        };
+        if matches!(classify(slot, 0, &header), SectorState::Valid(..)) {
+            let version = get16(&header, 8);
+            if version > VERSION_V7 {
+                return Err(Status::Newer);
+            }
+            let v7 = version == VERSION_V7;
+            conflict |= slot == 1 && v7 != (sector == address_v7(1, 0));
+            large |= v7;
+            legacy |= !v7;
+        } else if slot == 0 {
+            legacy |= is_format_marker(&header);
+            making = Making::of(&header).is_some() || Making::torn(&header);
+        }
+    }
+    if conflict || legacy && (large || making) {
+        return Err(Status::Corrupt);
+    }
+    if unread {
+        // Only a sealed v7 header warrants trying recovery after I/O.
+        // A marker alone cannot establish that a previous root exists.
+        return large.then_some(Selection::ExistingLarge).ok_or(Status::Io);
+    }
+    Ok(if legacy {
+        Selection::Legacy
+    } else {
+        Selection::Large
+    })
+}
+
 /// `recover_with_state_scoped` that tells an unclaimed non-zero scope apart
 /// from a damaged volume of ours. Reads only. `buffer` holds what is read ahead; the
 /// stack of the service has no room for it.
@@ -1369,6 +1427,20 @@ pub fn recover_or_unclaimed(
     sectors: u64,
     buffer: &mut [u8; CHUNK],
 ) -> Result<Recovered, Status> {
+    recover_or_unclaimed_buffered(disk, out, sectors, buffer)
+}
+
+/// The store lends its existing two page buffers while no page load is live.
+/// Public recovery callers retain their original four-KiB scratch contract.
+pub(crate) fn recover_or_unclaimed_buffered(
+    disk: &mut impl Disk,
+    out: &mut Table,
+    sectors: u64,
+    buffer: &mut [u8],
+) -> Result<Recovered, Status> {
+    if buffer.len() < CHUNK {
+        return Err(Status::Invalid);
+    }
     let mut ahead = ReadAhead {
         first: 0,
         length: 0,
@@ -1471,8 +1543,18 @@ pub fn recover_or_unclaimed(
                     } else {
                         (DATA_START, sectors.clamp(VOLUME_SECTORS, VOLUME_SECTORS_V5))
                     };
-                    for first in (start..end).step_by(CHUNK_SECTORS as usize) {
-                        let length = (end - first).min(CHUNK_SECTORS) as usize * SECTOR;
+                    // Only this complete unmarked-v7 scan uses the larger owned
+                    // workspace. Table copies, legacy and marker checks keep 4KiB.
+                    let batch = if v7
+                        && ahead.bytes.len() >= 2 * CHUNK
+                        && disk.read_batch_max() >= 2 * CHUNK
+                    {
+                        2 * CHUNK_SECTORS
+                    } else {
+                        CHUNK_SECTORS
+                    };
+                    for first in (start..end).step_by(batch as usize) {
+                        let length = (end - first).min(batch) as usize * SECTOR;
                         let bytes = &mut ahead.bytes[..length];
                         if !blank(disk, first, bytes)? {
                             empty = false;
@@ -1575,11 +1657,33 @@ pub fn retire(disk: &mut impl Disk, slot: u64) -> Result<(), Status> {
     disk.write(address(slot, 0), &sector)
 }
 
+// The first mount can inspect the whole partition. Compare eight bytes at a
+// time without requiring the service's scratch buffer to be word-aligned.
+fn zero_run(bytes: &[u8]) -> bool {
+    let (words, tail) = bytes.as_chunks::<8>();
+    words.iter().all(|word| u64::from_ne_bytes(*word) == 0) && tail.iter().all(|byte| *byte == 0)
+}
+
+#[test]
+fn a_single_occupied_byte_prevents_first_format() {
+    let mut buffer = [0xff; CHUNK + 2];
+    for length in [7, SECTOR, CHUNK - 1, CHUNK] {
+        let run = &mut buffer[1..=length];
+        run.fill(0);
+        assert!(zero_run(run));
+        for offset in 0..length {
+            run[offset] = 0x80;
+            assert!(!zero_run(run));
+            run[offset] = 0;
+        }
+    }
+}
+
 /// Whether the sectors hold only zeros. The first one with content decides, also
 /// when a sector after it cannot be read.
 fn blank(disk: &mut impl Disk, first: u64, bytes: &mut [u8]) -> Result<bool, Status> {
     if disk.read_run(first, bytes).is_ok() {
-        return Ok(bytes.iter().all(|byte| *byte == 0));
+        return Ok(zero_run(bytes));
     }
     let mut sector = [0; SECTOR];
     for at in first..first + (bytes.len() / SECTOR) as u64 {
@@ -1596,7 +1700,7 @@ fn blank(disk: &mut impl Disk, first: u64, bytes: &mut [u8]) -> Result<bool, Sta
 struct ReadAhead<'a> {
     first: u64,
     length: usize,
-    bytes: &'a mut [u8; CHUNK],
+    bytes: &'a mut [u8],
     address: fn(u64, u64) -> u64,
 }
 impl ReadAhead<'_> {

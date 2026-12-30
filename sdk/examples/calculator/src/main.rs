@@ -3,13 +3,14 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 //! Actual CPL3 executable. Only six endpoint grants, no document/Key/network/
 //! raw-input/display grant, host backend, heap allocator or prepared results.
+use nieuw_os_sdk_runtime::app_control;
 #[path = "../../system/src/support.rs"]
 mod support;
 #[path = "../../window-session/src/probe.rs"]
 mod window_probe;
 use nieuw_os_calculator::{app::App, bootstrap::Bootstrap, idle};
 use nieuw_os_input_client::{Binding, NativeTransport, Session as Input};
-use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
+use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_surface_protocol::{
     client::Session as Surface, Geometry, RESIZE_CONTROL, RESIZE_EPOCH,
 };
@@ -47,24 +48,15 @@ fn send(to: SendEndpoint, op: u8) {
     }
     fail(92)
 }
-fn control(config: &Bootstrap) -> Option<Received> {
-    match native::receive(config.control) {
-        Ok(message) => {
-            if message.cap_count() != 0 {
-                let _ = native::close_received_caps(&message);
-                fail(93)
-            }
-            if message.sender() != config.init_pid
-                || message.tag() != TAG
-                || message.payload().len() != 1
-            {
-                fail(94)
-            }
-            Some(message)
-        }
-        Err(error) if error.is_again() => None,
-        Err(_) => fail(95),
-    }
+fn control(config: &Bootstrap) -> Option<app_control::Command> {
+    app_control::receive(
+        config.control,
+        config.init_pid,
+        TAG,
+        support::word(656) == 1,
+        None,
+    )
+    .unwrap_or_else(|fault| fail(fault as u64))
 }
 /// The grants of a replaced display. Everything else stays as it was.
 #[inline(never)]
@@ -174,7 +166,7 @@ pub extern "C" fn calculator_main() -> ! {
     let window_session = support::word(656) == 1;
     let input = open_input(&config, geometry, 7);
     let input = if window_session {
-        input.with_window_look()
+        input.with_window_look_focus()
     } else {
         input
     };
@@ -288,7 +280,8 @@ pub extern "C" fn calculator_main() -> ! {
                     support::put(672, count);
                 }
                 let input = open_input(&config, geometry, 18);
-                let bound = app.rebind_presentation(input.with_window_look(), surface, geometry);
+                let bound =
+                    app.rebind_presentation(input.with_window_look_focus(), surface, geometry);
                 if bound.is_err() && !resized {
                     fail(19);
                 }
