@@ -1285,10 +1285,11 @@ fn window_pair_chooser_names_the_actual_peer_and_uses_its_announced_bounds() {
         let tree = nodes(&scene);
         let rows: Vec<_> = tree.iter().filter(|n| n.role == Role::MenuItem).collect();
         assert_eq!(rows.len(), 6);
-        for (pair, (slot, name)) in
-            rows.chunks_exact(2)
-                .zip([(1, UI.calculator), (3, UI.sheets), (4, UI.diagnostics)])
-        {
+        for (pair, (slot, name)) in rows.as_chunks::<2>().0.iter().zip([
+            (1, UI.calculator),
+            (3, UI.sheets),
+            (4, UI.diagnostics),
+        ]) {
             for (axis, label) in [UI.windows_beside, UI.windows_above]
                 .into_iter()
                 .enumerate()
