@@ -5,5 +5,5 @@
   "branch": "claude/second-clock",
   "task": "#2287 step 2: second clock from the timer of the processor",
   "previous_score": 49,
-  "summary": "49/100 unchanged. On a machine whose timer chip or old interrupt controller is off, the start now takes the timer of the processor as a wake-up and counts the ticks from the time stamp counter. QEMU TCG: three machine shapes open the desktop and keep the time within 0.01 s in 20 s, with a false interrupt after each tick. No physical computer was tried, and USB input still needs the timer chip. No criterion gained formal acceptance."
+  "summary": "49/100 unchanged. On a machine whose timer chip or old interrupt controller is off, the start now takes the timer of the processor as a wake-up and counts the ticks from the time stamp counter. QEMU TCG: three machine shapes open the desktop and keep the time within 0.01 s in 20 s, with a false interrupt after each tick. A USB keyboard works there too. With KVM on two AMD server processors the shapes without the timer chip kept the time within 0.03 percent in 300 s. No physical computer was tried. No criterion gained formal acceptance."
 }

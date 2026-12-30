@@ -13,9 +13,10 @@ pub enum Refused {
     Disagree,
 }
 
-/// The first of the measured speeds, when all the others are close to it and to each other.
-pub fn agreed(speeds: &[Option<u64>]) -> Result<u64, Refused> {
-    let known = || speeds.iter().flatten().copied();
+/// What the processor `told`, or else the lowest of the `measured` speeds: a delay only
+/// lengthens a measurement. All of them must be close to each other.
+pub fn agreed(told: Option<u64>, measured: &[Option<u64>]) -> Result<u64, Refused> {
+    let known = || measured.iter().chain([&told]).flatten().copied();
     let first = known().next().ok_or(Refused::Unknown)?;
     let (low, high) = known().fold((first, first), |(low, high), speed| {
         (low.min(speed), high.max(speed))
@@ -23,7 +24,7 @@ pub fn agreed(speeds: &[Option<u64>]) -> Result<u64, Refused> {
     if low == 0 || (high - low).saturating_mul(100) > low {
         return Err(Refused::Disagree);
     }
-    Ok(first)
+    Ok(told.unwrap_or(low))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -46,9 +47,10 @@ impl Ticks {
         self.period
     }
     /// The whole ticks since the last call; the rest stays for the next one. A counter that
-    /// goes back gives none.
+    /// goes back gives none, and the next tick comes one period later.
     pub fn take(&mut self, now: u64) -> u64 {
-        let ticks = now.saturating_sub(self.last) / self.period;
+        self.last = self.last.min(now);
+        let ticks = (now - self.last) / self.period;
         self.last += ticks * self.period;
         ticks
     }
@@ -71,18 +73,28 @@ mod tests {
 
     #[test]
     fn speeds_must_agree() {
-        assert_eq!(agreed(&[None, None]), Err(Refused::Unknown));
-        assert_eq!(agreed(&[None, Some(3_000_000)]), Ok(3_000_000));
-        assert_eq!(agreed(&[Some(1000), Some(1010), Some(1000)]), Ok(1000));
-        assert_eq!(agreed(&[Some(1000), Some(1011)]), Err(Refused::Disagree));
-        assert_eq!(agreed(&[Some(1000), Some(989)]), Err(Refused::Disagree));
-        // Each is close to the first, but not to the other.
+        assert_eq!(agreed(None, &[None, None]), Err(Refused::Unknown));
+        assert_eq!(agreed(None, &[None, Some(3_000_000)]), Ok(3_000_000));
+        assert_eq!(agreed(Some(3_000_000), &[None]), Ok(3_000_000));
+        // The shortest measurement, but what the processor says wins.
+        let measured = [Some(1010), Some(1000), Some(1005)];
+        assert_eq!(agreed(None, &measured), Ok(1000));
+        assert_eq!(agreed(Some(1006), &measured), Ok(1006));
         assert_eq!(
-            agreed(&[Some(1000), Some(992), Some(1008)]),
+            agreed(None, &[Some(1000), Some(1011)]),
             Err(Refused::Disagree)
         );
-        assert_eq!(agreed(&[Some(0)]), Err(Refused::Disagree));
-        assert_eq!(agreed(&[Some(1), Some(u64::MAX)]), Err(Refused::Disagree));
+        assert_eq!(agreed(Some(1000), &[Some(989)]), Err(Refused::Disagree));
+        // Each is close to what the processor says, but not to the other.
+        assert_eq!(
+            agreed(Some(1000), &[Some(992), Some(1008)]),
+            Err(Refused::Disagree)
+        );
+        assert_eq!(agreed(Some(0), &[]), Err(Refused::Disagree));
+        assert_eq!(
+            agreed(None, &[Some(1), Some(u64::MAX)]),
+            Err(Refused::Disagree)
+        );
     }
 
     #[test]
@@ -101,9 +113,10 @@ mod tests {
         let mut ticks = Ticks::new(0, 7).unwrap();
         assert_eq!(ticks.take(70 * 12 + 69), 12);
         assert_eq!(ticks.take(70 * 13), 1);
-        // Back in time.
+        // Back in time: the ticks go on from there.
         assert_eq!(ticks.take(3), 0);
-        assert_eq!(ticks.take(70 * 14), 1);
+        assert_eq!(ticks.take(3 + 69), 0);
+        assert_eq!(ticks.take(3 + 70), 1);
         assert!(Ticks::new(0, 0).is_none());
     }
 
