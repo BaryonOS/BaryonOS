@@ -515,6 +515,42 @@ fn a_stop_timeout_keeps_both_windows_and_returns_to_session_controls() {
 }
 
 #[test]
+fn a_stop_waits_for_a_short_write_and_only_then_asks_the_user() {
+    let (mut scene, mut damage) = fresh();
+    assert_eq!(scene.stop_due(1, 0, &mut damage), Ok(None)); // Nobody asked.
+    scene.ask_stop(9, 100);
+    assert_eq!(scene.stop_due(0, 100, &mut damage), Ok(None));
+    assert_eq!(scene.shell.page(), Page::Desktop);
+    assert!(scene.shell.notice().is_empty());
+    // Between two requests of one removal nothing runs for a moment.
+    assert_eq!(scene.stop_due(1, 101, &mut damage), Ok(None));
+    assert_eq!(scene.stop_due(0, 330, &mut damage), Ok(None));
+    assert_eq!(scene.stop_due(1, 349, &mut damage), Ok(None));
+    // The write ended: the stop goes on by itself, once.
+    assert_eq!(scene.stop_due(1, 350, &mut damage), Ok(Some(9)));
+    assert_eq!(scene.stop_due(1, 351, &mut damage), Ok(None));
+
+    // A write that does not end. A second request does not start the wait again.
+    scene.ask_stop(9, 1_000);
+    scene.ask_stop(10, 1_400);
+    assert_eq!(scene.stop_due(0, 1_499, &mut damage), Ok(None));
+    assert_eq!(scene.shell.page(), Page::Desktop);
+    assert_eq!(scene.stop_due(0, 1_500, &mut damage), Ok(None));
+    assert_eq!(scene.shell.page(), Page::Session);
+    assert!(!scene.shell.notice().is_empty());
+    assert_eq!(scene.stop_due(1, 1_501, &mut damage), Ok(None)); // Told: asks again.
+
+    // A write that failed during the wait is said, not skipped.
+    scene.ask_stop(10, 2_000);
+    assert_eq!(scene.stop_due(0, 2_000, &mut damage), Ok(None));
+    assert_eq!(scene.stop_due(2, 2_020, &mut damage), Ok(None));
+    assert!(!scene.shell.notice().is_empty());
+    // Without a write it goes on at once.
+    scene.ask_stop(10, 2_021);
+    assert_eq!(scene.stop_due(1, 2_021, &mut damage), Ok(Some(10)));
+}
+
+#[test]
 fn storage_refusal_keeps_the_session_and_does_not_switch_apps() {
     for page in [Page::Desktop, Page::Session, Page::Settings] {
         let (mut scene, mut damage) = fresh();

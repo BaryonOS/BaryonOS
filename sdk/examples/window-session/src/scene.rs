@@ -11,11 +11,16 @@ use nieuw_os_graphics::tokens::{
 };
 use nieuw_os_graphics::{cursor, theme, Canvas, Font, Rect, Size, Weight};
 /// Orbital ink with a white contrast halo, unchanged from the previous pointer.
+/// Removing kept text takes some 200 writes: about two seconds on a hard disk.
+const STOP_WAIT: u64 = 5 * MONOTONIC_HZ;
+/// So long no write may run before a stop that waited goes on.
+const STOP_REST: u64 = MONOTONIC_HZ / 5;
 const POINTER_STYLE: cursor::Style = cursor::Style {
     ink: 0x172a3a,
     halo: 0xffffff,
 };
 use nieuw_os_input_core::Event;
+use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{Cursor, KeyAction, KeyboardEvent, PhysicalKey};
 
@@ -297,6 +302,9 @@ impl LateKeys {
 
 pub struct Scene {
     pub shell: Shell,
+    /// The stop (its CONTROL byte) that waits for a write, since when, and when a write was
+    /// last seen.
+    stop: Option<(u8, u64, Option<u64>)>,
     last_activity: Option<u64>,
     /// The screen went on without activity; it stays on as long as after activity.
     lit: Option<u64>,
@@ -521,6 +529,7 @@ impl Scene {
         Ok(Self {
             sticky_page: shell.page(),
             shell,
+            stop: None,
             last_activity: None,
             lit: None,
             revoked_keys: 0,
@@ -2913,6 +2922,39 @@ impl Scene {
             damage.mark(Rect::new(0, 0, self.width, self.height));
         }
         Ok(())
+    }
+
+    /// The user asked for a stop; `stop_due` answers. A repeat does not wait longer.
+    pub fn ask_stop(&mut self, operation: u8, now: u64) {
+        self.stop.get_or_insert((operation, now, None)).0 = operation;
+    }
+
+    /// The stop to send to init now. `storage` as in `storage_allows_stop`. Apps also write
+    /// by themselves, such as Files that removes kept text after a save. The user did not
+    /// see that write and need not ask again: the stop waits for it, up to `STOP_WAIT`. One
+    /// removal is several requests, and an app inside it answers no stop: hence `STOP_REST`.
+    pub fn stop_due(
+        &mut self,
+        storage: u64,
+        now: u64,
+        damage: &mut Damage,
+    ) -> Result<Option<u8>, Invalid> {
+        let Some((operation, since, busy)) = &mut self.stop else {
+            return Ok(None);
+        };
+        if !matches!(storage, 1 | 2) {
+            *busy = Some(now);
+        }
+        if busy.is_some_and(|at| now.saturating_sub(at) < STOP_REST)
+            && self.shell.page() != crate::shell::Page::Installer
+            && now.saturating_sub(*since) < STOP_WAIT
+        {
+            return Ok(None);
+        }
+        let operation = *operation;
+        self.stop = None;
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        Ok(self.prepare_session_stop(storage)?.then_some(operation))
     }
 
     /// Files (slot zero) is the first STOP recipient. Its unsaved-work
