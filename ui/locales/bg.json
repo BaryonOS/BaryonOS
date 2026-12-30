@@ -773,6 +773,31 @@
    "source": "69bd26bc",
    "status": "ai-verified"
   },
+  "kept_title": {
+   "text": "Намерен е незапазен текст",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "„Файлове“ спря, преди това да се запази. Отхвърлянето е необратимо.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "Запазеният файл е по-нов. Отхвърлянето е необратимо.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Този текст няма запазен файл. Отхвърлянето е необратимо.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Отхвърляне на текста",
+   "source": "fc549041",
+   "status": "ai-verified"
+  },
   "fs_unreadable_name": {
    "text": "Нечетливо име",
    "source": "b46c42ed",
@@ -1718,6 +1743,26 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Стартиран след актуализация",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "След актуализацията",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "Baryon OS беше актуализирана.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "С влизането актуализацията се запазва.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Излязохте от профила",
    "source": "80c6e7ca",
@@ -2296,6 +2341,106 @@
   "network_time_left": {
    "text": "Адресът е валиден още",
    "source": "5b762ad5",
+   "status": "ai-verified"
+  },
+  "no_input": {
+   "text": "Няма работеща клавиатура или мишка",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "Baryon OS не намери клавиатура или мишка, която може да използва.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Свържете клавиатура или мишка директно към този компютър. След това този екран се затваря сам.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "За да изключите компютъра, задръжте бутона за захранване, докато екранът угасне.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "USB е изключен. Baryon OS включва USB само когато компютърът може да държи USB устройствата извън паметта си.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Сега няма какво да промените. По-късна версия на Baryon OS може да поддържа този компютър.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB е изключен. Вижте „Настройки“.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "USB е изключен. Причината не е известна.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Този компютър не предоставя тази защита. Може да е изключена или да липсва.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "В настройките на компютъра (фърмуера) включете VT-d за Intel или IOMMU за AMD. Ако не можете да го намерите, попитайте производителя.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS още не познава защитата в този компютър.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "В този компютър USB може да споделя тази защита с екрана. Baryon OS още не може да ги раздели.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "Фърмуерът на този компютър пази част от паметта за друго устройство или за себе си. Baryon OS не може да я отдели безопасно.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "Защитата в този компютър не прави всичко, от което Baryon OS има нужда.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Тази защита вече се използва и Baryon OS не я поема.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "USB е изключен, защото фърмуерът не предаде USB портовете.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "USB е изключен. USB портовете на този компютър са свързани по начин, който Baryon OS още не поддържа.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS не намери USB портове от вид, който поддържа.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "Същата защита би спряла диска, от който работи Baryon OS.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "USB е изключен. USB портовете използват адреси в паметта, до които Baryon OS не може да стигне безопасно.",
+   "source": "c1b2e9cd",
    "status": "ai-verified"
   },
   "notifications": {

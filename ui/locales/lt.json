@@ -773,6 +773,31 @@
    "source": "69bd26bc",
    "status": "ai-verified"
   },
+  "kept_title": {
+   "text": "Rasta neįrašyto teksto",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "Programa sustojo prieš įrašymą. Atmetimo anuliuoti negalima.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "Įrašytas failas vėliau pakeistas. Atmetimo anuliuoti negalima.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Šis tekstas neturi įrašyto failo. Atmetimo anuliuoti negalima.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Atmesti tekstą",
+   "source": "fc549041",
+   "status": "ai-verified"
+  },
   "fs_unreadable_name": {
    "text": "Neįskaitomas vardas",
    "source": "b46c42ed",
@@ -1718,6 +1743,26 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Paleista po naujinimo",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "Po naujinimo",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "„Baryon OS“ atnaujinta.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Prisijungus naujinimas išlieka.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Atsijungta",
    "source": "80c6e7ca",
@@ -2296,6 +2341,106 @@
   "network_time_left": {
    "text": "Adresas dar galioja",
    "source": "5b762ad5",
+   "status": "ai-verified"
+  },
+  "no_input": {
+   "text": "Neveikia jokia klaviatūra ar pelė",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "„Baryon OS“ nerado klaviatūros ar pelės, kurią galėtų naudoti.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Prijunkite klaviatūrą arba pelę tiesiai prie šio kompiuterio. Tada šis ekranas užsidarys pats.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "Norėdami išjungti kompiuterį, laikykite nuspaudę maitinimo mygtuką, kol ekranas užtems.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "USB išjungta. „Baryon OS“ įjungia USB tik tada, kai kompiuteris gali neleisti USB įrenginių prie savo atminties.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Dabar nieko pakeisti negalite. Vėlesnė „Baryon OS“ versija galbūt palaikys šį kompiuterį.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB išjungta. Priežastis Nuostatose.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "USB išjungta. Priežastis nežinoma.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Šis kompiuteris tokios apsaugos nesiūlo. Ji gali būti išjungta arba jos gali nebūti.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Atverkite kompiuterio nustatymus (programinę aparatinę įrangą) ir įjunkite VT-d („Intel“) arba IOMMU (AMD). Jei nerandate, klauskite kompiuterio gamintojo.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "„Baryon OS“ dar nepažįsta šio kompiuterio apsaugos.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "Šiame kompiuteryje USB galbūt dalijasi šia apsauga su ekranu. „Baryon OS“ dar negali jų atskirti.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "Šio kompiuterio programinė aparatinė įranga dalį atminties laiko kitam įrenginiui arba sau. „Baryon OS“ negali jos saugiai atskirti.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "Šio kompiuterio apsauga daro ne viską, ko reikia „Baryon OS“.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Ši apsauga jau naudojama ir „Baryon OS“ jos neperima.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "USB išjungta, nes programinė aparatinė įranga neperdavė USB jungčių.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "USB išjungta. Šio kompiuterio USB jungtys prijungtos taip, kaip „Baryon OS“ dar nepalaiko.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "„Baryon OS“ nerado palaikomos rūšies USB jungčių.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "Ta pati apsauga sustabdytų diską, iš kurio veikia „Baryon OS“.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "USB išjungta. USB jungtys naudoja atminties adresus, kurių „Baryon OS“ negali saugiai pasiekti.",
+   "source": "c1b2e9cd",
    "status": "ai-verified"
   },
   "notifications": {

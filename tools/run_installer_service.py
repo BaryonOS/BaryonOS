@@ -74,9 +74,11 @@ SETTINGS_SERVED = b"WINDOW:SETTINGS:SERVED:%020d" % 1
 
 
 class Person(net.RelinkFault):
-    """One key at a time, once the installer runs, with a picture before each."""
+    """One key at a time, once the installer runs, with a picture before each. A page that is still being
+    drawn ignores keys, and that can take longer than PAUSE_S, so a key waits until the picture stands still."""
 
     choice = KEYS
+    last = None
 
     def __call__(self, serial, process):
         if b"INSTALLER:START" not in serial:
@@ -95,6 +97,8 @@ class Person(net.RelinkFault):
         pressed = sum("key" in action for action in self.actions)
         keys = self.choice + SHUT_DOWN if "done" in taken else self.choice
         self.next = time.monotonic() + PAUSE_S
+        if not self.still():
+            return
         if pressed == len(keys):
             # An installation that still runs has more keys to come. The last picture is the one
             # that stays on a computer that cannot turn itself off.
@@ -103,6 +107,14 @@ class Person(net.RelinkFault):
             return
         self.picture(f"before-{pressed}", key=keys[pressed])
         self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": keys[pressed]}], "hold-time": 50})
+        self.last = None  # Only pictures after this key can show that its page stands still.
+
+    def still(self):
+        self.qmp.command("screendump", {"filename": "now.ppm"})
+        now = self.run_dir / "now.ppm"
+        before, self.last = self.last, medium.digest(now)
+        now.unlink()
+        return before == self.last
 
     def picture(self, name, **more):
         self.qmp.command("screendump", {"filename": f"{name}.ppm"})
@@ -268,10 +280,16 @@ def either(case, serial, evidence):
     return passed or refused()(case, serial, evidence)[0], error
 
 
-def disk_ready(serial: bytes, erase: bool, *, nvme: bool = False) -> bool:
+def beside(target: str) -> list[str]:
+    """USB and the NVMe disk use one IOMMU. Behind a bridge the kernel cannot keep them apart, so USB stays off."""
+    return ["USB:SUPPORT:U10" if target == "nvme-bridge" else "USB:STARTED", "IOMMU:DISK:CONTAINED"]
+
+
+def disk_ready(serial: bytes, erase: bool, *, target: str = "virtio") -> bool:
+    nvme = target != "virtio"
     names = b"DISK:", b"INSTALL_TOKEN:", b"WINDOW:MANIFEST:", b"NVME:"
     if nvme:
-        names += b"USB:SUPPORT:", b"USB:STARTED"
+        names += b"USB:SUPPORT:", b"USB:STARTED", b"IOMMU:DISK:"
     events = [line for line in serial.splitlines() if line.startswith(names)]
     expected = [b"DISK:CAPTURED", b"WINDOW:MANIFEST:PASS"]
     if nvme:
@@ -279,12 +297,12 @@ def disk_ready(serial: bytes, erase: bool, *, nvme: bool = False) -> bool:
     if erase:
         expected.insert(0, b"INSTALL_TOKEN:ERASED")
     if nvme:
-        expected.insert(0, b"USB:SUPPORT:U10")
+        expected[:0] = [line.encode() for line in beside(target)]
     return events == expected
 
 
-def started(_case, serial, evidence, *, erase: bool, nvme: bool = False):
-    if not disk_ready(serial, erase, nvme=nvme):
+def started(_case, serial, evidence, *, erase: bool, target: str = "virtio"):
+    if not disk_ready(serial, erase, target=target):
         return False, "unexpected token or disk state before the desktop"
     return desktop(serial) and bool(evidence["actions"]), "the installed disk did not start the desktop"
 
@@ -314,7 +332,7 @@ def target_device(target: str, with_medium: bool) -> list[str]:
         if target == "nvme-bridge":
             args += ["-device", "pcie-root-port,id=bridge,addr=0x5,chassis=1"]
             place = "bus=bridge"
-        # The kernel must leave this USB controller off: the IOMMU would then stop the disk.
+        # This USB controller stands behind the same IOMMU as the disk.
         args = ["-device", IOMMU, "-device", "qemu-xhci,id=beside,addr=0xb", *args]
         device = f"nvme,drive=target,{place}"
     else:
@@ -662,7 +680,7 @@ def first_starts(one: Bench, layout: dict, *, prefix: str = "", account: bool = 
     erase, wanted = checked()
     names = (prefix + "disk", prefix + "disk-again")
     for name in names:
-        one.start(name, partial(started, erase=erase, nvme=one.transport != "virtio"), with_medium=False)
+        one.start(name, partial(started, erase=erase, target=one.transport), with_medium=False)
         erase = False
         with one.target.open("rb") as file:
             installed = install_disk._read(file, recovery, count)
@@ -784,7 +802,7 @@ def cold_edits(one: Bench, layout: dict, *, account: bool = False) -> list[dict]
                 sign_in(machine, number)
             acks, status = machine.save_and_shutdown(number)
             raw = machine.lines()
-            if not disk_ready(raw, False, nvme=one.transport != "virtio"):
+            if not disk_ready(raw, False, target=one.transport):
                 raise ValueError("the installed disk was not confirmed after restart")
             if status != "shutdown" or b"WINDOW:CASE:PASS" not in raw or b"POWER:S5:WRITE" not in raw or b":FAIL" in raw:
                 raise ValueError("the installed desktop did not shut down cleanly")
@@ -798,6 +816,10 @@ def cold_edits(one: Bench, layout: dict, *, account: bool = False) -> list[dict]
             if failures != number - 1:
                 raise ValueError("the virtual TPM did not count exactly the expected password failures")
             saves[-1]["failed_attempts"] = failures
+    if account:
+        # tools/run_installed_day.py continues from this disk, document and disposable TPM.
+        save_json(one.directory / "document.json", state)
+        shutil.copytree(one.tpm / "state", one.directory / "tpm-state")
     return saves
 
 

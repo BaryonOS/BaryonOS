@@ -1,11 +1,13 @@
 //! The existing volume broker serves a synthetic NVMe disk on
 //! bus zero or behind a root port. Its fixed geometry, path and controller
-//! name are fixture checks. They do not authenticate hardware or contain DMA.
+//! name are fixture checks. They do not authenticate hardware. The IOMMU contains its DMA,
+//! except on a machine without one.
 //! Single CPU with interrupts disabled. No process has a disk right here.
 use super::{runtime, Completion, Operation};
 use crate::m2::{clock::Clock, nvme, paging::Paging, FRAME_COUNT};
 use crate::serial;
 use boot_protocol::{
+    acpi::Discovery,
     boot_disk::{BootDisk, Drive, Kind},
     MemoryMap,
 };
@@ -23,10 +25,7 @@ impl Controller {
         self.disk.device().ok_or(Error::Offline)
     }
     pub(super) fn poll(&mut self, bytes: &mut [u8]) -> Result<Option<Completion>, Error> {
-        self.disk
-            .device()
-            .ok_or(Error::Offline)?
-            .poll_into(self.clock.now(), bytes)
+        self.disk.completion(self.clock.now(), bytes)
     }
     fn request(&mut self, op: Operation, input: Option<&[u8]>) -> Option<[u8; 512]> {
         let now = self.clock.now();
@@ -43,9 +42,9 @@ impl Controller {
 }
 
 pub(in crate::m2) fn open_nvme(
+    discovery: &Discovery,
     frames: &mut Frames<FRAME_COUNT>,
     kernel: &mut Paging,
-    pages: nvme::Pages,
     memory: &MemoryMap,
 ) {
     let (found, drive) = match crate::m2::disk() {
@@ -57,7 +56,7 @@ pub(in crate::m2) fn open_nvme(
         } if drive.kind == (Kind::Nvme { namespace: 1 })
             && drive.identity.sector_bytes == 512
             && data.count > 0
-            && nvme::vm_slot(last_bus)
+            && nvme::vm_slot(last_bus).is_some()
             && matches!(drive.identity.size(), Some(524_288 | 67_108_864)) =>
         {
             (nvme::find(last_bus, drive), Some(drive))
@@ -71,8 +70,13 @@ pub(in crate::m2) fn open_nvme(
         .unwrap_or_else(|| serial::fail(b"NVME_ROUTE"));
     let clock = Clock::calibrate().unwrap_or_else(|| super::super::no_clock(b"NVME_CLOCK"));
     let mut disk = found
-        .open(frames, kernel, pages, memory, clock.now())
-        .unwrap_or_else(|_| serial::fail(b"NVME_OPEN"));
+        .open(discovery, frames, kernel, memory, clock.now())
+        .unwrap_or_else(|refused| {
+            serial::fail(match refused {
+                nvme::Refused::Isolation => b"NVME_ISOLATION",
+                _ => b"NVME_OPEN",
+            })
+        });
     loop {
         match disk.poll(clock.now()) {
             Ok(true) => break,

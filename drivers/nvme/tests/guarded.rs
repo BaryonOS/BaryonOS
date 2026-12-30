@@ -18,6 +18,10 @@ struct Seen {
     wanted: bool,
     /// Turning bus mastering to this value fails.
     broken: Option<bool>,
+    /// The controller tried to reach memory that is not its own.
+    strayed: bool,
+    /// It does that before this check from now.
+    stray_at_check: Option<u32>,
 }
 struct Kernel {
     bus: Bus,
@@ -38,6 +42,16 @@ impl Host for Kernel {
         assert!(!on || (controller.cc & 1, controller.csts & 1) == (0, 0));
         controller.mastering = on;
         true
+    }
+    fn contained(&mut self) -> bool {
+        let mut seen = self.seen.borrow_mut();
+        if let Some(checks) = &mut seen.stray_at_check {
+            *checks -= 1;
+            if *checks == 0 {
+                (seen.strayed, seen.stray_at_check) = (true, None);
+            }
+        }
+        !seen.strayed
     }
     fn close(&mut self) -> bool {
         let mut seen = self.seen.borrow_mut();
@@ -282,4 +296,73 @@ fn a_controller_that_keeps_its_way_to_memory_is_reported() {
         assert!(disk.device().is_none());
         assert_eq!(disk.poll(10), Err(Error::Offline));
     }
+}
+
+#[test]
+fn a_controller_that_leaves_its_memory_during_a_start_is_closed() {
+    // At each step of the start, also of a second one, until the start is over first.
+    for again in [false, true] {
+        let mut steps = 0;
+        loop {
+            let (bus, seen, mut disk) = guarded(Controller::new(9, 1000));
+            let from = if again { 2_000 } else { 0 };
+            if again {
+                assert_eq!(finish(&mut disk, 0), Ok(()));
+                disk.restart(from);
+            }
+            let checks = seen.borrow().checks.len();
+            let started = (0..steps).any(|step| disk.poll(from + step).unwrap());
+            seen.borrow_mut().strayed = true;
+            if started {
+                break;
+            }
+            assert_eq!(disk.poll(from + steps), Err(Error::Io), "step {steps}");
+            assert_eq!(seen.borrow().checks.len(), checks);
+            is_closed(&bus, &seen, &mut disk);
+            steps += 1;
+        }
+        assert!(steps > 1);
+    }
+}
+
+#[test]
+fn a_controller_that_leaves_its_memory_in_use_gives_no_result() {
+    let read = Operation::Read {
+        sector: 1,
+        offset: 0,
+        length: 512,
+    };
+    for (operation, data) in [(read, None), (Operation::Flush, None)] {
+        for strayed in [false, true] {
+            let (bus, seen, mut disk) = guarded(Controller::new(9, 1000));
+            assert_eq!(finish(&mut disk, 0), Ok(()));
+            let device = disk.device().unwrap();
+            device.submit(operation, data, 10).unwrap();
+            seen.borrow_mut().strayed = strayed;
+            let result = disk.completion(10, &mut [0; 512]);
+            if strayed {
+                assert_eq!(result, Err(Error::Offline));
+                is_closed(&bus, &seen, &mut disk);
+            } else {
+                assert_eq!(result, Ok(Some(Completion::Success)));
+                assert!(disk.device().is_some());
+            }
+        }
+    }
+    // It leaves its memory between the check and the end of the request.
+    let (bus, seen, mut disk) = guarded(Controller::new(9, 1000));
+    assert_eq!(finish(&mut disk, 0), Ok(()));
+    disk.device().unwrap().submit(read, None, 10).unwrap();
+    seen.borrow_mut().stray_at_check = Some(2);
+    assert_eq!(disk.completion(10, &mut [0; 512]), Err(Error::Io));
+    is_closed(&bus, &seen, &mut disk);
+}
+
+#[test]
+fn a_controller_that_left_its_memory_does_not_start_again() {
+    let (bus, seen, mut disk) = guarded(Controller::new(9, 1000));
+    assert_eq!(finish(&mut disk, 0), Ok(()));
+    seen.borrow_mut().strayed = true;
+    assert!(disk.device().is_none());
+    is_closed(&bus, &seen, &mut disk);
 }

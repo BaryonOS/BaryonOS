@@ -20,6 +20,8 @@ def main() -> int:
         features += ",test-save-conflict"
     if "--window-probe" in sys.argv:
         features += ",window-probe"
+    if "--try-session" in sys.argv:
+        features += ",try-session"
     environment = toolchain_environment()
     with native_workspace(EXAMPLE, environment, features) as root:
         return build(root, environment, features)

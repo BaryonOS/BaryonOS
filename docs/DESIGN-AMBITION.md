@@ -35,7 +35,7 @@ Treat **attention, trying, switching and continued use** as different outcomes. 
 
 This is a research direction, not evidence that consumers already choose Baryon OS. The P2 product specification remains authoritative for the current build scope; new hypotheses are tested before becoming fixed product requirements.
 
-> Revision 5 update: initial implementation choices are fixed in [implementation/PRODUCT-SPEC.md](implementation/PRODUCT-SPEC.md). Use that document for direct implementation; this file preserves the ambition and background for subsequent phases.
+> Revision 5 update: initial implementation choices are fixed in [implementation/PRODUCT-SPEC.md](implementation/PRODUCT-SPEC.md). Its section *What applies now* names the current source for each subject; this file preserves the ambition and background for subsequent phases.
 Revision 3, 26 October 2026. Additional requirements are incorporated into this binding product assignment. Narrowing the initial technical experiment must not replace the original ambition.
 
 ## Direction

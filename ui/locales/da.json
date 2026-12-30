@@ -773,6 +773,31 @@
    "source": "69bd26bc",
    "status": "ai-verified"
   },
+  "kept_title": {
+   "text": "Ikke-gemt tekst fundet",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "Filer stoppede, før dette blev gemt. Kassering kan ikke fortrydes.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "Den gemte fil er ændret senere. Kassering kan ikke fortrydes.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Denne tekst har ingen gemt fil. Kassering kan ikke fortrydes.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Kassér tekst",
+   "source": "fc549041",
+   "status": "ai-verified"
+  },
   "fs_unreadable_name": {
    "text": "Ulæseligt navn",
    "source": "b46c42ed",
@@ -1718,6 +1743,26 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Startet efter en opdatering",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "Efter opdateringen",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "Baryon OS er blevet opdateret.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Når du logger ind, beholdes opdateringen.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Logget ud",
    "source": "80c6e7ca",
@@ -2296,6 +2341,106 @@
   "network_time_left": {
    "text": "Adressen gælder i",
    "source": "5b762ad5",
+   "status": "ai-verified"
+  },
+  "no_input": {
+   "text": "Intet tastatur og ingen mus virker",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "Baryon OS fandt intet tastatur og ingen mus, som det kan bruge.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Slut et tastatur eller en mus direkte til denne computer. Så lukker denne skærm af sig selv.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "Hold tænd/sluk-knappen nede, til skærmen bliver mørk, for at slukke computeren.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "USB er slået fra. Baryon OS slår kun USB til, når computeren kan holde USB-enheder ude af sin hukommelse.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Der er intet, du kan ændre nu. En senere version af Baryon OS understøtter måske denne computer.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB er fra. Se hvorfor i Indstillinger.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "USB er slået fra. Årsagen kendes ikke.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Denne computer tilbyder ikke den beskyttelse. Den er måske slået fra, eller den mangler måske.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Åbn computerens indstillinger (firmware), og slå VT-d til for Intel eller IOMMU for AMD. Kan du ikke finde det, så spørg computerens producent.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS kender endnu ikke beskyttelsen i denne computer.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "I denne computer deler USB måske den beskyttelse med skærmen. Baryon OS kan endnu ikke skille dem ad.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "Firmwaren i denne computer holder en del af hukommelsen til en anden enhed eller til sig selv. Baryon OS kan ikke adskille den sikkert.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "Beskyttelsen i denne computer gør ikke alt det, Baryon OS har brug for.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Den beskyttelse er allerede i brug, og Baryon OS overtager den ikke.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "USB er slået fra, fordi firmwaren ikke overdrog USB-portene.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "USB er slået fra. USB-portene i denne computer er tilsluttet på en måde, som Baryon OS endnu ikke understøtter.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS fandt ingen USB-porte af en slags, som det understøtter.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "Den samme beskyttelse ville stoppe det drev, som Baryon OS kører fra.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "USB er slået fra. USB-portene bruger adresser i hukommelsen, som Baryon OS ikke kan nå sikkert.",
+   "source": "c1b2e9cd",
    "status": "ai-verified"
   },
   "notifications": {

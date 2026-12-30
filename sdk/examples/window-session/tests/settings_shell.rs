@@ -1356,3 +1356,61 @@ fn a_key_a_new_page_or_a_hidden_row_ends_the_repeated_text_size_click() {
         }
     }
 }
+
+#[test]
+fn search_names_the_setting_itself_and_enter_shows_it_unchanged() {
+    use PhysicalKey::*;
+    for d in DISPLAYS {
+        for (query, labels) in [
+            (&[F, O, N, T][..], &[UI.text_size_100()][..]),
+            (&[T, H, E, M, E], &[UI.dark()]),
+            (&[S, C, R, E, E, N, Space, L, O, C, K], &[UI.lock_5()]),
+            (&[S, T, I, C, K, Y], &[UI.sticky_keys()]),
+            // A page with this name comes before the setting.
+            (
+                &[L, A, N, G, U, A, G, E],
+                &[UI.time_language(), UI.language()],
+            ),
+            (
+                &[C, U, R, S, O, R],
+                &[UI.pointer_standard(), UI.keep_pointer()],
+            ),
+            (
+                &[A, N, I, M, A, T, I, O, N],
+                &[UI.reduce_on(), UI.motion_stop()],
+            ),
+        ] {
+            for (row, label) in labels.iter().enumerate() {
+                let mut shell = enter(d);
+                let before = *shell.settings();
+                shell.open(Page::Search);
+                for &k in query {
+                    key(&mut shell, d, k);
+                }
+                let shown: Vec<_> = controls(&shell, d).iter().map(|c| c.label).collect();
+                let first = shown.iter().position(|l| *l == labels[0]);
+                assert_eq!(
+                    first.map(|first| shown[first + row]),
+                    Some(*label),
+                    "{query:?} {shown:?}"
+                );
+                // Enter opens the first result, a click any of them.
+                if shown.get(1) == Some(label) {
+                    key(&mut shell, d, Enter);
+                } else {
+                    click(&mut shell, d, label);
+                }
+                assert_eq!(shell.page(), Page::Settings, "{query:?}");
+                let focused = controls(&shell, d)[shell.focus()].label;
+                // The page itself also leads to its setting with that name.
+                if *label != UI.time_language() {
+                    assert_eq!(focused, *label);
+                }
+                assert_eq!(shell.settings().theme(), before.theme());
+                assert_eq!(shell.settings().timers, before.timers);
+                assert_eq!(shell.settings().input, before.input);
+                assert_eq!(shell.text_percent(), 100);
+            }
+        }
+    }
+}
