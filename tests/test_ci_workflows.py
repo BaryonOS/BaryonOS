@@ -4555,7 +4555,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             ("scene-host-assist.txt", scene, ["--features", "assist-link"]),
             ("scene-host-sign-in.txt", scene, ["--lib", "--features", "sign-in,project-keys"]),
             ("graphics-host-atlas.txt", "ui/graphics/Cargo.toml", ["--lib", "--features", "inter-atlas,compact-atlas"]),
-            ("ui-host-atlas.txt", "ui/native/Cargo.toml", ["--lib", "--features", "inter-atlas"]),
+            ("ui-host-atlas.txt", "ui/native/Cargo.toml", ["--test", "library_contract", "--features", "inter-atlas"]),
             ("graphics-host.txt", "ui/graphics/Cargo.toml", []),
             ("$crate-host.txt", "sdk/examples/$crate/Cargo.toml", []),
         ):

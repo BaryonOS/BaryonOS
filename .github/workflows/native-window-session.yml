@@ -173,13 +173,13 @@ jobs:
             export CARGO_TARGET_DIR="${CARGO_TARGET_DIR}-assist"
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
               cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --features assist-link 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-assist.txt"
-            # Tests behind features that no other host run enables; the libraries only, because the programs need the native target.
+            # Tests behind features that no other host run enables. Only the targets with such tests; the programs need the native target.
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
               cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --lib --features sign-in,project-keys 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-sign-in.txt"
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
               cargo +1.100.0 test --offline --locked --manifest-path ui/graphics/Cargo.toml --lib --features inter-atlas,compact-atlas 2>&1 | tee "$CI_EVIDENCE_DIR/graphics-host-atlas.txt"
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-              cargo +1.100.0 test --offline --locked --manifest-path ui/native/Cargo.toml --lib --features inter-atlas 2>&1 | tee "$CI_EVIDENCE_DIR/ui-host-atlas.txt"
+              cargo +1.100.0 test --offline --locked --manifest-path ui/native/Cargo.toml --test library_contract --features inter-atlas 2>&1 | tee "$CI_EVIDENCE_DIR/ui-host-atlas.txt"
             cargo +1.100.0 clippy --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --all-targets --features assist-link -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/scene-clippy-assist.txt"
           ) &
           assist=$!
