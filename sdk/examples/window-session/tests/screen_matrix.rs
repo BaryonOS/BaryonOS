@@ -137,6 +137,28 @@ fn every_text_is_whole_and_readable() {
                     }
                 }
             };
+            scene.shell.open(Page::Desktop);
+            for hidden in [true, false] {
+                for action in [KeyAction::Press, KeyAction::Release] {
+                    scene.shell.key(
+                        KeyboardEvent {
+                            key: PhysicalKey::D,
+                            action,
+                            modifiers: KeyboardModifiers {
+                                left_super: true,
+                                ..Default::default()
+                            },
+                        },
+                        w,
+                        h,
+                        s,
+                    );
+                }
+                assert_eq!(scene.visible(0), !hidden);
+                if hidden {
+                    look(&scene, "Desktop actions");
+                }
+            }
             for (label, _) in settings::categories(&UI) {
                 scene.shell.open(Page::Settings);
                 click(&mut scene, &[label]);
