@@ -45,6 +45,8 @@ class Allowed(unittest.TestCase):
         other = dict(present=True, versions=[dict(content_hex="61", name="Other")])
         with self.assertRaisesRegex(ValueError, "another name"):
             kept.seen({0: document, kept.KEPT: other})
+        with self.assertRaisesRegex(ValueError, "without its document"):
+            kept.seen({kept.KEPT: document})
 
 
 class Documents(unittest.TestCase):

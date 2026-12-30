@@ -52,8 +52,8 @@ def build(root: Path, environment: dict, features: str) -> int:
     command = ["cargo", "+1.100.0", "rustc", "--offline", "--locked", "--release",
                "--manifest-path", str(example / "Cargo.toml"), "--features", features,
                "--bin", "materiaal-app", "--target", "x86_64-unknown-none",
-               "--", "-C", "llvm-args=-enable-machine-outliner=always -inline-threshold=8 -enable-ipra "
-               "-split-spill-mode=size -x86-cmov-converter=false -tail-merge-size=2"]
+               "--", "-C", ("llvm-args=-enable-machine-outliner=always -inline-threshold=8 -enable-ipra "
+                            "-split-spill-mode=size -x86-cmov-converter=false -tail-merge-size=2")]
     print(json.dumps({"command": command, "target_dir": environment["CARGO_TARGET_DIR"]}), flush=True)
     return subprocess.run(command, cwd=ROOT, env=environment, check=False).returncode
 
