@@ -812,8 +812,8 @@ unchanged PCR 7, no operation pending, and a forgotten password.
   own. The loader uses it only with a Verified TPM. It first finds a recovery image that
   qualifies, then erases the request, flushes, reads back that it is gone, and starts
   recovery. When a step fails or no image qualifies, the ordinary start continues. During
-  a trial, a held trial or an unfinished raise of the floor the request is erased and
-  ignored. It changes no floor, counter, trial or slot. The store version goes up.
+  a trial, a held trial or an unfinished raise of the floor, and without a Verified TPM,
+  the request is erased and ignored, so it never starts recovery at a later moment. It changes no floor, counter, trial or slot. The store version goes up.
 - **Holder (D2, C7).** In a recovery profile of the kernel the sign-in service is the one
   holder of the TPM operations, and only when the kernel itself read `P_RECOVERY` in PCR
   13. That profile has no network, no apps and no session. It makes no account and removes
@@ -827,6 +827,12 @@ unchanged PCR 7, no operation pending, and a forgotten password.
   plus one. `Mark` verifies the stored mark with the counter of now in the same way and
   signs the same `tss_seq` and TSS digest with the counter plus one. The service learns
   pass or fail. The bound is fixed by the profile and is never an argument.
+- **Exception to item 5.** Item 5 allows a new approval in recovery only through the full
+  check of item 3. For an unchanged PCR 7 this check replaces it, without a trust-state
+  statement and without a replay of the event log: the verified old approval already
+  covers the same PCR 7 at the same counter. For every other PCR 7 item 5 stays.
+- **The PAK is proven by `Sign`.** A foreign PAK on the disk can verify an approval of its
+  own. It fails at `Sign`, whose authValue comes from `U`. Nothing is written before that.
 - **Check before the write (D4).** A real unseal is impossible, because `P_RECOVERY` is
   never approved. The service checks that the new records decode and that the recovery key
   opens them, the TPM loads the new sealed object under the SRK and verifies the new
@@ -835,7 +841,8 @@ unchanged PCR 7, no operation pending, and a forgotten password.
 - A changed PCR 7, another TPM, a counter above the stored bounds or two complete sides
   give no renewal. Those states need the full check of item 3 or the resume rule of item 6.
 - Required tests: an unsigned approval for another PCR 7, one of an older generation and
-  one below the counter are refused before anything is signed; a cut after each step of the
+  one below the counter are refused before anything is signed; a foreign PAK with its own
+  valid approval gives no new record; a request with a TPM that is not Verified; a cut after each step of the
   request and of the renewal; a request without a recovery image that qualifies.
 
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
