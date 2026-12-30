@@ -838,8 +838,8 @@ def no_random(name: str, bench) -> dict:
         one.processor = net.COMPUTER.replace("+rdseed", "-rdseed")
     result = one.start(name, no_token(2), person=Reader, bus="usb")
     raw = (one.directory / f"start-{name}-serial.txt").read_bytes()
-    source = rb"PROCESSOR:0*1" if processor else rb"TPM:0*[45]"
-    if len(re.findall(rb"^BOOT:RNG_%s\r?$" % source, raw, re.M)) != 1:
+    source = b"PROCESSOR" if processor else b"TPM"
+    if len(re.findall(rb"^BOOT:RNG_%s:FAILED\r?$" % source, raw, re.M)) != 1:
         raise ValueError(f"{name}: the loader did not name the source that failed")
     if fault and not fault.spoiled:
         raise ValueError(f"{name}: the TPM was never asked")
