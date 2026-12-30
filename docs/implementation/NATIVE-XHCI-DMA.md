@@ -32,9 +32,32 @@ only. The bus numbers come from configuration space, are bounded by what the loa
 of root bus 0, and are read again before bus mastering goes on. An AMD unit is used for
 bus 0 only.
 
-An IOMMU refuses every device without an entry, and an NVMe disk does not have one yet.
-When the kernel is about to use such a disk and it can be behind the same unit, USB stays
-off. Behind an AMD unit that is always so.
+## USB and an NVMe disk behind one unit
+
+The kernel starts a unit once, with every device refused. Each device then gets its own
+tables, its own domain number and its own record of faults; the order does not matter. The
+entry of a device exists only while its driver works: the disk gets it before bus mastering
+goes on, and loses it at a stop, a restart, a fault and a close, before the driver goes on.
+
+The disk reads its submission queues, writes its completion queues, and reads and writes its
+data page and its list page. Nothing else has an address for it. The page in which the driver keeps
+its own copy never gets one. When the unit records an access outside these pages, or cannot
+say which device did something, the disk is closed until the computer restarts and gives no
+result for the request it had. An AMD unit also records what a device without an entry does;
+an Intel unit does not, because the kernel turns those records off.
+
+Two devices share a unit only when both are on bus 0. PCI Express does not make a switch or
+a root port check the source address of a request, and the kernel cannot reach the registers
+that turn such a check on. So a device behind a bridge could use the name of the other one.
+The disk then goes first and USB stays off with U10.
+
+| Machine | Disk | USB |
+|---|---|---|
+| No IOMMU | Works, not contained. The kernel accepts only the emulated controller there | Off |
+| IOMMU, both on bus 0 | Contained | Works |
+| Intel IOMMU, one of them behind a bridge | Contained | Off, U10 |
+| AMD IOMMU, disk behind a bridge | Refused, `NVME_ISOLATION` | Off, U10 |
+| IOMMU that the kernel cannot use | Refused, `NVME_ISOLATION` | Off |
 
 The native adapter holds the real lease and its opaque DMA grants. Its private
 domain constructor derives the requester from that lease, checks live pinned

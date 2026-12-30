@@ -22,13 +22,13 @@ use crate::serial;
 use boot_protocol::acpi::Discovery;
 use boot_protocol::boot_disk::{Drive, Kind};
 use boot_protocol::{registers, MemoryMap};
+#[cfg(feature = "native-nvme-probe")]
+use core::sync::atomic::AtomicU64;
 use core::{
     mem::MaybeUninit,
     ptr,
     sync::atomic::{AtomicBool, Ordering},
 };
-#[cfg(feature = "native-nvme-probe")]
-use core::sync::atomic::AtomicU64;
 use kernel_core::{device_execution as device, Frames, Owner, PAGE};
 use nvme_driver::{Disk, Guarded, Host, Mapped, Page, DMA_PAGES};
 use pci_core::bridge::PciPath;

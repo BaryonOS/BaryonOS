@@ -160,7 +160,14 @@ impl Iommu {
                 device_word(device_table, usize::from(id), word, value);
             }
         }
-        for table in [device_table, device_table + PAGE, empty, commands, events, done] {
+        for table in [
+            device_table,
+            device_table + PAGE,
+            empty,
+            commands,
+            events,
+            done,
+        ] {
             flush_table(table, cache_line);
         }
 

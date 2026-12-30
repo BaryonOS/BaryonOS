@@ -284,9 +284,7 @@ pub(super) fn establish<'a>(
             limit: LIMIT,
         };
         let hardware = match amd {
-            Some(unit) => {
-                Hardware::Amd(amd::Iommu::start(registers, unit, frames, cache_line)?)
-            }
+            Some(unit) => Hardware::Amd(amd::Iommu::start(registers, unit, frames, cache_line)?),
             None => Hardware::Intel(Intel::start(registers, frames, cache_line, address_width)?),
         };
         // SAFETY: As in `unit`; there is no reference to the empty slot.

@@ -267,10 +267,16 @@ def either(case, serial, evidence):
     return passed or refused()(case, serial, evidence)[0], error
 
 
-def disk_ready(serial: bytes, erase: bool, *, nvme: bool = False) -> bool:
+def beside(target: str) -> list[str]:
+    """USB and the NVMe disk use one IOMMU. Behind a bridge the kernel cannot keep them apart, so USB stays off."""
+    return ["USB:SUPPORT:U10" if target == "nvme-bridge" else "USB:STARTED", "IOMMU:DISK:CONTAINED"]
+
+
+def disk_ready(serial: bytes, erase: bool, *, target: str = "virtio") -> bool:
+    nvme = target != "virtio"
     names = b"DISK:", b"INSTALL_TOKEN:", b"WINDOW:MANIFEST:", b"NVME:"
     if nvme:
-        names += b"USB:SUPPORT:", b"USB:STARTED"
+        names += b"USB:SUPPORT:", b"USB:STARTED", b"IOMMU:DISK:"
     events = [line for line in serial.splitlines() if line.startswith(names)]
     expected = [b"DISK:CAPTURED", b"WINDOW:MANIFEST:PASS"]
     if nvme:
@@ -278,12 +284,12 @@ def disk_ready(serial: bytes, erase: bool, *, nvme: bool = False) -> bool:
     if erase:
         expected.insert(0, b"INSTALL_TOKEN:ERASED")
     if nvme:
-        expected.insert(0, b"USB:SUPPORT:U10")
+        expected[:0] = [line.encode() for line in beside(target)]
     return events == expected
 
 
-def started(_case, serial, evidence, *, erase: bool, nvme: bool = False):
-    if not disk_ready(serial, erase, nvme=nvme):
+def started(_case, serial, evidence, *, erase: bool, target: str = "virtio"):
+    if not disk_ready(serial, erase, target=target):
         return False, "unexpected token or disk state before the desktop"
     return desktop(serial) and bool(evidence["actions"]), "the installed disk did not start the desktop"
 
@@ -313,7 +319,7 @@ def target_device(target: str, with_medium: bool) -> list[str]:
         if target == "nvme-bridge":
             args += ["-device", "pcie-root-port,id=bridge,addr=0x5,chassis=1"]
             place = "bus=bridge"
-        # The kernel must leave this USB controller off: the IOMMU would then stop the disk.
+        # This USB controller stands behind the same IOMMU as the disk.
         args = ["-device", IOMMU, "-device", "qemu-xhci,id=beside,addr=0xb", *args]
         device = f"nvme,drive=target,{place}"
     else:
@@ -626,7 +632,7 @@ def first_starts(one: Bench, layout: dict, *, prefix: str = "", account: bool = 
     erase, wanted = checked()
     for name in ("disk", "disk-again"):
         name = prefix + name
-        one.start(name, partial(started, erase=erase, nvme=one.transport != "virtio"), with_medium=False)
+        one.start(name, partial(started, erase=erase, target=one.transport), with_medium=False)
         erase = False
         with one.target.open("rb") as file:
             installed = install_disk._read(file, recovery, count)
@@ -735,7 +741,7 @@ def cold_edits(one: Bench, layout: dict, *, account: bool = False) -> list[dict]
                 sign_in(machine, number)
             acks, status = machine.save_and_shutdown(number)
             raw = machine.lines()
-            if not disk_ready(raw, False, nvme=one.transport != "virtio"):
+            if not disk_ready(raw, False, target=one.transport):
                 raise ValueError("the installed disk was not confirmed after restart")
             if status != "shutdown" or b"WINDOW:CASE:PASS" not in raw or b"POWER:S5:WRITE" not in raw or b":FAIL" in raw:
                 raise ValueError("the installed desktop did not shut down cleanly")
