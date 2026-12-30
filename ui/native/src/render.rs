@@ -155,6 +155,14 @@ pub(crate) struct FileAction {
     pub after: usize,
 }
 
+pub(crate) struct EditorButton((SemanticId, Focus), Key, Key);
+impl EditorButton {
+    pub(crate) fn focus(&self) -> Focus {
+        let (_, focus) = self.0;
+        focus
+    }
+}
+
 impl Layout {
     pub fn new(viewport: Viewport) -> Self {
         let width = viewport.logical_width();
@@ -417,31 +425,52 @@ impl Layout {
     }
     pub fn for_screen(viewport: Viewport, screen: Screen) -> Self {
         let mut layout = Self::new(viewport);
-        if viewport.logical_width() >= 700 {
-            layout.rename.x = d::PAD;
-            layout.organize.x = d::PAD + 128;
-            layout.history.x = d::PAD + 240;
-            layout.rename.y = 80;
-            layout.organize.y = 80;
-            layout.history.y = 80;
-            if viewport.logical_height() < 360 {
-                // The title moves to the top row (`editor_title`), so the editor
-                // starts under the Rename row and keeps one full text line.
-                let bottom = layout.editor.y + layout.editor.height;
-                layout.editor.y = layout.rename.y + layout.rename.height + 8;
-                layout.editor.height = bottom
-                    .saturating_sub(layout.editor.y)
-                    .max(32 + d::LINE_HEIGHT);
-            } else {
-                layout.editor.y += 56;
-                layout.editor.height = layout.editor.height.saturating_sub(56);
-            }
-        }
         if screen == Screen::Kept {
             layout.modal_save.width = layout.modal_discard.width;
         }
-        let (width, height) = (viewport.logical_width(), viewport.logical_height());
+        let (width, height) = (layout.width, layout.height);
         let compact = height < 360;
+        if width >= 700 {
+            let grow = if layout.detail_x.is_some() {
+                layout.documents.height - files::TARGET
+            } else {
+                0
+            };
+            if grow == 0 {
+                layout.rename.x = d::PAD;
+                layout.organize.x = d::PAD + 128;
+                layout.history.x = d::PAD + 240;
+            } else {
+                // Both rows use the same three columns, clear of the menu.
+                let pitch = (layout.context_menu.x - d::PAD) / 3;
+                layout.back.width = pitch - d::BUTTON_GAP;
+                layout.back.height += grow;
+                layout.tool = Rect {
+                    x: d::PAD + pitch,
+                    ..layout.back
+                };
+                layout.save = Rect {
+                    x: d::PAD + 2 * pitch,
+                    ..layout.back
+                };
+                layout.rename = layout.back;
+                layout.organize = layout.tool;
+                layout.history = layout.save;
+            }
+            layout.rename.y = 80 + grow;
+            layout.organize.y = layout.rename.y;
+            layout.history.y = layout.rename.y;
+            let bottom = layout.editor.y + layout.editor.height;
+            layout.editor.y = if compact {
+                // The title shares the top row on short surfaces.
+                layout.rename.y + layout.rename.height + 8
+            } else {
+                216 + 4 * grow
+            };
+            layout.editor.height = bottom
+                .saturating_sub(layout.editor.y)
+                .max(32 + d::LINE_HEIGHT);
+        }
         let max = match screen {
             Screen::Rename | Screen::ConfirmPurge => 272,
             Screen::Organize => 328,
@@ -654,12 +683,121 @@ impl Layout {
     pub fn text_left(&self) -> u32 {
         self.editor.x + 20
     }
+    // Reading order is shared by the toolbar, input and semantic traversal.
+    #[inline(never)]
+    pub(crate) fn editor_buttons(
+        &self,
+        view: &View<'_>,
+        visit: &mut dyn FnMut(&EditorButton, &Rect, bool),
+    ) {
+        use Key::*;
+        let toolbar_enabled = !view.saving && view.screen == Screen::Editor;
+        visit(
+            &EditorButton((SemanticId::Back, Focus::Back), editor_back, back_files),
+            &self.back,
+            true,
+        );
+        visit(
+            match view.tool {
+                DocumentTool::Write => &EditorButton(
+                    (SemanticId::DocumentTool, Focus::Tool),
+                    editor_read,
+                    editor_read_f4,
+                ),
+                DocumentTool::Read => &EditorButton(
+                    (SemanticId::DocumentTool, Focus::Tool),
+                    editor_write,
+                    editor_write_f4,
+                ),
+            },
+            &self.tool,
+            toolbar_enabled,
+        );
+        visit(
+            if view.saving {
+                &EditorButton(
+                    (SemanticId::Save, Focus::CancelSave),
+                    editor_cancel,
+                    editor_cancel_save,
+                )
+            } else if view.conflicted {
+                &EditorButton(
+                    (SemanticId::Save, Focus::Save),
+                    conflict_choose,
+                    conflict_choose,
+                )
+            } else {
+                &EditorButton((SemanticId::Save, Focus::Save), editor_save, editor_save)
+            },
+            &self.save,
+            view.saving || view.save_works(),
+        );
+        if self.width >= 700 {
+            let editable = view.can_save && !view.saving;
+            visit(
+                &EditorButton(
+                    (SemanticId::Rename, Focus::Rename),
+                    editor_rename,
+                    editor_rename_hint,
+                ),
+                &self.rename,
+                editable,
+            );
+            visit(
+                if view.protected {
+                    &EditorButton(
+                        (SemanticId::Organize, Focus::Organize),
+                        editor_export,
+                        editor_export_hint,
+                    )
+                } else {
+                    &EditorButton(
+                        (SemanticId::Organize, Focus::Organize),
+                        editor_organize,
+                        move_project,
+                    )
+                },
+                &self.organize,
+                editable,
+            );
+            visit(
+                &EditorButton(
+                    (SemanticId::History, Focus::History),
+                    editor_history,
+                    editor_history_hint,
+                ),
+                &self.history,
+                view.can_inspect && !view.saving,
+            );
+        }
+        visit(
+            &EditorButton(
+                (SemanticId::DocumentMenu, Focus::ContextMenu),
+                editor_open_actions,
+                editor_open_actions,
+            ),
+            &self.context_menu,
+            toolbar_enabled,
+        );
+    }
+    fn editor_percent(&self) -> u16 {
+        if self.editor_growth() > 0 {
+            self.text_percent
+        } else {
+            100
+        }
+    }
+    fn editor_growth(&self) -> u32 {
+        self.back.height - d::BUTTON_HEIGHT
+    }
     /// The document title on the editor screens: origin, usable width and
     /// line height, in logical pixels.
     pub fn editor_title(&self) -> Rect {
         let compact = self.height < 360;
         let size = if compact { Size::Body } else { Size::Title };
-        let line = Font::new(size, Weight::Semibold, self.scale == Scale::Percent200).height()
+        let line = Font::new(size, Weight::Semibold, self.scale == Scale::Percent200)
+            .percent(self.editor_percent())
+            .height()
             / self.scale.factor();
         if compact && self.width >= 700 {
             // Between Tool and Save on the top row, clear of the Rename row.
@@ -676,7 +814,7 @@ impl Layout {
             y: if compact {
                 76
             } else if self.width >= 700 {
-                140
+                140 + 2 * self.editor_growth()
             } else {
                 84
             },
@@ -1527,69 +1665,33 @@ impl<'a> Frame<'a> {
             | Screen::Organize
             | Screen::History
             | Screen::Conflict => {
-                paint.back_button(layout.back, matches!(self.view.focus, Focus::Back));
-                paint.button(
-                    layout.tool,
-                    if layout.tool.width < 156 {
-                        match self.view.tool {
-                            DocumentTool::Write => ui.editor_read(),
-                            DocumentTool::Read => ui.editor_write(),
+                paint.percent = layout.editor_percent();
+                layout.editor_buttons(
+                    &self.view,
+                    &mut |&EditorButton((_, focus), label, hint), rect, enabled| {
+                        let mut focused = self.view.focus == focus;
+                        if focus == Focus::Back {
+                            paint.back_button(*rect, focused);
+                            return;
                         }
-                    } else {
-                        tool_action(self.view.tool)
-                    },
-                    matches!(self.view.focus, Focus::Tool),
-                    !self.view.saving && self.view.screen == Screen::Editor,
-                    ButtonStyle::Secondary,
-                );
-                let label = if self.view.saving {
-                    ui.editor_cancel()
-                } else {
-                    self.view.save_label()
-                };
-                let focus = if self.view.saving {
-                    Focus::CancelSave
-                } else {
-                    Focus::Save
-                };
-                paint.button(
-                    layout.save,
-                    label,
-                    self.view.focus == focus,
-                    self.view.save_works() || self.view.saving,
-                    if self.view.saving {
-                        ButtonStyle::Secondary
-                    } else {
-                        ButtonStyle::Primary
-                    },
-                );
-                if viewport.logical_width() >= 700 {
-                    paint.named_button(
-                        layout.rename,
-                        Key::editor_rename,
-                        matches!(self.view.focus, Focus::Rename),
-                        self.view.can_save && !self.view.saving,
-                        ButtonStyle::Secondary,
-                    );
-                    paint.named_button(
-                        layout.organize,
-                        if self.view.protected {
-                            Key::editor_export
+                        let text = match focus {
+                            Focus::ContextMenu => {
+                                paint.percent = 100;
+                                focused &= self.view.document_menu.is_none();
+                                "···"
+                            }
+                            Focus::Tool if rect.width >= 156 => UI.text(hint),
+                            _ => UI.text(label),
+                        };
+                        let style = if focus == Focus::Save {
+                            ButtonStyle::Primary
                         } else {
-                            Key::editor_organize
-                        },
-                        self.view.focus == Focus::Organize,
-                        self.view.can_save && !self.view.saving,
-                        ButtonStyle::Secondary,
-                    );
-                    paint.named_button(
-                        layout.history,
-                        Key::editor_history,
-                        matches!(self.view.focus, Focus::History),
-                        self.view.can_inspect && !self.view.saving,
-                        ButtonStyle::Secondary,
-                    );
-                }
+                            ButtonStyle::Secondary
+                        };
+                        paint.button(*rect, text, focused, enabled, style);
+                    },
+                );
+                paint.percent = layout.editor_percent();
                 let title = readable(Some(self.view.title));
                 let place = layout.editor_title();
                 paint.file_name(
@@ -1607,14 +1709,6 @@ impl<'a> Frame<'a> {
                     ),
                     p.text,
                 );
-                paint.button(
-                    layout.context_menu,
-                    "···",
-                    matches!(self.view.focus, Focus::ContextMenu)
-                        && self.view.document_menu.is_none(),
-                    !self.view.saving && self.view.screen == Screen::Editor,
-                    ButtonStyle::Secondary,
-                );
                 if viewport.logical_height() >= 360 {
                     let mut metadata = Label::new();
                     metadata
@@ -1629,14 +1723,12 @@ impl<'a> Frame<'a> {
                         })
                         .text("  ·  ")
                         .revision(self.view.revision);
-                    paint.small(
+                    paint.elided(
                         d::PAD,
-                        if viewport.logical_width() >= 700 {
-                            184
-                        } else {
-                            128
-                        },
+                        layout.editor.y - 32 - layout.editor_growth(),
                         metadata.as_str(),
+                        layout.editor.width,
+                        (Size::Small, Weight::Regular),
                         p.muted,
                     );
                 }
@@ -2156,72 +2248,9 @@ impl<'a> Frame<'a> {
                 );
             }
             Screen::Editor => {
-                // Reading order: Back, Tool, Save on the top row, then the
-                // Rename/Organize/History row with the menu button, then text.
-                out.named_button(
-                    &(SemanticId::Back, Focus::Back, Key::back_files),
-                    &l.back,
-                    true,
-                );
-                out.button(
-                    &(SemanticId::DocumentTool, Focus::Tool),
-                    tool_action(self.view.tool),
-                    &l.tool,
-                    !self.view.saving,
-                );
-                out.button(
-                    &(
-                        SemanticId::Save,
-                        if self.view.saving {
-                            Focus::CancelSave
-                        } else {
-                            Focus::Save
-                        },
-                    ),
-                    if self.view.saving {
-                        ui.editor_cancel_save()
-                    } else {
-                        self.view.save_label()
-                    },
-                    &l.save,
-                    self.view.save_works() || self.view.saving,
-                );
-                if self.view.viewport.logical_width() >= 700 {
-                    let can_edit = self.view.can_save && !self.view.saving;
-                    out.named_button(
-                        &(SemanticId::Rename, Focus::Rename, Key::editor_rename_hint),
-                        &l.rename,
-                        can_edit,
-                    );
-                    out.button(
-                        &(SemanticId::Organize, Focus::Organize),
-                        if self.view.protected {
-                            ui.editor_export_hint()
-                        } else {
-                            ui.move_project()
-                        },
-                        &l.organize,
-                        can_edit,
-                    );
-                    out.named_button(
-                        &(
-                            SemanticId::History,
-                            Focus::History,
-                            Key::editor_history_hint,
-                        ),
-                        &l.history,
-                        self.view.can_inspect && !self.view.saving,
-                    );
-                }
-                out.named_button(
-                    &(
-                        SemanticId::DocumentMenu,
-                        Focus::ContextMenu,
-                        Key::editor_open_actions,
-                    ),
-                    &l.context_menu,
-                    !self.view.saving,
-                );
+                l.editor_buttons(&self.view, &mut |button, bounds, enabled| {
+                    out.button(&button.0, UI.text(button.2), bounds, enabled);
+                });
                 out.push(
                     &(
                         SemanticId::Document,
@@ -2938,13 +2967,6 @@ impl SemanticNode<'_> {
         progress: None,
         masked: None,
     };
-}
-
-fn tool_action(tool: DocumentTool) -> &'static str {
-    match tool {
-        DocumentTool::Write => UI.editor_read_f4(),
-        DocumentTool::Read => UI.editor_write_f4(),
-    }
 }
 
 pub(crate) fn menu_label(index: usize, view: &View<'_>) -> &'static str {
@@ -5203,7 +5225,7 @@ impl Paint<'_> {
         self.icon(
             Rect {
                 x: r.x + 4,
-                y: r.y + 12,
+                y: r.y + 12 + (r.height - d::BUTTON_HEIGHT) / 4,
                 width: 20,
                 height: 20,
             },
@@ -5212,10 +5234,12 @@ impl Paint<'_> {
             1,
         );
         if r.width >= 100 {
-            self.medium(
+            self.elided(
                 r.x + 30,
-                r.y + 10,
+                r.y + 10 - (r.height - d::BUTTON_HEIGHT) / 4,
                 UI.editor_back(),
+                r.width - 30,
+                (Size::Body, Weight::Semibold),
                 self.control_text(r, true),
             );
         }
