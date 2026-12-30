@@ -34,7 +34,7 @@ execution result.
 
 | Trigger | Execution |
 |---|---|
-| PR opened, changed or reopened, including drafts | Required `host-quality` and `qemu-smoke`; applicable specialist workflows also run |
+| PR opened, changed or reopened, including drafts | Main requires all four core jobs in `ci.yml` and `merge-hold`. Applicable specialist workflows also run. |
 | PR that changes only desktop sources (`policy.unrelated.desktop` in `.github/ci-impact.toml`) | Eleven native workflows that do not build the desktop do not start. The merge queue runs them all before the change reaches main ([ADR-CI-PR-SELECTION-20261223](decisions/ADR-CI-PR-SELECTION-20261223.md)) |
 | Visitor site regression test (`tests/test_pages_site.py`) | `host-quality` runs the site check. The `@nonnative` workflows except `nas-core` and `native-system` add this exact file to their PR exclusions through `policy.unrelated.site`. Any path outside the respective list starts that workflow. The queue ignores this exclusion. |
 | PR opened or changed, or its text, labels or milestone changed | `label-and-milestone` names a missing label or milestone, and an older open PR that closes the same issue. It starts no other test and is not required for a merge |
@@ -95,10 +95,11 @@ affect one of them. It builds no kernel. A failure stops the merge. The job `nat
 builds the kernel profile `native-nvme-probe` and runs it with an emulated NVMe disk
 (`tools/run_nvme.py`). A pass of either is no evidence for a physical disk.
 
-`ci.yml` deliberately has no path filters. The existing main and release
-rules require `host-quality` and `qemu-smoke`; skipping an entire workflow
-could otherwise leave a required check Pending. Both jobs have their own
-checkout and run in parallel. Both must pass. For a pull request to main the
+`ci.yml` deliberately has no path filters. Skipping an entire workflow
+could leave a required check pending. Main requires `host-quality`,
+`qemu-smoke`, `privacy-commits` and `host-components`. The release rules
+require `host-quality` and `qemu-smoke`. The four jobs have independent
+checkouts and can run in parallel. For a pull request to main the
 QEMU job first verifies the exact two parents of the tested merge. Only regular,
 non-executable documentation Markdown, progress assessment JSON and the listed
 website asset types under docs/pages and docs/pages-source can defer native
@@ -326,20 +327,18 @@ approvals was zero. CodeRabbit can still block merging through a submitted
 `CHANGES_REQUESTED` review or an open review conversation; a green
 `CodeRabbit` check only means that the review task has finished.
 
-On 29 December 2026 the effective [main rules](https://github.com/BaryonOS/BaryonOS/rules/25967588)
-required three status checks from GitHub Actions (app 15368). These were
-`host-quality`, `qemu-smoke` and `merge-hold`. The latter also enforced
-`privacy-commits` and `host-components`. All four core jobs in `ci.yml`
-have independent check names on both pull requests and merge groups.
+On 30 December 2026 the effective [main rules](https://github.com/BaryonOS/BaryonOS/rules/25967588)
+added `privacy-commits` and `host-components` alongside `host-quality`,
+`qemu-smoke` and `merge-hold`. All five checks come from GitHub Actions
+(app 15368). Both impact catalogues mark the four automatic core jobs
+in `ci.yml` as required. Verify their names on pull requests and merge
+groups against the effective rules before changing a producer.
 
-For a staged transition, verify these names against the effective rules
-and the checks on both event types. Add `privacy-commits` and
-`host-components` from the same app alongside the existing requirements
-before relying on them directly. Keep the existing hold until the remaining
-conditional gates, scan results and acceptance releases for the exact
-commit are enforced on both paths. A missing workflow after path filtering
-cannot supply a required status. The CodeQL alert threshold alone does
-not verify successful execution of every selected language job.
+Keep the existing hold until the remaining conditional gates, scan results
+and acceptance releases for the exact commit are enforced on both paths.
+A workflow omitted by a path filter cannot supply a required status.
+The CodeQL alert threshold alone does not verify successful execution
+of every selected language job.
 
 GitHub applies the rule on review conversations when a pull request enters
 the merge queue. Queue polling reads entry identities only. At the final

@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 63
+revision = 64
 
 [policy]
 mode = "select"
@@ -391,6 +391,7 @@ name = "privacy-commits"
 class = "core"
 activation = "automatic"
 timeout_minutes = 5
+ruleset_required = true
 evidence = []
 
 [[workflow.job]]
@@ -409,6 +410,7 @@ name = "host-components"
 class = "core"
 activation = "automatic"
 timeout_minutes = 25
+ruleset_required = true
 evidence = []
 
 [[workflow.job]]
