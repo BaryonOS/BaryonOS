@@ -575,22 +575,25 @@ class InstalledDisk(unittest.TestCase):
         self.assertFalse(runner.desktop(ready + b"INSTALLER:START\n"))
 
     def test_cold_edit_requires_nvme_confirmation_before_disk_access(self):
-        def accepts(*events):
+        def accepts(target, *events):
             data = b"\r\n".join((*events, b"WINDOW:MANIFEST:PASS"))
-            return runner.disk_ready(data, False, nvme=True)
+            return runner.disk_ready(data, False, target=target)
 
-        off, installed, captured = b"USB:SUPPORT:U10", b"NVME:INSTALLED", b"DISK:CAPTURED"
-        self.assertTrue(accepts(off, installed, captured))
-        for usb in ((), (b"USB:SUPPORT:U1",), (b"USB:STARTED",), (off, b"USB:STARTED"), (off, off)):
-            with self.subTest(usb=usb):
-                self.assertFalse(accepts(*usb, installed, captured))
-        boot = self.desktop_trace(off, installed, captured)
-        self.assertFalse(runner.started(None, boot, {"actions": [{}]}, erase=False)[0])
-        self.assertTrue(runner.started(None, boot, {"actions": [{}]}, erase=False, nvme=True)[0])
-        self.assertFalse(accepts(off, captured))
-        self.assertFalse(accepts(off, captured, installed))
-        self.assertFalse(accepts(off, b"NVME:TARGET", captured))
-        self.assertFalse(accepts(off, b"INSTALL_TOKEN:ERASED", installed, captured))
+        on, off, contained = b"USB:STARTED", b"USB:SUPPORT:U10", b"IOMMU:DISK:CONTAINED"
+        installed, captured = b"NVME:INSTALLED", b"DISK:CAPTURED"
+        for target, usb, other in (("nvme", on, off), ("nvme-bridge", off, on)):
+            with self.subTest(target=target):
+                self.assertTrue(accepts(target, usb, contained, installed, captured))
+                for wrong in ((), (b"USB:SUPPORT:U1", contained), (other, contained), (usb,), (contained,),
+                              (off, on, contained), (usb, usb, contained), (usb, b"IOMMU:DISK:ABSENT"),
+                              (usb, b"IOMMU:DISK:REFUSED:0000000000000000")):
+                    self.assertFalse(accepts(target, *wrong, installed, captured))
+                boot = self.desktop_trace(usb, contained, installed, captured)
+                self.assertFalse(runner.started(None, boot, {"actions": [{}]}, erase=False)[0])
+                self.assertTrue(runner.started(None, boot, {"actions": [{}]}, erase=False, target=target)[0])
+                for wrong in ((captured,), (captured, installed), (b"NVME:TARGET", captured),
+                              (b"INSTALL_TOKEN:ERASED", installed, captured)):
+                    self.assertFalse(accepts(target, usb, contained, *wrong))
 
     def test_only_the_first_start_with_a_token_erases_it_before_access(self):
         erased, captured = b"INSTALL_TOKEN:ERASED", b"DISK:CAPTURED"

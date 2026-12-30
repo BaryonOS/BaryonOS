@@ -1,5 +1,5 @@
-//! The AMD form of the fixture in the parent module: one IOMMU, one direct bus-zero
-//! requester, three-level translation and 4-KiB pages.
+//! The AMD form of the fixture in the parent module: one IOMMU, direct bus-zero
+//! requesters, three-level translation and 4-KiB pages.
 //!
 //! Every entry of the device table is valid from the start. An entry without a grant
 //! points to an empty page table and has no read or write right, so nothing depends on
@@ -12,8 +12,8 @@
 //! code has run only on the device model of QEMU 11.2, not on hardware.
 
 use super::{
-    flush_table, paging, ptr, table_write, Error, Fault, Frames, Granted, Ordering, Owner,
-    Registers, DENY_LIMIT, FRAME_COUNT, PAGE,
+    flush_table, paging, ptr, table_write, Error, Fault, Faults, Frames, Granted, Ordering, Owner,
+    Registers, DEVICES, FRAME_COUNT, PAGE, TIMER_LIMIT,
 };
 use boot_protocol::ivrs::Unit;
 use core::{ops::Range, sync::atomic::fence};
@@ -100,12 +100,13 @@ const fn level(next: u64) -> u64 {
 /// passes: an entry cannot stop it, only the SMI filter can, if the firmware set that up.
 const NO_INTERRUPTS: u64 = 1;
 const DENIED_DOMAIN: u64 = 1;
-const DOMAIN: u64 = 2;
+/// Of the first device of ours; the next ones count on.
+const FIRST_DOMAIN: u64 = 2;
 
-const FRAMES: usize = 9;
+const FRAMES: usize = 6;
 
 pub(super) struct Iommu {
-    registers: Registers,
+    pub(super) registers: Registers,
     device_table: u64,
     empty: u64,
     commands: u64,
@@ -114,18 +115,20 @@ pub(super) struct Iommu {
     /// Byte offset of the next command, and the number of the last completion.
     tail: u64,
     sequence: u64,
+    /// Byte offset of the next event.
+    head: u64,
+    /// Number of the next domain.
+    domain: u64,
     cache_line: usize,
 }
 
 impl Iommu {
-    /// The registers are mapped.
+    /// Turns translation on with every device refused. The registers are mapped.
     pub(super) fn start(
         registers: Registers,
         unit: &Unit,
         frames: &mut Frames<FRAME_COUNT>,
         cache_line: usize,
-        requester: usize,
-        grants: &[Granted],
     ) -> Result<Self, Error> {
         // An IOMMU without this register gives no sure answer here. If it does not know the
         // command, it stops at it, and the start fails.
@@ -150,29 +153,21 @@ impl Iommu {
             .ok_or(Error::Frame)?;
         let device_table = owned[pair];
         owned.copy_within(pair + 2.., pair);
-        let [third, second, first, empty, commands, events, done, ..] = owned;
+        let [empty, commands, events, done, ..] = owned;
         for id in 0..256u16 {
             let [a, b, c] = denied(empty, unit.sends_interrupts(id));
             for (word, value) in [a, b, c].into_iter().enumerate() {
                 device_word(device_table, usize::from(id), word, value);
             }
         }
-        table_write(third, 0, second | PRESENT | level(2) | READ | WRITE);
-        table_write(second, 0, first | PRESENT | level(1) | READ | WRITE);
-        for grant in grants {
-            let read = if grant.rights & 1 != 0 { READ } else { 0 };
-            let write = if grant.rights & 2 != 0 { WRITE } else { 0 };
-            for (at, page) in grant.entries() {
-                table_write(first, at, page | PRESENT | SNOOP | read | write);
-            }
-        }
-        device_word(device_table, requester, 1, DOMAIN);
-        let root = third | VALID | level(3) | READ | WRITE;
-        device_word(device_table, requester, 0, root);
-        for table in [device_table, device_table + PAGE, third, second, first] {
-            flush_table(table, cache_line);
-        }
-        for table in [empty, commands, events, done] {
+        for table in [
+            device_table,
+            device_table + PAGE,
+            empty,
+            commands,
+            events,
+            done,
+        ] {
             flush_table(table, cache_line);
         }
 
@@ -199,6 +194,8 @@ impl Iommu {
             done,
             tail: 0,
             sequence: 0,
+            head: 0,
+            domain: FIRST_DOMAIN,
             cache_line,
         };
         // The commands work only while the IOMMU is on. Until the first completion it may
@@ -219,42 +216,96 @@ impl Iommu {
         self.registers.read64(CONTROL) & RUN == RUN
     }
 
-    /// The oldest event. It stays in the log, so it is reported again.
-    pub(super) fn fault(&self) -> Result<Option<Fault>, Error> {
+    /// Makes the tables of one more device, while translation is on. It stays refused.
+    pub(super) fn attach(
+        &mut self,
+        frames: &mut Frames<FRAME_COUNT>,
+        requester: u16,
+        grants: &[Granted],
+    ) -> Result<[u64; 2], Error> {
+        let mut tables = [0; 3];
+        frames
+            .allocate_many(Owner::Kernel, &mut tables, paging::zero_dynamic)
+            .map_err(|_| Error::Frame)?;
+        let [third, second, first] = tables;
+        table_write(third, 0, second | PRESENT | level(2) | READ | WRITE);
+        table_write(second, 0, first | PRESENT | level(1) | READ | WRITE);
+        for grant in grants {
+            let read = if grant.rights & 1 != 0 { READ } else { 0 };
+            let write = if grant.rights & 2 != 0 { WRITE } else { 0 };
+            for (at, page) in grant.entries() {
+                table_write(first, at, page | PRESENT | SNOOP | read | write);
+            }
+        }
+        for table in tables {
+            flush_table(table, self.cache_line);
+        }
+        let entry = [third | VALID | level(3) | READ | WRITE, self.domain];
+        self.domain += 1;
+        self.change(requester, None)?;
+        Ok(entry)
+    }
+
+    /// Whether the entry of this device leads to its pages.
+    #[cfg(feature = "native-nvme-probe")]
+    pub(super) fn open(&self, requester: u16) -> bool {
+        let at = usize::from(requester) * 4;
+        let table = self.device_table + (at / 512) as u64 * PAGE;
+        super::table_read(table, at % 512) != denied(self.empty, false)[0]
+    }
+
+    /// Gives every event to its device, and makes room for the next ones.
+    pub(super) fn collect(&mut self, faults: &mut Faults<Error, DEVICES>) {
+        // The log stands still after this, so it stays unclear for good.
         if self.registers.read64(STATUS) & OVERFLOW != 0 {
-            return Err(Error::FaultOverflow);
+            faults.unclear(Error::FaultOverflow);
         }
-        if self.registers.read64(EVENT_TAIL) == 0 {
-            return Ok(None);
-        }
-        fence(Ordering::Acquire);
-        let [event, address] = words(self.events);
-        match event >> 60 {
-            // The tail can be visible before the event is.
-            0 => Ok(None),
-            // A page fault: no page there, or not this right.
-            2 => Ok(Some(Fault {
-                requester: event as u16,
-                address: address & !(PAGE - 1),
-                denied: true,
-                // The direction (bit 53) counts only for a page that is there (52), and
-                // not for an interrupt (51) or a translation request (56).
-                write: (event & (1 << 51 | 1 << 52 | 1 << 56) == 1 << 52)
-                    .then_some(event & 1 << 53 != 0),
-            })),
-            _ => Err(Error::Status),
+        let tail = self.registers.read64(EVENT_TAIL) % RING;
+        while self.head != tail {
+            // The tail can be visible before the event is. One that never comes is unclear.
+            let mut event = [0; 2];
+            for _ in 0..TIMER_LIMIT {
+                fence(Ordering::Acquire);
+                event = words(self.events, self.head);
+                if event[0] >> 60 != 0 {
+                    break;
+                }
+                core::hint::spin_loop();
+            }
+            let [event, address] = event;
+            match event >> 60 {
+                // A page fault: no page there, or not this right.
+                2 => faults.record(Fault {
+                    requester: event as u16,
+                    address: address & !(PAGE - 1),
+                    denied: true,
+                    // The direction (bit 53) counts only for a page that is there (52), and
+                    // not for an interrupt (51) or a translation request (56).
+                    write: (event & (1 << 51 | 1 << 52 | 1 << 56) == 1 << 52)
+                        .then_some(event & 1 << 53 != 0),
+                }),
+                _ => faults.unclear(Error::Status),
+            }
+            // So that this place does not look filled the next time around.
+            table_write(self.events, self.head as usize / 8, 0);
+            fence(Ordering::SeqCst);
+            self.head = (self.head + 16) % RING;
+            self.registers.write64(EVENT_HEAD, self.head);
         }
     }
 
-    pub(super) fn deny(&mut self, requester: usize) -> Result<(), Error> {
-        self.registers.limit = DENY_LIMIT;
+    pub(super) fn change(&mut self, requester: u16, entry: Option<[u64; 2]>) -> Result<(), Error> {
         let [root, domain, _] = denied(self.empty, false);
-        device_word(self.device_table, requester, 0, root);
-        device_word(self.device_table, requester, 1, domain);
+        device_word(self.device_table, requester.into(), 0, root);
+        device_word(self.device_table, requester.into(), 1, domain);
+        // The number first, so that the pages never go with that of the refused devices.
+        if let Some([root, domain]) = entry {
+            device_word(self.device_table, requester.into(), 1, domain);
+            device_word(self.device_table, requester.into(), 0, root);
+        }
         flush_table(self.device_table, self.cache_line);
         flush_table(self.device_table + PAGE, self.cache_line);
-        let id = requester as u16;
-        self.invalidate(id..id + 1)?;
+        self.invalidate(requester..requester + 1)?;
         if self.enabled() {
             Ok(())
         } else {
@@ -275,7 +326,7 @@ impl Iommu {
         self.command([1 << 60 | self.done | 1, self.sequence]);
         self.registers.write64(COMMAND_TAIL, self.tail);
         for _ in 0..self.registers.limit {
-            if words(self.done)[0] == self.sequence {
+            if words(self.done, 0)[0] == self.sequence {
                 fence(Ordering::Acquire);
                 return Ok(());
             }
@@ -309,10 +360,11 @@ fn device_word(table: u64, id: usize, word: usize, value: u64) {
     table_write(table + (at / 512) as u64 * PAGE, at % 512, value);
 }
 
-/// The first two words of a page that the IOMMU writes.
-fn words(page: u64) -> [u64; 2] {
+/// Two words from byte `at` of a page that the IOMMU writes.
+fn words(page: u64, at: u64) -> [u64; 2] {
+    assert!(at.is_multiple_of(16) && at < PAGE);
     paging::physical_read(page, |base| {
-        let base = base.cast::<u64>();
+        let base = base.cast::<u64>().wrapping_add(at as usize / 8);
         // SAFETY: The page is owned by this module for good and stays mapped during the
         // callback. Both reads are aligned and inside it; volatile, because the IOMMU
         // writes it, and without a reference.
