@@ -120,11 +120,20 @@ impl Orbit {
         let windows = compact_end + windows_width + RAIL_GAP <= keyboard_x;
         let limit = keyboard_x - if windows { windows_width + RAIL_GAP } else { 0 };
         let compact = if compact_end > limit { TARGET } else { COMPACT };
-        // Compact targets keep their full accessible names and manifest indices.
+        // Compact targets keep their full accessible names and manifest indices. Only
+        // as many words go as the room asks: Desktop first, then from the last app.
+        let mut desktop_width = desktop_width;
+        let widths = core::iter::once(&mut desktop_width)
+            .chain(apps.iter_mut().rev().map(|r| &mut r.width));
+        for width in widths.filter(|width| **width != 0) {
+            if end > limit {
+                end = end + compact - *width;
+                *width = compact;
+            }
+        }
         let mut next = |width| {
-            let w = if end > limit { compact } else { width };
-            let r = button(x, w);
-            x += w + GAP;
+            let r = button(x, width);
+            x += width + GAP;
             r
         };
         let desktop = next(desktop_width);
@@ -429,11 +438,11 @@ fn horizon_rail_is_bottom_aligned_and_separates_controls_at_both_scales() {
             assert_eq!(o.search.x, (90 * scale) as i32);
             assert_eq!(o.search.width, 84 * scale);
             assert_eq!(o.desktop.x, (186 * scale) as i32);
-            // In a narrow bar these words give way to signs.
-            let (desktop, files) = if width == 800 { (40, 40) } else { (92, 70) };
+            // In a narrow bar the word Desktop is the first to go.
+            let desktop = if width == 800 { 40 } else { 92 };
             assert_eq!(o.desktop.width, desktop * scale);
             assert_eq!(o.files.x, ((189 + desktop) * scale) as i32);
-            assert_eq!(o.files.width, files * scale);
+            assert_eq!(o.files.width, 70 * scale);
             assert_eq!(o.settings.width, 92 * scale);
         }
         let cells = [
@@ -705,6 +714,25 @@ fn keyboard_renders_two_rows_and_space_bar_in_clipped_tiles() {
             let tile = draw(right);
             for (row, part) in pixels.chunks_exact(side).zip(tile.chunks_exact(side / 2)) {
                 assert_eq!(part, &row[side / 2..]);
+            }
+        }
+    }
+}
+
+#[test]
+fn only_as_many_names_give_way_as_the_room_asks() {
+    for percent in [100, 125, 150, 200] {
+        for open in 1..=APP_SLOTS.len() {
+            let closed: [bool; APP_SLOTS.len()] = core::array::from_fn(|i| i >= open);
+            let wide = Orbit::with_apps(4000, 720, 1, percent, &closed);
+            for width in 800..=1600 {
+                let o = Orbit::with_apps(width, 720, 1, percent, &closed);
+                // Desktop first, then from the last app: no name behind a sign.
+                let named = |i: usize| o.app(i).width == wide.app(i).width;
+                assert!((1..open).all(|i| !named(i) || named(i - 1)));
+                if UI.language_tag() == "en" && percent == 100 && width >= 1280 {
+                    assert!((0..open.min(5)).all(named), "{open} {width}");
+                }
             }
         }
     }
