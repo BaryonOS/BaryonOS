@@ -727,6 +727,22 @@ impl Layout {
         Some((index, row))
     }
 
+    // Only the matching clean draft may supply text, in either column.
+    fn excerpt<'a>(&self, view: &View<'a>, index: usize) -> Option<&'a str> {
+        if matches!(view.workspace.file_detail, Some((_, _, _, true)))
+            && view.can_inspect
+            && !view.protected
+            && !view.document_dirty
+            && !view.saving
+        {
+            let (selected, row) = self.detail(view)?;
+            if selected == index && row.revision == view.revision {
+                return view.contents;
+            }
+        }
+        None
+    }
+
     fn detail_text<'a>(&self, view: &View<'a>) -> Option<(usize, &'a str)> {
         let (_, _, text, _) = view.workspace.file_detail.as_ref()?;
         Some((self.detail(view)?.0, text.as_str()))
@@ -1395,6 +1411,17 @@ impl<'a> Frame<'a> {
                                     self.view.workspace.size(object),
                                 );
                                 metadata.0.as_str()
+                            } else if layout.detail_x.is_some()
+                                && self.view.workspace.query_len == 0
+                                && row.physical(paint.scale).intersects(paint.rect)
+                            {
+                                let font = (Size::Small, Weight::Regular);
+                                match layout.excerpt(&self.view, index) {
+                                    Some(text) if !text.is_empty() && !text.starts_with('\n') => {
+                                        split_line(text, room, paint.scale, font).0
+                                    }
+                                    _ => ui.fs_item(),
+                                }
                             } else {
                                 ui.fs_item()
                             };
@@ -3754,7 +3781,7 @@ impl Paint<'_> {
         let width = layout.width - left - x;
         // Only the current authorised page may contribute metadata. Do not
         // fetch document contents when rendering the list.
-        if let Some((_, item)) = layout.detail(view) {
+        if let Some((index, item)) = layout.detail(view) {
             let (metadata, start) = file_metadata(item.revision, view.workspace.size(item));
             let mut shown = metadata.as_str();
             let name = readable(item.name.get(..item.name_length));
@@ -3790,14 +3817,8 @@ impl Paint<'_> {
             let scale = self.scale.factor();
             if self.rect.y < (line_y + 3 * d::LINE_HEIGHT) * scale
                 && self.rect.y + self.rect.height > line_y * scale
-                && matches!(view.workspace.file_detail, Some((_, _, _, true)))
-                && view.can_inspect
-                && !view.protected
-                && !view.document_dirty
-                && !view.saving
-                && view.revision == item.revision
             {
-                let mut text = view.contents.unwrap_or("");
+                let mut text = layout.excerpt(view, index).unwrap_or("");
                 for i in 0..3 {
                     let y = line_y + i * d::LINE_HEIGHT;
                     if text.is_empty() || y + d::LINE_HEIGHT > bottom {
