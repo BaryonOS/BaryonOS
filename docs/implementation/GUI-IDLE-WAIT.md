@@ -18,6 +18,26 @@ The baseline has a known recovery failure: the normal complete window probe on b
 - The compositor idles only after an actually empty ingress pass, without reply/input backlog, pending SUR1 tile or partial frame, and without remaining damage. The wrapper calls the original SUR1 receiver; sender, epoch, request, length, COMMIT and blit checks remain authoritative.
 - Window-init idles only in Running, with ready mask 31 and an actually empty registry, without recovery or shutdown. Pause/rebind/resume takes priority.
 
+## The longer rest of December 2026
+
+At rest the compositor and window-init no longer wake every tick
+([#2195](https://github.com/BaryonOS/BaryonOS/issues/2195)). This replaces the bound of one tick
+in the contract above for a desktop on which nothing has happened for two seconds.
+
+- The compositor sends the `Wait` operation of INP1 to the input service. That service answers
+  with one message without content (`WAKE_TAG`) as soon as a peek would give an event, also when
+  the event was there already. Any other request ends the sleep. The message grants nothing: the
+  compositor peeks and acknowledges as before.
+- The compositor then waits at most 10 ticks for a message from its clients, from its services or
+  from the input service. It still wakes for its own timers (screen, lock, clock) and for the words
+  that the kernel writes without a message; these can be noticed 100 ms later.
+- Window-init waits at most 5 ticks for its registry. It notices the end of a process up to 50 ms
+  later.
+- The two seconds start again with every message, event, reply or change on the screen. Short
+  timers follow such an event, so they keep the bound of one tick.
+- Without the promise of the input service (a full queue) the compositor keeps asking every two
+  ticks.
+
 ## Change scope
 
 `sdk/examples/materiaal/`, `sdk/examples/calculator/` and `sdk/examples/window-session/`. The typed RPC and native IPC_WAIT interfaces are unchanged. New helpers contain only idle conditions, checked deadlines and wake-mask validation. Original data traffic and recovery order are not replaced.

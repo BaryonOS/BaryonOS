@@ -708,7 +708,7 @@ mod tests {
         let mut other = session(Some(wake(11)));
         assert!(other.peek().is_err());
         assert!(other.is_closed());
-        // A session that peeks without the look has no compositor that would wake it.
+        // A session that peeks without the look learns no focus, so it has none to name.
         let mut plain = Session::new(Window::default(), binding(), 4).unwrap();
         assert_eq!(plain.wake_me(Some(true)), Ok(false));
         assert!(plain.transport.sent.is_empty());
