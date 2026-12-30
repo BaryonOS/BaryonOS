@@ -1,4 +1,4 @@
-<!-- source: 35bc4eba status: ai-verified -->
+<!-- source: ee6e4f1c status: ai-verified -->
 <h2>El ordenador para el que se construye Baryon OS</h2>
 <p>Baryon OS se construye para PC con procesador Intel o AMD de 64 bits (x86_64) y firmware UEFI. Para instalarlo hace falta un chip de seguridad TPM 2.0. Por ahora solo se prueba en QEMU, un programa que imita un ordenador. Eso no demuestra que funcione un portátil, un PC, una tarjeta gráfica o un adaptador wifi concretos.</p>
 
@@ -14,7 +14,7 @@
 </ul>
 <p>En pruebas posteriores, el medio fue una memoria USB virtual y el destino un disco vacío, incluida una unidad NVMe emulada. El sistema instalado arrancó sin el medio. Se pudo crear una cuenta y, tras apagar, el usuario pudo iniciar sesión y volver a abrir el documento guardado.</p>
 <p>Estos resultados no demuestran que la instalación funcione en un ordenador físico. NVMe solo se ha probado con unidades emuladas. Durante la instalación, el firmware lee el medio USB; el propio sistema no tiene un controlador general para almacenamiento USB. No hay ninguna herramienta con la que los usuarios puedan crear un medio de instalación.</p>
-<p>Los teclados y ratones USB funcionan en una máquina virtual. Todavía no se ha probado ningún controlador USB físico y, en muchos ordenadores reales, el USB permanece desactivado, porque el sistema todavía no puede aislarlo allí.</p>
+<p>Los teclados y ratones USB funcionan en una máquina virtual. Todavía no se ha probado ningún controlador USB físico y, en muchos ordenadores reales, el USB permanece desactivado, porque el sistema todavía no puede aislarlo allí. Si no funciona ningún teclado ni ratón, la pantalla explica por qué y qué puedes hacer.</p>
 
 <h2>Lo que necesita un dispositivo compatible</h2>
 <p>Una configuración de referencia identificada por su nombre necesita que se registren su firmware y sus componentes exactos, que se prueben sus rutas normales y de fallo y que se publiquen sus limitaciones. La evidencia sobre un dispositivo no implica compatibilidad con todos los PC. La instalación en un disco real o las operaciones de firmware requieren una autorización explícita aparte y procedimientos que permitan la recuperación.</p>

@@ -194,7 +194,7 @@ pub(crate) fn facs_bytes() -> &'static [u8] {
 /// checked here.
 #[cfg(feature = "automatic-reset")]
 pub(super) fn fadt() -> &'static [u8] {
-    // SAFETY: Written only by `snapshot`, which runs once before the only caller.
+    // SAFETY: Written only by `snapshot`, which runs once before every caller.
     let copy = unsafe { &*ptr::addr_of!(FADT) };
     let length = u32::from_le_bytes([copy[4], copy[5], copy[6], copy[7]]) as usize;
     copy.get(..length).unwrap_or(&[])

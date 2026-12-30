@@ -28,6 +28,8 @@ pub(crate) mod paging;
 pub(crate) mod power;
 #[cfg(any(feature = "native-rtc", feature = "native-system-clock"))]
 mod rtc;
+#[cfg(feature = "second-clock")]
+mod second_clock;
 #[cfg(feature = "automatic-reset")]
 pub(crate) mod session;
 #[cfg(feature = "acpi-s3-core")]

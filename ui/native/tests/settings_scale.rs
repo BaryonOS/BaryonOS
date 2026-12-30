@@ -12,11 +12,11 @@ use nieuw_os_materiaal::{
         presentation, scale_for_text_percent, Presentation, MAX_TEXT_SCALE_PERCENT,
         MIN_TEXT_SCALE_PERCENT, PERCENT200_THRESHOLD,
     },
-    controller::{Controller, InputEnvelope, Screen},
+    controller::{Controller, Focus, InputEnvelope, Screen},
     render::{Frame, Role, SemanticId, SemanticNode, MAX_SEMANTIC_NODES},
     Scale, Viewport, TILE_PIXELS,
 };
-use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey};
 
 #[test]
 fn text_scale_boundaries_fail_closed_to_rendered_scales() {
@@ -59,7 +59,7 @@ fn reduced_motion_passes_through_unchanged() {
     }
 }
 
-fn run(f: fn()) {
+fn run(f: impl FnOnce() + Send + 'static) {
     std::thread::Builder::new()
         .stack_size(16 * 1024 * 1024)
         .spawn(f)
@@ -264,5 +264,158 @@ fn open_history_reflows_both_versions_when_system_text_size_changes() {
         assert_eq!(view.screen, Screen::History);
         assert_eq!(view.workspace.comparison().total, original.total);
         assert_eq!(view.contents, Some(current.as_str()));
+    });
+}
+
+#[test]
+fn files_reflows_the_focused_row_and_search_controls_with_the_text_setting() {
+    check_fifth_row(None);
+}
+
+#[test]
+fn file_actions_keep_their_row_and_cancel_the_press_when_text_grows() {
+    for pair in [
+        (SemanticId::History, Focus::FileVersions(4)),
+        (SemanticId::DocumentTool, Focus::FileRead(4)),
+        (SemanticId::OpenDocument, Focus::FileOpen(4)),
+    ] {
+        check_fifth_row(Some(pair));
+    }
+}
+
+fn check_fifth_row(action: Option<(SemanticId, Focus)>) {
+    run(move || {
+        let host = Host::new();
+        for index in 0..6 {
+            host.borrow_mut().seed_named(
+                index,
+                format!("Note {index}").as_bytes(),
+                format!("Text {index}").as_bytes(),
+            );
+        }
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.resize(Viewport::new(880, 510, Scale::Percent100, 2).unwrap())
+            .unwrap();
+        ui.refresh().unwrap();
+        ui.set_search_query("Note").unwrap();
+        for sequence in 1..=5 {
+            ui.deliver(InputEnvelope {
+                epoch: INPUT_EPOCH,
+                sequence,
+                generation: 1,
+                event: Event::Key(KeyboardEvent {
+                    key: PhysicalKey::Down,
+                    action: KeyAction::Press,
+                    modifiers: KeyboardModifiers::default(),
+                }),
+            })
+            .unwrap();
+        }
+        let mouse = |ui: &mut Controller<'_, Port>, sequence, buttons, x, y| {
+            ui.deliver(InputEnvelope {
+                epoch: INPUT_EPOCH,
+                sequence,
+                generation: 1,
+                event: Event::Mouse {
+                    x,
+                    y,
+                    input: MouseEvent {
+                        dx: 0,
+                        dy: 0,
+                        buttons: MouseButtons::checked(buttons).unwrap(),
+                        changed: MouseButtons::checked(1).unwrap(),
+                        x_overflow: false,
+                        y_overflow: false,
+                    },
+                },
+            })
+            .unwrap();
+        };
+        if let Some((action, focus)) = action {
+            // Press before the scale change, while the fifth row is still visible.
+            assert_eq!(ui.view().list_scroll, 0);
+            let requests = host.borrow().requests.len();
+            let frame = Frame::new(ui.view());
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = frame.semantics(&mut nodes).unwrap();
+            let target = nodes[..count]
+                .iter()
+                .find(|node| node.id == action)
+                .unwrap()
+                .bounds;
+            mouse(&mut ui, 6, 1, target.x + 8, target.y + 8);
+            assert_eq!(ui.view().focus, focus);
+            ui.system_look(false, false, 200).unwrap();
+            assert_eq!(ui.view().focus, focus);
+            let frame = Frame::new(ui.view());
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = frame.semantics(&mut nodes).unwrap();
+            let target = nodes[..count].iter().find(|node| node.focused).unwrap();
+            assert_eq!(target.id, action);
+            assert!(nodes[..count]
+                .iter()
+                .any(|node| node.id == SemanticId::Object(4)));
+            let r = target.bounds;
+            mouse(&mut ui, 7, 0, r.x + 8, r.y + 8);
+            assert_eq!(ui.view().screen, Screen::Material);
+            assert_eq!(host.borrow().requests.len(), requests);
+            return;
+        }
+        let baseline = Frame::new(ui.view()).layout();
+        let requests = host.borrow().requests.len();
+        for percent in [125, 150, 200, 100] {
+            ui.system_look(percent == 150, false, percent).unwrap();
+            let view = ui.view();
+            let frame = Frame::new(view);
+            let layout = frame.layout();
+            assert_eq!(layout.search.height > baseline.search.height, percent > 100);
+            assert_eq!(
+                layout.object(0).height > baseline.object(0).height,
+                percent > 100
+            );
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = frame.semantics(&mut nodes).unwrap();
+            let row = nodes[..count].iter().find(|node| node.focused).unwrap();
+            assert_eq!(row.id, SemanticId::Object(4));
+            assert_eq!(row.bounds, layout.object(4 - view.list_scroll));
+            assert!(row.bounds.y + row.bounds.height <= layout.list_bottom);
+            assert_eq!(host.borrow().requests.len(), requests);
+        }
+        ui.deliver(InputEnvelope {
+            epoch: INPUT_EPOCH,
+            sequence: 6,
+            generation: 1,
+            event: Event::Key(KeyboardEvent {
+                key: PhysicalKey::Tab,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers::default(),
+            }),
+        })
+        .unwrap();
+        assert_eq!(ui.view().focus, Focus::FileOpen(4));
+        ui.system_look(false, false, 200).unwrap();
+        assert_eq!(ui.view().focus, Focus::FileOpen(4));
+        let frame = Frame::new(ui.view());
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = frame.semantics(&mut nodes).unwrap();
+        let row = nodes[..count]
+            .iter()
+            .find(|node| node.focused)
+            .unwrap()
+            .bounds;
+        assert_eq!(host.borrow().requests.len(), requests);
+        for (sequence, buttons) in [(7, 1), (8, 0)] {
+            mouse(&mut ui, sequence, buttons, row.x + 8, row.y + 8);
+        }
+        assert_eq!(ui.view().contents, Some("Text 4"));
     });
 }
