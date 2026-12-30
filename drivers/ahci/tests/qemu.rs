@@ -342,6 +342,13 @@ impl baryon_os_ahci::reader::Access for Adapter {
         // Every qtest write is acknowledged before the next synchronous command.
         std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
     }
+    fn now_ms(&mut self) -> u64 {
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        START
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_millis() as u64
+    }
 }
 #[test]
 #[ignore = "requires QEMU; executes the read engine in a disposable virtual HBA"]
