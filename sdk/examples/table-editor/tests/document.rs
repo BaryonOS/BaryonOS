@@ -258,7 +258,9 @@ impl Transport for Port {
     }
     fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
         let Some(reply) = self.0.borrow_mut().replies.pop_front() else {
-            return Err(RuntimeError::Kernel(capability_core::Error::Again.code()));
+            return Err(RuntimeError::Kernel(
+                capability_core::Error::Again.code() as i16
+            ));
         };
         let mut message = Message::new();
         message.sender_pid = SERVICE;

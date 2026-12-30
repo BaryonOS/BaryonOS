@@ -38,3 +38,48 @@ class StoreDrive(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         runner.boot("host", "strict", root, "qemu", {}, store=invalid)
                 self.assertEqual(execute.call_count, 2)
+
+
+class SeedPreparation(unittest.TestCase):
+    def test_seed_uses_the_same_healthy_kernel_and_test_loader_as_full_preparation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            kernel = root / "x86_64-unknown-none/release/os-kernel"
+            kernel.parent.mkdir(parents=True)
+            esp = root / "esp"
+            esp.mkdir()
+
+            def build(loader, feature, label):
+                (esp / "loader").write_text(loader)
+                kernel.write_text(feature or loader)
+                return {"loader_feature": loader}
+
+            def sign(env, operation, *args):
+                image = Path(args[args.index("--image") + 1])
+                Path(args[args.index("--out") + 1]).write_bytes(image.read_bytes())
+
+            out = root / "out"
+            with patch.object(runner, "OUT", out), patch.object(runner, "TARGET", root), \
+                    patch.object(runner, "BUILD", root), patch.object(runner, "DESKTOP_IMAGE", 64), \
+                    patch("build.build", side_effect=build) as compile_image, \
+                    patch.object(runner.ru, "update_tool", side_effect=sign):
+                runner.prepare({})
+                self.assertEqual(compile_image.call_count, len(runner.LOADERS) + 1)
+                self.assertEqual((out / "k2.elf").read_text(), "test-panic")
+                self.assertEqual((out / "k1.elf").read_text(), "enroll-file-test")
+                self.assertEqual((out / "esp-test/loader").read_text(), "signed-boot-test")
+                self.assertEqual((out / "r3.bin").stat().st_size, 64)
+                needed = {p: (out / p).read_bytes() for p in ("k1.elf", "m1.bin", "esp-test/loader")}
+                compile_image.reset_mock()
+                runner.prepare({}, seed_only=True)
+                self.assertEqual(compile_image.call_count, 2)
+                self.assertEqual({p: (out / p).read_bytes() for p in needed}, needed)
+                self.assertEqual({p.name for p in out.iterdir()}, {"esp-test", "esp-product", "k1.elf", "m1.bin"})
+                compile_image.side_effect = None
+                compile_image.return_value = {"loader_feature": "wrong"}
+                with self.assertRaisesRegex(ValueError, "unexpected build profile"):
+                    runner.prepare({}, seed_only=True)
+                compile_image.side_effect = build
+                (esp / "kernel.elf").touch()
+                with self.assertRaisesRegex(ValueError, "unsigned kernel"):
+                    runner.prepare({}, seed_only=True)

@@ -122,10 +122,11 @@ jobs:
           NOS_TARGET_DIR: ${{ github.workspace }}/target/ipc-wait-ci-native
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/ipc-wait-ci-host
         run: |
-          python3 -B -m unittest tools.tests.test_ipc_wait
+          python3 -B -m unittest tools.tests.test_ipc_wait tests.test_wait_reads_authority
           cargo +1.100.0 test --offline --locked -p capability-core
           cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/input-service/Cargo.toml
           python3 -B -u tools/run_ipc_wait.py
+          python3 -B -u tools/run_ipc_wait.py --fault
       - name: Joint-service and TCP guests with exact-image cold recovery
         run: |
           set -euo pipefail

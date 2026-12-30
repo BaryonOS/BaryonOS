@@ -170,6 +170,50 @@ class PagesSiteTests(unittest.TestCase):
                     main = self.pages[path].split("<main ", 1)[1].split("</main>", 1)[0]
                     self.assertIn(f'href="{language.url(target)}"', main)
 
+    def test_repository_connects_search_and_test_on_one_revision(self):
+        revision = "d9351e63237906462ad1f0e4aae37147db192851"
+        base = f"https://github.com/BaryonOS/BaryonOS/blob/{revision}/"
+        for language in self.builder.active_languages():
+            path = SITE / language.prefix.strip("/") / "docs/repository/index.html"
+            example = self.pages[path].split('id="example-1"', 1)[1].split("</section>", 1)[0]
+            for ref in (
+                base + "sdk/examples/window-session/src/shell.rs#L4123-L4126",
+                base + "tools/run_window_flashes.py#L199-L205",
+                "https://github.com/BaryonOS/BaryonOS/pull/2221",
+            ):
+                self.assertIn(f'href="{ref}"', example)
+
+    def test_research_links_scenario_and_test_before_source_handoff(self):
+        for language in self.builder.active_languages():
+            docs = SITE / language.prefix.strip("/") / "docs"
+            page = self.pages[docs / "research/index.html"]
+            method = page.split('id="method"', 1)[1].split("</section>", 1)[0]
+            for topic, anchor in (("future", "study-example"), ("testing", "example-2")):
+                route = language.url(f"/docs/{topic}/")
+                self.assertIn(f'href="{route}#{anchor}"', method)
+                self.assertIn(f'id="{anchor}"', self.pages[docs / topic / "index.html"])
+            next_step = page.split('class="chap next"', 1)[1].split("</section>", 1)[0]
+            self.assertIn(f'class="go1" href="{language.url("/docs/sources/")}"', next_step)
+            self.assertIn(f'href="{language.url("/docs/mission/")}"', next_step)
+
+    def test_sources_lead_with_versioned_evidence(self):
+        for language in self.builder.active_languages():
+            path = SITE / language.prefix.strip("/") / "docs/sources/index.html"
+            main = self.pages[path].split("<main ", 1)[1].split("</main>", 1)[0]
+            examples = main.split('id="part-1"', 1)[0]
+            desktop = examples.split('id="example-1"', 1)[1].split("</section>", 1)[0]
+            self.assertIn('src="/assets/native-desktop.png"', desktop)
+            self.assertIn('href="/assets/native-desktop.png"', desktop)
+            self.assertIn('datetime="2026-12-24"', desktop)
+            for ref in (
+                "BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f",
+                "BaryonOS/blob/dbaa8fd1720437b940a723c193a4379e0468f8f6/docs/LOCAL-PRIVACY-CONTRACT.md",
+                "Autoference/blob/5eddc990dbc4bbdcb374f8b105419ecc98a1d692/README.md",
+            ):
+                self.assertIn(f'href="https://github.com/BaryonOS/{ref}"', examples)
+            self.assertEqual(re.findall(r'<time datetime="([^"]+)"', examples),
+                             ["2026-12-24", "2026-12-28", "2026-12-28"])
+
     def test_current_access_limits_and_sources(self):
         for language in self.builder.active_languages():
             docs = SITE / language.prefix.strip("/") / "docs"
@@ -257,6 +301,19 @@ class PagesSiteTests(unittest.TestCase):
         self.assertIn("h16-data-390-licht.webp", design)
         self.assertIn('href="/docs/functions/#graph"', design)
         self.assertIn('href="/nl/docs/testing/#example-2"', design)
+
+    def test_language_scope_is_reachable_in_the_current_language(self):
+        for prefix in ("", "nl", "de", "fr", "es"):
+            with self.subTest(prefix=prefix):
+                root = SITE / prefix
+                route = ("/" + prefix if prefix else "") + "/docs/profiles/#interface-language"
+                for slug in ("status", "docs/functions"):
+                    main = self.pages[root / slug / "index.html"].split("<main ", 1)[1].split("</main>", 1)[0]
+                    self.assertIn(f'href="{route}"', main)
+                profile = self.pages[root / "docs/profiles/index.html"]
+                self.assertEqual(profile.count('id="interface-language"'), 1)
+                scope = profile.split('id="interface-language"', 1)[1].split("</li>", 1)[0]
+                self.assertIn("/ui/locales/README.md#L3-L16", scope)
 
     def test_profiles_distinguish_input_and_account_evidence(self):
         for language in self.builder.active_languages():
@@ -349,6 +406,23 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn("QEMU", opening)
                 self.assertIn(f'href="{"/" + prefix if prefix else ""}/docs/testing/#example-2"', opening)
                 self.assertLess(trial.index("LICENSING.md"), trial.index("tools/preflight.py"))
+                steps = trial.split('<ol class="guide-steps">', 1)[1].split('</ol>', 1)[0]
+                self.assertEqual(re.findall(r"<code>(.*?)</code>", steps), [
+                    "python3 -B tools/preflight.py --strict",
+                    "python3 -B tools/build.py",
+                    "python3 -B tools/run.py --smoke",
+                ])
+                result = trial.split("tools/run.py --smoke", 1)[1]
+                for marker in ("M1:PASS", "QEMU raw=33", "expectation_pass=True", "QEMU raw=", "result.json"):
+                    self.assertIn(f"<code>{marker}</code>", result)
+                limits = result.split('<code>result.json</code>', 1)[1].split('class="guide-links"', 1)[0]
+                root = "/" + prefix if prefix else ""
+                self.assertIn(f'href="{root}/docs/progress/"', limits)
+                self.assertIn(f'href="{root}/docs/testing/#example-2"', limits)
+                self.assertIn({
+                    "": "personal data", "de": "personenbezogene Daten", "nl": "persoonsgegevens",
+                    "fr": "données personnelles", "es": "datos personales",
+                }[prefix], limits)
                 recovery = self.pages[base / "recovery/index.html"]
                 testing = self.pages[base / "testing/index.html"]
                 self.assertIn('src="/assets/study-power.webp"', recovery)
@@ -365,6 +439,13 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertNotRegex(proof, r"<button|\shidden\b")
                 self.assertIn('<code>native-window-session-net</code>', testing)
                 self.assertIn('/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f', testing)
+                # The still frame and the later motion results belong to different runs.
+                capture, later = testing.split('id="example-1"', 1)
+                self.assertIn('QEMU 11.2.0', capture)
+                self.assertIn('/pull/1911', capture)
+                self.assertNotIn('/pull/2221', capture)
+                self.assertIn('/commit/d9351e63237906462ad1f0e4aae37147db192851', later)
+                self.assertIn('/pull/2221', later)
                 for page in (testing, recovery):
                     self.assertLess(page.index('id="example-1"'), page.index('id="part-1"'))
 

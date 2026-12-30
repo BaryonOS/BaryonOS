@@ -37,7 +37,7 @@ use nieuw_os_window_session::{
         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
     },
     idle::{CompositorState, Idle, NativeIdle},
-    input::{PrimaryButton, Queue},
+    input::{PrimaryButton, Queue, Shown},
     install::{self, Message, Request as Wish},
     network, quantum, retirement,
     scene::{AckDecision, Damage, Invalid, Scene, MAX_PIXELS},
@@ -153,11 +153,11 @@ fn check_assist(link: nieuw_os_window_session::boot::AssistLink, boot: &Bootstra
     const ASSIST_READ: u64 = 1 << 22;
     const ACTIVE: u64 = 1;
     const ABSENT_PID: u64 = 0xFFFF;
-    const INVALID: i64 = -1;
-    const TYPE: i64 = -6;
-    const CLOSED: i64 = -9;
-    const NOSYS: i64 = -2;
-    const BAD_HANDLE: i64 = -4;
+    const INVALID: i16 = -1;
+    const TYPE: i16 = -6;
+    const CLOSED: i16 = -9;
+    const NOSYS: i16 = -2;
+    const BAD_HANDLE: i16 = -4;
     let record = native::assist_of(link.observe, link.broker).unwrap_or_else(|_| fail(43));
     if record[0] != ASSIST_READ || record[2] != ACTIVE {
         fail(44);
@@ -360,7 +360,6 @@ fn repaint(
     count: usize,
     presentation: &mut Presentation,
 ) -> Result<(), ()> {
-    damage.track_title_controls(scene);
     presentation.check_cover(scene, display, damage)?;
     if presentation.frame.is_none() {
         if let Some(page) = scene.batch_page() {
@@ -694,7 +693,7 @@ fn run() -> ! {
     let mut quantum_results = 0u64;
     let mut clock_tick = tick();
     // Nothing delivered yet: apps may have kept a value from a previous compositor.
-    let mut appearance = None;
+    let mut appearance: Option<Shown> = None;
     // Both existing clock samples must revoke old input before delivering
     // replies. Repaint itself can take the turn across the deadline.
     macro_rules! lock_if_idle {
@@ -1342,7 +1341,9 @@ fn run() -> ! {
                 }
             }
         }
-        scene.shell.tick_installer(tick());
+        if scene.shell.installer().is_some() {
+            scene.shell.tick_installer(tick());
+        }
         if let Some(link) = boot.installer {
             let (to, message) = match scene.shell.wish() {
                 Some(Wish::Look) => (link.send, Some(Message::Look)),
@@ -1395,14 +1396,19 @@ fn run() -> ! {
         }
         // Only a confirmed, shown setting can reach app presentation.
         if let Some(shown) = scene.look_change(appearance, &mut damage) {
-            for queue in queues.iter_mut() {
-                queue
-                    .push_look(shown, appearance)
-                    .unwrap_or_else(|_| fail(43));
-            }
+            scene
+                .push_look(&mut queues[..], shown, appearance, tick(), &mut damage)
+                .unwrap_or_else(|_| fail(43));
             appearance = Some(shown);
         }
-        scene.appear(tick(), &mut damage);
+        let before_paint = tick();
+        for (index, surface) in surfaces.iter().enumerate() {
+            scene.follow_restyle(index, surface.completed_frame(), before_paint, &mut damage);
+        }
+        scene.appear(before_paint, &mut damage);
+        damage.track_title_controls(scene);
+        // Without a change on the screen there is no copy time to include: one sample is enough.
+        let paints = damage.has_pending();
         repaint(
             scene,
             backing,
@@ -1413,13 +1419,13 @@ fn run() -> ! {
         )
         .unwrap_or_else(|_| fail(25));
         // A cover that became due while staging supersedes the unpublished frame.
-        let before_present = tick();
+        let before_present = if paints { tick() } else { before_paint };
         lock_if_idle!(before_present);
         presentation
             .publish(scene, &mut display, &mut damage)
             .unwrap_or_else(|_| fail(25));
         // Include display copy time in the original reply and idle deadlines.
-        let now = tick();
+        let now = if paints { tick() } else { before_present };
         if now != before_present {
             lock_if_idle!(now);
         }
@@ -1470,6 +1476,20 @@ fn run() -> ! {
                     scene,
                     &mut damage,
                 );
+            }
+        }
+        // An app that sleeps hears once that something waits; it then asks as always. An end of
+        // the app shows at its next answer, so only a full queue counts here.
+        for (index, queue) in queues.iter_mut().enumerate() {
+            let Some(to) = boot.apps[index]
+                .input_reply
+                .filter(|_| queue.must_wake(scene.keyboard_focus_visible(index)))
+            else {
+                continue;
+            };
+            let message = Outgoing::new(wire::WAKE_TAG, &[]).unwrap_or_else(|_| fail(32));
+            if !io.send(to, &message).is_err_and(|e| e.is_again()) {
+                queue.woken();
             }
         }
         for _ in 0..16 {
@@ -1695,6 +1715,7 @@ fn run() -> ! {
                     surfaces[index] = Receiver::new(boot.apps[index].pid, geometry, 200)
                         .unwrap_or_else(|_| fail(10));
                     queues[index].renew();
+                    scene.restart_frames(index);
                 }
             }
             if message.tag() == clip::TAG {
@@ -1736,6 +1757,11 @@ fn run() -> ! {
                 }
                 continue;
             }
+            if message.tag() == wire::TAG
+                && queues[index].sleep(message.sender(), message.payload())
+            {
+                continue;
+            }
             let (tag, payload, to) = if message.tag() == sur::TAG {
                 let reply = if let Some(reply) =
                     surfaces[index].expire(now).unwrap_or_else(|_| fail(30))
@@ -1754,7 +1780,8 @@ fn run() -> ! {
                                     let damaged = scene
                                         .copy_tile(index, rect, pixels, backing)
                                         .map_err(|_| ())?;
-                                    if scene.size_is_bound(index) {
+                                    if scene.restyle_tile(index, now) || scene.size_is_bound(index)
+                                    {
                                         // Not on screen before the whole frame is there.
                                         return Ok(());
                                     }
@@ -1803,7 +1830,13 @@ fn run() -> ! {
                     surface_reply,
                 )
             } else if message.tag() == wire::TAG {
-                let reply = match queues[index].handle(message.sender(), message.payload()) {
+                let reply = match scene.answer_input(
+                    index,
+                    &mut queues[index],
+                    (message.sender(), message.payload()),
+                    surfaces[index].frame(),
+                    now,
+                ) {
                     Ok(r) => r,
                     Err(_) => {
                         rejected += 1;

@@ -250,9 +250,17 @@ fn desktop_tiles_match_full_paint_even_after_files_closes() {
                 .unwrap();
         }
         let mut full = vec![0; (W * H) as usize];
-        scene
-            .render_reference(Rect::new(0, 0, W, H), &mut full, &backing)
+        let drawn = nieuw_os_graphics::probe::record(|| {
+            scene
+                .render_reference(Rect::new(0, 0, W, H), &mut full, &backing)
+                .unwrap();
+        });
+        let heading = drawn
+            .iter()
+            .find(|d| d.text == nieuw_os_graphics::text::labels::UI.desktop() && d.ink.y < 120)
             .unwrap();
+        assert_eq!(heading.lost, 0);
+        assert!(heading.contrast >= 450, "{}", heading.contrast);
         let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
         let n = scene.sem1_nodes(&mut nodes).unwrap();
         for button in nodes[..n].iter().filter(|node| {
@@ -487,21 +495,112 @@ fn closing_a_pressed_desktop_window_card_cancels_the_click() {
 }
 
 #[test]
-fn desktop_omits_window_cards_when_the_row_cannot_fit() {
-    let mut scene = Scene::with_apps(800, 500, 1, &[1, 2, 3, 4, 5]).unwrap();
-    let event = KeyboardEvent {
-        key: PhysicalKey::D,
-        action: KeyAction::Press,
-        modifiers: KeyboardModifiers {
-            left_super: true,
-            ..Default::default()
-        },
+fn compact_desktop_arranges_running_windows_in_reading_order() {
+    for (scale, count) in [(1, 5u32), (2, 3)] {
+        let (w, h) = (800 * scale, 500 * scale);
+        let mut scene = Scene::with_apps(w, h, scale, &[1, 2, 3, 4, 5][..count as usize]).unwrap();
+        let event = KeyboardEvent {
+            key: PhysicalKey::D,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers {
+                left_super: true,
+                ..Default::default()
+            },
+        };
+        assert!(scene.shell.key(event, w, h, scale).consumed);
+        let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+        let n = scene.sem1_nodes(&mut nodes).unwrap();
+        let tree = &nodes[..n];
+        let top = enabled_button(tree, sem1::RESTORE_DESKTOP).bounds;
+        let mut last = None;
+        for i in 0..count {
+            let b = enabled_button(tree, sem1::DESKTOP_WINDOW + i).bounds;
+            assert!(b.y >= top.y + top.height && b.x + b.width <= w && b.y + b.height < h);
+            if let Some((x, y, bottom)) = last {
+                assert!(b.y >= bottom || (b.y == y && b.x >= x));
+            }
+            last = Some((b.x + b.width, b.y, b.y + b.height));
+        }
+        let first = enabled_button(tree, sem1::DESKTOP_WINDOW).bounds;
+        let end = enabled_button(tree, sem1::DESKTOP_WINDOW + count - 1).bounds;
+        assert_eq!(end.y > first.y, count == 5);
+        let mut press = |key| {
+            let mut event = KeyboardEvent {
+                key,
+                action: KeyAction::Press,
+                modifiers: Default::default(),
+            };
+            let command = scene.shell.key(event, w, h, scale).command;
+            event.action = KeyAction::Release;
+            scene.shell.key(event, w, h, scale);
+            command
+        };
+        for _ in 0..(count + 3) {
+            assert_eq!(press(PhysicalKey::Tab), Command::None);
+        }
+        let mut focused = [Node::default(); sem1::MAX_SHELL_NODES];
+        let n = scene.sem1_nodes(&mut focused).unwrap();
+        assert!(
+            enabled_button(&focused[..n], sem1::DESKTOP_WINDOW + count - 1)
+                .states
+                .contains(States::FOCUSED)
+        );
+        let at = (end.x + end.width / 2, end.y + end.height / 2);
+        scene.shell.mouse(at, true, true, w, h, scale);
+        assert_eq!(
+            scene.shell.mouse(at, false, false, w, h, scale).command,
+            Command::Activate((count - 1) as usize)
+        );
+    }
+}
+
+#[test]
+fn desktop_arrows_follow_visible_rows_without_opening_a_window() {
+    use PhysicalKey::{Down, Enter, Left, Right, Tab, Up, D};
+    let (w, h) = (800, 500);
+    let mut scene = Scene::with_apps(w, h, 1, &[1, 2, 3, 4, 5]).unwrap();
+    let press = |scene: &mut Scene, key| {
+        let mut event = KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers {
+                left_super: key == D,
+                ..Default::default()
+            },
+        };
+        let effect = scene.shell.key(event, w, h, 1);
+        event.action = KeyAction::Release;
+        scene.shell.key(event, w, h, 1);
+        effect
     };
-    assert!(scene.shell.key(event, 800, 500, 1).consumed);
-    let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
-    let n = scene.sem1_nodes(&mut nodes).unwrap();
-    enabled_button(&nodes[..n], sem1::RESTORE_DESKTOP);
-    assert!(!nodes[..n]
-        .iter()
-        .any(|node| (sem1::DESKTOP_WINDOW..sem1::DESKTOP_WINDOW + 5).contains(&node.id)));
+    assert!(press(&mut scene, D).consumed);
+    assert!(!press(&mut scene, Left).consumed);
+    for _ in 0..4 {
+        assert_eq!(press(&mut scene, Tab).command, Command::None);
+    }
+    // Three cards above two centered cards. Edges do not wrap.
+    for (key, target) in [
+        (Left, 0),
+        (Down, 3),
+        (Right, 4),
+        (Down, 4),
+        (Right, 4),
+        (Up, 1),
+        (Left, 0),
+        (Down, 3),
+    ] {
+        let effect = press(&mut scene, key);
+        assert!(effect.consumed, "{key:?}");
+        assert_eq!(effect.command, Command::None);
+        let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+        let n = scene.sem1_nodes(&mut nodes).unwrap();
+        assert!(
+            enabled_button(&nodes[..n], sem1::DESKTOP_WINDOW + target)
+                .states
+                .contains(States::FOCUSED),
+            "{key:?} to {target}"
+        );
+    }
+    assert!((0..5).all(|i| !scene.visible(i)));
+    assert_eq!(press(&mut scene, Enter).command, Command::Activate(3));
 }

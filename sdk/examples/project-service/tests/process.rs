@@ -91,7 +91,7 @@ fn every_startup_word_is_required_except_the_shell() {
 #[test]
 fn an_ended_peer_is_told_apart_from_a_broken_service() {
     const SERVICE: u64 = 1;
-    let gone = |e: Error| peer_gone(nieuw_os_sdk_runtime::Error::Kernel(e.code()));
+    let gone = |e: Error| peer_gone(nieuw_os_sdk_runtime::Error::Kernel(e.code() as i16));
     for (full, exits) in [(false, false), (false, true), (true, false), (true, true)] {
         let mut e = Engine::new();
         e.register(SERVICE).unwrap();

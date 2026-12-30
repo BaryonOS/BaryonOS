@@ -461,6 +461,8 @@ def with_studies(language, slug, body):
     if slug == "try" and '<figure><img src="/assets/native-desktop.png"' in language.bodies["/"]:
         return beside_heading(body, f"""<div class="proof-view">{native_figure(language)}
 <p><a href="{language.url('/docs/testing/')}#example-2">{language.html("access.testing")}</a></p></div>""")
+    if slug == "sources" and "<!-- test capture -->" in body:
+        return body.replace("<!-- test capture -->", f'<div class="proof-view">{native_figure(language)}</div>')
     if slug == "testing" and "<!-- test capture -->" in body:
         # Keep the source link and the limitations of this run with the same capture on both pages.
         home = language.bodies["/"].split('<figure><img src="/assets/native-desktop.png"', 1)[0]

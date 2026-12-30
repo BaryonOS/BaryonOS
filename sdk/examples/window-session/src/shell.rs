@@ -5054,11 +5054,24 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 board.draw(c, self.settings.theme(), self.pressed_key);
                 return;
             }
-            for action in self
-                .desktop_actions(width, height, scale)
-                .into_iter()
-                .flatten()
-            {
+            let actions = self.desktop_actions(width, height, scale);
+            if let Some(first) = actions[..3].iter().flatten().next() {
+                let row = first.bounds;
+                let label = UI.desktop();
+                if c.bounds().intersects(self.desktop_row(width, scale))
+                    && title.height() <= row.height
+                    && title.measure(label) + 48 * scale <= row.x as u32
+                {
+                    c.text(
+                        24 * s,
+                        row.y + ((row.height - title.height()) / 2) as i32,
+                        label,
+                        title,
+                        pal.text,
+                    );
+                }
+            }
+            for action in actions.into_iter().flatten() {
                 let r = action.bounds;
                 if !r.intersects(c.bounds()) {
                     continue;

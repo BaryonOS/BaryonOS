@@ -134,7 +134,7 @@ impl Transport for Port {
         let request = Message::decode(message.as_bytes()).unwrap();
         host.engine
             .send(APP, endpoint.handle().raw(), &request)
-            .map_err(|error| RuntimeError::Kernel(error.code()))?;
+            .map_err(|error| RuntimeError::Kernel(error.code() as i16))?;
         assert_eq!(
             endpoint.handle().raw(),
             host.surface_send,
@@ -192,7 +192,7 @@ impl Transport for Port {
             .borrow_mut()
             .engine
             .receive(APP, endpoint.handle().raw())
-            .map_err(|error| RuntimeError::Kernel(error.code()))?;
+            .map_err(|error| RuntimeError::Kernel(error.code() as i16))?;
         Received::from_bytes(message.encode(), message.len as u64)
     }
     fn yield_now(&mut self) -> Result<(), RuntimeError> {
@@ -206,7 +206,7 @@ impl Transport for Port {
         }
         host.engine
             .close(APP, handle.raw())
-            .map_err(|error| RuntimeError::Kernel(error.code()))
+            .map_err(|error| RuntimeError::Kernel(error.code() as i16))
     }
 }
 
