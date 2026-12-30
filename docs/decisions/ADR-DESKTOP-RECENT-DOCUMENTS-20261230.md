@@ -21,7 +21,7 @@ The volume service and the kernel do not change. Files gets no `AUTH_QUERY` righ
 5. The number of accounts is the total in the account list that the authentication service already sends to the screen. Not exactly one, unknown or not read means no names.
 6. Names never appear on the lock screen. A setting turns them off.
 7. Names are drawn as plain text and never interpreted.
-8. Files leaves out what it knows to be part of a protected project. The list of the store has no such mark, so this is no guarantee.
+8. Files leaves out what it knows to be part of a protected project. The list of the store has no such mark, so the name of a protected document can still appear.
 
 ## Limits accepted with this decision
 
