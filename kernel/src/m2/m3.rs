@@ -2846,9 +2846,9 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
         let supervisor_call = matches!(number, 0x30 | 0x50..=0x52);
         #[cfg(all(feature = "native-keyring", not(feature = "native-system")))]
-        let supervisor_call = matches!(number, 0x60 | 0x61);
+        let supervisor_call = matches!(number, 0x60..=0x62);
         #[cfg(feature = "native-system")]
-        let supervisor_call = matches!(number, 0x30 | 0x50..=0x52 | 0x60 | 0x61)
+        let supervisor_call = matches!(number, 0x30 | 0x50..=0x52 | 0x60..=0x62)
             || cfg!(feature = "native-system-net") && matches!(number, 0x70..=0x72)
             || cfg!(feature = "native-net-link") && number == 0x74
             || cfg!(feature = "native-window-session") && matches!(number, 0x53 | 0x55)
@@ -2984,7 +2984,7 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = 0;
         }
         #[cfg(feature = "native-keyring")]
-        if matches!(number, 0x60 | 0x61) {
+        if matches!(number, 0x60..=0x62) {
             let (rax, rdx) = keyring::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;

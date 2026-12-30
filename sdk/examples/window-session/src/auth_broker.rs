@@ -280,6 +280,7 @@ impl<C: Channel> Desk<C> {
             (Some(Cause::NotApproved), _) => EnrolFailure::StartChanged,
             (Some(Cause::TpmLockout), _) => EnrolFailure::ChipLocked,
             (Some(Cause::Disk), _) => EnrolFailure::DriveUnavailable,
+            (Some(Cause::NoRandom), _) => EnrolFailure::RandomUnavailable,
             (_, wire::UNAVAILABLE) if matches!(pending.ask, Ask::Enrol) => {
                 EnrolFailure::Unavailable
             }
@@ -398,6 +399,7 @@ fn stopped_by(cause: Cause) -> AuthFailure {
         Cause::TpmLockout => AuthFailure::ChipLocked,
         Cause::Records => AuthFailure::RecordsDamaged,
         Cause::Disk => AuthFailure::DriveUnavailable,
+        Cause::NoRandom => AuthFailure::RandomUnavailable,
     }
 }
 
@@ -731,7 +733,7 @@ mod tests {
     #[test]
     fn a_sign_in_tells_why_it_cannot_be_done_now() {
         use AuthFailure::*;
-        let seen: [_; 8] = core::array::from_fn(|byte| {
+        let seen: [_; 9] = core::array::from_fn(|byte| {
             Cause::read(&[byte as u8 + 1]).map(|cause| (cause as usize, stopped_by(cause)))
         });
         let expected = [
@@ -742,11 +744,12 @@ mod tests {
             ChipLocked,
             RecordsDamaged,
             DriveUnavailable,
+            RandomUnavailable,
         ];
         for (at, failure) in expected.into_iter().enumerate() {
             assert_eq!(seen[at], Some((at + 1, failure)));
         }
-        assert!(seen[7].is_none() && Cause::read(&[]).is_none() && Cause::read(&[1, 1]).is_none());
+        assert!(seen[8].is_none() && Cause::read(&[]).is_none() && Cause::read(&[1, 1]).is_none());
     }
 
     #[test]
@@ -759,6 +762,7 @@ mod tests {
             (4, StartChanged),
             (5, ChipLocked),
             (7, DriveUnavailable),
+            (8, RandomUnavailable),
         ] {
             for ask in [Ask::Enrol, Ask::Confirm] {
                 let answer = told(ask, wire::UNAVAILABLE, &[cause]);

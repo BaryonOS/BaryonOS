@@ -985,6 +985,7 @@ catalog! {
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
     drive_silent: "The drive does not respond.", "De schijf reageert niet.";
+    no_random: "This computer gives no safe random numbers. Try again or restart.", "This computer gives no safe random numbers. Try again or restart.";
     try_nothing_kept: "Nothing is kept after you turn off", "Nothing is kept after you turn off";
     try_nothing_kept_short: "Nothing is kept", "Nothing is kept";
     try_saved: "Kept until you turn off.", "Kept until you turn off.";

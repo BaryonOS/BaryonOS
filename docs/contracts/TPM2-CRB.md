@@ -136,9 +136,14 @@ adapter. Without ACK there is no implicit release.
 
 The separate codec encodes only Startup(Clear/State), SelfTest(full),
 GetCapability(TPM_PROPERTIES, at most 16), NV_ReadPublic, NV_DefineSpace for
-one 8 B counter, NV_Read of exactly those 8 B and NV_Increment. No Clear,
-UndefineSpace, hierarchy change, general raw command interface, RNG
-alternative, new crypto primitive or silent provisioning password.
+one 8 B counter, NV_Read of exactly those 8 B, NV_Increment and GetRandom of 1 to 32
+bytes. No Clear, UndefineSpace, hierarchy change, general raw command interface, new
+crypto primitive or silent provisioning password.
+
+GetRandom serves the entropy broker and the loader on a machine without virtio-rng
+([ADR-ENTROPY-SOURCES-20261230](../decisions/ADR-ENTROPY-SOURCES-20261230.md)). Its answer
+crosses the bus in the clear and may be shorter than asked. It is never the only source of
+a secret, it reaches a caller only through its own decoder, and both buffers are erased.
 
 Commands are at most `MAX_COMMAND` = 512 B, responses at most `MAX_RESPONSE` = 1024 B (raised from 128 B/512 B for O2 sealing, B #564 c7581921528). Tag, big-endian length,
 command code, count, order, fixed nvIndex, name algorithm, counter type,

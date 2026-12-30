@@ -1,7 +1,7 @@
 //! RANDOM-only policy around the maintained RustCrypto ChaCha20Rng.
 //! Raw bytes are obtained only through the owning Service's EntropySource and
 //! continuous health tests. No caller can seed, serialize or seek this RNG.
-use crate::{EntropySource, HealthFailure, Service, State, Status, RESEED_ENTROPY};
+use crate::{EntropySource, HealthFailure, Service, State, Status, KEY_BYTES, RESEED_ENTROPY};
 use chacha20::ChaCha20Rng;
 use hkdf_protected::Hkdf;
 use rand_core_rng::{Rng, SeedableRng};
@@ -175,17 +175,21 @@ impl Service {
             self.counters.entropy_bytes
         };
         if reseed {
-            let mut raw = Zeroizing::new([0u8; RESEED_ENTROPY]);
+            // The second part carries on what the start mixed in: a computer reads its
+            // second source only then.
+            let mut raw = Zeroizing::new([0u8; RESEED_ENTROPY + KEY_BYTES]);
+            let (fresh, kept) = raw.split_at_mut(RESEED_ENTROPY);
             let outcome = source
-                .read(raw.as_mut())
+                .read(fresh)
                 .map_err(|_| HealthFailure::Source)
-                .and_then(|_| self.health.feed(raw.as_ref()));
+                .and_then(|_| self.health.feed(fresh));
             if let Err(reason) = outcome {
                 self.state = State::Degraded;
                 self.reason = reason;
                 self.random.clear_generators();
                 return Err(Status::Degraded);
             }
+            self.drbg.as_mut().ok_or(Status::NotReady)?.fill(kept);
             // HKDF is only seed extraction/domain separation, not a new random
             // generator. The monotone epoch also separates repeated raw blocks
             // within this live instance; it is not a cold rollback anchor.

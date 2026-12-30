@@ -1421,7 +1421,12 @@ tar() { echo extracted; exit 99; }
         self.assertEqual(day["if"], "${{ !cancelled() && steps.account.outcome == 'success' }}")
         self.assertFalse(day.get("continue-on-error"))
         self.assertEqual(day["env"], {"NOS_BUILD_DIR": account["env"]["NOS_BUILD_DIR"]})
-        reports = [f"build/a/run/installer-kernel/{name}.json" for name in ("account", "day")]
+        # The same installation with the random sources of a computer comes after it.
+        computer = steps[steps.index(day) + 1]
+        self.assertEqual(computer["run"], command.replace("--account --target nvme", "--computer --account --target nvme --timeout 500"))
+        self.assertEqual((computer["if"], computer["env"]), (day["if"], account["env"]))
+        self.assertFalse(computer.get("continue-on-error"))
+        reports = [f"build/a/run/installer-kernel/{name}.json" for name in ("account", "account-computer", "day")]
         for key in ("path", "required-paths"):
             self.assertEqual([path for path in upload["with"][key].splitlines()
                               if path.startswith("build/a/")], reports)

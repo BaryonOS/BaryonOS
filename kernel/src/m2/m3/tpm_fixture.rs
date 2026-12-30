@@ -32,6 +32,10 @@ use update_core::anchor;
 #[path = "tpm_trial.rs"]
 pub mod trial;
 
+#[cfg(feature = "native-window-session-net")]
+#[path = "tpm_random.rs"]
+pub mod random;
+
 #[cfg(feature = "native-auth-tpm")]
 #[path = "tpm_auth.rs"]
 pub mod auth;
@@ -204,6 +208,9 @@ enum Step {
     TrialAcquire(Ticket),
     #[cfg(feature = "native-window-session-net")]
     Trial(Ticket, trial::Stage),
+    /// Random bytes for the entropy broker.
+    #[cfg(feature = "native-window-session-net")]
+    Random(Ticket, random::Stage),
     /// An operation of the AUTH process: the locality or one command.
     #[cfg(feature = "native-auth-tpm")]
     Auth(Ticket, auth::Stage),
@@ -453,6 +460,12 @@ pub fn poll(now: u64) {
         }
         #[cfg(feature = "native-auth-tpm")]
         Step::Auth(ticket, stage) => Ok(auth::advance(r, ticket, stage, now, deadline)),
+        #[cfg(feature = "native-window-session-net")]
+        Step::Absent | Step::Ready | Step::Unavailable if random::queued() => {
+            Ok(random::begin(r, now, deadline))
+        }
+        #[cfg(feature = "native-window-session-net")]
+        Step::Random(ticket, stage) => Ok(random::advance(r, ticket, stage, now, deadline)),
         // After every other user of the TPM: they go first.
         Step::Ready if r.orderly.due(now) => r
             .transport

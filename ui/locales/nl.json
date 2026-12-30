@@ -1823,6 +1823,11 @@
    "source": "e2c6cf96",
    "status": "ai-verified"
   },
+  "no_random": {
+   "text": "Deze computer geeft geen veilige toevalsgetallen. Probeer het opnieuw of herstart.",
+   "source": "d41ed3ab",
+   "status": "machine-translated"
+  },
   "sign_in_chip_removed": {
    "text": "Aanmelden kan niet. De beveiligingschip ontbreekt.",
    "source": "fce78a6e",
