@@ -1,9 +1,9 @@
 {
   "date": "2026-12-30",
-  "source_commit": "33c0de86ea28f62b3c66527593ce50354904439e",
+  "source_commit": "7318d54ea7c4afa04cd389a91a991a2e0dc94fdf",
   "assessment_basis": "parent_commit",
   "branch": "claude/nvme-own-domain",
   "task": "Give the NVMe disk only its own memory and let USB work beside it",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The kernel adds the USB controller and the NVMe disk to one IOMMU, each with its own pages. All 38 cases of run_nvme.py passed locally with QEMU 11.2 under TCG, among them 25 behind an Intel or AMD IOMMU, with USB started before and after the disk and with a disk that reaches for memory of the kernel and of USB. Virtual evidence only: no hardware, no physical disk and no criterion accepted."
+  "summary": "49/100 unchanged. The kernel adds the USB controller and the NVMe disk to one IOMMU, each with its own pages. All 42 cases of run_nvme.py passed locally with QEMU 11.2 under TCG, among them 29 behind an Intel or AMD IOMMU, with USB started before and after the disk and with a disk that reaches for memory of the kernel and of USB. Virtual evidence only: no hardware, no physical disk and no criterion accepted."
 }
