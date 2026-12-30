@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Läser in kontroller…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Dina fästa kontroller är sparade i ditt konto.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Dina fästa kontroller kunde inte bekräftas. Läs in dem igen.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Läs in igen",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Välj vilka inställningar du vill fästa eller lossa. Värdena ändras inte.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "VM-förhandsvisning · Skärmkontroller skyddar inte något konto",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Inloggningen krypterar inte dina filer än",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {

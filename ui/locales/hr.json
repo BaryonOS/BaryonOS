@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Učitavanje kontrola…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Prikvačene kontrole spremljene su na vašem računu.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Prikvačene kontrole nisu potvrđene. Učitajte ih ponovno.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Učitaj ponovno",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Odaberite koje postavke želite prikvačiti ili otkvačiti. Vrijednosti se ne mijenjaju.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "VM pretpregled · Kontrole zaslona ne štite račun",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Prijava još ne šifrira vaše datoteke",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {

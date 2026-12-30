@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Rialtáin á lódáil…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Tá do rialtáin phionnáilte sábháilte i do chuntas.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Níor deimhníodh do rialtáin phionnáilte. Athlódáil iad.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Athlódáil",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Roghnaigh na socruithe le pionnáil nó le díphionnáil. Ní athraítear na luachanna.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "Réamhamharc VM · Ní chosnaíonn rialuithe scáileáin cuntas",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Ní chriptíonn síniú isteach do chomhaid go fóill",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {

@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Načítání připnutých…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Připnuté položky jsou uložené ve vašem účtu.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Připnuté položky se nepodařilo potvrdit. Načtěte je znovu.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Načíst znovu",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Vyberte, která nastavení připnout nebo odepnout. Hodnoty se nezmění.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "Náhled VM · Ovládání obrazovky nezabezpečuje účet",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Přihlášení zatím vaše soubory nešifruje",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {

@@ -1068,6 +1068,373 @@ fn growing_the_window_moves_the_focus_from_a_page_button_that_disappears() {
 }
 
 #[test]
+fn search_operates_on_the_visible_page_and_new_queries_start_at_the_top() {
+    run(|| {
+        for enter in [true, false] {
+            let host = Host::new();
+            for i in 0..6 {
+                host.borrow_mut().seed_named(
+                    i,
+                    format!("Report {i}").as_bytes(),
+                    &[b'A' + i as u8],
+                );
+            }
+            let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadOnly,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.resize(Viewport::new(720, 400, Scale::Percent100, 2).unwrap())
+                .unwrap();
+            ui.refresh().unwrap();
+            ui.set_search_query("Rep").unwrap();
+            let mut seq = 0;
+            key(&mut ui, &mut seq, PhysicalKey::PageDown);
+            let first = ui.view().list_scroll;
+            assert!(first > 0);
+            let expected = ui.view().objects[first].object;
+            let find = Event::Key(KeyboardEvent {
+                key: PhysicalKey::F,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers {
+                    left_control: true,
+                    ..Default::default()
+                },
+            });
+            send(&mut ui, &mut seq, find);
+            assert_eq!(ui.view().focus, Focus::Search);
+            let requests = host.borrow().requests.len();
+            key(&mut ui, &mut seq, PhysicalKey::Escape);
+            assert_eq!(ui.view().focus, Focus::Filter);
+            assert_eq!(ui.view().screen, Screen::Material);
+            assert_eq!(ui.view().workspace.query(), "Rep");
+            assert_eq!(ui.view().list_scroll, first);
+            assert_eq!(host.borrow().requests.len(), requests);
+            send(&mut ui, &mut seq, find);
+            assert_eq!(ui.view().focus, Focus::Search);
+            if enter {
+                key(&mut ui, &mut seq, PhysicalKey::Enter);
+                assert_eq!(
+                    ui.view().contents.unwrap().as_bytes(),
+                    &[b'A' + expected as u8]
+                );
+            } else {
+                key(&mut ui, &mut seq, PhysicalKey::Down);
+                assert_eq!(ui.view().focus, Focus::Object(first));
+                ui.set_search_query("Report").unwrap();
+                assert_eq!(ui.view().list_scroll, 0);
+            }
+        }
+    });
+}
+
+#[test]
+fn listed_search_results_require_a_fresh_selection_after_replacement() {
+    run(|| {
+        for route in 0..3 {
+            let host = Host::new();
+            host.borrow_mut().seed_named(0, b"Report", b"Original");
+            let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadOnly,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.refresh().unwrap();
+            ui.set_search_query("Report").unwrap();
+            let mut seq = 0;
+            if route == 1 {
+                key(&mut ui, &mut seq, PhysicalKey::Down);
+                assert_eq!(ui.view().focus, Focus::Object(0));
+            }
+            host.borrow_mut().seed_named(0, b"Report", b"Replacement");
+            host.borrow_mut().requests.clear();
+            let result = if route == 2 {
+                ui.activate_semantic(SemanticId::Object(0), ui.view().generation)
+            } else {
+                ui.deliver(InputEnvelope {
+                    epoch: INPUT_EPOCH,
+                    sequence: seq + 1,
+                    generation: 1,
+                    event: Event::Key(KeyboardEvent {
+                        key: PhysicalKey::Enter,
+                        action: KeyAction::Press,
+                        modifiers: KeyboardModifiers::default(),
+                    }),
+                })
+            };
+            assert_eq!(
+                result,
+                Err(Error::Storage(StorageError::Conflict)),
+                "route {route}"
+            );
+            assert_eq!(ui.view().screen, Screen::Material);
+            assert_eq!(host.borrow().requests.len(), 1);
+            assert_eq!(host.borrow().requests[0].operation, wire::STAT);
+            ui.refresh().unwrap();
+            ui.activate_semantic(SemanticId::Object(0), ui.view().generation)
+                .unwrap();
+            assert_eq!(ui.view().contents, Some("Replacement"));
+            assert!(!ui.editable());
+        }
+    });
+}
+
+#[test]
+fn arrows_browse_read_only_search_results_without_opening_or_reading_again() {
+    use nieuw_os_materiaal::sem1;
+    use ui_core::semantics as sem;
+    use PhysicalKey::{Down, Up};
+    run(|| {
+        let host = Host::new();
+        for i in 0..6 {
+            host.borrow_mut()
+                .seed_named(i, format!("Reis {i}").as_bytes(), b"Duinen");
+        }
+        host.borrow_mut().seed_named(1, b"Reis 1", b"Zand");
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadOnly,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.resize(Viewport::new(800, 400, Scale::Percent100, 2).unwrap())
+            .unwrap();
+        ui.refresh().unwrap();
+        // A lone match already has its revision in the side pane.
+        let wide_subtitle = |frame: Frame<'_>| {
+            let bounds = frame.layout().object(0);
+            let mut tile = [0; TILE_PIXELS];
+            frame
+                .render_tile(bounds.x + 56, bounds.y + 40, &mut tile)
+                .unwrap();
+            tile
+        };
+        let original = wide_subtitle(Frame::new(ui.view()));
+        ui.set_search_query("reis 0").unwrap();
+        assert_eq!(ui.view().objects.len(), 1);
+        assert_eq!(wide_subtitle(Frame::new(ui.view())), original);
+        ui.set_search_query("reis").unwrap();
+        assert_eq!(ui.view().focus, Focus::Search);
+        assert_eq!(ui.view().objects.len(), 6);
+        let rows = Layout::new(ui.view().viewport).list_rows();
+        assert!(rows < 6);
+        let requests = host.borrow().requests.len();
+        let mut seq = 0;
+        for (direction, positions) in [
+            (Down, &[0, 1, 2, 3, 4, 5, 5][..]),
+            (Up, &[4, 3, 2, 1, 0, 0][..]),
+        ] {
+            for &expected in positions {
+                key(&mut ui, &mut seq, direction);
+                let view = ui.view();
+                assert_eq!(view.screen, Screen::Material);
+                assert_eq!(view.focus, Focus::Object(expected));
+                assert!((view.list_scroll..view.list_scroll + rows).contains(&expected));
+                assert_eq!(host.borrow().requests.len(), requests);
+            }
+        }
+        // The narrow list describes the focused match without adding detail-pane actions.
+        ui.resize(Viewport::new(720, 510, Scale::Percent100, 3).unwrap())
+            .unwrap();
+        ui.set_search_query("reis").unwrap();
+        let requests = host.borrow().requests.len();
+        let mut bytes = vec![0; sem::MAX_SNAPSHOT_BYTES];
+        for (direction, object, revision, size) in [(Down, 0, 1, 6), (Down, 1, 2, 4), (Up, 0, 1, 6)]
+        {
+            key(&mut ui, &mut seq, direction);
+            let view = ui.view();
+            let len = sem1::encode(view, &mut bytes).unwrap();
+            let mut nodes = [sem::Node::default(); MAX_SEMANTIC_NODES];
+            let n = sem::decode(&bytes[..len], sem1::surface(&view), &mut nodes).unwrap();
+            let tree = &nodes[..n];
+            for action in [SemanticId::History, SemanticId::OpenDocument] {
+                assert!(!tree.iter().any(|node| node.id == sem1::id(action)));
+            }
+            let mut details = tree
+                .iter()
+                .filter(|node| node.role == sem::Role::ListItem && node.value.is_some());
+            let row = details.next().unwrap();
+            assert!(details.next().is_none());
+            assert_eq!(row.id, sem1::id(SemanticId::Object(object)));
+            assert!(row.states.contains(sem::States::FOCUSED));
+            let expected = format!(
+                "{}  ·  {} {revision}  ·  {size} {}",
+                UI.device(),
+                UI.editor_revision(),
+                UI.fs_bytes()
+            );
+            assert_eq!(row.value, Some(expected.as_str()));
+            // A stale row keeps its name and focus but loses the revision subtitle.
+            let frame = Frame::new(view);
+            let bounds = frame.layout().object(object as usize);
+            let mut stale = view.objects.to_vec();
+            stale[object as usize].revision += 1;
+            let mut hidden = view;
+            hidden.objects = &stale;
+            let stale_frame = Frame::new(hidden);
+            let subtitle = |frame: &Frame<'_>| {
+                let mut tile = [0; TILE_PIXELS];
+                frame
+                    .render_tile(bounds.x + 56, bounds.y + 40, &mut tile)
+                    .unwrap();
+                tile
+            };
+            assert_ne!(subtitle(&frame), subtitle(&stale_frame));
+        }
+        assert_eq!(host.borrow().requests.len(), requests);
+        ui.set_search_query("onbekend").unwrap();
+        assert!(ui.view().objects.is_empty());
+        let requests = host.borrow().requests.len();
+        key(&mut ui, &mut seq, Down);
+        assert_eq!(ui.view().focus, Focus::Search);
+        key(&mut ui, &mut seq, PhysicalKey::Escape);
+        assert_eq!(ui.view().focus, Focus::Filter);
+        assert_eq!(ui.view().workspace.query(), "onbekend");
+        assert_eq!(host.borrow().requests.len(), requests);
+    });
+}
+
+#[test]
+fn documents_returns_to_the_full_read_only_list_by_semantics_pointer_and_tab() {
+    use nieuw_os_document_session::volume::ListFilter;
+    use SemanticId::Documents;
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Reis", b"Duinen");
+        host.borrow_mut().seed_named(1, b"Lijst", b"Brood");
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadOnly,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.refresh().unwrap();
+        let button = |ui: &Controller<'_, Port>| {
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+            nodes[..count]
+                .iter()
+                .find(|n| n.id == Documents && n.actions.activate)
+                .map(|n| {
+                    assert!(n.enabled);
+                    assert_eq!(n.label, UI.documents());
+                    (n.focused, n.bounds)
+                })
+        };
+        let mut seq = 0;
+        let writes = mutations(&host.borrow());
+        assert!(button(&ui).is_none());
+        for (route, w, h) in [
+            (0, 960, 600),
+            (1, 960, 600),
+            (2, 960, 600),
+            (1, 320, 240),
+            (2, 600, 500),
+        ] {
+            ui.resize(Viewport::new(w, h, Scale::Percent100, 2).unwrap())
+                .unwrap();
+            if route == 1 {
+                for id in [SemanticId::CollectionFilter, SemanticId::FilterSlot(1)] {
+                    ui.activate_semantic(id, ui.view().generation).unwrap();
+                }
+                assert_eq!(ui.view().workspace.filter(), ListFilter::Uncollected);
+                assert!(button(&ui).is_some());
+            }
+            let stale = ui.view().generation;
+            ui.set_search_query("reis").unwrap();
+            assert_eq!(ui.view().objects.len(), 1);
+            let (_, b) = button(&ui).unwrap();
+            let folder_tile = |ui: &Controller<'_, Port>| {
+                let mut tile = [0; TILE_PIXELS];
+                Frame::new(ui.view())
+                    .render_tile(b.x + 4, b.y + b.height / 2, &mut tile)
+                    .unwrap();
+                tile
+            };
+            let shown = folder_tile(&ui);
+            let requests = host.borrow().requests.len();
+            assert_eq!(
+                ui.activate_semantic(Documents, stale),
+                Err(Error::StaleInput)
+            );
+            assert_eq!(host.borrow().requests.len(), requests);
+            assert_eq!(ui.view().workspace.query(), "reis");
+            match route {
+                0 => ui
+                    .activate_semantic(Documents, ui.view().generation)
+                    .unwrap(),
+                1 => {
+                    for down in [1, 0] {
+                        send(
+                            &mut ui,
+                            &mut seq,
+                            mouse(b.x + b.width / 2, b.y + b.height / 2, down, 1),
+                        );
+                    }
+                }
+                _ => {
+                    for _ in 0..MAX_SEMANTIC_NODES {
+                        if button(&ui).unwrap().0 {
+                            break;
+                        }
+                        key(&mut ui, &mut seq, PhysicalKey::Tab);
+                    }
+                    assert!(button(&ui).unwrap().0);
+                    key(&mut ui, &mut seq, PhysicalKey::Enter);
+                }
+            }
+            assert_ne!(shown, folder_tile(&ui));
+            assert_eq!(ui.view().screen, Screen::Material);
+            assert_eq!(ui.view().workspace.filter(), ListFilter::All);
+            assert!(ui.view().workspace.query().is_empty());
+            assert_eq!(ui.view().objects.len(), 2);
+            assert!(!ui.editable());
+            assert_eq!(ui.view().focus, Focus::Search);
+            let before = host.borrow().requests.len();
+            key(&mut ui, &mut seq, PhysicalKey::Down);
+            assert_eq!(ui.view().focus, Focus::Object(0));
+            assert_eq!(host.borrow().requests.len(), before);
+            assert!(button(&ui).is_none());
+        }
+        for id in [
+            SemanticId::CollectionFilter,
+            SemanticId::FilterSlot(1),
+            Documents,
+        ] {
+            ui.activate_semantic(id, ui.view().generation).unwrap();
+        }
+        assert_eq!(ui.view().focus, Focus::Filter);
+        ui.set_search_query("reis").unwrap();
+        ui.resize(Viewport::new(960, 320, Scale::Percent100, 3).unwrap())
+            .unwrap();
+        let (_, b) = button(&ui).unwrap();
+        assert!(b.x + b.width <= Layout::new(ui.view().viewport).list_previous.x);
+        ui.activate_semantic(Documents, ui.view().generation)
+            .unwrap();
+        assert!(button(&ui).is_none());
+        assert_eq!(mutations(&host.borrow()), writes);
+    });
+}
+
+#[test]
 fn projects_navigation_tracks_the_active_filter_and_returns_focus() {
     run(|| {
         let host = Host::new();
@@ -1627,4 +1994,123 @@ fn a_small_screen_still_says_what_use_stored_does() {
         let width = font.measure(UI.conflict_compact());
         assert!(width <= room, "{width} of {room}");
     }
+}
+
+#[test]
+fn returning_to_multiple_matches_restores_only_the_same_document_revision() {
+    run(|| {
+        for (initial, remaining, replaced, expected_row) in [
+            (0..6, 4, false, Some(2)),
+            (0..6, 4, true, None),
+            (0..6, 1, false, Some(0)),
+            (4..5, 2, false, None),
+        ] {
+            let host = Host::new();
+            let growing = initial.end - initial.start == 1;
+            for index in initial {
+                host.borrow_mut()
+                    .seed_named(index, format!("Report {index}").as_bytes(), b"text");
+            }
+            let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadWrite,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.resize(Viewport::new(720, 400, Scale::Percent100, 2).unwrap())
+                .unwrap();
+            ui.refresh().unwrap();
+            ui.set_search_query("Report").unwrap();
+            let mut seq = 0;
+            let row = if growing { 0 } else { 4 };
+            for _ in 0..=row {
+                key(&mut ui, &mut seq, PhysicalKey::Down);
+            }
+            assert_eq!(ui.view().focus, Focus::Object(row));
+            let selected = ui.view().objects[row].object;
+            key(&mut ui, &mut seq, PhysicalKey::Enter);
+            assert_eq!(ui.view().screen, Screen::Editor);
+            // A new match can precede the only result, or earlier matches can disappear.
+            if growing {
+                host.borrow_mut().seed_named(0, b"Report 0", b"text");
+            } else {
+                host.borrow_mut().seed_named(0, b"Other", b"text");
+                host.borrow_mut().seed_named(1, b"Another", b"text");
+            }
+            if remaining == 1 {
+                for index in [2, 3, 5] {
+                    host.borrow_mut().seed_named(index, b"Other", b"text");
+                }
+            }
+            if replaced {
+                host.borrow_mut()
+                    .seed_named(selected, b"Report changed", b"replacement");
+            }
+            key(&mut ui, &mut seq, PhysicalKey::Escape);
+            let view = ui.view();
+            assert_eq!(view.screen, Screen::Material);
+            assert_eq!(view.objects.len(), remaining);
+            if let Some(row) = expected_row {
+                assert_eq!(view.objects[row].object, selected);
+                assert_eq!(view.focus, Focus::Object(row));
+                assert!((view.list_scroll
+                    ..view.list_scroll + Layout::new(view.viewport).list_rows())
+                    .contains(&row));
+            } else {
+                // A sole match becoming ambiguous must not arm a row for Delete.
+                assert_eq!(view.focus, Focus::New);
+            }
+        }
+    });
+}
+
+#[test]
+fn matching_names_show_listed_sizes_before_selection_without_extra_reads() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Report", b"four");
+        host.borrow_mut().seed_named(1, b"Report", b"seven!!");
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadOnly,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.resize(Viewport::new(1024, 600, Scale::Percent100, 2).unwrap())
+            .unwrap();
+        ui.refresh().unwrap();
+        ui.set_search_query("report").unwrap();
+        let requests = host.borrow().requests.len();
+        let view = ui.view();
+        assert_eq!(view.focus, Focus::Search);
+        assert_eq!(view.objects.len(), 2);
+        let mut other = view.objects.to_vec();
+        other[1].length = other[0].length;
+        let mut equal = view;
+        equal.objects = &other;
+        let row = Layout::new(view.viewport).object(1);
+        let frame = Frame::new(view);
+        let reference = Frame::new(equal);
+        assert!((0..256)
+            .step_by(nieuw_os_materiaal::TILE_WIDTH as usize)
+            .any(|dx| {
+                let paint = |frame: &Frame<'_>| {
+                    let mut tile = [0; TILE_PIXELS];
+                    frame
+                        .render_tile(row.x + 56 + dx, row.y + 40, &mut tile)
+                        .unwrap();
+                    tile
+                };
+                paint(&frame) != paint(&reference)
+            }));
+        assert_eq!(host.borrow().requests.len(), requests);
+    });
 }

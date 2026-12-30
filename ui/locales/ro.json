@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Se încarcă comenzile…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Comenzile fixate sunt salvate în contul dvs.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Comenzile fixate nu au putut fi confirmate. Reîncărcați-le.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Reîncărcați",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Alegeți ce setări fixați sau eliberați. Valorile nu se schimbă.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "Previzualizare VM · Comenzile de ecran nu securizează un cont",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Conectarea nu vă criptează încă fișierele",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {

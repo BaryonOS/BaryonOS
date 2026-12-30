@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Načítavajú sa pripnuté…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Pripnuté položky sú uložené vo vašom účte.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Pripnuté položky sa nepodarilo potvrdiť. Načítajte ich znova.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Načítať znova",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Vyberte, ktoré nastavenia pripnúť alebo odopnúť. Hodnoty sa nezmenia.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "Ukážka VM · Ovládanie obrazovky nezabezpečuje účet",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Prihlásenie zatiaľ nešifruje vaše súbory",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {

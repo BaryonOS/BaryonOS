@@ -2428,6 +2428,26 @@
    "source": "6835cd69",
    "status": "ai-verified"
   },
+  "pins_loading": {
+   "text": "Φόρτωση κουμπιών…",
+   "source": "005b8049",
+   "status": "ai-verified"
+  },
+  "pins_saved": {
+   "text": "Τα κουμπιά είναι αποθηκευμένα στον λογαριασμό σας.",
+   "source": "c5fc8ac8",
+   "status": "ai-verified"
+  },
+  "pins_error": {
+   "text": "Τα κουμπιά δεν επιβεβαιώθηκαν. Φορτώστε τα ξανά.",
+   "source": "eac93b5f",
+   "status": "ai-verified"
+  },
+  "pins_reload": {
+   "text": "Επαναφόρτωση",
+   "source": "d08340b9",
+   "status": "ai-verified"
+  },
   "choose_pins": {
    "text": "Επιλέξτε ποιες ρυθμίσεις θα καρφιτσώσετε ή θα ξεκαρφιτσώσετε. Οι τιμές δεν αλλάζουν.",
    "source": "c5782d40",
@@ -2796,6 +2816,11 @@
   "guest_warning": {
    "text": "Προεπισκόπηση VM · Τα στοιχεία ελέγχου οθόνης δεν προστατεύουν λογαριασμό",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "sign_in_warning": {
+   "text": "Η σύνδεση δεν κρυπτογραφεί ακόμη τα αρχεία σας",
+   "source": "c078f92c",
    "status": "ai-verified"
   },
   "search_actions": {
