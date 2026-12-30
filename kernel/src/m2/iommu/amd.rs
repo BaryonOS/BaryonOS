@@ -7,9 +7,9 @@
 //! the specification the IOMMU refuses an ID beyond its size; QEMU 11.2 does not check that.
 //!
 //! Encodings: AMD I/O Virtualization Technology (IOMMU) Specification, document 48882,
-//! sections 2.2 (tables), 2.4 (commands), 2.5 (events) and 3.4 (registers). The current
-//! text could not be downloaded when this was written; the encodings were compared with
-//! the device model of QEMU 11.2 and have run only there.
+//! revision 3.11 of April 2026, sections 2.2 (tables), 2.4 (commands), 2.5 (events) and
+//! 3.4 (registers). Every constant here was compared with that text (issue #886). The
+//! code has run only on the device model of QEMU 11.2, not on hardware.
 
 use super::{
     flush_table, paging, ptr, table_write, Error, Fault, Frames, Granted, Ordering, Owner,
@@ -37,6 +37,9 @@ const COHERENT: u64 = 1 << 10;
 const COMMANDS: u64 = 1 << 12;
 /// How requests travel, and the time limit of an invalidation. Firmware may set these.
 const TRANSPORT: u64 = 1 << 1 | 7 << 5 | 1 << 8 | 1 << 9 | COHERENT | 1 << 11;
+/// Bits that turn nothing on for us. 18-21 are read-only and their value is to be ignored.
+/// 41 is set at reset; it drops stop markers of page requests, which stay off.
+const RESET: u64 = 0xf << 18 | 1 << 41;
 const RUN: u64 = ENABLE | EVENT_LOG | COMMANDS;
 /// "Invalidate all" is one command.
 const INVALIDATE_ALL: u64 = 1 << 6;
@@ -57,7 +60,8 @@ const SNOOP: u64 = 1 << 60;
 const fn level(next: u64) -> u64 {
     next << 9
 }
-/// Interrupts of this device end here; none passes through.
+/// Interrupts of this device end here. Only one that asks for system management mode (SMI)
+/// passes: an entry cannot stop it, only the SMI filter can, which is not used yet.
 const NO_INTERRUPTS: u64 = 1;
 const DENIED_DOMAIN: u64 = 1;
 const DOMAIN: u64 = 2;
@@ -93,7 +97,7 @@ impl Iommu {
         // No takeover of an IOMMU that already runs, in any mode, or that lets a range
         // through.
         let control = registers.read64(CONTROL);
-        if control & !TRANSPORT != 0
+        if control & !(TRANSPORT | RESET) != 0
             || registers.read64(STATUS) & RUNNING != 0
             || registers.read64(EXCLUSION) != 0
         {

@@ -101,9 +101,12 @@ its own and shared with no other source (`crates/boot-protocol/src/ivrs.rs`).
   lie beyond the size of the table, which the hardware refuses by its specification. QEMU
   11.2 does not check that size, and no case has a device on another bus. Interrupts of a
   function end at its entry, except those of the interrupt controllers and timers that the
-  firmware lists.
+  firmware lists. A request for system management mode (SMI) also passes, because an entry
+  cannot stop it; that takes the SMI filter of the IOMMU, which is not used yet.
 - An IOMMU that already runs, that lets a range of memory through untranslated, or whose
   control register has a bit this driver does not know, is refused; nothing is taken over.
+  Bit 41 is known: newer hardware sets it at reset, and it only drops messages of a
+  function that stays off. Bits 18 to 21 are read-only and ignored.
 - The registers may lie only where the memory map lists reserved or device memory, or
   nothing, and outside every configuration space of PCI. An address in memory, and so in
   the kernel, is refused before anything is mapped (`Discovery::place_units`).
@@ -117,14 +120,14 @@ its own and shared with no other source (`crates/boot-protocol/src/ivrs.rs`).
   or a write, and QEMU never says it. `amd-fault` therefore shows a refused access at the
   right address and an unchanged guard page, not that the access was a write.
 
-The encodings come from the specification as remembered and from the QEMU sources; the
-current text could not be downloaded. No case covers the blocked interrupts, a full event
+Every constant in `amd.rs` and `ivrs.rs` was compared with revision 3.11 (April 2026) of
+document 48882; the result is in #886. No case covers the blocked interrupts, a full event
 log, the exclusion range or the direction of a fault.
 
 Not covered: several IOMMUs, a table for more than bus 0, interrupt remapping, use of
-memory that the firmware reserves for a device, and a physical AMD computer. Before the
-first start on one, someone compares every constant in `amd.rs` and `ivrs.rs` with the
-current AMD specification and records its revision in #886.
+memory that the firmware reserves for a device, and a physical AMD computer. Firmware that
+turns on the SMI filter (control bits 22 and 24) is refused, although the filter protects
+the machine: accept it, with a test, before the first start on such a computer.
 
 ## Acceptance and evidence limits
 

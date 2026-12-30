@@ -1,6 +1,7 @@
 //! Inventory of the ACPI table that names the AMD IOMMUs (IVRS). It enables nothing and
 //! gives no right to DMA. The layout follows AMD's I/O virtualization specification,
-//! document 48882; the tests also read tables that QEMU made.
+//! document 48882, and was compared with revision 3.11 of April 2026, chapter 5; the
+//! tests also read tables that QEMU made.
 use crate::acpi::{read_u16, read_u32, read_u64, validate_table, Error};
 use crate::PAGE_SIZE;
 
