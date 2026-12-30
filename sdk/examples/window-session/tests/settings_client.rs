@@ -204,7 +204,7 @@ fn an_unavailable_boot_read_recovers_at_the_existing_read_interval() {
     assert_eq!((get.op, get.id, get.epoch), (proto::OP_GET, 2, EPOCH));
     assert_eq!(shell.settings_report(), settings::UNAVAILABLE);
     assert_eq!(shell.notice(), UI.no_settings());
-    assert!(deliver(&mut shell, &frame, UNAVAILABLE, 0));
+    assert!(!deliver(&mut shell, &frame, UNAVAILABLE, 0));
     shell.settings_tick(TIMEOUT * 2 - 1);
     assert!(shell.take_settings_request().is_none());
     shell.settings_tick(TIMEOUT * 2);
@@ -233,6 +233,24 @@ fn a_refused_boot_read_retry_stays_unavailable_without_more_requests() {
     for now in [TIMEOUT * 2, TIMEOUT * 20] {
         shell.settings_tick(now);
         assert!(shell.take_settings_request().is_none());
+        assert_eq!(shell.settings_report(), settings::UNAVAILABLE);
+    }
+}
+#[test]
+fn repeated_unavailable_reads_do_not_request_repainting_the_same_view() {
+    let mut shell = connected(UNAVAILABLE, 0);
+    for now in [TIMEOUT, TIMEOUT * 2, TIMEOUT * 3] {
+        assert!(
+            !shell.settings_tick(now),
+            "a background retry must leave the already shown failure unchanged"
+        );
+        let (get, frame) = request(&mut shell);
+        assert_eq!(get.op, proto::OP_GET);
+        assert!(
+            !deliver(&mut shell, &frame, UNAVAILABLE, 0),
+            "the same unavailable reply must not invalidate a completed frame"
+        );
+        assert_eq!(shell.notice(), UI.no_settings());
         assert_eq!(shell.settings_report(), settings::UNAVAILABLE);
     }
 }
@@ -276,7 +294,7 @@ fn an_expired_get_is_never_dispatched_after_a_delayed_turn() {
     click_theme(&mut shell);
     let (lost, _) = request(&mut shell);
     assert!(shell.settings_tick(TIMEOUT + SYSTEM_REPLY_TICKS));
-    assert!(shell.settings_tick(TIMEOUT * 2 + SYSTEM_REPLY_TICKS));
+    assert!(!shell.settings_tick(TIMEOUT * 2 + SYSTEM_REPLY_TICKS));
     assert_eq!(shell.settings().theme(), Theme::Light);
     assert_eq!(shell.notice(), UI.settings_not_saved());
 
@@ -310,7 +328,7 @@ fn a_boot_get_that_outlasts_the_volume_mount_is_retried() {
     let (set, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, FAILED, set.value));
     let _ = request(&mut shell);
-    assert!(shell.settings_tick(2_000_000));
+    assert!(!shell.settings_tick(2_000_000));
     assert!(shell.take_settings_request().is_none());
 
     // A refused send means the service is gone: no retry, defaults stay.
@@ -433,7 +451,7 @@ fn a_failed_write_resyncs_from_the_service() {
     let _ = request(&mut shell);
     assert!(shell.settings_tick(1_000_000));
     let _ = request(&mut shell);
-    assert!(shell.settings_tick(2_000_000));
+    assert!(!shell.settings_tick(2_000_000));
     assert_eq!(shell.settings().theme(), Theme::Light);
     assert_eq!(shell.notice(), UI.settings_not_saved());
 }
@@ -1183,11 +1201,11 @@ fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
                 settings::UNAVAILABLE | settings::NOT_SAVED
             );
             assert_eq!(shell.notice(), UI.settings_not_saved());
-            assert!(shell.settings_tick(1_000_000));
+            assert!(!shell.settings_tick(1_000_000));
             let (retry, late) = request(&mut shell);
             assert_eq!(retry.op, proto::OP_GET);
             assert_ne!(retry.id, get.id);
-            assert!(shell.settings_tick(2_000_000));
+            assert!(!shell.settings_tick(2_000_000));
             let desired = record(RecordTheme::Light, 100, true, Contrast::Standard);
             for stale in [first, late] {
                 assert!(!deliver(&mut shell, &stale, COMMITTED, desired));
@@ -1238,7 +1256,7 @@ fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
             let (set, frame) = request(&mut shell);
             assert!(deliver(&mut shell, &frame, FAILED, set.value));
             assert_eq!(request(&mut shell).0.op, proto::OP_GET);
-            assert!(shell.settings_tick(1_000_000));
+            assert!(!shell.settings_tick(1_000_000));
             shell
         }),
     ];
