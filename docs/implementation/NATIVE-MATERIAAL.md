@@ -202,6 +202,12 @@ shows on the screen that the clock of the computer gives no signal, and restarts
 until the limit for restarts. The case `no-clock` of the same tool shows this on a
 machine without the timer chip. There is no second time source yet (issue 2287).
 
+After a failure the system restarts by itself. When it may not do that any more, or cannot,
+the kernel clears the screen and says that Baryon OS stopped, what to do and the code of the
+failure. A more precise text, such as that of the clock, stays. A failure before the kernel
+has mapped the picture is still on the serial port only. The case `failure-alone` of
+`tools/run_signed_desktop.py` compares the whole picture.
+
 The next record describes the behaviour before 23 December 2026, when a value
 other than 1 kept the session open.
 

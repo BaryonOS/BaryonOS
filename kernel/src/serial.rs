@@ -289,6 +289,8 @@ pub fn exit(value: u32) -> ! {
     #[cfg(feature = "automatic-reset")]
     if value != 0x10 {
         crate::m2::session::restart();
+        #[cfg(feature = "native-window-session")]
+        crate::m2::session::with_code(crate::stop_screen::stopped);
     }
     loop {
         // SAFETY: Terminal CPL0 path; do not resume with potentially invalid firmware state.
