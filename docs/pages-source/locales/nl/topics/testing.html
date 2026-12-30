@@ -1,11 +1,15 @@
-<!-- source: d3196357 status: ai-verified -->
+<!-- source: 132334b1 status: ai-verified -->
 <section class="visitor-example">
 <h2 id="example-2">Wat bewijst een schermafbeelding?</h2>
-<p>Deze opname laat zien dat de testversie beide vensters tegelijk kon tonen. Aan een stilstaand beeld kun je niet zien hoe snel de apps reageren of wat er na een stroomstoring gebeurt. Om de proef te herhalen heb je de bronversie en dezelfde virtuele computer nodig. De naam van deze proef is <code>native-window-session-net</code>.</p>
+<p>De testversie toonde Bestanden en Rekenmachine naast elkaar. De opname is gemaakt vóór de eerste invoer. Je ziet dus niet hoe snel de apps reageerden of wat er bij stroomuitval met je werk zou gebeuren.</p>
 <!-- test capture -->
+<h3>Wat gebeurde er toen het menu openging?</h3>
+<p>Bij versie <code>74c5c8d66</code> draaide de proef <code>native-window-session-net</code> in QEMU 11.2.0 met het lichte thema. Bij het openen van het menu flitste het beeld te vaak. De proef eindigde met afsluitcode <code>1</code>.</p>
 </section>
 <section class="visitor-example">
-<h2 id="example-1">Probeer de handeling opnieuw</h2>
+<h2 id="example-1">Wat liet de latere proef zien?</h2>
+<p>Bij een aparte proef met versie <a href="https://github.com/BaryonOS/BaryonOS/commit/d9351e63237906462ad1f0e4aae37147db192851">d9351e6323</a> slaagden alle 24 scènes in QEMU met KVM. Bij de overgang naar het lichte thema werd de grens van drie flitsen in één seconde precies bereikt. In de <a href="https://github.com/BaryonOS/BaryonOS/pull/2221">meetresultaten</a> zie je de aantallen per scène en per thema. Op een andere computer kan de uitkomst verschillen.</p>
+<h3>Probeer de handeling opnieuw</h3>
 <p>Leg de versie, omgeving, invoer en verwachte uitkomst vast. Controleer ook een situatie waarin de handeling hoort te stoppen. Herhaal op de bedoelde hardware voordat je daar iets over zegt.</p>
 </section>
 

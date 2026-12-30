@@ -1458,21 +1458,60 @@ mod pair_probe {
             }
         }
     }
+    fn stamp() -> u64 {
+        // Raw virtual TSC only; compiler ordering does not imply hardware serialization.
+        core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
+        // SAFETY: RDTSC only reads the counter on the existing x86_64 QEMU TEST CPU.
+        let value = unsafe { core::arch::x86_64::_rdtsc() };
+        core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
+        value
+    }
+    unsafe fn copy_probe(mut address: u64, data: &mut [u8]) {
+        let (words, tail) = data.as_chunks_mut::<8>();
+        // SAFETY: Completed READ, no pending DMA, and the same owned, aligned two-page
+        // bounce region. Static output is disjoint; each load stays within that region.
+        unsafe {
+            for word in words {
+                *word = (address as *const u64).read_volatile().to_ne_bytes();
+                address += 8;
+            }
+            for byte in tail {
+                *byte = (address as *const u8).read_volatile();
+                address += 1;
+            }
+        }
+    }
+    // Exact private predicate from install-plan/layout.rs; no production API exposure.
+    fn has_nonzero_byte(bytes: &[u8]) -> bool {
+        let (words, tail) = bytes.as_chunks::<8>();
+        words.iter().any(|word| u64::from_ne_bytes(*word) != 0)
+            || tail.iter().any(|byte| *byte != 0)
+    }
     fn pair_read(d: &mut Device, b: &mut Buffers, pool: DmaPool) {
         b.output.fill(0xa6);
+        let prepare_start = stamp();
         d.prepare_read_pair(SECTOR).unwrap();
+        let prepare_ticks = stamp().wrapping_sub(prepare_start);
         // Prepare clears request memory; canaries cover the subsequent published DMA.
         canaries(pool);
+        let publish_start = stamp();
         d.publish_prepared(false).unwrap();
+        let publish_end = stamp();
         let mut complete = false;
+        let mut polls = 0;
+        let mut completion_ticks = 0;
         for _ in 0..POLLS {
+            polls += 1;
+            let poll_start = stamp();
             if let Some(result) = d.poll_read_pair_into(0, &mut b.output[1..8193]).unwrap() {
+                completion_ticks = stamp().wrapping_sub(poll_start);
                 assert_eq!(result, Completion::Success);
                 complete = true;
                 break;
             }
             core::hint::spin_loop();
         }
+        let wait_ticks = stamp().wrapping_sub(publish_end);
         assert!(complete);
         assert_eq!(b.output[0], 0xa6);
         assert_eq!(b.output[8193], 0xa6);
@@ -1486,6 +1525,65 @@ mod pair_probe {
         for offset in 0..4096 {
             assert_eq!(byte(b.pages[6] + offset), 0x94);
         }
+        assert!(!d.pending());
+        let copy_start = stamp();
+        for _ in 0..512 {
+            // SAFETY: Success validated all completion fields; no request is pending.
+            // Owned bounce pages and disjoint output survive through this TEST scope.
+            unsafe { copy_probe(pool.bounce, &mut b.output[1..8193]) };
+            core::hint::black_box(&b.output);
+        }
+        let copy_ticks = stamp().wrapping_sub(copy_start);
+        assert_eq!(&b.output[1..8193], &b.pattern);
+        assert_eq!(b.output[0], 0xa6);
+        assert_eq!(b.output[8193], 0xa6);
+        let fill_start = stamp();
+        for _ in 0..512 {
+            b.output[1..8193].fill(0xff);
+            core::hint::black_box(&b.output);
+        }
+        let fill_ticks = stamp().wrapping_sub(fill_start);
+        assert!(b.output[1..8193].iter().all(|byte| *byte == 0xff));
+        b.output[1..8193].fill(0);
+        let zero_start = stamp();
+        let mut zero_observed_nonzero = 0;
+        for _ in 0..512 {
+            zero_observed_nonzero += u64::from(core::hint::black_box(has_nonzero_byte(
+                core::hint::black_box(&b.output[1..8193]),
+            )));
+        }
+        let zero_ticks = stamp().wrapping_sub(zero_start);
+        assert_eq!(zero_observed_nonzero, 0);
+        b.output[8192] = 1;
+        let nonzero_start = stamp();
+        let mut nonzero_observed = 0;
+        for _ in 0..512 {
+            nonzero_observed += u64::from(core::hint::black_box(has_nonzero_byte(
+                core::hint::black_box(&b.output[1..8193]),
+            )));
+        }
+        let nonzero_ticks = stamp().wrapping_sub(nonzero_start);
+        assert_eq!(nonzero_observed, 512);
+        assert_eq!(b.output[0], 0xa6);
+        assert_eq!(b.output[8193], 0xa6);
+        b.output[1..8193].copy_from_slice(&b.pattern);
+        assert_eq!(&b.output[1..8193], &b.pattern);
+        // UART is outside all intervals. The successful poll includes validation and copy.
+        number(b"M6A:COST:PREPARE_VTSC:", prepare_ticks);
+        number(
+            b"M6A:COST:PUBLISH_VTSC:",
+            publish_end.wrapping_sub(publish_start),
+        );
+        number(b"M6A:COST:POLL_WAIT_VTSC:", wait_ticks);
+        number(b"M6A:COST:COMPLETION_VTSC:", completion_ticks);
+        number(b"M6A:COST:POLL_CALLS:", polls);
+        number(b"M6A:COST:COPY_ROUNDS:", 512);
+        number(b"M6A:COST:COPY_VTSC:", copy_ticks);
+        number(b"M6A:COST:SENTINEL_FILL_VTSC:", fill_ticks);
+        number(b"M6A:COST:ZERO_PREDICATE_VTSC:", zero_ticks);
+        number(b"M6A:COST:ZERO_OBSERVED_NONZERO:", zero_observed_nonzero);
+        number(b"M6A:COST:NONZERO_TAIL_PREDICATE_VTSC:", nonzero_ticks);
+        number(b"M6A:COST:NONZERO_TAIL_OBSERVED:", nonzero_observed);
     }
     pub fn exercise(mut d: Device, info: Discovery, mapped: [u64; 6], pages: [u64; 7]) -> Device {
         // SAFETY: Single serialized bootstrap before scheduling; no nested runtime borrow.

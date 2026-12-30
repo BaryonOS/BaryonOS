@@ -7,7 +7,7 @@ mod reply;
 #[cfg(all(target_arch = "x86_64", target_os = "none"))]
 pub use nieuw_os_catalog_client::NativeTransport;
 pub use nieuw_os_catalog_client::{Delivery, Transport, MAX_POLL_BUDGET};
-use nieuw_os_input_core::wire::{Look, Operation, Request, TAG};
+use nieuw_os_input_core::wire::{Look, Operation, Request, ANY_FOCUS, TAG};
 pub use nieuw_os_input_core::{CancelReason, Error as ServiceError, Event};
 use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
@@ -217,6 +217,9 @@ impl<T: Transport> Session<T> {
     pub fn cancel(&mut self) -> Result<(), RuntimeError> {
         self.close()
     }
+    /// One copy, not one per caller.
+    #[cold]
+    #[inline(never)]
     fn interrupted(
         &mut self,
         delivery: Delivery,
@@ -305,6 +308,7 @@ impl<T: Transport> Session<T> {
         }
         for _ in 0..self.budget {
             match self.transport.receive(self.binding.receive) {
+                Ok(message) if reply::is_wake(&message, self.binding) => {}
                 Ok(message) => {
                     let decoded = reply::decode(&message, self.binding, operation, id);
                     let cleanup = self.close_received_caps(&message);
@@ -347,6 +351,52 @@ impl<T: Transport> Session<T> {
             self.peek_operation = Operation::PeekLookFocus;
         }
         self
+    }
+
+    /// Before the app sleeps on this session's receive endpoint, after an empty peek: the
+    /// window compositor sends one message there when input waits, or a focus other than
+    /// `shown`. The next exchange takes that message away. `false` when nothing was asked,
+    /// so the app may sleep only shortly.
+    pub fn wake_me(&mut self, shown: Option<bool>) -> Result<bool, Error> {
+        if !self.closed && !self.peek_operation.is_window() {
+            return Ok(false);
+        }
+        self.wait(shown.map_or(ANY_FOCUS, u64::from))
+    }
+
+    /// `wake_me` for the window compositor itself, which the input service wakes when input
+    /// waits. No app may use it: a profile without the compositor does not know the request.
+    pub fn wake_compositor(&mut self) -> Result<bool, Error> {
+        self.wait(ANY_FOCUS)
+    }
+
+    fn wait(&mut self, focus: u64) -> Result<bool, Error> {
+        if self.closed {
+            return Err(Error::Closed);
+        }
+        if self.outstanding.is_some() {
+            return Ok(false);
+        }
+        let Some(next) = self.next_id.checked_add(1) else {
+            return Ok(false);
+        };
+        let request = Request {
+            operation: Operation::Wait,
+            id: self.next_id,
+            epoch: self.binding.epoch,
+            arg0: focus,
+            arg1: 0,
+        };
+        let sent = Outgoing::new(TAG, &request.encode())
+            .and_then(|outgoing| self.transport.send(self.binding.send, &outgoing));
+        match sent {
+            Ok(()) => {
+                self.next_id = next;
+                Ok(true)
+            }
+            Err(error) if error.is_again() => Ok(false),
+            Err(error) => Err(self.interrupted(Delivery::NotEnqueued, Some(error), None, None)),
+        }
     }
 
     pub fn peek(&mut self) -> Result<Peek, Error> {

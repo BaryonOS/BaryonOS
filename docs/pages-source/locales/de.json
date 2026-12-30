@@ -438,8 +438,8 @@
       "status": "ai-verified"
     },
     "topic.testing.summary": {
-      "text": "Wie Baryon OS getestet wird und was ein Testergebnis zeigt und was nicht.",
-      "source": "a59bae9d",
+      "text": "Was wurde mit welcher Version gemessen und was ist noch offen?",
+      "source": "00e912a3",
       "status": "ai-verified"
     },
     "group.project": {
@@ -1598,8 +1598,8 @@
       "status": "ai-verified"
     },
     "measure.scope": {
-      "text": "Der Test nutzte ein synthetisches Projekt von etwa 60 MB in einem Prototyp auf dem Hostsystem außerhalb von Baryon OS. Nach der Aufwärmphase folgten 15 Messungen.",
-      "source": "9291d184",
+      "text": "Der Test nutzte ein synthetisches Projekt von etwa 60 MB in einem Prototyp auf dem Hostsystem außerhalb von Baryon OS. Nach der Aufwärmphase folgten 15 Messungen. Die Apps nutzen diese schnellere Wiederherstellung noch nicht.",
+      "source": "9a65ed9b",
       "status": "ai-verified"
     },
     "measure.read": {
@@ -2153,8 +2153,8 @@
       "status": "ai-verified"
     },
     "study.resume": {
-      "text": "Vier Dokumente von gestern. Du wählst, welche wieder geöffnet werden, und der Zugriff wird erneut geprüft.",
-      "source": "f32cdd8e",
+      "text": "Du wählst aus, welche Teile des Ausstellungsprojekts du wieder öffnest. Das System prüft die Zugriffsrechte erneut.",
+      "source": "025a5919",
       "status": "ai-verified"
     },
     "study.sheets": {
@@ -2213,8 +2213,8 @@
       "status": "ai-verified"
     },
     "study.sum": {
-      "text": "Der Rechner bleibt neben deinem Dokument, während du einen Betrag prüfst.",
-      "source": "943d1361",
+      "text": "Die Anzeige steht auf 0. Es wurde noch keine Rechnung eingegeben.",
+      "source": "feb595e0",
       "status": "ai-verified"
     },
     "study.group": {

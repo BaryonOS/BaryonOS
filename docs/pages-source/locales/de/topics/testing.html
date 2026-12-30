@@ -1,11 +1,15 @@
-<!-- source: d3196357 status: ai-verified -->
+<!-- source: 132334b1 status: ai-verified -->
 <section class="visitor-example">
 <h2 id="example-2">Was belegt ein Bildschirmfoto?</h2>
-<p>Diese Aufnahme zeigt, dass die Testversion beide Fenster gleichzeitig anzeigen konnte. An einem Standbild lässt sich weder ablesen, wie schnell die Apps reagieren, noch was nach einem Stromausfall passiert. Um den Test zu wiederholen, brauchst du denselben Quellcodestand und dieselbe virtuelle Maschine. Der Test heißt <code>native-window-session-net</code>.</p>
+<p>Die Testversion zeigte Dateien und Rechner nebeneinander. Die Aufnahme entstand vor der ersten Eingabe. Sie zeigt weder die Reaktionszeit der Apps noch die Folgen eines Stromausfalls für deine Arbeit.</p>
 <!-- test capture -->
+<h3>Was geschah beim Öffnen des Menüs?</h3>
+<p>Bei Version <code>74c5c8d66</code> lief der Test <code>native-window-session-net</code> in QEMU 11.2.0 im hellen Design. Beim Öffnen des Menüs blitzte der Bildschirm zu oft auf. Der Test endete mit dem Statuscode <code>1</code>.</p>
 </section>
 <section class="visitor-example">
-<h2 id="example-1">Wiederhole den Vorgang</h2>
+<h2 id="example-1">Was zeigte der spätere Test?</h2>
+<p>In einem separaten Test der Version <a href="https://github.com/BaryonOS/BaryonOS/commit/d9351e63237906462ad1f0e4aae37147db192851">d9351e6323</a> bestanden alle 24 Szenen die Prüfung in QEMU mit KVM. Beim Wechsel zum hellen Design wurde der Grenzwert von drei Blitzen in einer Sekunde genau erreicht. Die <a href="https://github.com/BaryonOS/BaryonOS/pull/2221">Messergebnisse</a> zeigen die Anzahl pro Szene und Design. Auf anderen Computern können die Ergebnisse abweichen.</p>
+<h3>Wiederhole den Vorgang</h3>
 <p>Halte Version, Umgebung, Eingabe und erwartetes Ergebnis fest. Prüfe auch einen Fall, in dem der Vorgang abbrechen muss. Wiederhole den Test auf der vorgesehenen Hardware, bevor du Aussagen darüber triffst.</p>
 </section>
 

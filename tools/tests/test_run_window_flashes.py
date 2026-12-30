@@ -104,6 +104,96 @@ class FlashTests(unittest.TestCase):
         result = flashes.judge(frames)
         self.assertEqual((result["most_flashes_anywhere"], result["passed"]), (0, True))
 
+    def test_control_work_shares_the_capture_interval_without_catch_up_bursts(self):
+        class Camera:
+            now = 0.0
+
+            def advance(self, seconds):
+                self.now += seconds
+
+            def serial(self):
+                self.advance(0.002)
+
+            def frame(self):
+                self.advance(0.004)
+                return frame(BLACK)
+
+        camera = Camera()
+
+        inputs = []
+
+        def act(now, frames):
+            inputs.append(now)
+            camera.advance(0.080 if len(frames) == 2 else 0.015)
+
+        with patch.object(flashes.time, "monotonic", lambda: camera.now), \
+                patch.object(flashes.time, "sleep", camera.advance):
+            frames = flashes.Watched.photograph(camera, 0.25, act)
+
+        times = [at for at, _ in frames]
+        self.assertLess(times[-1], 0.25)
+        self.assertEqual(len(inputs), len(times))
+        self.assertAlmostEqual(times[1] - times[0], 1 / flashes.PHOTOS)
+        self.assertGreaterEqual(times[2] - times[1], 0.080)
+        self.assertAlmostEqual(times[3] - times[2], 1 / flashes.PHOTOS)
+        # The unchanged frames still expose the delay, even when the average passes.
+        result = flashes.judge(frames)
+        self.assertGreaterEqual(result["frames_per_second"], flashes.FEWEST)
+        self.assertEqual(result["longest_interval_ms"], 86.0)
+
+    def test_late_wakeup_counts_against_the_idle_scene_rate(self):
+        class Camera:
+            now = 0.0
+
+            def serial(self):
+                pass
+
+            def sleep(self, seconds):
+                self.now += seconds
+                if self.now > 1 / flashes.PHOTOS:
+                    self.now += 0.1
+
+            def frame(self):
+                return frame(BLACK)
+
+        camera = Camera()
+        with patch.object(flashes.time, "monotonic", lambda: camera.now), \
+                patch.object(flashes.time, "sleep", camera.sleep):
+            frames = flashes.Watched.photograph(camera, 0.08)
+
+        self.assertEqual(len(frames), 3)
+        self.assertAlmostEqual(frames[-1][0], 2 / flashes.PHOTOS + 0.1)
+        self.assertLess(flashes.judge(frames)["frames_per_second"], flashes.FEWEST)
+
+    def test_input_that_runs_past_the_scene_end_still_has_a_photo(self):
+        class Camera:
+            now = 0.0
+            colour = BLACK
+
+            def advance(self, seconds):
+                self.now += seconds
+
+            def serial(self):
+                pass
+
+            def frame(self):
+                return frame(self.colour)
+
+            def press(self, now, frames):
+                if len(frames) == 2:
+                    self.colour = WHITE
+                    self.advance(0.1)
+
+        camera = Camera()
+        with patch.object(flashes.time, "monotonic", lambda: camera.now), \
+                patch.object(flashes.time, "sleep", camera.advance):
+            frames = flashes.Watched.photograph(camera, 0.08, camera.press)
+
+        self.assertEqual(len(frames), 3)
+        self.assertEqual(frames[-1][1], flashes.measured(frame(WHITE)))
+        self.assertAlmostEqual(frames[-1][0], 1 / flashes.PHOTOS + 0.1)
+        self.assertLess(flashes.judge(frames)["frames_per_second"], flashes.FEWEST)
+
     def test_the_next_key_waits_until_the_last_one_is_seen(self) -> None:
         class Keyboard:
             sent: list = []

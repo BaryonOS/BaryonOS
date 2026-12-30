@@ -151,12 +151,14 @@ def run_native(example: Path, command: list[str], environment: dict, **details):
 def native_workspace(example: Path, environment: dict, features: str):
     """Keep local crate identities relative to a private, locked workspace."""
     parent = private_path(Path(os.environ.get("NOS_BUILD_DIR", ROOT / "build")))
+    # Serial profiles keep separate evidence directories. Anchor the remap
+    # path to their explicit private target so Cargo can reuse dependencies.
+    if "NOS_TARGET_DIR" in environment:
+        parent = private_path(Path(environment["NOS_TARGET_DIR"]))
     parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=parent) as tmp:
         staged = Path(tmp) / "workspace"
         stage(staged, example, sources(example, environment, features))
-        # Cargo fingerprints the workspace path in --remap-path-prefix. Only
-        # the three document apps need a common path for their shared target.
         if example.name in DOCUMENT_APPS:
             owner = parent / ("document-apps-" + source_hash(ROOT))
         elif example.name == "materiaal":
@@ -251,12 +253,16 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
         for suffix in ("stdout.txt", "stderr.txt", "json"):
             private_path(BUILD / ("logs/build-materiaal-" + package + "." + suffix))
     output.mkdir(parents=True, exist_ok=True)
-    built = set()
-    applications = []
-    extra_env = {}
-    for package, name, variable in specifications:
-        target = private_path(targets[package])
-        if package not in built:
+    parallel = False
+    if window_session and not {"CARGO_BUILD_JOBS", "CARGO_MAKEFLAGS", "MAKEFLAGS"}.intersection(os.environ):
+        try:
+            parallel = hasattr(os, "sched_getaffinity") and len(os.sched_getaffinity(0)) >= 4
+        except OSError:
+            pass  # Keep the serial build if the CPU allowance is unknown.
+
+    def compile_packages(packages):
+        for package in packages:
+            target = private_path(targets[package])
             command=[sys.executable, "-B", str(ROOT / "sdk/examples" / package / "build.py")]
             if package == "window-session" and auth: command.append("--auth-principal")
             if package == "window-session" and auth_tpm_test: command.append("--auth-tpm-test")
@@ -269,10 +275,30 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
             if package=="window-session" and fault_injection: command.append("--fault-injection")
             if package == "window-session" and session_preview: command.append("--session-preview")
             if save_conflict and package == "materiaal": command.append("--test-save-conflict")
-            run_logged(command,
-                       "build-materiaal-" + package,
-                       extra_env={"CARGO_TARGET_DIR": str(target)})
-            built.add(package)
+            env = {"CARGO_TARGET_DIR": str(target)}
+            if parallel:
+                env["CARGO_BUILD_JOBS"] = "2"
+            run_logged(command, "build-materiaal-" + package, extra_env=env)
+
+    if parallel:
+        from concurrent.futures import ThreadPoolExecutor
+        # Start the compositor alongside the services. If present, build
+        # the document apps first on its worker because they share a target.
+        # Join both workers before publishing any ELF.
+        together = DOCUMENT_APPS | {"window-session"}
+        with ThreadPoolExecutor(1) as pool:
+            other = pool.submit(compile_packages, [p for p in targets if p in together])
+            try:
+                compile_packages(p for p in targets if p not in together)
+            finally:
+                # Chain simultaneous failures so both build errors reach the log.
+                other.result()
+    else:
+        compile_packages(dict.fromkeys(package for package, _, _ in specifications))
+    applications = []
+    extra_env = {}
+    for package, name, variable in specifications:
+        target = private_path(targets[package])
         source = private_path(target / "x86_64-unknown-none/release" / name,
                               regular=True, cargo_output=True)
         destination = private_path(output / (name + ".elf"))

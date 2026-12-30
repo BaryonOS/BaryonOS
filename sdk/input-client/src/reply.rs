@@ -1,7 +1,7 @@
 //! Canonical INP1 application replies. No unsafe enum casts or hardware decode.
 use super::{Binding, Offer, ProtocolError, Reply, ServiceError};
 use nieuw_os_input_core::{
-    wire::{Look, Operation, REPLY, SIZE, TAG, VERSION},
+    wire::{Look, Operation, REPLY, SIZE, TAG, VERSION, WAKE_TAG},
     CancelReason, Event,
 };
 use nieuw_os_sdk_runtime::Received;
@@ -175,6 +175,13 @@ fn modifiers(bits: u16) -> KeyboardModifiers {
     }
 }
 
+/// It may stand before the answer that the app now waits for, also after another window size.
+pub(super) fn is_wake(message: &Received, binding: Binding) -> bool {
+    message.tag() == WAKE_TAG && message.sender() == binding.service_pid && message.cap_count() == 0
+}
+
+/// Not inlined: that costs an app with a fixed code budget about 400 bytes.
+#[inline(never)]
 pub(super) fn decode(
     message: &Received,
     binding: Binding,
@@ -626,6 +633,88 @@ mod tests {
                 assert!(themed(&bad).is_err());
             }
         }
+    }
+    #[test]
+    fn a_wake_message_is_skipped_and_never_taken_for_an_answer() {
+        use crate::{Outgoing, Peek, RuntimeError, Session, Transport};
+        extern crate alloc;
+        use alloc::collections::VecDeque;
+
+        /// Answers a peek with "empty", with this message in front of it.
+        #[derive(Default)]
+        struct Window {
+            queue: VecDeque<Received>,
+            front: Option<Received>,
+            sent: VecDeque<Request>,
+            full: bool,
+        }
+        impl Transport for Window {
+            fn send(&mut self, _: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
+                if self.full {
+                    return Err(RuntimeError::Kernel(-8));
+                }
+                let sent = Message::decode(message.as_bytes()).unwrap();
+                let request = Request::decode_window(&sent.data[..SIZE], binding().epoch).unwrap();
+                self.sent.push_back(request);
+                if request.operation.is_peek() {
+                    self.queue.extend(self.front.take());
+                    self.queue.push_back(message_of(request));
+                }
+                Ok(())
+            }
+            fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
+                Ok(self.queue.pop_front().unwrap())
+            }
+            fn yield_now(&mut self) -> Result<(), RuntimeError> {
+                panic!("unexpected retry")
+            }
+            fn close(&mut self, _: Handle) -> Result<(), RuntimeError> {
+                Ok(())
+            }
+        }
+        fn message_of(request: Request) -> Received {
+            let mut reply = response();
+            reply.data[..SIZE].copy_from_slice(&wire::response(request, 4, None));
+            Received::from_bytes(reply.encode(), SIZE as u64).unwrap()
+        }
+        let wake = |sender| {
+            let mut message = Message::new();
+            message.sender_pid = sender;
+            message.tag = WAKE_TAG;
+            Received::from_bytes(message.encode(), 0).unwrap()
+        };
+        let session = |front: Option<Received>| {
+            let window = Window {
+                front,
+                ..Window::default()
+            };
+            Session::new(window, binding(), 4)
+                .unwrap()
+                .with_window_look_focus()
+        };
+
+        let mut app = session(None);
+        assert_eq!(app.peek(), Ok(Peek::Empty));
+        assert_eq!(app.wake_me(Some(true)), Ok(true));
+        assert_eq!(app.wake_me(None), Ok(true));
+        app.transport.front = Some(wake(10));
+        assert_eq!(app.peek(), Ok(Peek::Empty));
+        let sent: alloc::vec::Vec<_> = app.transport.sent.iter().map(|r| (r.id, r.arg0)).collect();
+        assert_eq!(sent, [(1, 0), (2, 1), (3, wire::ANY_FOCUS), (4, 0)]);
+        app.transport.full = true;
+        assert_eq!(app.wake_me(None), Ok(false));
+
+        // Only the compositor wakes an app.
+        let mut other = session(Some(wake(11)));
+        assert!(other.peek().is_err());
+        assert!(other.is_closed());
+        // A session that peeks without the look has no compositor that would wake it.
+        let mut plain = Session::new(Window::default(), binding(), 4).unwrap();
+        assert_eq!(plain.wake_me(None), Ok(false));
+        assert!(plain.transport.sent.is_empty());
+        // The compositor is such a session, and asks the input service.
+        assert_eq!(plain.wake_compositor(), Ok(true));
+        assert_eq!(plain.transport.sent[0].arg0, wire::ANY_FOCUS);
     }
     #[test]
     fn appearance_carries_only_the_contrast_bit() {

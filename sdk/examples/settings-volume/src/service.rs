@@ -29,6 +29,7 @@
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("settings-service is only for the Baryon OS x86_64-unknown-none target");
 
+mod preferences;
 mod support;
 
 use nieuw_os_sdk_runtime::{
@@ -192,9 +193,11 @@ fn endpoint(offset: u64, step: u64) -> Handle {
 /// The channel of the authentication service.
 struct SignIn {
     link: u64,
+    auth: u64,
     from: Option<ReceiveEndpoint>,
     to: Option<SendEndpoint>,
     records: Records,
+    settlement: preferences::AuthSettlement,
 }
 impl SignIn {
     /// Takes at most one request, so the settings keep their turn. An unread request of a
@@ -209,12 +212,20 @@ impl SignIn {
             self.link = link;
             self.from = handle(88).map(ReceiveEndpoint::from_handle);
             self.to = handle(96).map(SendEndpoint::from_handle);
-            self.records.set_auth(support::word(104));
+            self.auth = support::word(104);
+            self.records.set_auth(self.auth);
+            self.settlement.rebind();
         }
         // A closed channel is one that the kernel is replacing.
         let Some(Ok(message)) = self.from.map(native::receive) else {
             return false;
         };
+        // The kernel can replace AUTH while volume I/O yields. Settle the old
+        // accepted operation and retain only its captured old reply endpoint.
+        let reply_to = self.to;
+        let trusted = message.sender() == self.auth
+            && message.cap_count() == 0
+            && message.tag() == records::TAG;
         let answer = self.records.handle(
             media,
             message.sender(),
@@ -222,13 +233,111 @@ impl SignIn {
             message.tag(),
             message.payload(),
         );
+        if trusted {
+            self.settlement
+                .observe(message.payload(), answer.as_ref().map(|body| &body[..]));
+        }
         if message.cap_count() != 0 {
             let _ = native::close_received_caps(&message);
         }
-        if let Some((to, body)) = self.to.zip(answer) {
+        if let Some((to, body)) = reply_to.zip(answer) {
             // One attempt: it waits for one answer at a time, so its queue has room.
             if let Ok(message) = Outgoing::new(records::TAG, &body) {
                 let _ = native::send(to, &message);
+            }
+        }
+        true
+    }
+}
+
+/// A separate private channel; each operation retains its captured old reply handle.
+struct Preferences {
+    binding: Option<nieuw_os_sdk_runtime::preferences::Binding>,
+    session: preferences::Session,
+}
+impl Preferences {
+    fn refresh(&mut self) {
+        use nieuw_os_sdk_runtime::preferences as wire;
+        let current = wire::Binding::read_with(320, support::word);
+        if current != self.binding {
+            self.session.bind(None);
+            self.binding = current;
+            self.session.bind(current.map(|b| (b.sequence, b.user)));
+        }
+    }
+    fn turn(
+        &mut self,
+        media: &mut VolumeMedia<Native>,
+        generation_ok: bool,
+        auth_ok: bool,
+    ) -> bool {
+        use nieuw_os_sdk_runtime::preferences as wire;
+        self.refresh();
+        let Some(binding) = self.binding else {
+            return false;
+        };
+        let Ok(message) = native::receive(binding.receive) else {
+            return false;
+        };
+        let caps = message.cap_count() != 0;
+        if caps {
+            let _ = native::close_received_caps(&message);
+        }
+        if caps || message.sender() != binding.peer_pid || message.tag() != wire::TAG {
+            return true;
+        }
+        let Ok(frame) = wire::Frame::decode(message.payload()) else {
+            return true;
+        };
+        if frame.status != 0 || frame.revision != 0 || frame.epoch != binding.sequence {
+            return true;
+        }
+        let op = match frame.op {
+            wire::READ => preferences::Op::Read,
+            wire::BEGIN => preferences::Op::Begin,
+            wire::PART => preferences::Op::Part,
+            wire::COMMIT => preferences::Op::Commit,
+            _ => return true,
+        };
+        let settled = preferences::system_settled(media, generation_ok, auth_ok);
+        let result = self.session.handle(
+            &mut preferences::Volume(media),
+            preferences::Request {
+                op,
+                id: frame.id,
+                epoch: frame.epoch,
+                expected: frame.expected,
+                total: frame.total as usize,
+                offset: frame.offset as usize,
+                data: frame.data,
+            },
+            settled,
+        );
+        let status = match &result {
+            Ok(answer) if answer.staged => wire::STAGED,
+            Ok(_) => wire::OK,
+            Err(preferences::Fault::Invalid) => wire::INVALID,
+            Err(preferences::Fault::Unavailable) => wire::UNAVAILABLE,
+            Err(preferences::Fault::Unknown) => wire::UNKNOWN,
+            Err(preferences::Fault::Full) => wire::FULL,
+            Err(preferences::Fault::Stale) => wire::STALE,
+            Err(preferences::Fault::Busy) => wire::BUSY,
+        };
+        let reply = wire::Frame {
+            status,
+            revision: result.as_ref().map_or(0, |answer| answer.revision),
+            total: result
+                .as_ref()
+                .map_or(frame.total, |answer| answer.total as u64),
+            data: result
+                .as_ref()
+                .map_or(&[], |answer| &answer.data[..answer.length]),
+            ..frame
+        };
+        if let Ok(bytes) = reply.encode() {
+            if let Ok(message) = Outgoing::new(wire::TAG, &bytes) {
+                // Never wait behind a UI that stopped draining. No retry through a new binding.
+                let _ = native::send(binding.send, &message);
             }
         }
         true
@@ -281,13 +390,21 @@ fn run() -> ! {
         ),
         compositor,
     );
+    let lost = service.is_readable() && service.media_mut().change_lost();
+    service.set_change_lost(lost);
     let mut from = ReceiveEndpoint::from_handle(endpoint(72, 5));
     let mut to = SendEndpoint::from_handle(endpoint(80, 6));
     let mut sign_in = SignIn {
         link: 0,
+        auth: 0,
         from: None,
         to: None,
         records: Records::new(0),
+        settlement: preferences::AuthSettlement::default(),
+    };
+    let mut preferences = Preferences {
+        binding: None,
+        session: preferences::Session::new(),
     };
     let mut reports = nieuw_os_settings_volume_example::incidents::Reports::default();
     let publish_counts = |(stored, lost)| {
@@ -297,6 +414,7 @@ fn run() -> ! {
     support::put(40, 1);
     loop {
         tick();
+        preferences.refresh();
         if support::word(192) != link {
             link = support::word(192);
             from = ReceiveEndpoint::from_handle(endpoint(72, 5));
@@ -314,6 +432,8 @@ fn run() -> ! {
             storage = now;
             if let Some((pid, send, receive)) = now.there {
                 service.set_media(media(now.epoch(), pid, send, receive, true));
+                let lost = service.is_readable() && service.media_mut().change_lost();
+                service.set_change_lost(lost);
                 reports.reconnect(service.media_mut());
                 publish_counts(reports.counts());
             }
@@ -339,6 +459,13 @@ fn run() -> ! {
                 if let Some(body) = answer {
                     reply(to, &body);
                 }
+                // One private request after SET1; AUTH keeps its turn first.
+                if !busy {
+                    let generation_ok = service.generation().is_ok();
+                    let auth_ok = sign_in.settlement.settled()
+                        && !(storage.configured() && storage.there.is_none());
+                    let _ = preferences.turn(service.media_mut(), generation_ok, auth_ok);
+                }
             }
             // The settings go first: the log only uses time without a request.
             Err(error)
@@ -356,6 +483,12 @@ fn run() -> ! {
                     reports.append(service.media_mut(), number, incident(number), now);
                     publish_counts(reports.counts());
                 } else if !busy {
+                    let generation_ok = service.generation().is_ok();
+                    let auth_ok = sign_in.settlement.settled()
+                        && !(storage.configured() && storage.there.is_none());
+                    if preferences.turn(service.media_mut(), generation_ok, auth_ok) {
+                        continue;
+                    }
                     // A rebind closes this endpoint and ends the wait with an error.
                     let next = native::monotonic_ticks().map_or(0, |now| now.saturating_add(1));
                     if native::ipc_wait(&[WaitCondition::receive(from)], next).is_err() {

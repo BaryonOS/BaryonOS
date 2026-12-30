@@ -49,8 +49,52 @@ struct State {
     logical_bytes: usize,
     writes: Vec<Vec<u8>>,
     flushes: usize,
+    clock: i64,
+    step: i64,
+    /// Looks at the clock before it moves by one step.
+    looks_for_step: usize,
+    /// Milliseconds that the controller needs for a command, for a stop and for the first frame.
+    command_ms: i64,
+    stop_ms: i64,
+    ready_ms: i64,
+    due: Vec<(i64, Event)>,
+    looks: usize,
+    /// PxTFD shows a device fault after the command.
+    fault_at_end: bool,
+    /// Change the received frames after a good end.
+    frames: Option<fn(&mut [u8; 4096])>,
+}
+#[derive(Clone, Copy)]
+enum Event {
+    Command,
+    /// PxCMD without the running bits of the stopped engine.
+    Stopped(u32),
+    Ready,
 }
 impl State {
+    fn after(&mut self, wait: i64, event: Event) {
+        if wait == 0 {
+            self.happen(event);
+        } else {
+            self.due.push((self.clock + wait, event));
+        }
+    }
+    fn happen(&mut self, event: Event) {
+        match event {
+            Event::Command => self.complete(),
+            Event::Stopped(running) => *self.regs.get_mut(&0x118).unwrap() &= !running,
+            Event::Ready => {
+                let signature = if self.mode == Mode::ColdAtapi {
+                    0xeb14_0101
+                } else {
+                    0x101
+                };
+                self.regs.insert(0x124, signature);
+                // A device fault from before the first command does not say that it is busy.
+                self.regs.insert(0x120, 0x170);
+            }
+        }
+    }
     fn mutate(&mut self, entry: String) -> bool {
         self.mutations += 1;
         self.trace.push(entry);
@@ -70,6 +114,7 @@ impl State {
             assert_eq!(&self.pages[0][..4], &[flags, 0, 1, 0]);
             u32::from_le_bytes(self.pages[2][140..144].try_into().unwrap()) as usize + 1
         };
+        self.regs.insert(0x120, 0x50);
         assert!(n <= 4096);
         match opcode {
             0xec => {
@@ -103,15 +148,29 @@ impl State {
             n as u32
         };
         self.pages[0][4..8].copy_from_slice(&count.to_le_bytes());
-        self.pages[1][0x40] = 0x34;
+        // AHCI 1.3.1 sections 5.3.9 and 5.6.3.3: PIO data-in ends without a register frame.
+        // PIO Setup: device to host, interrupt, DRQ set at first and clear at the end.
+        if opcode == 0xec {
+            self.pages[1][0x20..0x24].copy_from_slice(&[0x5f, 0x60, 0x58, 0]);
+            self.pages[1][0x2f] = 0x50;
+            self.pages[1][0x30..0x32].copy_from_slice(&512u16.to_le_bytes());
+        } else {
+            self.pages[1][0x40..0x44].copy_from_slice(&[0x34, 0x40, 0x50, 0]);
+        }
         if self.mode == Mode::Fis {
             self.pages[1][0x42] = 1;
+        }
+        if let Some(change) = self.frames {
+            change(&mut self.pages[1]);
         }
         if self.mode == Mode::Status {
             self.regs.insert(0x110, 1 << 30);
         }
         if self.mode == Mode::Sact {
             self.regs.insert(0x134, 1);
+        }
+        if self.fault_at_end {
+            self.regs.insert(0x120, 0x70);
         }
         self.regs.insert(0x138, 0);
         if self.mode == Mode::CompletionDecode {
@@ -184,28 +243,30 @@ impl Access for Fake {
         if matches!(off, 0x110 | 0x130) {
             s.regs.insert(off, 0);
         } else if off == 0x118 {
+            let before = s.regs.get(&off).copied().unwrap_or(0);
             let mut cmd = v & !0xc000;
-            if v & 1 != 0 || s.mode == Mode::StopCr {
-                cmd |= 1 << 15;
-            }
-            if v & 0x10 != 0 || s.mode == Mode::StopFr {
-                cmd |= 1 << 14;
+            for (start, running, stuck) in
+                [(1, 1 << 15, Mode::StopCr), (0x10, 1 << 14, Mode::StopFr)]
+            {
+                if v & start != 0 || s.mode == stuck {
+                    cmd |= running;
+                } else if before & running != 0 && s.stop_ms != 0 {
+                    cmd |= running;
+                    let wait = s.stop_ms;
+                    s.after(wait, Event::Stopped(running));
+                }
             }
             s.regs.insert(off, cmd);
             if v & 0x10 != 0 && matches!(s.mode, Mode::ColdReady | Mode::ColdAtapi) {
-                let signature = if s.mode == Mode::ColdAtapi {
-                    0xeb14_0101
-                } else {
-                    0x101
-                };
-                s.regs.insert(0x124, signature);
-                s.regs.insert(0x120, 0);
+                let wait = s.ready_ms;
+                s.after(wait, Event::Ready);
             }
         } else {
             s.regs.insert(off, v);
         }
         if off == 0x138 && v == 1 {
-            s.complete();
+            let wait = s.command_ms;
+            s.after(wait, Event::Command);
         }
         true
     }
@@ -254,6 +315,19 @@ impl Access for Fake {
             }
         }
     }
+    fn now_ms(&mut self) -> u64 {
+        let mut s = self.state.borrow_mut();
+        s.looks += 1;
+        if s.looks.is_multiple_of(s.looks_for_step) {
+            s.clock += s.step;
+        }
+        let now = s.clock;
+        while let Some(at) = s.due.iter().position(|(due, _)| *due <= now) {
+            let (_, event) = s.due.remove(at);
+            s.happen(event);
+        }
+        now as u64
+    }
 }
 fn device() -> PciDeviceDescriptor {
     PciDeviceDescriptor {
@@ -301,6 +375,16 @@ fn model() -> (Fake, Rc<RefCell<State>>, Rc<Cell<usize>>) {
         logical_bytes: 512,
         writes: vec![],
         flushes: 0,
+        clock: 5_000_000,
+        step: 1,
+        looks_for_step: 1,
+        command_ms: 0,
+        stop_ms: 0,
+        ready_ms: 0,
+        due: vec![],
+        looks: 0,
+        fault_at_end: false,
+        frames: None,
     }));
     let drops = Rc::new(Cell::new(0));
     (
@@ -810,4 +894,230 @@ fn late_decode_loss_after_stop_does_not_make_zero_mmio_a_stop_proof() {
 #[test]
 fn late_reset_after_stop_does_not_make_zero_mmio_a_stop_proof() {
     late_stop_fault(Mode::LateReset);
+}
+
+#[test]
+fn identify_ends_with_a_pio_setup_frame_and_no_register_frame() {
+    let (a, state, _) = model();
+    let mut r = attach(a);
+    assert_eq!(r.identify().unwrap().sectors(), 1024);
+    assert_eq!(state.borrow().pages[1][0x20], 0x5f);
+    assert_eq!(state.borrow().pages[1][0x40..0x54], [0; 20]);
+    let mut out = [0; 512];
+    r.read(0, 1, &mut out).unwrap();
+    assert_eq!(out, [0x6a; 512]);
+    assert!(r.finish().is_ok());
+}
+#[test]
+fn identify_accepts_the_extra_register_frame_of_an_emulated_controller() {
+    let emulated: fn(&mut [u8; 4096]) = |f| {
+        f[0x21] = 0x40; // No direction,
+        f[0x2f] = 0x58; // and DRQ still set in E_Status.
+        f[0x40..0x44].copy_from_slice(&[0x34, 0, 0x50, 0]);
+    };
+    let (a, state, _) = model();
+    state.borrow_mut().frames = Some(emulated);
+    assert!(attach(a).identify().is_ok());
+}
+#[test]
+fn a_wrong_or_missing_frame_ends_no_command() {
+    let bad_pio: [fn(&mut [u8; 4096]); 22] = [
+        |f| f[0x20..0x34].fill(0),
+        |f| f[0x20] = 0x34,
+        |f| f[0x20] = 0x41,
+        |f| f[0x21] |= 1,
+        |f| f[0x21] &= !0x20,
+        |f| f[0x22] |= 1,
+        |f| f[0x22] |= 0x80,
+        |f| f[0x23] = 4,
+        |f| f[0x2f] |= 1,
+        |f| f[0x2f] |= 8,
+        |f| f[0x2f] |= 0x80,
+        |f| f[0x31] = 0,
+        |f| f[0x30] = 1,
+        // Only a register frame, as after a DMA command.
+        |f| {
+            f[0x20..0x34].fill(0);
+            f[0x40..0x44].copy_from_slice(&[0x34, 0x40, 0x50, 0]);
+        },
+        // A register frame with an error after a good PIO Setup frame.
+        |f| f[0x40..0x44].copy_from_slice(&[0x34, 0x40, 0x51, 4]),
+        |f| f[0x40..0x44].copy_from_slice(&[0x34, 0x40, 0x58, 0]),
+        |f| f[0x40] = 0x5f,
+        // Something in the place of a register frame is not "no frame".
+        |f| f[0x40..0x44].copy_from_slice(&[0, 0x40, 0x51, 4]),
+        |f| f[0x53] = 1,
+        // Device fault without an error bit.
+        |f| f[0x22] |= 0x20,
+        |f| f[0x2f] |= 0x20,
+        |f| f[0x40..0x44].copy_from_slice(&[0x34, 0x40, 0x70, 0]),
+    ];
+    for (case, change) in bad_pio.into_iter().enumerate() {
+        let (a, state, drops) = model();
+        let mut r = attach(a);
+        state.borrow_mut().frames = Some(change);
+        assert_eq!(r.identify(), Err(Error::Status), "case {case}");
+        state.borrow_mut().frames = None;
+        assert_eq!(r.identify(), Err(Error::Uncertain));
+        drop(r);
+        assert_eq!(drops.get(), 0);
+    }
+    let bad_dma: [fn(&mut [u8; 4096]); 7] = [
+        |f| f[0x40..0x54].fill(0),
+        // A PIO Setup frame does not end a DMA command.
+        |f| {
+            f[0x40..0x54].fill(0);
+            f[0x20..0x24].copy_from_slice(&[0x5f, 0x60, 0x58, 0]);
+            f[0x2f] = 0x50;
+            f[0x31] = 2;
+        },
+        |f| f[0x41] |= 1,
+        |f| f[0x42] |= 8,
+        |f| f[0x42] |= 0x80,
+        |f| f[0x43] = 4,
+        |f| f[0x42] |= 0x20,
+    ];
+    for (case, change) in bad_dma.into_iter().enumerate() {
+        let (a, state, _) = model();
+        let mut r = attach(a);
+        r.identify().unwrap();
+        state.borrow_mut().frames = Some(change);
+        let mut out = [0xcc; 512];
+        assert_eq!(r.read(0, 1, &mut out), Err(Error::Status), "case {case}");
+        assert_eq!(out, [0xcc; 512]);
+    }
+}
+#[test]
+fn a_device_fault_never_reports_a_flush_or_a_write_as_done() {
+    for in_register in [false, true] {
+        for flush in [false, true] {
+            let (a, state, _) = model();
+            state.borrow_mut().authorized = true;
+            state.borrow_mut().flush_supported = true;
+            let mut w = writer(a);
+            if in_register {
+                state.borrow_mut().fault_at_end = true;
+            } else {
+                state.borrow_mut().frames = Some(|f| f[0x42] = 0x70);
+            }
+            let result = if flush {
+                w.flush()
+            } else {
+                w.write(0, 1, &[1; 512])
+            };
+            assert_eq!(result, Err(WriteError::Uncertain(Error::Status)));
+        }
+    }
+}
+#[test]
+fn a_disk_that_announced_itself_before_fis_reception_is_not_refused() {
+    // AHCI 1.3.1 sections 5.3.2.4, 5.3.2.7 and 5.3.2.8.
+    for signature in [u32::MAX, 0x101] {
+        for task in [0x80, 0xff] {
+            let (a, state, _) = model();
+            {
+                let mut s = state.borrow_mut();
+                s.mode = Mode::ColdReady;
+                s.ready_ms = 100;
+                s.regs.insert(0x124, signature);
+                s.regs.insert(0x120, task);
+            }
+            assert!(attach(a).identify().is_ok());
+        }
+    }
+    // Another kind of device and an error stay refused before any change.
+    for (signature, task) in [(0xeb14_0101, 0x80), (0x101, 0x51)] {
+        let (a, state, _) = model();
+        state.borrow_mut().regs.insert(0x124, signature);
+        state.borrow_mut().regs.insert(0x120, task);
+        assert!(matches!(
+            Reader::attach(a, device(), 0),
+            Err(InitError::Refused(Error::Preflight, _))
+        ));
+        assert_eq!(state.borrow().mutations, 0);
+    }
+}
+#[test]
+fn a_wait_ends_by_time_and_not_by_the_number_of_looks() {
+    // A slow disk that is asked every millisecond, and one that is asked very often.
+    for (wait, ok) in [(5_000, true), (29_990, true), (30_010, false)] {
+        let (a, state, _) = model();
+        let mut r = attach(a);
+        r.identify().unwrap();
+        state.borrow_mut().command_ms = wait;
+        let looks = state.borrow().looks;
+        let mut out = [0; 512];
+        let result = r.read(0, 1, &mut out);
+        assert_eq!(result, if ok { Ok(()) } else { Err(Error::Timeout) });
+        assert!(state.borrow().looks - looks > 1024);
+    }
+    let (a, state, _) = model();
+    let mut r = attach(a);
+    r.identify().unwrap();
+    state.borrow_mut().command_ms = 5;
+    state.borrow_mut().looks_for_step = 10_000;
+    r.read(0, 1, &mut [0; 512]).unwrap();
+    // ATA8-ACS section 7.15: a flush may take longer than 30 seconds.
+    for (wait, ok) in [(45_000, true), (60_010, false)] {
+        let (a, state, _) = model();
+        state.borrow_mut().authorized = true;
+        state.borrow_mut().flush_supported = true;
+        let mut w = writer(a);
+        state.borrow_mut().command_ms = wait;
+        let expected = if ok {
+            Ok(())
+        } else {
+            Err(WriteError::Uncertain(Error::Timeout))
+        };
+        assert_eq!(w.flush(), expected);
+    }
+    // AHCI 1.3.1 section 10.1.2: at least 500 ms for each engine.
+    for (wait, ok) in [(499, true), (510, false)] {
+        let (a, state, _) = model();
+        let r = attach(a);
+        state.borrow_mut().stop_ms = wait;
+        match r.finish() {
+            Ok(_) => assert!(ok),
+            Err((error, _)) => assert!(!ok && error == Error::Timeout),
+        }
+    }
+    for (wait, ok) in [(35_000, true), (40_010, false)] {
+        let (a, state, _) = model();
+        {
+            let mut s = state.borrow_mut();
+            s.mode = Mode::ColdReady;
+            s.ready_ms = wait;
+            s.regs.insert(0x124, u32::MAX);
+            s.regs.insert(0x120, 0x7f);
+        }
+        match Reader::attach(a, device(), 0) {
+            Ok(_) => assert!(ok),
+            Err(InitError::Retained(error, _)) => assert!(!ok && error == Error::Timeout),
+            Err(_) => panic!("a cold port is not refused"),
+        }
+    }
+}
+#[test]
+fn a_caller_that_was_held_up_looks_once_more_and_a_clock_that_runs_back_ends_the_wait() {
+    let (a, state, _) = model();
+    let mut r = attach(a);
+    r.identify().unwrap();
+    state.borrow_mut().command_ms = 10;
+    state.borrow_mut().step = 100_000;
+    let mut out = [0; 512];
+    r.read(0, 1, &mut out).unwrap();
+    assert_eq!(out, [0x6a; 512]);
+    state.borrow_mut().step = -1;
+    assert_eq!(r.read(0, 1, &mut out), Err(Error::Timeout));
+}
+#[test]
+fn a_clock_that_stands_still_ends_the_wait() {
+    let (a, state, drops) = model();
+    let mut r = attach(a);
+    r.identify().unwrap();
+    state.borrow_mut().mode = Mode::Timeout;
+    state.borrow_mut().step = 0;
+    assert_eq!(r.read(0, 1, &mut [0; 512]), Err(Error::Timeout));
+    drop(r);
+    assert_eq!(drops.get(), 0);
 }

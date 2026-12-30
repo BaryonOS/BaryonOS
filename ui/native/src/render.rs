@@ -141,6 +141,7 @@ pub struct Layout {
     /// Material "Recent verwijderd" button in the bottom-right corner of the
     /// list area, so it reads after the rows and paging (FR-O03 Tab order).
     pub recently_deleted: Rect,
+    pub(crate) documents: Rect,
     width: u32,
     height: u32,
     content_left: u32,
@@ -323,6 +324,12 @@ impl Layout {
                 width: modal.width - 2 * d::PANEL_INSET,
                 height: d::DIALOG_BUTTON_HEIGHT,
             },
+            documents: Rect {
+                x: width - d::PAD - 3 * d::ICON_BUTTON - 2 * d::BUTTON_GAP,
+                y: if compact { 4 } else { 20 },
+                width: d::ICON_BUTTON,
+                height: d::ICON_BUTTON,
+            },
             recently_deleted: Rect {
                 x: width - d::PAD - if width >= 560 { 168 } else { 104 },
                 y: height - if compact { 36 } else { 60 } - d::BUTTON_HEIGHT,
@@ -344,10 +351,25 @@ impl Layout {
             let column = (width - 3 * inset) * 6 / 11;
             let right = inset + column;
             let gap = files::NAV_GAP;
-            let size = files::TARGET;
+            let grow = if height >= 480 {
+                (layout.line_height() - d::LINE_HEIGHT) * 2 / 3
+            } else {
+                0
+            };
+            let size = files::TARGET + grow;
+            layout.recently_deleted.height += grow;
+            layout.recently_deleted.y -= grow;
+            layout.recently_deleted.width += grow * 5;
+            layout.recently_deleted.x -= grow * 5;
             let top = files::TOP;
             layout.detail_x = Some(right + inset);
             layout.content_left = inset + files::LIST_PAD;
+            layout.documents = Rect {
+                x: inset,
+                y: top,
+                width: 152 + grow * 8,
+                height: size,
+            };
             layout.status.x = inset;
             layout.status.width = width - inset - d::PAD;
             layout.list_next = Rect {
@@ -362,12 +384,12 @@ impl Layout {
             };
             // Keep the search and project controls after New and Refresh,
             // in the same row as their Tab and semantic traversal.
-            let header = top + size + files::SECTION_GAP;
+            let header = top + size + files::SECTION_GAP - grow / 2;
             let field_x = right + inset;
             layout.filter = Rect {
-                x: width - inset - 116,
+                x: width - inset - 116 - grow * 3,
                 y: header,
-                width: 116,
+                width: 116 + grow * 3,
                 height: size,
             };
             layout.search = Rect {
@@ -389,7 +411,7 @@ impl Layout {
                 width: new_width,
                 height: size,
             };
-            layout.list_top = header + size + files::TOP + files::LIST_PAD;
+            layout.list_top = header + size + files::TOP + files::LIST_PAD - grow / 2;
         }
         layout
     }
@@ -450,6 +472,17 @@ impl Layout {
             width: half,
             height: d::DIALOG_BUTTON_HEIGHT,
         };
+        if screen == Screen::History {
+            let available = panel.width - 2 * (d::PANEL_INSET + d::BUTTON_GAP);
+            let side = available * 3 / 10;
+            layout.form_cancel.width = side;
+            layout.form_confirm.x = layout.form_cancel.x + side + d::BUTTON_GAP;
+            layout.form_confirm.width = available - 2 * side;
+            layout.form_restore = Rect {
+                x: layout.form_confirm.x + layout.form_confirm.width + d::BUTTON_GAP,
+                ..layout.form_cancel
+            };
+        }
         if screen == Screen::Deleted {
             // Two-row footer: the selection's actions, then Terug at full width.
             layout.form_restore = Rect {
@@ -548,6 +581,19 @@ impl Layout {
             height: d::ROW_HEIGHT,
         }
     }
+    // Split the entire track into adjacent targets, including the spaces
+    // between buttons. Conflict actions keep their independent two slots.
+    pub(crate) fn history_target(&self, at: usize, count: usize) -> Rect {
+        let mut r = self.history_slot(1);
+        let width = self.workspace_panel.width - 2 * d::PANEL_INSET;
+        let edge = |i: usize| width * i as u32 / count as u32;
+        r.x += edge(at);
+        r.width = edge(at + 1) - edge(at);
+        if self.height >= 360 && count > 1 {
+            r.height = self.preview.y - r.y;
+        }
+        r
+    }
     pub(crate) fn for_workspace(viewport: Viewport, screen: Screen, deleted: usize) -> Self {
         let mut layout = Self::for_screen(viewport, screen);
         if screen == Screen::Deleted && deleted > layout.deleted_rows() {
@@ -644,9 +690,19 @@ impl Layout {
     pub fn rows(&self) -> usize {
         ((self.editor.height.saturating_sub(32)) / self.line_height()).max(1) as usize
     }
+    fn heading_width(&self) -> u32 {
+        if self.detail_x.is_some() {
+            self.new.x - self.content_left - files::NAV_GAP
+        } else {
+            self.documents.x - self.content_left - d::BUTTON_GAP
+        }
+    }
     fn row_metrics(&self) -> (u32, u32) {
         if self.detail_x.is_some() {
-            (files::ROW_HEIGHT, files::LIST_GAP)
+            (
+                files::ROW_HEIGHT + 2 * (self.documents.height - files::TARGET),
+                files::LIST_GAP,
+            )
         } else {
             (64, 8)
         }
@@ -655,10 +711,28 @@ impl Layout {
         let (height, gap) = self.row_metrics();
         ((self.list_bottom.saturating_sub(self.list_top) + gap) / (height + gap)).max(1) as usize
     }
-    pub(crate) fn detail_index(&self, focus: Focus, scroll: usize) -> Option<usize> {
-        self.detail_x?;
+    pub(crate) fn detail_index(
+        &self,
+        focus: Focus,
+        scroll: usize,
+        workspace: &crate::workspace::Workspace,
+        objects: &[ListEntry],
+    ) -> Option<usize> {
+        // With no side pane only the focused search result has inline details.
         let index = match focus {
-            Focus::Object(i) | Focus::FileVersions(i) | Focus::FileOpen(i) => i,
+            Focus::Object(i) if workspace.query_len != 0 => i,
+            _ if self.detail_x.is_none() => return None,
+            // Keep the action target when Tab moves to the footer. A new list
+            // without a prior detail still starts at the first visible row.
+            Focus::RecentlyDeleted => match &workspace.file_detail {
+                Some((object, revision, ..)) => objects
+                    .iter()
+                    .position(|row| row.object == *object && row.revision == *revision)?,
+                None => scroll,
+            },
+            Focus::Object(i) | Focus::FileVersions(i) | Focus::FileOpen(i) | Focus::FileRead(i) => {
+                i
+            }
             _ => scroll,
         };
         (scroll..scroll.saturating_add(self.list_rows()))
@@ -680,9 +754,10 @@ impl Layout {
         {
             return None;
         }
-        let index = self.detail_index(view.focus, view.list_scroll)?;
+        let index =
+            self.detail_index(view.focus, view.list_scroll, view.workspace, view.objects)?;
         let row = view.objects.get(index)?;
-        if let Some((object, revision, _)) = &view.workspace.file_detail {
+        if let Some((object, revision, _, _)) = &view.workspace.file_detail {
             if *object != row.object || *revision != row.revision {
                 return None;
             }
@@ -690,11 +765,33 @@ impl Layout {
         Some((index, row))
     }
 
-    /// Both actions belong to the same visible snapshot as the detail value.
+    // Only the matching clean draft may supply text, in either column.
+    fn excerpt<'a>(&self, view: &View<'a>, index: usize) -> Option<&'a str> {
+        if matches!(view.workspace.file_detail, Some((_, _, _, true)))
+            && view.can_inspect
+            && !view.protected
+            && !view.document_dirty
+            && !view.saving
+        {
+            let (selected, row) = self.detail(view)?;
+            if selected == index && row.revision == view.revision {
+                return view.contents;
+            }
+        }
+        None
+    }
+
+    fn detail_text<'a>(&self, view: &View<'a>) -> Option<(usize, &'a str)> {
+        let (_, _, text, _) = view.workspace.file_detail.as_ref()?;
+        Some((self.detail(view)?.0, text.as_str()))
+    }
+
+    /// All actions belong to the same visible snapshot as the detail value.
     /// Each reads after the last visible row overlapping its vertical band.
-    pub(crate) fn file_actions(&self, view: View<'_>) -> Option<[FileAction; 2]> {
+    pub(crate) fn file_actions(&self, view: &View<'_>) -> Option<[FileAction; 3]> {
+        let divider = self.detail_x?;
         view.workspace.file_detail.as_ref()?;
-        let (index, row) = self.detail(&view)?;
+        let (index, row) = self.detail(view)?;
         if matches!(row.revision, 0 | u64::MAX) {
             return None;
         }
@@ -706,12 +803,19 @@ impl Layout {
         .measure(UI.fs_view_versions())
         .div_ceil(self.scale.factor());
         let versions = Rect {
-            x: self.detail_left(self.detail_x?),
+            x: self.detail_left(divider),
             y: self.object(1).y + files::DETAIL_PAD,
-            width: 130.max(43 + label),
-            height: files::TARGET,
+            width: (130.max(43 + label) + 8 * (self.documents.height - files::TARGET))
+                .min(self.width - self.detail_left(divider) - self.documents.x),
+            height: self.documents.height,
         };
         let last = (view.list_scroll + self.list_rows()).min(view.objects.len()) - 1;
+        let open = Rect {
+            y: versions.y + versions.height + files::DETAIL_PAD,
+            width: 118 + (self.documents.height - files::TARGET),
+            ..versions
+        };
+        let after = (view.list_scroll + 2).min(last);
         Some([
             FileAction {
                 focus: Focus::FileVersions(index),
@@ -720,12 +824,16 @@ impl Layout {
             },
             FileAction {
                 focus: Focus::FileOpen(index),
+                bounds: open,
+                after,
+            },
+            FileAction {
+                focus: Focus::FileRead(index),
                 bounds: Rect {
-                    y: versions.y + versions.height + files::DETAIL_PAD,
-                    width: 118,
-                    ..versions
+                    x: open.x + open.width + files::DETAIL_PAD,
+                    ..open
                 },
-                after: (view.list_scroll + 2).min(last),
+                after,
             },
         ])
     }
@@ -771,7 +879,7 @@ pub struct Frame<'a> {
     status: (&'a str, Rect),
     view: View<'a>,
     layout: Layout,
-    file_actions: Option<[FileAction; 2]>,
+    file_actions: Option<[FileAction; 3]>,
     rows: [Option<(usize, usize)>; MAX_TEXT_ROWS],
     caret: text::VisualPosition,
 }
@@ -881,7 +989,7 @@ impl<'a> Frame<'a> {
             status: ("", layout.status),
             view,
             layout,
-            file_actions: layout.file_actions(view),
+            file_actions: layout.file_actions(&view),
             rows: [None; MAX_TEXT_ROWS],
             caret: text::VisualPosition::default(),
         };
@@ -1031,6 +1139,21 @@ impl<'a> Frame<'a> {
         self.layout
     }
 
+    // Pixels and accessibility must stop at exactly the same visible row.
+    #[inline(never)]
+    fn visible_file(&self, index: usize) -> Option<(&'a ListEntry, Rect, &'a str)> {
+        let entry = self.view.objects.get(index)?;
+        let offset = index - self.view.list_scroll;
+        if offset >= self.layout.list_rows() {
+            return None;
+        }
+        let bounds = self.layout.object(offset);
+        if bounds.y + bounds.height > self.layout.list_bottom {
+            return None;
+        }
+        Some((entry, bounds, readable(entry.name.get(..entry.name_length))))
+    }
+
     /// Produces tightly packed canonical 0x00RRGGBB pixels. Everything after
     /// rect.width*rect.height in `out` remains unchanged, including on errors.
     pub fn render_tile(&self, x: u32, y: u32, out: &mut [u32]) -> Result<Rect, Error> {
@@ -1061,6 +1184,7 @@ impl<'a> Frame<'a> {
             return Err(Error::Buffer);
         }
         let mut paint = Paint {
+            percent: 100,
             colors,
             high_contrast: self.view.high_contrast,
             rect,
@@ -1083,17 +1207,35 @@ impl<'a> Frame<'a> {
             Screen::Deleted | Screen::ConfirmPurge | Screen::Filter => {}
             Screen::Material => {
                 if let Some(divider) = layout.detail_x {
+                    if layout.documents.height > files::TARGET {
+                        paint.percent = layout.text_percent;
+                    }
                     paint.file_details(&self.view, layout, divider);
                     for action in self.file_actions.as_slice().as_flattened() {
                         paint.file_action(action, self.view.focus == action.focus);
                     }
+                } else if self.view.workspace.can_return_to_documents() {
+                    paint.icon_button(
+                        layout.documents,
+                        Icon::Folder,
+                        self.view.focus == Focus::Documents,
+                        true,
+                    );
                 }
                 let (heading, _) = self.view.workspace.list_heading();
-                if viewport.logical_height() < 360 {
-                    paint.medium(layout.content_left, 12, heading, p.text);
+                let (y, size) = if viewport.logical_height() < 360 {
+                    (12, Size::Body)
                 } else {
-                    paint.title(layout.content_left, layout.title_y, heading);
-                }
+                    (layout.title_y, Size::Title)
+                };
+                paint.elided(
+                    layout.content_left,
+                    y,
+                    heading,
+                    layout.heading_width(),
+                    (size, Weight::Semibold),
+                    p.text,
+                );
                 if self.view.list_scroll > 0 || self.view.objects.len() > layout.list_rows() {
                     paint.page_arrows(
                         layout,
@@ -1103,12 +1245,12 @@ impl<'a> Frame<'a> {
                         self.view.objects.len(),
                     );
                 }
-                paint.button(
+                paint.named_button(
                     layout.new,
-                    if viewport.logical_width() < 560 {
-                        ui.new()
+                    if viewport.logical_width() < 560 || paint.percent > 100 {
+                        Key::new
                     } else {
-                        ui.new_document()
+                        Key::new_document
                     },
                     matches!(self.view.focus, Focus::New),
                     self.view.editable,
@@ -1126,9 +1268,9 @@ impl<'a> Frame<'a> {
                         true,
                     );
                 } else {
-                    paint.button(
+                    paint.named_button(
                         layout.refresh,
-                        ui.fs_refresh(),
+                        Key::fs_refresh,
                         matches!(self.view.focus, Focus::Refresh),
                         true,
                         ButtonStyle::Secondary,
@@ -1149,9 +1291,9 @@ impl<'a> Frame<'a> {
                     matches!(self.view.focus, Focus::Search),
                     false,
                 );
-                paint.button(
+                paint.named_button(
                     layout.filter,
-                    ui.projects(),
+                    Key::projects,
                     matches!(self.view.focus, Focus::Filter),
                     true,
                     ButtonStyle::Secondary,
@@ -1169,6 +1311,9 @@ impl<'a> Frame<'a> {
                     true,
                     ButtonStyle::Secondary,
                 );
+                if self.view.objects.is_empty() {
+                    paint.percent = 100;
+                }
                 if !self.view.list_loaded {
                     paint.wrapped(
                         layout.content_left,
@@ -1241,33 +1386,19 @@ impl<'a> Frame<'a> {
                         );
                     }
                 } else {
-                    for (index, object) in self
-                        .view
-                        .objects
-                        .iter()
-                        .enumerate()
-                        .skip(self.view.list_scroll)
-                        .take(layout.list_rows())
-                    {
-                        let row = layout.object(index - self.view.list_scroll);
-                        if row.y + row.height > layout.list_bottom {
+                    for index in self.view.list_scroll..self.view.objects.len() {
+                        let Some((object, row, name)) = self.visible_file(index) else {
                             break;
-                        }
+                        };
                         let focused = matches!(self.view.focus, Focus::Object(at) if at == index);
-                        let hovered = paint.cursor.is_some_and(|(x, y)| row.contains(x, y));
+                        let hovered = paint.hovered(row);
                         let selected = focused
                             || hovered
                             || matches!(self.view.focus, Focus::FileVersions(at) if at == index)
-                            || matches!(self.view.focus, Focus::FileOpen(at) if at == index);
+                            || matches!(self.view.focus, Focus::FileOpen(at) | Focus::FileRead(at) if at == index);
                         if layout.detail_x.is_some() && !self.view.high_contrast {
                             if selected
-                                || (index == self.view.list_scroll
-                                    && !matches!(
-                                        self.view.focus,
-                                        Focus::Object(_)
-                                            | Focus::FileVersions(_)
-                                            | Focus::FileOpen(_)
-                                    ))
+                                || matches!(&self.view.workspace.file_detail, Some((id, revision, ..)) if *id == object.object && *revision == object.revision)
                             {
                                 paint.outlined(
                                     row,
@@ -1316,20 +1447,58 @@ impl<'a> Frame<'a> {
                             accent,
                             1,
                         );
-                        let name = readable(object.name.get(..object.name_length));
                         let room = row.width.saturating_sub(96);
-                        paint.file_name(
+                        if paint.file_name(
                             row.x + 56,
                             row.y + 6,
                             name,
                             room,
                             (Size::Body, Weight::Regular),
                             paint.selected(selected, p.text),
-                        );
-                        if paint.measure(name, Size::Body, Weight::Regular) <= room
-                            && paint.measure(ui.fs_item(), Size::Small, Weight::Regular) <= room
-                        {
-                            paint.small(row.x + 56, row.y + 36, ui.fs_item(), muted);
+                        ) {
+                            let metadata;
+                            let subtitle = if self.view.workspace.query_len != 0
+                                && (focused
+                                    || (layout.detail_x.is_some() && self.view.objects.len() > 1))
+                                && layout.detail(&self.view).is_some()
+                            {
+                                metadata = file_metadata(
+                                    object.revision,
+                                    self.view.workspace.size(object),
+                                );
+                                metadata.0.as_str()
+                            } else if layout.detail_x.is_some()
+                                && self.view.workspace.query_len == 0
+                                && row.physical(paint.scale).intersects(paint.rect)
+                            {
+                                let font = (Size::Small, Weight::Regular);
+                                match layout.excerpt(&self.view, index) {
+                                    Some(text) if !text.is_empty() && !text.starts_with('\n') => {
+                                        split_font(
+                                            text,
+                                            room,
+                                            paint.scale,
+                                            paint.font(font.0, font.1),
+                                        )
+                                        .0
+                                    }
+                                    _ => ui.fs_item(),
+                                }
+                            } else {
+                                ui.fs_item()
+                            };
+                            if paint.percent > 100
+                                || paint.measure(subtitle, Size::Small, Weight::Regular) <= room
+                            {
+                                paint.elided(
+                                    row.x + 56,
+                                    row.y + 36 + (row.height - files::ROW_HEIGHT) / 2,
+                                    subtitle,
+                                    room,
+                                    (Size::Small, Weight::Regular),
+                                    muted,
+                                );
+                            }
                         }
                         paint.icon(
                             Rect {
@@ -1391,27 +1560,27 @@ impl<'a> Frame<'a> {
                     },
                 );
                 if viewport.logical_width() >= 700 {
-                    paint.button(
+                    paint.named_button(
                         layout.rename,
-                        ui.editor_rename(),
+                        Key::editor_rename,
                         matches!(self.view.focus, Focus::Rename),
                         self.view.can_save && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
-                    paint.button(
+                    paint.named_button(
                         layout.organize,
                         if self.view.protected {
-                            ui.editor_export()
+                            Key::editor_export
                         } else {
-                            ui.editor_organize()
+                            Key::editor_organize
                         },
                         self.view.focus == Focus::Organize,
                         self.view.can_save && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
-                    paint.button(
+                    paint.named_button(
                         layout.history,
-                        ui.editor_history(),
+                        Key::editor_history,
                         matches!(self.view.focus, Focus::History),
                         self.view.can_inspect && !self.view.saving,
                         ButtonStyle::Secondary,
@@ -1547,6 +1716,7 @@ impl<'a> Frame<'a> {
                 }
             }
         }
+        paint.percent = 100;
         let status_ink = if matches!(
             self.view.status,
             Status::Failed(_)
@@ -1663,29 +1833,26 @@ impl<'a> Frame<'a> {
                 layout.modal.width - 32,
                 p.text,
             );
-            paint.shaped(
+            paint.dialog_button(
                 layout.modal_save,
-                ui.editor_save(),
+                Key::editor_save,
                 self.view.focus == Focus::SaveAndBack,
                 self.view.can_save,
                 ButtonStyle::Primary,
-                d::DIALOG_BUTTON_RADIUS,
             );
-            paint.shaped(
+            paint.dialog_button(
                 layout.modal_cancel,
-                ui.editor_cancel(),
+                Key::editor_cancel,
                 self.view.focus == Focus::KeepEditing,
                 true,
                 ButtonStyle::Secondary,
-                d::DIALOG_BUTTON_RADIUS,
             );
-            paint.shaped(
+            paint.dialog_button(
                 layout.modal_discard,
-                ui.editor_discard(),
+                Key::editor_discard,
                 self.view.focus == Focus::Discard,
                 true,
                 ButtonStyle::Danger,
-                d::DIALOG_BUTTON_RADIUS,
             );
         }
         if let Some(menu) = self
@@ -1864,33 +2031,33 @@ impl<'a> Frame<'a> {
                     &Rect {
                         x: l.content_left,
                         y: l.title_y,
-                        width: if l.detail_x.is_some() {
-                            l.new.x - l.content_left - files::NAV_GAP
-                        } else {
-                            200
-                        },
+                        width: l.heading_width(),
                         height: 40,
                     },
                     true,
                 );
-                // Pagination sits on the title row, so it is read first.
+                if self.view.workspace.can_return_to_documents() {
+                    out.named_button(
+                        &(SemanticId::Documents, Focus::Documents, Key::documents),
+                        &l.documents,
+                        true,
+                    );
+                }
                 if self.view.list_scroll > 0 || self.view.objects.len() > l.list_rows() {
                     out.page_buttons(
-                        ui.fs_previous(),
-                        ui.fs_next(),
+                        Key::fs_previous,
+                        Key::fs_next,
                         self.view.list_scroll > 0,
                         self.view.list_scroll + l.list_rows() < self.view.objects.len(),
                     );
                 }
-                out.button(
-                    &(SemanticId::NewDocument, Focus::New),
-                    ui.new_document(),
+                out.named_button(
+                    &(SemanticId::NewDocument, Focus::New, Key::new_document),
                     &l.new,
                     self.view.editable,
                 );
-                out.button(
-                    &(SemanticId::Refresh, Focus::Refresh),
-                    ui.fs_refresh(),
+                out.named_button(
+                    &(SemanticId::Refresh, Focus::Refresh, Key::fs_refresh),
                     &l.refresh,
                     true,
                 );
@@ -1905,9 +2072,12 @@ impl<'a> Frame<'a> {
                     &l.search,
                     true,
                 );
-                out.button(
-                    &(SemanticId::CollectionFilter, Focus::Filter),
-                    ui.choose_project(),
+                out.named_button(
+                    &(
+                        SemanticId::CollectionFilter,
+                        Focus::Filter,
+                        Key::choose_project,
+                    ),
                     &l.filter,
                     true,
                 );
@@ -1930,26 +2100,11 @@ impl<'a> Frame<'a> {
                     },
                     true,
                 );
-                let detail = l.detail(&self.view).and_then(|(i, _)| {
-                    self.view
-                        .workspace
-                        .file_detail
-                        .as_ref()
-                        .map(|(_, _, text)| (i, text.as_str()))
-                });
-                for (index, entry) in self
-                    .view
-                    .objects
-                    .iter()
-                    .enumerate()
-                    .skip(self.view.list_scroll)
-                    .take(l.list_rows())
-                {
-                    let bounds = l.object(index - self.view.list_scroll);
-                    if bounds.y + bounds.height > l.list_bottom {
+                let detail = l.detail_text(&self.view);
+                for index in self.view.list_scroll..self.view.objects.len() {
+                    let Some((entry, bounds, label)) = self.visible_file(index) else {
                         break;
-                    }
-                    let label = readable(entry.name.get(..entry.name_length));
+                    };
                     out.push(
                         &(
                             SemanticId::Object(entry.object),
@@ -1957,7 +2112,7 @@ impl<'a> Frame<'a> {
                             Some(Focus::Object(index)),
                         ),
                         label,
-                        detail.filter(|(i, _)| *i == index).map(|(_, text)| text),
+                        detail.filter(|(i, ..)| *i == index).map(|(_, text)| text),
                         &bounds,
                         true,
                     );
@@ -1970,15 +2125,20 @@ impl<'a> Frame<'a> {
                     {
                         let (id, label) = if matches!(action.focus, Focus::FileOpen(_)) {
                             (SemanticId::OpenDocument, ui.open_action())
+                        } else if matches!(action.focus, Focus::FileRead(_)) {
+                            (SemanticId::DocumentTool, ui.editor_read())
                         } else {
                             (SemanticId::History, ui.fs_view_versions())
                         };
                         out.button(&(id, action.focus), label, &action.bounds, true);
                     }
                 }
-                out.button(
-                    &(SemanticId::RecentlyDeleted, Focus::RecentlyDeleted),
-                    ui.fs_recent_hint(),
+                out.named_button(
+                    &(
+                        SemanticId::RecentlyDeleted,
+                        Focus::RecentlyDeleted,
+                        Key::fs_recent_hint,
+                    ),
                     &l.recently_deleted,
                     true,
                 );
@@ -1986,9 +2146,8 @@ impl<'a> Frame<'a> {
             Screen::Editor => {
                 // Reading order: Back, Tool, Save on the top row, then the
                 // Rename/Organize/History row with the menu button, then text.
-                out.button(
-                    &(SemanticId::Back, Focus::Back),
-                    ui.back_files(),
+                out.named_button(
+                    &(SemanticId::Back, Focus::Back, Key::back_files),
                     &l.back,
                     true,
                 );
@@ -2017,9 +2176,8 @@ impl<'a> Frame<'a> {
                 );
                 if self.view.viewport.logical_width() >= 700 {
                     let can_edit = self.view.can_save && !self.view.saving;
-                    out.button(
-                        &(SemanticId::Rename, Focus::Rename),
-                        ui.editor_rename_hint(),
+                    out.named_button(
+                        &(SemanticId::Rename, Focus::Rename, Key::editor_rename_hint),
                         &l.rename,
                         can_edit,
                     );
@@ -2033,16 +2191,22 @@ impl<'a> Frame<'a> {
                         &l.organize,
                         can_edit,
                     );
-                    out.button(
-                        &(SemanticId::History, Focus::History),
-                        ui.editor_history_hint(),
+                    out.named_button(
+                        &(
+                            SemanticId::History,
+                            Focus::History,
+                            Key::editor_history_hint,
+                        ),
                         &l.history,
                         self.view.can_inspect && !self.view.saving,
                     );
                 }
-                out.button(
-                    &(SemanticId::DocumentMenu, Focus::ContextMenu),
-                    ui.editor_open_actions(),
+                out.named_button(
+                    &(
+                        SemanticId::DocumentMenu,
+                        Focus::ContextMenu,
+                        Key::editor_open_actions,
+                    ),
                     &l.context_menu,
                     !self.view.saving,
                 );
@@ -2079,9 +2243,8 @@ impl<'a> Frame<'a> {
                     );
                 }
                 if self.view.screen == Screen::Deleted {
-                    out.button(
-                        &(SemanticId::PurgeAll, Focus::PurgeAll),
-                        ui.fs_purge_all(),
+                    out.named_button(
+                        &(SemanticId::PurgeAll, Focus::PurgeAll, Key::fs_purge_all),
                         &l.purge_all,
                         self.view.editable && !workspace.deleted().is_empty(),
                     );
@@ -2146,8 +2309,8 @@ impl<'a> Frame<'a> {
                     let page = workspace.comparison();
                     if page.top > 0 || page.more() {
                         out.page_buttons(
-                            ui.compare_previous(),
-                            ui.compare_next(),
+                            Key::compare_previous,
+                            Key::compare_next,
                             page.top > 0,
                             page.more(),
                         );
@@ -2167,30 +2330,35 @@ impl<'a> Frame<'a> {
                             &l.history_slot(2),
                             self.view.can_use_stored(),
                         );
-                    } else if let Some(stat) = workspace.metadata() {
-                        for i in 1..=stat.history_count.min(volume_core::HISTORY) {
+                    } else {
+                        let slots = self.view.history_slots();
+                        for (at, &i) in slots.iter().enumerate() {
                             out.push(
                                 &(
                                     SemanticId::HistoryVersion(i),
                                     Role::Button,
                                     Some(Focus::HistoryVersion(i)),
                                 ),
-                                if i == 1 {
-                                    ui.editor_previous()
-                                } else {
-                                    ui.editor_earlier()
-                                }, // The chosen version says which revision it is.
-                                (i == workspace.selected_history())
-                                    .then(|| workspace.comparison_sides[1].as_str()),
-                                &l.history_slot(i),
+                                workspace.history_labels[i - 1].as_str(),
+                                (i == workspace.selected_history()).then(|| {
+                                    if self.view.showing_current() {
+                                        ui.compare_current()
+                                    } else {
+                                        workspace.comparison_sides[1].as_str()
+                                    }
+                                }),
+                                &l.history_target(at, slots.len()),
                                 true,
                             );
                         }
                     }
+                    let latest = self.view.showing_current();
+                    let current = self.view.contents.unwrap_or("");
                     let texts = self
                         .view
                         .proposed
-                        .map(|proposed| (self.view.contents.unwrap_or(""), proposed));
+                        .or(latest.then_some(current))
+                        .map(|proposed| (current, proposed));
                     out.push(
                         &(SemanticId::HistoryPreview, Role::Text, None),
                         ui.compare(),
@@ -2205,7 +2373,7 @@ impl<'a> Frame<'a> {
                     );
                     let pitch = l.comparison_line().0;
                     let (stacked, _, width) = l.comparison();
-                    if texts.is_some() {
+                    if texts.is_some() && !latest {
                         for (side, label) in workspace.comparison_sides.iter().enumerate() {
                             out.push(
                                 &(SemanticId::Comparison(2 * LINES + side), Role::Text, None),
@@ -2221,7 +2389,9 @@ impl<'a> Frame<'a> {
                             break;
                         };
                         let row = Rect {
-                            y: l.preview.y + 4 + (at as u32 + u32::from(!stacked)) * pitch,
+                            y: l.preview.y
+                                + 4
+                                + (at as u32 + u32::from(!stacked && !latest)) * pitch,
                             height: pitch,
                             ..l.preview
                         };
@@ -2256,7 +2426,9 @@ impl<'a> Frame<'a> {
                             };
                             out.push(
                                 &(SemanticId::Comparison(at * 2 + side), Role::Text, None),
-                                if same {
+                                if latest {
+                                    ui.compare_current()
+                                } else if same {
                                     ui.compare_same()
                                 } else {
                                     crate::workspace::side_names(
@@ -2298,15 +2470,21 @@ impl<'a> Frame<'a> {
                 }
                 if self.view.screen == Screen::Deleted {
                     let any = self.view.editable && !workspace.deleted().is_empty();
-                    out.button(
-                        &(SemanticId::RestoreDeleted, Focus::RestoreDeleted),
-                        ui.fs_restore(),
+                    out.named_button(
+                        &(
+                            SemanticId::RestoreDeleted,
+                            Focus::RestoreDeleted,
+                            Key::fs_restore,
+                        ),
                         &l.form_restore,
                         any,
                     );
-                    out.button(
-                        &(SemanticId::FormConfirm, Focus::FormConfirm),
-                        ui.fs_purge_short(),
+                    out.named_button(
+                        &(
+                            SemanticId::FormConfirm,
+                            Focus::FormConfirm,
+                            Key::fs_purge_short,
+                        ),
                         &l.form_confirm,
                         any,
                     );
@@ -2314,8 +2492,8 @@ impl<'a> Frame<'a> {
                     if workspace.deleted().len() > rows {
                         let top = workspace.deleted_scroll();
                         out.page_buttons(
-                            ui.fs_previous(),
-                            ui.fs_next(),
+                            Key::fs_previous,
+                            Key::fs_next,
                             top > 0,
                             top + rows < workspace.deleted().len(),
                         );
@@ -2346,12 +2524,30 @@ impl<'a> Frame<'a> {
                 }
                 // The footer reads Cancel (left) before Confirm/Restore (right).
                 if self.view.screen == Screen::History {
-                    out.button(
-                        &(SemanticId::RestoreHistory, Focus::RestoreHistory),
-                        ui.editor_restore(),
+                    out.named_button(
+                        &(
+                            SemanticId::RestoreHistory,
+                            Focus::RestoreHistory,
+                            Key::editor_restore,
+                        ),
                         &l.form_confirm,
                         self.view.can_restore(),
                     );
+                    if !self.view.protected {
+                        out.push(
+                            &(
+                                SemanticId::DuplicateDocument,
+                                Role::Button,
+                                Some(Focus::CopyHistory),
+                            ),
+                            ui.fs_duplicate(),
+                            self.view
+                                .proposed
+                                .map(|_| workspace.comparison_sides[1].as_str()),
+                            &l.form_restore,
+                            self.view.can_copy_history(),
+                        );
+                    }
                 }
                 if self.view.screen == Screen::Conflict {
                     out.push(
@@ -2394,21 +2590,26 @@ impl<'a> Frame<'a> {
                     &l.modal,
                     true,
                 );
-                out.button(
-                    &(SemanticId::SaveAndBack, Focus::SaveAndBack),
-                    ui.editor_save(),
+                out.named_button(
+                    &(
+                        SemanticId::SaveAndBack,
+                        Focus::SaveAndBack,
+                        Key::editor_save,
+                    ),
                     &l.modal_save,
                     self.view.can_save,
                 );
-                out.button(
-                    &(SemanticId::KeepEditing, Focus::KeepEditing),
-                    ui.editor_cancel(),
+                out.named_button(
+                    &(
+                        SemanticId::KeepEditing,
+                        Focus::KeepEditing,
+                        Key::editor_cancel,
+                    ),
                     &l.modal_cancel,
                     true,
                 );
-                out.button(
-                    &(SemanticId::Discard, Focus::Discard),
-                    ui.editor_discard(),
+                out.named_button(
+                    &(SemanticId::Discard, Focus::Discard, Key::editor_discard),
                     &l.modal_discard,
                     true,
                 );
@@ -2437,25 +2638,29 @@ impl<'a> Outline<'_, 'a> {
         );
     }
     #[inline(never)]
-    fn page_buttons(
-        &mut self,
-        previous: &'a str,
-        next: &'a str,
-        can_previous: bool,
-        can_next: bool,
-    ) {
+    fn page_buttons(&mut self, prev_key: Key, next_key: Key, can_previous: bool, can_next: bool) {
         self.button(
             &(SemanticId::PreviousPage, Focus::Previous),
-            previous,
+            UI.text(prev_key),
             &self.frame.layout.list_previous,
             can_previous,
         );
         self.button(
             &(SemanticId::NextPage, Focus::Next),
-            next,
+            UI.text(next_key),
             &self.frame.layout.list_next,
             can_next,
         );
+    }
+    // Resolve static button names here so each call site passes one descriptor.
+    #[inline(never)]
+    fn named_button(
+        &mut self,
+        &(id, focus, key): &(SemanticId, Focus, Key),
+        bounds: &Rect,
+        enabled: bool,
+    ) {
+        self.button(&(id, focus), UI.text(key), bounds, enabled);
     }
     #[inline(never)]
     fn button(
@@ -2622,6 +2827,7 @@ pub enum SemanticId {
     KeepEditing,
     Discard,
     LibrarySearch,
+    Documents,
     CollectionFilter,
     Rename,
     Organize,
@@ -2881,17 +3087,22 @@ enum ButtonStyle {
     Secondary,
     Danger,
 }
+pub(crate) type Label = LabelBuffer<112>;
+// The longest shipped revision prefix plus a space and 20 digits takes 41 bytes.
+// These labels live in every controller copy on the bounded Files startup stack.
+pub(crate) type RevisionLabel = LabelBuffer<48>;
+
 #[derive(Clone, Copy)]
-pub(crate) struct Label {
-    bytes: [u8; 112],
+pub(crate) struct LabelBuffer<const N: usize> {
+    bytes: [u8; N],
     // Small on purpose: the native 64 KiB stack holds many labels.
     len: u8,
     full: bool,
 }
-impl Label {
+impl<const N: usize> LabelBuffer<N> {
     pub(crate) const fn new() -> Self {
         Self {
-            bytes: [0; 112],
+            bytes: [0; N],
             len: 0,
             full: false,
         }
@@ -2901,7 +3112,7 @@ impl Label {
     }
 }
 // Labels need only text and whole numbers; `core::fmt` costs 3 KiB of code.
-impl Label {
+impl<const N: usize> LabelBuffer<N> {
     /// Adds the whole `value`. The first one without room ends the label.
     pub(crate) fn text(&mut self, value: &str) -> &mut Self {
         self.append(value.as_bytes())
@@ -2969,18 +3180,20 @@ pub(crate) fn deleted_title(entry: &nieuw_os_document_session::volume::Deleted) 
     label.text("#").number(entry.object).text(" · ").text(name);
     label
 }
-impl Label {
+impl<const N: usize> LabelBuffer<N> {
     #[inline(never)]
-    fn revision(&mut self, value: u64) -> &mut Self {
+    pub(crate) fn revision(&mut self, value: u64) -> &mut Self {
         self.text(UI.editor_revision()).text(" ").number(value)
     }
 }
-pub(crate) fn file_metadata(revision: u64, length: Option<usize>) -> Label {
+pub(crate) fn file_metadata(revision: u64, length: Option<usize>) -> (Label, usize) {
     let ui: &'static Labels = &UI;
     let mut label = Label::new();
-    label.text(ui.device()).text("  ·  ").revision(revision);
+    label.text(ui.device()).text("  ·  ");
+    let start = usize::from(label.len);
+    label.revision(revision);
     let Some(length) = length else {
-        return label;
+        return (label, start);
     };
     let (amount, unit) = match length {
         1 => (1, ui.fs_byte()),
@@ -2992,9 +3205,10 @@ pub(crate) fn file_metadata(revision: u64, length: Option<usize>) -> Label {
         .number(amount as u64)
         .text(" ")
         .text(unit);
-    label
+    (label, start)
 }
 struct Paint<'a> {
+    percent: u16,
     colors: FileColors,
     high_contrast: bool,
     rect: Rect,
@@ -3003,6 +3217,7 @@ struct Paint<'a> {
     cursor: Option<(u32, u32)>,
 }
 impl Paint<'_> {
+    /// Return whether the whole name fit, leaving the subtitle available.
     fn file_name(
         &mut self,
         x: u32,
@@ -3011,18 +3226,18 @@ impl Paint<'_> {
         width: u32,
         style: (Size, Weight),
         color: u32,
-    ) {
+    ) -> bool {
         let (size, weight) = style;
         if self.measure(name, size, weight) <= width {
             self.ui_text(x, y, name, size, weight, color);
-            return;
+            return true;
         }
         // Keep the real final extension visible even when the stem ends in another one.
-        let Some(mut end) = name.bytes().rposition(|b| b == b'.').filter(|&i| {
-            let suffix = &name[i + 1..];
-            i > 0 && !suffix.is_empty() && !suffix.contains(char::is_whitespace)
-        }) else {
-            return self.elided(x, y, name, width, style, color);
+        let Some(mut end) = crate::workspace::extension_start(name)
+            .filter(|&i| !name[i + 1..].chars().any(char::is_whitespace))
+        else {
+            self.elided(x, y, name, width, style, color);
+            return false;
         };
         let room = width.saturating_sub(self.measure("…", size, weight));
         // Find the first complete UTF-8 suffix that leaves room for the ellipsis.
@@ -3036,6 +3251,7 @@ impl Paint<'_> {
         let left = width - self.measure(suffix, size, weight);
         self.elided(x, y, &name[..end], left, style, color);
         self.ui_text(x + left, y, suffix, size, weight, color);
+        false
     }
 
     fn elided(
@@ -3054,6 +3270,9 @@ impl Paint<'_> {
             self.text_in(x, y, value, font, color);
             return;
         }
+        self.with_ellipsis(x, y, value, limit, font, color);
+    }
+    fn with_ellipsis(&mut self, x: u32, y: u32, value: &str, limit: u32, font: Font, color: u32) {
         let reserve = font.measure("…");
         let mut end = 0;
         for (at, ch) in value.char_indices() {
@@ -3073,9 +3292,10 @@ impl Paint<'_> {
         if focused {
             self.control_focus(r, d::CONTROL_RADIUS);
         }
+        let line = 24 + (u32::from(self.percent) - 100) / 5;
         let text_y = r.y
-            + if r.height == files::TARGET {
-                (files::TARGET - 24) / 2
+            + if self.percent > 100 || r.height == files::TARGET {
+                (r.height - line) / 2
             } else {
                 10
             };
@@ -3088,7 +3308,7 @@ impl Paint<'_> {
                     width: self
                         .measure(value, Size::Body, Weight::Regular)
                         .min(r.width - 2 * d::FIELD_INSET),
-                    height: 26,
+                    height: line + 2,
                 },
                 palette.accent_soft,
             );
@@ -3116,7 +3336,7 @@ impl Paint<'_> {
                     x,
                     y: text_y,
                     width: 2,
-                    height: 24,
+                    height: line,
                 },
                 palette.text,
             );
@@ -3133,7 +3353,8 @@ impl Paint<'_> {
         let workspace = view.workspace;
         let x = l.preview.x + 12;
         let current = view.contents.unwrap_or("");
-        let Some(proposed) = view.proposed else {
+        let latest = view.showing_current();
+        let Some(proposed) = view.proposed.or(latest.then_some(current)) else {
             let message = crate::workspace::no_preview(view.screen == Screen::Conflict);
             let room = l.preview.width - 24;
             let lines = wrapped_lines(message, room, view.viewport.scale());
@@ -3141,7 +3362,8 @@ impl Paint<'_> {
                 // One line in the middle of a box that is too low for all of it.
                 let y = l.preview.y + (l.preview.height - d::LINE_HEIGHT) / 2;
                 let font = (Size::Body, Weight::Regular);
-                return self.file_name(x, y, message, room, font, palette.muted);
+                self.file_name(x, y, message, room, font, palette.muted);
+                return;
             }
             return self.wrapped(x, l.preview.y + 12, message, room, palette.muted);
         };
@@ -3151,14 +3373,17 @@ impl Paint<'_> {
             .font(Size::Small, Weight::Semibold)
             .percent(l.comparison_line().1);
         let (stacked, _, width) = l.comparison();
-        let columns = if stacked {
+        let width = if latest { l.preview.width - 24 } else { width };
+        let columns = if latest {
+            [x; 2]
+        } else if stacked {
             [x + COMPARE_TAG; 2]
         } else {
             [x, x + width + COMPARE_GAP]
         };
         let names = crate::workspace::side_names(view.screen == Screen::Conflict);
         let mut y = l.preview.y + 4;
-        if !stacked {
+        if !stacked && !latest {
             for (side, name) in workspace.comparison_sides[..2].iter().enumerate() {
                 self.comparison_caption(
                     columns[side],
@@ -3420,22 +3645,76 @@ impl Paint<'_> {
                         ButtonStyle::Secondary,
                         d::ROW_RADIUS,
                     );
-                } else if let Some(stat) = &workspace.metadata {
-                    for i in 1..=stat.history_count {
-                        let mut label = Label::new();
-                        label.revision(stat.history[i - 1].revision);
+                } else if !view.history_slots().is_empty() {
+                    let slots = view.history_slots();
+                    let count = slots.len();
+                    let palette = self.colors.palette;
+                    // Walk from newest to oldest so only a visible selection
+                    // can start the accent segment.
+                    let mut right = 0;
+                    let mut ink = palette.muted;
+                    for (at, &i) in slots.iter().enumerate().rev() {
+                        let mut r = l.history_target(at, count);
+                        let track = r.height > d::ROW_HEIGHT;
+                        let center = r.x + r.width / 2;
+                        let selected = workspace.selected_history() == i;
+                        if track && right != 0 {
+                            self.fill(
+                                Rect {
+                                    x: center,
+                                    y: l.preview.y - 10,
+                                    width: right - center,
+                                    height: 5,
+                                },
+                                ink,
+                            );
+                        }
+                        if selected {
+                            ink = palette.accent;
+                        }
+                        let radius = if selected { 5 } else { 3 };
+                        right = center - radius;
+                        r.x += d::GAP / 2;
+                        r.width -= d::GAP;
+                        r.height = d::ROW_HEIGHT;
                         self.choice(
-                            l.history_slot(i),
-                            label.as_str(),
+                            r,
+                            workspace.history_labels[i - 1].as_str(),
                             matches!(view.focus, Focus::HistoryVersion(at) if at == i),
-                            workspace.selected_history() == i,
+                            selected,
                         );
+                        if track {
+                            self.rounded(
+                                Rect {
+                                    x: center - radius,
+                                    y: l.preview.y - 8 - radius,
+                                    width: 2 * radius,
+                                    height: 2 * radius,
+                                },
+                                if selected {
+                                    palette.accent
+                                } else {
+                                    palette.muted
+                                },
+                                radius,
+                            );
+                        }
                     }
                 }
                 self.comparison(view, l);
                 let page = workspace.comparison();
                 if page.top > 0 || page.more() {
                     self.page_arrows(l, view.focus, page.top, page.lines().len(), page.total);
+                }
+                if !conflict && !view.protected {
+                    self.shaped(
+                        l.form_restore,
+                        ui.fs_duplicate(),
+                        view.focus == Focus::CopyHistory,
+                        view.can_copy_history(),
+                        ButtonStyle::Secondary,
+                        d::DIALOG_BUTTON_RADIUS,
+                    );
                 }
                 Some(if conflict {
                     (
@@ -3447,7 +3726,7 @@ impl Paint<'_> {
                 } else {
                     (
                         ui.editor_restore(),
-                        ui.editor_restore(),
+                        ui.fs_restore(),
                         Focus::RestoreHistory,
                         view.can_restore(),
                     )
@@ -3476,21 +3755,19 @@ impl Paint<'_> {
                     );
                 }
                 let enabled = view.editable && deleted > 0;
-                self.shaped(
+                self.dialog_button(
                     l.purge_all,
-                    ui.fs_purge_all(),
+                    Key::fs_purge_all,
                     view.focus == Focus::PurgeAll,
                     enabled,
                     ButtonStyle::Danger,
-                    d::DIALOG_BUTTON_RADIUS,
                 );
-                self.shaped(
+                self.dialog_button(
                     l.form_restore,
-                    ui.fs_restore(),
+                    Key::fs_restore,
                     matches!(view.focus, Focus::RestoreDeleted),
                     enabled,
                     ButtonStyle::Primary,
-                    d::DIALOG_BUTTON_RADIUS,
                 );
                 if deleted > rows {
                     self.page_arrows(l, view.focus, scroll, rows, deleted);
@@ -3586,6 +3863,10 @@ impl Paint<'_> {
     fn divider(&self) -> u32 {
         self.colors.palette.border
     }
+    #[inline(never)]
+    fn hovered(&self, r: Rect) -> bool {
+        self.cursor.is_some_and(|(x, y)| r.contains(x, y))
+    }
     fn selected(&self, selected: bool, normal: u32) -> u32 {
         if self.high_contrast && selected {
             self.colors.palette.background
@@ -3595,10 +3876,7 @@ impl Paint<'_> {
     }
     fn control_text(&self, r: Rect, enabled: bool) -> u32 {
         if enabled {
-            self.selected(
-                self.cursor.is_some_and(|(x, y)| r.contains(x, y)),
-                self.colors.palette.text,
-            )
+            self.selected(self.hovered(r), self.colors.palette.text)
         } else {
             self.colors.palette.muted
         }
@@ -3619,23 +3897,31 @@ impl Paint<'_> {
     fn file_details(&mut self, view: &View<'_>, layout: &Layout, divider: u32) {
         let ui: &'static Labels = &UI;
         let p = self.colors.palette;
-        let left = layout.content_left - files::LIST_PAD;
-        let nav = Rect {
-            x: left,
-            y: files::TOP,
-            width: 152,
-            height: files::TARGET,
-        };
-        let (fill, ink) = if self.high_contrast {
-            (p.accent_soft, p.background)
+        let nav = layout.documents;
+        let left = nav.x;
+        let ink = if view.workspace.can_return_to_documents() {
+            self.shaped(
+                nav,
+                "",
+                view.focus == Focus::Documents,
+                true,
+                ButtonStyle::Secondary,
+                7,
+            );
+            self.control_text(nav, true)
         } else {
-            (self.colors.key_base, self.colors.key_ink)
+            let (fill, ink) = if self.high_contrast {
+                (p.accent_soft, p.background)
+            } else {
+                (self.colors.key_base, self.colors.key_ink)
+            };
+            self.rounded(nav, fill, 7);
+            ink
         };
-        self.rounded(nav, fill, 7);
         self.icon(
             Rect {
                 x: left + 10,
-                y: nav.y + 6,
+                y: nav.y + (nav.height - 20) / 2,
                 width: 20,
                 height: 20,
             },
@@ -3643,7 +3929,14 @@ impl Paint<'_> {
             ink,
             1,
         );
-        self.medium(left + 38, nav.y + 5, ui.documents(), ink);
+        self.elided(
+            left + 38,
+            nav.y + 5,
+            ui.documents(),
+            nav.width - 40,
+            (Size::Body, Weight::Semibold),
+            ink,
+        );
 
         let top = layout.list_top;
         let bottom = layout.recently_deleted.y - files::DETAIL_PAD;
@@ -3658,25 +3951,23 @@ impl Paint<'_> {
         );
         let x = layout.detail_left(divider);
         let y = top + files::DETAIL_PAD;
+        let grow = nav.height - files::TARGET;
         let width = layout.width - left - x;
         // Only the current authorised page may contribute metadata. Do not
-        // read object contents for a preview or keep a stale selection.
-        if let Some((_, item)) = layout.detail(view) {
-            let metadata = file_metadata(item.revision, view.workspace.size(item));
+        // fetch document contents when rendering the list.
+        if let Some((index, item)) = layout.detail(view) {
+            let (metadata, start) = file_metadata(item.revision, view.workspace.size(item));
             let mut shown = metadata.as_str();
             let name = readable(item.name.get(..item.name_length));
             self.file_name(x, y, name, width, (Size::Title, Weight::Semibold), p.text);
             // A narrow pane shows the revision and the size.
             if self.measure(shown, Size::Body, Weight::Regular) > width - 14 {
-                shown = shown
-                    .strip_prefix(ui.device())
-                    .and_then(|rest| rest.strip_prefix("  ·  "))
-                    .unwrap_or(shown);
+                shown = &shown[start..];
             }
             self.fill(
                 Rect {
                     x,
-                    y: y + 39,
+                    y: y + 39 + grow,
                     width: 3,
                     height: 18,
                 },
@@ -3684,12 +3975,47 @@ impl Paint<'_> {
             );
             self.elided(
                 x + 14,
-                y + 36,
+                y + 36 + grow,
                 shown,
                 width - 14,
                 (Size::Body, Weight::Regular),
                 p.muted,
             );
+            // Reuse only the clean draft already opened by the person. The
+            // accessibility snapshot continues to contain metadata only.
+            let line_y = layout.object(1).y + 2 * nav.height + 3 * files::DETAIL_PAD - grow / 4;
+            let scale = self.scale.factor();
+            let line_height = d::LINE_HEIGHT + grow * 5 / 4;
+            if self.rect.y < (line_y + 3 * line_height) * scale
+                && self.rect.y + self.rect.height > line_y * scale
+            {
+                let mut text = layout.excerpt(view, index).unwrap_or("");
+                for i in 0..3 {
+                    let y = line_y + i * line_height;
+                    if text.is_empty() || y + line_height > bottom {
+                        break;
+                    }
+                    let (line, rest) =
+                        split_font(text, width, self.scale, self.font(BODY.0, BODY.1));
+                    if !rest.is_empty() && (i == 2 || y + 2 * line_height > bottom) {
+                        if self.rect.y + self.rect.height > y * scale
+                            && self.rect.x + self.rect.width > divider * scale
+                        {
+                            self.with_ellipsis(
+                                x,
+                                y,
+                                line,
+                                width * scale,
+                                self.font(BODY.0, BODY.1),
+                                p.text,
+                            );
+                        }
+                        break;
+                    }
+                    self.label(x, y, line, p.text);
+                    text = rest;
+                }
+            }
             return;
         }
         self.medium(x, y, ui.device(), p.muted);
@@ -3704,7 +4030,7 @@ impl Paint<'_> {
             self.shaped(r, "", focused, true, ButtonStyle::Secondary, 7);
             self.control_text(r, true)
         } else {
-            let hovered = self.cursor.is_some_and(|(x, y)| r.contains(x, y));
+            let hovered = self.hovered(r);
             if open {
                 self.key_face(r, 7, hovered);
             } else {
@@ -3729,6 +4055,8 @@ impl Paint<'_> {
                 ui.open_action(),
                 r.x + r.width.saturating_sub(width + 23) / 2,
             )
+        } else if matches!(action.focus, Focus::FileRead(_)) {
+            (Icon::Material, ui.editor_read(), r.x + 10)
         } else {
             // The native Refresh icon maps to the board's Versions symbol.
             (Icon::Refresh, ui.fs_view_versions(), r.x + 10)
@@ -3736,7 +4064,7 @@ impl Paint<'_> {
         self.icon(
             Rect {
                 x,
-                y: r.y + 8,
+                y: r.y + (r.height - 16) / 2,
                 width: 16,
                 height: 16,
             },
@@ -3744,7 +4072,14 @@ impl Paint<'_> {
             ink,
             1,
         );
-        self.small(x + 23, r.y + 7, label, ink);
+        self.elided(
+            x + 23,
+            r.y + 7,
+            label,
+            r.width - 33,
+            (Size::Small, Weight::Regular),
+            ink,
+        );
     }
     fn icon_button(&mut self, r: Rect, icon: Icon, focused: bool, enabled: bool) {
         self.button(r, "", focused, enabled, ButtonStyle::Secondary);
@@ -4628,8 +4963,37 @@ impl Paint<'_> {
             );
         }
     }
+    #[inline(never)]
+    fn named_button(
+        &mut self,
+        r: Rect,
+        key: Key,
+        focused: bool,
+        enabled: bool,
+        style: ButtonStyle,
+    ) {
+        self.button(r, UI.text(key), focused, enabled, style);
+    }
     fn button(&mut self, r: Rect, label: &str, focused: bool, enabled: bool, style: ButtonStyle) {
         self.shaped(r, label, focused, enabled, style, d::CONTROL_RADIUS);
+    }
+    #[inline(never)]
+    fn dialog_button(
+        &mut self,
+        r: Rect,
+        key: Key,
+        focused: bool,
+        enabled: bool,
+        style: ButtonStyle,
+    ) {
+        self.shaped(
+            r,
+            UI.text(key),
+            focused,
+            enabled,
+            style,
+            d::DIALOG_BUTTON_RADIUS,
+        );
     }
     /// A `button` with the corner of its board component (`.btn.lg`, `.row`).
     fn shaped(
@@ -4652,7 +5016,7 @@ impl Paint<'_> {
         if !paint_bounds.physical(self.scale).intersects(self.rect) {
             return;
         }
-        let hovered = enabled && self.cursor.is_some_and(|(x, y)| r.contains(x, y));
+        let hovered = enabled && self.hovered(r);
         let create = matches!(style, ButtonStyle::Create);
         let foreground = if create && enabled {
             self.key_face(r, radius, hovered);
@@ -4794,7 +5158,7 @@ impl Paint<'_> {
     }
     fn back_button(&mut self, r: Rect, focused: bool) {
         let p = self.colors.palette;
-        if self.cursor.is_some_and(|(x, y)| r.contains(x, y)) {
+        if self.hovered(r) {
             self.rounded(r, p.accent_soft, 6);
         }
         self.icon(
@@ -4886,7 +5250,7 @@ impl Paint<'_> {
         .expect("validated private tile")
     }
     fn font(&self, size: Size, weight: Weight) -> Font {
-        Font::new(size, weight, self.scale == Scale::Percent200)
+        Font::new(size, weight, self.scale == Scale::Percent200).percent(self.percent)
     }
     fn measure(&self, label: &str, size: Size, weight: Weight) -> u32 {
         self.font(size, weight)
@@ -4943,9 +5307,6 @@ impl Paint<'_> {
             y = y.saturating_add(pitch);
         }
     }
-    fn title(&mut self, x: u32, y: u32, title: &str) {
-        self.title_color(x, y, title, self.colors.palette.text);
-    }
     fn title_color(&mut self, x: u32, y: u32, title: &str, color: u32) {
         self.ui_text(x, y, title, Size::Title, Weight::Semibold, color);
     }
@@ -4957,12 +5318,27 @@ pub(crate) fn readable(name: Option<&[u8]>) -> &str {
     name.and_then(|name| core::str::from_utf8(name).ok())
         .unwrap_or(UI.fs_unreadable_name())
 }
-fn workspace_heading(view: &View<'_>) -> Option<(&'static str, &'static str)> {
+fn workspace_heading<'a>(view: &View<'a>) -> Option<(&'a str, &'static str)> {
     let ui: &'static Labels = &UI;
     Some(match view.screen {
         Screen::Rename => (rename_heading(view), ui.editor_rename_help()),
         Screen::Organize => (ui.save_project(), ui.pick_project()),
-        Screen::History => (ui.editor_versions(), ui.editor_restore_help()),
+        Screen::History => (
+            if view.workspace.history_heading.len == 0
+                || !view.can_inspect
+                || (view.proposed.is_none() && !view.showing_current())
+                || view.workspace.compared_names().0.as_bytes() != view.title
+            {
+                ui.editor_versions()
+            } else {
+                view.workspace.history_heading.as_str()
+            },
+            if view.can_restore() {
+                ui.editor_restore_help()
+            } else {
+                ui.editor_read_only()
+            },
+        ),
         Screen::Conflict => (ui.conflict_title(), ui.conflict_help()),
         Screen::Filter => (ui.projects(), ui.browse()),
         Screen::Deleted => (
@@ -5017,7 +5393,14 @@ fn lines_in(font: (Size, Weight), label: &str, width: u32, scale: Scale) -> u32 
 /// The first visual line of non-empty text, and the text after it.
 #[inline(never)]
 fn split_line(text: &str, width: u32, scale: Scale, font: (Size, Weight)) -> (&str, &str) {
-    let font = Font::new(font.0, font.1, scale == Scale::Percent200);
+    split_font(
+        text,
+        width,
+        scale,
+        Font::new(font.0, font.1, scale == Scale::Percent200),
+    )
+}
+fn split_font(text: &str, width: u32, scale: Scale, font: Font) -> (&str, &str) {
     // Keep fractional advances across the line, as Font::measure does.
     let limit = u64::from(width) * u64::from(scale.factor()) * 64;
     let mut advance = 0u64;
@@ -5081,6 +5464,7 @@ fn clipped_focus_matches_an_interior_crop() {
         let tile = |shift: u32| {
             let mut pixels = [0; crate::TILE_PIXELS];
             let mut paint = Paint {
+                percent: 100,
                 colors: FileColors::new(false, false, false),
                 high_contrast: false,
                 rect: Rect {
@@ -5114,6 +5498,15 @@ mod tests {
     use super::{lines_in, Label, Layout, Scale, Screen, Viewport, SMALL, SMALL_PITCH};
     extern crate std;
     use std::{format, string::String, vec::Vec};
+
+    #[test]
+    fn revision_button_keeps_all_digits() {
+        let mut label = super::RevisionLabel::new();
+        assert_eq!(
+            label.revision(u64::MAX).as_str(),
+            format!("{} {}", super::UI.editor_revision(), u64::MAX)
+        );
+    }
 
     #[test]
     fn space_readout_fits_one_compact_line() {

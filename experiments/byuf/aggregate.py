@@ -16,6 +16,7 @@ from pathlib import Path
 
 
 TRIALS = 15
+LETTER = ("byuf", "byuf first block", "byuf middle block", "byuf last block")
 BASE = ("plain", "folder", "archive", "byuf")
 READERS = ("byuf", "byuf large reads")
 BYTE_OPERATIONS = {"size", "growth per letter", "growth per small change"}
@@ -28,10 +29,10 @@ EVERYDAY = {
     "search word": ("folder", "archive") + READERS,
     "copy": BASE,
     "change one part": BASE + READERS[1:],
-    "change one letter in a long text": ("plain", "folder", "byuf"),
+    "change one letter in a long text": ("plain", "folder", *LETTER),
     "recover today": ("folder", "archive"),
     "size": BASE,
-    "growth per letter": ("byuf",),
+    "growth per letter": LETTER,
     "growth per small change": ("byuf",),
 }
 LIMITS = {
@@ -42,7 +43,7 @@ LIMITS = {
     "search word": "Single query in a prepared index. No full-text scan or index construction.",
     "copy": "Physical representations differ in size. No durable flush or key migration.",
     "change one part": "Plain rewrites all bytes. Folder replaces one table, archive repacks, BYUF appends. Input preparation and guarantees differ. Plain range verification outside timer can warm cache.",
-    "change one letter in a long text": "Single middle-byte toggle. Plain rewrites project, folder rewrites report, BYUF replaces all report blocks. Rewritten ranges verified outside timer. No archive result.",
+    "change one letter in a long text": "One byte toggled, in the middle unless the form names another block. Plain rewrites project, folder rewrites report, BYUF replaces all report blocks, or with \"byuf ... block\" one block and those after it. Rewritten ranges verified outside timer. No archive result.",
     "growth per letter": "BYUF only. Integer average of logical growth over 16 saves including warm-up. No compaction.",
     "growth per small change": "BYUF only. Integer average of logical growth over 100 further table saves.",
     "recover today": "Folder and archive remove pending data and sync parent only. No committed-content check. Never rank against BYUF recovery.",

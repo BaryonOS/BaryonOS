@@ -26,7 +26,7 @@ use nieuw_os_window_session::{
     apps::MAX_APPS,
     boot::CONTROL,
     consent::Consent,
-    idle::{Idle, InitState, NativeIdle},
+    idle::{Idle, InitState, NativeIdle, Quiet},
     install,
     quantum::{self, Jobs},
     recovery::{
@@ -135,6 +135,8 @@ fn read() -> Boot {
     }
     boot
 }
+/// How often init looks at its processes while nothing happens.
+const REST_TICKS: u64 = 5;
 fn tick() -> u64 {
     native::monotonic_ticks().unwrap_or_else(|_| fail(4))
 }
@@ -259,6 +261,7 @@ fn run() -> ! {
     }
     let mut idle =
         Idle::new(native::abi_info().unwrap_or_else(|_| fail(7))).unwrap_or_else(|_| fail(7));
+    let mut quiet = Quiet::default();
     let mut boot = read();
     #[cfg(feature = "project-keys")]
     let mut projects: Option<projects::Projects> = None;
@@ -576,7 +579,7 @@ fn run() -> ! {
             // The first link can already have handles while the volume is
             // mounting. Even an early app exit must not start an exchange yet.
             if now.there.is_some() {
-                documents.end_rights(gone, tick());
+                documents.end_rights(gone, seen);
             }
             if running && !stopping {
                 // One that does not fit goes again after the next tick.
@@ -714,7 +717,11 @@ fn run() -> ! {
         // keeps the registry full does not hold it up. The kernel counts and delays the
         // attempts (recovery contract, rule 7). Past the limit init ends, and the
         // machine restarts.
-        let paused = settled(&[Bond::Stale, Bond::Pausing], start);
+        let paused = if recovery.is_some() {
+            settled(&[Bond::Stale, Bond::Pausing], start)
+        } else {
+            0
+        };
         let replaced = recovery
             .as_ref()
             .is_some_and(|state| (registry_empty || late(start)) && state.can_restart(paused))
@@ -902,7 +909,17 @@ fn run() -> ! {
         }
         .quiescent_with_apps(boot.app_count)
             && starts.due().is_none();
-        idle.pause(quiescent, boot.registry, &mut NativeIdle)
+        #[cfg(feature = "sign-in")]
+        let (busy, from) = (
+            sign_in.is_busy(),
+            [boot.registry, sign_in::SignIn::messages()],
+        );
+        #[cfg(not(feature = "sign-in"))]
+        let (busy, from) = (false, [boot.registry]);
+        let resting = quiet.follow(quiescent && !busy, tick());
+        // A message wakes init at once; the end of a process shows at the next look.
+        let ticks = if resting { REST_TICKS } else { 1 };
+        idle.rest(quiescent, &from, ticks, &mut NativeIdle)
             .unwrap_or_else(|_| fail(16));
     }
 }

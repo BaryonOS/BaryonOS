@@ -195,6 +195,26 @@ answers keeps its old size and picture, and its part of the store. An app that
 cannot open its surface after a change keeps its work, but it draws no more until
 the display is replaced.
 
+## Apps that wait for input
+
+An app without work does not ask for input at every clock tick (#2195). After an empty
+answer it sends WAIT (opcode 53) with the keyboard focus that it shows: 0, 1, or 2 when it
+shows none. Then it sleeps until one of these: a message of init, a message of the
+compositor, or one second. The second only limits what a lost message can cost.
+
+The compositor answers WAIT once, when input or another focus waits for the app, with an
+empty message under its own tag `0x4e49_4e50_5554_0002`. It carries no event and no right:
+the app asks for its input as before, and input that came before WAIT counts too. Every
+later request of the app, another window size and the end of the app end the wait. A wake
+message can arrive when the app is awake already, so the input client passes over it. Only
+a message of the compositor itself counts.
+
+When the display ends, init has the kernel close the channels of the app. The wait then returns
+an error, the next question shows the loss, and the app waits for its new channels.
+
+Diagnostics, Photos and Calculator sleep this way. Files and Spreadsheets still ask at every
+tick, because they also watch for another storage service.
+
 ## Opening an app again
 
 A person can open an app again after it closed or stopped: in the menu, in Search, or
@@ -235,8 +255,14 @@ Sheets and Files again. The default case retains the two-table handover check.
 ## System messages
 
 The panel behind the header status (Alt+N) lists at most three messages, the newest
-first; older ones come into view when a newer one goes. Two things leave a message:
-the clipboard, and an app that stopped by itself. Tab and the arrows go over the
+first; older ones come into view when a newer one goes. Three things leave a message:
+the clipboard, an app that stopped by itself, and a volume that may miss the last
+saved change (#1862). The settings service asks the volume for that when it starts or gets
+another volume service, and passes it in byte 40 of its answers. The volume tells it at each
+start until a save replaces the damaged copy. The message is private too and names Files as its
+source. A dismissed one comes back only after a restart of the display. When the volume service
+is replaced during a session, the message waits for the next answer of the settings
+service. Tab and the arrows go over the
 messages and Close, Delete dismisses the message with the focus. The message of an
 app goes when its window closes or the app runs again, and it is private: while the session is locked
 the panel and the header know nothing of it. The messages are kept in memory by

@@ -348,7 +348,9 @@ impl Transport for Port {
     fn send(&mut self, endpoint: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
         self.0.borrow_mut().traffic[0] += 1;
         if matches!(self.0.borrow().fault, Fault::BeforeEnqueue) {
-            return Err(RuntimeError::Kernel(capability_core::Error::Again.code()));
+            return Err(RuntimeError::Kernel(
+                capability_core::Error::Again.code() as i16
+            ));
         }
         self.0
             .borrow_mut()
@@ -358,19 +360,21 @@ impl Transport for Port {
                 endpoint.handle().raw(),
                 &Message::decode(message.as_bytes()).unwrap(),
             )
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
     fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, RuntimeError> {
         let mut host = self.0.borrow_mut();
         host.traffic[1] += 1;
         if matches!(host.fault, Fault::CrashOnReceive) {
-            return Err(RuntimeError::Kernel(capability_core::Error::Closed.code()));
+            return Err(RuntimeError::Kernel(
+                capability_core::Error::Closed.code() as i16
+            ));
         }
         host.pump();
         let message = host
             .engine
             .receive(1, endpoint.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         let mut bytes = message.encode();
         if matches!(host.fault, Fault::WrongPeer) {
             bytes[..8].copy_from_slice(&3u64.to_le_bytes());
@@ -386,7 +390,7 @@ impl Transport for Port {
         host.closed.push(handle.raw());
         host.engine
             .close(1, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
 }
 
@@ -1165,14 +1169,14 @@ impl Transport for IndependentPort {
                 endpoint.handle().raw(),
                 &Message::decode(message.as_bytes()).unwrap(),
             )
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
     fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, RuntimeError> {
         let mut host = self.host.borrow_mut();
         let request = host
             .engine
             .receive(2, self.request_receive)
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         let body: [u8; wire::SIZE] = request.data[..wire::SIZE].try_into().unwrap();
         host.requests.push(wire::header(&body));
         let h = &mut *host;
@@ -1187,7 +1191,7 @@ impl Transport for IndependentPort {
         let message = host
             .engine
             .receive(1, endpoint.handle().raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))?;
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))?;
         Received::from_bytes(message.encode(), message.len as u64)
     }
     fn yield_now(&mut self) -> Result<(), RuntimeError> {
@@ -1198,7 +1202,7 @@ impl Transport for IndependentPort {
             .borrow_mut()
             .engine
             .close(1, handle.raw())
-            .map_err(|e| RuntimeError::Kernel(e.code()))
+            .map_err(|e| RuntimeError::Kernel(e.code() as i16))
     }
 }
 fn independent_editor<'a>(
@@ -3281,7 +3285,9 @@ impl Transport for Silent {
         Ok(())
     }
     fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
-        Err(RuntimeError::Kernel(capability_core::Error::Again.code()))
+        Err(RuntimeError::Kernel(
+            capability_core::Error::Again.code() as i16
+        ))
     }
     fn yield_now(&mut self) -> Result<(), RuntimeError> {
         panic!("a transport with a clock never counts turns")
@@ -3471,5 +3477,121 @@ fn explicitly_closed_initial_volume_cannot_be_activated() {
         session.close().unwrap();
         assert_eq!(host.borrow().closed.len(), 2);
         assert_eq!(host.borrow().traffic, [0; 3]);
+    });
+}
+
+#[test]
+fn copy_viewed_retains_the_original_until_the_copy_is_saved() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"earlier text");
+        host.borrow_mut().seed(0, b"now");
+        host.borrow_mut().seed(2, b"busy");
+        let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+        let mut e = editor(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        e.open(0).unwrap();
+        let writes = host.borrow().disk.writes;
+        e.read_history_prefix(2, 1, &mut [0; 2]).unwrap();
+        assert_eq!(e.copy_viewed_history(2, b"Copy"), Err(Error::Conflict));
+        assert_eq!(e.viewed_history(), Some("earlier text"));
+        e.copy_viewed_history(1, b"Copy").unwrap();
+        assert_eq!(e.draft().unwrap().contents, b"earlier text");
+        assert_eq!(e.viewed_history(), None);
+        assert!(e.is_copy() && e.discard_copy());
+        assert_eq!(e.draft().unwrap().contents, b"now");
+        assert_eq!(e.draft().unwrap().object, 0);
+        assert!(!e.is_dirty());
+        assert_eq!(host.borrow().disk.writes, writes);
+        e.read_history_prefix(2, 1, &mut []).unwrap();
+        e.copy_viewed_history(1, b"Copy").unwrap();
+        e.save().unwrap();
+        assert_eq!(stored(&host, 1), b"earlier text");
+        assert_eq!(stored(&host, 0), b"now");
+        assert_eq!(host.borrow().service.table().entries[0].revision, 2);
+    });
+}
+
+#[test]
+fn copy_viewed_requires_a_clean_live_writable_source() {
+    run(|| {
+        for mode in [EditMode::ReadOnly, EditMode::ReadWrite] {
+            let host = Host::new();
+            host.borrow_mut().seed(0, b"earlier");
+            host.borrow_mut().seed(0, b"now");
+            let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+            let mut e = editor(
+                &host,
+                mode,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            e.open(0).unwrap();
+            e.read_history_prefix(2, 1, &mut []).unwrap();
+            if mode == EditMode::ReadOnly {
+                assert_eq!(e.copy_viewed_history(1, b"Copy"), Err(Error::ReadOnly));
+                continue;
+            }
+            assert_eq!(
+                e.copy_viewed_history(0, b"Copy"),
+                Err(Error::InvalidRequest)
+            );
+            assert_eq!(
+                e.copy_viewed_history(PER_DOMAIN as u64, b"Copy"),
+                Err(Error::InvalidRequest)
+            );
+            e.replace_contents(b"mine").unwrap();
+            assert_eq!(
+                e.copy_viewed_history(1, b"Copy"),
+                Err(Error::UnsavedChanges)
+            );
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+            e.begin_save().unwrap();
+            assert_eq!(e.copy_viewed_history(1, b"Copy"), Err(Error::Busy));
+            e.cancel_save().unwrap();
+            e.discard_changes().unwrap();
+            e.open(0).unwrap();
+            e.read_history_prefix(2, 1, &mut []).unwrap();
+            let next = replacement(host.borrow().disk.sectors.clone());
+            host.borrow_mut().seed(0, b"newer");
+            let writes = host.borrow().disk.writes;
+            assert_eq!(e.copy_viewed_history(1, b"Copy"), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"now");
+            assert_eq!(host.borrow().disk.writes, writes);
+            e.replace_volume(connection(&next, EPOCH + 1)).unwrap();
+            assert_eq!(
+                e.copy_viewed_history(1, b"Copy"),
+                Err(Error::InvalidRequest)
+            );
+        }
+    });
+}
+
+#[test]
+fn copying_a_text_shaped_project_signature_is_refused() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().seed(0, b"BYUF\r\n\x1a\nPRV1");
+            host.borrow_mut().seed(0, b"Notes");
+            e.open(0).unwrap();
+            e.read_history_prefix(3, 1, &mut []).unwrap();
+            let writes = host.borrow().disk.writes;
+            assert_eq!(
+                e.copy_viewed_history(1, b"Copy"),
+                Err(Error::ProtectedProject)
+            );
+            assert_eq!(e.draft().unwrap().contents, b"Notes");
+            assert_eq!(host.borrow().disk.writes, writes);
+        })
     });
 }

@@ -170,6 +170,50 @@ class PagesSiteTests(unittest.TestCase):
                     main = self.pages[path].split("<main ", 1)[1].split("</main>", 1)[0]
                     self.assertIn(f'href="{language.url(target)}"', main)
 
+    def test_repository_connects_search_and_test_on_one_revision(self):
+        revision = "d9351e63237906462ad1f0e4aae37147db192851"
+        base = f"https://github.com/BaryonOS/BaryonOS/blob/{revision}/"
+        for language in self.builder.active_languages():
+            path = SITE / language.prefix.strip("/") / "docs/repository/index.html"
+            example = self.pages[path].split('id="example-1"', 1)[1].split("</section>", 1)[0]
+            for ref in (
+                base + "sdk/examples/window-session/src/shell.rs#L4123-L4126",
+                base + "tools/run_window_flashes.py#L199-L205",
+                "https://github.com/BaryonOS/BaryonOS/pull/2221",
+            ):
+                self.assertIn(f'href="{ref}"', example)
+
+    def test_research_links_scenario_and_test_before_source_handoff(self):
+        for language in self.builder.active_languages():
+            docs = SITE / language.prefix.strip("/") / "docs"
+            page = self.pages[docs / "research/index.html"]
+            method = page.split('id="method"', 1)[1].split("</section>", 1)[0]
+            for topic, anchor in (("future", "study-example"), ("testing", "example-2")):
+                route = language.url(f"/docs/{topic}/")
+                self.assertIn(f'href="{route}#{anchor}"', method)
+                self.assertIn(f'id="{anchor}"', self.pages[docs / topic / "index.html"])
+            next_step = page.split('class="chap next"', 1)[1].split("</section>", 1)[0]
+            self.assertIn(f'class="go1" href="{language.url("/docs/sources/")}"', next_step)
+            self.assertIn(f'href="{language.url("/docs/mission/")}"', next_step)
+
+    def test_sources_lead_with_versioned_evidence(self):
+        for language in self.builder.active_languages():
+            path = SITE / language.prefix.strip("/") / "docs/sources/index.html"
+            main = self.pages[path].split("<main ", 1)[1].split("</main>", 1)[0]
+            examples = main.split('id="part-1"', 1)[0]
+            desktop = examples.split('id="example-1"', 1)[1].split("</section>", 1)[0]
+            self.assertIn('src="/assets/native-desktop.png"', desktop)
+            self.assertIn('href="/assets/native-desktop.png"', desktop)
+            self.assertIn('datetime="2026-12-24"', desktop)
+            for ref in (
+                "BaryonOS/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f",
+                "BaryonOS/blob/dbaa8fd1720437b940a723c193a4379e0468f8f6/docs/LOCAL-PRIVACY-CONTRACT.md",
+                "Autoference/blob/5eddc990dbc4bbdcb374f8b105419ecc98a1d692/README.md",
+            ):
+                self.assertIn(f'href="https://github.com/BaryonOS/{ref}"', examples)
+            self.assertEqual(re.findall(r'<time datetime="([^"]+)"', examples),
+                             ["2026-12-24", "2026-12-28", "2026-12-28"])
+
     def test_current_access_limits_and_sources(self):
         for language in self.builder.active_languages():
             docs = SITE / language.prefix.strip("/") / "docs"
@@ -258,6 +302,19 @@ class PagesSiteTests(unittest.TestCase):
         self.assertIn('href="/docs/functions/#graph"', design)
         self.assertIn('href="/nl/docs/testing/#example-2"', design)
 
+    def test_language_scope_is_reachable_in_the_current_language(self):
+        for prefix in ("", "nl", "de", "fr", "es"):
+            with self.subTest(prefix=prefix):
+                root = SITE / prefix
+                route = ("/" + prefix if prefix else "") + "/docs/profiles/#interface-language"
+                for slug in ("status", "docs/functions"):
+                    main = self.pages[root / slug / "index.html"].split("<main ", 1)[1].split("</main>", 1)[0]
+                    self.assertIn(f'href="{route}"', main)
+                profile = self.pages[root / "docs/profiles/index.html"]
+                self.assertEqual(profile.count('id="interface-language"'), 1)
+                scope = profile.split('id="interface-language"', 1)[1].split("</li>", 1)[0]
+                self.assertIn("/ui/locales/README.md#L3-L16", scope)
+
     def test_profiles_distinguish_input_and_account_evidence(self):
         for language in self.builder.active_languages():
             with self.subTest(language=language.prefix):
@@ -270,48 +327,68 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn("/NATIVE-WINDOW-SESSION.md#L92-L", main[account:])
                 self.assertIn("/2026-12-30-sign-in-refusals.json", main[account:])
 
+    def test_resume_study_matches_phone_preferences_before_light_fallback(self):
+        for prefix in ("", "nl", "de", "fr", "es"):
+            for route in ("", "docs/design", "docs/mobile"):
+                with self.subTest(prefix=prefix, route=route):
+                    page = self.pages[SITE / prefix / route / "index.html"]
+                    picture, = (p for p in re.findall(r"<picture>(.*?)</picture>", page, re.S)
+                                if "h16-project-hervatten" in p)
+                    phone = "h16-project-hervatten-390-"
+                    self.assertLess(picture.index(phone + "donker-contrast.webp"),
+                                    picture.index(phone + "donker.webp"))
+                    self.assertLess(picture.index(phone + "donker.webp"),
+                                    picture.index(phone + "licht.webp"))
+                    if route == "docs/mobile":
+                        self.assertNotIn("-1366-", picture)
+
     def test_homepages_separate_responsive_study_from_native_evidence(self):
         for prefix in ("", "nl", "de", "fr", "es"):
             with self.subTest(prefix=prefix):
                 page = self.pages[SITE / prefix / "index.html"]
-                lead, story = page.split('id="story"', 1)
-                self.assertIn("europ", lead.split('class="home-kicker"', 1)[1].casefold())
-                opening, evidence = lead.split('id="far"', 1)
+                article = page.split('<article class="home-story"', 1)[1].split("</article>", 1)[0]
+                lead, rest = article.split('id="story"', 1)
+                story, proof = rest.split('id="far"', 1)
+                evidence, calculator = proof.split('id="calculator"', 1)
+                opening = lead.split('id="daily"', 1)[0]
+                self.assertIn("europ", opening.split('class="home-kicker"', 1)[1].casefold())
+                self.assertIn('h16-graph-390-donker.webp', calculator)
+                self.assertIn('/docs/functions/#graph', calculator)
+                self.assertIn('id="graph"', self.pages[SITE / prefix / 'docs/functions/index.html'])
                 self.assertIn('src="/assets/h16-desk-1366-licht.jpg"', opening)
                 self.assertIn('srcset="/assets/h16-desk-1366-donker.jpg"', opening)
                 self.assertIn('Horizon 1.6', opening)
                 self.assertIn('src="/assets/native-desktop.png"', evidence)
                 self.assertNotIn('study-windows.webp', evidence)
                 self.assertNotIn("h16-vensters-met-reden", evidence)
-                self.assertIn('href="/assets/native-desktop.png"', lead)
-                self.assertIn('/commit/', lead)
-                self.assertIn('/pull/1911', lead)
+                self.assertIn('href="/assets/native-desktop.png"', evidence)
+                self.assertIn('/commit/', evidence)
+                self.assertIn('/pull/1911', evidence)
                 self.assertIn('/docs/functions/', lead)
                 self.assertIn('/docs/apps/', lead)
                 self.assertIn('class="home-availability"', lead)
                 self.assertIn('/docs/future/#travel', story)
                 self.assertIn('id="travel"', self.pages[SITE / prefix / 'docs/future/index.html'])
-                # The facts come first, in statements: no section opens with a question.
-                sections = ['facts', 'state', 'far', 'different', 'permission', 'daily', 'keep', 'story']
-                article = page.split('<article class="home-story"', 1)[1].split("</article>", 1)[0]
+                # Keep the factual overview before the budget, access, resumption and evidence.
+                sections = ['facts', 'state', 'daily', 'permission', 'different', 'keep', 'story',
+                            'far', 'calculator']
                 headings = re.findall(r"<h[1-3][^>]*>(.*?)</h[1-3]>", article)
                 self.assertEqual([heading for heading in headings if "?" in heading], [])
                 for column in ("is", "may", "plan"):
                     self.assertRegex(article, rf'<div class="{column}"><h3>[^<]+</h3><ul><li>')
-                offsets = [page.index(f'id="{key}"') for key in sections]
+                offsets = [article.index(f'id="{key}"') for key in sections]
                 self.assertEqual(offsets, sorted(offsets))
                 cover = opening.split('id="facts"', 1)[0]
                 self.assertEqual(cover.count("<picture>"), 1)
-                self.assertNotIn("h16-now-", opening)
-                self.assertNotIn("study-windows", opening)
-                self.assertNotIn("h16-vensters-met-reden", opening)
+                self.assertNotIn("h16-now-", article)
+                self.assertNotIn("study-windows", article)
+                self.assertNotIn("h16-vensters-met-reden", article)
                 self.assertNotIn("data-scene-file", page)
-                promise = story
-                story = self.pages[SITE / prefix / "docs/future/index.html"]
-                self.assertGreaterEqual(story.count("<mark>42</mark>"), 2)
-                self.assertIn("19102614", story)
+                future = self.pages[SITE / prefix / "docs/future/index.html"]
+                self.assertGreaterEqual(future.count("<mark>42</mark>"), 2)
+                self.assertIn("19102614", future)
                 if prefix == "nl":
-                    self.assertEqual(promise.count("Zodat we samen ongestoord in verbinding kunnen blijven."), 1)
+                    self.assertEqual(article.count("Zodat we samen ongestoord in verbinding kunnen blijven."), 1)
 
     def test_installer_design_and_native_capture_keep_distinct_evidence(self):
         for prefix in ("", "nl", "de", "fr", "es"):
@@ -329,6 +406,23 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn("QEMU", opening)
                 self.assertIn(f'href="{"/" + prefix if prefix else ""}/docs/testing/#example-2"', opening)
                 self.assertLess(trial.index("LICENSING.md"), trial.index("tools/preflight.py"))
+                steps = trial.split('<ol class="guide-steps">', 1)[1].split('</ol>', 1)[0]
+                self.assertEqual(re.findall(r"<code>(.*?)</code>", steps), [
+                    "python3 -B tools/preflight.py --strict",
+                    "python3 -B tools/build.py",
+                    "python3 -B tools/run.py --smoke",
+                ])
+                result = trial.split("tools/run.py --smoke", 1)[1]
+                for marker in ("M1:PASS", "QEMU raw=33", "expectation_pass=True", "QEMU raw=", "result.json"):
+                    self.assertIn(f"<code>{marker}</code>", result)
+                limits = result.split('<code>result.json</code>', 1)[1].split('class="guide-links"', 1)[0]
+                root = "/" + prefix if prefix else ""
+                self.assertIn(f'href="{root}/docs/progress/"', limits)
+                self.assertIn(f'href="{root}/docs/testing/#example-2"', limits)
+                self.assertIn({
+                    "": "personal data", "de": "personenbezogene Daten", "nl": "persoonsgegevens",
+                    "fr": "données personnelles", "es": "datos personales",
+                }[prefix], limits)
                 recovery = self.pages[base / "recovery/index.html"]
                 testing = self.pages[base / "testing/index.html"]
                 self.assertIn('src="/assets/study-power.webp"', recovery)
@@ -345,6 +439,13 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertNotRegex(proof, r"<button|\shidden\b")
                 self.assertIn('<code>native-window-session-net</code>', testing)
                 self.assertIn('/commit/74c5c8d666b3f8d3ede808b8a3e46f8c828def9f', testing)
+                # The still frame and the later motion results belong to different runs.
+                capture, later = testing.split('id="example-1"', 1)
+                self.assertIn('QEMU 11.2.0', capture)
+                self.assertIn('/pull/1911', capture)
+                self.assertNotIn('/pull/2221', capture)
+                self.assertIn('/commit/d9351e63237906462ad1f0e4aae37147db192851', later)
+                self.assertIn('/pull/2221', later)
                 for page in (testing, recovery):
                     self.assertLess(page.index('id="example-1"'), page.index('id="part-1"'))
 
@@ -604,7 +705,7 @@ class PagesSiteTests(unittest.TestCase):
         for path, content in self.pages.items():
             with self.subTest(path=path):
                 self.assertNotIn("data-spark=", content)
-                self.assertIn('href="/assets/site-4.css?v=28"', content)
+                self.assertIn('href="/assets/site-4.css?v=29"', content)
                 head = Head()
                 head.feed(content)
                 self.assertTrue(head.title)

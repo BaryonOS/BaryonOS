@@ -258,7 +258,9 @@ impl Transport for Port {
     }
     fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
         let Some(reply) = self.0.borrow_mut().replies.pop_front() else {
-            return Err(RuntimeError::Kernel(capability_core::Error::Again.code()));
+            return Err(RuntimeError::Kernel(
+                capability_core::Error::Again.code() as i16
+            ));
         };
         let mut message = Message::new();
         message.sender_pid = SERVICE;
@@ -881,9 +883,15 @@ fn renewed_table_retries_a_failed_read_without_another_commit() {
         sheets.step();
         assert_eq!(host.borrow().sent(wire::READ), reads);
         host.borrow_mut().lose = Lose::Nothing;
+        // The app counts ticks until the read, and may sleep after it.
         for _ in 0..256 {
+            assert_eq!(
+                sheets.reads_again(),
+                host.borrow().sent(wire::READ) == reads
+            );
             sheets.step();
         }
+        assert!(!sheets.reads_again());
         assert_eq!(sheets.notice(), Some(outcome));
         assert_eq!(sheets.can_save(), outcome == Notice::Unsaved);
         assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
@@ -904,7 +912,9 @@ fn renewed_table_stops_retrying_when_the_grant_ends() {
     host.borrow_mut().lose = Lose::ReadIo;
     sheets.open_again(FILE, 2);
     assert_eq!(sheets.notice(), Some(Notice::Uncertain));
+    assert!(sheets.reads_again());
     sheets.right_ended();
+    assert!(!sheets.reads_again());
     let sent = host.borrow().sent.len();
     for _ in 0..256 {
         sheets.step();

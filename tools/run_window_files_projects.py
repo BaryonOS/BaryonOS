@@ -28,7 +28,8 @@ each row of starts has its own copy of the disk, and three rows run at the same 
   between, and after the next start it works again;
 * with a damaged sector in the newest copy of the volume's table Files opens the state before it,
   says that the last saved change may be missing, and changes nothing on the disk except that
-  the damaged copy is made invalid for good.
+  the damaged copy is made invalid for good. The bar at the top says it too, for somebody who
+  does not open Files.
 
 With kernel feature test-window-session-projects-files-end the service faults when the text of
 a first save is in its queue and before it stores it. The text must stay on screen, no protected
@@ -85,6 +86,8 @@ CLOSED = FEATURE + "-closed"
 FIRST, SECOND = 24, 25
 STATUS = (50, 574, 880, 602)  # x0, y0, x1, y1 of the status line
 TEXT = (60, 344, 880, 372)  # the first line of the editor
+BAR = (300, 4, 760, 40)  # the newest message of the system, in the bar at the top
+CHANGE_LOST = "c8f20075642f621e"  # The last change may be missing.
 PREVIEW = (470, 418, 830, 442)  # the changed line of an older version, beside the current one
 # Fingerprints of the light pixels in STATUS.
 ASKS = (380, 204, 760, 236)  # the heading of a question
@@ -551,7 +554,7 @@ def works(start, report: dict) -> None:
         expect("the exported text", bytes(v.content(volume, found[0]["current"])).strip(), b"winter plan")
         absent(recovered, "orchard notes", "moved", "meadow")
 
-    def searches() -> None:
+    def search() -> None:
         with start("search", saved) as files:
             files.ready(1)
             files.protected()
@@ -562,6 +565,8 @@ def works(start, report: dict) -> None:
             files.finds()
             files.opens(second)  # Enter opens the first file that was found.
             expect("disk after the search", files.stop() == saved, True)
+
+    def damaged_search() -> None:
         with start("damaged-search", damaged) as files:
             files.ready(1)
             files.protected()
@@ -589,13 +594,15 @@ def works(start, report: dict) -> None:
         with start("lost-change", bytes(image)) as files:
             files.ready(1)
             files.says("change lost")
+            files.until("the message in the bar", lambda: fingerprint(files.frame(), BAR) == CHANGE_LOST)
             # The start makes the damaged copy invalid for good, and writes nothing else.
             image[damaged_copy + v.TRAILER:damaged_copy + v.SECTOR] = b"\xff" * (v.SECTOR - v.TRAILER)
             expect("disk after a lost change", files.stop() == image, True)
 
-    # Start the two-boot time zone check before the short lost-change check.
+    # Recovery can start immediately. The searches use independent copies of
+    # the saved and damaged images, so either can take the next free worker.
     together(older_version, lambda: one_key_at_a_time(start, saved), lambda: language(start, saved),
-             searches, recovery, damaged_keys, lambda: time_zone(start, saved), lost_change)
+             recovery, damaged_keys, search, damaged_search, lambda: time_zone(start, saved), lost_change)
 
 
 def language(start, image: bytes) -> None:
