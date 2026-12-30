@@ -1,9 +1,9 @@
 {
   "date": "2026-12-30",
-  "source_commit": "deea67e45755224917d0e41fbe8c4d64faacbb27",
+  "source_commit": "bda97fbede6c7cdbc6669ce804feac5aa206e28c",
   "assessment_basis": "parent_commit",
   "branch": "codex/files-documents-return",
   "task": "Browse filtered Files results and return to all documents",
   "previous_score": 49,
-  "summary": "49/100 unchanged. In a wide Files window, Documents clears search and project filters. A cleared query returns focus to Search. Clearing only a project filter returns focus to Projects. Down selects the first result. Arrows scroll without opening a file or requesting content. Compact search results share the current revision and permitted size with SEM1, omitting stale values. The previous focus and missing compact value each failed their regression before correction. All 389 host tests passed including the original display fingerprints. Files verification measured 196579 code bytes both directly and with the integrated heap and graphics changes. Installed focus and arrow behaviour remain unverified."
+  "summary": "49/100 unchanged. In a wide Files window, Documents clears search and project filters. A cleared query returns focus to Search. Clearing only a project filter returns focus to Projects. Down selects the first result. Arrows scroll without opening a file or requesting content. Compact search results share the current revision and permitted size with SEM1, omitting stale values. The previous focus and missing compact value each failed their regression before correction. Search and list activation now use the same revision check as Open. Replacing a listed result led to an unintended open before the fix. After the fix the service received only STAT until refresh. All 390 host tests passed including the original display fingerprints. Files verification measured 196451 code bytes directly and with the integrated heap and graphics changes. Installed replacement handling remains unverified."
 }
