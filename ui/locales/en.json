@@ -275,6 +275,9 @@
    "text": "Version no longer kept.",
    "critical": true
   },
+  "fs_no_versions": {
+   "text": "No earlier versions yet."
+  },
   "fs_preview_unavailable_compact": {
    "text": "No preview. Nothing restored.",
    "critical": true

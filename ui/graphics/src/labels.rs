@@ -901,6 +901,7 @@ catalog! {
     fs_copy_ungrouped: "Copy saved, but it may not be in the same project.", "Kopie opgeslagen, maar misschien niet in hetzelfde project.";
     fs_copy_ungrouped_compact: "Copy saved. Check its project.", "Kopie bewaard. Controleer project.";
     fs_answer_unknown: "It is not known whether the last change was stored.", "Het is onbekend of de laatste wijziging is opgeslagen.";
+    fs_no_versions: "No earlier versions yet.", "Nog geen eerdere versies.";
     calculator_memory: "Memory", "Geheugen";
     calculator_memory_empty: "Nothing in memory", "Niets in het geheugen";
     calculator_memory_store: "Store", "Opslaan";
