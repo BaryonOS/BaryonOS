@@ -1,5 +1,19 @@
 # Current project status
 
+## Bounded native word-fill component — 30 December 2026
+
+The existing read-pair TEST probe passes with both the exact accepted byte-fill
+source and the word-fill candidate on the same TCG/1CPU/256MiB profile. Both
+canonical builds and native cases exit 0 with raw33; original device-rights,
+reset and disk oracles pass, the pair region is restored, and nine retained hashes
+per variant are independently rechecked. Only the memory implementation varies;
+both canonical fingerprints are reproducible and production source is restored.
+The loaded kernel memset grows from 15 to 46 bytes. Bounded sentinel-fill counts
+are lower with the word implementation; virtual TSC observations do not establish
+hardware cycles, statistical significance or complete R210 installation speed.
+Signed account integration and full installation performance remain NOT RUN.
+See the [assessment](progress/assessments/2026-12-30-native-word-fill-component.json).
+
 ## AHCI write/flush component — 29 December 2026
 
 The separate opt-in AHCI `Writer` adds bounded WRITE DMA EXT and real FLUSH CACHE
