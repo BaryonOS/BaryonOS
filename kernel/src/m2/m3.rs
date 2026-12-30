@@ -2169,8 +2169,8 @@ impl State {
             asm!("sti", "hlt", "cli", options(nostack));
         }
         // SAFETY: IF=0 again. Clear the idle-only route before scheduler/user
-        // resumption and observe the actual IRQ0 count once, without inferring
-        // missed interrupts or elapsed wall time from RDTSC.
+        // resumption and observe the actual interrupt count once. Only the second
+        // clock takes the elapsed time from RDTSC (`passed`).
         let interrupts = unsafe {
             ptr::addr_of_mut!(m3_idle_active).write(0);
             ptr::addr_of!(m3_idle_wakeups).read_volatile()
@@ -2196,7 +2196,7 @@ impl State {
         self.current = MAX;
         let free = self.free_count();
         // SAFETY: IF=0, permanent service stack/root. The only admitted CPL0 IRQ
-        // while idle is IRQ0, whose assembly path touches only these two raw
+        // while idle is the clock, whose assembly path touches only these two raw
         // counters, sends EOI and restores the CPU frame. It never borrows STATE.
         unsafe {
             ptr::addr_of_mut!(m3_idle_wakeups).write(0);

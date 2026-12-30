@@ -27,6 +27,10 @@ PRODUCT, TEST = "native-window-session-net", "test-window-session-net-second-clo
 # What the machine leaves out, and whether the registers of the timer are processor registers.
 CASES = {"no-timer": (",pit=off", "-x2apic"), "no-controller": (",pic=off", "-x2apic"),
          "neither": (",pit=off,pic=off", "+x2apic")}
+# The start of USB waits for the firmware, so it needs a clock too.
+USB = ["-device", "intel-iommu,intremap=off", "-device", "qemu-xhci,id=usb,bus=pcie.0,addr=0x1c",
+       "-device", "usb-kbd,bus=usb.0"]
+KEYBOARD = b"USB:READY\n"
 READY = b"WINDOW:INITMASK:00000000000000000255\n"
 STARTED = b"CLOCK:SECOND\n"
 TIME = re.compile(rb"^TEST:SECOND_CLOCK:(\d{20}):(\d{20})$", re.MULTILINE)
@@ -39,11 +43,14 @@ WRONG = 0.01
 def command_for(case: str, qemu: Path) -> list[str]:
     command = net.guest_command(qemu)
     machine, registers = CASES[case]
+    if qemu_accel() == "kvm" and "pic=off" in machine:
+        # Otherwise KVM brings its own controller, whatever QEMU leaves out.
+        machine += ",kernel-irqchip=split"
     command[command.index("-machine") + 1] += machine
     # KVM shows the constant rate only on request, because such a machine cannot move to another host.
     cpu = f"host,migratable=no,+invtsc,{registers}" if qemu_accel() == "kvm" else f"qemu64,{registers}"
     command[command.index("-cpu") + 1] = cpu
-    return [*command, "-nic", "none"]
+    return [*command, "-nic", "none", *USB]
 
 
 def evaluate(serial: bytes, seen: list[tuple[float, int, int]], reports: int) -> str | None:
@@ -56,6 +63,8 @@ def evaluate(serial: bytes, seen: list[tuple[float, int, int]], reports: int) ->
         return "the second clock did not start once"
     if READY not in serial:
         return "the desktop did not open"
+    if KEYBOARD not in serial:
+        return "the USB keyboard does not work"
     if len(seen) < reports:
         return f"{len(seen)} reports of the time, expected {reports}"
     if not reports:
@@ -96,7 +105,7 @@ def run(case: str, seconds: int, timeout: int, bios_rom: Path, vga_rom: Path) ->
                 serial = net.normalise_serial(log.read_bytes()) if log.exists() else b""
                 now = time.monotonic() - start
                 seen += [(now, int(ticks), int(false)) for ticks, false in TIME.findall(serial)[len(seen):]]
-                if READY in serial and len(seen) >= reports:
+                if READY in serial and KEYBOARD in serial and len(seen) >= reports:
                     break
                 time.sleep(0.02 if seconds < 600 else 0.1)
         finally:
