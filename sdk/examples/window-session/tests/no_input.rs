@@ -89,7 +89,7 @@ fn the_screen_waits_for_usb_covers_a_dark_screen_and_closes_by_itself() {
     assert_eq!(scene.follow_input(0, 1800, &mut damage), Some(0));
     assert_eq!(scene.no_input(), None);
     // A word that the kernel never writes is no reason.
-    for word in [1, 0x200, u64::MAX] {
+    for word in [1, 0x400, u64::MAX] {
         assert_eq!(scene.follow_input(word, 5000, &mut damage), None);
     }
 }

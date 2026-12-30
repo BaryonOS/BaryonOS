@@ -1,6 +1,6 @@
 {
   "date": "2026-12-30",
-  "source_commit": "c3e7b74df1687f00d8bb214cac4cd2e8de915d91",
+  "source_commit": "a84d9bffc949083e78a7289a55762e9f06e2da50",
   "assessment_basis": "parent_commit",
   "branch": "claude/pcie-source-check",
   "task": "PCI Express ports that check requester numbers",

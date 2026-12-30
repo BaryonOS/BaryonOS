@@ -176,9 +176,14 @@ the user can do, how to turn the computer off, and the number of the `USB:SUPPOR
 page closes by itself when a keyboard or mouse works. It takes no input and gives no access
 to anything behind it.
 
+When another keyboard or mouse works and only USB is off, the page Devices in Settings gives
+the same reason, what to do and the number. One notification points to it. For U9 there is no
+notification, because nothing was turned off: the computer has no USB ports of a kind that is
+supported. USB does not start again without a restart, so the reason stays.
+
 | Word of the compositor page | Written by | Meaning |
 |---|---|---|
-| 952 | kernel | 0, or 256 plus the reason: 0 to 11 as in `USB:SUPPORT`, or 12 when USB runs and nothing usable is connected |
+| 952 | kernel | 0, or 256 plus the reason: 0 to 11 as in `USB:SUPPORT`, or 12 when USB starts or runs and nothing usable is connected; 512 plus the reason 0 to 11 when only USB is off |
 | 960 | compositor | the reason that is on the screen, or 0; only printed as `INPUT:SHOWN` |
 
 ## References
