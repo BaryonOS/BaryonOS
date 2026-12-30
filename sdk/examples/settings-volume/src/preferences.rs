@@ -2,9 +2,10 @@
 use nieuw_os_settings_volume_example::VolumeMedia;
 use volume_core::{client::Transport, Status, SYSTEM_DOMAIN};
 
-/// No write of SET1 or AUTH may still be on its way. For SET1 a recovered store shows that,
-/// or, without one, a definite answer of the volume about both records. What is in them does
-/// not matter: a fresh system has none, and damaged settings must not block the preferences.
+/// No write of SET1 or AUTH may still be on its way: `auth_ok` and `media.settled()` say so.
+/// Without a recovered SET1 store the volume must also give a definite answer about both
+/// records. What is in them does not matter: a fresh system has none, and damaged settings
+/// must not block the preferences.
 pub fn system_settled<T: Transport>(
     media: &mut VolumeMedia<T>,
     generation_ok: bool,

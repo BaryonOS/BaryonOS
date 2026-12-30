@@ -32,12 +32,19 @@ struct Local {
     disk: Memory,
     unknown_commit: bool,
     fail_read: bool,
+    /// The answer about this object is lost.
+    lost_stat: Option<(u64, Status)>,
 }
 impl Transport for Local {
     fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
         let op = wire::header(request).operation;
         if self.fail_read && op == wire::STAT {
             return Err(Status::Io);
+        }
+        if let Some((object, status)) = self.lost_stat {
+            if op == wire::STAT && wire::header(request).object == object {
+                return Err(status);
+            }
         }
         let answer = self.service.handle(SYSTEM_DOMAIN, request, &mut self.disk);
         if op == wire::COMMIT && core::mem::take(&mut self.unknown_commit) {
@@ -58,6 +65,7 @@ fn media() -> VolumeMedia<Local> {
                 },
                 unknown_commit: false,
                 fail_read: false,
+                lost_stat: None,
             },
             7,
             1,
@@ -410,6 +418,13 @@ fn the_gate_needs_an_answer_about_both_records_and_nothing_unsettled() {
     m.client.transport.fail_read = true;
     assert!(!system_settled(&mut m, false, true));
     assert_eq!(m.client.transport.disk.writes, 0);
+    for object in [16, 17] {
+        for status in [Status::Io, Status::Timeout, Status::Unknown] {
+            let mut m = media();
+            m.client.transport.lost_stat = Some((object, status));
+            assert!(!system_settled(&mut m, false, true), "{object} {status:?}");
+        }
+    }
     // A lost answer to a write of SET1 stays unsettled, whatever the volume says later.
     use nieuw_os_settings_core::{SettingsMedia, SLOT_LEN};
     let mut m = media();
