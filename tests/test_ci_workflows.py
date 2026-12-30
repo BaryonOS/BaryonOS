@@ -4533,7 +4533,10 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                     self.assertEqual(line.split()[0], "target-assist" if "--features assist-link" in line else target)
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
-        script = self.step("host-checks", "scene-host.txt")["run"]
+        step = self.step("host-checks", "scene-host.txt")
+        cold = {"CARGO_PROFILE_TEST_DEBUG": "1", "CARGO_PROFILE_TEST_INCREMENTAL": "false"}
+        self.assertEqual(step.get("env"), cold)
+        script = step["run"]
         lines = script.replace("\\\n", " ").splitlines()
         # The U04 assist link decode is tested with its feature on, under the same profile.
         scene = "sdk/examples/window-session/Cargo.toml"
@@ -4558,7 +4561,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 7 * len(CHECKED_HOST_PROFILE))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 7 * len(CHECKED_HOST_PROFILE) + len(cold))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]
