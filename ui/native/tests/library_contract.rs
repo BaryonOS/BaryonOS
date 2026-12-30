@@ -2752,6 +2752,8 @@ fn returning_from_a_copy_requires_its_confirmed_revision() {
                     staging: &mut s,
                 },
             );
+            ui.resize(Viewport::new(900, 540, Scale::Percent100, 2).unwrap())
+                .unwrap();
             ui.refresh().unwrap();
             ui.activate_semantic(SemanticId::Object(1), ui.view().generation)
                 .unwrap();
@@ -2769,6 +2771,18 @@ fn returning_from_a_copy_requires_its_confirmed_revision() {
                 assert_eq!(ui.view().focus, Focus::New);
             } else {
                 assert_eq!(ui.view().focus, Focus::Object(2));
+                // Versions follows the second row. Only Open and Read follow the third.
+                let mut seq = 0;
+                for focus in [Focus::FileOpen(2), Focus::FileRead(2)] {
+                    key(&mut ui, &mut seq, PhysicalKey::Tab);
+                    assert_eq!(ui.view().focus, focus);
+                }
+                key(&mut ui, &mut seq, PhysicalKey::Enter);
+                assert_eq!(ui.view().tool, DocumentTool::Read);
+                assert_eq!(ui.document().draft().unwrap().object, 2);
+                assert_eq!(ui.view().revision, 1);
+                assert_eq!(ui.view().contents, Some("Two"));
+                ui.request_back().unwrap();
                 ui.activate_semantic(SemanticId::Object(2), ui.view().generation)
                     .unwrap();
                 assert_eq!(ui.view().contents, Some("Two"));
