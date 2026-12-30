@@ -405,9 +405,10 @@ def run_trial(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> 
 def run_trial_without_input(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> None:
     swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
     tpm_seed.seed(*swtpm, tpm, "update-provisioned")
+    state = registered(state, tpm)  # Before the machine: one swtpm at a time uses this directory.
     volume, lines, trial, runs = TRIAL_WITHOUT_INPUT
     with run_tpm.backend(report, tpm) as control:
-        boot(rpb.OUT / "desktop-trial-input", registered(state, tpm), volume, env, *machine, report, lines, trial, runs,
+        boot(rpb.OUT / "desktop-trial-input", state, volume, env, *machine, report, lines, trial, runs,
              control, keyboard=False)
     report["tpm"] = tpm_seed.snapshot(*swtpm, tpm)
     if report["tpm"]["confirm"].get("value") is not None:
