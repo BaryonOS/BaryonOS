@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "a96ecf8b58ffba36d66657bfa4ddbbf9104f064b",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/update-after-sign-in",
+  "task": "Keep an update only after a real sign-in (#1905, kernel part)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A trial release is confirmed only when somebody signed in and saw the desktop; without an account the machine alone counts. Shown on a virtual machine with a software TPM for the ordinary update, a wrong password, power cuts, a lost TPM or disk service, a missing page and three starts without a sign-in. No criterion gained formal acceptance."
+}

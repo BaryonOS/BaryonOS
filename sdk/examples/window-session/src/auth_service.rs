@@ -385,9 +385,12 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     }
 
     /// In the trial of an update: whether a person could sign in with this release, or make
-    /// the first account after the next start. Nobody has to do so.
-    pub fn works(&self) -> bool {
-        self.ready.is_ok() && self.desk.service.store() == Store::Read
+    /// the first account after the next start: 0 no, 1 yes, 2 yes and there is no account.
+    pub fn works(&self) -> u64 {
+        if self.ready.is_err() || self.desk.service.store() != Store::Read {
+            return 0;
+        }
+        1 + u64::from(self.nothing())
     }
 
     /// Resumes an initial pending read once a second. Only an open update trial

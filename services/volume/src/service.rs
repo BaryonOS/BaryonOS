@@ -592,6 +592,11 @@ impl Service {
         self.format_initialized
     }
 
+    /// Damage in a copy of the table may hide the last saved change.
+    pub fn change_lost(&self) -> bool {
+        self.store.change_lost
+    }
+
     /// True when every request gets the same refusal.
     pub fn refused(&self) -> bool {
         self.refused.is_some()

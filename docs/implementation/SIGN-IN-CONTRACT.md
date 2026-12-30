@@ -79,7 +79,11 @@ request, not as a commit.
    and stores them in the same write. Approvals of another state stay beside them until
    the counter revokes them (ADR-O2-RECOVERY-20261210, item 4). The records of an
    account are one object, so no power cut leaves a part of them.
-   The kernel can confirm a trial during a sign-in: it ends the running operation of
+   In a trial start the kernel keeps the update only after a sign-in that reached the
+   desktop (ADR-B03-KERNEL-TRIAL-CONFIRM-20261222, amendment of 30 December 2026).
+   The service tells it in one word whether people can sign in: 0 no, 1 yes, 2 yes
+   and there is no account.
+   The kernel can confirm a trial during a later sign-in: it ends the running operation of
    the TPM, or the approval no longer fits. The service then reads PCR 13 again, and
    tries once more only when that went from the value of a trial start to the third one
    and nothing withdrew the sign-in. Once the TPM gave its verdict on the password, the kernel lets
@@ -146,7 +150,7 @@ flow is back in `CredentialEntry` with an empty field.
 | `Unavailable` from `submit` | this method cannot be used for this account now (`method_available` is false) | say so; offer another method if one exists; this is not the final phase |
 | `Unavailable` from a reply or from `activate` | the service has stopped for this boot | say so; offer restart and shut down only |
 | `HardwareRemoved`, `StartChanged` | this computer has no TPM, or this start is not approved | as the line above, with the reason in plain words |
-| `HardwareUnavailable`, `ChipLocked`, `DriveUnavailable` | the TPM or the disk did not answer, or the TPM is locked out | say which, put the focus in the field and take the next attempt without a restart. The password is cleared. The service waits 20 seconds for the disk at a sign-in, so that this reason comes before the 30 seconds of the screen. For a lockout, name the 10 minutes after which one attempt comes back, and ask not to restart: a restart can cost an attempt. For a silent TPM, name the restart too: the kernel gives a TPM up until a restart when it also does not end the cancelled command, and the screen cannot tell that from a slow one |
+| `HardwareUnavailable`, `ChipLocked`, `DriveUnavailable` | the TPM or the disk did not answer, or the TPM is locked out | say which, put the focus in the field and take the next attempt without a restart. The password is cleared. The service waits 20 seconds for the disk at a sign-in, so that this reason comes before the 30 seconds of the screen. The 20 seconds are for the disk alone, not for a TPM that is slow as well. For a lockout, name the 10 minutes after which one attempt comes back, and ask not to restart: a restart can cost an attempt. For a silent TPM, name the restart too: the kernel gives a TPM up until a restart when it also does not end the cancelled command, and the screen cannot tell that from a slow one |
 | `RecordsDamaged` | the records are damaged or belong to another TPM | say both, and claim nothing about the files |
 | `ServiceFailure`, `InvalidReply` | the service failed, refused the request as malformed, or sent a wrong reply | stay locked, say that sign-in failed, allow a new attempt by the person; never retry by itself |
 | `Cancelled` | the adapter withdrew the request | show entry without a message |
@@ -216,7 +220,7 @@ one byte after the snapshot, `Cause` in `services/auth/src/wire.rs`:
 | Byte | Meaning | At sign-in | At first use |
 | --- | --- | --- | --- |
 | 1 | trial start of an update | not sent; `ServiceFailure` | `TrialStart` |
-| 2 | this computer has no TPM | `HardwareRemoved` | `NoChip` |
+| 2 | this release finds no TPM that it can use: none, one that is off, or one with another interface than CRB | `HardwareRemoved` | `NoChip` |
 | 3 | the TPM does not answer | `HardwareUnavailable` | `ChipSilent` |
 | 4 | this start is not approved | `StartChanged` | `StartChanged` |
 | 5 | the TPM is locked out | `ChipLocked` | `ChipLocked` |

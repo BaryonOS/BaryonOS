@@ -391,12 +391,16 @@ pub extern "C" fn _start() -> ! {
     // unmarked scope is not), 2 serving normally. Bits 8..24: the head
     // classification (`foreign::Content::code`) when a probe grant exists.
     // Bits 24..40: the unclaimed scope's classification, 0 when not unclaimed.
-    // Bit 40: the scope holds a volume.
+    // Bit 40: the scope holds a volume. Bit 41: damage may hide the last saved change.
     let outcome = match (probe, service.refused()) {
         _ if failed.is_some() => 0,
         (0, _) => 0,
         (_, true) => 1 | head.code() << 8 | scope << 24,
-        (_, false) => 2 | head.code() << 8 | u64::from(service.holds_volume()) << 40,
+        (_, false) => {
+            2 | head.code() << 8
+                | u64::from(service.holds_volume()) << 40
+                | u64::from(service.change_lost()) << 41
+        }
     };
     // One operation per boot, with no lane reuse or second holder of SEND.
     // The service and its binding die together when this fixture terminates.

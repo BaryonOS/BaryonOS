@@ -1774,8 +1774,13 @@ pub(super) fn poll(s: &mut State) {
                 && word(s, VOLUME, 224) >> 8 & 0xff != 5;
             // Otherwise an update that nobody can sign in to is kept, without a way back.
             #[cfg(feature = "native-sign-in")]
-            let healthy = healthy && up(AUTH_SLOT) && sign_in::works(s);
-            super::tpm_fixture::trial::observe(s.ticks, healthy);
+            let [healthy, person] = {
+                let [works, person] = sign_in::trial(s);
+                [healthy && works, person]
+            };
+            #[cfg(not(feature = "native-sign-in"))]
+            let person = true;
+            super::tpm_fixture::trial::observe(s.ticks, healthy, person);
         }
         // #1209: once the volume serves, report the probe outcome once and
         // keep a refused device free of writes and flushes on every poll.
