@@ -252,6 +252,12 @@ the RX code starts at `0x400f0000`, and Files uses 211,592 bytes of data/BSS.
 How the kernel gives the file to the apps is in
 [ADR-LANGUAGE-FILE-20261223](../decisions/ADR-LANGUAGE-FILE-20261223.md).
 
+Keeping unsaved text (issue #2258, 30 December 2026) left the RX limit at 192 KiB.
+The product Files uses 196,597 of 196,608 bytes, 11 free. The probe code of the
+window tests is now behind the feature `window-probe` and no longer in the product;
+only builds with test code get 4 KiB more. Files is no longer copied when it starts,
+so its deepest direct call path is 44,280 of 65,536 bytes of stack.
+
 Since 22 December 2026 the app is built with fat LTO and the kernel code model.
 The earlier failure had one cause: LTO merges the app with the prebuilt core
 library, which uses the kernel code model, and the linker refuses to combine it

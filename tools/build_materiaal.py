@@ -275,6 +275,8 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
             if package=="window-session" and fault_injection: command.append("--fault-injection")
             if package == "window-session" and session_preview: command.append("--session-preview")
             if save_conflict and package == "materiaal": command.append("--test-save-conflict")
+            # The kernel of these profiles asks for the probe; the product has none.
+            if fault_injection and package == "materiaal": command.append("--window-probe")
             env = {"CARGO_TARGET_DIR": str(target)}
             if parallel:
                 env["CARGO_BUILD_JOBS"] = "2"

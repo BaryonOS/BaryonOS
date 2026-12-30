@@ -501,7 +501,12 @@ fn unusable_disk(reason: VolumeStatus) {
     let mut h = host.borrow_mut();
     assert!(h.requests.iter().all(|r| matches!(
         r.operation,
-        wire::LIST | wire::SEARCH | wire::COLLECTION_STAT | wire::STAT | wire::DOMAIN_STAT
+        wire::LIST
+            | wire::SEARCH
+            | wire::COLLECTION_STAT
+            | wire::STAT
+            | wire::DOMAIN_STAT
+            | wire::SPACE
     )));
     assert_eq!(sectors(&mut h.disk), before);
 }

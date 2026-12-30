@@ -89,7 +89,11 @@ fn answer(host: &Rc<RefCell<Host>>, outcome: u8) {
 /// No request for the volume wrote anything since `from` or named a project.
 fn no_document_writes(host: &Rc<RefCell<Host>>, from: usize) {
     for h in &host.borrow().requests[from..] {
-        assert!(h.object < 24, "{h:?}");
+        // Or the places for unsaved text, which has no protected file in it.
+        assert!(
+            h.object < 24 || volume_core::KEPT.contains(&h.object),
+            "{h:?}"
+        );
         assert!(
             matches!(
                 h.operation,
@@ -99,6 +103,7 @@ fn no_document_writes(host: &Rc<RefCell<Host>>, from: usize) {
                     | wire::DOMAIN_STAT
                     | wire::VERSION_STAT
                     | wire::COLLECTION_STAT
+                    | wire::SPACE
             ),
             "{h:?}"
         );

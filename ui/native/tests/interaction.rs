@@ -3596,13 +3596,15 @@ fn explicit_refresh_reports_only_authorized_personal_space_impl() {
             staging: &mut s,
         },
     );
-    let requests = || {
+    let asked = || {
         host.borrow()
             .requests
             .iter()
             .filter(|header| header.operation == wire::SPACE)
             .count()
     };
+    // The first list also asks, once: has this volume a place for unsaved text?
+    let requests = || asked().saturating_sub(1);
     ui.deliver(envelope(1, 1, key(PhysicalKey::Tab))).unwrap();
     assert_eq!(ui.view().focus, Focus::Refresh);
     assert_eq!(requests(), 0);
@@ -3717,13 +3719,15 @@ fn plain_f5_refreshes_files_once_and_leaves_the_editor_alone_impl() {
             staging: &mut s,
         },
     );
-    let requests = || {
+    let asked = || {
         host.borrow()
             .requests
             .iter()
             .filter(|header| header.operation == wire::SPACE)
             .count()
     };
+    // The first list also asks, once: has this volume a place for unsaved text?
+    let requests = || asked().saturating_sub(1);
     assert_eq!(requests(), 0);
     ui.deliver(envelope(1, 1, key(F5))).unwrap();
     assert_eq!(requests(), 1);
@@ -3785,13 +3789,15 @@ fn f5_replaces_the_restore_confirmation_with_current_usage_impl() {
             staging: &mut s,
         },
     );
-    let requests = || {
+    let asked = || {
         host.borrow()
             .requests
             .iter()
             .filter(|h| h.operation == wire::SPACE)
             .count()
     };
+    // The first list also asks, once: has this volume a place for unsaved text?
+    let requests = || asked().saturating_sub(1);
     ui.open(0).unwrap();
     let history = Event::Key(KeyboardEvent {
         key: PhysicalKey::H,

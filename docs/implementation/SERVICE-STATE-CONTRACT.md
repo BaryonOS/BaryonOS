@@ -214,7 +214,7 @@ old reply, but a new endpoint removes the case.
 | State | May be lost | Who holds the rest |
 |---|---|---|
 | Acknowledged documents, history, settings | **Never** | Disk: two alternating table copies |
-| Unsaved draft | **Never** through this fault | The client's own memory |
+| Unsaved draft | **Never** through this fault | The client's own memory; [Files](NATIVE-MATERIAAL.md#unsaved-text-after-a-power-cut-2258) also keeps text on the disk |
 | Commit without a reply | Result is `Unknown` | Client keeps revision, request ID and content; disk decides |
 | Staged upload or install | Yes | Client sends it again after rebinding |
 | Read cache, counters, upload tokens, `CreateOnly` bindings | Yes | Not needed; the new epoch makes them invalid |

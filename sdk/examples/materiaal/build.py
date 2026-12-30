@@ -18,6 +18,8 @@ def main() -> int:
     features = "native"
     if "--test-save-conflict" in sys.argv:
         features += ",test-save-conflict"
+    if "--window-probe" in sys.argv:
+        features += ",window-probe"
     environment = toolchain_environment()
     with native_workspace(EXAMPLE, environment, features) as root:
         return build(root, environment, features)
@@ -35,10 +37,13 @@ def build(root: Path, environment: dict, features: str) -> int:
              "-C", "link-arg=--icf=all",
              "-C", "target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2",
              *path_remaps(environment), f"--remap-path-prefix={root}=/baryon-os"]
+    if features != "native":
+        # Room for the test code; the product keeps its limit.
+        flags += ["-C", "link-arg=--defsym=test_code=0x1000"]
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-materiaal"))
     # Share repeated machine sequences in the final Files binary. The pinned
-    # compiler and linker still enforce the same 192 KiB executable limit.
+    # compiler and linker still enforce the same 192 KiB executable limit in the product.
     # A call often costs more than the few instructions that it calls: 8 is the
     # measured best of 0 to 25 for the inline limit.
     command = ["cargo", "+1.100.0", "rustc", "--offline", "--locked", "--release",

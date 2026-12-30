@@ -75,8 +75,10 @@ def root_layout(sectors: int, generation: int, header: bytes, root: list[bytes])
 
 
 def pages(read, sectors: int, generation: int, header: bytes,
-          root: list[bytes]) -> tuple[list[bytes], set[int], int, int]:
-    """Read both places of each active page using volume-relative sectors."""
+          root: list[bytes], *, power_cut: bool = False) -> tuple[list[bytes], set[int], int, int]:
+    """Read both places of each active page using volume-relative sectors.
+
+    After a power cut the other place may hold any part of an unfinished change."""
     first_map, content, blocks, used, places, listed = root_layout(sectors, generation, header, root)
     seed = disk.fnv(header[:16])
     active = []
@@ -92,7 +94,9 @@ def pages(read, sectors: int, generation: int, header: bytes,
         version, checksum = _seal(current, number, kind, seed)
         if version > generation or listed.get(number, checksum) != checksum:
             raise ValueError(f"v7 page {number} disagrees with its root")
-        if any(other):
+        if power_cut:
+            pass
+        elif any(other):
             older, _ = _seal(other, number, kind, seed)
             if older >= version:
                 raise ValueError(f"stale v7 page {number}")
@@ -104,7 +108,8 @@ def pages(read, sectors: int, generation: int, header: bytes,
     # A commit in another domain leaves the last page list in place.
     # The second formatting commit publishes an empty list.
     latest = max(versions.values())
-    if listed or latest > 1:
+    # The root that a repair at the start writes has an empty list too.
+    if listed or latest > 1 and not power_cut:
         if listed.keys() != {n for n, v in versions.items() if v == latest}:
             raise ValueError("v7 page list disagrees with the newest page writes")
 

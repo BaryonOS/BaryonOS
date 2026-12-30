@@ -22,6 +22,7 @@ pub mod projects;
 
 pub const EPOCH: u64 = 17;
 pub const INPUT_EPOCH: u64 = 31;
+const LARGE_SECTORS: u64 = 16 * 2048 - 4;
 pub struct MemoryDisk {
     sectors: Vec<[u8; SECTOR]>,
     pub fail: bool,
@@ -125,6 +126,25 @@ impl Host {
             sends: 0,
             closed: Vec::new(),
         }))
+    }
+    /// The volume of an installed computer: it also has places for unsaved text.
+    #[allow(dead_code)]
+    pub fn large() -> Rc<RefCell<Self>> {
+        let host = Self::new();
+        host.borrow_mut().disk.sectors = vec![[0; SECTOR]; LARGE_SECTORS as usize];
+        assert!(host.borrow_mut().start_large());
+        host
+    }
+    /// Everything but the disk starts again, as after a power cut. `false`: the
+    /// volume could not be used.
+    #[allow(dead_code)]
+    pub fn start_large(&mut self) -> bool {
+        let next = Rc::try_unwrap(Self::new()).ok().unwrap().into_inner();
+        let disk = std::mem::replace(self, next).disk;
+        self.disk = disk;
+        self.service
+            .mount_large(&mut self.disk, LARGE_SECTORS, [7; 16])
+            .is_ok()
     }
     fn pump(&mut self) {
         let request = match self.engine.receive(2, self.request_receive) {
