@@ -88,9 +88,9 @@ def changed(one: bytes, other: bytes) -> int:
     return sum(a != b for a, b in zip(zip(*[iter(before)] * 3), zip(*[iter(after)] * 3)))
 
 
-# A key that shows in every app. An app that sleeps through its wake message answers half a second later on
+# A key that shows in the app. Photos without a picture has none, and Spreadsheets does not sleep. An app that sleeps through its wake message answers half a second later on
 # average; with KVM the median was 150 ms.
-APPS = (("the calculator", "7"), ("Photos", "tab"), ("Spreadsheets", "tab"), ("Diagnostics", "tab"))
+APPS = (("the calculator", "7"), ("Photos", None), ("Spreadsheets", None), ("Diagnostics", "tab"))
 ANSWER_MS = 400
 # From the desktop to the choice of theme, which is the first control of Accessibility.
 THEME = (*net.run_settings.MOTION_KEYS[:-2], "ret", "esc")
@@ -194,6 +194,8 @@ def main() -> int:
             # Files is in front, and Alt+Tab brings the others there in this order.
             for name, key in APPS:
                 desktop.does(name, ("alt+tab",))
+                if key is None:
+                    continue
                 spent = report["answers_ms"][name] = desktop.answers(key)
                 # Without acceleration one frame alone can take that long.
                 if env.get("NOS_QEMU_ACCEL") == "kvm" and spent[len(spent) // 2] > ANSWER_MS:
