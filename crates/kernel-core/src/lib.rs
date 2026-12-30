@@ -30,6 +30,7 @@ pub mod auth_tpm;
 pub mod cycle;
 pub mod dest_scope;
 pub mod device_execution;
+pub mod dma_faults;
 pub mod display;
 pub mod turns;
 pub mod user;

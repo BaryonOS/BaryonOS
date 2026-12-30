@@ -6,13 +6,19 @@ on bus 0 or behind a root port and has sectors of 512 or 4096 bytes. The firmwar
 controller first, and the kernel reports that it found the controller running. With two
 controllers the kernel must refuse both before selecting either one.
 
+The cases intel- and amd- have an IOMMU and a USB keyboard beside the disk. Then the kernel
+gives the disk its own pages only. USB starts before the disk at the even places and after it
+at the odd ones. The trial ends with a disk that loses its pages and gives no answer, and with
+one that reaches for other memory: it is stopped and closed for good, and the keyboard works.
+
 Oracles independent of the kernel's own report:
 - the exact serial lines after the single EBS handoff and raw exit 33;
 - the image after the run, byte for byte: the test pattern, the cleared synthetic token and
   nothing else changed. A refused disk is unchanged as a whole.
 
 Scope: QEMU emulator and synthetic images only, never a physical disk. A flush is accepted by
-QEMU; this shows nothing about a power cut or about DMA isolation.
+QEMU; this shows nothing about a power cut. The IOMMU is that of QEMU, so its cases show the
+rules of the kernel and not those of real hardware.
 """
 from __future__ import annotations
 
@@ -33,6 +39,7 @@ from run_virtio_snd import (BOOT, END, FAILURES, QEMU_SERIES, bounded, check_fir
                             check_output_bound, fixture_machine, qemu_path, run_bounded, stage_firmware)
 
 FEATURE = "native-nvme-probe"
+NO_INTEL, INTEL = "ACPI:UNAVAILABLE:NO_DMAR", "ACPI:DISCOVERY:MCFG_DMAR"
 DISK_BYTES = 64 << 20
 GUID = b"synthetic-disk-1"
 FIRST = 4096
@@ -42,8 +49,17 @@ BRIDGE_DEPTH = 8
 # Place number of the kernel's table: device on bus 0, behind a root port, bytes per sector.
 PLACES = ((4, False, 512), (5, False, 4096), (6, True, 512), (7, True, 4096))
 PASSING = {"bus-512": 0, "bus-4096": 1, "port-512": 2, "port-4096": 3, "flush-error": 2}
+# With an IOMMU before both, and USB at a place of bus 0. Name of the device: Intel or AMD.
+IOMMU = {**{f"intel-{name}": at for name, at in PASSING.items() if at != 2 or name == "port-512"},
+         "amd-bus-512": 0, "amd-bus-4096": 1}
+PASSING |= IOMMU
+# The kernel has no AMD IOMMU before a bridge.
+UNCONTAINED = "amd-port-512"
+IOMMU[UNCONTAINED] = 2
 REFUSED = ("other-controller", "other-disk", "other-size", "other-sectors", "damaged-table", "no-table")
-CASES = (*PASSING, *REFUSED, "no-device", "two-disks")
+CASES = (*PASSING, *REFUSED, UNCONTAINED, "no-device", "two-disks")
+VARIABLE = ("HANDOVER:MS:", "USB:PAGES:")
+READY = "USB:READY"
 
 
 def crc(data: bytes) -> int:
@@ -113,14 +129,45 @@ def expected_lines(case: str) -> list[str]:
     if case == "two-disks":
         return ["NVME:BEGIN", f"NVME:SCAN:LIMIT:{BRIDGE_DEPTH:016x}",
                 "NVME:SCAN:SKIPPED:0000000000000001", "NVME:REFUSED:MULTIPLE"]
-    lines = ["NVME:BEGIN", f"NVME:PLACE:{place(case)}", "NVME:FOUND:RUNNING"]
+    lines = ["NVME:BEGIN", f"NVME:PLACE:{place(case)}", *start(case)]
+    if case == UNCONTAINED:
+        return [*lines, "NVME:REFUSED:ISOLATION"]
+    lines.append("NVME:FOUND:RUNNING")
     if case == "other-controller":
         return lines + ["NVME:IDENTITY:MISMATCH", "NVME:REFUSED:OTHER_DISK"]
     if case in REFUSED:
         return lines + ["NVME:REFUSED:OTHER_DISK"]
     flush = "UNKNOWN" if case == "flush-error" else "OK"
-    return lines + ["NVME:IDENTITY:OK", "NVME:READY", "NVME:TRANSFER:OK", f"NVME:FLUSH:{flush}",
-                    "NVME:IDENTITY:OK", "NVME:RESTART:SAME_DISK", "NVME:TOKEN:ERASED", "NVME:CLOSED"]
+    lines += ["NVME:IDENTITY:OK", "NVME:READY", "NVME:TRANSFER:OK", f"NVME:FLUSH:{flush}",
+              "NVME:IDENTITY:OK", "NVME:RESTART:SAME_DISK", "NVME:TOKEN:ERASED"]
+    if case in IOMMU:
+        if case.startswith("intel-"):
+            lines += ["NVME:WITHHELD:NO_ANSWER", "NVME:IDENTITY:OK", "NVME:RESTART:SAME_DISK"]
+        # An AMD IOMMU also records what a device without pages does, and that closes the disk.
+        lines.append("NVME:WITHHELD:STOPPED" if case == "amd-bus-4096" else "NVME:OUTSIDE:STOPPED")
+        lines += ["NVME:USB_BESIDE:OK"] * keyboard(case)
+    return [*lines, "NVME:CLOSED"]
+
+
+def keyboard(case: str) -> bool:
+    """USB works only when neither of the two is behind a bridge."""
+    return case in IOMMU and not PLACES[place(case)][1]
+
+
+def start(case: str) -> list[str]:
+    """The disk and USB, in the order of the place. The first of them turns an Intel IOMMU on."""
+    if case not in IOMMU:
+        usb = ["USB:UNAVAILABLE:0000000000000001", "USB:SUPPORT:U9"]
+        disk = ["IOMMU:DISK:ABSENT"]
+    else:
+        usb = ["USB:STARTED"] if keyboard(case) else ["USB:UNAVAILABLE:0000000000000016", "USB:SUPPORT:U10"]
+        disk = ["IOMMU:DISK:CONTAINED"]
+        if case == UNCONTAINED:
+            disk = ["IOMMU:DISK:REFUSED:0000000000000000"]
+        if case.startswith("intel-"):
+            first = usb if keyboard(case) and place(case) % 2 == 0 else disk
+            first.insert(0, "IOMMU:LEVELS:0000000000000003")
+    return [*disk, *usb] if place(case) % 2 else [*usb, *disk]
 
 
 def check_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> None:
@@ -134,9 +181,15 @@ def check_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> None:
     start = lines.index(BOOT[0])
     if any(line.startswith("NVME:") for line in lines[:start]):
         raise ValueError("NVME marker before the kernel handoff")
-    expected = [*BOOT, *expected_lines(case), *END]
-    if lines[start:] != expected:
-        raise ValueError(f"unexpected lines after the handoff: {lines[start:]}")
+    lines = [line for line in lines[start:] if not line.startswith(VARIABLE)]
+    # The keyboard answers at a moment of its own.
+    if lines.count(READY) != keyboard(case):
+        raise ValueError("the keyboard was not found exactly once, or without USB")
+    lines = [line for line in lines if line != READY]
+    boot = [INTEL if line == NO_INTEL and case.startswith("intel-") else line for line in BOOT]
+    expected = [*boot, *expected_lines(case), *END]
+    if lines != expected:
+        raise ValueError(f"unexpected lines after the handoff: {lines}")
 
 
 def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
@@ -149,6 +202,10 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
             "-device", "virtio-blk-pci,drive=boot,bootindex=0,addr=0x3"]
     if case == "no-device":
         return args
+    if case in IOMMU:
+        args += ["-device", "amd-iommu,dma-remap=on" if case.startswith("amd-")
+                 else "intel-iommu,caching-mode=on,intremap=off,device-iotlb=off,aw-bits=39",
+                 "-device", "qemu-xhci,id=xhci,addr=0x9,p2=2,p3=0", "-device", "usb-kbd,bus=xhci.0,port=1,usb_version=1"]
     device, port, sector = PLACES[place(case)]
     sector = 4096 if case == "other-sectors" else sector
     if case == "flush-error":

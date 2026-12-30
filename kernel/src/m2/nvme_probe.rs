@@ -3,19 +3,22 @@
 //! The probe boots separately from its disposable disks. It requires a unique controller
 //! at a known fixture path before checking the synthetic disk and writing the test pattern.
 //! The host compares every image afterwards. This is no evidence for a physical disk.
+//!
+//! With an IOMMU the trial ends with a disk that loses its pages, and then with one that
+//! reaches for memory that is not its own. A USB controller runs beside it: started before the
+//! disk at an even place and after it at an odd one.
 use super::clock::Clock;
-use super::nvme::{self, NvmeDisk, Pages, Refused};
-use super::paging::{Paging, NVME_MMIO};
-use super::FRAME_COUNT;
+use super::nvme::{self, NvmeDisk, Refused};
+use super::paging::{self, Paging, NVME_MMIO};
+use super::{iommu, xhci, FRAME_COUNT};
 use crate::serial;
+use boot_protocol::acpi::Discovery;
 use boot_protocol::boot_disk::{Drive, Guid, Identity, Kind, Path};
 use boot_protocol::MemoryMap;
 use core::hint::spin_loop;
-use kernel_core::Frames;
-use nvme_driver::{Completion, Error, Operation, IDENTITY_BYTES};
+use kernel_core::{dma_faults::Fault, Frames, Owner, PAGE};
+use nvme_driver::{Completion, Error, Operation, Page, IDENTITY_BYTES};
 
-/// The machine of the fixture has one root bus.
-const LAST_BUS: u8 = 0xff;
 const DISK_BYTES: u64 = 64 << 20;
 const GUID: [u8; 16] = *b"synthetic-disk-1";
 /// Steps to each disk and its sector size: on bus 0, and behind a root port.
@@ -28,9 +31,42 @@ const PLACES: [(&[u8], u32); 4] = [
 /// First sector of 512 bytes that the trial writes.
 const FIRST: u64 = 4096;
 
+/// In the page that the disk may not reach.
+const GUARD: u8 = 0x3c;
+/// Longest wait for a keyboard, in milliseconds.
+const KEYBOARD_MS: u64 = 20_000;
+
 struct Trial {
     disk: NvmeDisk,
     clock: Clock,
+    requester: u16,
+    index: usize,
+    guard: u64,
+    /// The IOMMU before the disk, and whether USB works beside it from the start.
+    iommu: Iommu,
+    usb: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Iommu {
+    Absent,
+    /// It records nothing of a device that lost its pages.
+    Intel,
+    /// It records that too, so the disk is then closed for good.
+    Amd,
+}
+
+fn fill(page: u64) {
+    paging::physical(page, |bytes| {
+        // SAFETY: The caller has this page for itself; this is exactly its length.
+        unsafe { bytes.write_bytes(GUARD, PAGE as usize) }
+    });
+}
+fn intact(page: u64) -> bool {
+    paging::physical_read(page, |bytes| {
+        // SAFETY: Reads exactly this page.
+        (0..PAGE as usize).all(|at| unsafe { bytes.add(at).read_volatile() } == GUARD)
+    })
 }
 
 fn stop(reason: &[u8]) -> ! {
@@ -45,8 +81,21 @@ fn pattern(sector: u64, round: u8) -> [u8; 512] {
 }
 
 impl Trial {
+    /// The time. USB gets its turn first, so it also reads the faults first.
     fn now(&self) -> u64 {
-        self.clock.now()
+        let now = self.clock.now();
+        if self.usb {
+            xhci::tick(now);
+        }
+        now
+    }
+
+    /// Whether the IOMMU lets the disk reach its pages is what it should be now.
+    fn reaches(&self, wanted: bool) {
+        let state = iommu::state(self.requester).map(|(open, _)| open);
+        if self.iommu != Iommu::Absent && state != Some(wanted) {
+            stop(b"ACCESS");
+        }
     }
 
     fn start(&mut self) -> Result<(), Error> {
@@ -83,8 +132,7 @@ impl Trial {
         device.submit(operation, input, now)?;
         loop {
             let now = self.now();
-            let device = self.disk.device().ok_or(Error::Offline)?;
-            if let Some(completion) = device.poll_into(now, output)? {
+            if let Some(completion) = self.disk.completion(now, output)? {
                 return Ok(completion);
             }
             spin_loop();
@@ -156,10 +204,99 @@ impl Trial {
         if self.disk.device().is_some() {
             stop(b"OPEN_IN_RESET");
         }
+        self.reaches(false);
         if self.start().is_err() {
             stop(b"RESTART");
         }
+        self.reaches(true);
         serial::write(b"NVME:RESTART:SAME_DISK\n");
+    }
+
+    /// Without its pages the controller can do nothing, also with bus mastering on.
+    fn withheld(&mut self) {
+        if iommu::withhold(self.requester).is_err() {
+            stop(b"WITHHOLD");
+        }
+        self.reaches(false);
+        let mut bytes = [0; 512];
+        let read = Operation::Read {
+            sector: FIRST,
+            offset: 0,
+            length: 512,
+        };
+        if self.request(read, None, &mut bytes).is_ok() || bytes != [0; 512] {
+            stop(b"WITHHELD_BUT_READ");
+        }
+        if self.iommu == Iommu::Amd {
+            serial::write(b"NVME:WITHHELD:STOPPED\n");
+            let own = nvme::seen(Page::AdminSubmission)..nvme::seen(Page::Kept);
+            return self.closed_for(|fault| own.contains(&fault.address));
+        }
+        serial::write(b"NVME:WITHHELD:NO_ANSWER\n");
+        // A restart gives them back.
+        self.restart();
+        self.holds(FIRST, 3, 1);
+    }
+
+    /// The disk goes to memory that is not its own, and is closed for good.
+    fn outside(&mut self) {
+        // Memory of the kernel, for its answers and for its commands; then its own page that it
+        // may only read, for its answers; then a number that no page has, for its commands.
+        let (page, address) = [
+            (Page::AdminCompletion, self.guard),
+            (Page::AdminSubmission, self.guard),
+            (Page::AdminCompletion, nvme::seen(Page::Submission)),
+            (Page::AdminSubmission, nvme::seen(Page::Kept)),
+        ][self.index];
+        let writes = page == Page::AdminCompletion;
+        nvme::astray(page, address);
+        let now = self.now();
+        self.disk.restart(now);
+        // `Io`: the kernel stopped it for the fault, before any end of the driver's patience.
+        if self.start() != Err(Error::Io) {
+            stop(b"OUTSIDE");
+        }
+        serial::write(b"NVME:OUTSIDE:STOPPED\n");
+        self.closed_for(|fault| {
+            fault.address == address && fault.write.is_none_or(|write| write == writes)
+        });
+    }
+
+    /// This fault closed the disk: neither a restart nor a new start opens it again.
+    fn closed_for(&mut self, expected: impl Fn(&Fault) -> bool) {
+        let fault = iommu::state(self.requester).and_then(|(_, fault)| fault.ok()?);
+        if !fault.is_some_and(|fault| {
+            fault.requester == self.requester && fault.denied && expected(&fault)
+        }) {
+            stop(b"FAULT");
+        }
+        self.reaches(false);
+        if !intact(self.guard) {
+            stop(b"GUARD");
+        }
+        let now = self.now();
+        self.disk.restart(now);
+        if self.disk.poll(now) != Err(Error::Offline) || self.disk.device().is_some() {
+            stop(b"OPEN_AFTER_FAULT");
+        }
+        self.reaches(false);
+    }
+
+    /// The keyboard works after all that the disk did.
+    fn keyboard(&mut self) {
+        let end = self.clock.now() + KEYBOARD_MS;
+        self.usb = true;
+        while !xhci::input_ready() {
+            if self.now() > end {
+                stop(b"KEYBOARD");
+            }
+            spin_loop();
+        }
+        self.now();
+        if !xhci::running() {
+            stop(b"USB_STOPPED");
+        }
+        serial::write(b"NVME:USB_BESIDE:OK\n");
     }
 
     fn shut_down(&mut self) -> Result<(), Error> {
@@ -180,14 +317,14 @@ impl Trial {
 }
 
 pub fn run(
+    discovery: &Discovery,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut Paging,
-    pages: Pages,
     memory: &MemoryMap,
 ) {
     serial::write(b"NVME:BEGIN\n");
     let clock = Clock::calibrate().unwrap_or_else(|| stop(b"NO_TSC_RATE_FROM_PIT_OR_CPUID"));
-    let path = match nvme::only_path(LAST_BUS) {
+    let path = match nvme::only_path(super::last_bus()) {
         Ok(path) => path,
         Err(Refused::Absent) => return serial::write(b"NVME:ABSENT\n"),
         Err(Refused::Multiple { skipped }) => {
@@ -210,7 +347,7 @@ pub fn run(
                 guid: Guid::new(GUID).unwrap_or_else(|| stop(b"GUID")),
             },
         };
-        let found = match nvme::find(LAST_BUS, drive) {
+        let found = match nvme::find(super::last_bus(), drive) {
             Ok(found) => found,
             Err(Refused::Absent) => stop(b"ROUTE"),
             Err(_) => stop(b"KIND"),
@@ -218,8 +355,27 @@ pub fn run(
         serial::write(b"NVME:PLACE:");
         serial::decimal(index as u64);
         serial::write(b"\n");
+        let guard = frames
+            .allocate(Owner::Kernel, fill)
+            .unwrap_or_else(|_| stop(b"GUARD_PAGE"));
+        if (iommu::IOVA_BASE..=nvme::seen(Page::Kept)).contains(&guard) {
+            stop(b"GUARD_PLACE");
+        }
+        let place = nvme::place(steps);
+        let usb = |frames: &mut _, paging: &mut _| {
+            xhci::start_session(discovery, Some(place), memory, frames, paging);
+        };
+        let first = index % 2 == 0;
+        if first {
+            usb(frames, paging);
+        }
+        let requester = found.requester();
         let now = clock.now();
-        match found.open(frames, paging, pages, memory, now) {
+        let opened = found.open(discovery, frames, paging, memory, now);
+        if !first {
+            usb(frames, paging);
+        }
+        match opened {
             Ok(disk) => {
                 // SAFETY: `open` mapped the registers here and nothing uses them before the
                 // first `poll`. CC is at 0x14, aligned, and reading it changes nothing.
@@ -229,9 +385,22 @@ pub fn run(
                 } else {
                     b"NVME:FOUND:STOPPED\n"
                 });
-                with_disk(Trial { disk, clock })
+                with_disk(Trial {
+                    disk,
+                    clock,
+                    requester,
+                    index,
+                    guard,
+                    iommu: match (iommu::absent(discovery), discovery.has_ivrs) {
+                        (true, _) => Iommu::Absent,
+                        (_, false) => Iommu::Intel,
+                        (_, true) => Iommu::Amd,
+                    },
+                    usb: first,
+                })
             }
             Err(Refused::StillOpen) => stop(b"STILL_OPEN"),
+            Err(Refused::Isolation) => serial::write(b"NVME:REFUSED:ISOLATION\n"),
             Err(Refused::Overlap) => serial::write(b"NVME:REFUSED:OVERLAP\n"),
             Err(_) => serial::write(b"NVME:REFUSED:ROUTE\n"),
         }
@@ -310,6 +479,19 @@ fn with_disk(mut trial: Trial) {
     trial.write(FIRST + 16, 1, 4);
     if !trial.flush() {
         stop(b"SECOND_FLUSH");
+    }
+    if trial.iommu != Iommu::Absent {
+        // On AMD either of the two closes the disk.
+        if trial.iommu == Iommu::Intel || trial.index % 2 == 1 {
+            trial.withheld();
+        }
+        if trial.iommu == Iommu::Intel || trial.index % 2 == 0 {
+            trial.outside();
+        }
+        if xhci::starting() || xhci::running() {
+            trial.keyboard();
+        }
+        return serial::write(b"NVME:CLOSED\n");
     }
     if trial.shut_down().is_err() {
         stop(b"SHUTDOWN");
