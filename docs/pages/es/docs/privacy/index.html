@@ -56,12 +56,12 @@
 <section class="head" aria-labelledby="h1">
 <div class="wrap study-opening"><div>
 <h1 id="h1">Quién puede ver tu trabajo</h1>
-<p class="lead">Abres tu presupuesto en Hojas de cálculo desde Archivos. En la versión de prueba, Hojas de cálculo puede modificar el presupuesto sin poder leer tus otros documentos.</p>
-<p><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/docs/progress/assessments/2026-12-23-open-in-sheets.json">Resultado de la prueba de edición <span aria-hidden="true">↗</span></a><br><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/tools/run_window_documents.py#L2-L9">Código de la prueba de acceso <span aria-hidden="true">↗</span></a></p>
+<p class="lead">Abres tu presupuesto en Hojas de cálculo desde Archivos, modificas un importe y guardas la tabla. En la prueba con una máquina virtual, el cambio se conservó tras reiniciar.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/docs/progress/assessments/2026-12-23-open-in-sheets.json">Resultado de la prueba de edición <span aria-hidden="true">↗</span></a><br><a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/sdk/examples/volume-docs/src/document_probe.rs#L179-L187">Código de la prueba de acceso <span aria-hidden="true">↗</span></a></p>
 <div class="row"><a href="/es/docs/apps/">Aplicaciones y permisos</a></div>
 </div><div class="budget-card">
 <h2>Los límites actuales</h2>
-<p>En la versión de prueba, Archivos puede abrir todos los documentos y pasar una sola tabla a Hojas de cálculo. Esta aplicación solo tiene acceso a esa tabla.</p>
+<p>En otra prueba se usaron aplicaciones de prueba en lugar de Archivos y Hojas de cálculo. Una aplicación pudo leer el documento asignado. Cuando intentó leer otros dos documentos, el sistema rechazó ambas solicitudes.</p>
 <p><strong>Objetivo</strong><br>Decidir qué archivos y conexiones puede usar cada aplicación.</p>
 <p><strong>Límite</strong><br>Un programa puede haber leído ya la información antes de que le retires el acceso.</p>
 <p><strong>Fundamento</strong><br>

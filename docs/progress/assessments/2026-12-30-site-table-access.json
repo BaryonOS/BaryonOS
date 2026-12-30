@@ -3,7 +3,7 @@
   "source_commit": "8856bdea55fc17ef68c66056b99ff260d0e8b294",
   "assessment_basis": "parent_commit",
   "branch": "codex/dq-access-evidence",
-  "task": "Explain the document access boundary from the homepage in all five languages.",
+  "task": "Connect document access, keyboard use and installed sign-in to the relevant test evidence in five languages.",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The visitor guide distinguishes the documents available to Files from the single table passed to Spreadsheets. The privacy page links separately to the editing test result and the document rights fixture. The generator, 67 site tests and nine reflow checks passed. Browser checks followed the localised route at four widths. These checks cover website content and navigation and add no operating system or hardware acceptance."
+  "summary": "49/100 unchanged. The homepage links to a privacy example that separates a saved table edit from the access refusals observed with test applications. The profiles guide describes sequential key presses and the limits of local sign-in on an installed virtual machine. Generated output matched. All 68 site tests and nine reflow checks passed. Browser checks followed both routes at four widths in five languages. No new native, human or hardware acceptance."
 }

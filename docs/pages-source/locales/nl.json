@@ -2508,8 +2508,8 @@
       "status": "ai-verified"
     },
     "access.boundary": {
-      "text": "In de testversie kan Bestanden alle documenten openen. Bestanden kan één tabel doorgeven aan Spreadsheets. Die app krijgt dan alleen toegang tot die tabel.",
-      "source": "e79f5492",
+      "text": "In een aparte proef namen testapps de plaats in van Bestanden en Spreadsheets. Een app kon het toegewezen document lezen. Toen de app twee andere documenten probeerde te lezen, weigerde het systeem beide verzoeken.",
+      "source": "79dd8502",
       "status": "ai-verified"
     },
     "access.goalLabel": {

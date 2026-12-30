@@ -2508,8 +2508,8 @@
       "status": "ai-verified"
     },
     "access.boundary": {
-      "text": "In der Testversion kann die App Dateien alle Dokumente öffnen. Dateien kann eine einzelne Tabelle an die App Tabellen übergeben. Diese erhält dann nur Zugriff auf diese Tabelle.",
-      "source": "e79f5492",
+      "text": "In einem separaten Test ersetzten Testprogramme die Apps Dateien und Tabellen. Ein Programm konnte das ihm zugewiesene Dokument lesen. Als es zwei weitere Dokumente lesen wollte, lehnte das System beide Anfragen ab.",
+      "source": "79dd8502",
       "status": "ai-verified"
     },
     "access.goalLabel": {

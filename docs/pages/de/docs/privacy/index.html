@@ -56,12 +56,12 @@
 <section class="head" aria-labelledby="h1">
 <div class="wrap study-opening"><div>
 <h1 id="h1">Wer deine Arbeit sehen kann</h1>
-<p class="lead">Du öffnest deinen Haushaltsplan über Dateien in der Tabellen-App. In der Testversion kann die App den Haushaltsplan bearbeiten, ohne deine anderen Dokumente lesen zu können.</p>
-<p><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/docs/progress/assessments/2026-12-23-open-in-sheets.json">Testergebnis zur Tabellenbearbeitung <span aria-hidden="true">↗</span></a><br><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/tools/run_window_documents.py#L2-L9">Code der Zugriffsprüfung <span aria-hidden="true">↗</span></a></p>
+<p class="lead">Du öffnest deinen Haushaltsplan über Dateien in der App Tabellen, änderst einen Betrag und speicherst die Tabelle. Im virtuellen Test blieb die Änderung nach einem Neustart erhalten.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/docs/progress/assessments/2026-12-23-open-in-sheets.json">Testergebnis zur Tabellenbearbeitung <span aria-hidden="true">↗</span></a><br><a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/sdk/examples/volume-docs/src/document_probe.rs#L179-L187">Code des Zugriffstests <span aria-hidden="true">↗</span></a></p>
 <div class="row"><a href="/de/docs/apps/">Apps und Berechtigungen</a></div>
 </div><div class="budget-card">
 <h2>Die derzeitigen Grenzen</h2>
-<p>In der Testversion kann die App Dateien alle Dokumente öffnen. Dateien kann eine einzelne Tabelle an die App Tabellen übergeben. Diese erhält dann nur Zugriff auf diese Tabelle.</p>
+<p>In einem separaten Test ersetzten Testprogramme die Apps Dateien und Tabellen. Ein Programm konnte das ihm zugewiesene Dokument lesen. Als es zwei weitere Dokumente lesen wollte, lehnte das System beide Anfragen ab.</p>
 <p><strong>Ziel</strong><br>Für jede App festlegen, welche Dateien und Verbindungen sie nutzen darf.</p>
 <p><strong>Grenze</strong><br>Ein Programm kann Informationen bereits gelesen haben, bevor du den Zugriff entziehst.</p>
 <p><strong>Grundlage</strong><br>

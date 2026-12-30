@@ -56,12 +56,12 @@
 <section class="head" aria-labelledby="h1">
 <div class="wrap study-opening"><div>
 <h1 id="h1">Who can see your work</h1>
-<p class="lead">Open your budget in Spreadsheets from Files. In the test build, Spreadsheets can edit the budget without being able to read your other documents.</p>
-<p><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/docs/progress/assessments/2026-12-23-open-in-sheets.json">Table editing test results <span aria-hidden="true">↗</span></a><br><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/tools/run_window_documents.py#L2-L9">Access check code <span aria-hidden="true">↗</span></a></p>
+<p class="lead">You open your budget in Spreadsheets from Files, change an amount and save it. In the virtual test, the change was still there after a restart.</p>
+<p><a href="https://github.com/BaryonOS/BaryonOS/blob/45d6940011703c877c3bbe8f0d56060f9a3a8ff2/docs/progress/assessments/2026-12-23-open-in-sheets.json">Table editing test results <span aria-hidden="true">↗</span></a><br><a href="https://github.com/BaryonOS/BaryonOS/blob/8856bdea55fc17ef68c66056b99ff260d0e8b294/sdk/examples/volume-docs/src/document_probe.rs#L179-L187">Access test code <span aria-hidden="true">↗</span></a></p>
 <div class="row"><a href="/docs/apps/">Apps and permissions</a></div>
 </div><div class="budget-card">
 <h2>The current limits</h2>
-<p>In the test build, Files can open all documents. Files can pass one table to Spreadsheets. That app then has access only to that table.</p>
+<p>A separate test used test apps in place of Files and Spreadsheets. An app could read the document it was given. When it tried to read two other documents, the system refused both requests.</p>
 <p><strong>Goal</strong><br>Decide which files and connections each app can use.</p>
 <p><strong>Limit</strong><br>A program may already have read the information by the time you revoke access.</p>
 <p><strong>Basis for the design</strong><br>
