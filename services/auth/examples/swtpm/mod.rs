@@ -373,6 +373,25 @@ impl Swtpm {
         tpm_session::identify(&mut submit, &mut entropy, &ek, 13, |_| Ok(())).expect("proof");
         self.ek = Some(ek);
     }
+    /// The end of a trial installation takes the key away, and only that one.
+    pub fn removed(&mut self) {
+        let ek = self.ek.take().expect("enrolled");
+        let mut submit = |command: &[u8], response: &mut [u8; codec::MAX_RESPONSE]| {
+            let answer = self.submit(command);
+            response[..answer.len()].copy_from_slice(&answer);
+            Ok::<_, ()>(answer.len())
+        };
+        tpm_session::remove(&mut submit, &ek).expect("removed");
+        let mut there = |place: codec::EkPlace| {
+            let handle = place.raw().to_be_bytes();
+            let read = [&[0x80, 1, 0, 0, 0, 14, 0, 0, 1, 0x73][..], &handle].concat();
+            self.submit(&read)[6..10] == [0; 4]
+        };
+        assert!(!there(codec::EkPlace::Own), "our own place is empty");
+        // Without P-384 the key went to the first place, which other systems use too.
+        assert!(there(codec::EkPlace::Common), "the other place stays");
+        println!("CHECK the end of a trial removes only the key at our own place");
+    }
 }
 impl Tpm for Swtpm {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {

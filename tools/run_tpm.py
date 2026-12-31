@@ -328,7 +328,10 @@ def swtpm(base_env=None):
     # A matrix reuses the environment it checked before starting its workers.
     env = environment() if base_env is None else base_env.copy()
     # Another build, such as one without P-384 (docs/contracts/TPM2-CRB.md).
-    binary = Path(os.environ.get("BARYON_SWTPM") or prefix / "usr/bin/swtpm")
+    chosen = env.get("BARYON_SWTPM")
+    binary = Path(chosen or prefix / "usr/bin/swtpm")
+    if chosen and not binary.is_file():
+        raise RuntimeError("BARYON_SWTPM names no file")
     if not binary.is_file():
         found = shutil.which("swtpm", path=env["PATH"])
         if not found:

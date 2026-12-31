@@ -3766,6 +3766,280 @@ fn type_first_use<B: AuthBroker, E: ProfileEnrolment>(shell: &mut Shell<B, E>, k
     );
 }
 
+/// Answers the settings request that is under way.
+fn settings_answer(shell: &mut Shell<PendingBroker>, status: u64, keyboard: u8) {
+    let mut reply = shell.take_settings_request().unwrap();
+    reply[6..8].copy_from_slice(&(proto::OP_GET | proto::REPLY).to_le_bytes());
+    reply[24..32].copy_from_slice(&status.to_le_bytes());
+    let value = if status == proto::UNAVAILABLE {
+        0
+    } else {
+        nieuw_os_settings_volume_example::encode(proto::defaults())
+    };
+    reply[32..40].copy_from_slice(&value.to_le_bytes());
+    reply[42] = keyboard;
+    shell.settings_reply(31, 0, proto::TAG, &reply);
+}
+
+/// The sign-in page on a computer with this stored keyboard layout.
+fn entry_on(keyboard: u8) -> Shell<PendingBroker> {
+    let mut shell = entry();
+    shell.connect_settings(31, 1, 100, 0);
+    settings_answer(&mut shell, proto::COMMITTED, keyboard);
+    shell
+}
+
+const PLAIN: KeyboardModifiers = KeyboardModifiers {
+    left_shift: false,
+    right_shift: false,
+    left_control: false,
+    right_control: false,
+    left_alt: false,
+    right_alt: false,
+    left_super: false,
+    right_super: false,
+    caps_lock: false,
+    num_lock: false,
+    scroll_lock: false,
+};
+const SHIFT: KeyboardModifiers = KeyboardModifiers {
+    left_shift: true,
+    ..PLAIN
+};
+const ALTGR: KeyboardModifiers = KeyboardModifiers {
+    right_alt: true,
+    ..PLAIN
+};
+const FRENCH: u8 = 5;
+const GERMAN: u8 = 8;
+const GREEK: u8 = 29;
+
+#[test]
+fn settings_that_cannot_be_read_leave_the_layout_unknown() {
+    let mut shell = entry();
+    shell.connect_settings(31, 1, 100, 0);
+    let known = |shell: &Shell<PendingBroker>| shell.service.as_ref().unwrap().keyboard();
+    settings_answer(&mut shell, proto::UNAVAILABLE, 0);
+    // Not layout 0: the page has to tell which one it uses.
+    assert_eq!(known(&shell), None);
+    assert_eq!(shell.key_layout(true).name, "English (US)");
+    assert_eq!(known(&entry_on(0)), Some(0));
+    // A layout of a later version is known, and types as English (US).
+    let shell = entry_on(200);
+    assert_eq!(known(&shell), Some(200));
+    assert_eq!(shell.key_layout(true).name, "English (US)");
+    assert_eq!(shell.lines()[2], UI.keyboard_layout());
+    // The page names the layout that a password is really typed with.
+    assert_eq!(entry_on(GREEK).lines()[2], UI.keyboard_layout());
+    assert_eq!(entry_on(FRENCH).lines()[2], "Keyboard: Français (AZERTY)");
+    // The name comes back with the page.
+    let mut shell = entry_on(FRENCH);
+    shell.open(Page::Lock);
+    shell.open(Page::Auth);
+    assert_eq!(shell.lines()[2], "Keyboard: Français (AZERTY)");
+    // The longest name and the longest word for it, in Greek, fit together.
+    let layouts = (0..=u8::MAX).map(ui_core::Layout::numbered);
+    let names = layouts
+        .filter(|layout| layout.latin)
+        .map(|layout| layout.name.len());
+    let room = entry_on(0).summary.room();
+    assert!("Πληκτρολόγιο: ".len() + names.max().unwrap() <= room);
+}
+
+#[test]
+fn a_password_is_typed_on_the_stored_layout() {
+    use PhysicalKey::*;
+    let mut shell = entry_on(FRENCH);
+    // é has no place in a password, so nothing of it may arrive.
+    for (key, modifiers) in [
+        (Q, PLAIN),
+        (Digit2, PLAIN),
+        (Digit2, SHIFT),
+        (Digit0, ALTGR),
+        (Digit3, ALTGR),
+        (W, SHIFT),
+    ] {
+        type_key(&mut shell, key, modifiers);
+    }
+    assert_eq!(shell.flow.password_to_show(), "a2@#Z");
+    // A shortcut is no text, also not with the other Alt key.
+    let alt = KeyboardModifiers {
+        left_alt: true,
+        ..PLAIN
+    };
+    type_key(&mut shell, Q, alt);
+    assert_eq!(shell.flow.password_len(), 5);
+}
+
+#[test]
+fn an_accent_is_never_lost_and_never_leaves_its_field() {
+    use PhysicalKey::*;
+    let start = || {
+        let mut shell = entry_on(FRENCH);
+        type_key(&mut shell, LeftBracket, PLAIN);
+        assert!(shell.accent.is_some());
+        assert_eq!(shell.flow.password_len(), 0);
+        shell
+    };
+    // Shift alone is not the next key.
+    let mut shell = start();
+    type_key(&mut shell, LeftShift, SHIFT);
+    type_key(&mut shell, Space, PLAIN);
+    assert_eq!(shell.flow.password_to_show(), "^");
+    // The sign comes before the letter that cannot carry it, or not at all.
+    let mut shell = start();
+    type_key(&mut shell, T, PLAIN);
+    assert_eq!(shell.flow.password_to_show(), "^t");
+    for _ in 2..MAX_PASSWORD_BYTES - 1 {
+        type_key(&mut shell, T, PLAIN);
+    }
+    type_key(&mut shell, LeftBracket, PLAIN);
+    type_key(&mut shell, T, PLAIN);
+    assert_eq!(shell.flow.password_len(), MAX_PASSWORD_BYTES - 1);
+    // Tab and a click finish it first.
+    let mut shell = start();
+    type_key(&mut shell, Tab, PLAIN);
+    assert_eq!(shell.flow.password_to_show(), "^");
+    assert_ne!(shell.focus, 0);
+    let mut shell = start();
+    shell.mouse((0, 0), true, true, 1280, 720, 1);
+    assert_eq!(shell.flow.password_to_show(), "^");
+    // Backspace takes only the accent.
+    let mut shell = entry_on(FRENCH);
+    for key in [T, LeftBracket, Backspace] {
+        type_key(&mut shell, key, PLAIN);
+    }
+    assert!(shell.accent.is_none());
+    assert_eq!(shell.flow.password_to_show(), "t");
+    // It goes with the page.
+    let mut shell = start();
+    shell.lock();
+    assert!(shell.accent.is_none());
+}
+
+#[test]
+fn enter_sends_the_sign_of_a_waiting_accent_too() {
+    let mut shell = entry_on(FRENCH);
+    type_key(&mut shell, PhysicalKey::LeftBracket, PLAIN);
+    type_key(&mut shell, PhysicalKey::Enter, PLAIN);
+    // An empty password is not sent.
+    assert_eq!(shell.broker.attempts, 1);
+    assert!(shell.accent.is_none());
+}
+
+#[test]
+fn an_accent_during_a_check_is_not_part_of_the_next_attempt() {
+    let mut shell = entry_on(FRENCH);
+    shell.broker.waits = true;
+    type_key(&mut shell, PhysicalKey::T, PLAIN);
+    type_key(&mut shell, PhysicalKey::Enter, PLAIN);
+    let request = shell.auth_request().unwrap();
+    type_key(&mut shell, PhysicalKey::LeftBracket, PLAIN);
+    assert_eq!(shell.held_secret_bytes(), 0);
+    shell.broker_reply(BrokerReply::denied(request, AuthFailure::Denied));
+    type_key(&mut shell, PhysicalKey::E, PLAIN);
+    assert_eq!(shell.flow.password_to_show(), "e");
+}
+
+#[test]
+fn an_accent_in_a_search_never_chooses_a_result() {
+    let mut shell = entry_on(FRENCH);
+    shell.open(Page::Launcher);
+    type_key(&mut shell, PhysicalKey::S, PLAIN);
+    type_key(&mut shell, PhysicalKey::Tab, PLAIN);
+    assert_ne!(shell.focus, 0);
+    type_key(&mut shell, PhysicalKey::LeftBracket, PLAIN);
+    type_key(&mut shell, PhysicalKey::Space, PLAIN);
+    assert_eq!((shell.page(), shell.query()), (Page::Search, "s^"));
+}
+
+#[test]
+fn an_accent_that_makes_a_new_password_too_long_is_not_cut_off() {
+    let mut shell = entry_on(FRENCH);
+    shell.open(Page::Password);
+    shell.focus = 0;
+    shell.secret.set(&"a".repeat(MAX_PASSWORD_BYTES));
+    type_key(&mut shell, PhysicalKey::LeftBracket, PLAIN);
+    type_key(&mut shell, PhysicalKey::T, PLAIN);
+    // One more than a password can have, so the page refuses it.
+    assert_eq!(shell.secret.len, MAX_PASSWORD_BYTES + 1);
+}
+
+#[test]
+fn a_chosen_password_is_asked_again_on_another_layout() {
+    let mut shell = entry();
+    shell.connect_settings(31, 1, 100, 0);
+    shell.open(Page::Password);
+    shell.secret.set("12345678");
+    shell.confirm.set("12345678");
+    shell.open(Page::Summary);
+    assert_ne!(shell.held_secret_bytes(), 0);
+    settings_answer(&mut shell, proto::COMMITTED, FRENCH);
+    assert_eq!(
+        (shell.page(), shell.held_secret_bytes()),
+        (Page::Password, 0)
+    );
+}
+
+#[test]
+fn another_layout_clears_what_was_typed() {
+    for (keyboard, left) in [(GERMAN, ""), (0, "a"), (GREEK, "a")] {
+        let mut shell = entry();
+        shell.connect_settings(31, 1, 100, 0);
+        type_key(&mut shell, PhysicalKey::A, PLAIN);
+        settings_answer(&mut shell, proto::COMMITTED, keyboard);
+        assert_eq!(shell.flow.password_to_show(), left, "{keyboard}");
+    }
+}
+
+#[test]
+fn a_new_settings_service_makes_the_layout_unknown_again() {
+    let mut shell = entry_on(FRENCH);
+    type_key(&mut shell, PhysicalKey::A, PLAIN);
+    shell.connect_settings(32, 2, 100, 0);
+    assert_eq!(shell.flow.password_to_show(), "");
+    assert_eq!(shell.lines()[2], UI.keyboard_layout());
+}
+
+#[test]
+fn a_space_with_right_alt_still_held_is_not_lost() {
+    let mut typed = 0;
+    for number in 0..32 {
+        let layout = ui_core::Layout::numbered(number);
+        let space = layout.text(&mut None, PhysicalKey::Space, ALTGR, &mut [0; 6]) == Some(" ");
+        let mut shell = entry_on(number);
+        type_key(&mut shell, PhysicalKey::Space, ALTGR);
+        let expected = if space && layout.latin { " " } else { "" };
+        assert_eq!(shell.flow.password_to_show(), expected, "{number}");
+        typed += usize::from(space && layout.latin);
+    }
+    assert_ne!(typed, 0);
+}
+
+#[test]
+fn a_layout_without_latin_letters_searches_but_types_no_password() {
+    let mut shell = entry_on(GREEK);
+    type_key(&mut shell, PhysicalKey::A, PLAIN);
+    assert_eq!(shell.flow.password_to_show(), "a");
+    shell.open(Page::Launcher);
+    type_key(&mut shell, PhysicalKey::A, SHIFT);
+    assert_eq!((shell.page(), shell.query()), (Page::Search, "α"));
+}
+
+#[test]
+fn a_recovery_key_is_typed_on_every_layout() {
+    use PhysicalKey::*;
+    for (keyboard, digits, z) in [(0, PLAIN, Z), (FRENCH, SHIFT, W), (GERMAN, PLAIN, Y)] {
+        let mut shell = entry_on(keyboard);
+        shell.page = Page::RecoveryCopy;
+        shell.recovery = Recovery::Shown;
+        shell.focus = 0;
+        type_key(&mut shell, Digit7, digits);
+        type_key(&mut shell, z, PLAIN);
+        assert_eq!(shell.recovery_copy[0].as_str(), "7Z", "{keyboard}");
+    }
+}
+
 #[test]
 fn a_notice_at_the_bottom_can_be_read_in_full_at_every_text_size() {
     use crate::settings::Theme;

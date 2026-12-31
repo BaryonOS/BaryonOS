@@ -683,6 +683,13 @@ pub fn takes_minutes(command: &[u8]) -> bool {
 /// `TPM_RC_HANDLE` for the first handle: nothing is there.
 const EMPTY: u32 = 0x18b;
 
+/// Where a new key may go. At the first place nobody can tell later who stored it.
+const PLACES: &[EkPlace] = if cfg!(feature = "own-place") {
+    &[EkPlace::Own]
+} else {
+    &EkPlace::ALL
+};
+
 /// The place where the TPM has the RSA EK with this Name. What else is there does not matter.
 fn stored<F, E>(submit: &mut F, name: &EkName) -> Result<Option<(EkPlace, EkPublic)>, Error<E>>
 where
@@ -698,6 +705,26 @@ where
         }
     }
     Ok(None)
+}
+
+/// Takes the RSA EK with this Name out of our own place. Anything else there, and the same key at
+/// the place of other systems, stays.
+pub fn remove<F, E>(submit: &mut F, name: &EkName) -> Result<(), Error<E>>
+where
+    F: FnMut(&[u8], &mut [u8; MAX_RESPONSE]) -> Result<usize, E>,
+{
+    let place = EkPlace::Own;
+    match plain(submit, Request::ReadEk { place }) {
+        Ok(Response::EndorsementStored(public)) if ek_name(&public) == *name => {}
+        Ok(_) | Err(Error::Tpm(Codec::Protocol | Codec::Tpm(EMPTY))) => return Ok(()),
+        Err(error) => return Err(error),
+    }
+    plain(submit, Request::RemoveOwnEk)?;
+    match plain(submit, Request::ReadEk { place }) {
+        Err(Error::Tpm(Codec::Tpm(EMPTY))) => Ok(()),
+        Err(error) => Err(error),
+        Ok(_) => Err(Codec::Protocol.into()),
+    }
 }
 
 /// Makes the RSA EK, which can take minutes, and keeps it in the TPM unless it is there
@@ -720,7 +747,7 @@ where
         if let Some(found) = stored(submit, &name)? {
             return Ok(found);
         }
-        for place in EkPlace::ALL {
+        for &place in PLACES {
             match plain(submit, Request::ReadEk { place }) {
                 Err(Error::Tpm(Codec::Tpm(EMPTY))) => {
                     plain(submit, Request::StoreEk { key, place })?;

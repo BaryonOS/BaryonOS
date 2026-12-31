@@ -15,6 +15,23 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let request = installer.key(key, self.service_now);
             return self.wished(request);
         }
+        if key.action != KeyAction::Release
+            && matches!(
+                key.key,
+                PhysicalKey::Enter
+                    | PhysicalKey::KeypadEnter
+                    | PhysicalKey::Tab
+                    | PhysicalKey::Up
+                    | PhysicalKey::Down
+                    | PhysicalKey::Left
+                    | PhysicalKey::Right
+                    | PhysicalKey::Home
+                    | PhysicalKey::End
+                    | PhysicalKey::Delete
+            )
+        {
+            self.finish_accent();
+        }
         let caps_lock = key.modifiers.caps_lock;
         let toggled = core::mem::replace(&mut self.caps_lock, caps_lock) != caps_lock;
         let cancel_desktop_press = self.desktop_action_pressed() && key.action == KeyAction::Press;
@@ -192,12 +209,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             return Effect::take(true, Command::None);
         }
-        let shortcut = key.modifiers.control() || key.modifiers.alt() || key.modifiers.super_key();
+        let field = self.field_action(self.focus);
+        // Right Alt is AltGr for a key that has a sign there. Outside a field Space presses the
+        // row with the focus, and a chord may not do that.
+        let types = self
+            .key_layout(!self.edits_query() && self.page != Page::Launcher)
+            .text(&mut None, key.key, key.modifiers, &mut [0; 6])
+            .is_some()
+            && (field.is_some() || key.key != PhysicalKey::Space || !key.modifiers.alt());
+        let shortcut =
+            !types && (key.modifiers.control() || key.modifiers.alt() || key.modifiers.super_key());
         // An unhandled chord must neither edit a query nor confirm a proposal.
         if shortcut && matches!(self.page, Page::Search | Page::Settings) {
             return Effect::take(false, Command::None);
         }
-        let field = self.field_action(self.focus);
         if key.key == PhysicalKey::Enter
             || self.page == Page::Search && key.key == PhysicalKey::KeypadEnter
             // Space types into a focused text field but activates other controls.
@@ -240,14 +265,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         // Preserve the first printable key when moving from Menu to Search.
         // Space already activates the selected row. A held Super+A must not type.
-        if self.page == Page::Launcher
-            && key.action == KeyAction::Press
-            && !shortcut
-            && character(key.key).is_some()
-        {
+        if self.page == Page::Launcher && key.action == KeyAction::Press && types {
             self.open(Page::Search);
         }
-        if self.page == Page::Search || self.page == Page::Settings && self.focus == 0 {
+        if key.key == PhysicalKey::Backspace && self.accent.take().is_some() {
+            return Effect::take(true, Command::None);
+        }
+        let mut out = [0; 6];
+        if self.edits_query() {
             match key.key {
                 PhysicalKey::Backspace => self.edit_query(Key::Backspace),
                 PhysicalKey::Left => self.edit_query(Key::Left),
@@ -260,26 +285,65 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 PhysicalKey::End | PhysicalKey::Delete => self.place_query_caret(self.query_len),
                 _ => {
                     // Do not silently drop punctuation from a sentence before matching it.
-                    if let Some(byte) = ui_core::us_character(key.key, key.modifiers.shift(), false)
-                    {
-                        self.edit_query(Key::Text(char::from(byte.to_ascii_lowercase())));
+                    let layout = self.key_layout(false);
+                    let text = layout.text(&mut self.accent, key.key, key.modifiers, &mut out);
+                    if self.accent.is_some() {
+                        // As for a letter: the next key is for the field, not for a result.
+                        self.place_query_caret(self.caret);
+                    }
+                    for ch in text.unwrap_or_default().chars() {
+                        self.edit_query(Key::Text(ch.to_lowercase().next().unwrap_or(ch)));
                     }
                 }
             }
             return Effect::take(true, Command::None);
         }
         if let Some(action) = field {
-            if shortcut {
+            if shortcut || !self.enabled(self.focus) {
                 return Effect::take(false, Command::None);
             }
-            let backspace = key.key == PhysicalKey::Backspace;
-            let byte =
-                ui_core::us_character(key.key, key.modifiers.shift(), key.modifiers.caps_lock);
-            self.edit_field(action, backspace, byte);
+            let layout = self.key_layout(true);
+            if key.key == PhysicalKey::Backspace {
+                self.edit_field(action, true, None);
+            } else if let Some(text) =
+                layout.text(&mut self.accent, key.key, key.modifiers, &mut out)
+            {
+                self.type_text(action, text);
+            }
             return Effect::take(true, Command::None);
         }
         // No personal credential is collected before a real provider exists.
         Effect::take(false, Command::None)
+    }
+    fn edits_query(&self) -> bool {
+        self.page == Page::Search || self.page == Page::Settings && self.focus == 0
+    }
+    /// The sign of an accent after which no letter comes, before the field is left. A
+    /// search goes on without it, so the results stay as they are.
+    fn finish_accent(&mut self) {
+        if self.edits_query() {
+            self.accent = None;
+        }
+        let Some(sign) = self.key_layout(true).finish(&mut self.accent) else {
+            return;
+        };
+        if let Some(action) = self.field_action(self.focus) {
+            self.type_text(action, sign.encode_utf8(&mut [0; 4]));
+        }
+    }
+    /// All of the text of one key or nothing: half of it would be a wrong password.
+    fn type_text(&mut self, action: u8, text: &str) {
+        let room = match action {
+            23 => MAX_PASSWORD_BYTES - self.flow.password_len(),
+            24 => self.name.room(),
+            // The fields of a new password hold one byte too many, so a longer entry is refused.
+            _ => text.len(),
+        };
+        if text.is_ascii() && (text.len() == 1 || text.len() <= room) {
+            for byte in text.bytes() {
+                self.edit_field(action, false, Some(byte));
+            }
+        }
     }
     /// The groups read as one field: a full group leads to the next one, and
     /// Backspace in an empty group to the end of the one before.
@@ -365,6 +429,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return self.wished(request);
         }
         if down {
+            self.finish_accent();
             self.on_board = false;
             // Without a board only `pointed` ends it.
             if let Some(board) = self.keyboard(width, height, scale) {

@@ -98,6 +98,9 @@ class Target(unittest.TestCase):
             self.assertEqual(child["PATH"], "selected")
             self.assertNotEqual(child["LD_LIBRARY_PATH"], base["LD_LIBRARY_PATH"])
             self.assertEqual(base["LD_LIBRARY_PATH"], "original")
+            self.assertEqual(tpm.swtpm(base | {"BARYON_SWTPM": __file__})[0], Path(__file__))
+            with self.assertRaisesRegex(RuntimeError, "BARYON_SWTPM"):
+                tpm.swtpm(base | {"BARYON_SWTPM": str(binary) + "-missing"})
 
 
     def test_installer_memory_replaces_only_the_default_size(self):
