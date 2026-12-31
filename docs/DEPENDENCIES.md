@@ -106,6 +106,24 @@ audited. The secret scalar, shared secret, salt and session key are wiped on
 drop; hash state and compiler copies on the stack are not. **Removal plan:**
 replace this one crate; no ABI or disk format depends on the library.
 
+### Simulated security key: p256, aes and cbc (31 December 2026)
+
+`tools/security-key-simulator` is the only user: a test tool for the host with its own
+`Cargo.lock`. No kernel, service, loader or image links it. A FIDO2 key agrees its keys on P-256
+and encrypts with AES-256-CBC, so a simulated one must do the same.
+
+| Crate (exact pin) | Provenance/licence | Selection |
+|---|---|---|
+| `p256 =0.14.0` | RustCrypto/elliptic-curves; Apache-2.0 OR MIT | `default-features = false`, `ecdh` and `ecdsa` |
+| `aes =0.9.4`, `cbc =0.2.1` | RustCrypto; MIT OR Apache-2.0 | `default-features = false`; `cbc` with `block-padding` |
+| `hkdf =0.13.0`, `hmac =0.13.0`, `sha2 =0.11.3` | RustCrypto; MIT OR Apache-2.0 | `default-features = false`, from the registry |
+
+All packages in the lockfile are MIT, Apache-2.0 or both, except `subtle` (BSD-3-Clause).
+None is a procedural macro. On 31 December 2026 the OSV database had no entry for the pinned
+crates, `ecdsa`, `rfc6979`, `elliptic-curve`, `primeorder`, `block-padding` or `crypto-bigint`.
+The use of these crates in the sign-in service needs its own review. **Removal plan:** delete
+the tool.
+
 ### Network services: smoltcp, rustls and spin (30 October 2026)
 
 These external crates are confined to the independent workspaces of ring-3
