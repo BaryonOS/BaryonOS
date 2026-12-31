@@ -2197,6 +2197,10 @@
    "context": "As trial_notice, on a narrow screen or with large text; no longer than try_nothing_kept_short",
    "critical": true
   },
+  "usb_trial_why": {
+   "text": "USB stays off in this trial.",
+   "context": "In a trial installation, in Settings and on the screen for a computer without a keyboard or mouse. It holds for every computer, whatever is connected"
+  },
   "try_nothing_kept_short": {
    "text": "Nothing is kept",
    "context": "As try_nothing_kept, on a narrow screen or with large text",
