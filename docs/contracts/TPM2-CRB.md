@@ -697,7 +697,7 @@ commands yet; the loader exchange of the next step does. The protocol and its
 keys are in `crates/tpm-session`
 ([ADR-B03-TPM-IDENTITY-20261222](../decisions/ADR-B03-TPM-IDENTITY-20261222.md)).
 
-`NOS_SWTPM` names another software TPM for the trials. A TPM without P-384 needs swtpm and
+`BARYON_SWTPM` names another software TPM for the trials. A TPM without P-384 needs swtpm and
 libtpms 0.10 with a custom profile, and a libtpms in which `src/tpm2/RuntimeAlgorithm.c` lets
 P-384 and SHA-384 be left out. The hosted checks use the packaged one, which has them; there
 the installer, the first start and `sign_in_swtpm rsa` cover the RSA key, and the first start and
