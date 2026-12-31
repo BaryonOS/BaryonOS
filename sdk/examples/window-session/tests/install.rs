@@ -673,7 +673,7 @@ fn every_screen() -> Vec<Installer> {
 #[test]
 fn a_reason_of_the_loader_is_on_the_screen_with_its_code_and_no_way_to_install() {
     let codes = [
-        "C0", "C1", "C5", "C5", "C2", "C3", "C6", "C6", "C0", "C4", "C4", "C7", "C8", "C0",
+        "C0", "C1", "C5", "C5", "C2", "C3", "C6", "C6", "C0", "C4", "C4", "C7", "C8", "C9", "C0",
     ];
     for (reason, code) in codes.into_iter().enumerate().chain([(128, "D2")]) {
         let mut installer = Installer::new();
