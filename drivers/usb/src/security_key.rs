@@ -87,7 +87,7 @@ impl Candidate {
 }
 
 /// The only interface in alternate setting zero with the form of a key. Nothing when there is none, when there are
-/// two, or when the snapshot is damaged anywhere.
+/// two, or when a descriptor is cut off. An interface with a wrong part has not the form of a key.
 pub fn select(bytes: &[u8], speed: Speed) -> Option<SecurityKey> {
     let (head, rest) = bytes.split_first_chunk::<9>()?;
     let &[9, 2, low, high, interfaces, configuration, _, _, _] = head else {

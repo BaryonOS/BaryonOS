@@ -638,7 +638,7 @@ fn live() -> Option<&'static mut Live> {
         return None;
     }
     // SAFETY: One processor uses this with interrupts off: M2 before M3 starts, and then the
-    // tick and call 0x85 with KERNEL held. No caller keeps the reference or nests another.
+    // tick and calls 0x85 and 0x96 with KERNEL held. No caller keeps the reference or nests another.
     unsafe { (*ptr::addr_of_mut!(LIVE)).as_mut() }
 }
 

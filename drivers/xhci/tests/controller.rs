@@ -3120,7 +3120,13 @@ mod security_key {
         let key = found(&run);
         assert_eq!(run.controller.key_receive(key), Ok(None));
         assert!(run.answer(&[5; 64], 1, 0));
+        let left = |w: &mut World| {
+            let mut words = w.memory.iter().flatten();
+            words.any(|word| *word == u32::from_le_bytes([5; 4]))
+        };
+        assert!(run.model.set(left));
         run.controller.key_forget(key);
+        assert!(!run.model.set(left), "it is erased");
         assert_eq!(run.controller.key_receive(key), Ok(None));
         run.controller.key_forget(key);
         assert!(run.answer(&[6; 64], 1, 0), "the transfer goes on");

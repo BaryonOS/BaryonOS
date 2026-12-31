@@ -159,8 +159,9 @@ class SimulatedKey:
     def read(self) -> None:
         try:
             while True:
-                head = self.stream.read(16 if self.wide else 12)
-                if len(head) < 12:
+                size = 16 if self.wide else 12
+                head = self.stream.read(size)
+                if len(head) < size:
                     return
                 kind, length, number = struct.unpack("<IIQ" if self.wide else "<III", head)
                 body = self.stream.read(length)

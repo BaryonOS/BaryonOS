@@ -219,9 +219,13 @@ fn run() {
                 }
                 report([b"READY\n".as_slice(), b"READY2\n", b"MOUSE\n"][stage]);
             }
-            Some(Event::Input { device, changes }) => {
+            Some(Event::Input {
+                device,
+                changes,
+                key,
+            }) => {
                 assert_eq!(id, Some(device));
-                q.change(changes);
+                q.change(changes, key);
                 while let Some(r) = q.pop() {
                     let (record, marker) = expected[stage][edges];
                     assert_eq!(r, record);
