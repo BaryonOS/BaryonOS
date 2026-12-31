@@ -119,8 +119,7 @@ const PCRS: u32 = 1 << 7 | 1 << 13;
 const CC_NV_INCREMENT: u32 = 0x134;
 /// A policy session without a key or a binding: its nonce protects nothing.
 const NONCE: [u8; 16] = [0; 16];
-/// Warnings after which the same command is sent again: NV_RATE, RETRY.
-const AGAIN: [u32; 2] = [0x920, 0x922];
+/// How often a command is sent again. The kernel waits before each: see `auth_tpm::AGAIN_TICKS`.
 const RETRIES: u8 = 100;
 /// The bit of a response code that names a parameter, a handle or a session.
 const FORMAT_ONE: u32 = 1 << 7;
@@ -938,7 +937,7 @@ impl Exchange {
             _ => &mut self.retries,
         };
         match answer {
-            Answer::Refused(rc) if AGAIN.contains(&rc) && *retries > 0 => *retries -= 1,
+            Answer::Refused(rc) if codec::did_nothing(rc) && *retries > 0 => *retries -= 1,
             Answer::Refused(rc) => match step {
                 // No index to replace is the normal case. If the TPM refused
                 // for another reason, the definition that follows fails.

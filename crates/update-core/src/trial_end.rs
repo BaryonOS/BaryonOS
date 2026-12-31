@@ -37,6 +37,9 @@ pub struct Found {
     pub other: bool,
     pub floor: Variable<u64>,
     pub owner: bool,
+    /// The firmware switched the owner hierarchy off for this start. Every index is then hidden,
+    /// so `Absent` says nothing.
+    pub hidden: bool,
 }
 
 /// Why nothing is removed.
@@ -52,6 +55,7 @@ pub enum Keep {
     Floor,
     /// The end would begin and could never be completed.
     OwnerPassword,
+    Hidden,
 }
 
 /// May the trial be ended here? `bound`: the name in the image. Part of the indices may be gone:
@@ -70,6 +74,9 @@ pub fn allowed(bound: &[u8; EK_NAME_LEN], found: &Found) -> Result<(), Keep> {
     };
     if found.proven != Some(*bound) {
         return Err(Keep::OtherComputer);
+    }
+    if found.hidden {
+        return Err(Keep::Hidden);
     }
     let slots = || found.update.iter().chain(&found.accounts);
     let some = slots().any(|s| *s != Slot::Absent);
@@ -108,6 +115,7 @@ mod tests {
             other: false,
             floor: Variable::Is(3),
             owner: false,
+            hidden: false,
         }
     }
 
@@ -202,6 +210,16 @@ mod tests {
         assert_eq!(allowed(&NAME, &found), Err(Keep::OwnerPassword));
         found.update = [Slot::Absent; UPDATE];
         assert_eq!(allowed(&NAME, &found), Ok(()));
+    }
+
+    #[test]
+    fn hidden_indices_stop_the_end_also_when_none_is_seen() {
+        let mut found = trial();
+        found.hidden = true;
+        for slot in [Slot::Ours, Slot::Absent] {
+            found.update = [slot; UPDATE];
+            assert_eq!(allowed(&NAME, &found), Err(Keep::Hidden));
+        }
     }
 
     #[test]

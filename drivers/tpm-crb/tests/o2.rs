@@ -603,6 +603,8 @@ fn what_cannot_be_flushed_is_a_leak() {
         (0x18b, 1, false),
         (0x1cb, 1, false),
         (0x101, 1, true),
+        (0x908, 101, true),
+        (0x90a, 101, true),
         (0x920, 101, true),
         (0x922, 101, true),
     ] {

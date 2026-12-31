@@ -671,6 +671,14 @@ impl Tpm {
         Ok(self.property(TPM_PT_PERMANENT)? & OWNER_AUTH_SET != 0)
     }
 
+    /// The firmware can switch the owner hierarchy off until the next start.
+    #[cfg(feature = "trial-installation")]
+    pub(super) fn owner_off(&self) -> Result<bool, Fail> {
+        const TPM_PT_STARTUP_CLEAR: u32 = 0x201;
+        const SH_ENABLE: u32 = 1 << 1;
+        Ok(self.property(TPM_PT_STARTUP_CLEAR)? & SH_ENABLE == 0)
+    }
+
     /// The four update indices, the eight account counters, and whether any other index of this
     /// system exists.
     #[cfg(feature = "trial-installation")]

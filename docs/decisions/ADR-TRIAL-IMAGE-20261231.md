@@ -75,6 +75,10 @@ starting again, prints the same mark as the loader, and a medium with a loader o
 the other is refused. A trial build with a wrong or empty setting stops, because it would make an ordinary
 loader without a word.
 
+The end is refused without a change when the firmware has switched the owner hierarchy of the TPM off for
+this start: the TPM then hides every index, so nothing would show that some are left. The sign-in repeats
+the same four TPM codes as the loader, 50 ms apart and within its own limit of ten seconds.
+
 With two NVMe disks the installation stops with the reason on the screen, does not restart and writes
 nothing ([ADR-NVME-ANY-PLACE-20261231](ADR-NVME-ANY-PLACE-20261231.md)).
 
