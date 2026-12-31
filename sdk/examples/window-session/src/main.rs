@@ -119,19 +119,6 @@ const CALL_TICKS: u64 = 100;
 /// Unanswered settings requests count as failed after this many ticks.
 const SETTINGS_TIMEOUT_TICKS: u64 = 300;
 
-/// Ask init for the stop that the user asked for, once storage allows it.
-fn send_stop(boot: &Bootstrap, scene: &mut Scene, now: u64, damage: &mut Damage) {
-    if let Some(op) = scene
-        .stop_due(support::word(936), now, damage)
-        .unwrap_or_else(|_| fail(17))
-    {
-        send(
-            boot.registry,
-            &Outgoing::new(CONTROL, &[op]).unwrap_or_else(|_| fail(18)),
-        );
-    }
-}
-
 /// The RTC reading for the status clock. Pixel-oracle gate builds keep
 /// `--:--`: their host oracle frames carry no wall clock.
 fn wall_clock() -> Option<i64> {
@@ -785,7 +772,6 @@ fn run() -> ! {
         if scene.shell.advance_time(turn_now.saturating_mul(10)) {
             scene.mark_shell_damage(was, &mut damage);
         }
-        send_stop(&boot, scene, turn_now, &mut damage);
         if let Some(status) = network::read(support::word, turn_now) {
             if scene.shell.set_network_status(status) {
                 // The record may be shown in both the status area and Settings.
@@ -1016,7 +1002,6 @@ fn run() -> ! {
                 };
                 if let Some(op) = power {
                     scene.ask_stop(op, turn_now);
-                    send_stop(&boot, scene, turn_now, &mut damage);
                 }
                 if effect.changed || power.is_some() {
                     scene.cancel_pointer();
@@ -1292,6 +1277,22 @@ fn run() -> ! {
                     clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
                 }
             }
+        }
+        if let Some(op) = scene
+            .stop_due(
+                support::word(936),
+                turn_now,
+                &mut damage,
+                [&mut app_pointer_capture, &mut app_pointer_hover],
+                queues,
+                &mut clipboard,
+            )
+            .unwrap_or_else(|_| fail(17))
+        {
+            send(
+                boot.registry,
+                &Outgoing::new(CONTROL, &[op]).unwrap_or_else(|_| fail(18)),
+            );
         }
         if scene.shell.repeat_backspace(turn_now) {
             if scene.shell.blocks_apps() {

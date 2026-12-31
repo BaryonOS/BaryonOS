@@ -10,11 +10,11 @@ use nieuw_os_graphics::tokens::{
     dark::HORIZON_ORBIT_TINT,
 };
 use nieuw_os_graphics::{cursor, theme, Canvas, Font, Rect, Size, Weight};
-/// Orbital ink with a white contrast halo, unchanged from the previous pointer.
 /// Removing kept text takes some 200 writes: about two seconds on a hard disk.
 const STOP_WAIT: u64 = 5 * MONOTONIC_HZ;
 /// So long no write may run before a stop that waited goes on.
 const STOP_REST: u64 = MONOTONIC_HZ / 5;
+/// Orbital ink with a white contrast halo, unchanged from the previous pointer.
 const POINTER_STYLE: cursor::Style = cursor::Style {
     ink: 0x172a3a,
     halo: 0xffffff,
@@ -2884,17 +2884,28 @@ impl Scene {
             return Ok(());
         }
         self.select(index)?;
-        if self.focused != previous {
-            for owner in owners {
-                owner.take_if(|slot| *slot == previous);
-            }
-            queues[previous]
-                .leave(nieuw_os_input_core::CancelReason::FocusLost)
-                .map_err(|_| Invalid)?;
-            clipboard.revoke(queues).map_err(|_| Invalid)?;
-        }
         damage.mark(Rect::new(0, 0, self.width, self.height));
-        Ok(())
+        self.left(previous, owners, queues, clipboard)
+    }
+
+    /// Outside the handling of input, the app that lost the focus must hear it here.
+    fn left(
+        &self,
+        previous: usize,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<(), Invalid> {
+        if self.focused == previous {
+            return Ok(());
+        }
+        for owner in owners {
+            owner.take_if(|slot| *slot == previous);
+        }
+        queues[previous]
+            .leave(nieuw_os_input_core::CancelReason::FocusLost)
+            .map_err(|_| Invalid)?;
+        clipboard.revoke(queues).map_err(|_| Invalid)
     }
 
     /// Hand over a message of the project service, or only look whether the open
@@ -2938,6 +2949,9 @@ impl Scene {
         storage: u64,
         now: u64,
         damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
     ) -> Result<Option<u8>, Invalid> {
         let Some((operation, since, busy)) = &mut self.stop else {
             return Ok(None);
@@ -2953,8 +2967,12 @@ impl Scene {
         }
         let operation = *operation;
         self.stop = None;
+        // `prepare_session_stop` drops it when the user opened something meanwhile.
+        let previous = self.focused;
         damage.mark(Rect::new(0, 0, self.width, self.height));
-        Ok(self.prepare_session_stop(storage)?.then_some(operation))
+        let ready = self.prepare_session_stop(storage)?;
+        self.left(previous, owners, queues, clipboard)?;
+        Ok(ready.then_some(operation))
     }
 
     /// Files (slot zero) is the first STOP recipient. Its unsaved-work
