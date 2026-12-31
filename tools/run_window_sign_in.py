@@ -1193,6 +1193,7 @@ class NewerSettings(OnAzerty, Look):
         self.counts(3)  # shown, and not of a record of this version
         yield from self.look("the password with the choices of a newer version", 2)
         yield from self.enter()
+        yield lambda: self.waited(5)  # keys while the desktop opens are dropped
         self.press("f3")
         yield lambda: self.waited(2)
         self.type("zone")
