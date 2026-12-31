@@ -860,34 +860,35 @@ const RESETS: [Target; 9] = [
 pub(super) struct Reset {
     rows: [Option<(bool, Line)>; RESETS.len()],
     apply: Line,
+    texts: Texts,
 }
-/// One line put together from translated parts. `tests/reset_languages.rs` measures every language.
+/// Where one line is in `Texts`.
+type Line = (usize, usize);
+/// The lines put together from translated parts, in one room for all: a room for each makes
+/// the stack of this program too deep. `tests/reset_languages.rs` measures every language.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Line {
-    bytes: [u8; 192],
+struct Texts {
+    bytes: [u8; 1024],
     len: usize,
 }
-impl Line {
+impl Texts {
     /// `pattern` has the order and the words of the language, such as `{now}, becomes {new}`.
-    fn new(pattern: &str, values: &[(&str, &dyn core::fmt::Display)]) -> Self {
-        let mut out = Self {
-            bytes: [0; 192],
-            len: 0,
-        };
+    fn line(&mut self, pattern: &str, values: &[(&str, &dyn core::fmt::Display)]) -> Line {
+        let start = self.len;
         for piece in pattern.split_inclusive('}') {
             let (words, name) = piece.split_once('{').unwrap_or((piece, ""));
-            let _ = out.write_str(words);
+            let _ = self.write_str(words);
             if let Some((_, value)) = values.iter().find(|v| Some(v.0) == name.strip_suffix('}')) {
-                let _ = write!(out, "{value}");
+                let _ = write!(self, "{value}");
             }
         }
-        out
+        (start, self.len)
     }
-    fn as_str(&self) -> &str {
-        core::str::from_utf8(&self.bytes[..self.len]).unwrap_or("")
+    fn get(&self, line: Line) -> &str {
+        core::str::from_utf8(&self.bytes[line.0..line.1]).unwrap_or("")
     }
 }
-impl core::fmt::Write for Line {
+impl core::fmt::Write for Texts {
     fn write_str(&mut self, text: &str) -> core::fmt::Result {
         let end = self.len + text.len();
         let room = self.bytes.get_mut(self.len..end).ok_or(core::fmt::Error)?;
@@ -1028,6 +1029,10 @@ impl Settings {
     pub(super) fn propose(&mut self, current: record::Settings, usual: record::Settings) -> bool {
         let old = self.reset.take();
         let mut rows = [None; RESETS.len()];
+        let mut texts = Texts {
+            bytes: [0; 1024],
+            len: 0,
+        };
         let (mut chosen, mut all) = (0, 0);
         for (i, target) in RESETS.into_iter().enumerate() {
             let now = self.stored_label(target, current);
@@ -1042,7 +1047,7 @@ impl Settings {
             } else {
                 UI.reset_stays()
             };
-            rows[i] = Some((goes, Line::new(pattern, &[("now", &now), ("new", &new)])));
+            rows[i] = Some((goes, texts.line(pattern, &[("now", &now), ("new", &new)])));
             all += 1;
             chosen += usize::from(goes);
         }
@@ -1054,8 +1059,8 @@ impl Settings {
         } else {
             UI.reset_some()
         };
-        let apply = Line::new(pattern, &[("chosen", &chosen), ("all", &all)]);
-        self.reset = Some(Reset { rows, apply });
+        let apply = texts.line(pattern, &[("chosen", &chosen), ("all", &all)]);
+        self.reset = Some(Reset { rows, apply, texts });
         true
     }
     /// Takes one setting out of the proposal, or back in. Call `propose` after it.
@@ -1710,9 +1715,9 @@ impl Settings {
     }
     pub(super) fn label(&self, target: Target, view: View<'_>) -> &str {
         match (target, &self.reset) {
-            (Target::ApplyReset, Some(reset)) => reset.apply.as_str(),
+            (Target::ApplyReset, Some(reset)) => reset.texts.get(reset.apply),
             (Target::Proposed(i), Some(reset)) => {
-                reset.rows[i].as_ref().map_or("", |row| row.1.as_str())
+                reset.rows[i].map_or("", |row| reset.texts.get(row.1))
             }
             _ => self.value_label(target, view),
         }
