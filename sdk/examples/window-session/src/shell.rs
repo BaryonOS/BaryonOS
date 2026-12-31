@@ -1505,6 +1505,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn blocks_apps(&self) -> bool {
         self.page != Page::Desktop
     }
+    /// Whether the page lies over a dimmed desktop. The apps still get no input.
+    /// Lock, sign-in, setup and every other page hide them completely.
+    pub fn shows_desktop(&self) -> bool {
+        !self.held
+            && !self.high_contrast()
+            && matches!(
+                self.page,
+                Page::Launcher | Page::Search | Page::Settings | Page::Session
+            )
+    }
     /// Index into [`Shell::controls`] of the focused control.
     pub const fn focus(&self) -> usize {
         self.focus
@@ -4851,6 +4861,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let action = control.map(|(_, c)| c.action).or_else(|| {
             (self.page == Page::Search
                 && search_close(self.panel(width, height, scale), scale)
+                    .contains(x as i32, y as i32)
+                // A click beside the panel leads back to the desktop, as Escape does.
+                || matches!(
+                    self.page,
+                    Page::Launcher | Page::Search | Page::Settings | Page::Session
+                ) && !self
+                    .panel(width, height, scale)
                     .contains(x as i32, y as i32))
             .then_some(0)
         });
@@ -5197,6 +5214,120 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn render(&self, c: &mut Canvas<'_>, width: u32, height: u32, scale: u32, focused: usize) {
         self.render_with_hover(c, width, height, scale, focused, None, None);
     }
+    /// Desktop actions and Orbit, above the windows that the scene already drew.
+    fn draw_desktop(
+        &self,
+        c: &mut Canvas<'_>,
+        (width, height, scale): (u32, u32, u32),
+        focused: usize,
+        hovered: Option<usize>,
+        backdrop: Option<(Rect, &[u32])>,
+    ) {
+        let s = scale as i32;
+        let k = self.chrome();
+        let pal = k.palette;
+        let bold = self.font(Size::Body, Weight::Semibold, scale);
+        let small = self.font(Size::Small, Weight::Regular, scale);
+        let up = |size| (self.taller(size, scale) * scale / 2) as i32;
+        let actions = self.desktop_actions(width, height, scale);
+        if let Some(first) = actions[..3].iter().flatten().next() {
+            let row = first.bounds;
+            let label = UI.desktop();
+            let title = self
+                .desktop_title(row, scale)
+                .filter(|_| c.bounds().intersects(self.desktop_row(width, scale)));
+            if let Some(title) = title {
+                c.text(
+                    24 * s,
+                    row.y + ((row.height - title.height()) / 2) as i32,
+                    label,
+                    title,
+                    pal.text,
+                );
+            }
+        }
+        for action in actions.into_iter().flatten() {
+            let r = action.bounds;
+            if !r.intersects(c.bounds()) {
+                continue;
+            }
+            let mid = r.y + r.height as i32 / 2;
+            let fill = if self.pressed == Some(action.id) {
+                k.dock_hover
+            } else {
+                k.dock_bar
+            };
+            c.rounded_rect(r, 14 * scale, fill);
+            let stroke = if self.desktop_focus == Some(action.id) {
+                4
+            } else {
+                1
+            };
+            c.stroke_rounded_rect(r, 14 * scale, stroke * scale, k.dock_accent);
+            if action.id >= desktop::WINDOW {
+                let y = mid - ((bold.height() + small.height() + 4 * scale) / 2) as i32;
+                c.symbol(
+                    Rect::new(r.x + 12 * s, mid - 12 * s, 24 * scale, 24 * scale),
+                    action.icon,
+                    k.dock_accent,
+                );
+                c.text(r.x + 44 * s, y, action.label, bold, k.dock_text);
+                c.text(
+                    r.x + 44 * s,
+                    y + bold.height() as i32 + 4 * s,
+                    action.description,
+                    small,
+                    k.dock_accent,
+                );
+                continue;
+            }
+            c.symbol(
+                Rect::new(r.x + 16 * s, mid - 10 * s, 20 * scale, 20 * scale),
+                action.icon,
+                k.dock_accent,
+            );
+            c.text(
+                r.x + 44 * s,
+                mid - 10 * s - up(Size::Body),
+                action.label,
+                bold,
+                k.dock_text,
+            );
+        }
+        if !Orbit::bounds(width, height, scale).intersects(c.bounds()) {
+            return;
+        }
+        let states: [State; MAX_APPS] = core::array::from_fn(|i| {
+            if self.closed[i] {
+                State::Closed
+            } else if self.minimized(i) && hovered == Some(i) {
+                State::HiddenHovered
+            } else if self.minimized(i) {
+                State::Hidden
+            } else if focused == i && !self.hidden[i] {
+                State::Active
+            } else if hovered == Some(i) {
+                State::Hovered
+            } else {
+                State::Running
+            }
+        });
+        Orbit::with_apps(
+            width,
+            height,
+            scale,
+            self.text_percent(),
+            &self.closed[..self.app_count],
+        )
+        .draw(
+            c,
+            backdrop,
+            &states[..self.app_count],
+            self.clock(),
+            self.orbit_date(),
+            k,
+        );
+    }
     /// `backdrop` is the cached Frost of the dock rectangle (row-major); the
     /// dock is opaque [`DOCK_BAR`] without one.
     #[allow(clippy::too_many_arguments)]
@@ -5269,104 +5400,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 board.draw(c, self.settings.theme(), self.pressed_key);
                 return;
             }
-            let actions = self.desktop_actions(width, height, scale);
-            if let Some(first) = actions[..3].iter().flatten().next() {
-                let row = first.bounds;
-                let label = UI.desktop();
-                let title = self
-                    .desktop_title(row, scale)
-                    .filter(|_| c.bounds().intersects(self.desktop_row(width, scale)));
-                if let Some(title) = title {
-                    c.text(
-                        24 * s,
-                        row.y + ((row.height - title.height()) / 2) as i32,
-                        label,
-                        title,
-                        pal.text,
-                    );
-                }
-            }
-            for action in actions.into_iter().flatten() {
-                let r = action.bounds;
-                if !r.intersects(c.bounds()) {
-                    continue;
-                }
-                let mid = r.y + r.height as i32 / 2;
-                let fill = if self.pressed == Some(action.id) {
-                    k.dock_hover
-                } else {
-                    k.dock_bar
-                };
-                c.rounded_rect(r, 14 * scale, fill);
-                let stroke = if self.desktop_focus == Some(action.id) {
-                    4
-                } else {
-                    1
-                };
-                c.stroke_rounded_rect(r, 14 * scale, stroke * scale, k.dock_accent);
-                if action.id >= desktop::WINDOW {
-                    let y = mid - ((bold.height() + small.height() + 4 * scale) / 2) as i32;
-                    c.symbol(
-                        Rect::new(r.x + 12 * s, mid - 12 * s, 24 * scale, 24 * scale),
-                        action.icon,
-                        k.dock_accent,
-                    );
-                    c.text(r.x + 44 * s, y, action.label, bold, k.dock_text);
-                    c.text(
-                        r.x + 44 * s,
-                        y + bold.height() as i32 + 4 * s,
-                        action.description,
-                        small,
-                        k.dock_accent,
-                    );
-                    continue;
-                }
-                c.symbol(
-                    Rect::new(r.x + 16 * s, mid - 10 * s, 20 * scale, 20 * scale),
-                    action.icon,
-                    k.dock_accent,
-                );
-                c.text(
-                    r.x + 44 * s,
-                    mid - 10 * s - up(Size::Body),
-                    action.label,
-                    bold,
-                    k.dock_text,
-                );
-            }
-            if !Orbit::bounds(width, height, scale).intersects(c.bounds()) {
-                return;
-            }
-            let states: [State; MAX_APPS] = core::array::from_fn(|i| {
-                if self.closed[i] {
-                    State::Closed
-                } else if self.minimized(i) && hovered == Some(i) {
-                    State::HiddenHovered
-                } else if self.minimized(i) {
-                    State::Hidden
-                } else if focused == i && !self.hidden[i] {
-                    State::Active
-                } else if hovered == Some(i) {
-                    State::Hovered
-                } else {
-                    State::Running
-                }
-            });
-            Orbit::with_apps(
-                width,
-                height,
-                scale,
-                self.text_percent(),
-                &self.closed[..self.app_count],
-            )
-            .draw(
-                c,
-                backdrop,
-                &states[..self.app_count],
-                self.clock(),
-                self.orbit_date(),
-                k,
-            );
+            self.draw_desktop(c, (width, height, scale), focused, hovered, backdrop);
             return;
         }
         // Opaque trusted layer is painted after all app pixels; apps never
@@ -5380,10 +5414,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return;
         }
         let pal = entry.unwrap_or_else(|| {
-            c.fill_rect(
-                Rect::new(0, 44 * s, width, height - 44 * scale),
-                pal.desktop_start,
-            );
+            let around = Rect::new(0, 44 * s, width, height - 44 * scale);
+            if self.shows_desktop() {
+                self.draw_desktop(c, (width, height, scale), focused, None, backdrop);
+                let scrim = if self.settings.theme() == settings::Theme::Light {
+                    light::COLOR_SCRIM
+                } else {
+                    dark::COLOR_SCRIM
+                };
+                c.translucent_rounded_rect(around, 0, opaque(scrim), (scrim >> 24) as u8);
+            } else {
+                c.fill_rect(around, pal.desktop_start);
+            }
             pal
         });
         let p = self.panel(width, height, scale);
@@ -6239,6 +6281,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             && p.y + p.height as i32 > height as i32 - 44 * s
         {
             return; // The panel lies over it.
+        }
+        if self.shows_desktop() {
+            // The warning of a session without an account stays readable over Orbit.
+            let end = c.bounds().x + c.bounds().width as i32;
+            let row = Rect::new(0, height as i32 - 44 * s, end as u32, 44 * scale);
+            c.fill_rect(row, pal.desktop_start);
         }
         let sign = self.wide(16) * scale;
         c.icon(
