@@ -72,14 +72,17 @@ fn every_text_is_whole_and_readable() {
     let mut wrong = std::collections::BTreeMap::<String, Vec<String>>::new();
     for (w, h, s) in SIZES {
         // The colours do not depend on the size of the text.
-        for (theme, percent) in [
+        let looks = [
             (Theme::Dark, 100),
             (Theme::Light, 100),
             (Theme::Contrast, 100),
             (Theme::Dark, 125),
             (Theme::Dark, 150),
             (Theme::Dark, 200),
-        ] {
+        ];
+        let backing = &backing;
+        let look_at = move |theme, percent| {
+            let mut wrong = std::collections::BTreeMap::<String, Vec<String>>::new();
             let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
             // Only the preview shell opens the setup pages.
             scene.shell = Shell::new(true);
@@ -88,7 +91,7 @@ fn every_text_is_whole_and_readable() {
             let mut look = |scene: &Scene, name: &str| {
                 let mut texts = probe::record(|| {
                     let all = Rect::new(0, 0, w, h);
-                    scene.render(all, &mut frame, &backing).unwrap();
+                    scene.render(all, &mut frame, backing).unwrap();
                 });
                 if scene.shell.shows_desktop() {
                     // The dimmed desktop comes first: window titles, the bar, then Orbit.
@@ -270,7 +273,16 @@ fn every_text_is_whole_and_readable() {
                         .push(place);
                 }
             }
-        }
+            wrong
+        };
+        // One processor for each look, or this test keeps the others waiting.
+        std::thread::scope(|scope| {
+            for look in looks.map(|(theme, percent)| scope.spawn(move || look_at(theme, percent))) {
+                for (what, places) in look.join().unwrap() {
+                    wrong.entry(what).or_default().extend(places);
+                }
+            }
+        });
     }
     for (what, places) in &wrong {
         println!("{what} | {} | {}", places.len(), places[0]);

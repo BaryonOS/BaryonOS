@@ -397,7 +397,7 @@ pub extern "C" fn table_main() -> ! {
                             editor.system_language(offer.language());
                             editor.system_text(offer.text_percent());
                         }
-                        Event::PointerLeave => {}
+                        Event::PointerLeave | Event::Documents { .. } => {}
                     }
                 }
                 // The editor keeps no pointer state, and the draft stays open. The

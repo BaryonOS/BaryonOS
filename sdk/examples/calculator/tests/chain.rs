@@ -322,6 +322,9 @@ impl Host {
             {
                 surface::Action::Staged => None,
                 surface::Action::Info(reply) => Some(reply.bytes().to_vec()),
+                surface::Action::Documents(..) | surface::Action::DocumentOpened(..) => {
+                    unreachable!("no receiver here takes document names")
+                }
                 surface::Action::Cursor(code, reply) => {
                     self.cursors.push(code);
                     if self.drop_cursor {

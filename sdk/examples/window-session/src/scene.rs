@@ -304,6 +304,7 @@ impl LateKeys {
 
 pub struct Scene {
     pub shell: Shell,
+    pub documents: crate::recent_documents::RecentDocuments,
     /// The stop (its CONTROL byte) that waits for a write, the page and the time at which the
     /// user asked, and when a write was last seen.
     stop: Option<(u8, crate::shell::Page, u64, Option<u64>)>,
@@ -531,6 +532,7 @@ impl Scene {
         Ok(Self {
             sticky_page: shell.page(),
             shell,
+            documents: Default::default(),
             stop: None,
             last_activity: None,
             lit: None,
@@ -2636,9 +2638,11 @@ impl Scene {
                 }
                 moved || input.changed.bits() != 0
             }
-            Event::Key(_) | Event::Cancel(_) | Event::PointerLeave | Event::Appearance { .. } => {
-                false
-            }
+            Event::Key(_)
+            | Event::Cancel(_)
+            | Event::PointerLeave
+            | Event::Appearance { .. }
+            | Event::Documents { .. } => false,
         };
         if activity {
             self.last_activity = Some(now);
@@ -2897,6 +2901,28 @@ impl Scene {
             return Ok(());
         }
         self.select(index)?;
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        self.left(previous, owners, queues, clipboard)
+    }
+
+    /// Bring Files to the front with the document that the person chose on the desktop.
+    pub fn show_files(
+        &mut self,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<(), Invalid> {
+        let previous = self.focused;
+        if self.gone(0)
+            || self.shell.blocks_apps()
+            || self.switcher_is_open()
+            || self.overlay_is_open()
+            || self.keyboard_move_is_active()
+        {
+            return Ok(());
+        }
+        self.select(0)?;
         damage.mark(Rect::new(0, 0, self.width, self.height));
         self.left(previous, owners, queues, clipboard)
     }
@@ -4678,6 +4704,24 @@ mod tests {
         scene.shell.open(crate::shell::Page::Unlocking);
         assert!(scene.finish_unlock(false, [Some(1); 2]));
         scene
+    }
+    #[test]
+    fn document_names_are_only_for_the_one_account_with_the_desktop_in_view() {
+        use crate::{recent_documents::source, session::AccountId, shell::Page};
+        let one = AccountId::new(1);
+        let mut scene = opened(true);
+        assert_eq!(source(&scene.shell, one, Some(40)), Some(40));
+        assert_eq!(source(&scene.shell, one, None), None);
+        // Not one account, or an unknown number of them.
+        assert_eq!(source(&scene.shell, None, Some(40)), None);
+        assert_eq!(source(&scene.shell, AccountId::new(2), Some(40)), None);
+        scene.shell.open(Page::Search);
+        assert_eq!(source(&scene.shell, one, Some(40)), Some(40));
+        scene.shell.lock();
+        assert_eq!(source(&scene.shell, one, Some(40)), None);
+        for only in [None, one] {
+            assert_eq!(source(&opened(false).shell, only, Some(40)), None);
+        }
     }
     fn press(
         scene: &mut Scene,

@@ -2,8 +2,8 @@
 //! a validated COMMIT reply or explicit retained-backing coverage reply, not
 //! pageflip, persistence or GUI quality. Retain does not claim a new blit.
 use crate::{
-    u64at, Error as ServiceError, Geometry, Header, Operation, Rectangle, Reply, BATCH_MAX_TILES,
-    BATCH_VERSION, CHUNK, HEADER, MAX_MESSAGE, MAX_RETAIN_TILES, TAG, VERSION,
+    u64at, Documents, Error as ServiceError, Geometry, Header, Opened, Operation, Rectangle, Reply,
+    BATCH_MAX_TILES, BATCH_VERSION, CHUNK, HEADER, MAX_MESSAGE, MAX_RETAIN_TILES, TAG, VERSION,
 };
 use nieuw_os_catalog_client::{Delivery, Transport, MAX_POLL_BUDGET};
 use nieuw_os_sdk_runtime::{
@@ -210,6 +210,44 @@ impl<T: Transport> Session<T> {
         self.send(&header.encode_version(self.version()), &mut published, None)?;
         self.receive(header)?;
         self.cursor_role = Some(code);
+        Ok(())
+    }
+    /// Answer the compositor's request for list `list` with these names.
+    pub fn send_documents(&mut self, list: u64, names: &Documents) -> Result<(), Error> {
+        let body = &names.body[..names.length];
+        self.tell(Operation::Documents, list, 0, names.count as u32, body)
+    }
+    /// Say what became of line `line`, from 1, of list `list`.
+    pub fn document_opened(&mut self, list: u64, line: u64, opened: Opened) -> Result<(), Error> {
+        self.tell(Operation::DocumentOpened, list, line, opened as u32, &[])
+    }
+    fn tell(
+        &mut self,
+        operation: Operation,
+        frame: u64,
+        tile: u64,
+        arg0: u32,
+        body: &[u8],
+    ) -> Result<(), Error> {
+        if self.closed {
+            return Err(Error::Closed);
+        }
+        self.geometry.ok_or(Error::NotReady)?;
+        let header = Header {
+            operation,
+            request: self.fresh()?,
+            epoch: self.epoch,
+            frame,
+            tile,
+            arg0,
+            arg1: body.len() as u32,
+        };
+        let mut message = [0; MAX_MESSAGE];
+        message[..HEADER].copy_from_slice(&header.encode_version(self.version()));
+        message[HEADER..HEADER + body.len()].copy_from_slice(body);
+        let mut published = false;
+        self.send(&message[..HEADER + body.len()], &mut published, None)?;
+        self.receive(header)?;
         Ok(())
     }
     pub fn is_closed(&self) -> bool {
