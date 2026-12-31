@@ -2158,6 +2158,8 @@ pub struct Client {
     shown: u64,
     /// A reply said that the volume may miss the last saved change.
     change_lost: bool,
+    /// The number of the keyboard layout, once a reply with settings gave it.
+    keyboard: Option<u8>,
 }
 
 impl Client {
@@ -2173,6 +2175,7 @@ impl Client {
             retry_get: None,
             shown: 0,
             change_lost: false,
+            keyboard: None,
         }
     }
     fn start(&mut self, now: u64, op: u16, kind: Kind, value: u64) -> Option<[u8; proto::SIZE]> {
@@ -2238,6 +2241,11 @@ impl Client {
     /// The stored text size as a step: the largest that is not above it.
     pub fn text_percent(&self) -> u16 {
         self.committed.map_or(100, text_step)
+    }
+    /// `None` while the stored layout is not known. That is not layout 0: a page with a
+    /// secret field then has to name the layout it uses.
+    pub const fn keyboard(&self) -> Option<u8> {
+        self.keyboard
     }
     pub fn region(&self) -> Region {
         self.committed.map_or(Region::DEFAULT, Region::of)
@@ -2350,6 +2358,7 @@ impl Client {
             return Some(Outcome::Failed(kind));
         };
         self.committed = Some(settings);
+        self.keyboard = Some(proto::keyboard(payload));
         let defaulted = if status == proto::DEFAULTED {
             SHOWN_DEFAULTED
         } else {

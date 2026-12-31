@@ -1,5 +1,6 @@
 //! Keyboard layouts: the text of a physical key. No device, focus or desktop state.
 use crate::{KeyboardModifiers, PhysicalKey};
+use core::num::NonZeroU16;
 
 #[path = "layout_table.rs"]
 mod table;
@@ -13,10 +14,11 @@ const DIAERESIS: u16 = 0x308;
 
 /// An accent that waits for the next key. In a secret field it is part of the secret:
 /// the caller erases it together with the field, and it has no `Debug` and no `Copy`.
+/// It is never zero, so `None` overwrites it.
 /// Backspace takes away a held accent and nothing else; before Enter or Tab leaves a
 /// field and before a password is shown, `Layout::finish` gives the sign that is still missing from the text.
 #[derive(PartialEq, Eq)]
-pub struct Accent(u16);
+pub struct Accent(NonZeroU16);
 
 /// Settings store the position in `LAYOUTS`, which never changes.
 pub struct Layout {
@@ -58,17 +60,17 @@ impl Layout {
         let (first, second) = match (held.take(), code & DEAD != 0) {
             (None, false) => (value, None),
             (None, true) => {
-                *held = Some(Accent(value));
+                *held = NonZeroU16::new(value).map(Accent);
                 return Some("");
             }
-            (Some(Accent(accent)), dead) => match self.join(accent, value) {
+            (Some(Accent(accent)), dead) => match self.join(accent.get(), value) {
                 Some(both) if dead => {
-                    *held = Some(Accent(both));
+                    *held = NonZeroU16::new(both).map(Accent);
                     return Some("");
                 }
                 Some(joined) => (joined, None),
-                None if dead => (self.sign(accent), Some(self.sign(value))),
-                None => (self.sign(accent), Some(value)),
+                None if dead => (self.sign(accent.get()), Some(self.sign(value))),
+                None => (self.sign(accent.get()), Some(value)),
             },
         };
         let mut length = 0;
@@ -82,7 +84,7 @@ impl Layout {
 
     /// The sign of an accent after which no further key comes.
     pub fn finish(&self, held: &mut Option<Accent>) -> Option<char> {
-        char::from_u32(u32::from(self.sign(held.take()?.0)))
+        char::from_u32(u32::from(self.sign(held.take()?.0.get())))
     }
 
     fn code(&self, key: PhysicalKey, modifiers: KeyboardModifiers) -> Option<u16> {
@@ -415,9 +417,9 @@ mod tests {
                         ..state
                     },
                 ] {
-                    let mut held = Some(Accent(ACUTE));
+                    let mut held = NonZeroU16::new(ACUTE).map(Accent);
                     assert_eq!(layout.text(&mut held, key, chord, &mut [0; 6]), None);
-                    assert!(held == Some(Accent(ACUTE)));
+                    assert!(held == NonZeroU16::new(ACUTE).map(Accent));
                 }
             }
         }

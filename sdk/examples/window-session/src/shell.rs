@@ -512,6 +512,9 @@ impl<const N: usize> TextBuf<N> {
     fn as_bytes(&self) -> &[u8] {
         &self.bytes[..self.len]
     }
+    fn room(&self) -> usize {
+        N - self.len
+    }
     fn clear(&mut self) {
         self.bytes.zeroize();
         self.len = 0;
@@ -779,12 +782,16 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     orbit_date: TextBuf<24>,
     lock_date: TextBuf<64>,
     super_chord: bool,
+    /// Waits for the next key of the field with the focus. In a secret field it is secret.
+    accent: Option<ui_core::Accent>,
     // Onboarding input; held only in memory until the single create call.
     name: TextBuf<32>,
     // One byte over the limit, so a longer entry is refused instead of cut.
     secret: TextBuf<{ MAX_PASSWORD_BYTES + 1 }>,
     confirm: TextBuf<{ MAX_PASSWORD_BYTES + 1 }>,
-    summary: TextBuf<48>,
+    /// On the summary page the name. Beside a password "Keyboard: " and its layout, when that
+    /// is not English (US). One field, because the stack holds this struct more than once.
+    summary: TextBuf<56>,
     recovery: Recovery,
     /// When the wait for the service or the time to copy ends.
     recovery_until: u64,
@@ -902,6 +909,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             orbit_date: TextBuf::new(),
             lock_date: TextBuf::new(),
             super_chord: false,
+            accent: None,
             name: TextBuf::new(),
             secret: TextBuf::new(),
             confirm: TextBuf::new(),
@@ -1205,7 +1213,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Secret bytes the UI currently holds (sign-in and onboarding entry).
     pub fn held_secret_bytes(&self) -> usize {
-        self.flow.password_len() + self.secret.len + self.confirm.len
+        self.flow.password_len()
+            + self.secret.len
+            + self.confirm.len
+            + usize::from(self.accent.is_some())
     }
     pub const fn page(&self) -> Page {
         self.page
@@ -1339,7 +1350,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     if self.keyboard.is_some() {
                         ""
                     } else {
-                        UI.keyboard_layout()
+                        self.layout_line()
                     },
                     "",
                 ]
@@ -1756,6 +1767,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub fn open(&mut self, page: Page) {
         self.text_click = None;
+        self.accent = None;
         let page = if self.installer.is_some() {
             Page::Installer
         } else if self.broker.recovery_copy() {
@@ -1835,6 +1847,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.desktop_focus = None;
         let from = core::mem::replace(&mut self.page, page);
+        self.name_layout();
         if page == Page::Settings {
             self.settings.set_focus_visible(true);
             self.settings.show_start();
@@ -1870,6 +1883,39 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
 
+    /// The keyboard layout of the stored settings, or English (US) while it is not known.
+    /// A secret field and a name take only ASCII, so a layout without Latin letters
+    /// leaves them to English (US) too.
+    fn key_layout(&self, latin: bool) -> &'static ui_core::Layout {
+        let number = self.service.as_ref().and_then(settings::Client::keyboard);
+        let layout = ui_core::Layout::numbered(number.unwrap_or(0));
+        if latin && !layout.latin {
+            ui_core::Layout::numbered(0)
+        } else {
+            layout
+        }
+    }
+    /// After each settings reply, and each change of the language or the page.
+    fn name_layout(&mut self) {
+        if self.page != Page::Auth {
+            return;
+        }
+        self.summary.clear();
+        let layout = self.key_layout(true);
+        if !core::ptr::eq(layout, ui_core::Layout::numbered(0)) {
+            // Every language has the word, a colon and the name.
+            let word = UI.keyboard_layout().split_inclusive(':').next();
+            let _ = write!(self.summary, "{} {}", word.unwrap_or(""), layout.name);
+        }
+    }
+    /// Beside a password: the layout that its keys really have.
+    fn layout_line(&self) -> &str {
+        if self.summary.len == 0 {
+            UI.keyboard_layout()
+        } else {
+            self.summary.as_str()
+        }
+    }
     fn clear_query(&mut self) {
         self.reviewing_blank = None;
         self.query.fill(0);
@@ -2498,49 +2544,6 @@ pub(crate) fn blit(c: &mut Canvas<'_>, area: Rect, pixels: &[u32]) {
 }
 fn leap(year: u32) -> bool {
     year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
-}
-fn character(key: PhysicalKey) -> Option<u8> {
-    use PhysicalKey::*;
-    Some(match key {
-        A => b'a',
-        B => b'b',
-        C => b'c',
-        D => b'd',
-        E => b'e',
-        F => b'f',
-        G => b'g',
-        H => b'h',
-        I => b'i',
-        J => b'j',
-        K => b'k',
-        L => b'l',
-        M => b'm',
-        N => b'n',
-        O => b'o',
-        P => b'p',
-        Q => b'q',
-        R => b'r',
-        S => b's',
-        T => b't',
-        U => b'u',
-        V => b'v',
-        W => b'w',
-        X => b'x',
-        Y => b'y',
-        Z => b'z',
-        Digit0 => b'0',
-        Digit1 => b'1',
-        Digit2 => b'2',
-        Digit3 => b'3',
-        Digit4 => b'4',
-        Digit5 => b'5',
-        Digit6 => b'6',
-        Digit7 => b'7',
-        Digit8 => b'8',
-        Digit9 => b'9',
-        Space => b' ',
-        _ => return None,
-    })
 }
 
 #[cfg(test)]
