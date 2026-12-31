@@ -47,7 +47,7 @@ ENDED, UNFINISHED, KEPT, CANCELLED = (T + word for word in (b"ENDED", b"UNFINISH
 DESKTOP = b"WINDOW:MANIFEST:PASS"
 COMPUTER_MARK, SAME = b"BOOT:TRIAL_COMPUTER:NOT_A_RELEASE", b"TRIAL_COMPUTER:SAME"
 # The computer of `--computer`. A case changes one of these at a time.
-SHAPE = dict(iommu=True, port="pcie-root-port", port_at=0xc, disk="", usb_at=0xb, more=())
+SHAPE = dict(iommu=True, port="pcie-root-port", port_at=0xc, disk="", usb_at=0xb, processor="", more=())
 # A stop switches the virtual machine off. Paused, its last lines and screen can still be read.
 PAUSE = ("-action", "shutdown=pause")
 
@@ -535,6 +535,21 @@ def case_different(trial: Trial) -> None:
                     code in raw and medium.digest(computer.disk) == disk)
 
 
+def case_no_random_source(trial: Trial) -> None:
+    """The processor of a computer gives no random numbers. The loader stops before the first change."""
+    if not trial.args.no_sign:
+        return trial.check("only with --no-sign", True)
+    computer = Computer(trial, "no-random", new_tpm=True)
+    shutil.copyfile(service.firmware()[1], computer.directory / "OVMF_VARS.fd")
+    computer.replace_disk(None)
+    before = computer.facts()
+    with mock.patch.dict(SHAPE, processor=",-rdseed"):
+        raw = computer.from_medium(T + b"TPM:ENTROPY:0000000000000000", b"INSTALLER:START")
+    trial.check("the loader names the source that failed and stops",
+                b"BOOT:RNG_PROCESSOR:FAILED" in raw and b"INSTALLER:START" not in raw)
+    trial.check("nothing changed", computer.facts() == before)
+
+
 def case_power_cuts(trial: Trial) -> None:
     """The power goes off after each write of the end. The disk does not start then, and the medium goes on."""
     efi = loader("cut", f"{SIGNED_DESKTOP_LOADER},trial-installation,product-cut-test", dict(os.environ))
@@ -611,7 +626,9 @@ def main() -> int:
         if args.no_sign:
             net, plain = service.net, service.net.as_computer
             patches.enter_context(mock.patch.object(net, "as_computer", lambda command, processor=net.COMPUTER:
-                                                    plain(command, processor + ",-hypervisor")))
+                                                    plain(command, processor + SHAPE["processor"] + ",-hypervisor")))
+            # A trial stops earlier when a source fails: `case_no_random_source`.
+            patches.enter_context(mock.patch.object(service, "no_random", lambda name, _bench: {"not_run": name}))
         with patches, mock.patch.dict(os.environ, settings), \
                 mock.patch.object(service, "beside", lambda _target: beside):
             build(args)
