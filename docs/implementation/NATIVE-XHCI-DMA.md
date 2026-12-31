@@ -139,7 +139,8 @@ a clock tick comes later in the start, and then the timer of the processor takes
 the table, on bus 0 and behind a port, and the kernel closes it. The same trial fails when the
 kernel leaves the table out. In another trial two devices without a driver send such
 interrupts: repeated ones of one device change nothing for the disk and USB, and one of each
-before the kernel looks loses a record, which stops both. Two more trials only pretend, in
+before the kernel looks loses a record, which stops both. When a record is lost before USB or the
+disk had its first access to memory, that one still starts. Two more trials only pretend, in
 the kernel of the trial: firmware that forbids the table leaves the interrupts open and the
 devices running, and a queue that does not answer in time leaves both devices closed. QEMU 8.2 and 11.2 let the old form pass whatever the kernel sets,
 so no trial shows that half. Nothing here has run on a physical computer.

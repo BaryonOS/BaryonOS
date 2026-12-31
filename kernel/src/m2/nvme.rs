@@ -564,6 +564,15 @@ pub fn neighbour_interrupts(frames: &mut Frames<FRAME_COUNT>, paging: &mut Pagin
             pci.write_u32(place, at, value).expect("neighbour");
         }
     }
+    // When USB came first, the IOMMU is on and USB waits for its reset. A record that is lost
+    // now must stop neither of the two.
+    if iommu::state(9 << 3).is_some() {
+        for device in 0..2 {
+            // SAFETY: Mapped above. The register makes the test device send its message.
+            unsafe { ((paging::SND_MMIO + device * PAGE + 0x60) as *mut u32).write_volatile(1) };
+        }
+        serial::write(b"NVME:NEIGHBOUR:EARLY\n");
+    }
 }
 
 /// When another page has the address, the two change places: the driver wants them to differ.

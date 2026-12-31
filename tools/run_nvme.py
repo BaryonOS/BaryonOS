@@ -215,7 +215,9 @@ def start(case: str) -> list[str]:
             first = usb if keyboard(case) and place(case) % 2 == 0 else disk
             first[:0] = [f"IOMMU:INTERRUPTS:{interrupts(case)}",
                          "IOMMU:LEVELS:0000000000000003"]
-    return [*disk, *usb] if place(case) % 2 else [*usb, *disk]
+    # Two other devices sent interrupts while USB waited for its reset and before the disk had its pages.
+    early = ["NVME:NEIGHBOUR:EARLY"] * (case == "intel-bus-512-neighbour")
+    return [*disk, *usb] if place(case) % 2 else [*usb, *early, *disk]
 
 
 def check_serial(case: str, stdout: str, raw_exit, timed_out: bool) -> None:

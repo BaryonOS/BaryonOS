@@ -173,6 +173,8 @@ pub(super) struct Domain<'a> {
     entry: [u64; 2],
     grants: [Granted; MAX_DMA_GRANTS],
     active: bool,
+    /// It never had access to its pages.
+    new: bool,
 }
 
 /// Where a device is, for the question whether it can share a unit with another.
@@ -331,6 +333,7 @@ pub(super) fn establish<'a>(
         entry,
         grants: granted,
         active: false,
+        new: true,
     })
 }
 
@@ -359,8 +362,11 @@ impl Unit {
     }
 
     /// What this device did wrong. The same answer from then on. After a command that the unit
-    /// did not confirm, every device gets that error.
+    /// did not confirm, or when it no longer keeps devices in, every device gets that error.
     fn fault(&mut self, requester: u16) -> Result<Option<Fault>, Error> {
+        if !self.enabled() {
+            self.faults.fail(Error::Status);
+        }
         match &mut self.hardware {
             Hardware::Intel(unit) => unit.collect(&mut self.faults),
             Hardware::Amd(unit) => unit.collect(&mut self.faults),
@@ -701,7 +707,15 @@ impl Domain<'_> {
     }
 
     pub(super) fn fault(&self) -> Result<Option<Fault>, Error> {
-        unit().ok_or(Error::Status)?.fault(number(self.requester))
+        let unit = unit().ok_or(Error::Status)?;
+        let requester = number(self.requester);
+        let found = unit.fault(requester);
+        if !self.new || found.is_ok() {
+            return found;
+        }
+        // Other devices can have filled the records since the unit is on.
+        unit.faults.forgive_lost(requester);
+        unit.faults.of(requester).ok_or(Error::Status)?
     }
 
     /// Takes the pages away. Called only after PCI bus-master clear/readback. Failure
@@ -718,6 +732,7 @@ impl Domain<'_> {
         if self.fault()?.is_some() {
             return Err(Error::Fault);
         }
+        self.new = false;
         let unit = unit().ok_or(Error::Status)?;
         if let Err(error) = unit.change(number(self.requester), Some(self.entry)) {
             // An entry that was not confirmed must not stay.
