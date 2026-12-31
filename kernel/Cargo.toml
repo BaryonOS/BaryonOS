@@ -429,6 +429,9 @@ native-window-session-recovery = ["native-window-session-product"]
 # The desktop to try, from a USB drive (#667, row 6): the volume lies in memory. The kernel
 # looks for no disk and sends the TPM nothing. It is no installer and has no sign-in.
 native-window-session-try = ["native-window-session-net"]
+# The trial installation on one computer (issue #2398), beside the net, product or recovery
+# profile. It opens no network card. `tools/build.py` adds it with the name of that computer.
+trial-installation = []
 # TEST only: that release with the orders of the runner and the reports to it.
 test-window-session-sign-in = ["native-window-session-product"]
 # TEST only: the recovery image with the same orders and reports.

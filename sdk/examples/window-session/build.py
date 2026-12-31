@@ -54,6 +54,7 @@ def main() -> int:
     if "--assist-broker" in sys.argv: features.append("assist-broker")
     if "--installer-test" in sys.argv: features.append("installer-test")
     if "--try-session" in sys.argv: features.append("try-session")
+    if "--trial-installation" in sys.argv: features.append("trial-installation")
     if "--project-keys" in sys.argv: features.append("project-keys")
     if "--document-apps" in sys.argv: features.append("document-apps")
     if "--test-document-close" in sys.argv: features.append("test-document-close")

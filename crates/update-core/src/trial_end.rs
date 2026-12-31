@@ -5,12 +5,16 @@
 
 use crate::{
     enroll::EK_NAME_LEN,
-    registration::{Registered, Variable},
+    registration::{Registered, TokenHash, Variable},
 };
 
 /// The update indices of the TPM, then its account counters.
 pub const UPDATE: usize = 4;
 pub const ACCOUNTS: usize = 8;
+
+/// The token of a trial that is being ended. The disk no longer starts, and the medium goes on.
+/// No hash of a request is this value.
+pub const ENDING: TokenHash = [0; 32];
 
 /// One index of the closed list. `Foreign`: another public area than ours.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

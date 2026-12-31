@@ -53,6 +53,9 @@ mod first_start;
 #[cfg(feature = "product-boot-test")]
 #[path = "installer.rs"]
 mod installer;
+#[cfg(feature = "trial-installation")]
+#[path = "trial_installation.rs"]
+mod trial_installation;
 
 const MAX_HANDLES: usize = 32;
 /// Vendor GUID of the non-volatile variable `BaryonOsMinVersion`.
@@ -561,6 +564,8 @@ pub fn load(
     file_address: u64,
     _session: &Option<Session>,
 ) -> Result<Loaded> {
+    #[cfg(feature = "trial-installation")]
+    trial_installation::mark();
     let scratch = fw.pages(1, efi::LOADER_DATA, None)?;
     let stack = fw.pages(STACK_PAGES, efi::LOADER_DATA, None)?;
     let mut context = Context {

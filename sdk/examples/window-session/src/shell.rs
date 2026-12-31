@@ -5362,15 +5362,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // The bar stays 44 high, which holds every size of its text.
         let up = |size| (self.taller(size, scale) * scale / 2) as i32;
         // A short screen with the keyboard open leaves no separate label row.
-        let heading = if self.sign_in_form()
-            && self.password_label_y(self.panel(width, height, scale), scale) < 44 * s
-        {
-            UI.password()
-        } else if TRY {
-            // The notices start at 300.
-            try_text(|text| bold.measure(text) <= 268 * scale)
-        } else {
-            UI.product()
+        let label_hidden = self.sign_in_form()
+            && self.password_label_y(self.panel(width, height, scale), scale) < 44 * s;
+        let heading = match notice() {
+            // The label of the password gives way, not the notice of a trial.
+            Some(texts) if TRIAL || !label_hidden => {
+                // The notices start at 300.
+                fitting(texts, |text| bold.measure(text) <= 268 * scale)
+            }
+            _ if label_hidden => UI.password(),
+            _ => UI.product(),
         };
         c.text(24 * s, 12 * s - up(Size::Body), heading, bold, pal.text);
         let user = self.wide(18) * scale;
@@ -6253,8 +6254,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Where a person really signs in, the line names what that does not do yet.
     fn footer_text(&self) -> &'static str {
-        if TRY {
-            UI.try_nothing_kept()
+        if let Some([whole, _]) = notice() {
+            whole
         } else if self.broker.guest_allowed() {
             UI.guest_warning()
         } else {
@@ -6283,6 +6284,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return; // The panel lies over it.
         }
         if self.shows_desktop() {
+            // The bar says it already, and this row would cover the taskbar.
+            if notice().is_some() {
+                return;
+            }
             // The warning of a session without an account stays readable over Orbit.
             let end = c.bounds().x + c.bounds().width as i32;
             let row = Rect::new(0, height as i32 - 44 * s, end as u32, 44 * scale);
@@ -6307,13 +6312,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
 /// The desktop to try from a USB drive.
 pub(crate) const TRY: bool = cfg!(feature = "try-session");
-/// The longest text about that which fits. It is in the bar of every page, also beside open windows.
-fn try_text(fits: impl Fn(&str) -> bool) -> &'static str {
-    let whole = UI.try_nothing_kept();
+/// The trial installation on one computer (issue #2398).
+pub(crate) const TRIAL: bool = cfg!(feature = "trial-installation");
+
+/// What this kind of system says on every page, whole and short.
+pub(crate) fn notice() -> Option<[&'static str; 2]> {
+    if TRIAL {
+        Some([UI.trial_notice(), UI.trial_notice_short()])
+    } else if TRY {
+        Some([UI.try_nothing_kept(), UI.try_nothing_kept_short()])
+    } else {
+        None
+    }
+}
+
+/// The longest of them that fits. It is in the bar of every page, also beside open windows.
+fn fitting([whole, short]: [&'static str; 2], fits: impl Fn(&str) -> bool) -> &'static str {
     if fits(whole) {
         whole
     } else {
-        UI.try_nothing_kept_short()
+        short
     }
 }
 
@@ -7452,7 +7470,7 @@ mod profile_input_tests {
     }
 
     // The desktop to try has its own line there.
-    #[cfg(not(feature = "try-session"))]
+    #[cfg(not(any(feature = "try-session", feature = "trial-installation")))]
     #[test]
     fn account_and_guest_lock_labels_follow_the_open_session() {
         use nieuw_os_graphics::probe;
@@ -7980,7 +7998,7 @@ mod profile_input_tests {
                 assert!(words(&all).contains(UI.system_damaged_why()), "{all}");
                 // The bar of the start that tries the desktop says the same, and only the bar.
                 let said = all.matches(shell.footer_text()).count();
-                assert!(said <= usize::from(TRY), "{all}");
+                assert!(said <= usize::from(TRY || TRIAL), "{all}");
                 // The text ends above the first button, and both are on the screen.
                 let rows = shell.wrapped(shell.detail(), p.width - 24 * s, s).count() as u32;
                 let font = shell.font(Size::Body, Weight::Regular, s);
@@ -8058,7 +8076,7 @@ mod profile_input_tests {
     }
 
     // The desktop to try has its own line there.
-    #[cfg(not(feature = "try-session"))]
+    #[cfg(not(any(feature = "try-session", feature = "trial-installation")))]
     #[test]
     fn the_line_below_a_sign_in_promises_nothing_about_files() {
         let id = AccountId::new(1).unwrap();
@@ -8321,9 +8339,9 @@ mod profile_input_tests {
         }
     }
 
-    #[cfg(feature = "try-session")]
+    #[cfg(any(feature = "try-session", feature = "trial-installation"))]
     #[test]
-    fn the_desktop_to_try_says_on_every_page_that_nothing_is_kept() {
+    fn the_notice_of_this_system_is_on_every_page() {
         use nieuw_os_graphics::probe;
         for s in [1, 2] {
             for percent in [100, 125, 150, 200] {
@@ -8338,8 +8356,7 @@ mod profile_input_tests {
                         shell.render(&mut canvas, w, h, s, 0);
                     });
                     let said = texts.iter().find(|t| {
-                        [UI.try_nothing_kept(), UI.try_nothing_kept_short()]
-                            .contains(&t.text.as_str())
+                        super::notice().unwrap().contains(&t.text.as_str())
                             && t.ink.y < 44 * s as i32
                     });
                     let said = said.unwrap_or_else(|| panic!("{s} {percent} {page:?}: {texts:?}"));
@@ -8399,7 +8416,8 @@ mod profile_input_tests {
                         let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
                         shell.render(&mut canvas, w, h, s, 0);
                     });
-                    assert!(texts.iter().any(|t| t.text == UI.password()));
+                    // The notice of a trial takes the place of the label in a full bar.
+                    assert!(TRIAL || texts.iter().any(|t| t.text == UI.password()));
                     assert!(board || texts.iter().any(|t| t.text == shell.footer_text()));
                     let faults = probe::overlaps(&texts);
                     assert!(faults.is_empty(), "{percent} {board}: {faults:?}");

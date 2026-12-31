@@ -988,6 +988,8 @@ catalog! {
     no_random: "This computer gives no safe random numbers. Try again or restart.", "Geen veilige toevalsgetallen. Probeer het opnieuw of start opnieuw op.";
     try_nothing_kept: "Nothing is kept after you turn off", "Na het uitzetten blijft niets bewaard";
     try_nothing_kept_short: "Nothing is kept", "Bewaart niets";
+    trial_notice: "Trial: unprotected, no own files", "Trial: unprotected, no own files";
+    trial_notice_short: "Trial: not safe", "Trial: not safe";
     try_saved: "Kept until you turn off.", "Bewaard tot het uitzetten.";
     try_place: "Until you turn off", "Tot het uitzetten";
     after_update: "Started after an update", "Gestart na een update";

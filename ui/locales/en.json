@@ -2037,6 +2037,16 @@
    "context": "Place of a document or of the storage in that desktop, where the installed system says On this device",
    "critical": true
   },
+  "trial_notice": {
+   "text": "Trial: unprotected, no own files",
+   "context": "In the bar of every page of a trial installation, always visible: this is a trial, it does not protect data, and own documents do not belong on it",
+   "critical": true
+  },
+  "trial_notice_short": {
+   "text": "Trial: not safe",
+   "context": "As trial_notice, on a narrow screen or with large text; no longer than try_nothing_kept_short",
+   "critical": true
+  },
   "try_nothing_kept_short": {
    "text": "Nothing is kept",
    "context": "As try_nothing_kept, on a narrow screen or with large text",

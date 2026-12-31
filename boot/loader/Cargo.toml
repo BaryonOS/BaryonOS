@@ -45,6 +45,9 @@ enroll-file-test = ["product-boot-test"]
 # The product boot decision in front of the desktop: product-boot-test with the
 # display mode selection of the product images. TEST anchors only.
 signed-desktop-test = ["desktop-product", "product-boot-test"]
+# TEST only: the trial installation on one computer (issue #2398). It needs the file
+# `NOS_TRIAL_EK_NAME` at build time. No other profile contains it.
+trial-installation = ["signed-desktop-test", "update-core/trial-installation"]
 # TEST fault injection for product-boot-test: TCG2 is present, but every TPM
 # command and the PCR 13 extend fail (a malfunctioning TPM).
 product-tpm-fault-test = ["enroll-file-test"]
