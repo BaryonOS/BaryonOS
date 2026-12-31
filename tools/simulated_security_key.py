@@ -146,7 +146,9 @@ class SimulatedKey:
 
     def answers(self, process) -> None:
         while len(data := process.stdout.read(64)) == 64:
-            self.packet(0x82, data)
+            with self.lock:
+                if process is self.process:  # Not of a key that was pulled.
+                    self.packet(0x82, data)
 
     def read(self) -> None:
         try:

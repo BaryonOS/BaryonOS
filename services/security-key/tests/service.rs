@@ -583,8 +583,14 @@ fn only_the_exact_layout_is_accepted() {
     for cut in 0..length {
         assert_eq!(Answer::read(&bytes[..cut]), None);
     }
-    bytes[1] = 161;
-    assert_eq!(Answer::read(&bytes), None);
+    // One byte more than the limit, and right otherwise.
+    let long = Answer::Asserted {
+        data: &[1; 161],
+        signature: &[2; 72],
+        secret: &[3; 80],
+    };
+    let length = long.write(&mut bytes).unwrap();
+    assert_eq!(Answer::read(&bytes[..length]), None);
 
     let mut sign_in = SignIn::with(Faults::default());
     // A field of the wrong length for the protocol.

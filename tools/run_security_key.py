@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 
 from build import build
@@ -54,6 +55,11 @@ class Session:
         if found := [line for line in self.lines()[since:] if re.fullmatch(pattern, line)]:
             raise ValueError(f"Not expected: {found}")
 
+    def end(self) -> None:
+        if self.process.poll() is not None or time.monotonic() > self.deadline:
+            raise ValueError("The machine stopped, or it took too long")
+        self.absent(".*FAIL.*", 0)
+
     def view(self, state: int, seconds: float = 40) -> tuple[int, int, int]:
         """Waits until the client sees this state: the key, the length of the answer, the code."""
         value = int(self.wait(rf"KEYTEST:VIEW:([0-9a-f]{{14}}{state:02x})", seconds)[1], 16)
@@ -93,11 +99,12 @@ def scenario(s: Session, one: SimulatedKey, two: SimulatedKey, passed: list[str]
     first = s.questions()
     done("a key opens and answers questions of one and of several packets")
 
-    flood = True
-    import threading
+    flood, sent = True, 0
+
     def pour() -> None:
+        nonlocal sent
         while flood:
-            one.packet(0x82, bytes(64))
+            sent += one.packet(0x82, bytes(64))
             time.sleep(0.001)
     thread = threading.Thread(target=pour, daemon=True)
     thread.start()
@@ -109,6 +116,8 @@ def scenario(s: Session, one: SimulatedKey, two: SimulatedKey, passed: list[str]
         slowest = max(slowest, time.monotonic() - began)
     flood = False
     thread.join()
+    if sent < 100:
+        raise ValueError(f"The flood was {sent} packets")
     if slowest > 2:
         raise ValueError(f"A flood slowed the keyboard down: {slowest:.2f} s")
     done("a flood does not stop the keyboard")
@@ -193,8 +202,11 @@ def scenario(s: Session, one: SimulatedKey, two: SimulatedKey, passed: list[str]
 
     one.plug()
     s.questions()
+    since = len(s.lines())
     s.control.command("device_del", {"id": "keyboard"})
     s.wait("USB:REMOVED")
+    time.sleep(1)
+    s.absent("KEYTEST:SERVICE:.*", since)
     one.pull()
     s.wait("KEYTEST:SERVICE:0+")
     done("the keyboard leaves and the key stays")
@@ -214,15 +226,18 @@ def run(timeout: float) -> dict:
     simulator = [str(BUILD / "security-key-simulator/debug/examples/stdio"), "271828"]
     code, variables = firmware()
     passed = report["cases"] = []
-    # A socket path is short, so it does not go into the build directory.
-    with tempfile.TemporaryDirectory(prefix="key-") as name:
+    images = BUILD / "run"
+    images.mkdir(parents=True, exist_ok=True)
+    # A socket path is short, so the sockets do not go into the build directory.
+    with (tempfile.TemporaryDirectory(prefix="security-key-", dir=images) as name,
+          tempfile.TemporaryDirectory(prefix="key-") as sockets):
         directory = Path(name)
         shutil.copytree(BUILD / "esp", directory / "esp")
         shutil.copy(code, directory / "code.fd")
         shutil.copy(variables, directory / "vars.fd")
         devices = []
         for number in (1, 2):
-            devices += ["-chardev", f"socket,id=c{number},path=key{number},server=on,wait=off",
+            devices += ["-chardev", f"socket,id=c{number},path={sockets}/key{number},server=on,wait=off",
                         "-device", f"usb-redir,chardev=c{number},id=key{number},bus=xhci.0,port={number + 1}"]
         command = [shutil.which("qemu-system-x86_64", path=env["PATH"]), "-S", "-machine", qemu_machine(),
                    "-accel", qemu_accel(), "-cpu", "qemu64", "-smp", "1", "-m", "256M", "-nodefaults",
@@ -241,8 +256,9 @@ def run(timeout: float) -> dict:
         keys = []
         try:
             session = Session(process, directory / "serial.txt", time.monotonic() + timeout)
-            keys = [SimulatedKey(str(directory / f"key{number}"), simulator) for number in (1, 2)]
+            keys = [SimulatedKey(f"{sockets}/key{number}", simulator) for number in (1, 2)]
             scenario(session, *keys, passed)
+            session.end()
             report["passed"] = source_hash() == frozen
         finally:
             for key in keys:
