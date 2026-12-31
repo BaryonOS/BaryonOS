@@ -25,6 +25,10 @@ class VolatileDisk:
         self.writes = self.flushes = 0
         self.refuse = False  # Refuse each flush.
         self.refuse_after: int | None = None  # Refuse from the first write to this byte on.
+        self.refuse_skip = 0  # Let this many writes to that byte pass first.
+        self.lies = False  # Confirm each flush and keep nothing of it.
+        # Bytes that no read gets, that no write reaches, and whose writes get lost without an error.
+        self.unreadable = self.read_only = self.lost = range(0)
 
     def drive(self) -> str:
         return ("if=none,id=store,cache=writeback,werror=report,rerror=report,driver=nbd,"
@@ -75,6 +79,10 @@ class VolatileDisk:
             self.error = error
 
     @staticmethod
+    def _touches(part: range, at: int, length: int) -> bool:
+        return max(at, part.start) < min(at + length, part.stop)
+
+    @staticmethod
     def _take(wire, length: int) -> bytes:
         data = wire.read(length)
         if len(data) != length:
@@ -117,20 +125,29 @@ class VolatileDisk:
             if kind in (READ, WRITE) and at + length > len(self.medium):
                 raise ValueError("a request goes past the disk")
             if kind == READ:
-                view.seek(at)
-                data = view.read(length)
+                if self._touches(self.unreadable, at, length):
+                    error = EIO
+                else:
+                    view.seek(at)
+                    data = view.read(length)
             elif kind == WRITE:
-                view.seek(at)
-                view.write(self._take(wire, length))
-                view.flush()
+                sent = self._take(wire, length)
+                if self._touches(self.read_only, at, length):
+                    error = EIO
+                elif not self._touches(self.lost, at, length):
+                    view.seek(at)
+                    view.write(sent)
+                    view.flush()
+                    self.dirty.append((at, length))
                 self.writes += 1
-                self.dirty.append((at, length))
-                self.refuse |= self.refuse_after is not None and at <= self.refuse_after < at + length
+                if self.refuse_after is not None and at <= self.refuse_after < at + length:
+                    self.refuse |= self.refuse_skip == 0
+                    self.refuse_skip = max(0, self.refuse_skip - 1)
             elif kind == FLUSH:
                 self.flushes += 1
                 if self.refuse:
                     error = EIO
-                else:
+                elif not self.lies:
                     for start, size in self.dirty:
                         view.seek(start)
                         own.append((start, bytes(self.medium[start:start + size])))
