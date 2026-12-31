@@ -8,8 +8,8 @@ use nieuw_os_graphics::{
 use nieuw_os_window_session::shell::{Page, Shell};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
-/// Noon on Friday 1 January 2027, a year without a leap day.
-const NOON: i64 = 1_798_804_800;
+/// 20:00 on Friday 1 January 2027, a wide time in a year without a leap day.
+const EVENING: i64 = 1_798_833_600;
 
 fn word(list: &str, index: usize) -> &str {
     list.split(' ').nth(index).unwrap()
@@ -21,7 +21,7 @@ fn every_date_is_whole_in_every_language() {
         for (w, h, percent, page) in [
             (800, 500, 200, Page::Lock),
             (1280, 720, 100, Page::Lock),
-            (1280, 720, 100, Page::Desktop),
+            (1024, 640, 100, Page::Desktop),
         ] {
             let mut shell = Shell::new(false);
             // The text size as a person sets it: found by its name, then changed.
@@ -45,18 +45,23 @@ fn every_date_is_whole_in_every_language() {
             shell.open(page);
             // Settings chose its own language with the change.
             set_language(Some(tag));
-            let mut days = 0;
-            for (month, length) in [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-                .into_iter()
+            // Every date of the year beside the clock, and the last of each month on the lock screen.
+            let lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+            let dates = lengths
+                .iter()
                 .enumerate()
-            {
-                // The last day of the month: two digits, and most weekdays occur.
-                days += length;
-                shell.set_clock(Some(NOON + (days - 1) * 86_400));
-                let weekday = (4 + days as usize - 1) % 7;
-                let mut pixels = vec![0; (w * h) as usize];
+                .flat_map(|(month, &length)| (1..=length).map(move |day| (month, day, length)));
+            for (index, (month, day, length)) in dates.enumerate() {
+                if page == Page::Lock && day != length {
+                    continue;
+                }
+                shell.set_clock(Some(EVENING + index as i64 * 86_400));
+                let weekday = (4 + index) % 7;
+                let top = if page == Page::Lock { 0 } else { h - 60 };
+                let mut pixels = vec![0; (w * (h - top)) as usize];
                 let drawn = probe::record(|| {
-                    let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+                    let area = Rect::new(0, top as i32, w, h - top);
+                    let mut canvas = Canvas::new(area, &mut pixels).unwrap();
                     shell.render(&mut canvas, w, h, 1, 0);
                 });
                 let (names, months) = if page == Page::Lock {
@@ -64,11 +69,7 @@ fn every_date_is_whole_in_every_language() {
                 } else {
                     (UI.short_weekdays(), UI.short_months())
                 };
-                let parts = [
-                    word(names, weekday),
-                    &length.to_string(),
-                    word(months, month),
-                ];
+                let parts = [word(names, weekday), &day.to_string(), word(months, month)];
                 let at = format!("{tag} {w} {percent} {parts:?}");
                 let date = drawn
                     .iter()

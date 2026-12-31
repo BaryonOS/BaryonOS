@@ -1599,7 +1599,7 @@
    "status": "ai-verified"
   },
   "date_short": {
-   "text": "{month} {day} d., {weekday}",
+   "text": "{month} {day}, {weekday}",
    "source": "fc9b1192",
    "status": "ai-verified"
   },
