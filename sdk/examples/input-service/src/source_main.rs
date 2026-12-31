@@ -69,6 +69,14 @@ fn run() -> ! {
                 Err(_) => fail(5, Some(&boot)),
             }
         }
+        #[cfg(feature = "console")]
+        {
+            let state = native::console().unwrap_or_else(|_| fail(11, Some(&boot)));
+            if let Some(number) = source.console(state) {
+                native::erase_stack();
+                native::console_clean(number).unwrap_or_else(|_| fail(11, Some(&boot)));
+            }
+        }
         let working = match source.step(now, &mut raw, &mut io) {
             Ok(Progress::Ready { raw_epoch }) => {
                 support::put(464, raw_epoch);
@@ -77,6 +85,12 @@ fn run() -> ! {
             // A live broker can register with USB input or a completed degraded reset.
             // Neither state claims that a PS/2 keyboard is ready.
             Ok(Progress::Open { ticket } | Progress::Degraded { ticket }) => Some(ticket),
+            // The last key of a password must not wait here for the next one.
+            #[cfg(feature = "console")]
+            Ok(Progress::SampleAccepted | Progress::Recovering { .. }) => {
+                native::erase_stack();
+                None
+            }
             Ok(_) => None,
             Err(_) => fail(7, Some(&boot)),
         };

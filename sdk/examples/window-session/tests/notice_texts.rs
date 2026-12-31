@@ -60,19 +60,19 @@ fn notice_texts_fit_their_line_in_every_language() {
             let width = small.measure(text);
             assert!(text.len() <= NOTICE && width <= 544 - 56, "{tag}");
         }
-        // The desktop to try: the bar at double text size, where the network state starts at
+        // The desktop to try and a trial installation: the bar at double text size, where the network state starts at
         // 254, and the line below the sign-in page.
         let bar = Font::new(Size::Body, Weight::Semibold, true);
-        assert!(
-            bar.measure(UI.try_nothing_kept_short()) <= 254 - 24 - 6,
-            "{tag}"
-        );
+        for text in [UI.try_nothing_kept_short(), UI.trial_notice_short()] {
+            assert!(bar.measure(text) <= 254 - 24 - 6, "{tag}");
+        }
         assert!(small.measure(UI.try_nothing_kept()) <= 348, "{tag}");
         for text in [
             UI.recovery_key_why(),
             UI.recovery_key_once(),
             UI.recovery_copy_why(),
             UI.reset_key_why(),
+            UI.older_chip(),
         ] {
             assert!(body.measure(text) <= 568 - 56, "{tag}");
         }

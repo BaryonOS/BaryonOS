@@ -15,7 +15,7 @@ use core::ops::Range;
 
 /// Partitions start and end on a multiple of this many sectors.
 #[cfg(not(test))]
-const ALIGN: u64 = 1024 * 1024 / SECTOR as u64;
+pub(crate) const ALIGN: u64 = 1024 * 1024 / SECTOR as u64;
 #[cfg(not(test))]
 pub const FIRMWARE_SECTORS: u64 = 64 * ALIGN;
 /// `update_core::STORE_SECTORS`.
@@ -36,7 +36,7 @@ pub(crate) const FLUSH_SECTORS: u64 = 8 * ALIGN;
 
 // The unit tests cut the power at every write, so they use a small disk.
 #[cfg(test)]
-const ALIGN: u64 = 40;
+pub(crate) const ALIGN: u64 = 40;
 #[cfg(test)]
 pub const FIRMWARE_SECTORS: u64 = 40;
 #[cfg(test)]
@@ -55,6 +55,8 @@ pub(crate) const STORE_AT: u64 = FIRMWARE_AT + FIRMWARE_SECTORS;
 pub(crate) const DATA_AT: u64 = STORE_AT + STORE_SECTORS.next_multiple_of(ALIGN);
 /// `update_core::HEADER_SECTORS`.
 pub(crate) const HEADER: u64 = 8;
+/// `update_core::MANIFEST_SECTORS`.
+const MANIFEST: u64 = 8;
 /// Manifest and image of one slot. The store is a header, slots A and B, the inbox,
 /// the recovery inbox, the policy inbox, the blocks of a recovery request and of a trial
 /// confirmation, two places for a policy, two recovery slots, and the second header. Each
@@ -80,6 +82,11 @@ pub(crate) const LICENCE_AT: u64 = STORE_AT + STORE_SECTORS;
 const LICENCE_MAGIC: [u8; 16] = *b"BARYON-LICENCE-1";
 // Its own block of 4096 bytes, before the data partition, also when the store grows.
 const _: () = assert!(LICENCE_AT.is_multiple_of(8) && LICENCE_AT + 8 <= DATA_AT);
+
+/// The types of our partitions (decision record), and of the EFI system partition.
+pub(crate) const FIRMWARE_TYPE: u128 = 0xc12a_7328_f81f_11d2_ba4b_00a0_c93e_c93b;
+pub(crate) const STORE_TYPE: u128 = 0x631a_289b_50fb_4104_9a79_1d4c_cc86_7fd9;
+pub(crate) const DATA_TYPE: u128 = 0x1534_8463_c8c8_4571_8db1_6696_9b99_edfd;
 
 /// Smallest disk that holds the whole layout.
 pub const MIN_TARGET_SECTORS: u64 = DATA_AT + MIN_DATA_SECTORS + BACK;
@@ -282,27 +289,15 @@ fn header(capacity: u64, ids: &Ids, [own, other, table]: [u64; 3], out: &mut [u8
 /// The first sector of the entries; the others are zero.
 fn entries(capacity: u64, ids: &Ids, out: &mut [u8]) {
     let end = (capacity - BACK) / ALIGN * ALIGN;
-    // Type GUIDs in the byte order of the table: the EFI system partition, and those
-    // of the decision record.
     let parts: [([u8; 16], u64, u64, &str); 3] = [
         (
-            0xc12a_7328_f81f_11d2_ba4b_00a0_c93e_c93b_u128.to_be_bytes(),
+            FIRMWARE_TYPE.to_be_bytes(),
             FIRMWARE_AT,
             STORE_AT,
             "Firmware",
         ),
-        (
-            0x631a_289b_50fb_4104_9a79_1d4c_cc86_7fd9_u128.to_be_bytes(),
-            STORE_AT,
-            DATA_AT,
-            "Update store",
-        ),
-        (
-            0x1534_8463_c8c8_4571_8db1_6696_9b99_edfd_u128.to_be_bytes(),
-            DATA_AT,
-            end,
-            "Data",
-        ),
+        (STORE_TYPE.to_be_bytes(), STORE_AT, DATA_AT, "Update store"),
+        (DATA_TYPE.to_be_bytes(), DATA_AT, end, "Data"),
     ];
     for ((entry, id), (mut kind, first, end, name)) in out
         .as_chunks_mut::<128>()
@@ -331,8 +326,12 @@ fn entries(capacity: u64, ids: &Ids, out: &mut [u8]) {
 }
 
 /// The CRC-32 of the table format.
-fn crc32(bytes: impl Iterator<Item = u8>) -> u32 {
-    !bytes.fold(!0, |sum, byte| {
+pub(crate) fn crc32(bytes: impl Iterator<Item = u8>) -> u32 {
+    !crc32_on(!0, bytes)
+}
+/// The same over bytes that come in pieces: begin with `!0`, and invert the last sum.
+pub(crate) fn crc32_on(sum: u32, bytes: impl Iterator<Item = u8>) -> u32 {
+    bytes.fold(sum, |sum, byte| {
         (0..8).fold(sum ^ u32::from(byte), |sum, _| {
             (sum >> 1) ^ (0xedb8_8320 & (sum & 1).wrapping_neg())
         })

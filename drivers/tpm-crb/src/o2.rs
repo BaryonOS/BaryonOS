@@ -12,10 +12,10 @@
 //! ([`Exchange::question`], [`Exchange::answer`]): the principal sees each command
 //! and each answer, and fills only fixed fields of it.
 use crate::codec::{
-    self, Auth, Command, EkPoint, Error, HmacSession, Keyed, Name, NvIndex, ObjectHandle, Password,
-    PolicySession, Request, Response, VerifiedTicket, AUDIT_SESSION, CONTINUE, DECRYPT, DIGEST,
-    EAO_PUBLIC, EK_COORDINATE, ENCRYPT, MAX_PRIVATE, MAX_RESPONSE, MAX_SEALED, PAK_PUBLIC,
-    SEALED_PUBLIC,
+    self, Auth, Command, EkHandle, EkKind, EkPlace, Error, HmacSession, Keyed, Name, NvIndex,
+    ObjectHandle, Password, PolicySession, Request, Response, VerifiedTicket, AUDIT_SESSION,
+    CONTINUE, DECRYPT, DIGEST, EAO_PUBLIC, EK_CURVE, EK_MODULUS, EK_POINT, ENCRYPT, MAX_PRIVATE,
+    MAX_RESPONSE, MAX_SEALED, PAK_PUBLIC, SEALED_PUBLIC,
 };
 use core::ops::Range;
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -47,9 +47,11 @@ pub const REQUEST_MAX: usize = UNSEAL_ITEM + wrapped(SEALED_PUBLIC) + 1;
 const NAME: usize = 34;
 pub const REPLY_MAX: usize = wrapped(SEALED_PUBLIC) + NAME;
 
-/// An answer to a question: the point (x, y) and the first nonce, or a nonce,
-/// an HMAC and the encrypted sensitive area of an object to create.
-pub const ANSWER_MAX: usize = 2 * DIGEST + SENSITIVE + DIGEST;
+/// An answer to a question: the start of the session (a point, or a salt under an RSA key)
+/// and the first nonce, or a nonce, an HMAC and the encrypted sensitive area of an object to
+/// create.
+pub const ANSWER_MAX: usize = EK_MODULUS + DIGEST;
+const _: () = assert!(ANSWER_MAX >= 2 * DIGEST + SENSITIVE + DIGEST);
 /// `TPMS_SENSITIVE_CREATE`: a sized authValue of 32 bytes and sized data.
 const SENSITIVE: usize = 2 + DIGEST + 2;
 /// `TPM_PT_LOCKOUT_INTERVAL` (same table).
@@ -119,8 +121,7 @@ const PCRS: u32 = 1 << 7 | 1 << 13;
 const CC_NV_INCREMENT: u32 = 0x134;
 /// A policy session without a key or a binding: its nonce protects nothing.
 const NONCE: [u8; 16] = [0; 16];
-/// Warnings after which the same command is sent again: NV_RATE, RETRY.
-const AGAIN: [u32; 2] = [0x920, 0x922];
+/// How often a command is sent again. The kernel waits before each: see `auth_tpm::AGAIN_TICKS`.
 const RETRIES: u8 = 100;
 /// The bit of a response code that names a parameter, a handle or a session.
 const FORMAT_ONE: u32 = 1 << 7;
@@ -507,6 +508,8 @@ impl Do {
     }
 }
 
+// No allocator: one at a time, on the stack of the caller.
+#[allow(clippy::large_enum_variant)]
 pub enum Answer<'a> {
     Decoded(Response),
     /// The raw response of a command for which [`Exchange::raw`] holds.
@@ -605,8 +608,13 @@ pub struct Exchange {
     /// The answer to the last question, as long as its command may be sent
     /// again. All zero in a command that is only shown.
     given: Option<Zeroizing<[u8; ANSWER_MAX]>>,
-    /// The principal's point, before its first nonce in the first answer.
-    point: EkPoint,
+    /// The kind of the endorsement key.
+    kind: EkKind,
+    /// The digest of the enrolled RSA endorsement key, which the TPM has stored, and where it
+    /// is looked for. Without it a P-384 key is made in each exchange.
+    stored: Option<([u8; DIGEST], EkPlace)>,
+    /// What the session starts from, before the first nonce in the first answer.
+    salt: [u8; EK_MODULUS],
     /// The TPM's answers since the last question that the principal must see.
     heard: Zeroizing<[u8; MAX_RESPONSE]>,
     heard_len: usize,
@@ -641,7 +649,9 @@ impl Exchange {
             keyed: false,
             number: 0,
             given: None,
-            point: ([0; EK_COORDINATE], [0; EK_COORDINATE]),
+            kind: EkKind::P384,
+            stored: None,
+            salt: [0; EK_MODULUS],
             heard: Zeroizing::new([0; MAX_RESPONSE]),
             heard_len: 0,
             key: None,
@@ -654,10 +664,21 @@ impl Exchange {
             flush_retries: RETRIES,
         }
     }
-    /// An exchange in a session that is salted to the endorsement key.
-    pub fn keyed(op: Op) -> Self {
+    /// An exchange in a session that is salted to the endorsement key with this Name. The
+    /// principal compares the Name; here it only says which kind of key to use.
+    pub fn keyed(op: Op, name: &[u8]) -> Self {
+        let digest = name
+            .strip_prefix(&codec::ALG_SHA256.to_be_bytes())
+            .and_then(|rest| rest.split_first_chunk());
+        let (kind, stored) = match digest {
+            None => (EkKind::P384, None),
+            Some((_, [EK_CURVE, ..])) => (EkKind::P384Sha256, None),
+            Some((digest, _)) => (EkKind::Rsa2048, Some((*digest, EkPlace::Common))),
+        };
         Self {
             keyed: true,
+            kind,
+            stored,
             number: number(),
             ..Self::new(op)
         }
@@ -743,9 +764,16 @@ impl Exchange {
     /// The only size that [`Self::answer`] takes now; 0 without a question.
     pub fn answer_len(&self) -> usize {
         match self.pending().filter(|_| self.waiting()) {
-            Some(Do::Start) => 2 * EK_COORDINATE + DIGEST,
+            Some(Do::Start) => self.salt_len() + DIGEST,
             Some(step) => 2 * DIGEST + step.secret(),
             None => 0,
+        }
+    }
+
+    const fn salt_len(&self) -> usize {
+        match self.stored {
+            Some(_) => EK_MODULUS,
+            None => EK_POINT,
         }
     }
 
@@ -766,10 +794,8 @@ impl Exchange {
         }
         let mut rest = bytes;
         if matches!(self.pending(), Some(Do::Start)) {
-            let (x, tail) = bytes.split_at(EK_COORDINATE);
-            let (y, nonce) = tail.split_at(EK_COORDINATE);
-            self.point.0.copy_from_slice(x);
-            self.point.1.copy_from_slice(y);
+            let (salt, nonce) = bytes.split_at(self.salt_len());
+            self.salt[..salt.len()].copy_from_slice(salt);
             rest = nonce;
         }
         self.given.insert(Zeroizing::new([0; ANSWER_MAX]))[..rest.len()].copy_from_slice(rest);
@@ -864,7 +890,12 @@ impl Exchange {
     /// Whether the answer to the current command names a new handle. Without
     /// that answer nothing can flush it: the caller gives the TPM up.
     pub fn loading(&self) -> bool {
-        self.pending().is_some_and(Do::loads)
+        self.pending().is_some_and(|step| self.loads(step))
+    }
+
+    /// A stored endorsement key is only read.
+    fn loads(&self, step: Do) -> bool {
+        step.loads() && !(matches!(step, Do::Ek) && self.stored.is_some())
     }
 
     /// Whether an object or session can stay loaded that this exchange cannot
@@ -879,7 +910,7 @@ impl Exchange {
         let step = self.pending();
         let accepted = self.advance(answer);
         if accepted.is_err() {
-            self.leaked |= step.is_some_and(Do::loads);
+            self.leaked |= step.is_some_and(|step| self.loads(step));
             // A flush with an unusable answer is not sent again, so the exchange always ends.
             if let Some(step) = step.filter(|step| step.cleans()) {
                 self.forget(step);
@@ -933,12 +964,15 @@ impl Exchange {
 
     fn advance(&mut self, answer: Answer) -> Result<(), Error> {
         let step = self.pending().ok_or(Error::Input)?;
+        if matches!(step, Do::Ek) && self.elsewhere(&answer) {
+            return Ok(());
+        }
         let retries = match step {
             step if step.cleans() => &mut self.flush_retries,
             _ => &mut self.retries,
         };
         match answer {
-            Answer::Refused(rc) if AGAIN.contains(&rc) && *retries > 0 => *retries -= 1,
+            Answer::Refused(rc) if codec::did_nothing(rc) && *retries > 0 => *retries -= 1,
             Answer::Refused(rc) => match step {
                 // No index to replace is the normal case. If the TPM refused
                 // for another reason, the definition that follows fails.
@@ -961,6 +995,25 @@ impl Exchange {
             }
         }
         Ok(())
+    }
+
+    /// Whether the enrolled key is not at the place that `Do::Ek` read, and there is another
+    /// place to look for it.
+    fn elsewhere(&mut self, answer: &Answer) -> bool {
+        let Some((digest, place @ EkPlace::Common)) = &mut self.stored else {
+            return false;
+        };
+        let here = match answer {
+            Answer::Refused(rc) => codec::did_nothing(*rc),
+            Answer::Raw(bytes) => bytes
+                .get(12..12 + codec::EK_RSA_PUBLIC)
+                .is_some_and(|area| sha256(&[area]) == *digest),
+            Answer::Decoded(_) => true,
+        };
+        if !here {
+            *place = EkPlace::Own;
+        }
+        !here
     }
 
     /// The reply after a successful end, in a keyed exchange the raw answers
@@ -1158,10 +1211,16 @@ impl Exchange {
                 session: session()?,
                 auth_value: first,
             },
-            Do::Ek => Request::CreateEk,
+            Do::Ek => match self.stored {
+                Some((_, place)) => Request::ReadEk { place },
+                None => Request::CreateEk { kind: self.kind },
+            },
             Do::Start => Request::StartKeyedSession {
-                key: self.object(EK)?,
-                ephemeral: &self.point,
+                key: match self.stored {
+                    Some((_, place)) => EkHandle::Stored(place),
+                    None => EkHandle::Loaded(self.object(EK)?),
+                },
+                secret: &self.salt[..self.salt_len()],
                 nonce_caller: self.given().first_chunk().ok_or(Error::Length)?,
                 policy: matches!(self.op, Op::Unseal),
             },
@@ -1324,7 +1383,7 @@ impl Exchange {
     /// this exchange itself needs is read from it: the principal alone can tell
     /// whether the TPM made it. A made-up answer can stop the operation, no more.
     fn hear(&mut self, step: Do, bytes: &[u8]) -> Result<(), Error> {
-        if self.discarded && !step.loads() {
+        if self.discarded && !self.loads(step) {
             return Ok(());
         }
         let mut buffer = [0; codec::MAX_COMMAND];
@@ -1334,8 +1393,15 @@ impl Exchange {
         } else {
             match (step, command.decode(bytes)?) {
                 (Do::Ek, Response::Endorsement { handle, .. }) => self.objects[EK] = Some(handle),
-                (Do::Start, Response::Salted { handle, .. }) => self.salted = Some(handle),
-                (Do::Start, Response::Session { handle, .. }) => self.session = Some(handle),
+                (Do::Start, response) => {
+                    match response {
+                        Response::Salted { handle, .. } => self.salted = Some(handle),
+                        Response::Session { handle, .. } => self.session = Some(handle),
+                        _ => return Err(Error::Protocol),
+                    }
+                    // A stored key stays: past `FlushEk`.
+                    self.at += usize::from(self.stored.is_some());
+                }
                 (Do::Srk, Response::Object { handle, .. }) => self.objects[SRK] = Some(handle),
                 (Do::Present, Response::NvIndexPresent(false)) => self.at += 2,
                 // The principal sees what it authorizes in the command `Sign`.

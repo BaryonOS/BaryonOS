@@ -11,6 +11,30 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_installer_kernel as runner
 
 
+class OneKind(unittest.TestCase):
+    """Issue #2398: a trial medium has only trial parts, and an ordinary medium has none."""
+
+    def store(self, **images: bytes) -> bytes:
+        disk = runner.rpb.disk
+        store = bytearray(disk.STORE_SIZE)
+        for name, image in images.items():
+            at = disk.REGIONS[name.replace("_", "-")][1] * disk.SECTOR
+            store[at:at + len(image)] = image
+        return bytes(store)
+
+    def test_a_medium_of_one_kind_is_accepted(self):
+        trial = b"x" + runner.TRIAL_MARK.upper()
+        for part in (trial, b"ordinary"):
+            runner.check_one_kind(part, self.store(inbox=part, recovery_0=part))
+
+    def test_every_mix_is_refused(self):
+        trial, plain = b"x" + runner.TRIAL_MARK.upper(), b"ordinary"
+        for loader, inbox, recovery in ((plain, trial, trial), (trial, plain, plain),
+                                        (trial, trial, plain), (trial, plain, trial)):
+            with self.subTest(loader=loader, inbox=inbox), self.assertRaisesRegex(ValueError, "mixes"):
+                runner.check_one_kind(loader, self.store(inbox=inbox, recovery_0=recovery))
+
+
 class MediumProof(unittest.TestCase):
     def test_digest_covers_only_the_copied_pieces_in_order(self):
         """Each place has room for more than the image: what is behind that is not signed."""

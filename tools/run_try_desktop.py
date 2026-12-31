@@ -14,7 +14,12 @@ write to all of them. A document is typed and saved over USB, and after the powe
 
 The machine starts twice, and in the second start the saved document of the first is gone.
 The control starts the ordinary product image on the same machine and must fail the
-comparison, or the comparison proves nothing. Disposable images only, no network device."""
+comparison, or the comparison proves nothing.
+
+`--usb-off` does the same with `native-window-session-try-keyboard`, which never starts USB. The
+first start has a keyboard outside USB, which must save the document. The second has only the USB
+keyboard, and must say that no keyboard works. QEMU's trace must show no start of the USB
+controller after that of the firmware. Disposable images only, no network device."""
 from __future__ import annotations
 import argparse
 import re
@@ -34,6 +39,7 @@ import tpm_seed
 import volume_disk
 
 TRY, PRODUCT = "native-window-session-try", "native-window-session-net"
+USB_OFF = f"{TRY}-keyboard"
 FIRMWARE = "firmware only"
 OUT = BUILD / "run/try-desktop"
 STICK, INTERNAL = "stick", ("nvme", "sata", "volume")
@@ -122,12 +128,13 @@ def tpm_facts(binary, env, state: Path) -> dict:
         return dict(records=tpm_seed.observe(tpm), handles=handles, names=names)
 
 
-def machine(directory: Path, variables: bytes, qemu: str, roms: tuple, control: Path) -> list[str]:
+def machine(directory: Path, variables: bytes, qemu: str, roms: tuple, control: Path, usb: bool = True) -> list[str]:
     for source, target in zip((firmware()[0], *roms), ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom")):
         shutil.copyfile(source, directory / target)
     (directory / "OVMF_VARS.fd").write_bytes(variables)
     base = net.machine_args("default")
-    base[base.index("-machine") + 1] += ",i8042=off"
+    if usb:
+        base[base.index("-machine") + 1] += ",i8042=off"
     # As on a computer: no processor there names a hypervisor.
     base[base.index("-cpu") + 1] += ",-hypervisor"
     drive = "if=none,format=raw,cache=writeback,discard=unmap,id={0},file={0}.img"
@@ -136,7 +143,8 @@ def machine(directory: Path, variables: bytes, qemu: str, roms: tuple, control: 
             "-device", "VGA,vgamem_mb=16,romfile=VGA.rom,addr=0x2",
             "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
             "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
-            *intel_iommu_args(), "-device", "qemu-xhci,id=xhci,addr=0xa", "-device", "usb-kbd,bus=xhci.0",
+            *intel_iommu_args(), "-device", "qemu-xhci,id=xhci,addr=0xa", *(["-device", "usb-kbd,bus=xhci.0"] if usb else []),
+            "-D", "trace.txt", "-trace", "usb_xhci_run", "-trace", "usb_xhci_stop",
             "-drive", drive.format(STICK), "-device", f"usb-storage,bus=xhci.0,drive={STICK},bootindex=0",
             "-drive", drive.format("nvme"), "-device", "pcie-root-port,id=rp,addr=0x3,chassis=1",
             "-device", "nvme,drive=nvme,serial=NOS-TRY-NVME,bus=rp",
@@ -148,7 +156,7 @@ def machine(directory: Path, variables: bytes, qemu: str, roms: tuple, control: 
 
 
 def start(name: str, feature: str, stick: bytes, variables: bytes, env: dict, qemu: str, roms: tuple, timeout: int,
-          report: dict) -> bytes:
+          report: dict, *, usb: bool = True) -> bytes:
     """One start with fresh disks; returns the UEFI variables that it left."""
     directory = OUT / name
     directory.mkdir()
@@ -167,9 +175,9 @@ def start(name: str, feature: str, stick: bytes, variables: bytes, env: dict, qe
         return dict(disks, tpm=tpm_facts(binary, tpm_env, state),
                     variables=sha256(directory / "OVMF_VARS.fd"))
     entry = report[name] = dict(feature=feature)
-    command = machine(directory, variables, qemu, roms, state / "ctrl.sock")
+    command = machine(directory, variables, qemu, roms, state / "ctrl.sock", usb)
     before = facts()
-    hook = {TRY: Typed, PRODUCT: Watched, FIRMWARE: Idle}[feature]
+    hook = {TRY: Typed, PRODUCT: Watched, FIRMWARE: Idle, USB_OFF: Watched if usb else Typed}[feature]
     with run_tpm.backend(entry, state, base_env=env):
         result = net.stopped_boot("try", command, directory, env, timeout,
                                   lambda _case, _serial, evidence: (len(evidence["actions"]) > len(Typed.KEYS), None),
@@ -186,13 +194,18 @@ def start(name: str, feature: str, stick: bytes, variables: bytes, env: dict, qe
         return (directory / "OVMF_VARS.fd").read_bytes()
     entry["counters"] = result["evidence"]["actions"][-1]
     entry["changed"] = changed(before, after, entry["counters"])
-    if feature == TRY:
-        for line in (b"TRY:MEMORY_DISK", b"USB:READY"):
+    if feature in (TRY, USB_OFF):
+        for line in (b"TRY:MEMORY_DISK", b"USB:READY" if feature == TRY else b"USB:KEPT_OFF",
+                     *[b"INPUT:SHOWN:0*10a"] * (feature == USB_OFF and usb)):
             if re.search(rb"^" + line, output, re.M) is None:
                 raise ValueError(f"{name}: no line {line.decode()}")
         # The new document takes the first place in both starts, so the second start knows nothing of the first.
-        if not saved(output):
+        if (feature == TRY or not usb) and not saved(output):
             raise ValueError(f"{name}: the document was not saved as the first one")
+        events = (directory / "trace.txt").read_text(encoding="ascii").split()
+        if feature == USB_OFF and (b"USB:STARTED" in output or events.count("usb_xhci_run") > 1
+                                   or events[-1:] != ["usb_xhci_stop"]):
+            raise ValueError(f"{name}: USB did not stay off: {events}")
     return (directory / "OVMF_VARS.fd").read_bytes()
 
 
@@ -209,7 +222,9 @@ def main() -> int:
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=600)
+    parser.add_argument("--usb-off", action="store_true", help="the profile that never starts USB")
     args = parser.parse_args()
+    tried = USB_OFF if args.usb_off else TRY
     from build import build
     frozen, env = source_hash(), environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
@@ -220,19 +235,20 @@ def main() -> int:
     report = dict(schema_version=1, source_sha256=frozen, passed=False)
     try:
         sticks = {}
-        for feature in (PRODUCT, TRY):
+        for feature in (PRODUCT, tried):
             build(kernel_feature=feature)
             esp = BUILD / "esp"
             sticks[feature] = product_image((esp / "kernel.elf").read_bytes(), (esp / "EFI/BOOT/BOOTX64.EFI").read_bytes())
-        report["image_sha256"] = sha256_bytes(sticks[TRY])
-        (OUT / "baryon-os-try.img").write_bytes(sticks[TRY])
+        report["image_sha256"] = sha256_bytes(sticks[tried])
+        (OUT / ("baryon-os-try-keyboard.img" if args.usb_off else "baryon-os-try.img")).write_bytes(sticks[tried])
         rest = env, qemu, (args.bios_rom, args.vga_rom), args.timeout, report
         # The same stick with a start file that no firmware accepts.
         sticks[FIRMWARE] = product_image((BUILD / "esp/kernel.elf").read_bytes(), b"no program")
         variables = firmware()[1].read_bytes()
         for name in ("first", "second"):
-            alone = start(f"{name}-firmware", FIRMWARE, sticks[FIRMWARE], variables, *rest)
-            variables = start(name, TRY, sticks[TRY], variables, *rest)
+            usb = not args.usb_off or name == "second"
+            alone = start(f"{name}-firmware", FIRMWARE, sticks[FIRMWARE], variables, *rest, usb=usb)
+            variables = start(name, tried, sticks[tried], variables, *rest, usb=usb)
             if variables != alone:
                 raise ValueError(f"{name}: the UEFI variables are not those that the firmware alone leaves")
         start("control", PRODUCT, sticks[PRODUCT], variables, *rest)

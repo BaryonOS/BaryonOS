@@ -105,7 +105,7 @@ compile_error!(
     "native-smp-legacy has no product modules; build product features on the current m2 kernel"
 );
 mod memory;
-#[cfg(feature = "native-hw-inventory")]
+#[cfg(feature = "firmware-screen")]
 mod screen;
 mod serial;
 #[cfg(all(
@@ -156,6 +156,28 @@ compile_error!("usb-input requires the single-CPU IF0 session");
 compile_error!(
     "native-hw-inventory is a read-only single-CPU IF0 profile; no other subsystem may run"
 );
+// It has no hold for physical disks and shares `firmware-screen`, so nothing else may be in it.
+#[cfg(all(
+    feature = "native-nvme-look",
+    any(
+        feature = "milestone-m3",
+        feature = "framebuffer",
+        feature = "usb-input",
+        feature = "native-hw-inventory",
+        feature = "native-smp",
+        feature = "native-rtc",
+        feature = "native-acpi-s5",
+        feature = "acpi-s3-core",
+        feature = "native-virtio-snd-probe",
+        feature = "native-dispi-probe"
+    )
+))]
+compile_error!("native-nvme-look is a kernel of its own, never part of a product kernel");
+#[cfg(all(
+    feature = "firmware-screen",
+    not(any(feature = "native-hw-inventory", feature = "native-nvme-look"))
+))]
+compile_error!("firmware-screen is internal; select a profile that owns it");
 // K1 (H03-T3b): the transport is internal and only reachable through a profile.
 #[cfg(all(
     feature = "virtio-snd-transport",
@@ -185,7 +207,11 @@ compile_error!("native-virtio-snd-probe exclusively owns the single-CPU IF0 audi
 // Issue 1755: the disk part is internal and only reachable through a profile.
 #[cfg(all(
     feature = "nvme-disk",
-    not(any(feature = "native-nvme-probe", feature = "native-window-session-net"))
+    not(any(
+        feature = "native-nvme-look",
+        feature = "native-nvme-probe",
+        feature = "native-window-session-net"
+    ))
 ))]
 compile_error!("nvme-disk is internal; select a profile that owns it");
 #[cfg(all(
@@ -395,7 +421,7 @@ pub unsafe extern "sysv64" fn _start(info_pointer: *const BootInfo) -> ! {
             info.memory_map_len as usize,
         )
     };
-    #[cfg(feature = "native-hw-inventory")]
+    #[cfg(feature = "firmware-screen")]
     {
         screen::open(&info, map);
         serial::require();

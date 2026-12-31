@@ -8,13 +8,13 @@
 //! `sessions` the one with authorized and encrypted commands that
 //! `tests/sessions.rs` checks. All entropy is a fixed public TEST value.
 use nieuw_os_tpm_crb::codec::{
-    encode, Auth, NvDefinition, NvIndex, Password, Request, Response, Trailer, EK_PUBLIC,
-    MAX_COMMAND, MAX_RESPONSE,
+    encode, Auth, EkHandle, EkKind, EkPublic, NvDefinition, NvIndex, Password, Request, Response,
+    Trailer, MAX_COMMAND, MAX_RESPONSE,
 };
 use std::path::Path;
 use std::process::ExitCode;
 use tpm_session::{cp_hash, create_ek, ek_name, identify, name, salt};
-use tpm_session::{AuthValue, EkName, Error, Role, SessionKey, ENTROPY};
+use tpm_session::{AuthValue, EkName, Error, Role, SessionKey, ENTROPY, SECRET};
 
 const PCR: u8 = 13;
 /// AUTHWRITE | AUTHREAD | NO_DA, empty authValue; ordinary.
@@ -49,9 +49,10 @@ impl Tpm {
         })
         .map(drop)
     }
-    fn name(&mut self) -> Result<([u8; EK_PUBLIC], EkName), String> {
-        let (handle, public) = create_ek(&mut |c: &[u8], r: &mut _| self.submit(c, r))
-            .map_err(|e| format!("{e:?}"))?;
+    fn name(&mut self) -> Result<(EkPublic, EkName), String> {
+        let (handle, public) =
+            create_ek(&mut |c: &[u8], r: &mut _| self.submit(c, r), EkKind::P384)
+                .map_err(|e| format!("{e:?}"))?;
         self.ok(Request::FlushObject { handle })?;
         Ok((public, ek_name(&public)))
     }
@@ -136,14 +137,14 @@ impl Live {
             record(log, command, &answer[..size]);
             Ok(size)
         };
-        let (ek, public) = create_ek(&mut exchange).map_err(|e| format!("{e:?}"))?;
-        let (salt, ephemeral) = salt::<()>([0x42; 48].into(), &public, &ek_name(&public))
+        let (ek, public) = create_ek(&mut exchange, EkKind::P384).map_err(|e| format!("{e:?}"))?;
+        let (salt, opening) = salt::<()>([0x42; SECRET].into(), &public, &ek_name(&public))
             .map_err(|e| format!("{e:?}"))?;
         let nonce_caller = [0x10; 32];
         let request = Request::StartSaltedSession {
-            key: ek,
+            key: EkHandle::Loaded(ek),
             nonce_caller: &nonce_caller,
-            ephemeral: &ephemeral,
+            secret: opening.bytes(),
         };
         let mut buffer = [0; MAX_COMMAND];
         let command = encode(request, &mut buffer).map_err(|e| format!("{e:?}"))?;
@@ -362,7 +363,7 @@ fn all(
     check("replaced TPM", got == Err(Error::OtherKey), &got)?;
     let got = run(&mut replaced, &enrolled, |at, _, answer| {
         if at == 0 && !answer.is_empty() {
-            answer[20..190].copy_from_slice(&public);
+            answer[20..190].copy_from_slice(public.area());
         }
     });
     check(

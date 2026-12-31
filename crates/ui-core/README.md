@@ -42,8 +42,8 @@ text limits and random scan bytes. They do not demonstrate hardware execution.
 ## Keyboard layouts
 
 `Layout::text` turns a physical key into text on one of 32 layouts: plain, Shift,
-right Alt (AltGr), Caps Lock and accents that wait for the next key. No program uses it
-yet; they still use `us_character`.
+right Alt (AltGr), Caps Lock and accents that wait for the next key. The desktop
+shell types its own fields with it; Files and Sheets still use `us_character`.
 
 - The position in `LAYOUTS` is the number that settings will store. It never changes,
   and an unknown number gives US English.

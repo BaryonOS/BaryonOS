@@ -55,6 +55,7 @@ def main() -> int:
     if "--installer-test" in sys.argv: features.append("installer-test")
     if "--try-session" in sys.argv: features.append("try-session")
     if "--trial-installation" in sys.argv: features.append("trial-installation")
+    if "--console" in sys.argv: features.append("console")
     if "--project-keys" in sys.argv: features.append("project-keys")
     if "--document-apps" in sys.argv: features.append("document-apps")
     if "--test-document-close" in sys.argv: features.append("test-document-close")
@@ -79,6 +80,9 @@ def main() -> int:
     if "--assist-broker" in sys.argv or "--sign-in" in sys.argv:
         binaries["window-assist"] = target / "x86_64-unknown-none/release/window-assist"
         extra_env["NOS_WINDOW_ASSIST_ELF"] = str(binaries["window-assist"])
+    if "--console" in sys.argv:
+        binaries["window-entry"] = target / "x86_64-unknown-none/release/window-entry"
+        extra_env["NOS_WINDOW_ENTRY_ELF"] = str(binaries["window-entry"])
     print(json.dumps({"passed": True, "native_runtime_performed": False,
                       "extra_env": extra_env,
                       "apps": [{"name": name, "sha256": sha256(binary), "elf": inspect_user(binary)}

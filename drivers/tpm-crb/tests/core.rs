@@ -2,6 +2,7 @@
 //! fabricated protocol test data never counts as a native rollback anchor.
 use nieuw_os_tpm_crb::{
     codec::{self, NvIndex, Password, PolicySession, Request, Response, Startup, MAX_RESPONSE},
+    o2::{Answer, Exchange, Op},
     transport::{
         self as crb, Effect, Failure, Fault, Io, IoError, Phase, Poll, RawPoll, Register, Ticket,
         Transport, BASE, BUFFER_SIZE,
@@ -580,6 +581,41 @@ fn create_and_unseal_complete_only_through_poll_raw_into_the_caller_buffer() {
     assert_eq!(t.poll_raw(id, 4, &mut out).unwrap_err(), rejected);
     assert!(out.iter().all(|x| *x == 0xa5));
     assert_eq!(t.poll(id, 4), Ok(Poll::Complete(Response::Empty)));
+}
+/// Somebody else's object in the place for a stored endorsement key is an answer, so that an
+/// exchange looks for the key in the other place. Only a broken answer gives the TPM up.
+#[test]
+fn a_foreign_object_in_the_place_of_the_key_is_no_fault_of_the_tpm() {
+    let public = [tpm2b(&[0x77; 90]), tpm2b(&[1; 34]), tpm2b(&[2; 34])].concat();
+    let mut whole = header(codec::NO_SESSIONS, (10 + public.len()) as u32, 0);
+    whole.extend(public);
+    let mut name = [0; 50];
+    name[1] = 0x0b;
+    let mut exchange = Exchange::keyed(Op::Pcrs, &name);
+    exchange.start().unwrap();
+    for (place, last) in [(0x8101_0001u32, false), (0x8101_b320, true)] {
+        let mut b = [0; codec::MAX_COMMAND];
+        let command = exchange.command(&mut b).unwrap().unwrap();
+        assert_eq!(command.bytes()[10..14], place.to_be_bytes());
+        let (mut t, s) = model();
+        ready(&mut t);
+        s.borrow_mut().auto_response = Some(whole.clone());
+        let id = t.execute(&command, 3, 20, 5).unwrap();
+        let mut out = [0; MAX_RESPONSE];
+        let got = t.poll_raw(id, 4, &mut out);
+        assert_eq!(got, Ok(RawPoll::Complete(whole.len())));
+        let accepted = exchange.accept(Answer::Raw(&out[..whole.len()]));
+        assert_eq!(accepted.is_err(), last);
+        assert!(!exchange.leaked(), "nothing was loaded");
+        // One byte more than the three fields.
+        let mut long = [&whole[..], &[0]].concat();
+        long[5] += 1;
+        s.borrow_mut().auto_response = Some(long);
+        let id = t.execute(&command, 5, 20, 5).unwrap();
+        let failure = t.poll_raw(id, 6, &mut out).unwrap_err();
+        assert_eq!(failure.fault, Fault::Protocol);
+    }
+    assert!(exchange.command(&mut [0; codec::MAX_COMMAND]).is_none());
 }
 #[test]
 fn raw_poll_reports_tpm_errors_and_quarantines_malformed_responses_without_output() {
@@ -1347,6 +1383,36 @@ fn only_a_warning_that_asks_for_the_command_again_may_be_followed_by_it() {
     use nieuw_os_tpm_crb::codec::asks_again;
     let again: Vec<u32> = (0..0x1000).filter(|code| asks_again(*code)).collect();
     assert_eq!(again, [0x908, 0x90a, 0x922]);
+}
+
+#[test]
+fn a_command_is_sent_again_only_while_the_tpm_asks_and_not_for_ever() {
+    use nieuw_os_tpm_crb::codec::{until_answered, RESENDS};
+    let run = |codes: &[Result<u32, ()>]| {
+        let (mut sent, mut waits) = (0, 0);
+        let end = until_answered(
+            || {
+                sent += 1;
+                codes[(sent - 1).min(codes.len() - 1)]
+            },
+            || waits += 1,
+        );
+        (end, sent, waits)
+    };
+    for again in [0x908, 0x90a, 0x920, 0x922] {
+        assert_eq!(run(&[Ok(again), Ok(again), Ok(0)]), (Ok(0), 3, 2));
+        assert_eq!(
+            run(&[Ok(again), Err(())]),
+            (Err(()), 2, 1),
+            "a failed transport ends it"
+        );
+        let all = RESENDS as usize;
+        assert_eq!(run(&[Ok(again)]), (Ok(again), all + 1, all), "the limit");
+    }
+    // An answer, a wrong password and the lockout must never lead to a second try.
+    for answer in [0, 0x98e, 0x921, 0x101] {
+        assert_eq!(run(&[Ok(answer), Ok(0)]), (Ok(answer), 1, 0));
+    }
 }
 
 /// Interface register of a TPM: active, supported and selected CRB, with the rest free.

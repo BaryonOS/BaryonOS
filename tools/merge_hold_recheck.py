@@ -210,7 +210,7 @@ def cancelled_sibling(runs, latest, number):
     # that boundary, with the lower run already retried after the higher one.
     adjacent = (last["run_number"] == sequence + 1 and latest.get("run_attempt", 0) > 1
                 and when(last["created_at"]) - first == timedelta(seconds=1))
-    if ((last["created_at"] == created or adjacent) and last["id"] > latest["id"]
+    if ((last["created_at"] == created or adjacent)
             and last.get("status") == "completed" and last.get("conclusion") == "cancelled"
             and last.get("run_attempt") == 1):
         return last

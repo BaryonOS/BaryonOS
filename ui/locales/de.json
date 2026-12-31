@@ -1629,8 +1629,8 @@
    "status": "ai-verified"
   },
   "guest_no_keys": {
-   "text": "Öffentlicher VM-Gast · keine persönlichen Schlüssel",
-   "source": "23a5584e",
+   "text": "Gast · keine persönlichen Schlüssel",
+   "source": "9792829a",
    "status": "ai-verified"
   },
   "local_profile": {
@@ -1644,13 +1644,13 @@
    "status": "ai-verified"
   },
   "public_session": {
-   "text": "Öffentliche VM-Testsitzung",
-   "source": "0d7836bd",
+   "text": "Sitzung ohne Konto",
+   "source": "24d6a857",
    "status": "ai-verified"
   },
   "guest_entry": {
-   "text": "VM-Gast · öffentliche Testsitzung",
-   "source": "227f33c9",
+   "text": "Gast · Sitzung ohne Konto",
+   "source": "6cbc3554",
    "status": "ai-verified"
   },
   "no_linked_user": {
@@ -2404,8 +2404,8 @@
    "status": "ai-verified"
   },
   "cover_preview": {
-   "text": "Bildschirm abdecken · VM-Vorschau",
-   "source": "e4a25ef5",
+   "text": "Bildschirm abdecken · keine Sperre",
+   "source": "90cdd0b9",
    "status": "ai-verified"
   },
   "back_desktop": {
@@ -3188,6 +3188,21 @@
    "source": "cf15ce4a",
    "status": "ai-verified"
   },
+  "trial_notice": {
+   "text": "Test: ungeschützt, keine eigenen Dateien",
+   "source": "b4633f0d",
+   "status": "ai-verified"
+  },
+  "trial_notice_short": {
+   "text": "Test: unsicher",
+   "source": "339355b3",
+   "status": "ai-verified"
+  },
+  "usb_trial_why": {
+   "text": "USB bleibt in dieser Testinstallation aus.",
+   "source": "9871f2bc",
+   "status": "ai-verified"
+  },
   "try_nothing_kept_short": {
    "text": "Nichts bleibt",
    "source": "8204768d",
@@ -3688,6 +3703,36 @@
    "source": "e185e7f4",
    "status": "ai-verified"
   },
+  "ins_licence": {
+   "text": "Lizenz",
+   "source": "f3ec8e88",
+   "status": "ai-verified"
+  },
+  "ins_licence_draft": {
+   "text": "Dies ist ein Entwurf auf Englisch. Der endgültige Text ist noch nicht fertig.",
+   "source": "2a66f469",
+   "status": "ai-verified"
+  },
+  "ins_accept": {
+   "text": "Annehmen",
+   "source": "89713b9c",
+   "status": "ai-verified"
+  },
+  "ins_decline": {
+   "text": "Ablehnen und herunterfahren",
+   "source": "4adf1612",
+   "status": "ai-verified"
+  },
+  "ins_page_later": {
+   "text": "Nächste Seite",
+   "source": "c08ac736",
+   "status": "ai-verified"
+  },
+  "ins_page_earlier": {
+   "text": "Vorherige Seite",
+   "source": "1208ec01",
+   "status": "ai-verified"
+  },
   "ins_place": {
    "text": "Wohin",
    "source": "1daaa38f",
@@ -3979,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Der Sicherheitschip ist zu alt. Er kann die Art von Schlüssel, die Baryon OS braucht (P-384), nicht erstellen.",
-   "source": "cd9faad3",
+   "text": "Der Sicherheitschip erstellt keine Art von Schlüssel, die Baryon OS verwenden kann (P-384 oder RSA-2048), oder seine Antworten passen nicht zusammen.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -3991,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Der Sicherheitschip (TPM) ist nach falschen Versuchen gesperrt oder begrenzt falsche Versuche nicht genug.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Installiere die neueste Firmware für den Sicherheitschip (TPM) vom Hersteller dieses Computers, und zwar mit dem System, das jetzt darauf ist. Starte dann den Computer erneut von diesem Datenträger.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Der Sicherheitschip (TPM) erstellt Schlüssel, die geknackt werden können. Das ist ein bekannter Fehler, den neuere Firmware behebt (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Der Sicherheitschip ist älter. Wähle ein langes Passwort.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {
@@ -4901,6 +4961,71 @@
   "help_report_file": {
    "text": "Du kannst einen Export noch nicht in einer Datei speichern.",
    "source": "1c4f7035",
+   "status": "ai-verified"
+  },
+  "place_ask": {
+   "text": "Wo benutzt du diesen Computer?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "Damit die Uhr die richtige Zeit zeigt.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "Ort oder Land",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Später wählen",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Noch kein Ort: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Nichts gefunden. Versuche einen größeren Ort.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "Stimmt das?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Diese Uhr ist nicht gestellt. Stelle sie in den eigenen Einstellungen des Computers.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "Wie spät ist es jetzt?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Sieh auf eine andere Uhr.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Uhrzeit, zum Beispiel 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "Das ist keine Uhrzeit. Gib sie so ein: 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Mehr",
+   "source": "d47d7cb0",
    "status": "ai-verified"
   },
   "language_name": {

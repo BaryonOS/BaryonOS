@@ -113,7 +113,7 @@ WINDOW_PRODUCT_FEATURE = "native-window-session-product"
 WINDOW_RECOVERY_IMAGE_FEATURE = "native-window-session-recovery"
 # The desktop to try from a USB drive (#667): the net profile with its volume in memory. Only the
 # ordinary loader starts it, which knows no update store and no TPM.
-WINDOW_TRY_FEATURE = "native-window-session-try"
+WINDOW_TRY_FEATURES = ("native-window-session-try", "native-window-session-try-keyboard")
 # TEST leaf: that release with the orders of the runner, over a disposable virtual TPM.
 WINDOW_SIGN_IN_FEATURE = "test-window-session-sign-in"
 WINDOW_SIGN_IN_MARKER = b"TEST:SIGN_IN:ORDER:HERE:"
@@ -121,7 +121,7 @@ WINDOW_SIGN_IN_MARKER = b"TEST:SIGN_IN:ORDER:HERE:"
 WINDOW_RECOVERY_TEST_FEATURE = "test-window-session-recovery"
 # Issue 1623, TEST: an installer start with a probe in the place of the installer.
 WINDOW_INSTALLER_FEATURE = "test-window-session-installer"
-WINDOW_NET_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE, WINDOW_TRY_FEATURE, "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, WINDOW_SIGN_IN_FEATURE, WINDOW_RECOVERY_TEST_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
+WINDOW_NET_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE, *WINDOW_TRY_FEATURES, "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, WINDOW_SIGN_IN_FEATURE, WINDOW_RECOVERY_TEST_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE, WINDOW_CLOCK_FEATURE,
                        WINDOW_RECOVERY_FEATURE, WINDOW_INSTALLER_FEATURE, *WINDOW_PROJECTS_FEATURES)
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE)
@@ -130,6 +130,9 @@ WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window
 WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-auth", "native-window-session-keylock")
 # U04 S3 (#1309): TEST leaf with the ASSIST_READ broker and the 0xD5 check.
 WINDOW_FEATURES += ("test-window-session-assist",)
+# TEST leaf (#1717): the kernel decides whether `window-entry` or the desktop has the console.
+WINDOW_CONSOLE_FEATURE = "test-window-session-console"
+WINDOW_FEATURES += (WINDOW_CONSOLE_FEATURE,)
 # TEST leaf: the AUTH process enrols and unlocks over a disposable virtual TPM.
 WINDOW_AUTH_FEATURES = ("native-window-session-auth", "test-window-session-auth-tpm")
 WINDOW_FEATURES += WINDOW_AUTH_FEATURES[1:]
@@ -293,7 +296,12 @@ KERNEL_FEATURES += ["test-h03-audio-right"]
 # H03 row 6: broker-only PCM submission on the TEST profile.
 KERNEL_FEATURES += ["test-h03-audio-pcm"]
 # Issue 1755: kernel-only NVMe disk fixture (own line, same reason).
-KERNEL_FEATURES += ["native-nvme-probe"]
+KERNEL_FEATURES += ["native-nvme-probe", "native-nvme-probe-usb-off"]
+# A first look at the disk of one computer, which BARYON_LOOK_TARGET names (kernel/src/m2/look.rs). It pairs with the
+# loader of the inventory, which only starts the kernel and halts.
+LOOK_FEATURE = "native-nvme-look"
+LOOK_FEATURES = (LOOK_FEATURE, "test-look-no-answer", "test-look-no-stop")
+KERNEL_FEATURES += LOOK_FEATURES
 # L01 S1 sealed artifact window (own line, same reason).
 # R3c: the ring-3 fill sub-feature shares the artifact users, runner and manifest key.
 # R4c: the weight-pool profile builds the same users plus its own reference digest.
@@ -470,8 +478,14 @@ def trial_name(loader_feature):
 
     No receipt, log or message contains the name or this path.
     """
-    if not (value := os.environ.get("BARYON_TRIAL_EK_NAME")):
+    # A trial that was asked for with another or an empty setting must not become an ordinary loader.
+    if any((key.startswith("BARYON_TRIAL") or key.endswith("TRIAL_EK_NAME")) and key != "BARYON_TRIAL_EK_NAME"
+           for key in os.environ):
+        raise ValueError("The setting of a trial installation is BARYON_TRIAL_EK_NAME")
+    if (value := os.environ.get("BARYON_TRIAL_EK_NAME")) is None:
         return None
+    if not value:
+        raise ValueError("BARYON_TRIAL_EK_NAME is empty")
     if loader_feature != SIGNED_DESKTOP_LOADER:
         raise ValueError("BARYON_TRIAL_EK_NAME belongs only to the signed desktop loader")
     path = Path(value).resolve()
@@ -481,7 +495,9 @@ def trial_name(loader_feature):
         name = path.read_bytes()
     except OSError:
         raise ValueError("The name of the trial computer cannot be read") from None
-    if len(name) != 50 or name[:2] != b"\0\x0c":
+    # P-384 with SHA-384, or a SHA-256 name of RSA-2048 (0) or P-384 (1), as crates/update-core reads them.
+    if len(name) != 50 or name[:2] != b"\0\x0c" and (
+            name[:2] != b"\0\x0b" or name[34] > 1 or any(name[35:])):
         raise ValueError("The name of the trial computer has another form")
     return path
 
@@ -518,7 +534,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         # #1209 slice 1: the product image selects the best approved
         # mode; test profiles keep their fixed mode so their evidence is unchanged.
         wanted=("desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe")
-                else "desktop-product" if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_TRY_FEATURE, WINDOW_RECOVERY_FEATURE)
+                else "desktop-product" if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, *WINDOW_TRY_FEATURES, WINDOW_RECOVERY_FEATURE)
                 else "desktop-phase-test" if kernel_feature == "test-window-session-auth-tpm"
                 else "desktop-mode")
         signed = (loader_feature == SIGNED_DESKTOP_LOADER
@@ -544,7 +560,12 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         raise ValueError("Graphics loader requires a matching framebuffer kernel")
     if kernel_feature not in HWINV_FEATURES and set(HWINV_FEATURES) & set((kernel_feature or "").split(",")):
         raise ValueError("native-hw-inventory is a single-feature profile")
-    if kernel_feature in HWINV_FEATURES:
+    if set(LOOK_FEATURES) & set((kernel_feature or "").split(",")):
+        if kernel_feature not in LOOK_FEATURES:
+            raise ValueError(f"{LOOK_FEATURE} is a single-feature profile")
+        if "BARYON_LOOK_TARGET" not in os.environ:
+            raise ValueError(f"{LOOK_FEATURE} works on one computer only: BARYON_LOOK_TARGET must name it")
+    if kernel_feature in (*HWINV_FEATURES, *LOOK_FEATURES):
         if loader_feature not in (None, "hw-inventory"):
             raise ValueError("native-hw-inventory requires the hw-inventory loader (SecureBoot handoff)")
         loader_feature = "hw-inventory"
@@ -599,9 +620,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             auth=kernel_feature in WINDOW_AUTH_FEATURES,
             auth_tpm_test=kernel_feature == "test-window-session-auth-tpm",
             assist=kernel_feature == "test-window-session-assist",
+            console=kernel_feature == WINDOW_CONSOLE_FEATURE,
             sign_in=kernel_feature in (WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE, WINDOW_SIGN_IN_FEATURE,
                                        WINDOW_RECOVERY_TEST_FEATURE),
-            try_session=kernel_feature == WINDOW_TRY_FEATURE,
+            try_session=kernel_feature in WINDOW_TRY_FEATURES,
             trial=trial is not None,
             project_keys=kernel_feature in WINDOW_PROJECTS_FEATURES and kernel_feature != WINDOW_KEY_GATES_FEATURE,
             installer=kernel_feature in WINDOW_NET_FEATURES and kernel_feature != WINDOW_INSTALLER_FEATURE,

@@ -1631,7 +1631,7 @@
   "guest_no_keys": {
    "text": "Gast · geen persoonlijke sleutels",
    "source": "9792829a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "local_profile": {
    "text": "Lokaal profiel op dit apparaat",
@@ -1646,12 +1646,12 @@
   "public_session": {
    "text": "Sessie zonder account",
    "source": "24d6a857",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "guest_entry": {
    "text": "Gast · sessie zonder account",
    "source": "6cbc3554",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_linked_user": {
    "text": "Lokale gebruiker · nog niet gekoppeld",
@@ -2404,9 +2404,9 @@
    "status": "ai-verified"
   },
   "cover_preview": {
-   "text": "Scherm afschermen · geen slot",
+   "text": "Scherm afschermen · geen vergrendeling",
    "source": "90cdd0b9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "back_desktop": {
    "text": "Terug naar bureaublad",
@@ -3188,6 +3188,21 @@
    "source": "cf15ce4a",
    "status": "ai-verified"
   },
+  "trial_notice": {
+   "text": "Proef: onbeveiligd, geen eigen bestanden",
+   "source": "b4633f0d",
+   "status": "ai-verified"
+  },
+  "trial_notice_short": {
+   "text": "Proef: onveilig",
+   "source": "339355b3",
+   "status": "ai-verified"
+  },
+  "usb_trial_why": {
+   "text": "USB blijft uit in deze proefinstallatie.",
+   "source": "9871f2bc",
+   "status": "ai-verified"
+  },
   "try_nothing_kept_short": {
    "text": "Bewaart niets",
    "source": "8204768d",
@@ -3688,6 +3703,36 @@
    "source": "e185e7f4",
    "status": "ai-verified"
   },
+  "ins_licence": {
+   "text": "Licentie",
+   "source": "f3ec8e88",
+   "status": "ai-verified"
+  },
+  "ins_licence_draft": {
+   "text": "Dit is een concept in het Engels. De definitieve tekst is nog niet klaar.",
+   "source": "2a66f469",
+   "status": "ai-verified"
+  },
+  "ins_accept": {
+   "text": "Accepteren",
+   "source": "89713b9c",
+   "status": "ai-verified"
+  },
+  "ins_decline": {
+   "text": "Weigeren en afsluiten",
+   "source": "4adf1612",
+   "status": "ai-verified"
+  },
+  "ins_page_later": {
+   "text": "Volgende pagina",
+   "source": "c08ac736",
+   "status": "ai-verified"
+  },
+  "ins_page_earlier": {
+   "text": "Vorige pagina",
+   "source": "1208ec01",
+   "status": "ai-verified"
+  },
   "ins_place": {
    "text": "Waar",
    "source": "1daaa38f",
@@ -3979,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "De beveiligingschip is te oud. Hij kan niet het soort sleutel maken dat Baryon OS nodig heeft (P-384).",
-   "source": "cd9faad3",
+   "text": "De beveiligingschip maakt geen soort sleutel die Baryon OS kan gebruiken (P-384 of RSA-2048), of zijn antwoorden kloppen niet met elkaar.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -3991,6 +4036,21 @@
   "ins_c8_why": {
    "text": "De beveiligingschip (TPM) is geblokkeerd na foute pogingen, of hij beperkt foute pogingen niet genoeg.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Installeer de nieuwste firmware voor de beveiligingschip (TPM) van de maker van deze computer, met het systeem dat er nu op staat. Start daarna de computer opnieuw vanaf deze schijf.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "De beveiligingschip (TPM) maakt sleutels die te kraken zijn. Dit is een bekende fout die nieuwere firmware herstelt (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "De beveiligingschip is van een ouder type. Kies een lang wachtwoord.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {
@@ -4901,6 +4961,71 @@
   "help_report_file": {
    "text": "Je kunt een export nog niet in een bestand opslaan.",
    "source": "1c4f7035",
+   "status": "ai-verified"
+  },
+  "place_ask": {
+   "text": "Waar gebruik je deze computer?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "Voor de juiste tijd op de klok.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "Plaats of land",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Later kiezen",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Nog geen plaats: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Niets gevonden. Probeer een grotere plaats.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "Klopt dit?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Deze klok staat niet goed. Zet hem goed in de instellingen van de computer zelf.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "Hoe laat is het nu?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Kijk op een andere klok.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Tijd, zoals 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "Dat is geen tijd. Typ hem zoals 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Meer",
+   "source": "d47d7cb0",
    "status": "ai-verified"
   },
   "language_name": {

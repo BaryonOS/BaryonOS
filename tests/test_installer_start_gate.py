@@ -154,6 +154,7 @@ class InstallerStartGateTests(unittest.TestCase):
                                       r'Keep::OtherRecords => b"OTHER_RECORDS\n", '
                                       r'Keep::Floor => b"FLOOR\n", '
                                       r'Keep::OwnerPassword => b"OWNER_PASSWORD\n", '
+                                      r'Keep::Hidden => b"OWNER_OFF\n", '
                                       r'})'),
         }
         fixed = re.compile(r'(?:init\(\)|exit\(0x1[12]\)|(?:write|fail)\(b"[^"\\]*(?:\\.[^"\\]*)*"\))')

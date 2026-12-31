@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "45d8a7894bd2850f8c383c4c649d6f6ac46c3403",
+  "branch": "main",
+  "task": "Repair the order in the NVMe trial where firmware takes the USB controller back during its reset",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The trial expected that the disk is never ready before the USB reset ends, which a fast disk can be. It now waits for the end of the reset before it asks the disk. Only the build of the trial changes. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

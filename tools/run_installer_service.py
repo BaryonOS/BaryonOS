@@ -341,6 +341,8 @@ def disk_ready(serial: bytes, erase: bool, *, target: str = "virtio") -> bool:
         expected.insert(0, b"INSTALL_TOKEN:ERASED")
     if nvme:
         expected[:0] = [line.encode() for line in beside(target)]
+        if b"POWER:S5:WRITE" in serial.splitlines():
+            expected.append(b"NVME:STOPPED")
     return events == expected
 
 
@@ -371,8 +373,8 @@ def target_device(target: str, with_medium: bool) -> list[str]:
     if target == "virtio":
         device = "virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8"
     elif target in ("nvme", "nvme-bridge"):
-        # Not the slot of the virtio disk, and once with the numbers of another maker.
-        place = "addr=0x7,use-intel-id=on"
+        # Not the slot of the virtio disk or the network card, and once with the numbers of another maker.
+        place = "addr=0x8,use-intel-id=on"
         if target == "nvme-bridge":
             args += ["-device", "pcie-root-port,id=bridge,addr=0xc,chassis=1"]
             place = "bus=bridge"
@@ -498,6 +500,8 @@ class Bench:
                 expected = [b"NVME:INSTALLED"]
             else:
                 expected = []  # Registration or erasure stopped before the desktop.
+            if expected and b"POWER:S5:WRITE" in markers:
+                expected.append(b"NVME:STOPPED")
             if [line for line in markers if line.startswith(b"NVME:")] != expected:
                 raise ValueError(f"{name}: unexpected NVMe selection")
         net.check_sources(result["serial"], self.computer or not random)
@@ -522,7 +526,7 @@ class Bench:
 
     def reason_shown(self, control, process, deadline: float) -> None:
         machine = layouts.Machine(process, self.directory / "serial.txt", control, deadline)
-        layouts.reason_shown(machine)
+        layouts.reason_shown(machine, "NVME_ROUTE")
         layouts.quit_now(machine)
 
     def add_sata(self) -> list[str]:
@@ -844,6 +848,14 @@ def sign_in(machine: layouts.Machine, number: int) -> None:
     if number == 1:
         enter()
         enter()
+        # No place yet: past the field and the button of the keyboard.
+        machine.keys("tab")
+        machine.keys("tab")
+        enter()
+        # Without a place the focus starts on the second row: the first, the time, cannot be corrected.
+        for _ in range(4):
+            machine.keys("shift", "tab")
+        enter()
         type_text("test person")
         enter()
         type_text(auth.SECRET)
@@ -1007,7 +1019,8 @@ def recovery_boot(one: Bench, layout: dict, *, damage_slot: int | None = None) -
     for slot in "AB":
         medium.change_byte(disk, store + rpb.disk.REGIONS[slot][1] + 1)
     if damage_slot is not None:
-        medium.change_byte(disk, store + rpb.disk.REGIONS[f"recovery-{damage_slot}"][1] + 1)
+        for region in (f"recovery-{damage_slot}", "recovery-inbox"):
+            medium.change_byte(disk, store + rpb.disk.REGIONS[region][1] + 1)
     before = install_disk.digest(disk)
     state = run_tpm.fresh_state()
     shutil.copytree(one.tpm / "state", state / "state", dirs_exist_ok=True)
@@ -1032,16 +1045,16 @@ def check_recovery(one: Bench, layout: dict, *, version: int) -> int:
 
 
 def require_recovery_stop(serial: bytes, slot: int, *, version: int) -> None:
-    """An intact inbox must not replace a failed recovery slot on a registered boot."""
+    """Without a good recovery image, also in the inbox, a registered computer stops and writes nothing."""
     expected = [rpb.LOST_A, rpb.LOST_B]
     for index, empty in enumerate((rpb.EMPTY_R0, rpb.EMPTY_R1)):
         expected.append(f"BOOT:RECOVERY:{index}:REJECTED:DIGEST" if index == slot else empty)
-    expected += [f"BOOT:FLOOR:{version}", "BOOT:MODE:KNOWN_GOOD", "BOOT:FAIL:NO_VALID_SLOT", rpb.REQUIRED]
+    expected += ["BOOT:RECOVERY:NOT_RESTORED:DIGEST", f"BOOT:FLOOR:{version}", "BOOT:MODE:KNOWN_GOOD", "BOOT:FAIL:NO_VALID_SLOT", rpb.REQUIRED]
     markers = [line for line in serial.decode("ascii", "replace").splitlines() if line.startswith(rpb.PREFIXES)]
     if (slot not in (0, 1) or markers != expected
             or not serial.endswith((rpb.REQUIRED + "\n").encode())
             or b"BOOT:SIGNED:" in serial or b"WINDOW:" in serial):
-        raise ValueError("expected recovery required without handover after both payloads failed")
+        raise ValueError("expected recovery required without handover after every copy failed")
 
 
 def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int,

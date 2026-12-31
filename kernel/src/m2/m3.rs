@@ -2877,6 +2877,8 @@ fn event(source: *const u64) -> *const u64 {
         let supervisor_call = supervisor_call || number == 0x94;
         #[cfg(feature = "native-sign-in")]
         let supervisor_call = supervisor_call || number == 0x95;
+        #[cfg(feature = "test-window-session-console")]
+        let supervisor_call = supervisor_call || number == 0x97;
         #[cfg(not(any(feature = "native-supervisor", feature = "native-keyring")))]
         #[allow(unused_variables)]
         let supervisor_call = false;
@@ -3002,6 +3004,17 @@ fn event(source: *const u64) -> *const u64 {
             let code = m5::recovery_request::call(state, current, args);
             state.processes[current].context[14] = code as u64;
             state.processes[current].context[12] = 0;
+        }
+        #[cfg(feature = "test-window-session-console")]
+        if number == 0x97 {
+            let (rax, rdx) = window_session::console::syscall(state, current, args);
+            state.processes[current].context[14] = rax as u64;
+            state.processes[current].context[12] = rdx;
+        }
+        // What this call copied can be a key or a picture of one.
+        #[cfg(feature = "test-window-session-console")]
+        if matches!(number, 0x20 | 0x21 | 0x80..=0x89) && window_session::console::secret(current) {
+            system::wipe_stack();
         }
         #[cfg(feature = "native-keyring")]
         if matches!(number, 0x60..=0x62) {

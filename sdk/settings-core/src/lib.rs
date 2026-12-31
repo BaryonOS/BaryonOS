@@ -118,7 +118,7 @@ pub struct Zone(u16);
 
 #[allow(non_upper_case_globals)] // They were the variants of an enum.
 impl Zone {
-    /// Nobody chose one: the language decides.
+    /// Nobody chose one: the clock shows universal time.
     pub const None: Self = Self(0);
     pub const Utc: Self = Self(1);
     pub const Azores: Self = Self(2);
@@ -141,21 +141,12 @@ impl Zone {
         Some(Self(number))
     }
 
-    /// The zone of most people who read this language, for as long as nobody chose one.
-    /// English and no language say too little about the place.
-    pub fn or_usual(self, language: Language) -> Self {
-        match (self, language.code()) {
-            (Self::None, None | Some("en")) => Self::Utc,
-            (Self::None, Some("ga" | "pt")) => Self::Western,
-            (Self::None, Some("bg" | "el" | "et" | "fi" | "lt" | "lv" | "ro")) => Self::Eastern,
-            (Self::None, Some(_)) => Self::Central,
-            _ => self,
-        }
-    }
-
     /// The next of the five zones on the row in Settings; `None` cannot be chosen.
+    /// The row shows UTC for `None`, so the step after it is the same.
     pub fn next(self) -> Self {
-        if self.0 < Self::Eastern.0 {
+        if self == Self::None {
+            Self::Azores
+        } else if self.0 < Self::Eastern.0 {
             Self(self.0 + 1)
         } else {
             Self::Utc
@@ -802,8 +793,9 @@ fn encode(record: Record) -> [u8; SLOT_LEN] {
 }
 
 /// The keyboard layout after `recover` gave `UnsupportedVersion`. The computer went back to this
-/// version, and a password has to be typed on the keys that the person had. Only this byte of a
-/// whole record is used; without one, or when it is not clear which is the last, it is 0.
+/// version, and a password has to be typed on the keys that the person had. Only this byte of the
+/// last whole record is used, as in ordinary recovery: a damaged slot does not count. Without a
+/// whole record, or with two of the same generation, it is 0.
 pub fn later_keyboard<M: SettingsMedia>(media: &mut M) -> u8 {
     let mut last = (0, 0);
     for slot in 0..2 {

@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import sys
 import tempfile
 import types
@@ -172,10 +173,12 @@ class Log(unittest.TestCase):
 
     def test_a_round_is_checked_before_it_is_left_out(self):
         for bad in (b"WINDOW:FAULT_SLOT:7\r\n", Apps.END):
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
+            with self.subTest(bad=bad):
+                self.setUp()
                 self.one_round()
                 self.log += bad
-                self.session.forget()
+                with self.assertRaises(ValueError):
+                    self.session.forget()
 
 
 class Starts(unittest.TestCase):
@@ -184,7 +187,7 @@ class Starts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, mock.patch.multiple(
                 endurance, load=mock.DEFAULT, Session=mock.DEFAULT, cold_start=mock.DEFAULT, check_disk=mock.DEFAULT,
                 space=mock.DEFAULT), \
-                mock.patch.object(endurance.layouts, "started"), \
+                mock.patch.object(endurance.layouts, "started") as started, \
                 mock.patch.object(endurance.installer.run_tpm, "backend"):
             endurance.cold_start.return_value = True
             endurance.check_disk.return_value = False
@@ -192,12 +195,20 @@ class Starts(unittest.TestCase):
             (directory / "tpm-state").mkdir()
             report = dict(rounds=[dict(save_s=0.5)], starts=[])
             endurance.run(directory, dict(versions=["baryonx"], data=[0, 0]), number, 0, starts, 1, report, {}, "qemu")
+            self.devices = started.call_args.kwargs["devices"]
             return [entry["cut_after"] is not None for entry in report["starts"]]
 
     def test_only_even_runs_lose_power_and_never_at_their_last_stop(self):
         self.assertEqual(self.cuts(1, 10), [False] * 10)
         self.assertEqual(self.cuts(2, 10), [True, False] * 5)
         self.assertEqual(self.cuts(2, 3), [True, False, False])
+
+    def test_every_device_has_a_slot_of_its_own(self):
+        self.cuts(1, 1)
+        slots = re.findall(r"addr=(0x[0-9a-f]+)", " ".join(self.devices))
+        self.assertIn("0x7", slots)  # The kernel looks for the network card only here.
+        slots += ["0x2", "0x6"]  # The screen and the random numbers of `layouts.started`.
+        self.assertEqual(len(slots), len(set(slots)), slots)
 
 
 if __name__ == "__main__":

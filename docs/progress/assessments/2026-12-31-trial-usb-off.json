@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "bcfdde7816f45f19766a7e5bf66addff783da5d6",
+  "branch": "claude/project-thread-ag8g81",
+  "task": "USB is never started in a trial installation (#2398)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel of a trial takes the USB controller from the firmware, stops it and leaves it off. Installing, starting the installed disk and an installer without a keyboard were tried in QEMU with a virtual TPM. A real USB controller, its firmware and a physical disk were not tested."
+}

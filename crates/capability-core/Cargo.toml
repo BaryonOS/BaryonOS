@@ -7,5 +7,8 @@ publish = false
 [features]
 # Read-only native measurement only; absent from ordinary production builds.
 diagnostic-bench = []
+# A second display owner beside the desktop (ADR-SECRET-ENTRY-20261231). The kernel gives it
+# to one fixed process only.
+entry-display = []
 
 [dependencies]

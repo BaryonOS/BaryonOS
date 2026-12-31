@@ -57,6 +57,8 @@ pub fn usb_off(word: u64) -> Option<u8> {
 /// Why USB gives no input: the rule behind it, the reason, what to do, and the code.
 pub(crate) fn usb(reason: u8) -> [&'static str; 4] {
     let later = UI.usb_later();
+    // A start to try the desktop uses no disk, so U10 has no other reason there.
+    let kept_off = crate::shell::TRIAL || crate::shell::TRY;
     let (why, what, code) = match reason {
         1 => (UI.usb_u1_why(), UI.usb_u1_do(), "U1"),
         2 => (UI.usb_u2_why(), later, "U2"),
@@ -67,6 +69,7 @@ pub(crate) fn usb(reason: u8) -> [&'static str; 4] {
         7 => (UI.usb_u7_why(), UI.ins_off_and_on(), "U7"),
         8 => (UI.usb_u8_why(), later, "U8"),
         9 => (UI.usb_u9_why(), later, "U9"),
+        10 if kept_off => (UI.usb_trial_why(), "", "U10"),
         10 => (UI.usb_u10_why(), later, "U10"),
         11 => (UI.usb_u11_why(), later, "U11"),
         NOTHING_CONNECTED => (UI.no_input_found(), UI.no_input_connect(), ""),
@@ -74,6 +77,7 @@ pub(crate) fn usb(reason: u8) -> [&'static str; 4] {
     };
     // Not where the protection has nothing to do with it, or nobody knows.
     let rule = match reason {
+        10 if kept_off => "",
         1..=6 | 10 => UI.usb_rule(),
         _ => "",
     };

@@ -84,8 +84,10 @@ FAILURE_CASES = {
     "failure-alone": ([rpb.EMPTY_B, SKIPPED_A, rpb.EMPTY_R0, rpb.EMPTY_R1, *CASES["release"][1][1:]],
                       [b"RESTARTS=4:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=15", b"STOPPED:RESTART_LIMIT"], False),
     # The loader names every TPM class except the verified one, so exact lines without a class show a verified TPM.
-    # The first start made a second copy of the release (issue #1845), so both slots reach the limit.
-    "failure-tpm": ([SKIPPED_A, SKIPPED_B, rpb.EMPTY_R1, *rpb.FLOOR_1[:2], *CASES["recovery"][1][4:]],
+    # The first start made a second copy of the release (issue #1845), so both slots reach the limit. The damaged
+    # recovery image comes back from the inbox before that.
+    "failure-tpm": ([SKIPPED_A, SKIPPED_B, "BOOT:RECOVERY:0:REJECTED:DIGEST", rpb.EMPTY_R1, rpb.RESTORED,
+                     *rpb.FLOOR_1[:2], *CASES["recovery"][1][4:]],
                     [b"RESTARTS=0:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=15"], True),
 }
 
@@ -244,7 +246,7 @@ def failure_verdict(name: str, serial: bytes, tpm: str = "none") -> tuple[bool, 
                  for start in starts[:5]]
     if decisions[4] != ["BOOT:EBS_OK", *lines]:
         return False, f"loader lines {decisions[4]}"
-    release = [*rpb.CASES["enrolled"]["lines"]]
+    release = [rpb.EMPTY_B, rpb.COPIED_B, *rpb.FLOOR_1]
     if tpm != "none" and decisions[:4] != [release, *[["BOOT:EBS_OK", *rpb.FLOOR_1]] * 3]:
         return False, f"loader lines before the limit {decisions[:4]}"
     return net.evaluate_product("no-nic", starts[5], feature=FEATURE, tpm_option=tpm) if runs else (True, None)
@@ -307,6 +309,9 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
     if failure in REFUSED_PORTS:
         (directory / "wdat.bin").write_bytes(watchdog_table(REFUSED_PORTS[failure]))
         command += TABLE_OPTION
+    if failure == "failure":
+        command += [*intel_iommu_args(), "-device", "qemu-xhci,id=xhci,addr=0xa", "-device", "usb-kbd,bus=xhci.0",
+                    "-D", "trace.txt", "-trace", "usb_xhci_run", "-trace", "usb_xhci_stop"]
     if failure in ("display", TABLE_CASE) or usb:
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if disks is not None:
@@ -367,18 +372,27 @@ def failure_log(name: str, image: bytes) -> list[dict]:
     return entries
 
 
-def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine, **tpm) -> None:
+def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine, store: bytes | None = None,
+                **tpm) -> None:
     lines = CASES["release"][1] if name == "display" else FAILURE_CASES[name][0]
     after = boot(rpb.OUT / f"desktop-{name}", state, "empty", *machine, report, lines, failure=name, **tpm)
-    store = rpb.with_copies(state[0], [rpb.COPIED_B]) if name == "failure-tpm" else state[0]
-    if after[0] != store or rpb.floor_records(after[1]) != rpb.floor_records(state[1]):
+    if name == "failure":
+        # Four sessions fail. The kernel does not use its USB driver then, so the next start runs the controller
+        # without a stop before it. The firmware does stop it.
+        events = (rpb.OUT / f"desktop-{name}/trace.txt").read_text(encoding="ascii").split()
+        if sum(pair == ("usb_xhci_run",) * 2 for pair in zip(events, events[1:])) != 4:
+            raise ValueError(f"USB at a failure: {events}")
+    expected = store or state[0]
+    if name == "failure-tpm":
+        expected = rpb.with_copies(expected, [rpb.COPIED_B])
+    if after[0] != expected or rpb.floor_records(after[1]) != rpb.floor_records(state[1]):
         raise ValueError("a failing session changed the update store or the version floor")
     report["incidents"] = failure_log(name, (rpb.OUT / f"desktop-{name}/volume.img").read_bytes())
 
 
-def registered(state: tuple[bytes, bytes], tpm: Path) -> tuple[bytes, bytes]:
+def registered(state: tuple[bytes, bytes], tpm: Path, name: bytes | None = None) -> tuple[bytes, bytes]:
     """The computer as a finished installation leaves it: the firmware knows this TPM."""
-    name = tpm_seed.ek_name(*run_tpm.swtpm(), tpm)
+    name = name or tpm_seed.ek_name(*run_tpm.swtpm(), tpm)
     import run_installer_kernel as ik  # Here, because that runner takes `table_machine` from this one.
     return state[0], ik.posed(state[1], ik.record(ik.REGISTERED, ik.registered(name=name)))
 
@@ -386,9 +400,13 @@ def registered(state: tuple[bytes, bytes], tpm: Path) -> tuple[bytes, bytes]:
 def run_failure_tpm(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> None:
     swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
     before = report["tpm_before"] = tpm_seed.seed(*swtpm, tpm, "update-provisioned")
-    state = registered(state, tpm)
+    store = bytearray(state[0])
+    rpb.place(store, "recovery-inbox", "d2")
+    worn = bytearray(store)
+    rpb.ru.mutate(worn, [("flip_image", "recovery-0", 1000)])
+    state = registered((bytes(worn), state[1]), tpm)
     with run_tpm.backend(report, tpm) as control:
-        run_failure(report, "failure-tpm", state, env, *machine, control=control)
+        run_failure(report, "failure-tpm", state, env, *machine, store=bytes(store), control=control)
     after = report["tpm"] = tpm_seed.snapshot(*swtpm, tpm)
     # The restart limit hides a release for one start; a rejection would be a record here.
     changed = [index for index in ("trial", "confirm", "floor", "gen") if after[index] != before[index]]

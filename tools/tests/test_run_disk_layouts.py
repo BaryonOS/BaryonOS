@@ -292,7 +292,8 @@ class VerdictTests(unittest.TestCase):
         return dict(
             loader=layouts.desktop.CASES["release"][1] if not reason else ["another start"],
             refusals=[f"BOOT:DISK:REJECTED:{reason}"] if reason and ends else [],
-            kernel=marks + (["WINDOW:CASE:PASS", "POWER:S5:WRITE"] if ends else []),
+            kernel=marks + (["WINDOW:CASE:PASS", *["NVME:STOPPED"] * ("NVME:INSTALLED" in marks), "POWER:S5:WRITE"]
+                            if ends else []),
             acks=[dict(count=1, object=0, length=6)] if target else [], status="shutdown" if ends else None,
             changed=[target] if target else [], written=[target] if target else [])
 

@@ -300,6 +300,11 @@ pub trait AuthBroker {
     fn recovery_copy(&self) -> bool {
         false
     }
+    /// Whether the security chip only has the older kind of key, so that the password matters
+    /// more.
+    fn older_chip(&self) -> bool {
+        false
+    }
     /// Whether this start is for a new password with the recovery key. Nobody can sign in
     /// then either.
     fn recovery_start(&self) -> bool {

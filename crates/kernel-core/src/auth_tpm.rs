@@ -14,6 +14,10 @@ use crate::auth_signal::Holder;
 /// 10 s at 100 Hz, from the submit to the collected reply.
 pub const TOTAL_TICKS: u64 = 1_000;
 
+/// 50 ms before a command that the TPM did not start is sent again. A hundred quick repeats can
+/// be over before a TPM that spares its memory accepts a write.
+pub const AGAIN_TICKS: u64 = 5;
+
 /// The values are those of the kernel's call errors (`capability_core::Error`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i64)]
@@ -118,6 +122,8 @@ pub struct AuthTpm {
     signed_in: bool,
     operation: Option<Operation>,
     polled: Option<u64>,
+    /// No look at the TPM before this tick, unless the operation must stop.
+    again: u64,
 }
 
 impl AuthTpm {
@@ -129,6 +135,7 @@ impl AuthTpm {
             signed_in: false,
             operation: None,
             polled: None,
+            again: 0,
         }
     }
 
@@ -307,7 +314,12 @@ impl AuthTpm {
     /// Whether to look at the TPM now: once per tick, not at every selection
     /// of a process, because one look takes many slow device accesses.
     pub fn due(&mut self, now: u64) -> bool {
-        self.polled.replace(now) != Some(now)
+        (now >= self.again || self.stop()) && self.polled.replace(now) != Some(now)
+    }
+
+    /// The TPM asked for the last command again.
+    pub fn pause(&mut self, now: u64) {
+        self.again = now.saturating_add(AGAIN_TICKS);
     }
 
     /// The running operation must send nothing more than its flushes.
@@ -864,6 +876,18 @@ mod tests {
         m.supervise(TOTAL_TICKS - 1);
         assert_eq!(m.collect(AUTH, TOTAL_TICKS - 1), 0);
         assert_eq!(TOTAL_TICKS, 1_000);
+    }
+
+    #[test]
+    fn a_command_that_the_tpm_did_not_start_waits_before_it_goes_again() {
+        let mut m = Machine::running();
+        m.tpm.pause(10);
+        assert!((10..15).all(|now| !m.tpm.due(now)));
+        assert!(m.tpm.due(15) && !m.tpm.due(15));
+        // Only the flushes are left after the deadline: they do not wait.
+        m.tpm.pause(TOTAL_TICKS);
+        m.supervise(TOTAL_TICKS);
+        assert!(m.tpm.stop() && m.tpm.due(TOTAL_TICKS));
     }
 
     #[test]

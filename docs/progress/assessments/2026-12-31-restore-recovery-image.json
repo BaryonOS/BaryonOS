@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "e004f23682aee98da5b8d888d34b60db89c19029",
+  "branch": "claude/project-thread-ag8g81",
+  "task": "The loader restores a missing recovery image from the signed inbox (#2276)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A computer that lost its recovery image gets it back from the signed inbox at an ordinary start. Tried in QEMU with an emulated TPM and TEST keys only. B03 stays open: no physical computer, no product keys, and the flush of the kernel before CONFIRM (item 11) is not built."
+}

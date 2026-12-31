@@ -150,6 +150,13 @@ pub fn refuse() {
     STATE.store(LOST, Ordering::Release);
 }
 
+/// Where USB is kept off: a USB controller still reaches memory, so the disk stays closed.
+#[cfg(feature = "usb-kept-off")]
+pub fn usb_not_off() {
+    serial::write(b"IOMMU:DISK:USB:NOT_OFF\n");
+    STATE.store(LOST, Ordering::Release);
+}
+
 /// Whether this start closed the other bridges. The disk needs that before its first entry.
 pub fn others_closed() -> bool {
     CLOSED.load(Ordering::Acquire)
