@@ -1153,21 +1153,25 @@ impl<'a, T: Transport> Document<'a, T> {
         let Some(session) = self.session.as_mut() else {
             return;
         };
-        let result = session.read_new(|bytes| -> Result<(), Result<Review, Notice>> {
-            Err(read(bytes)
-                .and_then(|stored| Review::new(bytes, stored, own).ok_or(Notice::TooLarge)))
+        let review = &mut self.review;
+        let result = session.read_new(|bytes| -> Result<(), Option<Notice>> {
+            let stored = read(bytes)?;
+            *review = Some(Review::new(bytes, stored, own).ok_or(Notice::TooLarge)?);
+            // Not accepted: the newer version is only looked at.
+            Err(None)
         });
         match result {
             Ok(Ok(())) => {}
-            Ok(Err(Ok(mut review))) => {
-                review.again = again;
-                self.review = Some(review);
+            Ok(Err(None)) => {
+                if let Some(review) = &mut self.review {
+                    review.again = again;
+                }
                 if again.is_some() {
                     self.focus = Action::Again;
                 }
             }
             // The cells stay, and saving them stays a conflict.
-            Ok(Err(Err(notice))) => self.notice = Some(notice),
+            Ok(Err(Some(notice))) => self.notice = Some(notice),
             Err(error) => self.failed(error),
         }
     }
