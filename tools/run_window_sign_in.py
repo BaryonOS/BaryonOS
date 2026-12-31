@@ -843,6 +843,10 @@ class NewerVolume(Look):
             raise RuntimeError("no table copy has a sealed header")
         return bytes(sectors)
 
+    def lists(self):
+        replies = re.findall(rb"SIGN_IN:REPLY_STATUS:0*(\d+)\r?\n", self.serial)
+        return sum(int(reply) // 256 % 256 == LIST for reply in replies)
+
     def steps(self):
         yield self.at(LOCK, USERS)
         if self.page == LOCK:
@@ -850,7 +854,9 @@ class NewerVolume(Look):
         yield self.at(USERS)
         yield from self.look("a volume of a newer version")
         self.told(LIST, UNAVAILABLE, NEWER)
+        lists = self.lists()
         self.press("ret")  # Read again, the only choice beside Back.
+        yield lambda: self.lists() > lists
         yield from self.look("a volume of a newer version read again")
         self.told(LIST, UNAVAILABLE, NEWER)
         if self.page != USERS:
