@@ -296,6 +296,12 @@ class Second(First):
         yield self.at(LOCK)
 
 
+class AfterPreview(Second):
+    """Long after the last day of any preview: the same disk starts, takes the password and opens the
+    desktop, because no date may lock a person out (D-8)."""
+    clock = "2099-06-30T12:00:00"
+
+
 class Reopen(Second):
     """An ended app starts again only while somebody is signed in. A person cannot ask from the lock page, so the
     kernel raises its epoch behind an open desktop: init still takes the session for open, and the kernel must refuse."""
@@ -780,6 +786,8 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if person is Physical:
         command[command.index("-cpu") + 1] += ",-hypervisor"
+    if clock := getattr(person, "clock", None):
+        command += ["-rtc", f"base={clock}"]
     if processor := getattr(person, "processor", None):
         # The sources of a computer: no random device, and the instructions of the processor.
         net.as_computer(command, processor)
@@ -906,6 +914,7 @@ CASES = {
     "computer-tpm-only": (NoProcessorSource,),
     "computer-tpm-repeats": (RepeatedTpm,),
     "reopen": (First, Reopen),
+    "after-preview": (First, AfterPreview),
     "ended-making": (EndedMaking, After),
     "ended-shown": (EndedShown, First),
     "ended-saving": (EndedSaving, After),
