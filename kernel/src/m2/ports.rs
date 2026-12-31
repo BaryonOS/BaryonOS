@@ -150,8 +150,8 @@ pub fn refuse() {
     STATE.store(LOST, Ordering::Release);
 }
 
-/// In a trial installation: a USB controller still reaches memory, so the disk stays closed.
-#[cfg(feature = "trial-installation")]
+/// Where USB is kept off: a USB controller still reaches memory, so the disk stays closed.
+#[cfg(feature = "usb-kept-off")]
 pub fn usb_not_off() {
     serial::write(b"IOMMU:DISK:USB:NOT_OFF\n");
     STATE.store(LOST, Ordering::Release);

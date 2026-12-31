@@ -615,6 +615,7 @@ fn run() -> ! {
     scene.initialize_backing(backing);
     scene.shell.hold();
     scene.shell.set_clock(wall_clock());
+    scene.shell.propose_language(boot.firmware_language);
     if let Some(link) = boot.settings {
         scene
             .shell

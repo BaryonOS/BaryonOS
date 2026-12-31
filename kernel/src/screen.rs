@@ -20,13 +20,27 @@ const _: () = assert!(FRAMEBUFFER_WINDOW + MAX_PICTURE <= 1 << 30);
 
 /// Room for the markers of the start and 1024 functions of 45 bytes.
 const LOG: usize = 64 * 1024;
-const TITLE: &[u8] = b"Baryon OS hardware inventory";
-const BUSY_TEXT: &[u8] =
-    b"Busy. If this stays longer than two minutes: take a photo, then turn the computer off.";
-const DONE: &[u8] =
-    b"Complete. Nothing was written to a disk. Take a photo, then turn the computer off.";
-const STOPPED: &[u8] =
-    b"Stopped early. Nothing was written to a disk. Take a photo, then turn the computer off.";
+#[cfg(not(feature = "native-nvme-look"))]
+mod text {
+    pub const TITLE: &[u8] = b"Baryon OS hardware inventory";
+    pub const BUSY: &[u8] =
+        b"Busy. If this stays longer than two minutes: take a photo, then turn the computer off.";
+    pub const DONE: &[u8] =
+        b"Complete. Nothing was written to a disk. Take a photo, then turn the computer off.";
+    pub const STOPPED: &[u8] =
+        b"Stopped early. Nothing was written to a disk. Take a photo, then turn the computer off.";
+}
+#[cfg(feature = "native-nvme-look")]
+mod text {
+    pub const TITLE: &[u8] = b"Baryon OS first look at the disk";
+    pub const BUSY: &[u8] =
+        b"Busy. If a step takes longer than it says: take a photo, then hold the power button.";
+    pub const DONE: &[u8] =
+        b"Complete. This program sent no write command. Take a photo, then hold the power button.";
+    pub const STOPPED: &[u8] =
+        b"Stopped. This program sent no write command. Take a photo, then hold the power button.";
+}
+use text::{BUSY as BUSY_TEXT, DONE, STOPPED, TITLE};
 const REFUSED: &[u8] = b"This display cannot show the result. Only the serial port gets it.";
 const TOO_SMALL: &[u8] =
     b"This screen is too small: the rows just before the last one are not shown.";
@@ -67,6 +81,14 @@ fn with(action: impl FnOnce(&mut State)) {
 
 fn shown() -> bool {
     WINDOW.load(Relaxed) != 0
+}
+
+/// Where the firmware put the picture. Zero: there is none.
+#[cfg(feature = "native-nvme-look")]
+pub fn base() -> u64 {
+    let mut base = 0;
+    with(|state| base = state.picture.map_or(0, |picture| picture.base));
+    base
 }
 
 /// Whether the run can do without the serial port: there is a picture, or that is not known yet.

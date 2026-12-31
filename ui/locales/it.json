@@ -1629,8 +1629,8 @@
    "status": "ai-verified"
   },
   "guest_no_keys": {
-   "text": "Ospite VM pubblico · nessuna chiave personale",
-   "source": "23a5584e",
+   "text": "Ospite · nessuna chiave personale",
+   "source": "9792829a",
    "status": "ai-verified"
   },
   "local_profile": {
@@ -1644,13 +1644,13 @@
    "status": "ai-verified"
   },
   "public_session": {
-   "text": "Sessione di test VM pubblica",
-   "source": "0d7836bd",
+   "text": "Sessione senza account",
+   "source": "24d6a857",
    "status": "ai-verified"
   },
   "guest_entry": {
-   "text": "Ospite VM · sessione di test pubblica",
-   "source": "227f33c9",
+   "text": "Ospite · sessione senza account",
+   "source": "6cbc3554",
    "status": "ai-verified"
   },
   "no_linked_user": {
@@ -2404,8 +2404,8 @@
    "status": "ai-verified"
   },
   "cover_preview": {
-   "text": "Copri schermo · Anteprima VM",
-   "source": "e4a25ef5",
+   "text": "Copri schermo · nessun blocco",
+   "source": "90cdd0b9",
    "status": "ai-verified"
   },
   "back_desktop": {
@@ -3188,6 +3188,21 @@
    "source": "cf15ce4a",
    "status": "ai-verified"
   },
+  "trial_notice": {
+   "text": "Prova: non protetta, niente file personali",
+   "source": "b4633f0d",
+   "status": "ai-verified"
+  },
+  "trial_notice_short": {
+   "text": "Prova insicura",
+   "source": "339355b3",
+   "status": "ai-verified"
+  },
+  "usb_trial_why": {
+   "text": "L'USB resta disattivato in questa installazione di prova.",
+   "source": "9871f2bc",
+   "status": "ai-verified"
+  },
   "try_nothing_kept_short": {
    "text": "Non resta nulla",
    "source": "8204768d",
@@ -3688,6 +3703,36 @@
    "source": "e185e7f4",
    "status": "ai-verified"
   },
+  "ins_licence": {
+   "text": "Licenza",
+   "source": "f3ec8e88",
+   "status": "ai-verified"
+  },
+  "ins_licence_draft": {
+   "text": "Questa è una bozza in inglese. Il testo definitivo non è ancora pronto.",
+   "source": "2a66f469",
+   "status": "ai-verified"
+  },
+  "ins_accept": {
+   "text": "Accetta",
+   "source": "89713b9c",
+   "status": "ai-verified"
+  },
+  "ins_decline": {
+   "text": "Rifiuta e spegni",
+   "source": "4adf1612",
+   "status": "ai-verified"
+  },
+  "ins_page_later": {
+   "text": "Pagina successiva",
+   "source": "c08ac736",
+   "status": "ai-verified"
+  },
+  "ins_page_earlier": {
+   "text": "Pagina precedente",
+   "source": "1208ec01",
+   "status": "ai-verified"
+  },
   "ins_place": {
    "text": "Dove",
    "source": "1daaa38f",
@@ -3979,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Il chip di sicurezza è troppo vecchio. Non può creare il tipo di chiave di cui Baryon OS ha bisogno (P-384).",
-   "source": "cd9faad3",
+   "text": "Il chip di sicurezza non crea alcun tipo di chiave che Baryon OS possa usare (P-384 o RSA-2048), oppure le sue risposte non concordano.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -3991,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Il chip di sicurezza (TPM) è bloccato dopo tentativi errati, oppure non limita abbastanza i tentativi errati.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Installa il firmware più recente per il chip di sicurezza (TPM) del produttore di questo computer, con il sistema che c'è ora. Poi avvia di nuovo il computer da questo disco.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Il chip di sicurezza (TPM) crea chiavi che possono essere violate. È un difetto noto che un firmware più recente corregge (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Il chip di sicurezza è meno recente. Scegli una password lunga.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {
@@ -4901,6 +4961,71 @@
   "help_report_file": {
    "text": "Non puoi ancora salvare un'esportazione in un file.",
    "source": "1c4f7035",
+   "status": "ai-verified"
+  },
+  "place_ask": {
+   "text": "Dove usi questo computer?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "Per avere l'ora giusta sull'orologio.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "Città o Paese",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Scegli più tardi",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Ancora nessun luogo: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Nessun risultato. Prova una città più grande.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "È corretto?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Questo orologio non è regolato. Regolalo nelle impostazioni proprie del computer.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "Che ore sono adesso?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Guarda un altro orologio.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Ora, per esempio 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "Questa non è un'ora. Scrivila così: 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Altre",
+   "source": "d47d7cb0",
    "status": "ai-verified"
   },
   "language_name": {

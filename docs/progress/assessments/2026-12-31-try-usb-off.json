@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "a02c3c0f3d489f56a77c764eb66e74c21fc0a249",
+  "branch": "claude/project-thread-ag8g81",
+  "task": "A start that tries the desktop with USB kept off (#2398, #667)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A start without a disk shows whether the keyboard works outside USB, and the disk closes when the USB controller that is kept off moves again. Both were tried in QEMU only; no physical computer was started."
+}

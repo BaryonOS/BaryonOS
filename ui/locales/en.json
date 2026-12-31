@@ -2588,11 +2588,13 @@
   },
   "ins_accept": {
    "text": "Accept",
-   "context": "Button: agree to the licence"
+   "context": "Button: agree to the licence",
+   "critical": true
   },
   "ins_decline": {
    "text": "Decline and shut down",
-   "context": "Button: do not agree to the licence; nothing is installed"
+   "context": "Button: do not agree to the licence; nothing is installed",
+   "critical": true
   },
   "ins_page_later": {
    "text": "Next page",
@@ -2848,7 +2850,7 @@
    "context": "Installer, when nothing can be installed"
   },
   "ins_c7_why": {
-   "text": "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).",
+   "text": "The security chip makes no kind of key that Baryon OS can use (P-384 or RSA-2048), or its answers do not agree.",
    "context": "Installer, when nothing can be installed"
   },
   "ins_c8_do": {
@@ -2858,6 +2860,18 @@
   "ins_c8_why": {
    "text": "The security chip (TPM) is locked after wrong attempts, or it does not limit wrong attempts enough.",
    "context": "Installer, when nothing can be installed"
+  },
+  "ins_c9_do": {
+   "text": "Install the newest firmware for the security chip (TPM) from the maker of this computer, with the system that is on it now. Then start this drive again.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c9_why": {
+   "text": "The security chip (TPM) makes keys that can be broken. This is a known fault that newer firmware repairs (CVE-2017-15361).",
+   "context": "Installer, when nothing can be installed"
+  },
+  "older_chip": {
+   "text": "This computer has an older security chip. Choose a long password.",
+   "context": "First use, above the fields for a new password"
   },
   "ins_d1_do": {
    "text": "Check that the drive is connected. Shut down before opening the computer. Baryon OS may not support this drive yet.",
@@ -3627,6 +3641,55 @@
   },
   "help_report_file": {
    "text": "You cannot save an export to a file yet."
+  },
+  "place_ask": {
+   "text": "Where do you use this computer?",
+   "context": "Heading in the first setup"
+  },
+  "place_why": {
+   "text": "For the right time on the clock."
+  },
+  "place_search": {
+   "text": "Town or country",
+   "context": "Name of the search field for the time zone, also shown in the empty field"
+  },
+  "place_later": {
+   "text": "Decide later",
+   "context": "Button: go on without a place"
+  },
+  "place_none": {
+   "text": "No place yet: UTC",
+   "context": "Row in the first setup when no place is chosen; the clock then shows universal time"
+  },
+  "place_unknown": {
+   "text": "Nothing found. Try a larger town.",
+   "context": "One line: at most 50 characters"
+  },
+  "setup_check": {
+   "text": "Is this right?",
+   "context": "Heading above the time, the place and the language that were chosen"
+  },
+  "clock_unset": {
+   "text": "This clock is not set. Set it in the computer's own settings.",
+   "context": "The clock of the computer has no date; its own settings are those before Baryon OS starts"
+  },
+  "time_ask": {
+   "text": "What time is it now?",
+   "context": "Heading in the first setup; the person looks at another clock"
+  },
+  "time_look": {
+   "text": "Look at another clock."
+  },
+  "time_type": {
+   "text": "Time, such as 14:30",
+   "context": "Name of the field for the time, also shown in the empty field"
+  },
+  "time_unknown": {
+   "text": "That is not a time. Type it like 14:30."
+  },
+  "more_languages": {
+   "text": "More",
+   "context": "Last button of a list of languages: shows the next ones"
   },
   "language_name": {
    "text": "English",

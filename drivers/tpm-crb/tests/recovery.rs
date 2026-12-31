@@ -622,7 +622,7 @@ fn an_epoch_number_names_one_of_eight_indices_in_every_command() {
             assert_eq!(indices(op, number, areas), expected, "{op:?} {number}");
         }
         for number in EPOCHS..=u8::MAX {
-            for mut exchange in [Exchange::new(op), Exchange::keyed(op)] {
+            for mut exchange in [Exchange::new(op), Exchange::keyed(op, &[])] {
                 fill(&mut exchange, areas, number);
                 assert_eq!(exchange.start(), Err(Error::Input), "{op:?} {number}");
             }

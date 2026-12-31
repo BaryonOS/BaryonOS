@@ -2197,6 +2197,8 @@ pub(super) fn poll(s: &mut State) {
         unsafe { core::arch::asm!("cli", options(nomem, nostack)) };
         #[cfg(feature = "automatic-reset")]
         crate::m2::session::end(boot_protocol::session::State::Ordered, b"");
+        #[cfg(feature = "native-window-session-net")]
+        super::m5::stop_nvme(r.restart_intent);
         if r.restart_intent {
             crate::m2::power::reset();
         }

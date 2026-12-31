@@ -1147,15 +1147,8 @@ fn summer_time_starts_and_ends_on_the_last_sundays() {
 }
 
 #[test]
-fn the_language_decides_until_somebody_chooses_a_zone() {
-    let usual = |code| Zone::None.or_usual(Language::from_code(code).unwrap());
-    assert_eq!(Zone::None.or_usual(Language::NONE), Zone::Utc);
-    assert_eq!(usual("en"), Zone::Utc);
-    assert_eq!(usual("nl"), Zone::Central);
-    assert_eq!(usual("pt"), Zone::Western);
-    assert_eq!(usual("fi"), Zone::Eastern);
-    let dutch = Language::from_code("nl").unwrap();
-    assert_eq!(Zone::Utc.or_usual(dutch), Zone::Utc);
+fn without_a_choice_the_clock_shows_universal_time() {
+    assert_eq!(Zone::None.offset(1_782_862_200), 0);
     // The choice goes round, and never back to nobody's choice.
     let mut zone = Zone::Utc;
     for _ in 0..5 {

@@ -22,6 +22,7 @@ from evidence_paths import build_reference, report_error
 import run_installer_kernel as ik
 import run_product_boot as rpb
 import run_tpm
+from run_window_sign_in import relay
 import tpm_seed
 import install_order
 from volatile_disk import VolatileDisk
@@ -149,6 +150,8 @@ STOPS = {
     "no-mark": (lambda ek: pending(), "update-provisioned", REQUEST, 5),
     "more-records": (lambda ek: pending(marked=1), "lrec-written", REQUEST, 5),
     "no-tpm": (lambda ek: pending(), None, REQUEST, 6),
+    # Someone on the wires of the TPM hides P-384, so that the loader takes the weaker key.
+    "hidden-p384": (lambda ek: pending(), "fresh", REQUEST, 6),
     "bad-floor": (lambda ek: pending() + ik.record(rpb.FLOOR_NAME, struct.pack("<Q", 1), 7), "fresh", REQUEST, 1),
     "taken-index": (lambda ek: pending(marked=1), "trial-taken", REQUEST, 5),
 }
@@ -157,18 +160,25 @@ LATER = {
     "again": ((*NORMAL,), 33),
     "tpm-cleared": (("BOOT:TPM:ANCHOR_LOST", "BOOT:FAIL:TPM_ANCHOR", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), 33),
     "tpm-replaced": (("BOOT:FAIL:TPM_IDENTITY", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), 33),
+    # The TPM got P-384 with a new firmware: the key of the registration stays.
+    "older-key": (NORMAL, 33),
+    # Another system took the RSA key out of the TPM.
+    "older-key-gone": (NORMAL, 33),
+    # The same for a registration from when the TPM had P-384 without SHA-384.
+    "sha256-key": (NORMAL, 33),
     "tpm-off": (("BOOT:TPM:ABSENT:ENROLLED", *NORMAL), 33),
     "registered-lost": (("BOOT:FAIL:TPM_UNENROLLED", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), 33),
 }
 RECOVERY = {"recovery-old": (1, 1), "recovery-floor-2": (2, 2),
             "recovery-floor-3": (3, 3), "recovery-below-3": (3, 2)}
 CONFIRM = ("recovery-cut-before-confirm", "recovery-cut-in-confirm", "recovery-cut-after-confirm")
-CASES = [*RECOVERY, "new", "marked", "taken-probe", *(f"cut-{n}" for n in range(1, WRITES + 1)), "lost",
+CASES = [*RECOVERY, "new", "no-sha384", "marked", "taken-probe", *(f"cut-{n}" for n in range(1, WRITES + 1)), "lost",
          "recovery-read-manifest", "recovery-read-image", *CONFIRM, "full-store", "no-pending", "enroll-file", *STOPS, *LATER]
 
 
 class Computer:
     """One disk, one firmware and one TPM, over several starts."""
+    between = None  # Someone on the wires of the TPM.
 
     def __init__(self, name: str, env: dict, qemu: str, template: bytes, report: dict):
         self.name, self.env, self.qemu, self.report = name, env, qemu, report
@@ -223,7 +233,10 @@ class Computer:
                 f"image.log.driver=file,image.log.filename={log.resolve()}")
         if disk is not None:
             options["store"] = disk.drive()
-        with run_tpm.backend(found, self.tpm) if self.tpm else nullcontext() as control, disk or nullcontext():
+        with run_tpm.backend(found, self.tpm) if self.tpm else nullcontext() as control, \
+                relay(control, self.between) if self.between else nullcontext(), disk or nullcontext():
+            if self.between:
+                control = control.with_name("relay.sock")
             found.update(rpb.boot(self.name, loader, self.state, self.qemu, self.env, control, rng=True, cut=cut,
                                   enrollment=self.enrollment, **options))
         if read_fault is not None:
@@ -327,7 +340,11 @@ def run(name: str, computer: Computer) -> None:
         else:
             tpm_seed.seed(*run_tpm.swtpm(), computer.tpm, seed)
         computer.pose(records(computer.ek), request)
-        computer.unchanged(35, f"BOOT:REGISTRATION:STOPPED:{reason}", "BOOT:FAIL:REGISTRATION")
+        said = [f"BOOT:REGISTRATION:STOPPED:{reason}", "BOOT:FAIL:REGISTRATION"]
+        if name == "hidden-p384":
+            computer.between = run_tpm.OlderTpm("hidden")
+            said.append("BOOT:REGISTRATION:TPM:PROOF:HIDDEN:0000000000000000")
+        computer.unchanged(35, *said)
         return
     if name in ("no-pending", "enroll-file"):
         # A copy of a new disk, or missing state: it never registers. Nor with a valid ENROLL for this very TPM.
@@ -354,6 +371,10 @@ def run(name: str, computer: Computer) -> None:
     if name == "taken-probe":
         # Only a medium uses that number for a moment: the first start goes on and leaves the index there.
         tpm_seed.seed(*run_tpm.swtpm(), computer.tpm, "probe-taken")
+    if name == "no-sha384":
+        # The loader takes the P-384 key with SHA-256.
+        computer.ek = tpm_seed.sha256_curve(*run_tpm.swtpm(), computer.tpm)
+        computer.between = run_tpm.OlderTpm("sha384")
     computer.pose(pending(minimum=computer.minimum, marked=int(name == "marked")), REQUEST)
     if name in ("recovery-read-manifest", "recovery-read-image"):
         computer.start(37, "BOOT:CUT", loader="cut", cut=";P", recovery="whole")
@@ -418,9 +439,23 @@ def run(name: str, computer: Computer) -> None:
             computer.tpm = None
         elif name == "registered-lost":
             computer.pose(ik.record(rpb.FLOOR_NAME, struct.pack("<Q", 1)), REQUEST)
+        elif name == "sha256-key":
+            ek = tpm_seed.sha256_curve(*run_tpm.swtpm(), computer.tpm)
+            computer.pose(ik.record(rpb.FLOOR_NAME, struct.pack("<Q", 1)) + known(ek), REQUEST)
+        elif name.startswith("older-key"):
+            ek, _ = tpm_seed.rsa_ek(*run_tpm.swtpm(), computer.tpm)
+            computer.pose(ik.record(rpb.FLOOR_NAME, struct.pack("<Q", 1)) + known(ek), REQUEST)
+            computer.start(33, *NORMAL)
+            if not tpm_seed.rsa_ek(*run_tpm.swtpm(), computer.tpm, remove=name.endswith("gone"))[1]:
+                raise ValueError("the TPM does not keep its RSA key")
         said, code = LATER[name]
-        if "BOOT:REGISTRATION" in computer.unchanged(code, *said):
+        text = computer.unchanged(code, *said)
+        if "BOOT:REGISTRATION" in text:
             raise ValueError("a finished registration was started again")
+        if ("Preparing the security chip." in text) != (name == "older-key-gone"):
+            raise ValueError("the screen asks for patience at the wrong time, or not at all")
+        if name == "older-key-gone" and not tpm_seed.rsa_ek(*run_tpm.swtpm(), computer.tpm)[1]:
+            raise ValueError("the RSA key did not come back")
 
 
 def main() -> int:

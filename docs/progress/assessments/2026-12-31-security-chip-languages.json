@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "473b960932080e74b9b2d6af5d70be4cb1165ce5",
+  "branch": "claude/project-thread-d6eqxx",
+  "task": "Translate the four texts about security chips that cannot be used or are of an older kind",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Four texts exist in all 24 languages. A second language model assessed them, with back-translations of the critical ones; no person has reviewed them. The installer pages were drawn in every language on the host. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

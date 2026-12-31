@@ -38,7 +38,7 @@ const STEPS: usize = 4;
 
 /// Why there is no USB. The number is on the serial line. A number never changes its meaning.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Error {
+pub(super) enum Error {
     /// There is no controller.
     None = 1,
     Pci,
@@ -209,7 +209,7 @@ fn no_memory(address: PciAddress) -> Result<(), Error> {
 }
 
 /// The same for every controller but this one.
-fn controllers_off(except: Option<PciAddress>) -> Result<(), Error> {
+pub(super) fn controllers_off(except: Option<PciAddress>) -> Result<(), Error> {
     let mut off = Ok(());
     pci_core::inventory(&mut Pci, |found| {
         if nieuw_os_xhci::is_controller(&found) && Some(found.address) != except {
@@ -268,7 +268,7 @@ fn containment(
         if disk.is_some_and(|disk| disk.bridged || bridge.is_some()) {
             return Err(Error::Disk);
         }
-        #[cfg(feature = "framebuffer")]
+        #[cfg(any(feature = "framebuffer", feature = "firmware-screen"))]
         if picture_needs(discovery, None)? {
             return Err(Error::Picture);
         }
@@ -284,7 +284,7 @@ fn containment(
             return Err(Error::Disk);
         }
     }
-    #[cfg(feature = "framebuffer")]
+    #[cfg(any(feature = "framebuffer", feature = "firmware-screen"))]
     if picture_needs(discovery, Some(unit))? {
         return Err(Error::Picture);
     }
@@ -346,19 +346,23 @@ impl PciConfigAccess for Emulated {
 }
 
 /// Whether the unit of the disk would stop the picture. Doubt is a yes.
-#[cfg(all(feature = "framebuffer", feature = "nvme-disk"))]
+#[cfg(all(
+    any(feature = "framebuffer", feature = "firmware-screen"),
+    feature = "nvme-disk"
+))]
 pub(super) fn stops_picture(
     discovery: &Discovery,
     disk: PciAddress,
     bridge: Option<[u8; 2]>,
+    released: Option<[u8; 2]>,
 ) -> Result<bool, iommu::Error> {
     let id = u16::from(disk.bus) << 8 | u16::from(disk.device << 3 | disk.function);
     let unit = if discovery.native_amd_unit(id).is_some() {
         None
     } else {
         let unit = match bridge {
-            Some(bridge) => discovery.intel_unit_behind(bridge, released()),
-            None => discovery.intel_unit(disk.device, disk.function, released()),
+            Some(bridge) => discovery.intel_unit_behind(bridge, released),
+            None => discovery.intel_unit(disk.device, disk.function, released),
         };
         Some(unit.map_err(|_| iommu::Error::Inventory)?)
     };
@@ -368,13 +372,16 @@ pub(super) fn stops_picture(
 /// Whether the picture can come from memory through this unit, which then stops it. A card
 /// that has the picture in its own memory does not read it through the unit. `None`: every
 /// device is behind it.
-#[cfg(feature = "framebuffer")]
+#[cfg(any(feature = "framebuffer", feature = "firmware-screen"))]
 fn picture_needs(
     discovery: &Discovery,
     unit: Option<&boot_protocol::acpi::DmarUnit>,
 ) -> Result<bool, Error> {
     const INTEL: u16 = 0x8086;
+    #[cfg(feature = "framebuffer")]
     let picture = crate::framebuffer::descriptor().base;
+    #[cfg(not(feature = "framebuffer"))]
+    let picture = crate::screen::base();
     if picture == 0 {
         return Ok(false);
     }
@@ -817,12 +824,25 @@ pub(super) fn missing() -> u8 {
 pub(super) fn off() -> Option<u8> {
     Some(SUPPORT.load(Ordering::Relaxed)).filter(|code| *code != NOT_SAID)
 }
-/// Before the computer turns off or restarts.
+/// Before the computer turns off or restarts: the controller stops, at most 1 s, and then loses
+/// its access to memory, also when it did not stop. After a failure of the kernel only that last
+/// step remains: the failure can come from this driver.
 #[cfg(all(feature = "usb-input", not(feature = "native-nvme-probe")))]
 pub(super) fn quiet() {
-    if let Some(live) = live() {
-        let _ = live.route.set_bus_mastering(&mut Pci, false);
+    let Some(live) = live() else { return };
+    #[cfg(feature = "automatic-reset")]
+    let failed = super::session::resetting();
+    #[cfg(not(feature = "automatic-reset"))]
+    let failed = false;
+    if live.state == State::Run && !failed {
+        if let Some(clock) = super::clock::Clock::calibrate() {
+            live.stop(clock.now());
+            while live.controller.poll_stop(clock.now()) == Ok(false) {
+                core::hint::spin_loop();
+            }
+        }
     }
+    let _ = live.route.set_bus_mastering(&mut Pci, false);
 }
 
 /// Prepares the first controller that an IOMMU contains, with bus mastering still off. No
@@ -845,7 +865,7 @@ fn start(
     }
     let prepared = prepare(discovery, last_bus, disk, map, frames, paging, event_page);
     let off = controllers_off(None);
-    #[cfg(all(feature = "trial-installation", feature = "nvme-disk"))]
+    #[cfg(all(feature = "usb-kept-off", feature = "nvme-disk"))]
     if off.is_err() {
         super::ports::usb_not_off();
     }
@@ -940,14 +960,35 @@ struct Owner {
     bytes: u64,
     takeover: Takeover,
 }
+impl Owner {
+    /// The controller has no access to memory.
+    fn silent(&self) -> bool {
+        Pci.read_u32(self.address, COMMAND)
+            .is_ok_and(|command| command & u32::from(BUS_MASTER) == 0)
+    }
+}
 static mut OWNER: Option<Owner> = None;
 /// The address of the registers behind the window, and the power of two of their size.
 static MAPPED: AtomicU64 = AtomicU64::new(0);
 /// The controller has an entry of its own in the unit, or had one: it is then denied.
 static CONTAINED: AtomicBool = AtomicBool::new(false);
-/// The trial installation never starts USB: the kernel takes the controller from the firmware,
-/// stops it and leaves it like that, with or without a disk.
-const KEPT_OFF: bool = cfg!(feature = "trial-installation");
+/// The trial installation and one start to try the desktop never start USB: the kernel takes the
+/// controller from the firmware, stops it and leaves it like that, with or without a disk.
+const KEPT_OFF: bool = cfg!(feature = "usb-kept-off");
+/// The controller that the kernel keeps off stands still. This gives no right to the disk: it only
+/// closes it. So it says nothing about memory that is reserved for the controller, as `rely` does.
+static WATCHED: AtomicBool = AtomicBool::new(false);
+
+/// The controller that the kernel keeps off moves again, or the firmware has it again.
+fn moves_again() -> bool {
+    WATCHED.load(Ordering::Acquire)
+        && !owner().is_some_and(|owner| {
+            let memory = Memory::new(owner.bytes);
+            owner.silent()
+                && owner.takeover.stands_still(&memory)
+                && !owner.takeover.back_at_firmware(&memory)
+        })
+}
 
 fn owner() -> Option<&'static Owner> {
     // SAFETY: Only `claim` writes it, before M3, and then nobody holds a reference.
@@ -981,25 +1022,8 @@ pub(super) fn release(
     let Some(function) = discovery.reserved_beside(disk.root, disk.bridged) else {
         return;
     };
-    let mut take = || {
-        let address = PciAddress {
-            segment: 0,
-            bus: 0,
-            device: function[0],
-            function: function[1],
-        };
-        let route = route(address, super::pci_root().last_bus)?;
-        if processor() != boot_protocol::dmar::INTEL || !built_in(&route) {
-            return Err(Error::Reserved);
-        }
-        let found =
-            nieuw_os_xhci::discover(Pci, |place| place == address).map_err(|_| Error::Pci)?;
-        let mut memory = Memory::new(found.bar0().size());
-        claim(discovery, map, frames, paging, &route, &found, &mut memory)?;
-        rely();
-        released().map(|_| ()).ok_or(Error::Firmware)
-    };
-    match take() {
+    let taken = take(discovery, function, true, map, frames, paging);
+    match taken {
         Ok(()) => serial::write(b"USB:RELEASED\n"),
         Err(error) => {
             let _ = RELEASE.compare_exchange(RELIED, 0, Ordering::AcqRel, Ordering::Acquire);
@@ -1008,8 +1032,43 @@ pub(super) fn release(
     }
 }
 
+/// Takes this controller of bus 0 from the firmware and stops it. `needed`: the disk relies on it.
+#[cfg(feature = "nvme-disk")]
+#[inline(never)]
+pub(super) fn take(
+    discovery: &Discovery,
+    function: [u8; 2],
+    needed: bool,
+    map: &MemoryMap,
+    frames: &mut Frames<FRAME_COUNT>,
+    paging: &mut paging::Paging,
+) -> Result<(), Error> {
+    let address = PciAddress {
+        segment: 0,
+        bus: 0,
+        device: function[0],
+        function: function[1],
+    };
+    let route = route(address, super::pci_root().last_bus)?;
+    if needed && (processor() != boot_protocol::dmar::INTEL || !built_in(&route)) {
+        return Err(Error::Reserved);
+    }
+    let found = nieuw_os_xhci::discover(Pci, |place| place == address).map_err(|_| Error::Pci)?;
+    let mut memory = Memory::new(found.bar0().size());
+    claim(discovery, map, frames, paging, &route, &found, &mut memory)?;
+    if !needed {
+        return Ok(());
+    }
+    rely();
+    released().map(|_| ()).ok_or(Error::Firmware)
+}
+
 /// The controller is being reset. Some controllers answer nothing then, or must not be asked.
 static RESETTING: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "native-nvme-probe")]
+pub(super) fn resetting() -> bool {
+    RESETTING.load(Ordering::Acquire)
+}
 
 /// The controller that `claim` took, when the firmware still has no part in it, and it stands
 /// still without access to memory or is contained. This asks the controller itself each time.
@@ -1021,16 +1080,12 @@ pub(super) fn released() -> Option<[u8; 2]> {
     }
     let owner = owner()?;
     let memory = Memory::new(owner.bytes);
-    let silent = || {
-        Pci.read_u32(owner.address, COMMAND)
-            .is_ok_and(|command| command & u32::from(BUS_MASTER) == 0)
-    };
     let holds = if RESETTING.load(Ordering::Acquire) {
-        silent()
+        owner.silent()
     } else {
         owner.takeover.given_away(&memory)
             && (CONTAINED.load(Ordering::Acquire)
-                || owner.takeover.stands_still(&memory) && silent())
+                || owner.takeover.stands_still(&memory) && owner.silent())
     };
     holds.then_some([owner.address.device, owner.address.function])
 }
@@ -1038,7 +1093,8 @@ pub(super) fn released() -> Option<[u8; 2]> {
 /// The firmware took the controller back, or it moves on its own, while the disk or USB relied on
 /// it. For good: both close.
 pub(super) fn taken_back() -> bool {
-    if RELEASE.load(Ordering::Acquire) == RELIED && released().is_none() {
+    let state = RELEASE.load(Ordering::Acquire);
+    if state == RELIED && released().is_none() || state != TAKEN_BACK && moves_again() {
         RELEASE.store(TAKEN_BACK, Ordering::Release);
         serial::write(b"USB:TAKEN_BACK\n");
         // During a reset only the bus mastering counted, and these must not be asked.
@@ -1084,6 +1140,8 @@ fn prepare(
     let mut memory = Memory::new(bar.size());
     claim(discovery, map, frames, paging, &route, &found, &mut memory)?;
     if KEPT_OFF {
+        // From now on the disk closes when the firmware takes the controller back.
+        WATCHED.store(true, Ordering::Release);
         serial::write(b"USB:KEPT_OFF\n");
         return Err(Error::Disk);
     }
@@ -1255,10 +1313,10 @@ pub(super) fn start_session(
     }
 }
 
-#[cfg(not(feature = "usb-input"))]
+#[cfg(not(any(feature = "usb-input", feature = "native-nvme-look")))]
 pub(super) use probe::run;
 /// The test image: it shows every change on the serial line until Escape is released.
-#[cfg(not(feature = "usb-input"))]
+#[cfg(not(any(feature = "usb-input", feature = "native-nvme-look")))]
 mod probe {
     use super::*;
     use kernel_core::Owner;

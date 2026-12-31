@@ -4,8 +4,8 @@
 //! Independent of it are the answers of the TPM with their HMACs, and that the
 //! TPM accepted these commands: it is the judge of the key, the order of the
 //! nonces, the trailing zeros and the policy rule.
-use crate::{cp_hash, ek_name, name, salt, AuthValue, Key, Role};
-use nieuw_os_tpm_crb::codec::Trailer;
+use crate::{cp_hash, ek_name, name, salt, AuthValue, Key, Role, SECRET};
+use nieuw_os_tpm_crb::codec::{EkPublic, Trailer};
 
 const VALUE: [u8; 64] = [0x5c; 64];
 /// CreatePrimary, StartAuthSession, and the calls of each session.
@@ -31,12 +31,11 @@ fn the_tpm_and_this_crate_agree() {
     let mut exchanges = lines.as_chunks().0.iter().map(|[c, a]| (c, a));
     let mut index = Vec::new();
     for (policy, calls) in CALLS.into_iter().enumerate() {
-        let public: [u8; 170] = array(&exchanges.next().unwrap().1[20..]);
-        let (salt, point) = salt::<()>([0x42; 48].into(), &public, &ek_name(&public)).unwrap();
+        let public = EkPublic::new(&exchanges.next().unwrap().1[20..190]).unwrap();
+        let (salt, point) = salt::<()>([0x42; SECRET].into(), &public, &ek_name(&public)).unwrap();
         let (command, answer) = exchanges.next().unwrap();
         let at = command.len() - 7 - 100; // type, XOR, two hashes
-        assert_eq!(command[at + 2..at + 50], point.0);
-        assert_eq!(command[at + 52..at + 100], point.1);
+        assert_eq!(command[at..at + 100], *point.bytes());
         assert_eq!(usize::from(command[at + 100]), policy);
         let mut nonce_tpm: [u8; 32] = array(&answer[16..]);
         let key = Key::new(&salt, &nonce_tpm, &array(&command[20..]));

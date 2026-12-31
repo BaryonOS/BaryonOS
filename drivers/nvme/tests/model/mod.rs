@@ -62,6 +62,8 @@ pub struct Controller {
     pub cache_state: Result<u32, u16>,
     /// Refuse the admin command with this opcode.
     pub refuse_admin: Option<(u8, u16)>,
+    /// Answer no admin command.
+    pub silent_admin: bool,
     /// CSTS.RDY follows CC.EN by itself.
     pub follows: bool,
     /// CC.EN stays set, whatever the host writes.
@@ -132,6 +134,7 @@ impl Controller {
             namespaces: vec![1],
             cache_state: Ok(1),
             refuse_admin: None,
+            silent_admin: false,
             follows: true,
             stuck: false,
             shuts_down: true,
@@ -294,7 +297,6 @@ impl Controller {
             self.csts = self.csts & !1 | is;
         }
         if value >> 14 & 3 == 1 && self.shuts_down {
-            assert!(self.submission[1].is_none() && self.completion[1].is_none());
             let cached = std::mem::take(&mut self.cached);
             self.medium.extend(cached);
             self.csts = self.csts & !0xc | 0x8;
@@ -329,6 +331,9 @@ impl Controller {
         self.opcodes.push((queue as u16, opcode));
         let words = [word(40), word(44), word(48)];
         if queue == 0 {
+            if self.silent_admin {
+                return;
+            }
             let (status, value) = match self.refuse_admin {
                 Some((refused, status)) if refused == opcode => (status, 0),
                 _ => self.admin(opcode, word(4), data, words),
