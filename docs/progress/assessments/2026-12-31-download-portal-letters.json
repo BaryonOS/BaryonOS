@@ -3,7 +3,7 @@
   "source_commit": "2f45f2ff24e8718a9f6afa29967c77e7f8662ad3",
   "assessment_basis": "parent_commit",
   "branch": "claude/project-thread-d6eqxx",
-  "task": "Draw the download portal in Inter and in every language",
+  "task": "Draw the download portal and the slide preview in Inter, the portal in every language",
   "previous_score": 49,
   "summary": "49/100 unchanged. The download portal draws the Inter letters of the other apps and opens the language file. A host test reads every text in 24 languages. No criterion changes."
 }
