@@ -1,8 +1,8 @@
 # ADR-TRIAL-INSTALLATION-20261231 — Sign-in on a physical TPM, and a first trial installation
 
 **Status:** Proposed, 31 December 2026, by the Builder role. Items 1 to 4 are decisions of that role
-after an independent reading. **Item 5 is an exception to a hardware security condition. It has no
-effect until the project owner approves it.** Nothing here is built. The stop
+after an independent reading. **Item 5 is an exception to a hardware security condition. The project
+owner approved it on 31 December 2026, for this one trial only.** Nothing here is built. The stop
 `NOT_A_VIRTUAL_MACHINE` in the kernel and the hold on physical disks stay.
 
 ## Context
@@ -58,10 +58,14 @@ kernel may go.
   physical TPM for good, so it is a separate decision with the approval of the project owner. The
   trial does not do it.
 
-**5. A trial without Secure Boot (needs the approval of the project owner).** Item 8 of
+**5. A trial without Secure Boot (approved by the project owner on 31 December 2026).** Item 8 of
 ADR-O2-RECOVERY-20261210 requires that Secure Boot is enforced on every device and in every profile,
 and item 3 there allows no approval while it is off. This is a temporary exception to those two
-sentences, only within all of these limits:
+sentences, only within all of these limits. The project owner approved one trial computer, a
+throwaway password, no own documents, no network, the word "trial" always on the screen, and erasing
+and installing again afterwards. The other limits below are stricter and come from the Builder role.
+The approval covers nothing else: erasing the disk, a TPM clear, a change in the firmware and lifting
+the hold on that disk each need an approval of their own.
 
 1. **One computer.** The image is built locally with the name of the endorsement key of that TPM.
    Loader and installer compare it, after the TPM has proved the key, and refuse every other
@@ -89,6 +93,7 @@ sentences, only within all of these limits:
 - The private halves of the test keys are public. The signature of an image therefore finds damage,
   not an attacker.
 - Documents are not encrypted on the disk yet, with or without Secure Boot.
+- A change in the firmware can make the account unusable for good (item 1).
 
 So a sign-in in the trial shows that the function works on a physical TPM. It is no evidence of
 protection, and no criterion that needs Secure Boot may use it.
@@ -104,13 +109,14 @@ do not start any more when the factory keys are gone. It is the next step, with 
 1. A read-only start reads the place and form of the TPM, P-384, the limits of item 4 and whether
    passwords are set. It writes nothing to the TPM and creates no key. The name of the endorsement key
    needs a temporary key inside the TPM and is therefore a second, separate step.
-2. The place of the TPM (#2325), encrypted sessions (#2380), the comparison with the profile of the
-   TCG, and items 3 and 4.
+2. The repairs from the comparison with the profile of the TCG (#2384), encrypted sessions (#2380),
+   and items 3 and 4. Another place of the TPM (step 2 of #2325) only when the read-out shows that the
+   trial computer needs it.
 3. A measurement without an account: how long the commands take, whether a cancelled command ends in
    time, whether PCR 7 is the same at each start, and whether an orderly stop prevents a counted
    attempt.
 4. The trial installation. Each of these needs its own approval of the project owner for that
-   computer: writing to the disk, a TPM clear, a change in the firmware.
+   computer: erasing the disk and lifting its hold, a TPM clear, a change in the firmware.
 
 The time that the lockout page shows (#1675) may still be wrong in the trial. It must be right before
 a release.

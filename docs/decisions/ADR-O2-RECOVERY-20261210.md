@@ -920,8 +920,8 @@ password.
 - **C6:** `NV_UndefineSpace` is allowed inside `DefineEpoch` only, as described there.
 - **C7:** in an ordinary start the kernel takes the enrolment right back at the first
   successful `Unseal`, for the rest of that start. Not built yet.
-- **Item 8** does not change. The exception for one trial computer in item 5 of that file
-  has no effect without the approval of the project owner.
+- **Item 8** does not change. Item 5 of that file is an exception for one trial computer,
+  approved by the project owner on 31 December 2026. Every other device keeps item 8.
 
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
 decision (a fixed `PolicyOR` over PCR {7, 13} with `PolicyAuthValue`) without
