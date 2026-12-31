@@ -12,7 +12,8 @@ use super::*;
 /// AUTH words (`auth.rs`). The place words are number, process and send handle.
 const ENTROPY: u64 = 48;
 /// The start as the loader handed it over: 1 is ordinary, 2 is the trial of an update,
-/// also after its confirmation, and 4 the recovery environment. AUTH only uses it to refuse first use before it shows a
+/// also after its confirmation, 3 a recovery copy because no installed copy verifies,
+/// and 4 the recovery environment. AUTH only uses it to refuse first use before it shows a
 /// recovery key; the TPM decides.
 const BRANCH: u64 = 56;
 const FROM_SCREEN: u64 = 64;
@@ -451,6 +452,7 @@ fn connect(s: &State, number: u64) -> Result<(), Error> {
             BRANCH,
             match super::RECOVERY {
                 true => 4,
+                false if super::super::tpm_fixture::trial::is_damaged() => 3,
                 false => 1 + u64::from(super::super::tpm_fixture::trial::is_trial()),
             },
         ),

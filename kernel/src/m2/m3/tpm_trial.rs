@@ -58,8 +58,26 @@ fn trial() -> &'static mut Option<(TrialHandoff, State)> {
     unsafe { &mut *ptr::addr_of_mut!(TRIAL) }
 }
 
-/// Copy the loader's record during bootstrap.
+/// Whether the recovery image started because no installed copy of the system verifies.
+#[cfg(feature = "native-sign-in")]
+static DAMAGED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+#[cfg(feature = "native-sign-in")]
+pub fn is_damaged() -> bool {
+    DAMAGED.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// Copy the loader's records during bootstrap.
 pub fn take(info: &BootInfo) {
+    #[cfg(feature = "native-sign-in")]
+    {
+        use boot_protocol::recovery::{Reason, RECOVERY_OFFSET, RECOVERY_SIZE};
+        let address = info.bootinfo_start + RECOVERY_OFFSET;
+        // SAFETY: As for the trial record below.
+        let bytes = unsafe { ptr::read_unaligned(address as *const [u8; RECOVERY_SIZE]) };
+        let damaged = Reason::from_bytes(&bytes) == Some(Reason::Damaged);
+        DAMAGED.store(damaged, core::sync::atomic::Ordering::Relaxed);
+    }
     let address = info.bootinfo_start + TRIAL_OFFSET;
     // SAFETY: BootInfo validation established a retained, identity-mapped
     // one-page handoff; the record lies within it (checked in boot-protocol) and

@@ -17,9 +17,11 @@ variables and the TPM of that start:
 - `tpm-lost` and `store-lost`: the TPM gives no answer to the password, or the settings service ends during the check
   of it. The kernel does not confirm the release and restarts; in the next start the password opens and it does.
 - `damaged`: release 3 does not match its signature. Release 1 starts and the password opens.
-- `both-damaged`: neither slot holds a release that matches its signature, so the recovery copy starts. The right
-  password opens nothing, and Restart and Shut down end it. Each start leaves every byte of the update store and of
+- `both-damaged`: neither slot holds a release that matches its signature, so the recovery copy starts. It
+  shows the page of a damaged system at once, and Restart and Shut down end it. Each start leaves every byte of the update store and of
   the volume as it was. With the release back in its slot the password opens again.
+- `asked`: somebody asked for a start of the recovery copy while the release is sound. The page of a damaged system
+  stays away and the right password opens nothing.
 - `recovery`: somebody asked for a recovery start and the recovery image is the recovery environment. It ends its two
   stand-ins for apps before they ran, leaves the network card alone, and the right password is no request that it knows. Shut down ends it. Only the request is gone from the update store; the next start is ordinary.
   The same kernel, signed and started as a release, refuses its sign-in service the TPM.
@@ -217,8 +219,30 @@ class Refused(rsi.Second):
 
 
 class Restarts(rsi.Look):
-    """Tries the right password in a start of the recovery copy, then presses Restart."""
-    power, ends = "restart", b"POWER:RESET:WRITE"
+    """The page of a damaged system comes by itself, without a list of people or a password. Then presses Restart."""
+    power, ends, tabs = "restart", b"POWER:RESET:WRITE", 1
+
+    def steps(self):
+        yield self.at(rsi.AUTH)
+        yield from self.look("a damaged system", 5)
+        if self.page != rsi.AUTH:
+            raise RuntimeError(f"page {self.page} after the page of a damaged system")
+        yield from self.leave()
+
+    def leave(self):
+        for _ in range(self.tabs):
+            self.press("tab")
+        self.note(f"asks to {self.power}")
+        self.press("ret")
+        yield lambda: self.ends in self.serial
+
+
+class ShutsDown(Restarts):
+    power, ends, tabs = "shut down", b"POWER:S5:WRITE", 2
+
+
+class Asked(Restarts):
+    """Somebody asked for a start of the recovery copy, so nothing is damaged: the ordinary form refuses the password."""
     answer, tabs = (rsi.LOCKED, rsi.NOT_APPROVED), 1
 
     def right_kernel(self):
@@ -237,15 +261,7 @@ class Restarts(rsi.Look):
         self.right_kernel()
         self.gone(rsi.SECRET)
         # After a refusal of the TPM nothing has the focus: Restart is the first control and Shut down the second.
-        for _ in range(self.tabs):
-            self.press("tab")
-        self.note(f"asks to {self.power}")
-        self.press("ret")
-        yield lambda: self.ends in self.serial
-
-
-class ShutsDown(Restarts):
-    power, ends, tabs = "shut down", b"POWER:S5:WRITE", 2
+        yield from self.leave()
 
 
 def cards(serial: bytes) -> set[bytes]:
@@ -253,8 +269,9 @@ def cards(serial: bytes) -> set[bytes]:
     return set(re.findall(rb"NET:STATUS:NIC:0*(\d)\r?\n", serial))
 
 
-class Environment(ShutsDown):
+class Environment(Asked):
     """The same in the recovery environment."""
+    power, ends = ShutsDown.power, ShutsDown.ends
     # The form stays and its password field has the focus.
     answer, card, tabs = (INVALID,), True, 6
 
@@ -594,6 +611,17 @@ def both_damaged(computer: Computer) -> None:
     expect("failed attempts in the TPM", result["tpm_failed_attempts"], 0)
 
 
+def asked(computer: Computer) -> None:
+    disk = rpb.disk
+    store = bytearray(computer.state[0])
+    settled, at = bytes(store), disk.RECOVERY_REQUEST * disk.SECTOR
+    store[at:at + disk.SECTOR] = disk.recovery_request(disk.parse_header(settled[:disk.SECTOR])["generation"])
+    computer.state = bytes(store), computer.state[1]
+    result = computer.boot(Asked, ENVIRONMENT, runs=False)
+    expect("the end of the start", result["power"], [Asked.ends.decode()])
+    expect("changed sectors of the update store", changes(settled, computer.state[0]), [])
+
+
 def recovery(computer: Computer) -> None:
     disk = rpb.disk
     store = bytearray(computer.state[0])
@@ -659,7 +687,7 @@ def without_accounts(volume: bytes) -> bytes:
 
 
 CASES = {"update": update, "fallback": fallback, "damaged": damaged, "second-copy": second_copy,
-         "both-damaged": both_damaged, "recovery": recovery, "unsigned": unsigned, "no-account": no_account,
+         "both-damaged": both_damaged, "asked": asked, "recovery": recovery, "unsigned": unsigned, "no-account": no_account,
          "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent),
          "no-page": no_page, "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost),
          "no-keyboard": no_keyboard, "usb-keyboard": usb_keyboard}
