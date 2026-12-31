@@ -38,8 +38,9 @@ pub struct Review {
     at: usize,
     /// The first change in view. It stays while the focus is in view, so that no line
     /// moves under the pointer.
-    /// With it the size of the window and of the text that it was found for.
-    pub(crate) top: Cell<(usize, Option<((u32, u32), Scale)>)>,
+    pub(crate) top: Cell<usize>,
+    /// The size of the window and of the text that `top` was found for.
+    pub(crate) seen: Cell<Option<((u32, u32), Scale)>>,
     pub again: Option<Again>,
 }
 
@@ -70,7 +71,8 @@ impl Review {
             stored,
             changes,
             at: 0,
-            top: Cell::new((0, None)),
+            top: Cell::new(0),
+            seen: Cell::new(None),
             again: None,
         })
     }
