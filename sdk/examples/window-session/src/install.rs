@@ -211,6 +211,8 @@ impl Installer {
         let there = || other.into_iter().find(|control| self.has(*control));
         self.unrestarted = self.leaving.or_else(there);
         self.leaving = None;
+        // Install is there again: a press on the page before this one is no agreement.
+        self.unseen();
         self.changed();
     }
     pub fn focus(&self) -> Option<Control> {

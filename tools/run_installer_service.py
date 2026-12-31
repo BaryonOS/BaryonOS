@@ -1059,8 +1059,8 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         return dict(unchanged(name, left, one, person=person), kept=remains(one))
 
     def remains(one: Bench) -> dict:
-        state = sorted(path for path in one.tpm.rglob("*") if path.is_file() and path.stat().st_size)
-        return dict(variables=settled((one.directory / "OVMF_VARS.fd").read_bytes()), tpm=[(p.name, medium.digest(p)) for p in state])
+        return dict(variables=settled((one.directory / "OVMF_VARS.fd").read_bytes()),
+                    tpm=tpm_seed.snapshot(*run_tpm.swtpm(one.env), one.tpm))
 
     def early(name: str, reason: int, **devices) -> dict:
         one = bench(name)
@@ -1204,8 +1204,15 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         jobs = {name: pool.submit(case) for name, case in cases.items()}
         cuts = [pool.submit(power, *moment) for moment in taken]
         report.update({name: job.result() for name, job in jobs.items()})
-        if night is None and len({report[name]["kept"]["variables"] for name in ("undecided", "leaves-plan", "leaves-chosen")}) != 1:
-            raise ValueError("leaving changed the firmware variables")
+        if night is None:
+            for name in ("leaves-plan", "leaves-chosen"):
+                if report[name]["kept"] != report["undecided"]["kept"]:
+                    raise ValueError(f"{name}: leaving changed the firmware variables or the TPM")
+            # Undecided stands on Install. The other left from that very page.
+            stood = [medium.digest(directory / name / f"start-{name}-{frame}.ppm") for name, frame in
+                     (("undecided", "end"), ("leaves-chosen", f"before-{len(KEYS) - 1}"))]
+            if stood[0] != stood[1]:
+                raise ValueError("leaves-chosen: Install was not on the screen")
         report["cuts"] = [job.result() for job in cuts]
 
 

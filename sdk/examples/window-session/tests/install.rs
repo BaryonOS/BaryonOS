@@ -419,8 +419,11 @@ fn the_plan_can_be_left_without_a_choice_and_never_together_with_a_consent() {
     // A computer that cannot shut down gives the plan back.
     let mut stays = planned();
     act(&mut stays, Control::Shutdown);
+    seen(&mut stays);
     stays.restart_refused();
     assert!(controls(&stays).contains(&Control::Install));
+    // Not before the page with Install is on the screen again.
+    assert!(stays.activate(Control::Install, 3 * SECOND).is_none());
     assert!(texts(&stays)
         .iter()
         .any(|text| text == UI.ins_no_shutdown()));
@@ -590,6 +593,16 @@ fn every_screen() -> Vec<Installer> {
     act(&mut chosen, Control::ChooseDrive);
     act(&mut chosen, Control::Drive(2));
     all.push(chosen);
+    for refused in [false, true] {
+        let mut leaving = installer(&drives);
+        act(&mut leaving, Control::ChooseDrive);
+        act(&mut leaving, Control::Drive(2));
+        act(&mut leaving, Control::Shutdown);
+        if refused {
+            leaving.restart_refused();
+        }
+        all.push(leaving);
+    }
     let mut write = working();
     work(&mut write, Stage::Write, GB, 8 * GB);
     all.push(write);
