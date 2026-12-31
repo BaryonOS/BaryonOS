@@ -16,7 +16,7 @@ const _: () = assert!(RECOVERY_OFFSET + RECOVERY_SIZE as u64 <= PAGE_SIZE);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Reason {
-    /// Somebody asked for it.
+    /// Somebody asked for it. An installed copy is sound.
     Requested = 1,
     /// Neither installed copy of the system verifies.
     Damaged = 2,

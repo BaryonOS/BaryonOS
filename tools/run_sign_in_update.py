@@ -18,7 +18,7 @@ variables and the TPM of that start:
   of it. The kernel does not confirm the release and restarts; in the next start the password opens and it does.
 - `damaged`: release 3 does not match its signature. Release 1 starts and the password opens.
 - `both-damaged`: neither slot holds a release that matches its signature, so the recovery copy starts. It
-  shows the page of a damaged system at once, and Restart and Shut down end it. Each start leaves every byte of the update store and of
+  shows the page of a damaged system after the first page, and Restart and Shut down end it. Each start leaves every byte of the update store and of
   the volume as it was. With the release back in its slot the password opens again.
 - `asked`: somebody asked for a start of the recovery copy while the release is sound. The page of a damaged system
   stays away and the right password opens nothing.
@@ -44,9 +44,11 @@ from __future__ import annotations
 import argparse
 import contextlib
 import itertools
+import os
 import re
 import shutil
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -78,6 +80,8 @@ REFUSED = ["BOOT:TRIAL:REFUSED:3", *rpb.FLOOR_1]
 ENVIRONMENT = [rpb.EMPTY_R1, "BOOT:RECOVERY:REQUESTED", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"]
 RECOVERS = [rpb.LOST_A, rpb.LOST_B, rpb.EMPTY_R1, *rpb.FLOOR_1[:2], "BOOT:FAIL:NO_VALID_SLOT",
             "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"]
+# `rsi.ANSWERS` holds for every TPM of this process, so one machine at a time may silence its own.
+SILENCE = threading.Lock()
 DAMAGED = [rpb.LOST_B, rpb.COPIED_B, *rpb.FLOOR_1]
 
 
@@ -219,10 +223,12 @@ class Refused(rsi.Second):
 
 
 class Restarts(rsi.Look):
-    """The page of a damaged system comes by itself, without a list of people or a password. Then presses Restart."""
+    """After the first page comes that of a damaged system, without a list of people or a password. Then presses Restart."""
     power, ends, tabs = "restart", b"POWER:RESET:WRITE", 1
 
     def steps(self):
+        yield self.at(rsi.LOCK)
+        self.press("ret")
         yield self.at(rsi.AUTH)
         yield from self.look("a damaged system", 5)
         if self.page != rsi.AUTH:
@@ -435,8 +441,9 @@ class Computer:
         def check(_case, _serial, evidence):
             return runs and bool(evidence) and evidence["done"], "the steps did not finish"
 
-        with run_tpm.backend(result, self.tpm) as tpm, \
-                (rsi.relay if person in (Silent, TpmLost) else contextlib.nullcontext)(tpm) as control:
+        silences = person in (Silent, TpmLost)
+        with SILENCE if silences else contextlib.nullcontext(), run_tpm.backend(result, self.tpm) as tpm, \
+                (rsi.relay if silences else contextlib.nullcontext)(tpm) as control:
             command = rsd.machine(directory, self.state, self.volume, qemu, roms, control)
             command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
             if usb is not None:
@@ -754,8 +761,8 @@ def main() -> int:
         if first is None:
             return 1
         old = first.state, first.volume, first.tpm
-        # Two at a time, as run_signed_desktop.py: a hosted runner has four CPUs.
-        with ThreadPoolExecutor(2) as pool:
+        # Two at a time on a hosted runner, which has four CPUs; one start uses one and its TPM another.
+        with ThreadPoolExecutor(max(2, min(6, (os.cpu_count() or 4) // 4))) as pool:
             results = list(pool.map(lambda name: run(name, CASES[name], new if name == "no-account" else old),
                                     dict.fromkeys(args.case or CASES)))
     finally:

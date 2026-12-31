@@ -971,10 +971,10 @@ fn product(
                 }
             }
             reason = from_recovery.then(|| {
-                if asked.is_some() {
-                    Reason::Requested
-                } else if found.iter().all(|slot| slot.is_err()) {
+                if found.iter().all(|slot| slot.is_err()) {
                     Reason::Damaged
+                } else if asked.is_some() {
+                    Reason::Requested
                 } else {
                     Reason::Other
                 }
