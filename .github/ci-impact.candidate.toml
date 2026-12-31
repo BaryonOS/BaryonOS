@@ -237,6 +237,12 @@ inputs = ["services/image-codec/test-images/**"]
 evidence = ["services/image-codec/vendor/zune-jpeg-0.5.16-rc3/src/decoder.rs:3666"]
 
 [[crate_escape]]
+crate = "crates/kernel-core"
+when = "root"
+inputs = ["kernel/src/m2/acpi.rs"]
+evidence = ["crates/kernel-core/tests/native_acpi.rs:25"]
+
+[[crate_escape]]
 crate = "crates/capability-core"
 when = "root"
 inputs = ["kernel/src/m2/m3/window_retirement.rs", "kernel/src/m2/m3/wait.rs", "kernel/src/m2/m3/image_fixture.rs", "kernel/src/m2/m3/desktop_gate.rs", "kernel/src/m2/m3/network_tx.rs"]

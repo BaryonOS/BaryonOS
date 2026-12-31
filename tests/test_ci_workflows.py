@@ -2667,6 +2667,9 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
                 forgotten.append(crate.relative_to(ROOT).as_posix())
                 continue
             table = data.get("features", {})
+            # Cargo skips a target without its required features, and says nothing.
+            required = {crate / target.get("path", f"tests/{target['name']}.rs"): target.get("required-features", [])
+                        for target in data.get("test", [])}
 
             def enabled(features):
                 found, queue = set(), ["default", *(name.split("/")[-1] for name in features)]
@@ -2677,7 +2680,7 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
                 return found
             for path, text in texts.items():
                 gate = re.search(r"(?m)^#!\[cfg\((.*)\)\]$", text)
-                needed = set(re.findall(r'feature = "([^"]+)"', gate[1])) if gate else set()
+                needed = {*required.get(path, []), *(re.findall(r'feature = "([^"]+)"', gate[1]) if gate else [])}
                 if needed and not any(needed <= enabled(features) for owner, _, features in runs if owner == crate):
                     forgotten.append(path.relative_to(ROOT).as_posix())
                 if re.search(r"(?m)^\s*#\[ignore", text) and not any(
@@ -2714,6 +2717,7 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         self.assertEqual(self.forgotten_rust_tests(scripts, listed), sorted(self.UNRUN_RUST_TESTS))
         # Each kind of omission is seen.
         for removed, expected in (("sdk/Cargo.toml", "sdk/settings-core"), ("text-scale", "ui/graphics/tests/text_size.rs"),
+                                  ("test-policy-envelope-probe", "crates/update-core/tests/key_policy.rs"),
                                   ("baryon-os-ahci --test qemu", "drivers/ahci/tests/qemu.rs")):
             with self.subTest(removed=removed):
                 self.assertIn(expected, self.forgotten_rust_tests(
