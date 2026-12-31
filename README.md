@@ -68,7 +68,7 @@ The codebase already contains an independent boot chain, process and capability 
 |---|---|
 | Formal acceptance, whole roadmap | **49/100 weighted points** |
 | Implementation, 30 reassessed criteria | **20 implemented**, 76 partial, 16 missing, 1 unknown scoped requirements |
-| Verification, same inventory | **77 requirements with native QEMU evidence**; 30 with host-test evidence; 1 with target-build evidence; 0 with physical-hardware evidence; 0 with human-evaluation evidence |
+| Verification, same inventory | **76 requirements with native QEMU evidence**; 30 with host-test evidence; 1 with target-build evidence; 0 with physical-hardware evidence; 0 with human-evaluation evidence |
 
 Implementation and verification are a descriptive snapshot from **2026-12-31**, source [`68d96ea`](https://github.com/BaryonOS/BaryonOS/tree/68d96eae356e6bd9f7d6f1a242b044b28f288f94). Requirements differ in size, and evidence levels can overlap. These counts are not percentages of OS completion or proof that a whole criterion is accepted.
 

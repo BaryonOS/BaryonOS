@@ -38,7 +38,7 @@ Closest whole native chains for the Builder, in order:
 | Endurance on the complete image | R02 | A series of intensive runs under the plan in [#1629](https://github.com/BaryonOS/BaryonOS/issues/1629). |
 
 Owner levers that block acceptance regardless of engineering: physical
-reference hardware (H02, H03, H04, H05, H06, U02, R02), the external security
+reference hardware (H02, H03, H04, H05, H06, U02, R01, R02), the external security
 review (B05), the final human evaluation (U06), release signing (B04) and the
 A03 session-principal hold.
 

@@ -387,10 +387,14 @@ def replace_block(path: Path, markers: tuple[str, str], block: str) -> str:
 
 
 def age_warning(data: dict, today: dt.date) -> str:
-    """Return an advisory line when the delivery review is over two weeks old; never a gate."""
-    days = (today - dt.date.fromisoformat(data["delivery_review"]["date"])).days
-    return (f"::warning title=Progress review (advisory)::The delivery review is {days} days old; "
-            "reassess the open criteria." if days > 14 else "")
+    """Return an advisory line for open criteria not reviewed for over two weeks; never a gate."""
+    review = data["delivery_review"]
+    still_open = {gate["id"] for track in data["tracks"] for gate in track["gates"] if gate["status"] == "open"}
+    old = [row["id"] for row in review["criteria"] if row["id"] in still_open and (today - max(
+        dt.date.fromisoformat(day) for day in
+        [review["date"], *(mark[:10] for item in (row, *row["requirements"]) for mark in row_markers(item))])).days > 14]
+    return ("::warning title=Progress review (advisory)::Not reviewed for more than 14 days: "
+            + ", ".join(old) if old else "")
 
 
 def git(*args: str) -> subprocess.CompletedProcess:

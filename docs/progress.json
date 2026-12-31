@@ -883,7 +883,7 @@
             "verification": [
               "native"
             ],
-            "observation": "updated 2026-12-31 @68d96eae3: A transmission completed across a link-down edge returns -27 and the trial runs in hosted CI. The product image recovers its lease after sustained loss, bursts and a timed outage of 60 seconds. The kernel can replace a failed network service without a restart. All in QEMU with virtio-net.",
+            "observation": "updated 2026-12-31 @68d96eae3: A transmission completed across a link-down edge returns -27 and the trial runs in hosted CI. In local KVM runs of the former native-window-session-apps profile the lease recovered after sustained loss and a 60-second outage; a burst that used up the link budget left the network offline, as designed (#1373, #1393). The kernel can replace a failed network service without a restart. All in QEMU with virtio-net.",
             "remaining": "(1) virtio-net re-initialisation or fail-closed refusal after an S3 wake, native [H]; (2) the same paths on the driver of the reference network card [H]; (3) physical cable unplug, radio loss and sleep-resume on the reference hardware [H + operator].",
             "evidence": [
               "tools/run_net_link.py",
@@ -896,7 +896,7 @@
               "https://github.com/BaryonOS/BaryonOS/pull/1393",
               "https://github.com/BaryonOS/BaryonOS/pull/1586",
               "https://github.com/BaryonOS/BaryonOS/blob/68d96eae356e6bd9f7d6f1a242b044b28f288f94/docs/verification/h04-txdown-20261202/README.md",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984111/job/163900204184"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984111/job/163900204084"
             ]
           }
         ]
@@ -982,7 +982,7 @@
       },
       {
         "id": "H06",
-        "remaining": "updated 2026-12-31 @68d96eae3: (1) Implemented: read-only inventory start that also shows its result on the screen; memory containment for USB and NVMe behind an Intel or AMD IOMMU. (2) Product image: containment yes; the inventory is a separate image. (3) Native verification: hosted native-xhci and native-hw-inventory passed on this source, QEMU only. (4) Missing: named configurations, a signer, every physical matrix row, drivers for physical NVMe, network and sound. (5) Outdated evidence: nothing beyond inventory tooling, and the deferral of physical tests, replaced on 17 December. (6) Acceptance blocker: no configuration is named and nothing has run on a physical computer. (7) Shortest path: name two configurations and a signer, start the inventory from USB on each, then close the driver gaps that it shows.",
+        "remaining": "updated 2026-12-31 @68d96eae3: (1) Implemented: read-only inventory start that also shows its result on the screen; memory containment for USB and NVMe behind an Intel or AMD IOMMU. (2) Product image: containment yes; the inventory is a separate image. (3) Native verification: hosted native-xhci and native-hw-inventory passed on this source, QEMU only. (4) Missing: named configurations, a registered owner signing key, every physical matrix row, drivers for physical NVMe, network and sound. (5) Outdated evidence: nothing beyond inventory tooling, and the deferral of physical tests, replaced on 17 December. (6) Acceptance blocker: no configuration is named and nothing has run on a physical computer. (7) Shortest path: name two configurations and register the owner key, start the inventory from USB on each, then close the driver gaps that it shows.",
         "requirements": [
           {
             "description": "Several predefined representative physical PC configurations",
@@ -1082,7 +1082,7 @@
               ".github/workflows/native-window-session.yml",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/45318640704/job/138191630466",
               "https://github.com/BaryonOS/BaryonOS/pull/480#issuecomment-7122327749",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984529/job/163900219308",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984529/job/163900219290",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984529/job/163900219132",
               "https://github.com/BaryonOS/BaryonOS/pull/2190",
               "https://github.com/BaryonOS/BaryonOS/pull/2204"
@@ -1278,7 +1278,7 @@
               "https://github.com/BaryonOS/BaryonOS/pull/1402",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/50475229779/job/155748296476",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984529/job/163900218978",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/52903390609/job/163783312453",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/52921544020/job/163842734321",
               "https://github.com/BaryonOS/BaryonOS/pull/2142",
               "https://github.com/BaryonOS/BaryonOS/pull/2111",
               "https://github.com/BaryonOS/BaryonOS/pull/1924"
@@ -1610,7 +1610,10 @@
               "tools/run_tls1.py",
               "https://github.com/BaryonOS/BaryonOS/pull/868",
               "https://github.com/BaryonOS/BaryonOS/pull/1380",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984533/job/163900280860"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984533/job/163900280860",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984533/job/163900280864",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984533/job/163900280854",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984533/job/163900280842"
             ]
           },
           {
@@ -1630,7 +1633,12 @@
               "tools/run_tls1.py",
               "https://github.com/BaryonOS/BaryonOS/pull/1366",
               "https://github.com/BaryonOS/BaryonOS/pull/1385",
-              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984533/job/163900280860"
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984533/job/163900280860",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984533/job/163900280864",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984533/job/163900280854",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984533/job/163900280842",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984533/job/163900280809",
+              "https://github.com/BaryonOS/BaryonOS/actions/runs/52938984533/job/163900280924"
             ]
           },
           {
@@ -2277,7 +2285,7 @@
               "host",
               "native"
             ],
-            "observation": "updated 2026-12-31 @68d96eae3: Natively, a hostile helper that claims the identity of the owner is refused on every request, including a forged retirement. The hosted case with a helper in the same session as the owner also passes (#920).",
+            "observation": "updated 2026-12-31 @68d96eae3: Natively, a hostile helper that claims the identity of the owner is refused on every request, including a forged retirement. The hosted case with a helper in the same session as the owner also passes (#900).",
             "remaining": "Helpers are separate processes only and no extension model exists. The ask variant of the same-session helper case has no hosted step. The refusal is not shown in the product image. No independent verification.",
             "evidence": [
               "https://github.com/BaryonOS/BaryonOS/blob/9efd573989749056306c7e9540b0edcf365c549a/sdk/examples/task-grant-broker/src/client.rs",
@@ -2292,23 +2300,23 @@
       },
       {
         "id": "A04",
-        "remaining": "updated 2026-12-31 @68d96eae3: (1) Implemented: Files, Spreadsheets with documents (#1682), Photos controls, WAV player library, broker PCM path (#1364), download portal, DOCX and PDF components. (2) Product image: five apps including Photos and Spreadsheets; Photos cannot open a file; no browser, audio, TLS or import and export path. (3) Native verification: Spreadsheets in run 52938984529; Photos and the portal as nightly probes in run 52903390609; PCM in run 52938984490. (4) Missing: internet use, opening pictures, sound in an app, native open and save portal, tested user tasks. (5) Outdated evidence: Photos is in the product since #1711 and has a hosted probe. (6) Acceptance blocker: no browser or controlled port, and no engine decision on main. (7) Shortest path: open a picture from Files with the one-document right, wire the portal and audio, then decide and port the engine.",
+        "remaining": "updated 2026-12-31 @68d96eae3: (1) Implemented: Files, Spreadsheets with documents (#1682), Photos controls, WAV player library, broker PCM path (#1364), download portal, DOCX and PDF components. (2) Product image: five apps including Photos and Spreadsheets; Photos cannot open a file; no browser, audio, TLS or import and export path. (3) Native verification: Spreadsheets in run 52938984529; Photos and the portal as nightly probes in run 52903390609; PCM in run 52938984490. (4) Missing: internet use, opening pictures, sound in an app, native open and save portal, tested user tasks. (5) Outdated evidence: Photos is in the product since #1711 and has a hosted probe. (6) Acceptance blocker: no browser or controlled port; the engine is decided (Chromium/Blink) but not ported. (7) Shortest path: open a picture from Files with the one-document right, wire the portal and audio, then port the decided engine.",
         "requirements": [
           {
             "description": "Internet use through a native application or controlled port",
             "implementation": "missing",
             "verification": [
-              "source",
-              "native"
+              "source"
             ],
-            "observation": "updated 2026-12-31 @68d96eae3: A native download portal probe runs nightly and shows a visible refusal without a network grant. The product image has TCP but no TLS service and no internet application. No decision on a browser engine is recorded on main.",
-            "remaining": "Decide the engine or controlled port, provide TLS in the product and complete a realistic internet task natively.",
+            "observation": "updated 2026-12-31 @68d96eae3: A native download portal probe runs nightly and shows a visible refusal without a network grant. The product image has TCP but no TLS service and no internet application. Chromium/Blink is the decided engine (ADR-OWNER-DECISIONS-20261210); no port exists.",
+            "remaining": "Port the engine or provide a controlled port, provide TLS in the product and complete a realistic internet task natively.",
             "evidence": [
               "docs/roadmap-pipeline/ledger.json",
               "docs/implementation/U06-USABILITY-PROTOCOL.md",
               "https://github.com/BaryonOS/BaryonOS/actions/runs/52903390609/job/163783312086",
               "https://github.com/BaryonOS/BaryonOS/pull/859",
-              "https://github.com/BaryonOS/BaryonOS/pull/1062"
+              "https://github.com/BaryonOS/BaryonOS/pull/1062",
+              "docs/decisions/ADR-OWNER-DECISIONS-20261210.md"
             ]
           },
           {
@@ -2810,8 +2818,8 @@
             "verification": [
               "native"
             ],
-            "observation": "updated 2026-12-31 @68d96eae3: Isolation of failed window leaves (#661) and the system call change (#602) are merged. The desktop, init and the apps now sleep while nothing happens, and bounded changed areas are drawn. No new measurement against the 50, 100 and 200 ms targets exists; the KVM medians of November remain the last completion proxies and predate these changes.",
-            "remaining": "(1) R: KVM guest-side measurement against tier 1 once timestamp cells (1) and (2) of row 1 exist, as a diagnostic regression guard only; (2) R with U: show whether the 250 ms completion target is met on the current image; (3) R: finish the idle work of #2195; (4) H with owner: physical input-to-display acceptance measurement; (5) U with owner: human usability evaluation; (6) R: resolve or scope the retained ignored UX tests.",
+            "observation": "updated 2026-12-31 @68d96eae3: Isolation of failed window leaves (#661) and the system call change (#602) are merged. The desktop, init and the apps now sleep while nothing happens, and bounded changed areas are drawn. No budget measurement exists; the host diagnostic of #2278 gave key-to-picture medians of 126 to 131 ms, and the November KVM medians remain the last completion proxies and predate these changes.",
+            "remaining": "(1) R: KVM guest-side measurement against tier 1 once timestamp cells (1) and (2) of row 1 exist, as a diagnostic regression guard only; (2) R with U: show whether the 250 ms completion target is met on the current image; (3) R: finish the idle work of #2195; (4) H with owner: physical input-to-display acceptance measurement; (5) U with owner: human usability evaluation.",
             "evidence": [
               "docs/implementation/VM-HARDWARE-AND-PERFORMANCE.md",
               "docs/implementation/GUI-IDLE-WAIT.md",

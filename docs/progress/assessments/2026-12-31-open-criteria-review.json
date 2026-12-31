@@ -4,7 +4,7 @@
   "branch": "claude/project-thread-jupmd5",
   "task": "Reassess every open criterion against the evidence on main",
   "previous_score": 49,
-  "summary": "49/100 unchanged. All 27 open criteria were compared clause by clause with source, tests and hosted runs; none meets its whole acceptance text. Outdated statements about installation, sign-in, USB, NVMe, audio, TLS, key rotation and local AI are corrected. Two requirement states are lowered from implemented to partial: native content persistence (B02) rests on TEST fixtures, and the review scope (B05) predates several new components. The review read source, tests, job results and part of the logs; it ran no native test itself. All native evidence is QEMU, not physical or human evidence. The checker now warns, without failing, when the delivery review is older than 14 days.",
+  "summary": "49/100 unchanged. All 27 open criteria were compared clause by clause with source, tests and hosted runs; none meets its whole acceptance text. Outdated statements about installation, sign-in, USB, NVMe, audio, TLS, key rotation and local AI are corrected. Two requirement states are lowered from implemented to partial: native content persistence (B02) rests on TEST fixtures, and the review scope (B05) predates several new components. The review read source, tests, job results and part of the logs; it ran no native test itself. All native evidence is QEMU, not physical or human evidence. The checker now warns, without failing, for open criteria that were not reviewed for 14 days.",
   "assessment_basis": "reviewed_main_commit",
   "criteria": [
     "S09",
