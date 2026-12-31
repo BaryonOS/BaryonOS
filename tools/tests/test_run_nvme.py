@@ -10,7 +10,7 @@ import run_nvme as gate
 
 def serial(case: str) -> list[str]:
     boot = [gate.INTEL if line == gate.NO_INTEL and case.startswith("intel-") else line for line in gate.BOOT]
-    ready = [gate.READY] * gate.keyboard(case)
+    ready = [gate.READY] * gate.works(case)
     return ["BdsDxe: starting", *boot, *gate.expected_lines(case), *ready, *gate.END]
 
 
@@ -38,6 +38,24 @@ class Nvme(unittest.TestCase):
         usb = (gate.ROOT / "kernel/src/m2/xhci.rs").read_text(encoding="utf-8")
         for at in ("struct Emulated;", "impl PciConfigAccess for Emulated", "let pci = &mut Emulated;"):
             self.assertRegex(usb, r'#\[cfg\(feature = "native-nvme-probe"\)\]\n\s*' + at)
+        # Nor the registers that stand for the firmware, and the memory that it reserves.
+        only = r'#\[cfg\(feature = "native-nvme-probe"\)\]\n\s*'
+        for at in (r"pub\(super\) mod firmware \{", r"let \(asked, offset\)", r"let value = firmware::shown",
+                   r"if firmware::write"):
+            self.assertRegex(usb, only + at)
+        self.assertEqual(usb.count("firmware::"), 3)
+        tables = (gate.ROOT / "kernel/src/m2/acpi.rs").read_text(encoding="utf-8")
+        self.assertRegex(tables, only + r"if [^{]+\{\n\s*result\.dmar_structures\.reserve_for")
+        self.assertEqual(tables.count("reserve_for("), 1)
+
+    def test_a_disk_that_opens_beside_firmware_that_keeps_usb_fails(self):
+        for case in gate.KEPT:
+            lines = serial(case)
+            lines[lines.index("NVME:REFUSED:ISOLATION")] = "NVME:FOUND:RUNNING"
+            with self.assertRaises(ValueError):
+                gate.check_serial(case, "\n".join(lines), 33, False)
+            before = gate.image(case)
+            self.assertIs(gate.expected_image(case, before), before)
 
     def test_an_accepted_wrong_disk_fails(self):
         accepted = "\n".join(serial("port-512"))

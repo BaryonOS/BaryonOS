@@ -168,7 +168,8 @@ pub fn place(steps: &[u8]) -> Option<iommu::Place> {
     })
 }
 
-/// Stops the DMA of the disk and lets the ports above it check the numbers in requests, before
+/// Takes a USB controller with reserved memory from the firmware, when it can share the IOMMU of
+/// the disk. Then stops the DMA of the disk and lets the ports above it check the numbers in requests, before
 /// USB or the disk gets its first entry. Without a clear answer they count as not checking.
 pub fn check_ports(
     discovery: &Discovery,
@@ -177,7 +178,12 @@ pub fn check_ports(
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut Paging,
 ) {
-    if !disk.bridged || iommu::absent(discovery) {
+    if iommu::absent(discovery) {
+        return;
+    }
+    #[cfg(feature = "native-xhci-probe")]
+    super::xhci::release(discovery, disk, memory, frames, paging);
+    if !disk.bridged {
         return;
     }
     let mut pci = config();
@@ -296,6 +302,21 @@ fn memory_for(
         return Err(Refused::Isolation);
     }
     let bridge = route.root_bridge();
+    let refused = |error| {
+        serial::hex(b"IOMMU:DISK:REFUSED:", error as u64);
+        Refused::Isolation
+    };
+    #[cfg(all(feature = "framebuffer", feature = "native-xhci-probe"))]
+    if super::xhci::stops_picture(
+        discovery,
+        address,
+        bridge.map(|bridge| [bridge.device, bridge.function]),
+    )
+    .map_err(refused)?
+    {
+        serial::write(b"IOMMU:DISK:PICTURE\n");
+        return Err(Refused::Isolation);
+    }
     let domain = iommu::establish(
         discovery,
         frames,
@@ -304,10 +325,7 @@ fn memory_for(
         bridge.map(|bridge| [bridge.device, bridge.function]),
         &grants.each_ref(),
     )
-    .map_err(|error| {
-        serial::hex(b"IOMMU:DISK:REFUSED:", error as u64);
-        Refused::Isolation
-    })?;
+    .map_err(refused)?;
     for (index, pages) in pages.chunks_exact_mut(2).enumerate() {
         for (page, address) in pages.iter_mut().enumerate() {
             *address = domain.iova(index, page).map_err(|_| Refused::Isolation)?;
