@@ -76,7 +76,9 @@ class ReadersTest(unittest.TestCase):
     def test_only_the_desktop_and_the_built_in_apps_have_the_file(self):
         kernel = Path(__file__).parents[2] / "kernel/src/m2/m3"
         language = (kernel / "window_language.rs").read_text()
-        self.assertIn("fn reads(slot: usize) -> bool {\n    slot == COMP || APPS.contains(&slot)\n}", language)
+        self.assertIn("fn reads(slot: usize) -> bool {\n    slot == COMP || APPS.contains(&slot) || asks_for_secrets(slot)\n}",
+                      language)
+        self.assertEqual(re.findall(r"return slot == (.+);", language), ["ENTRY", "usize::MAX"])
         window = (kernel / "window_session.rs").read_text()
         self.assertIn("const APP_COUNT: usize = 2 + EXTRA_APPS;\n"
                       "const APPS: [usize; APP_COUNT] = {\n    let mut apps = [MATERIAL; APP_COUNT];\n    apps[1] = CALC;\n"
@@ -85,9 +87,9 @@ class ReadersTest(unittest.TestCase):
         self.assertRegex(window, r"\)\) \{\n    3\n\} else \{\n    0\n\};")
         body = window.split("pub(super) fn process_elf(slot: usize) -> &'static [u8] {")[1].split("\n}\n")[0]
         arms = re.findall(r"^        ([^#\s].*?) => (?:\{\s*)?(.+?),?$", body, re.M)
-        programs = {program for slot, program in arms if re.search(r"\b(MATERIAL|COMP|CALC|BASE)\b", slot)}
+        programs = {program for slot, program in arms if re.search(r"\b(MATERIAL|COMP|CALC|BASE|ENTRY)\b", slot)}
         elf = 'include_bytes!(env!("NOS_{}_ELF"))'.format
-        self.assertEqual(programs, {"projects::PROBE_ELF", *map(elf, (
+        self.assertEqual(programs, {"projects::PROBE_ELF", "console::ELF", *map(elf, (
             "WINDOW_COMPOSITOR", "MATERIAAL", "CALCULATOR", "IMAGE_VIEWER", "TABLE_EDITOR", "DIAGNOSTICS_HELP"))})
 
 
