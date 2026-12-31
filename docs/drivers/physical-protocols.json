@@ -78,6 +78,15 @@
     "HWINV:ACPI:INTERRUPTS=<CLOSABLE|NO_UNIT|FIRMWARE|HARDWARE|IN_USE|UNUSABLE>",
     "HWINV:PCI:<ssss>:<bb>:<dd>.<f>:<vendor>:<device>:<class>:<subclass>:<prog_if>:<revision>",
     "HWINV:PCI:COUNT=<n>",
+    "HWINV:UNIT:<n>:<CAP|ECAP>=<16 digits>",
+    "HWINV:DMAR:<offset, 3 digits>:<1 to 12 bytes>",
+    "HWINV:CFG:<bb>:<dd>.<f>:<header type>:<status and command>",
+    "HWINV:PORT:<bb>:<dd>.<f>:<highest, second and first bus>[:<kind and slot>:<filled>]",
+    "HWINV:ACS:<bb>:<dd>.<f>:<ABSENT|UNCLEAR|<offered>:<on>>",
+    "HWINV:IOMMU:<bb>:<dd>.<f>:<OK|NO_PORT|TABLE|WIDTH|STRUCTURE|UNIT|REGISTERS|SPECIAL|RESERVED>",
+    "HWINV:MSIX:<bb>:<dd>.<f>:<control>:<table>:<pending>",
+    "HWINV:BAR:<bb>:<dd>.<f>:<number>:<value>",
+    "HWINV:MORE",
     "HWINV:PASS"
   ],
   "protocols": [
@@ -97,9 +106,9 @@
       },
       "status": "blocked",
       "blocking_reasons": [
-        "The removable-media image from tools/hw_inventory_image.py (raw GPT disk with one FAT32 ESP, SHA-256 and byte length recorded) has booted only in QEMU from a virtio disk; its GPT/FAT32 layout is an assumption until OD-HW-BOOT is decided, and the loader is not yet bit-reproducible (B04), so an image hash binds one recorded build rather than an independent rebuild.",
+        "The removable-media image from tools/hw_inventory_image.py (raw GPT disk with one FAT32 ESP, SHA-256 and byte length recorded) has booted in QEMU from a virtio disk, and once from a USB stick on one physical computer (docs/drivers/HARDWARE-TARGETS.md, 31 December 2026), which is no signed record; the loader is not yet bit-reproducible (B04), so an image hash binds one recorded build rather than an independent rebuild.",
         "The HW-FR target is null and docs/drivers/hw-allowed-signers lists no signer (owner decisions OD-HW-TARGETS and OD-HW-SIGNERS).",
-        "The output capture route is undecided (OD-HW-CAPTURE): COM1 output needs a physical serial port and a cable to a second computer; on-screen output of the markers is demonstrated in an emulator only, and a photo of it has no accepted conversion to the inventory JSON."
+        "The output capture route is undecided (OD-HW-CAPTURE): COM1 output needs a physical serial port and a cable to a second computer; on-screen output of the markers works in an emulator and on that computer, but a photo of it has no accepted conversion to the inventory JSON."
       ],
       "markers_implemented": true,
       "preconditions": [
@@ -247,8 +256,8 @@
       },
       "status": "blocked",
       "blocking_reasons": [
-        "USB input has QEMU evidence only (qemu-xhci, PCI 1b36:000d). kernel/src/m2/xhci.rs uses the first controller on PCI bus 0 that an IOMMU contains, with at most 64 KiB of registers; no physical controller has been tried.",
-        "USB stays off without an IOMMU whose firmware tables are simple: exactly one Intel VT-d unit and no reserved memory regions, or exactly one AMD unit and no memory definitions. The tables of the physical target are unknown until HW-INV has run.",
+        "USB input has QEMU evidence only (qemu-xhci, PCI 1b36:000d). kernel/src/m2/xhci.rs uses a controller on PCI bus 0 or behind PCI Express ports that an IOMMU contains, with at most 1 MiB of registers; no physical controller has been tried.",
+        "USB stays off unless the firmware tables name exactly one IOMMU for the controller and reserve no memory for another device behind it. The tables of the physical target are unknown until HW-INV has run.",
         "There are no interrupts: the 100 Hz timer polls the controller. Only keyboards and mice with the HID boot protocol work. Hubs and unplugging have QEMU evidence only (tools/run_usb_hid.py).",
         "The terminal path writes QEMU's isa-debug-exit port 0xF4, which is undefined on physical PCs.",
         "No physical boot image exists, and the HW-FR target, signer and capture route are undecided (OD-HW-TARGETS, OD-HW-SIGNERS, OD-HW-CAPTURE)."
@@ -404,7 +413,7 @@
       },
       "status": "blocked",
       "blocking_reasons": [
-        "No installer or recovery image exists, and no NVMe, AHCI or USB mass-storage class driver exists to write a target medium.",
+        "The installer (native-window-session-installer) and the NVMe driver work in an emulator only and refuse every physical disk (issue #1755). The AHCI driver is a library that no kernel uses. There is no USB mass-storage driver and no recovery image for a physical computer.",
         "Physical disk writes, firmware changes and boot-configuration changes on the physical device are not authorised (docs/FULL-TEST-RELEASE.md); this protocol therefore permits only a second disposable removable target, and internal-disk installation remains out of scope.",
         "The terminal path writes QEMU's isa-debug-exit port 0xF4, which is undefined on physical PCs.",
         "The install-target transport is undecided (OD-HW-DISKS, OD-HW-FAMILIES): USB mass storage, a removable SATA/eSATA bay (AHCI) or an external NVMe enclosure. A run may list nvme or ahci only when the serial log carries that controller's own INSTALL:TARGET:NVME:* or INSTALL:TARGET:AHCI:* marker; an install to a USB or other removable target lists no storage device and proves only the install procedure.",
