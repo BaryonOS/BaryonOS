@@ -325,7 +325,23 @@ impl Trial {
         /// The form of a message that names an entry, and here the first one. QEMU lets the old
         /// form pass whatever the kernel sets, so that form is not tried.
         const FIRST_ENTRY: u64 = iommu::INTERRUPTS | 1 << 4;
-        if !nvme::send_interrupts(self.requester, FIRST_ENTRY) {
+        if self.iommu == Iommu::Amd {
+            // An ordinary interrupt, then NMI, INIT and one of the old controller. The unit of
+            // QEMU refuses them without a record, so the disk goes on. The host reads from QEMU
+            // that each was refused.
+            for kind in [0, 4 << 8, 5 << 8, 7 << 8] {
+                if !nvme::send_interrupts(self.requester, iommu::INTERRUPTS, kind) {
+                    stop(b"NO_MESSAGES");
+                }
+                self.restart();
+                self.holds(FIRST, 3, 1);
+            }
+            if iommu::state(self.requester) != Some((true, Ok(None))) {
+                stop(b"FAULT");
+            }
+            return serial::write(b"NVME:INTERRUPT:SENT\n");
+        }
+        if !nvme::send_interrupts(self.requester, FIRST_ENTRY, 0) {
             stop(b"NO_MESSAGES");
         }
         let now = self.now();
@@ -693,7 +709,8 @@ fn with_disk(mut trial: Trial) {
             b'x' => trial.unconfirmed(),
             _ => trial.outside(last),
         }
-        if !matches!(last, b'c' | b'p') {
+        let goes_on = matches!(last, b'c' | b'p') || last == b'I' && trial.iommu == Iommu::Amd;
+        if !goes_on {
             if !matches!(last, b'x' | b'N') && (xhci::starting() || xhci::running()) {
                 trial.keyboard();
             }
