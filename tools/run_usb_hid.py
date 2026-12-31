@@ -226,6 +226,8 @@ def evaluate(case: str, stdout: str, raw_exit: int | None, timed_out: bool) -> d
         raise ValueError("Wrong case, duplicate, unknown or reordered USB evidence")
     if case.startswith("amd-") != ("ACPI:UNAVAILABLE:NO_DMAR" in lines):
         raise ValueError("The case ran with the table of the other IOMMU")
+    if lines.count("IOMMU:INTERRUPTS:CLOSED") != (not case.startswith("amd-")):
+        raise ValueError("The Intel IOMMU does not refuse interrupts")
     return {"markers": list(expected)}
 
 

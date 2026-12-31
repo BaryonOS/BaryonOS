@@ -39,7 +39,7 @@ from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import build_reference, qemu_report_command, report_error
 import incident_log
 from run_graphics import ppm
-from run_hw_inventory import IOMMU
+from run import intel_iommu_args
 import run_product_boot as rpb
 import run_tpm
 import run_window_session_net as net
@@ -297,7 +297,7 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
     if usb:
         # No PS/2 controller: a key can only come through USB, which needs an IOMMU.
         command[command.index("-machine") + 1] += ",i8042=off"
-        command += ["-device", IOMMU, "-device", "qemu-xhci,id=xhci,addr=0xa", "-device", "usb-kbd,bus=xhci.0"]
+        command += [*intel_iommu_args(), "-device", "qemu-xhci,id=xhci,addr=0xa", "-device", "usb-kbd,bus=xhci.0"]
     if not keyboard:
         command[command.index("-machine") + 1] += ",i8042=off"
     if directory.name in ("desktop-release", f"desktop-{TABLE_CASE}"):

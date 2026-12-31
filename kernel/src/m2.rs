@@ -463,7 +463,7 @@ extern "C" fn run() -> ! {
         power::off();
         // Halts instead of using the isa-debug-exit port (undefined on physical PCs).
         #[cfg(feature = "native-hw-inventory")]
-        hw_inventory::run(info, _discovery);
+        hw_inventory::run(info, _discovery, frames, &mut paging);
         #[cfg(not(feature = "native-hw-inventory"))]
         serial::exit(0x10)
     }
