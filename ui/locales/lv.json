@@ -395,7 +395,7 @@
   },
   "fs_assignment_failed_compact": {
    "text": "Nepārvietots. Pārlādēt un kārtot.",
-   "source": "ae31ff41",
+   "source": "dd391972",
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
@@ -670,7 +670,7 @@
   },
   "editor_organize": {
    "text": "Kārtot",
-   "source": "29cc2fca",
+   "source": "21d9ac63",
    "status": "ai-verified"
   },
   "editor_history": {
@@ -1295,7 +1295,7 @@
   },
   "organize": {
    "text": "Kārtot failus",
-   "source": "c5a5761c",
+   "source": "38ed491c",
    "status": "ai-verified"
   },
   "browse": {
@@ -1400,7 +1400,7 @@
   },
   "minimized": {
    "text": "Minimizēts",
-   "source": "9960a4ce",
+   "source": "1189aabb",
    "status": "ai-verified"
   },
   "not_installed": {
@@ -1460,7 +1460,7 @@
   },
   "minimize_window": {
    "text": "Minimizēt",
-   "source": "d72e311c",
+   "source": "20f082e9",
    "status": "ai-verified"
   },
   "arrange_windows": {
@@ -1596,6 +1596,16 @@
   "long_months": {
    "text": "janvāris februāris marts aprīlis maijs jūnijs jūlijs augusts septembris oktobris novembris decembris",
    "source": "61f6e4e0",
+   "status": "ai-verified"
+  },
+  "date_short": {
+   "text": "{weekday}, {day}. {month}",
+   "source": "fc9b1192",
+   "status": "ai-verified"
+  },
+  "date_long": {
+   "text": "{weekday}, {day}. {month}",
+   "source": "d271aa14",
    "status": "ai-verified"
   },
   "select_user": {

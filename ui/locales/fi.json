@@ -395,7 +395,7 @@
   },
   "fs_assignment_failed_compact": {
    "text": "Ei siirretty. Avaa uudelleen ja järjestä.",
-   "source": "ae31ff41",
+   "source": "dd391972",
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
@@ -670,7 +670,7 @@
   },
   "editor_organize": {
    "text": "Järjestä",
-   "source": "29cc2fca",
+   "source": "21d9ac63",
    "status": "ai-verified"
   },
   "editor_history": {
@@ -1295,7 +1295,7 @@
   },
   "organize": {
    "text": "Järjestä tiedostot",
-   "source": "c5a5761c",
+   "source": "38ed491c",
    "status": "ai-verified"
   },
   "browse": {
@@ -1394,13 +1394,13 @@
    "status": "ai-verified"
   },
   "short_months": {
-   "text": "tammi helmi maalis huhti touko kesä heinä elo syys loka marras joulu",
+   "text": "tammik. helmik. maalisk. huhtik. toukok. kesäk. heinäk. elok. syysk. lokak. marrask. jouluk.",
    "source": "4864b416",
    "status": "ai-verified"
   },
   "minimized": {
    "text": "Pienennetty",
-   "source": "9960a4ce",
+   "source": "1189aabb",
    "status": "ai-verified"
   },
   "not_installed": {
@@ -1460,7 +1460,7 @@
   },
   "minimize_window": {
    "text": "Pienennä",
-   "source": "d72e311c",
+   "source": "20f082e9",
    "status": "ai-verified"
   },
   "arrange_windows": {
@@ -1594,8 +1594,18 @@
    "status": "ai-verified"
   },
   "long_months": {
-   "text": "tammikuu helmikuu maaliskuu huhtikuu toukokuu kesäkuu heinäkuu elokuu syyskuu lokakuu marraskuu joulukuu",
+   "text": "tammikuuta helmikuuta maaliskuuta huhtikuuta toukokuuta kesäkuuta heinäkuuta elokuuta syyskuuta lokakuuta marraskuuta joulukuuta",
    "source": "61f6e4e0",
+   "status": "ai-verified"
+  },
+  "date_short": {
+   "text": "{weekday} {day}. {month}",
+   "source": "fc9b1192",
+   "status": "ai-verified"
+  },
+  "date_long": {
+   "text": "{weekday} {day}. {month}",
+   "source": "d271aa14",
    "status": "ai-verified"
   },
   "select_user": {

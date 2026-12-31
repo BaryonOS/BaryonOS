@@ -638,7 +638,7 @@ a measured fit or a usability result.
 | RestoreRefreshFailed | Restore saved, but reload failed. Do not edit this old view. | Restored. Reopen before editing. |
 | Renamed | Renamed. Save to keep the change. | Renamed. Save to keep it. |
 | NeedsSave | Save your changes first, or keep editing. | Save first, or keep editing. |
-| CollectionSavedAssignmentFailed | Collection saved. Document not moved. Reopen the document before organizing it again. | Not moved. Reopen and organize. |
+| CollectionSavedAssignmentFailed | Collection saved. Document not moved. Reopen the document before organising it again. | Not moved. Reopen and organise. |
 | PreviewUnavailable | No full text preview. Nothing was restored. | No preview. Nothing restored. |
 | ClipboardTooLong | This selection does not fit the clipboard yet. | Selection too large for clipboard. |
 | ClipboardUnavailable | Copy or paste interrupted. Try again. | Clipboard error. Try again. |

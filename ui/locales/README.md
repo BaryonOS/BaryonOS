@@ -74,6 +74,8 @@ translation, and is pinned in the same way in `human-reviewed.txt`; no text has 
 
 1. Change or add the message in `en.json`. Keep the key when the meaning is the
    same; use a new key when the meaning changes.
+   Use British spelling. When only the spelling of the English changes, the
+   translations and their status stay valid: renew `source` and the pins.
 2. Update `nl.json` where possible. A Dutch text that is missing or stale, or
    critical and not verified, is compiled in as English.
 3. Run `python3 -B tools/check_ui_text.py --write`. It rewrites the catalogue
@@ -98,8 +100,8 @@ It fails when:
   Dutch the built-in atlas (`ui/graphics/src/atlas.rs`); the renderer would draw
   the replacement mark;
 - a current translation changes the spaces at the ends of a message that code
-  joins with a value, the number of words in a weekday or month list, or
-  exceeds `max`.
+  joins with a value, the names in braces that code replaces with a value, the
+  number of words in a weekday or month list, or exceeds `max`.
 
 It reports missing, stale, obsolete and long translations without failing, so
 a change to the English text does not block unrelated work. The unit tests in
@@ -143,5 +145,3 @@ chosen, its text is drawn from its letter set.
   built-in language needs a change there.
 - Some applications hold their own English and Dutch text outside the catalogue.
   The check does not read those.
-- The English source uses American spellings in a few messages, such as
-  "Organize" and "Minimize".
