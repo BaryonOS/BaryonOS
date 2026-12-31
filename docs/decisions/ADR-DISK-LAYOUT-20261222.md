@@ -50,3 +50,23 @@ A disk that was installed with the older store does not start with the new loade
 ## Amendment of 31 December 2026: size of the update store
 
 The update store has 196,680 sectors of 512 bytes, because layout version 4 adds one block of 4,096 bytes for the request for a recovery start (amendment of the same date in ADR-B03-RECOVERY-SLOTS-20261222). Rounded up to 1 MiB, the partition keeps its size, and the data volume keeps its place.
+
+## Amendment of 31 December 2026: record of the accepted licence
+
+Source: Builder's six conditions on [issue #1255](https://github.com/BaryonOS/BaryonOS/issues/1255#issuecomment-8254023486).
+
+The installer shows the whole licence before it shows a disk, and the person accepts or declines. Sector 40 of the installed disk, between the partition table and the firmware volume, names the text that was accepted:
+
+| Bytes | Content |
+|---|---|
+| 0–15 | `BARYON-LICENCE-1` |
+| 16–31 | version of the text, padded with zero bytes |
+| 32–63 | SHA-256 of the text |
+| 64–511 | zero |
+
+1. **It names a text, not a person.** The record has no date, name, account or number of the computer. The version and the hash come from the same constant as the text on the screen, and the installer has no way to the write right that does not pass Accept.
+2. **Before the table.** The installer clears an older record together with the older copy, writes the new one, flushes it, and compares it with the disk before it writes the table. A disk with a table therefore has the record of the text that was accepted for that installation, also after a power cut.
+3. **A repeated installation.** A disk that this installer completed and that never started may hold any version and hash behind the right mark, or no record when an older installer made it. Another mark, or anything else in the space before the firmware volume, makes the disk not empty, and it is refused.
+4. **No start reads it.** The loader and the kernel do not look at the sector, and the system does not refuse to start without it. It is no proof of who accepted, and whoever can write to the disk can change it.
+
+The text itself is the draft of the public preview licence. The final text is a decision of the project owner; it gets a new version and hash, and the layout stays.

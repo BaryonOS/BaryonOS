@@ -82,6 +82,8 @@ def sources(example: Path, environment: dict, features: str) -> set[Path]:
                 if not {"test", "example", "bench"}.intersection(target["kind"]):
                     inputs.add(Path(target["src_path"]).relative_to(ROOT))
             inputs.update(p.relative_to(ROOT) for p in (ROOT / manifest.parent / "src").rglob("*.rs"))
+            # Text that a crate shows, such as the agreement of the installer.
+            inputs.update(p.relative_to(ROOT) for p in (ROOT / manifest.parent / "licence").glob("*.txt"))
     inputs.update(p.relative_to(ROOT) for p in (ROOT / "ui/graphics/assets").rglob("*") if p.is_file())
     return inputs
 

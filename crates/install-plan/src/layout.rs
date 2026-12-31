@@ -5,9 +5,12 @@
 //! slot A the release that waits in the inbox of the medium: the installer image
 //! itself is never copied. The recovery inbox is copied to the recovery inbox;
 //! both recovery slots remain empty for the loader. Its own inbox holds the token
-//! that the first start registers the computer with. Everything else is zero, and the first start makes
+//! that the first start registers the computer with. One sector before the firmware
+//! volume names the licence that was accepted. Everything else is zero, and the first start makes
 //! the volume in the zeros of the data partition.
-use crate::{Classification, Failure, ReadOnlyTarget, CHUNK, SECTOR};
+use crate::{
+    Classification, Failure, ReadOnlyTarget, CHUNK, LICENCE_SHA256, LICENCE_VERSION, SECTOR,
+};
 use core::ops::Range;
 
 /// Partitions start and end on a multiple of this many sectors.
@@ -28,13 +31,13 @@ pub(crate) const FLUSH_SECTORS: u64 = 8 * ALIGN;
 
 // The unit tests cut the power at every write, so they use a small disk.
 #[cfg(test)]
-const ALIGN: u64 = 40;
+const ALIGN: u64 = 48;
 #[cfg(test)]
-pub const FIRMWARE_SECTORS: u64 = 40;
+pub const FIRMWARE_SECTORS: u64 = 48;
 #[cfg(test)]
 pub const STORE_SECTORS: u64 = 72;
 #[cfg(test)]
-pub const MIN_DATA_SECTORS: u64 = 40;
+pub const MIN_DATA_SECTORS: u64 = 48;
 #[cfg(test)]
 pub(crate) const FLUSH_SECTORS: u64 = 64;
 
@@ -60,10 +63,20 @@ const ENTRIES: u64 = 32;
 pub(crate) const FRONT: u64 = 2 + ENTRIES;
 const BACK: u64 = ENTRIES + 1;
 
+/// The licence that was accepted before the disk was written, in the free space between
+/// the partition table and the firmware volume. No start reads it.
+pub(crate) const LICENCE_AT: u64 = 40;
+/// In front of the version and the SHA-256 of the text of the licence.
+const LICENCE_MAGIC: [u8; 16] = *b"BARYON-LICENCE-1";
+const LICENCE_RECORD: usize = 16 + 16 + 32;
+
 /// Smallest disk that holds the whole layout.
 pub const MIN_TARGET_SECTORS: u64 = DATA_AT + MIN_DATA_SECTORS + BACK;
 
-const _: () = assert!(FRONT <= FIRMWARE_AT && ALIGN.is_multiple_of(CHUNK as u64));
+const _: () = assert!(FRONT <= LICENCE_AT && LICENCE_AT < FIRMWARE_AT);
+// Its own block of 4096 bytes, and the first sector of a chunk.
+const _: () = assert!(LICENCE_AT.is_multiple_of(8) && LICENCE_AT.is_multiple_of(CHUNK as u64));
+const _: () = assert!(ALIGN.is_multiple_of(CHUNK as u64));
 // The store starts on 4096 bytes too, so its ranges share no block of the disk.
 const _: () = assert!(STORE_AT.is_multiple_of(8));
 
@@ -196,6 +209,12 @@ pub(crate) fn content<M: Medium>(
         let bytes = &mut out[(STORE_AT + INBOX - first) as usize * SECTOR..];
         bytes[..16].copy_from_slice(&TOKEN_MAGIC);
         bytes[16..48].copy_from_slice(&ids.1);
+    }
+    if (first..end).contains(&LICENCE_AT) {
+        let bytes = &mut out[(LICENCE_AT - first) as usize * SECTOR..];
+        bytes[..16].copy_from_slice(&LICENCE_MAGIC);
+        bytes[16..][..LICENCE_VERSION.len()].copy_from_slice(LICENCE_VERSION.as_bytes());
+        bytes[32..LICENCE_RECORD].copy_from_slice(&LICENCE_SHA256);
     }
     for (sector, bytes) in (first..end).zip(out.as_chunks_mut::<SECTOR>().0) {
         table(capacity, ids, sector, bytes);
@@ -405,6 +424,10 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
                         }
                         complete = true;
                     }
+                    // The old copy may be of any version, and so may the licence before it.
+                    if complete && first == LICENCE_AT && have[..16] == LICENCE_MAGIC {
+                        want[16..LICENCE_RECORD].copy_from_slice(&have[16..LICENCE_RECORD]);
+                    }
                     // A power cut leaves each byte old, which was zero, or new. `Ids::found`
                     // also needs pieces of at least 128 bytes, not smaller ones.
                     let ours = |(have, want): (&u8, &u8)| *have == 0 || have == want;
@@ -449,7 +472,7 @@ mod tests {
     /// layout of these tests. `tools/install_disk.py` reads the real one.
     #[test]
     fn the_table_has_the_bytes_of_the_specification() {
-        for (capacity, boot_size) in [(MIN_TARGET_SECTORS + 5, 237_u32), (1 << 33, u32::MAX)] {
+        for (capacity, boot_size) in [(MIN_TARGET_SECTORS + 5, 277_u32), (1 << 33, u32::MAX)] {
             let names = Ids::from_random(core::array::from_fn(|i| i as u8 + 1), [5; 32]).unwrap();
             let sector = |at| {
                 let mut out = [0; SECTOR];
@@ -494,16 +517,16 @@ mod tests {
                 assert_eq!(crc32(header[..92].iter().copied()), u32::from_le_bytes(own));
             }
 
-            let end = (capacity - 33) / 40 * 40 - 1;
+            let end = (capacity - 33) / 48 * 48 - 1;
             let kinds: [[u8; 16]; 3] = [
                 *b"\x28\x73\x2a\xc1\x1f\xf8\xd2\x11\xba\x4b\x00\xa0\xc9\x3e\xc9\x3b",
                 *b"\x9b\x28\x1a\x63\xfb\x50\x04\x41\x9a\x79\x1d\x4c\xcc\x86\x7f\xd9",
                 *b"\x63\x84\x34\x15\xc8\xc8\x71\x45\x8d\xb1\x66\x96\x9b\x99\xed\xfd",
             ];
             let parts = [
-                (40, 79, "Firmware"),
-                (80, 159, "Update store"),
-                (160, end, "Data"),
+                (48, 95, "Firmware"),
+                (96, 191, "Update store"),
+                (192, end, "Data"),
             ];
             for ((entry, kind), (from, to, name)) in entries.chunks(128).zip(kinds).zip(parts) {
                 assert_eq!(entry[..16], kind);
