@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "296c4fac716cf8148c2c8e5e3d026b592698db91",
+  "branch": "builder/product-policy-format",
+  "task": "Format and choice rules of the signed policy of the product (#1344, first of seven parts)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The shared update library reads the signed policy and its record, checks an image under it and holds the table that chooses between the two records. Host tests cover each field and each row. No loader, installer, TPM or disk uses it yet. No criterion is accepted.",
+  "assessment_basis": "parent_commit"
+}
