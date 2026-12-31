@@ -16,7 +16,6 @@ The selection below was generated automatically from page titles and categories;
 - [Creating a 64-bit kernel using a separate loader](../corpus/wiki-11.md#w003998) [W003998]
 - [Execution Architecture](../corpus/wiki-11.md#w003857) [W003857]
 - [Internal Kernel Debugger](../corpus/wiki-13.md#w004472) [W004472]
-- [IPL and Loading your kernel](../corpus/wiki-14.md#w005069) [W005069]
 - [Kernel Multitasking](../corpus/wiki-13.md#w004503) [W004503]
 - [Kernel Panic](../corpus/wiki-13.md#w004470) [W004470]
 - [Megalithic Kernel](../corpus/wiki-07.md#w003026) [W003026]

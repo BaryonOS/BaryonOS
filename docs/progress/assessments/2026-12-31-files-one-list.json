@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "4db2bda743c531e34a4d2a0e82936692599ff2bc",
+  "branch": "claude/files-simpler",
+  "task": "Describe every control of Files once, and finish six small points of its pages",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Drawing, pointer, Tab, activation and assistive technology in Files now use one list of controls, which brings the code from 196036 to 189117 of the 196608 bytes allowed (issue 2297). A project must be chosen before its name can change, Up and Down move along deleted documents, the question about unsaved changes grows with the text, and Alt+H works in narrow windows (issue 2402). Host tests, lint and the native build pass. Not tried in the installed system. The choice per cell in Sheets (2387), recorded earlier as not tried there, has since passed its trial in an installed virtual machine. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

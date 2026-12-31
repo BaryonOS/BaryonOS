@@ -19,7 +19,6 @@ The selection below was generated automatically from page titles and categories;
 
 - ["zig cc" Cross-Compiler](../corpus/wiki-13.md#w004479) [W004479]
 - [Binutils](../corpus/wiki-12.md#w004051) [W004051]
-- [Building GCC](../corpus/wiki-08.md#w003363) [W003363]
 - [Building libgcc for mcmodel=kernel](../corpus/wiki-12.md#w004070) [W004070]
 - [CMake Build System](../corpus/wiki-08.md#w003187) [W003187]
 - [Code Management](../corpus/wiki-09.md#w003405) [W003405]
@@ -48,4 +47,3 @@ The selection below was generated automatically from page titles and categories;
 - [System V ABI](../corpus/wiki-09.md#w003507) [W003507]
 - [Tail Recursion and Tail Call Optimization](../corpus/wiki-12.md#w004346) [W004346]
 - [Using Linker Script Values](../corpus/wiki-08.md#w003283) [W003283]
-- [Visual C++ Runtime](../corpus/wiki-07.md#w002992) [W002992]

@@ -597,3 +597,42 @@ fn no_control_covers_the_focus_outline_in_a_low_window() {
         }
     });
 }
+
+#[test]
+fn the_question_about_unsaved_changes_grows_with_the_text() {
+    for (width, height) in [(320, 240), (640, 480), (640, 676), (890, 510), (1280, 676)] {
+        run(EditMode::ReadWrite, move |_, ui| {
+            ui.resize(Viewport::new(width, height, Scale::Percent100, 2).unwrap())
+                .unwrap();
+            dirty(ui);
+            ui.request_back().unwrap();
+            let size = |ui: &Controller<'_, Port>| {
+                let mut buttons = [nieuw_os_materiaal::Rect::default(); 3];
+                let page = ui.view().viewport;
+                let mut at = 0;
+                ui.workspace_controls(|_, bounds, _| {
+                    buttons[at] = bounds;
+                    at += 1;
+                });
+                assert_eq!(at, 3);
+                for (i, one) in buttons.iter().enumerate() {
+                    assert!(one.x + one.width <= page.logical_width());
+                    assert!(one.y + one.height <= page.logical_height());
+                    for other in &buttons[i + 1..] {
+                        assert!(one.x + one.width <= other.x || one.y + one.height <= other.y);
+                    }
+                }
+                // In pixels of the display.
+                buttons[0].height * height / page.logical_height()
+            };
+            let small = size(ui);
+            ui.system_look(false, false, 200).unwrap();
+            let large = size(ui);
+            assert!(large >= small, "{width}x{height}: {small} then {large}");
+            assert!(
+                width < 640 || large > small,
+                "{width}x{height}: {small} then {large}"
+            );
+        });
+    }
+}

@@ -34,7 +34,11 @@ places that only the loader writes. They exist from the first installable format
 store is never converted.
 
 **3. Two records.** The version and digest of the policy in force are kept in a UEFI variable, with
-the attributes of the version floor, and in the TPM. The higher version counts. A record only
+the attributes of the version floor, and in the TPM. The policy and both records also carry the number of
+the root that signed it. It only rises and is compared before the version, so "higher" below means first a
+higher root number and then a higher version. The first root has number 1. The loader takes the root number
+only from a policy that the root with that number signed. How a new root arrives is in
+ADR-LOADER-REPLACEMENT-20261231, item 10. A record only
 selects: before it is used, and before the other record is repaired, the loader must have found a
 policy with valid root signatures and exactly that digest.
 
@@ -42,11 +46,11 @@ policy with valid root signatures and exactly that digest.
 |---|---|
 | A record without its policy | starts no image and changes no record. A medium with that policy can help |
 | Both equal, policy found | uses it |
-| One higher, policy found | uses it and, with a verified TPM, repairs the lower one |
+| One higher, policy found | uses it and, with a verified TPM, repairs the lower one. The TPM record goes up only under the checks of item 8 of ADR-LOADER-REPLACEMENT-20261231 |
 | UEFI variable missing, TPM verified, policy found | uses it and repairs the variable |
 | TPM verified and registered, its policy record missing | as `ANCHOR_LOST`; repairs nothing |
-| Same version, different digest | starts no image and changes no record |
-| TPM absent, faulty, replaced or not proven; variable and policy present | uses it and starts what the class of ADR-B03-PRODUCT-TPM-20261217 allows; accepts no new policy |
+| Same root number and version, different digest | starts no image and changes no record |
+| TPM absent, faulty, replaced or not proven; variable and policy present | uses it and starts what the class of ADR-B03-PRODUCT-TPM-20261217 allows. Absent or faulty: accepts a policy only as in item 7 of ADR-LOADER-REPLACEMENT-20261231. Replaced or not proven: accepts none |
 | The same, variable missing | starts no release. A recovery image may start under the highest valid policy that the loader finds, at or above the minimum of item 4; the loader writes nothing. A first registration follows item 7 |
 
 The UEFI variable is not authenticated. A false high version in it stops the start, but never reaches
@@ -61,7 +65,8 @@ and the loader accepts it only with proof of that enrolment. A missing record, a
 changed disk never makes it; then it is `ANCHOR_LOST`. The form of that proof is designed with the code.
 
 The separate route for security updates without a working TPM, which the project owner required on
-17 December 2026, is not designed here. Until it exists such a computer receives no new policy.
+17 December 2026, is in ADR-LOADER-REPLACEMENT-20261231. Until it is built such a computer receives no new
+policy.
 
 **4. A lowest policy version in the loader.** Each loader carries the lowest policy version that it
 accepts, as it does for images.
