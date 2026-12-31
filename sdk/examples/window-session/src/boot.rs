@@ -78,8 +78,8 @@ pub const AUTH_AT: usize = 896;
 const _: () = assert!(AUTH_AT >= crate::network::OFFSET as usize + 64 && AUTH_AT + 24 <= 920);
 const SIGN_IN: core::ops::Range<usize> =
     AUTH_AT / 8..AUTH_AT / 8 + if cfg!(feature = "sign-in") { 3 } else { 0 };
-/// Length of the language file, or 0. `support::open_language_file` reads it, so it is the
-/// one word between the links and `Peer` that need not be zero.
+/// Length of the language file, or 0. `support::open_language_file` reads it, so it need
+/// not be zero, as the word after it here.
 const LANGUAGE_FILE_AT: usize = 992;
 /// The language of the computer's firmware: two or three small letters in the low bytes, or
 /// 0. Not a choice of the user, only what the first start may propose.
