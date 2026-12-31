@@ -8,13 +8,13 @@
 //! `TPM2_Shutdown` follows. No secret is printed. Output: `CHECK` lines, then
 //! `SIGNIN:PASS`, or a panic and a non-zero exit status.
 use auth_core::protector::{
-    enrol, recover, renew, unlock, Account, Error, Fault, Secret, Set, Tpm,
+    enrol, recover, renew, unlock, Account, Derive, Error, Fault, Secret, Set, Tpm,
 };
 use auth_core::Name;
 use keyring_core::o2::records::{set_digests, Approval, Approvals, Blob, Seal, State, RECORD_MAX};
 use keyring_core::o2::rk::RecoveryKey;
-use keyring_core::o2::sets::{select, Pending, Side};
-use keyring_core::o2::{self, policy, recovery, O2Error};
+use keyring_core::o2::sets::{select, Pending, Side, Slots};
+use keyring_core::o2::{self, epoch as epoch_secret, policy, recovery, O2Error};
 use keyring_core::Drbg;
 use nieuw_os_tpm_crb::codec;
 use nieuw_os_tpm_crb::o2::{Op, EPOCH_FIRST};
@@ -29,6 +29,11 @@ const SECRET: &[u8] = b"public TEST passphrase";
 /// Reports success for every increment without making it, and reads the counter
 /// one too low.
 struct Stuck<'a>(&'a mut Swtpm);
+impl Derive for Stuck<'_> {
+    fn derive(&mut self, secret: &[u8], salt: &[u8; 32]) -> Result<Secret, Fault> {
+        self.0.derive(secret, salt)
+    }
+}
 impl Tpm for Stuck<'_> {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
         if op == Op::EpochAdvance {
@@ -45,6 +50,11 @@ impl Tpm for Stuck<'_> {
 /// Someone who also reaches the TPM puts a counter with an EAO of its own at the number of
 /// a new account, before the enrolment reads it.
 struct Swapped<'a>(&'a mut Swtpm);
+impl Derive for Swapped<'_> {
+    fn derive(&mut self, secret: &[u8], salt: &[u8; 32]) -> Result<Secret, Fault> {
+        self.0.derive(secret, salt)
+    }
+}
 impl Tpm for Swapped<'_> {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
         if op == Op::EpochRead {
@@ -63,12 +73,49 @@ impl Tpm for Swapped<'_> {
 
 /// The kernel confirms the trial before operation `.1`, between two of them.
 struct Between<'a>(&'a mut Swtpm, usize);
+impl Derive for Between<'_> {
+    fn derive(&mut self, secret: &[u8], salt: &[u8; 32]) -> Result<Secret, Fault> {
+        self.0.derive(secret, salt)
+    }
+}
 impl Tpm for Between<'_> {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
         if self.1 == 0 {
             self.0.seal_phase();
         }
         self.1 = self.1.wrapping_sub(1);
+        self.0.run(op, request, reply)
+    }
+}
+
+/// The epoch counter goes up while the key of the password is derived.
+struct Overtaken<'a>(&'a mut Swtpm, Vec<u8>);
+impl<'a> Overtaken<'a> {
+    fn new(tpm: &'a mut Swtpm, slots: &Slots, u: &Secret) -> Self {
+        let state = State::decode(slots[0].unwrap()).unwrap();
+        let seal = Seal::decode(slots[1].unwrap()).unwrap();
+        let e = epoch_secret::open(&seal.sealed_e, &state.enrol_salt, u, state.account).unwrap();
+        let private = seal.eao_private.as_slice();
+        let mut padded = [0; codec::MAX_PRIVATE];
+        padded[..private.len()].copy_from_slice(private);
+        let advance = [
+            &o2::eao_auth(&state.enrol_salt, &e, state.account)[..],
+            seal.eao_public.as_slice(),
+            &(private.len() as u16).to_le_bytes(),
+            &padded,
+            &[(state.epoch_index - EPOCH_FIRST) as u8],
+        ];
+        Self(tpm, advance.concat())
+    }
+}
+impl Derive for Overtaken<'_> {
+    fn derive(&mut self, secret: &[u8], salt: &[u8; 32]) -> Result<Secret, Fault> {
+        self.0.run(Op::EpochAdvance, &self.1, &mut [])?;
+        self.0.derive(secret, salt)
+    }
+}
+impl Tpm for Overtaken<'_> {
+    fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
         self.0.run(op, request, reply)
     }
 }
@@ -280,7 +327,11 @@ fn forgotten(
         out
     };
     let unseal = [
-        &o2::seal_auth(&seal.salt, SECRET, ACCOUNT).unwrap()[..],
+        &o2::seal_auth(
+            &seal.salt,
+            &tpm.derive(SECRET, &seal.salt).unwrap(),
+            ACCOUNT,
+        )[..],
         &approval.approved_policy,
         &o2::a_hash(&approval.approved_policy, state.generation),
         &approval.mac,
@@ -311,6 +362,23 @@ fn forgotten(
     start(tpm, false);
     tpm.forget_tries();
     println!("CHECK after the first sign-in with the new password the old one is refused for good");
+
+    // What was read before the derivation only ends an attempt early. The TPM compares again.
+    let late = unlock(&mut Overtaken::new(tpm, &new, &u), &new, NEW).err();
+    assert_eq!(
+        (late, tpm.limits()[0]),
+        (Some(Error::Tpm(Fault::Refused(0x126))), 0)
+    );
+    start(tpm, true);
+    let (theirs, their_u) = (other.0.slots(), other.1);
+    renew(tpm, drbg, &theirs, their_u, NEW).expect("control: a renewal");
+    let before = tpm.signs;
+    let mut overtaken = Overtaken::new(tpm, &theirs, their_u);
+    not_approved(renew(&mut overtaken, drbg, &theirs, their_u, NEW));
+    assert_eq!(tpm.signs - before, 1, "only the proof");
+    start(tpm, false);
+    tpm.forget_tries();
+    println!("CHECK a counter that goes up during a derivation ends the unlock and the renewal");
 }
 
 fn main() {

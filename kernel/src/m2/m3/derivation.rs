@@ -103,6 +103,27 @@ pub(super) fn poll(s: &State) {
     }
 }
 
+/// Before the computer turns off or restarts, when the service is gone: memory keeps its content
+/// for a while, and half a derivation lets someone test guesses without its cost. Always ends.
+pub(super) fn finish() {
+    // TEST: the service wiped its own work, so each page gets something for the kernel to wipe.
+    #[cfg(feature = "test-window-session-sign-in")]
+    if !clean() {
+        watch::soil();
+    }
+    while !clean() {
+        wipe();
+    }
+    // A computer that cannot turn off goes on, and the service can still write the block.
+    WIPED.store(0, Relaxed);
+    #[cfg(feature = "test-window-session-sign-in")]
+    serial::write(if watch::empty() {
+        b"WINDOW:SIGN_IN:BLOCK_WIPED_AT_END\n"
+    } else {
+        b"WINDOW:SIGN_IN:BLOCK_NOT_WIPED\n"
+    });
+}
+
 fn wipe() {
     let done = WIPED.load(Relaxed);
     let start = BLOCK.load(Relaxed) + done;
@@ -113,6 +134,55 @@ fn wipe() {
         });
     }
     WIPED.store(done + PART, Relaxed);
+}
+
+/// TEST: how long the service works with the block, in ticks: from its first words until the
+/// service wiped them. The desktop runs beside it, as for a person who waits.
+#[cfg(feature = "test-window-session-sign-in")]
+pub(super) mod watch {
+    use super::*;
+    static STARTED: AtomicU64 = AtomicU64::new(0);
+
+    fn written(offset: u64) -> bool {
+        let block = BLOCK.load(Relaxed);
+        // SAFETY: One mapped word of the block. The service may write it: only zero or not counts.
+        block != 0
+            && paging::physical_above(block + offset, |page| unsafe {
+                page.cast::<u64>().read_volatile() != 0
+            })
+    }
+    pub fn soil() {
+        let block = BLOCK.load(Relaxed);
+        for pa in (block..block + LENGTH).step_by(PAGE as usize) {
+            // SAFETY: One page of the block. The service is gone or the computer restarts now.
+            paging::physical_above(pa, |page| unsafe {
+                page.add(PAGE as usize - 8).cast::<u64>().write_volatile(1)
+            });
+        }
+    }
+    pub fn empty() -> bool {
+        let block = BLOCK.load(Relaxed);
+        block == 0
+            || (block..block + LENGTH).step_by(PAGE as usize).all(|pa| {
+                // SAFETY: as above.
+                paging::physical_above(pa, |page| unsafe {
+                    (0..512).all(|at| page.cast::<u64>().add(at).read_volatile() == 0)
+                })
+            })
+    }
+    /// The first pass is halfway or further, and nothing is wiped yet.
+    pub fn halfway() -> bool {
+        written(0) && written(LENGTH / 2)
+    }
+    pub fn poll(ticks: u64) {
+        let started = STARTED.load(Relaxed);
+        if written(0) != (started != 0) {
+            STARTED.store(if started == 0 { ticks } else { 0 }, Relaxed);
+            if started != 0 {
+                print_number(b"WINDOW:SIGN_IN:DERIVE_TICKS:", ticks - started);
+            }
+        }
+    }
 }
 
 /// The kernel judges the wipe itself: the service left every page of the block written.

@@ -59,6 +59,8 @@ pub enum Fault {
     SignedIn,
     /// This service has no random numbers for the session with the TPM. Nothing was sent.
     NoRandom,
+    /// The computer has too little memory to derive a key. The TPM was not asked.
+    LittleMemory,
 }
 
 /// The kernel's O2 capability. `reply` has exactly [`Op::reply_len`] bytes.
@@ -66,6 +68,12 @@ pub enum Fault {
 /// authValues and `U`: an implementation erases every copy that it makes.
 pub trait Tpm {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault>;
+}
+
+/// [`crate::derive::key`] in the memory of this service. It is as slow as an operation of the
+/// TPM: a caller that was withdrawn meanwhile gets a fault, and then the TPM is not asked.
+pub trait Derive {
+    fn derive(&mut self, secret: &[u8], salt: &[u8; KEY_BYTES]) -> Result<Secret, Fault>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -248,7 +256,7 @@ fn free_epoch(taken: &[u32]) -> Option<u8> {
 /// tried here: the caller unlocks once with it before it reports the account
 /// as created.
 pub fn enrol(
-    tpm: &mut impl Tpm,
+    tpm: &mut (impl Tpm + Derive),
     drbg: &mut Drbg,
     new: &Account,
     secret: &[u8],
@@ -271,6 +279,8 @@ pub fn enrol(
         bytes
     };
     let (u, e, enrol_salt, salt) = (random(), random(), random(), random());
+    // Before anything is made in the TPM: this is where a person or a lock can still stop it.
+    let key = tpm.derive(secret, &salt)?;
     let pak_auth = o2::pak_auth(&enrol_salt, &u, account);
     let eao_auth = o2::eao_auth(&enrol_salt, &e, account);
 
@@ -304,7 +314,7 @@ pub fn enrol(
     }
 
     let (blob_public, blob_private, srk_name) =
-        seal_secret(tpm, &pak_name, GENERATION, &salt, &u, secret, account)?;
+        seal_secret(tpm, &pak_name, GENERATION, &salt, &u, &key, account)?;
 
     // The kernel computes what the PAK signs, from the counter and PCR 7 of now.
     let (tss_seq, tss_digest) = (0u64, [0; 32]);
@@ -416,7 +426,7 @@ const NOT_SIGNED: [u32; 2] = [0x2DB, 0x9A2];
 /// from then on the old password is refused, also in a restored copy of the old set.
 /// The recovery key, `U`, the PAK, the EAO and the index stay the same. Nothing is stored here.
 pub fn renew(
-    tpm: &mut impl Tpm,
+    tpm: &mut (impl Tpm + Derive),
     drbg: &mut Drbg,
     slots: &Slots,
     u: &Secret,
@@ -462,6 +472,9 @@ pub fn renew(
     let next = |value: u64| value.checked_add(1).ok_or(O2Error::Format);
     let (bound, set_seq) = (next(counter)?, next(state.set_seq)?);
     let generation = state.generation.checked_add(1).ok_or(O2Error::Format)?;
+    let mut salt = [0; KEY_BYTES];
+    drbg.fill(&mut salt);
+    let key = tpm.derive(secret, &salt)?;
 
     let mut request = Request::new();
     request
@@ -490,15 +503,13 @@ pub fn renew(
     }))?;
     let mark = array(&signed[32 * Branch::ALL.len()..]);
 
-    let mut salt = [0; KEY_BYTES];
-    drbg.fill(&mut salt);
     let (blob_public, blob_private, srk_name) = seal_secret(
         tpm,
         &state.pak_name,
         generation,
         &salt,
         u,
-        secret,
+        &key,
         state.account,
     )?;
     let seal = Seal::new(Seal {
@@ -585,7 +596,7 @@ pub fn check_key(slots: Option<&Slots>, typed: &[u8]) -> Result<Secret, Error> {
     }
 }
 
-/// `U` under `secret` in a new sealed object of this blob generation, and the name of the
+/// `U` under the `key` of a password in a new sealed object of this blob generation, and the name of the
 /// storage root key.
 #[allow(clippy::type_complexity)]
 fn seal_secret(
@@ -594,12 +605,12 @@ fn seal_secret(
     generation: u32,
     salt: &[u8; KEY_BYTES],
     u: &Secret,
-    secret: &[u8],
+    key: &Secret,
     account: u64,
 ) -> Result<(Blob<PUBLIC_MAX>, Blob<PRIVATE_MAX>, [u8; NAME_BYTES]), Error> {
-    let auth = o2::seal_auth(salt, secret, account)?;
+    let auth = o2::seal_auth(salt, key, account);
     let mut masked = u.clone();
-    o2::mask(&mut masked, salt, secret, account)?;
+    o2::mask(&mut masked, salt, key, account);
     let mut request = Request::new();
     request
         .put(&auth[..])
@@ -619,7 +630,11 @@ fn seal_secret(
 /// ends the running operation, unless the TPM already gave its verdict on the secret, or the TPM refuses the approval. So after such an
 /// answer PCR 13 is read again, and only when it went from [`Branch::Open`] to
 /// [`Branch::Sealed`] there is one more attempt. The caller lets `tpm` answer nothing after a lock, which rules that attempt out.
-pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret, Error> {
+pub fn unlock(
+    tpm: &mut (impl Tpm + Derive),
+    slots: &Slots,
+    secret: &[u8],
+) -> Result<Secret, Error> {
     let [Some(state), Some(seal), Some(approvals), Some(_)] = *slots else {
         return Err(O2Error::NoSet.into());
     };
@@ -634,14 +649,18 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
     if seal.generation != state.generation || lengths != [PAK_PUBLIC, SEALED_PUBLIC, EAO_PUBLIC] {
         return Err(O2Error::Format.into());
     }
+    if secret.is_empty() {
+        return Err(O2Error::EmptySecret.into());
+    }
+    let mut key = None;
     let first = pcrs(tpm)?;
-    let error = match attempt(tpm, &state, &seal, &approvals, secret, first) {
+    let error = match attempt(tpm, &state, &seal, &approvals, secret, &mut key, first) {
         Err(error @ (Error::NotApproved | Error::Tpm(Fault::Unavailable))) => error,
         done => return done,
     };
     match pcrs(tpm) {
         Ok(now) if (first.1, now.1) == (Branch::Open.pcr13(), Branch::Sealed.pcr13()) => {
-            attempt(tpm, &state, &seal, &approvals, secret, now)
+            attempt(tpm, &state, &seal, &approvals, secret, &mut key, now)
         }
         // Without that reading nobody knows whether the start is approved.
         Err(fault) => Err(fault.into()),
@@ -654,11 +673,13 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
 const ANOTHER_POLICY: u32 = 0x1C4;
 
 fn attempt(
-    tpm: &mut impl Tpm,
+    tpm: &mut (impl Tpm + Derive),
     state: &State,
     seal: &Seal,
     approvals: &Approvals,
     secret: &[u8],
+    // Made once, and only when everything else is right.
+    key: &mut Option<Secret>,
     (pcr7, pcr13): ([u8; 32], [u8; 32]),
 ) -> Result<Secret, Error> {
     // `State::decode` refused every index out of the range.
@@ -680,7 +701,11 @@ fn attempt(
         .filter(|a| a.approved_policy == policy::approved(&pcr7, &pcr13, &name, a.bound))
         .max_by_key(|a| a.bound)
         .ok_or(Error::NotApproved)?;
-    let auth = o2::seal_auth(&seal.salt, secret, state.account)?;
+    let key = match key {
+        Some(key) => &*key,
+        None => &*key.insert(tpm.derive(secret, &seal.salt)?),
+    };
+    let auth = o2::seal_auth(&seal.salt, key, state.account);
     let mut request = Request::new();
     request
         .put(&auth[..])
@@ -707,7 +732,7 @@ fn attempt(
             },
             fault => fault.into(),
         })?;
-    o2::mask(&mut u, &seal.salt, secret, state.account)?;
+    o2::mask(&mut u, &seal.salt, key, state.account);
 
     let e = epoch::open(&seal.sealed_e, &state.enrol_salt, &u, state.account)?;
     let eao_auth = o2::eao_auth(&state.enrol_salt, &e, state.account);

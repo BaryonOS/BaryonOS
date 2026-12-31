@@ -2194,6 +2194,8 @@ pub(super) fn poll(s: &mut State) {
             s.cleanup(role);
         }
     }
+    #[cfg(feature = "native-auth-tpm")]
+    derivation::finish();
     let stats = m4::engine().stats();
     require(
         stats.processes == 0

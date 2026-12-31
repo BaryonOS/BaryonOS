@@ -11,13 +11,14 @@
 //! no counter. A start after a failure only removes.
 use super::{
     clock::{rdtsc, Clock},
-    paging::Paging,
+    paging::{zero_dynamic, Paging},
     FRAME_COUNT,
 };
 use crate::serial::{self, Line};
 use auth_core::{
+    derive::{self, Memory},
     keyed::{Keyed, Link, Look, ENTROPY},
-    protector::{enrol, unlock, Account, Fault as Refused, Set, Tpm},
+    protector::{enrol, unlock, Account, Derive, Fault as Refused, Secret, Set, Tpm},
 };
 use boot_protocol::{
     acpi::{Discovery, TpmTable},
@@ -29,7 +30,7 @@ use core::{
     hint::{black_box, spin_loop},
     ptr,
 };
-use kernel_core::{auth_tpm::TOTAL_TICKS, Frames};
+use kernel_core::{auth_tpm::TOTAL_TICKS, Frames, Owner, PAGE};
 use keyring_core::{
     o2::{records::Name, rk::RecoveryKey},
     Drbg,
@@ -142,6 +143,9 @@ struct Bench {
     clock: Clock,
     since: u64,
     slowest: [Slowest; 40],
+    /// For the key from the password, and the slowest time of that.
+    memory: &'static mut Memory,
+    derived: u64,
 }
 type Got<T> = Result<T, Failure>;
 
@@ -535,6 +539,15 @@ impl Tpm for Bench {
         result
     }
 }
+impl Derive for Bench {
+    /// What the AUTH process does in the memory that the kernel gives it.
+    fn derive(&mut self, secret: &[u8], salt: &[u8; 32]) -> Result<Secret, Refused> {
+        let since = rdtsc();
+        let key = derive::key(secret, salt, self.memory).ok_or(Refused::LittleMemory);
+        self.derived = self.derived.max(self.micros(since));
+        key
+    }
+}
 const OPERATION: u32 = 1 << 31;
 
 fn told(error: Failure) -> Refused {
@@ -594,11 +607,14 @@ pub(super) fn run(
     if paging.map_tpm_crb(frames).is_err() {
         stop(1, b"MAPPING");
     }
+    let memory = memory(frames, paging);
     let mut bench = Bench {
         transport: Transport::new(Mmio),
         clock,
         since: rdtsc(),
         slowest: [Slowest { code: 0, micros: 0 }; 40],
+        memory,
+        derived: 0,
     };
     let mut made = false;
     match measure(&mut bench, &mut made) {
@@ -622,6 +638,21 @@ pub(super) fn run(
             stop(at, code)
         }
     }
+}
+
+/// 64 MiB of this kernel's own pages at a place that nothing else uses. Called once.
+fn memory(frames: &mut Frames<FRAME_COUNT>, paging: &mut Paging) -> &'static mut Memory {
+    const PLACE: u64 = 0x6800_0000;
+    const LENGTH: u64 = (derive::BLOCKS << 10) as u64;
+    for va in (PLACE..PLACE + LENGTH).step_by(PAGE as usize) {
+        let Ok(pa) = frames.allocate(Owner::Kernel, zero_dynamic) else {
+            stop(1, b"LITTLE_MEMORY")
+        };
+        paging.map(frames, va, pa, true, false);
+    }
+    // SAFETY: These pages are mapped writable and zero, nothing else has them or this place, and
+    // the one call makes the one reference. Every bit pattern is a block.
+    unsafe { core::slice::from_raw_parts_mut(PLACE as *mut _, derive::BLOCKS) }
 }
 
 type Ended = Result<&'static [u8], (u64, &'static [u8])>;
@@ -872,6 +903,9 @@ fn table(bench: &Bench) {
     }
     if parts % 5 != 0 {
         serial::write(line.push(b"\n").as_bytes());
+    }
+    if bench.derived != 0 {
+        fact(b"A KEY FROM A PASSWORD. MICROSECONDS: ", bench.derived);
     }
     say(b"A COUNTER OF AN ACCOUNT IS NOT MEASURED: SEE C311 FOR AN ESTIMATE");
 }

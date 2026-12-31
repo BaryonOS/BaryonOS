@@ -10,7 +10,7 @@
 //!
 //! One task at a time uses the TPM and the disk. While it runs, [`Desk::turn`] goes on
 //! between its steps: the screen gets `BUSY`, and a lock counts.
-use auth_core::protector::{self, refusal, Account, Error, Fault, Op, Refusal, Tpm};
+use auth_core::protector::{self, refusal, Account, Derive, Error, Fault, Op, Refusal, Tpm};
 use auth_core::wire::{self, Cause, Method, SIZE, TICKET};
 use auth_core::{Name, Secret, Service, Step, Store, Verification};
 use keyring_core::o2::records::{Branch, State};
@@ -18,7 +18,7 @@ use keyring_core::o2::recovery::RCV_BYTES;
 use keyring_core::o2::rk::RecoveryKey;
 use keyring_core::o2::sets::{select, Pending, Side, Slots};
 use keyring_core::o2::{side, O2Error};
-use keyring_core::Drbg;
+use keyring_core::{Drbg, KEY_BYTES};
 use zeroize::{Zeroize, Zeroizing};
 
 /// The largest object that a place of the record store can hold.
@@ -133,6 +133,9 @@ pub trait Machine: keyring_core::EntropySource {
     /// The recovery copy runs because no installed copy can start. Only for the page
     /// that says so: nothing is refused or permitted for it.
     fn recovery_copy(&mut self) -> bool;
+    /// The memory in which a password becomes a key is there. Without it nobody signs in, and
+    /// there is no weaker way.
+    fn roomy(&mut self) -> bool;
     /// The TPM has no P-384. Only for the advice at a new password.
     fn older_chip(&mut self) -> bool;
     /// The kernel is the recovery environment: only a recovery key and a new password.
@@ -376,6 +379,26 @@ impl<T: Tpm, R, S: Screen, I: Session, M: Machine> Tpm for Watched<'_, T, R, S, 
     }
 }
 
+impl<T: Derive, R, S: Screen, I: Session, M: Machine> Derive for Watched<'_, T, R, S, I, M> {
+    /// Nobody can stop it halfway. So afterwards the lock, the cancel and the
+    /// screen count again, before the TPM gets the key: that costs no attempt.
+    fn derive(
+        &mut self,
+        secret: &[u8],
+        salt: &[u8; KEY_BYTES],
+    ) -> Result<protector::Secret, Fault> {
+        if self.desk.service.withdrawn() {
+            return Err(Fault::Unavailable);
+        }
+        let key = self.tpm.derive(secret, salt);
+        self.desk.go_on();
+        if self.desk.service.withdrawn() {
+            return Err(Fault::Unavailable);
+        }
+        key
+    }
+}
+
 pub struct AuthService<R, S, I, M> {
     desk: Desk<R, S, I, M>,
     drbg: Option<Drbg>,
@@ -459,7 +482,9 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             } else {
                 self.load(false).is_ok()
             };
-            let ready = trial && (self.drbg.is_some() || self.seed()) && read;
+            // An update that cannot sign anybody in here is not confirmed.
+            let ready =
+                trial && self.desk.machine.roomy() && (self.drbg.is_some() || self.seed()) && read;
             let answers = match recovery {
                 true => protector::answers_in_recovery,
                 false => protector::answers,
@@ -472,7 +497,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     }
 
     /// Call it without end. It returns after one message and the task of that message.
-    pub fn turn(&mut self, tpm: &mut impl Tpm) {
+    pub fn turn(&mut self, tpm: &mut (impl Tpm + Derive)) {
         let mut step = self.desk.turn();
         if core::mem::take(&mut self.desk.read_again) {
             self.read_accounts();
@@ -487,7 +512,10 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 ref mut secret,
             }) => {
                 self.desk.unsealed = false;
-                let missing = if !(self.drbg.is_some() || self.seed()) {
+                let missing = if !self.desk.machine.roomy() {
+                    // Not with a recovery key either: the new password would need it.
+                    Some(Some(Cause::LittleMemory))
+                } else if !(self.drbg.is_some() || self.seed()) {
                     Some(Some(Cause::NoRandom))
                 } else {
                     let until = self.desk.now() + CHECK_SECS * self.desk.hz;
@@ -603,7 +631,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     #[inline(never)]
     fn renew(
         &mut self,
-        tpm: &mut impl Tpm,
+        tpm: &mut (impl Tpm + Derive),
         account: u64,
         secret: &mut Secret,
     ) -> Result<(), Option<Cause>> {
@@ -718,6 +746,11 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     }
 
     fn read_accounts(&mut self) -> bool {
+        if !self.desk.machine.roomy() {
+            let cause = Cause::LittleMemory;
+            self.desk.service.set_store(Store::Unreadable(cause));
+            return false;
+        }
         self.desk.service.set_store(Store::Reading);
         if self.unanswered {
             self.saved();
@@ -742,7 +775,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     #[inline(never)]
     fn check(
         &mut self,
-        tpm: &mut impl Tpm,
+        tpm: &mut (impl Tpm + Derive),
         account: u64,
         method: Method,
         secret: &Secret,
@@ -775,7 +808,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     #[inline(never)]
     fn create(
         &mut self,
-        tpm: &mut impl Tpm,
+        tpm: &mut (impl Tpm + Derive),
         name: Name,
         secret: &mut Secret,
         key: &mut RecoveryKey,
@@ -785,6 +818,9 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         // No secret waits for the save, which can take long.
         secret.wipe();
         key.wipe();
+        // Nor what the moves of the derived key and of `U` left below this frame.
+        #[cfg(all(target_arch = "x86_64", target_os = "none"))]
+        nieuw_os_sdk_runtime::native::erase_stack();
         let (number, length) = made?;
         if self.desk.service.stopped() {
             return Err(None);
@@ -798,7 +834,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     #[inline(never)]
     fn make(
         &mut self,
-        tpm: &mut impl Tpm,
+        tpm: &mut (impl Tpm + Derive),
         name: Name,
         secret: &Secret,
         key: &RecoveryKey,
@@ -916,6 +952,7 @@ fn cause(error: &Error) -> Option<Cause> {
         Error::Tpm(Fault::SignedIn) => Some(Cause::SignedIn),
         Error::Tpm(Fault::Absent) => Some(Cause::NoTpm),
         Error::Tpm(Fault::NoRandom) => Some(Cause::NoRandom),
+        Error::Tpm(Fault::LittleMemory) => Some(Cause::LittleMemory),
         Error::Tpm(_) => Some(Cause::TpmSilent),
     }
 }

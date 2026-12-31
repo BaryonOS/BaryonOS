@@ -226,6 +226,7 @@ def measure(bench: Bench, state, again: bool = False) -> None:
     bench.check("and leaves only what start 2 needs", {hex(INDEX), hex(NOTE)} <= between.keys() - before.keys()
                 and len(between.keys() - before.keys()) <= 3)
     bench.check("it measured making an account and signing in", len(times(lines)) >= 15)
+    bench.check("and the key from the password", any(line.startswith("A KEY FROM A PASSWORD. ") for line in lines))
     lines, more = bench.start(state, again=again)
     bench.check("the TPM asked to send again", not again or min(writes.held, more.held) > 5)
     bench.check("start 2 ends well", lines[-1].startswith(SECOND))

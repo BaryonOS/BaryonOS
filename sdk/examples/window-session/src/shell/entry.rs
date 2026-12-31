@@ -914,6 +914,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 Unread::Drive => UI.drive_silent(),
                 Unread::Damaged => UI.sign_in_damaged(),
                 Unread::Newer => UI.sign_in_newer(),
+                Unread::LittleMemory => UI.little_memory(),
             });
         }
         changed

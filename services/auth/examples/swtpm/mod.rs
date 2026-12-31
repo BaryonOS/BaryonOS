@@ -1,8 +1,9 @@
 //! A disposable local swtpm (TEST only) as the kernel drives a TPM. Also used by
 //! `sdk/examples/window-session/tests/auth_service.rs`, which needs only a part.
 #![allow(dead_code)]
+use auth_core::derive;
 use auth_core::keyed::{Keyed, Link};
-use auth_core::protector::{Fault, Tpm};
+use auth_core::protector::{Derive, Fault, Secret, Tpm};
 use nieuw_os_tpm_crb::codec::{self, Password, Request, MAX_COMMAND};
 use nieuw_os_tpm_crb::o2::{Answer, Exchange, Look, Op};
 use nieuw_os_tpm_crb::orderly::{Orderly, Stop, IDLE};
@@ -32,6 +33,7 @@ pub struct Swtpm {
     pub recovery: bool,
     /// The ticks of the kernel. They pass only where the harness says so.
     now: u64,
+    derived: std::collections::HashMap<(Vec<u8>, [u8; 32]), Secret>,
     /// The name of its endorsement key, once [`Swtpm::enrolled`] was called.
     ek: Option<tpm_session::EkName>,
     /// Somebody else's object is in the first place for a stored endorsement key.
@@ -115,6 +117,7 @@ impl Swtpm {
             trial: false,
             recovery: false,
             now: 0,
+            derived: Default::default(),
             ek: None,
             occupied: false,
             sealed: false,
@@ -391,6 +394,19 @@ impl Swtpm {
         // Without P-384 the key went to the first place, which other systems use too.
         assert!(there(codec::EkPlace::Common), "the other place stays");
         println!("CHECK the end of a trial removes only the key at our own place");
+    }
+}
+impl Derive for Swtpm {
+    fn derive(&mut self, secret: &[u8], salt: &[u8; 32]) -> Result<Secret, Fault> {
+        // The same password hundreds of times: only the TPM matters here, so each once.
+        let known = (secret.to_vec(), *salt);
+        if let Some(key) = self.derived.get(&known) {
+            return Ok(key.clone());
+        }
+        let mut memory = vec![Default::default(); derive::BLOCKS];
+        let key = derive::key(secret, salt, &mut memory).ok_or(Fault::LittleMemory)?;
+        self.derived.insert(known, key.clone());
+        Ok(key)
     }
 }
 impl Tpm for Swtpm {

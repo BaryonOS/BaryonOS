@@ -919,7 +919,8 @@ password.
   not change, and the TPM still limits guesses for someone who has only the disk.
 - **Limit.** Someone who broke the session and has the disk can test guesses of the user
   secret at the speed of HKDF. A weak user secret falls. A slow derivation is a separate
-  decision.
+  decision: [ADR-PASSWORD-DERIVATION-20261231](ADR-PASSWORD-DERIVATION-20261231.md), which replaces the user
+  secret here and in the authValue by a key from Argon2id, and `O2SEAL03` by `O2SEAL04`.
 - `O2SEAL03` replaces `O2SEAL02`, with the same layout. The earlier version was never
   released: it is refused and not converted. The stored side gets version 3.
 

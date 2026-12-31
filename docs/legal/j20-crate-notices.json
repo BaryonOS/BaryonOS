@@ -1030,6 +1030,54 @@
         "Copyright (c) 2026 RustCrypto Developers",
         "Copyright (c) 2018-2025 `group` crate developers"
       ]
+    },
+    {
+      "name": "argon2",
+      "version": "0.6.0",
+      "profile": "A",
+      "upstream_licence": "MIT OR Apache-2.0",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "57a4d75c1d095bb94754a478f3cd15e60ac66a5c5627d844be01a918eea5fe88"
+      },
+      "copyright": [
+        "Copyright (c) 2021-2026 The RustCrypto Project Developers"
+      ]
+    },
+    {
+      "name": "base64ct",
+      "version": "1.8.3",
+      "profile": "A",
+      "upstream_licence": "Apache-2.0 OR MIT",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "2d1c57bff28344b9e698f51063bc8509799cc4c99a4e0cf2aa3f7e7c3e1f9a9d"
+      },
+      "copyright": [
+        "Copyright (c) 2014 Steve \"Sc00bz\" Thomas (steve at tobtu dot com)",
+        "Copyright (c) 2021-2025 The RustCrypto Project Developers"
+      ]
+    },
+    {
+      "name": "blake2",
+      "version": "0.11.0",
+      "profile": "A",
+      "upstream_licence": "MIT OR Apache-2.0",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "3721e5764ca384059a3521d84c0fb40373894a099d8246fe76bf0d7418041846"
+      },
+      "copyright": [
+        "Copyright (c) 2017-2026 The RustCrypto Project Developers",
+        "Copyright (c) 2017 Artyom Pavlov",
+        "Copyright (c) 2015-2016 The blake2-rfc Developers, Cesar Barros"
+      ]
     }
   ]
 }
