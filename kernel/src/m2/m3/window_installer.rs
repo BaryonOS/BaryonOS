@@ -529,6 +529,8 @@ pub(in super::super) use start::{grant, looked};
 /// The processes of this start. A recovery environment has no network, no Key Service and
 /// no app that runs (`end_apps`).
 pub(in super::super) fn starts(slot: usize) -> bool {
+    // Without a sign-in service there is no slot for it either.
+    #[cfg(feature = "native-window-session-recovery")]
     if RECOVERY {
         return slot < SLOTS && slot != KEY && !(slot > CALC && slot < AUTH_SLOT);
     }
