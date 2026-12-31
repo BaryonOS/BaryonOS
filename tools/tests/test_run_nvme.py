@@ -80,7 +80,7 @@ class Nvme(unittest.TestCase):
             count = sum(arg.startswith("nvme,") for arg in args)
             self.assertEqual(count, {"no-device": 0, "two-disks": 2}.get(case, 1))
             direct = "-bus-" in f"-{case}" or case == "no-device"
-            self.assertEqual(any("root-port" in arg for arg in args), not direct)
+            self.assertEqual(any("id=above" in arg for arg in args), not direct)
             self.assertEqual(sum("iommu" in arg for arg in args), case.startswith(("intel-", "amd-")))
 
     def test_a_disk_that_was_not_stopped_fails(self):

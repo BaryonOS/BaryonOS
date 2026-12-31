@@ -45,7 +45,6 @@ struct Trial {
     disk: NvmeDisk,
     clock: Clock,
     requester: u16,
-    index: usize,
     guard: u64,
     /// The IOMMU before the disk, and whether USB works beside it from the start.
     iommu: Iommu,
@@ -554,7 +553,6 @@ pub fn run(
                     disk,
                     clock,
                     requester,
-                    index,
                     guard,
                     iommu: match (iommu::absent(discovery), discovery.has_ivrs) {
                         (true, _) => Iommu::Absent,
@@ -574,6 +572,8 @@ pub fn run(
     stop(b"UNEXPECTED_PATH");
 }
 
+// Its own frame: inlined, `run` would carry it on the 32-KiB stack while it opens the disk.
+#[inline(never)]
 fn with_disk(mut trial: Trial) {
     trial.reaches(false);
     if let Err(error) = trial.start() {
@@ -655,13 +655,20 @@ fn with_disk(mut trial: Trial) {
         }
         match last {
             b'a' | b'c' => {}
+            // The disk is alone behind its port, so it goes on. The next start says nothing more.
+            b'p' => {
+                nvme::forget_ports();
+                trial.restart();
+                trial.restart();
+                trial.holds(FIRST, 3, 1);
+            }
             b't' => trial.outside_later(),
             b'I' => trial.interrupts(),
             b'N' => trial.neighbour(),
             b'x' => trial.unconfirmed(),
             _ => trial.outside(last),
         }
-        if last != b'c' {
+        if !matches!(last, b'c' | b'p') {
             if !matches!(last, b'x' | b'N') && (xhci::starting() || xhci::running()) {
                 trial.keyboard();
             }
@@ -682,7 +689,9 @@ fn with_disk(mut trial: Trial) {
     trial.reaches(false);
     if trial.iommu != Iommu::Absent {
         serial::write(b"NVME:STOPPED:NO_ACCESS\n");
-        trial.keyboard();
+        if xhci::starting() || xhci::running() {
+            trial.keyboard();
+        }
     }
     serial::write(b"NVME:CLOSED\n");
 }

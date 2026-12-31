@@ -59,7 +59,8 @@ PASSING = {"bus-512": 0, "bus-4096": 1, "port-512": 2, "port-4096": 3, "flush-er
 # sends an interrupt that names an entry of the table. QEMU lets interrupts of the old form pass, whatever the
 # kernel sets, so those are not tried here. With N two other devices send interrupts, which ends the disk and USB when
 # a record of them is lost. With x the unit does not
-# confirm a command for the disk in time, which ends the disk, USB and every later device. On Intel it first loses its
+# confirm a command for the disk in time, which ends the disk, USB and every later device. With p the port above the
+# disk loses its check of the numbers before a restart, and the disk goes on. On Intel it first loses its
 # pages and gets them back, except as in (a).
 ENDS = {f"{name}-{place}-{end}": (at, letter) for name in ("intel", "amd")
         for place, at, end, letter in (
@@ -69,6 +70,7 @@ ENDS = {f"{name}-{place}-{end}": (at, letter) for name in ("intel", "amd")
             ("bus-4096", 1, "stop", "c"), ("bus-512", 0, "later", "t"), ("bus-4096", 1, "later", "t"),
             ("bus-512", 0, "unconfirmed", "x"), ("bus-4096", 1, "unconfirmed", "x"))}
 ENDS |= {"intel-port-512-write": (2, "w"), "intel-port-4096-no-page": (3, "n"),
+         "intel-port-512-lost": (2, "p"), "intel-port-4096-no-check": (3, "c"),
          "intel-bus-512-interrupt": (0, "I"),
          "intel-port-512-interrupt": (2, "I"), "intel-bus-512-neighbour": (0, "N"),
          "intel-bus-4096-neighbour": (1, "N"), "intel-bus-512-forbidden": (0, "c"),
@@ -77,6 +79,8 @@ ENDS |= {"intel-port-512-write": (2, "w"), "intel-port-4096-no-page": (3, "n"),
 OPEN_INTERRUPTS = "intel-bus-4096-stop"
 IOMMU = {case: at for case, (at, _) in ENDS.items()}
 PASSING |= IOMMU
+# This port cannot check the numbers in requests.
+NO_CHECK = "intel-port-4096-no-check"
 # The kernel has no AMD IOMMU before a bridge.
 UNCONTAINED = "amd-port-512"
 IOMMU[UNCONTAINED] = 2
@@ -174,6 +178,9 @@ def expected_lines(case: str) -> list[str]:
         if case.startswith("intel-"):
             lines += ["NVME:WITHHELD:NO_ANSWER", "NVME:IDENTITY:OK", "NVME:RESTART:SAME_DISK"]
         lines += ["NVME:IDENTITY:OK"] * (ENDS[case][1] == "t")
+        if ENDS[case][1] == "p":
+            again = ["NVME:IDENTITY:OK", "NVME:RESTART:SAME_DISK"]
+            lines += ["IOMMU:DISK:PORTS:LOST:0000000000000006", *again, *again]
         # An AMD IOMMU also records what a device without pages does, and that closes the disk.
         if ENDS[case][1] == "x":
             return [*lines, "NVME:USB_BESIDE:OK", "USB:STOPPED:0000000000000006", "USB:SUPPORT:U0",
@@ -181,7 +188,7 @@ def expected_lines(case: str) -> list[str]:
         if ENDS[case][1] == "N":
             return [*lines, "NVME:USB_BESIDE:OK", "NVME:NEIGHBOUR:REFUSED", "USB:STOPPED:0000000000000006",
                     "USB:SUPPORT:U0", "USB:OFF", "NVME:NEIGHBOUR:STOPS_ALL", "NVME:CLOSED"]
-        lines.append({"a": "NVME:WITHHELD:STOPPED", "c": "NVME:STOPPED:NO_ACCESS"}.get(
+        lines.append({"a": "NVME:WITHHELD:STOPPED", "c": "NVME:STOPPED:NO_ACCESS", "p": "NVME:STOPPED:NO_ACCESS"}.get(
             ENDS[case][1], "NVME:OUTSIDE:STOPPED"))
         lines += ["NVME:USB_BESIDE:OK"] * keyboard(case)
     return [*lines, "NVME:CLOSED"]
@@ -209,12 +216,15 @@ def start(case: str) -> list[str]:
     else:
         usb = ["USB:STARTED"] if keyboard(case) else ["USB:UNAVAILABLE:0000000000000016", "USB:SUPPORT:U10"]
         disk = ["IOMMU:DISK:CONTAINED"]
+        ports = ["IOMMU:DISK:PORTS:UNCHECKED:0000000000000005" if case == NO_CHECK else "IOMMU:DISK:PORTS:CHECKED"]
         if case == UNCONTAINED:
             disk = ["IOMMU:DISK:REFUSED:0000000000000000"]
         if case.startswith("intel-"):
             first = usb if keyboard(case) and place(case) % 2 == 0 else disk
             first[:0] = [f"IOMMU:INTERRUPTS:{interrupts(case)}",
                          "IOMMU:LEVELS:0000000000000003"]
+        if PLACES[place(case)][1]:
+            disk = ports + disk
     # Two other devices sent interrupts while USB waited for its reset and before the disk had its pages.
     early = ["NVME:NEIGHBOUR:EARLY"] * (case == "intel-bus-512-neighbour")
     return [*disk, *usb] if place(case) % 2 else [*usb, *early, *disk]
@@ -274,7 +284,8 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
     args += ["-blockdev", json.dumps({"driver": "raw", "node-name": "disk", "file": "medium"})]
     where = f"addr={device:#x}"
     if port:
-        args += ["-device", f"pcie-root-port,id=above,chassis=1,addr={device:#x}"]
+        kind = "ioh3420" if case == NO_CHECK else "pcie-root-port"
+        args += ["-device", f"{kind},id=above,chassis=1,addr={device:#x}"]
         where = "bus=above"
     if case == "two-disks":
         args += ["-drive", f"if=none,id=other,format=raw,file={rel}/other.img",
