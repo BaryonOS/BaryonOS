@@ -136,7 +136,7 @@ catalog! {
     fs_restore_refresh_failed_compact: "Restored. Reopen before editing.", "Hersteld; heropen voor je bewerkt.";
     fs_renamed_pending_save_compact: "Renamed. Save to keep it.", "Naam gewijzigd; nog opslaan.";
     fs_needs_save_compact: "Save first, or keep editing.", "Sla eerst op, of bewerk verder.";
-    fs_assignment_failed_compact: "Not moved. Reopen and organize.", "Niet verplaatst; heropen en orden.";
+    fs_assignment_failed_compact: "Not moved. Reopen and organise.", "Niet verplaatst; heropen en orden.";
     fs_preview_unavailable_compact: "No preview. Nothing restored.", "Geen preview; niets hersteld.";
     fs_search_names_only_compact: "Content search failed. Retry.", "Inhoud zoeken mislukt; herhaal.";
     fs_cancelled_compact: "Save stopped. Text stays open.", "Opslaan gestopt. Tekst blijft open.";
@@ -187,7 +187,7 @@ catalog! {
     editor_save: "Save", "Opslaan";
     editor_cancel_save: "Cancel save", "Opslaan annuleren";
     editor_rename: "Rename", "Hernoemen";
-    editor_organize: "Organize", "Ordenen";
+    editor_organize: "Organise", "Ordenen";
     editor_history: "History", "Geschiedenis";
     editor_rename_hint: "Rename · F2", "Naam wijzigen · F2";
     editor_history_hint: "Version history · Alt+H", "Versiegeschiedenis · Alt+H";
@@ -269,7 +269,7 @@ catalog! {
     saved_project: "Document saved in the project.", "Document opgeslagen in het project.";
     assignment_failed: "Project saved. Document unchanged. Reopen it before trying again.", "Project opgeslagen. Document ongewijzigd. Open het opnieuw en probeer het nog eens.";
     pick_project: "Choose a project or name a new one.", "Kies een project of geef een nieuw project een naam.";
-    organize: "Organize files", "Bestanden ordenen";
+    organize: "Organise files", "Bestanden ordenen";
     browse: "View all files, unassigned documents or a project.", "Bekijk alle bestanden, losse documenten of een project.";
     empty_files: "No documents yet. Create one in Files.", "Nog geen documenten. Maak je eerste in Bestanden.";
     open_files: "Open Files to load your library.", "Open Bestanden om je bibliotheek te laden.";
@@ -290,7 +290,7 @@ catalog! {
     no_app_found: "No app found", "Geen app gevonden";
     short_weekdays: "Mon Tue Wed Thu Fri Sat Sun", "ma di wo do vr za zo";
     short_months: "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", "jan feb mrt apr mei jun jul aug sep okt nov dec";
-    minimized: "Minimized", "Geminimaliseerd";
+    minimized: "Minimised", "Geminimaliseerd";
     not_installed: "This app is not in this image.", "Deze app staat niet in deze opstartimage.";
     not_responding: "Window not responding", "Dit venster reageert niet";
     switch_unavailable: "Unavailable", "Niet beschikbaar";
@@ -302,7 +302,7 @@ catalog! {
     dismiss_notice: "Dismiss", "Verwijderen";
     no_notifications: "No notifications", "Geen meldingen";
     notice_hint: "Tab to select · Delete to dismiss · Esc to close", "Tab kiezen · Delete verwijderen · Esc terug";
-    minimize_window: "Minimize", "Minimaliseren";
+    minimize_window: "Minimise", "Minimaliseren";
     arrange_windows: "Arrange windows", "Vensters schikken";
     windows_beside: "Side by side", "Naast elkaar";
     windows_above: "One above the other", "Boven elkaar";
@@ -999,6 +999,8 @@ catalog! {
     fs_volume_newer: "A newer version of Baryon OS wrote this disk. Nothing changed.", "Een nieuwere versie van Baryon OS heeft op deze schijf geschreven. Er is niets gewijzigd.";
     fs_volume_newer_compact: "Newer version. Nothing changed.", "Nieuwere versie. Niets gewijzigd.";
     sign_in_newer: "A newer version of Baryon OS wrote the sign-in data. Nothing changed.", "Aanmeldgegevens van een nieuwere versie van Baryon OS. Niets gewijzigd.";
+    date_short: "{weekday} {day} {month}", "{weekday} {day} {month}";
+    date_long: "{weekday}, {day} {month}", "{weekday} {day} {month}";
 }
 
 /// The words of the current language. Read them again for every frame.
