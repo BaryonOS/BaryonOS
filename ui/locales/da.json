@@ -3383,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Hold min tekst åben",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Der er en nyere version af filen",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Udelad det, der skal blive, som det er.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Dine andre celler bliver, som de er. Fortryd bringer dine værdier tilbage.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Brug de nyere værdier",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Brug {chosen} af {all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Vælg mindst én ændring.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Gem min som den nyeste",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Hvis du gemmer din, bliver den anden version i Filer under Versionshistorik. Filer beholder de seneste to.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "Dette blev ændret, mens du læste. Intet blev erstattet. Se igen, hvad der nu er forskelligt.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "Dette blev ændret, mens du læste. Intet blev gemt. Se igen, hvad der nu er forskelligt.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "De to versioner har forskellig størrelse, så deres celler kan ikke sammenlignes én for én. Hvis du bruger den nyere, erstattes hele din tabel. Fortryd bringer din tilbage.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Rækker: dine {own}, nyere {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Kolonner: dine {own}, nyere {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Brug den nyere version",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Ikke nu",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3541,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Slet kolonne",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Kassér, og læs ny version",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -4821,6 +4886,16 @@
   "quota_left": {
    "text": "Kvote tilbage",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Dette erstatter hele din tabel.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Den nyere version er ikke en CSV-tabel. Din forbliver åben.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }

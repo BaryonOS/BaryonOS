@@ -3383,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Palikti mano tekstą atvertą",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Yra naujesnė šio failo versija",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Neįtraukite to, kas turi likti kaip yra.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Kiti jūsų langeliai lieka kaip buvę. „Anuliuoti“ grąžina jūsų reikšmes.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Naudoti naujesnes reikšmes",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Naudoti {chosen} iš {all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Pasirinkite bent vieną pakeitimą.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Įrašyti manąją kaip naujausią",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Jei įrašysite savąją, kita versija liks programoje „Failai“, skiltyje „Versijų istorija“. „Failai“ saugo dvi paskutines.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "Tai pasikeitė, kol skaitėte. Nieko nepakeista. Dar kartą peržiūrėkite, kas dabar skiriasi.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "Tai pasikeitė, kol skaitėte. Nieko neįrašyta. Dar kartą peržiūrėkite, kas dabar skiriasi.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "Abi versijos yra skirtingo dydžio, todėl jų langelių negalima palyginti po vieną. Naudojant naujesnę pakeičiama visa jūsų lentelė. „Anuliuoti“ grąžina jūsiškę.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Eilutės: jūsų {own}, naujesnėje {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Stulpeliai: jūsų {own}, naujesnėje {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Naudoti naujesnę versiją",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Ne dabar",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3541,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Ištrinti stulpelį",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Atmesti ir įkelti naują versiją",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -4821,6 +4886,16 @@
   "quota_left": {
    "text": "Liko kvotos",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Tai pakeičia visą jūsų lentelę.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Naujesnė versija nėra CSV lentelė. Jūsiškė lieka atverta.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }

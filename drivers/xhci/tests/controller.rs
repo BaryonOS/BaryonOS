@@ -1,7 +1,8 @@
 //! The driver against a model of a controller with devices, which can break every rule.
 use nieuw_os_usb_core::boot_session::Changes;
 use nieuw_os_xhci_probe::controller::{
-    pages_needed, written, Access, Controller, Error, Event, Reason, Takeover, PAGE_BYTES,
+    ownership, pages_needed, written, Access, Controller, Error, Event, Reason, Takeover,
+    PAGE_BYTES,
 };
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -1179,6 +1180,33 @@ fn a_takeover_without_proof_is_an_error() {
     let result = Takeover::start(&mut model.clone(), 0);
     assert_eq!(result.err(), Some(Error::Unsupported));
     model.set(|world| assert_eq!(world.registers, before));
+}
+
+#[test]
+fn a_look_at_the_ownership_only_reads() {
+    let look = |registers: &[(u64, u32)]| {
+        ownership(|offset| {
+            let found = registers.iter().find(|register| register.0 == offset);
+            found.map(|register| register.1)
+        })
+    };
+    let first = (0x10, 0x140 << 16); // the list starts at 0x500
+                                     // The firmware owns the controller, and its interrupts are on.
+    let owned = [
+        first,
+        (0x500, 0x0402),
+        (0x510, 0x0001_0001),
+        (0x514, 0xe001),
+    ];
+    assert_eq!(look(&owned), Ok(Some([0x0001_0001, 0xe001])));
+    assert_eq!(look(&[first, (0x500, 2)]), Ok(None));
+    assert_eq!(look(&[(0x10, 0)]), Ok(None));
+    // A register out of reach, a controller that is gone, and a list that does not end soon.
+    assert_eq!(look(&[first]), Err(Error::Fault));
+    assert_eq!(look(&owned[..3]), Err(Error::Fault));
+    assert_eq!(look(&[(0x10, u32::MAX)]), Err(Error::Fault));
+    let endless = ownership(|_| Some(0x0001_0102));
+    assert_eq!(endless, Err(Error::Unsupported));
 }
 
 fn takeover_refused_before_writes(change: impl FnOnce(&mut World)) {

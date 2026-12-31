@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "4937f0be7338864834ee0785601e865088c81945",
+  "branch": "builder/damaged-start-value",
+  "task": "Page of a damaged system when no installed copy verifies (#1845)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. When neither installed copy of the release verifies, the sign-in service shows the page of a damaged system. The recovery environment does not show it yet. Virtual machine trials only; no physical disk was used. No criterion is met by this step alone.",
+  "assessment_basis": "tested_commit"
+}

@@ -333,7 +333,8 @@ fn held(s: &State) -> [usize; 7] {
     let e = m4::engine();
     let now = e.stats();
     [
-        s.free_count(),
+        // The first use of another 2 MiB of memory takes one page for a table of the kernel, for good.
+        s.free_count() + s.kernel.owned_table_count(),
         now.processes,
         now.nodes,
         now.handles,

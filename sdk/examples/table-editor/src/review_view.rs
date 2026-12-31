@@ -53,6 +53,14 @@ impl Tight {
             _ => tokens::TYPE_CAPTION_LINE,
         }
     }
+    /// Three lines of buttons, as most languages need, leave room for the warning.
+    fn button(self) -> u32 {
+        if self < Self::Least {
+            button::HEIGHT
+        } else {
+            28
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -204,7 +212,7 @@ impl<'a> Panel<'a> {
             *place = (x, row, room);
             x += room + tokens::SPACE_2;
         }
-        let foot = (row + 1) * (button::HEIGHT + gap) - gap;
+        let foot = (row + 1) * (tight.button() + gap) - gap;
 
         let changes = review.and_then(Review::changes).map_or(0, <[_]>::len);
         let top = if low {
@@ -326,9 +334,9 @@ impl<'a> Panel<'a> {
             if room != 0 {
                 panel.buttons[index] = panel.physical(
                     panel.left + x,
-                    y + row * (button::HEIGHT + gap),
+                    y + row * (tight.button() + gap),
                     room,
-                    button::HEIGHT,
+                    tight.button(),
                 );
             }
         }

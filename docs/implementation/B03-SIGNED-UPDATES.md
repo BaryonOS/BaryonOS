@@ -140,6 +140,14 @@ kernel writes the block, for the sign-in service (`0x95 ASK_RECOVERY`, ADR-O2-RE
 Where firmware reports a flush that it did not do (SATA and SCSI, issue #2285), an erased request can come
 back after a power cut and give one more recovery start. The installer does not copy the block.
 
+**Reason of a recovery start** (issue #1845): the loader tells the kernel why a recovery image started, in 8 bytes
+of the BootInfo page (`boot_protocol::recovery`): the magic `BOSRCV` with a zero byte, then 1 (somebody asked for
+it), 2 (neither installed copy verifies) or 3 (another cause, such as the restart limit). An ordinary start leaves
+zeros. The kernel takes any other value as no reason. A copy that the restart limit skips still counts as sound, and
+a copy that fails its last reading does not. In a recovery copy of the ordinary system, 2 gives, after the first page, the page "Baryon OS
+is damaged" instead of a sign-in form that cannot work. The recovery environment does not use the reason yet. The
+record only chooses a page; the TPM decides what a start can open.
+
 The header carries no signature; it is a hint. Fixed positions are
 checked by loader and service against this table (no trust in
 header offsets outside the range of the device).

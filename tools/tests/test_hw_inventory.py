@@ -48,15 +48,18 @@ HWINV:DMAR:024:260100000000000000000000
 HWINV:DMAR:030:00005000
 HWINV:CFG:00:06.0:01:00100007
 HWINV:PORT:00:06.0:010100:14:1
+HWINV:ERRORS:00:06.0:0002:0000:0000
 HWINV:ACS:00:06.0:005f:0000
 HWINV:CFG:00:07.0:01:00100007
 HWINV:PORT:00:07.0:020200:14:1
+HWINV:ERRORS:00:07.0:0002:0000:0000
 HWINV:ACS:00:07.0:005f:0000
 HWINV:IOMMU:01:00.0:OK
 HWINV:CFG:02:00.0:00:00100007
 HWINV:IOMMU:02:00.0:OK
 HWINV:MSIX:02:00.0:0040:00002000:00003000
 HWINV:BAR:02:00.0:0:80000004
+HWINV:LEGACY:01:00.0:UNCLEAR
 HWINV:PASS
 """
 QMP = {
@@ -70,6 +73,16 @@ QMP = {
 def edit(old: str, new: str) -> str:
     assert old in LOG, old
     return LOG.replace(old, new, 1)
+
+
+class DetailLineTest(unittest.TestCase):
+    def test_the_owner_of_a_usb_controller_is_two_registers_or_a_word(self):
+        # QEMU has no such register, so no trial shows the two values.
+        for value, valid in (("00010001:0000e001", True), ("ABSENT", True), ("UNCLEAR", True), ("00010001", False),
+                             ("00010001:e001", False), ("00010001:0000e001:0", False), ("FIRMWARE", False)):
+            line = f"HWINV:LEGACY:00:14.0:{value}"
+            self.assertEqual(bool(run_hw_inventory.HWINV_DETAIL.fullmatch(line)), valid, line)
+            self.assertEqual(bool(run_hw_inventory.SCREEN_LINES.fullmatch(line)), valid, line)
 
 
 class ReportingTest(unittest.TestCase):

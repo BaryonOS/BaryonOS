@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "2f0dac1aa91592162906d0f8b020ce138b63e69b",
+  "branch": "builder/session-reader",
+  "task": "Bind the process that reads the screen for assistive technology to the session of the signed-in user (#1309, first part)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The product starts the process at each opening of a session with ASSIST_READ as its only right, and ends it at the lock, at sign-out and at the end of the sign-in service. Six sign-in cases pass in QEMU, including a fault of this process and a replaced display service. The process serves nothing yet: the compositor's check, the session view and speech are not built, so nobody can use a screen reader. A reading by AI is no human audit. No criterion is accepted.",
+  "assessment_basis": "parent_commit"
+}

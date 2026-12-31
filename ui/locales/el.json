@@ -3383,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Να μείνει το κείμενό μου",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Υπάρχει νεότερη έκδοση του αρχείου",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Εξαιρέστε ό,τι πρέπει να μείνει ως έχει.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Τα άλλα κελιά σας μένουν ως έχουν. Η «Αναίρεση» επαναφέρει τις τιμές σας.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Χρήση των νεότερων τιμών",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Χρήση {chosen} από {all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Επιλέξτε τουλάχιστον μία αλλαγή.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Αποθήκευση ως νεότερης",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Αν αποθηκεύσετε τη δική σας, η άλλη έκδοση μένει στα «Αρχεία», στο «Ιστορικό εκδόσεων». Τα «Αρχεία» κρατούν τις δύο τελευταίες.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "Αυτό άλλαξε ενώ διαβάζατε. Δεν αντικαταστάθηκε τίποτα. Δείτε ξανά τι διαφέρει τώρα.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "Αυτό άλλαξε ενώ διαβάζατε. Δεν αποθηκεύτηκε τίποτα. Δείτε ξανά τι διαφέρει τώρα.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "Οι δύο εκδόσεις έχουν διαφορετικό μέγεθος, οπότε τα κελιά τους δεν συγκρίνονται ένα προς ένα. Η χρήση της νεότερης αντικαθιστά όλον τον πίνακά σας. Η «Αναίρεση» επαναφέρει τον δικό σας.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Γραμμές: δικές σας {own}, νεότερη {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Στήλες: δικές σας {own}, νεότερη {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Χρήση της νεότερης έκδοσης",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Όχι τώρα",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3541,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Σβήσιμο στήλης",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Απόρριψη, δείτε νέα έκδοση",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -4821,6 +4886,16 @@
   "quota_left": {
    "text": "Απομένει όριο",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Αντικαθιστά όλον τον πίνακά σας.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Η νεότερη έκδοση δεν είναι πίνακας CSV. Ο δικός σας μένει ανοιχτός.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }
