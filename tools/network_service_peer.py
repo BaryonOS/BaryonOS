@@ -461,7 +461,9 @@ class Machine:
                 c = Connection(s.target, s.source, s.seq, s.options, 0x6e6f7300 + PORTS.index(s.target) * 0x1000, phase)
                 self.connections[s.target] = c
             else:
-                if (s.source, s.seq, s.options) != (c.source, c.isn, c.options) or c.phase not in ("syn", "refused", "blackhole"):
+                if s.source != c.source:
+                    raise ProtocolError("second connection to a port of the peer")
+                if (s.seq, s.options) != (c.isn, c.options) or c.phase not in ("syn", "refused", "blackhole"):
                     raise ProtocolError("changed or late retransmitted SYN")
                 c.syns += 1
             if case == 1:

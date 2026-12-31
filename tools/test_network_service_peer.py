@@ -1306,7 +1306,7 @@ class BaselineLeakChecks(unittest.TestCase):
                 leak_sequence(bad)
 
     def test_evaluation_requires_the_kernel_stop_and_a_known_peer_state(self):
-        peer = {"connected": True, "error": "ProtocolError: unexpected local TCP port"}
+        peer = {"connected": True, "error": "ProtocolError: second connection to a port of the peer"}
         self.assertEqual(evaluate(self.report(self.serial()), peer, case="baseline-leak")["exit_tick"], 466)
         self.assertEqual(evaluate(self.report(self.serial()), dict(peer, error=None), case="baseline-leak")["exit_tick"], 466)
         for name, report, bad_peer in (("clean exit", self.report(self.serial(), raw=33), peer),

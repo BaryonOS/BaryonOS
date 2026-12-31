@@ -565,7 +565,7 @@ def peer_case(case):
 
 
 # FR-R02 slice 4: the leak's SYN may reach the peer before the kernel stops the boot.
-LEAK_PEER_ERRORS = (None, "ProtocolError: unexpected local TCP port")
+LEAK_PEER_ERRORS = (None, "ProtocolError: second connection to a port of the peer")
 
 
 def leak_sequence(stdout):

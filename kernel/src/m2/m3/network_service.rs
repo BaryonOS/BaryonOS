@@ -703,7 +703,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     }
     network::print_and_check(service[3], service[4]);
     let (bytes, denied, healthy) = keyring::broker_summary();
-    require(bytes == 8 && denied == 0 && healthy, b"ENTROPY_EVIDENCE");
+    require(bytes == 32 && denied == 0 && healthy, b"ENTROPY_EVIDENCE");
     let stats = m4::engine().stats();
     require(
         stats.processes == 0
