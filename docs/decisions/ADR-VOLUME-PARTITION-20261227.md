@@ -31,7 +31,7 @@ Verify refusal on a used head and on unclaimed nonzero data, preservation outsid
 
 - Blocks 480 to 483 are for the key records of the first account: one block for each of the two sides, one for a write in progress and one spare. The other reserved blocks stay for later accounts.
 - Objects 22 and 23, numbers 6 and 7 in the domain of the settings service, are for these records, one for each side.
-- Using them comes with a higher table version, under the same rule as a second account: written only by a confirmed release, when the first key is added, and only while the recovery image and every installed release can read it. Older releases then change nothing and open nothing on that volume, so the screen says so first.
+- Using them comes with a higher table version, written only by a confirmed release, when the first key is added, and only while the recovery image and every installed release can read it. That last condition holds for a second account too. Older releases then change nothing and open nothing on that volume, so the screen says so first.
 
 The check for the reserved blocks above covers these blocks. Nothing checks objects 22 and 23 yet; no code uses them.
 
