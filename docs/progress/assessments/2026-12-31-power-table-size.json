@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "b3d45ee871bf2e68b6b4411609098222252b652f",
+  "branch": "claude/power-table-size",
+  "task": "Power off on a computer with a large DSDT (H05)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel reads a DSDT of up to 1 MiB instead of 64 KiB, and the parser passes a root condition that does not name the sleep object. Tested on the host with a made table of about 1 MiB, and in QEMU with its own small table. No physical computer has powered off with it. No criterion changes."
+}

@@ -55,7 +55,9 @@ namespace, aliases, dynamic definitions or method effects; the future kernel
 action therefore remains bound to the explicit QEMU profile. Name objects
 outside `_S5_` support only literal data objects, bounded package/buffer/string
 data or a NameString. Top-level Alias, External, Noop, Mutex, Event and
-OperationRegion are skipped with limited structural parsing; unknown AML
+OperationRegion are skipped with limited structural parsing. A root `If` or
+`Else` is skipped by its checked `PkgLength`, and refused when it contains the
+selected name, because its branch is unknown without an interpreter. Unknown AML
 terms, expressions, malformed lengths, invalid packages and missing/duplicate
 `_S5_` return an explicit error. This is not a general AML interpreter.
 Firmware DSDTs outside the subset are not accepted; broaden the subset only

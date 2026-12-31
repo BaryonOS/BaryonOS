@@ -34,6 +34,8 @@ const FADT_HW_REDUCED_ACPI: u32 = 1 << 20;
 const AML_NAME_OP: u8 = 0x08;
 const AML_SCOPE_OP: u8 = 0x10;
 const AML_METHOD_OP: u8 = 0x14;
+const AML_IF_OP: u8 = 0xa0;
+const AML_ELSE_OP: u8 = 0xa1;
 const AML_EXT_OP: u8 = 0x5b;
 const AML_PACKAGE_OP: u8 = 0x12;
 const AML_VAR_PACKAGE_OP: u8 = 0x13;
@@ -932,6 +934,18 @@ fn parse_aml_sleep(aml: &[u8], selected: &[u8; 4]) -> Result<(u8, u8), Error> {
                     return Err(Error::MalformedAml);
                 }
             }
+            AML_IF_OP | AML_ELSE_OP => {
+                // Firmware of physical PCs has these at the root. Without an interpreter the
+                // branch is unknown, so one that names the object is refused.
+                let (block_end, body_start) = package_bounds(aml, cursor + 1)?;
+                if aml[body_start..block_end]
+                    .windows(4)
+                    .any(|name| name == selected)
+                {
+                    return Err(Error::UnsupportedAml);
+                }
+                cursor = block_end;
+            }
             0xa3 => cursor += 1, // NoopOp
             _ => return Err(Error::UnsupportedAml),
         }
@@ -1461,6 +1475,60 @@ mod tests {
         assert_eq!(
             parse(&fadt(0x404, 0), &dsdt(&[])),
             Err(Error::MissingS5Object)
+        );
+    }
+
+    #[test]
+    fn skips_root_conditions_that_do_not_name_the_object() {
+        // If (Zero) { Name (ABCD, Zero) } Else { Name (ABCD, One) }
+        let other = |name: &[u8; 4]| {
+            let mut aml = vec![0xa0, 8, 0x00, 0x08];
+            aml.extend_from_slice(name);
+            aml.extend_from_slice(&[0x00, 0xa1, 7, 0x08]);
+            aml.extend_from_slice(name);
+            aml.push(0x01);
+            aml
+        };
+        for before in [true, false] {
+            let (first, second) = (other(b"ABCD"), root_s5(5, 0));
+            let aml = if before {
+                [first, second]
+            } else {
+                [second, first]
+            }
+            .concat();
+            let plan = parse(&fadt(0x604, 0), &dsdt(&aml)).unwrap();
+            assert_eq!(plan.pm1a().sleep_type(), 5);
+        }
+        // Which branch the firmware takes is unknown, also beside a definition at the root.
+        for aml in [other(b"_S5_"), [root_s5(5, 0), other(b"_S5_")].concat()] {
+            assert_eq!(
+                parse(&fadt(0x604, 0), &dsdt(&aml)),
+                Err(Error::UnsupportedAml)
+            );
+        }
+        // A block that ends behind the table.
+        let aml = [root_s5(5, 0), vec![0xa0, 9, 0x00]].concat();
+        assert_eq!(
+            parse(&fadt(0x604, 0), &dsdt(&aml)),
+            Err(Error::MalformedAml)
+        );
+    }
+
+    #[test]
+    fn finds_s5_behind_hundreds_of_kilobytes() {
+        // Name (ABCD, Buffer (4096) {}) as often as fits in the largest table.
+        let mut block = vec![0x08];
+        block.extend_from_slice(b"ABCD");
+        block.extend_from_slice(&[0x11, 0x86, 0x00, 0x01, 0x0b, 0x00, 0x10]);
+        block.resize(block.len() + 4096, 0);
+        let mut aml = block.repeat((super::MAX_TABLE_LEN - 64) / block.len());
+        aml.extend(root_s5(5, 0));
+        let table = dsdt(&aml);
+        assert!(table.len() > 1_000_000);
+        assert_eq!(
+            parse(&fadt(0x604, 0), &table).unwrap().pm1a().sleep_type(),
+            5
         );
     }
 
