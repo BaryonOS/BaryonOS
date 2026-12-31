@@ -2,7 +2,7 @@
 use capability_core::{Cap, Engine, Message, SEND, TRANSFER};
 use nieuw_os_input_core::{
     wire::{self, Operation, Request},
-    Actor, ClientBinding, Configuration, Error, Reply, Route, Service, QUEUE_CAPACITY,
+    Actor, ClientBinding, Configuration, Console, Error, Reply, Route, Service, QUEUE_CAPACITY,
 };
 use nieuw_os_sdk_runtime::{Handle, ReceiveEndpoint, Received};
 
@@ -1200,4 +1200,223 @@ fn configuration_rejects_aliased_roles_duplicate_clients_and_zero_geometry() {
         ),
         Err(Error::Configuration)
     ));
+}
+
+/// The second client is the process that asks for every secret.
+fn with_entry() -> Model {
+    let mut m = Model::new();
+    m.service = m.service.with_entry(202).unwrap();
+    m.sync().unwrap();
+    m
+}
+fn events(m: &mut Model, index: usize) -> Vec<(u64, u8)> {
+    let mut found = Vec::new();
+    loop {
+        let reply = m.peek(index);
+        if number(reply.payload(), 24) == 1 {
+            return found;
+        }
+        found.push((number(reply.payload(), 48), reply.payload()[42]));
+        m.ack(index, &reply);
+    }
+}
+
+#[test]
+fn only_the_side_with_the_console_gets_input_or_chooses_who_gets_it() {
+    let mut m = with_entry();
+    let refused = |m: &mut Model, index| m.app(index, Operation::Peek, 0).unwrap_err();
+    for number in 1..3 {
+        m.service.console(number, Console::Nobody).unwrap();
+        m.key(0x1e);
+        m.key(0x9e);
+        assert_eq!(m.focus(101), Err(Error::WrongRole));
+        assert_eq!(
+            (refused(&mut m, 0), refused(&mut m, 1)),
+            (Error::Access, Error::Access)
+        );
+    }
+    m.service.console(2, Console::Entry).unwrap();
+    assert_eq!(m.focus(101), Err(Error::WrongRole));
+    m.key(0x1e);
+    assert_eq!(refused(&mut m, 0), Error::Access);
+    assert_eq!(events(&mut m, 1).len(), 1);
+    m.key(0x9e);
+    m.service.console(3, Console::Desktop).unwrap();
+    assert_eq!(refused(&mut m, 1), Error::Access);
+    assert!(events(&mut m, 0).is_empty(), "nothing of before the change");
+    m.key(0x1e);
+    assert!(
+        events(&mut m, 0).is_empty(),
+        "the compositor chose nobody yet"
+    );
+    m.focus(101).unwrap();
+    m.key(0x30);
+    assert_eq!(events(&mut m, 0).len(), 1);
+}
+
+#[test]
+fn what_is_held_during_a_change_reaches_the_other_side_only_after_a_release() {
+    const A: u8 = ui_core::PhysicalKey::A as u8;
+    for (usb, to) in [
+        (false, Console::Desktop),
+        (true, Console::Desktop),
+        (false, Console::Entry),
+        (true, Console::Entry),
+    ] {
+        let mut m = with_entry();
+        let (first, index) = match to {
+            Console::Desktop => (Console::Entry, 0),
+            _ => (Console::Desktop, 1),
+        };
+        m.service.console(1, first).unwrap();
+        if first == Console::Desktop {
+            m.focus(101).unwrap();
+        }
+        change_a(&mut m, usb, true);
+        m.mouse([9, 0, 0]);
+        m.service.console(2, Console::Nobody).unwrap();
+        // The source still brings what it had: this key goes down during the change.
+        m.key(0x30);
+        m.service.console(2, to).unwrap();
+        if to == Console::Desktop {
+            m.focus(101).unwrap();
+        }
+        // A PS/2 keyboard repeats them by itself.
+        for _ in 0..3 {
+            m.key(0x30);
+            if !usb {
+                m.key(0x1e);
+            }
+        }
+        m.mouse([9, 0, 0]);
+        m.key(0xb0);
+        change_a(&mut m, usb, false);
+        m.mouse([8, 0, 0]);
+        assert!(events(&mut m, index).is_empty(), "{usb} {to:?}");
+        change_a(&mut m, usb, true);
+        assert_eq!(events(&mut m, index).last().unwrap().1, A);
+    }
+}
+
+#[test]
+fn a_keyboard_that_is_unplugged_with_a_key_held_gives_nothing_to_the_other_side() {
+    let mut m = with_entry();
+    m.service.console(1, Console::Entry).unwrap();
+    m.change([1, KEY_A, 1, 0]).unwrap();
+    m.service.console(2, Console::Desktop).unwrap();
+    m.focus(101).unwrap();
+    m.change([4, 0, 0, 0]).unwrap();
+    assert!(events(&mut m, 0)
+        .iter()
+        .all(|(_, key)| *key != ui_core::PhysicalKey::A as u8));
+    m.change([1, KEY_A, 1, 0]).unwrap();
+    assert_eq!(events(&mut m, 0).len(), 1);
+}
+
+#[test]
+fn the_desktop_cannot_count_what_was_typed_on_the_sign_in_page() {
+    let after = |letters: usize, read: bool| {
+        let mut m = with_entry();
+        m.service.console(1, Console::Entry).unwrap();
+        for _ in 0..letters {
+            m.key(0x1e);
+            m.key(0x9e);
+            m.mouse([8, 5, 5]);
+            if read {
+                events(&mut m, 1);
+            }
+        }
+        m.service.console(2, Console::Desktop).unwrap();
+        m.focus(101).unwrap();
+        m.mouse([8, 1, 0]);
+        *m.peek(0).payload()
+    };
+    assert_eq!(after(0, true), after(9, true));
+    // Also when so much came that the queue was full.
+    assert_eq!(after(0, true), after(40, false));
+}
+
+#[test]
+fn a_desktop_that_reads_nothing_cannot_hold_ctrl_alt_delete_off() {
+    let mut m = with_entry();
+    m.service.console(1, Console::Desktop).unwrap();
+    m.focus(101).unwrap();
+    for full in 0..40 {
+        for _ in 0..full {
+            m.mouse([8, 1, 0]);
+        }
+        for byte in [0x1d, 0x1d, 0x38, 0x38, 0xe0, 0x53] {
+            m.key(byte);
+        }
+        assert!(m.service.take_attention(), "{full}");
+        for byte in [0xe0, 0xd3, 0xb8, 0x9d] {
+            m.key(byte);
+        }
+    }
+}
+
+#[test]
+fn a_delete_that_went_down_before_ctrl_and_alt_works_again_after_its_release() {
+    let mut m = with_entry();
+    m.service.console(1, Console::Desktop).unwrap();
+    m.focus(101).unwrap();
+    for byte in [0xe0, 0x53, 0x1d, 0x38, 0xe0, 0xd3, 0xb8, 0x9d] {
+        m.key(byte);
+    }
+    events(&mut m, 0);
+    m.key(0xe0);
+    m.key(0x53);
+    assert_eq!(events(&mut m, 0).len(), 1);
+}
+
+#[test]
+fn ctrl_alt_delete_is_noticed_on_every_side_and_no_client_gets_the_delete() {
+    let mut m = with_entry();
+    for (number, console) in [
+        (1, Console::Desktop),
+        (2, Console::Nobody),
+        (2, Console::Entry),
+    ] {
+        m.service.console(number, console).unwrap();
+        if console == Console::Desktop {
+            m.focus(101).unwrap();
+            for byte in [0xe0, 0x53] {
+                m.key(byte);
+            }
+            assert!(!m.service.take_attention(), "Delete alone");
+            for byte in [0xe0, 0xd3, 0x1d, 0x38] {
+                m.key(byte);
+            }
+            events(&mut m, 0);
+        }
+        // Control and Alt stay down during both changes.
+        for byte in [0xe0, 0x53, 0xe0, 0x53] {
+            m.key(byte);
+        }
+        assert!(m.service.take_attention(), "{console:?}");
+        assert!(!m.service.take_attention());
+        assert_eq!(m.service.queued(), 0);
+        for byte in [0xe0, 0xd3] {
+            m.key(byte);
+        }
+        assert_eq!(m.service.queued(), 0);
+    }
+}
+
+#[test]
+fn an_old_number_never_gives_input_again() {
+    let mut m = with_entry();
+    m.service.console(5, Console::Entry).unwrap();
+    m.key(0x1e);
+    assert_eq!(
+        m.service.console(5, Console::Desktop),
+        Err(Error::CounterExhausted)
+    );
+    assert!(m.service.is_halted());
+    let mut m = with_entry();
+    assert_eq!(
+        m.service.console(1 << 32, Console::Entry),
+        Err(Error::CounterExhausted)
+    );
+    assert!(Model::new().service.console(1, Console::Entry).is_err());
 }

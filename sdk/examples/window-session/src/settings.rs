@@ -12,7 +12,7 @@ use nieuw_os_graphics::text::labels::{Key, Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_settings_core as record;
 use nieuw_os_settings_volume_example::proto;
-pub use record::{Language, PointerSize, Timers, Zone};
+pub use record::{Correction, Language, PointerSize, Timers, Zone};
 
 /// Logical size of the ab5 settings window body.
 pub const WIDTH: u32 = 960;
@@ -758,14 +758,10 @@ pub struct Region {
     pub zone: Zone,
 }
 impl Region {
-    const DEFAULT: Self = Self {
+    pub(super) const DEFAULT: Self = Self {
         language: Language::NONE,
         zone: Zone::None,
     };
-    /// The zone of the clock.
-    pub fn clock_zone(self) -> Zone {
-        self.zone.or_usual(self.language)
-    }
     pub(super) fn of(settings: record::Settings) -> Self {
         Self {
             language: settings.language(),
@@ -825,6 +821,8 @@ pub struct Settings {
     pub input: Input,
     pub timers: Timers,
     pub region: Region,
+    /// What the clock of the computer is off by.
+    pub correction: Correction,
     /// Why USB is off, for the page Devices.
     pub(super) usb_off: Option<u8>,
     category: usize,
@@ -923,6 +921,7 @@ impl Settings {
             input: Input::DEFAULT,
             timers: Timers::DEFAULT,
             region: Region::DEFAULT,
+            correction: Correction::NONE,
             usb_off: None,
             motion_stopped: false,
             category: SELECTED,
@@ -1636,6 +1635,11 @@ impl Settings {
             .chain(self.items(false, view))
             .chain(core::iter::once(Target::Back))
     }
+    /// shortcut: the row steps through five zones, so it leaves another place alone until
+    /// Settings has the page to choose one.
+    pub(super) fn steps_zone(&self) -> bool {
+        self.region.zone.number() <= Zone::Eastern.number()
+    }
     pub(super) fn control_focus(&self, target: Target, view: View<'_>) -> Option<usize> {
         self.targets(view).position(|item| item == target)
     }
@@ -1752,14 +1756,13 @@ impl Settings {
             Target::StickyKeys if self.input.sticky_keys => UI.sticky_keys_on(),
             Target::Motion if self.motion_stopped => UI.motion_normal(),
             Target::StopMotion if self.motion_stopped => UI.motion_stopped(),
-            Target::TimeZone => match self.region.clock_zone() {
+            Target::TimeZone => match self.region.zone {
                 Zone::None | Zone::Utc => UI.zone_utc(),
                 Zone::Azores => UI.zone_azores(),
                 Zone::Western => UI.zone_western(),
                 Zone::Central => UI.zone_central(),
                 Zone::Eastern => UI.zone_eastern(),
-                // shortcut: no name for another place, until Settings has the page to choose one
-                _ => UI.time_language(),
+                zone => (crate::places::Names::open().place(zone)).unwrap_or(UI.time_language()),
             },
             Target::TextSize => match self.text_percent {
                 125 => UI.text_size_125(),
@@ -2162,6 +2165,7 @@ pub struct Client {
     shown: u64,
     /// A reply said that the volume may miss the last saved change.
     change_lost: bool,
+    correction: Correction,
     /// The number of the keyboard layout, once a reply with settings gave it.
     keyboard: Option<u8>,
 }
@@ -2179,6 +2183,7 @@ impl Client {
             retry_get: None,
             shown: 0,
             change_lost: false,
+            correction: Correction::NONE,
             keyboard: None,
         }
     }
@@ -2221,6 +2226,10 @@ impl Client {
             SHOWN => UI.saved(),
             _ => UI.none_saved(),
         }
+    }
+    /// The first read was refused and is asked again later.
+    pub(super) fn reads_again(&self) -> bool {
+        self.retry_get.is_some()
     }
     pub(super) fn busy(&self) -> bool {
         self.pending.is_some()
@@ -2335,6 +2344,21 @@ impl Client {
             nieuw_os_settings_volume_example::encode(desired),
         )
     }
+    pub const fn correction(&self) -> Correction {
+        self.correction
+    }
+    /// Another correction of the clock. The settings stay the same.
+    pub(super) fn correct(
+        &mut self,
+        now: u64,
+        correction: Correction,
+    ) -> Option<[u8; proto::SIZE]> {
+        if self.pending.is_some() || self.committed.is_none() {
+            return None;
+        }
+        let value = u64::from(correction.quarters() as u8);
+        self.start(now, proto::OP_CORRECT, Kind::Set, value)
+    }
     /// Anything that is not the exact awaited reply from the service is ignored.
     pub fn accept(
         &mut self,
@@ -2362,6 +2386,7 @@ impl Client {
             return Some(Outcome::Failed(kind));
         };
         self.committed = Some(settings);
+        self.correction = proto::correction(payload);
         self.keyboard = Some(proto::keyboard(payload));
         let defaulted = if status == proto::DEFAULTED {
             SHOWN_DEFAULTED

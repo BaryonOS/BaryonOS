@@ -27,6 +27,7 @@ pub fn physical_page_fits(address: u64, width: u8) -> bool {
 pub mod artifact;
 pub mod auth_signal;
 pub mod auth_tpm;
+pub mod console;
 pub mod cycle;
 pub mod dest_scope;
 pub mod device_execution;

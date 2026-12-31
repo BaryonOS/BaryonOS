@@ -926,6 +926,19 @@ catalog! {
     help_report_describe: "Describe what you did and what you expected.", "Beschrijf wat je deed en wat je verwachtte.";
     help_report_export: "A diagnostics export contains only the redacted messages: no process identity, program hash or error context.", "Een export van de diagnose bevat alleen de afgeschermde meldingen: geen procesidentiteit, programma-hash of foutcontext.";
     help_report_file: "You cannot save an export to a file yet.", "Je kunt een export nog niet in een bestand opslaan.";
+    place_ask: "Where do you use this computer?", "Waar gebruik je deze computer?";
+    place_why: "For the right time on the clock.", "Voor de juiste tijd op de klok.";
+    place_search: "Town or country", "Plaats of land";
+    place_later: "Decide later", "Later kiezen";
+    place_none: "No place yet: UTC", "Nog geen plaats: UTC";
+    place_unknown: "Nothing found. Try a larger town.", "Niets gevonden. Probeer een grotere plaats.";
+    setup_check: "Is this right?", "Klopt dit?";
+    clock_unset: "This clock is not set. Set it in the computer's own settings.", "Deze klok staat niet goed. Zet hem goed in de instellingen van de computer zelf.";
+    time_ask: "What time is it now?", "Hoe laat is het nu?";
+    time_look: "Look at another clock.", "Kijk op een andere klok.";
+    time_type: "Time, such as 14:30", "Tijd, zoals 14:30";
+    time_unknown: "That is not a time. Type it like 14:30.", "Dat is geen tijd. Typ hem zoals 14:30.";
+    more_languages: "More", "Meer";
     language_name: "English", "Nederlands";
     settings_apps: "Apps", "Apps";
     settings_updates: "Updates", "Updates";
@@ -1127,6 +1140,19 @@ pub fn set_language(tag: Option<&str>) -> bool {
 /// `local`. This checks the whole part, so keep the answer while a page needs it.
 pub fn place_names(tag: &str, list: MessageList) -> Option<Words<'static>> {
     FILE.get()?.places(tag, list).ok()
+}
+
+/// Draw with letters for the name of every language, on a page where a person chooses one.
+/// The letters of the image itself have only those for its own languages.
+pub fn draw_every_name(on: bool) {
+    if LANGUAGE.load(Ordering::Relaxed) >= LANGUAGES.len() {
+        return; // Every set of the file has them.
+    }
+    match FILE.get().filter(|_| on) {
+        // On a fault the letters of the image stay.
+        Some(file) => drop(super::draw_letters(file, "latin")),
+        None => super::draw_built_in(),
+    }
 }
 
 /// The number of a language of the file, after its letters are in use.

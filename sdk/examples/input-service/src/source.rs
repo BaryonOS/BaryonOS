@@ -4,7 +4,7 @@ use nieuw_os_display_client::{
     Error as RawError, InputClient, ResetProgress, Transport,
 };
 use nieuw_os_input_core::wire::{self, Operation, Request};
-use nieuw_os_sdk_runtime::{Error, Outgoing, ReceiveEndpoint, SendEndpoint};
+use nieuw_os_sdk_runtime::{console::Console, Error, Outgoing, ReceiveEndpoint, SendEndpoint};
 
 #[path = "wait.rs"]
 pub mod wait;
@@ -14,6 +14,9 @@ pub const EXCHANGE_TICKS: u64 = 200;
 /// Longer than the kernel can need: a computer without PS/2 waits here for its USB controller,
 /// whose steps may take 22 seconds together. A known failure ends the wait at once.
 pub const RESET_TICKS: u64 = 2_500;
+/// More than a keyboard, its controller and the kernel hold together. So after this many
+/// reads everything from before a change of the console is known.
+pub const DRAIN: u16 = 512;
 pub trait RawInput {
     fn begin_reset(&mut self) -> Result<u64, RawError>;
     fn poll_reset(&mut self) -> Result<ResetProgress, RawError>;
@@ -123,6 +126,11 @@ pub struct Source {
     pending: Option<Exchange>,
     counts: Counts,
     blocked: Blocked,
+    console: Console,
+    /// Reads that may still follow for the last change of the console.
+    drain: Option<u16>,
+    /// The tick of the first of them.
+    drain_from: Option<u64>,
 }
 impl Source {
     pub fn new(config: Configuration) -> Result<Self, Fatal> {
@@ -143,7 +151,43 @@ impl Source {
             pending: None,
             counts: Counts::default(),
             blocked: Blocked::Local,
+            // Without the call below input always goes on.
+            console: Console {
+                number: 0,
+                entry: false,
+                source_clean: true,
+                clean: true,
+            },
+            drain: None,
+            drain_from: None,
         })
+    }
+    /// Call before every step. After a change the source first reads on, because the policy
+    /// must know which keys are held; it gives them to nobody. Then it reads nothing until
+    /// the policy is clean too. `Some`: tell the kernel this number, after erasing the stack.
+    #[inline(never)]
+    pub fn console(&mut self, now: Console) -> Option<u64> {
+        if now.number != self.console.number {
+            (self.drain, self.drain_from) = (Some(DRAIN), None);
+        }
+        self.console = now;
+        if self.drain == Some(0) && matches!(self.state, State::Begin | State::Reading) {
+            self.drain = None;
+            return Some(now.number);
+        }
+        None
+    }
+    fn read_done(&mut self, empty: bool) {
+        if let Some(left) = &mut self.drain {
+            // What went down just before the change can still be on its way in the controller,
+            // which the kernel reads once a tick.
+            let first = *self.drain_from.get_or_insert(self.last_tick);
+            *left = match empty {
+                false => left.saturating_sub(1),
+                true if self.last_tick.saturating_sub(first) >= 2 => 0,
+                true => *left,
+            };
+        }
     }
     pub const fn counts(&self) -> Counts {
         self.counts
@@ -259,6 +303,14 @@ impl Source {
         }
         Ok(())
     }
+    fn forget(&mut self) {
+        if let Some(exchange) = &mut self.pending {
+            // The message erases itself.
+            (exchange.request.arg0, exchange.request.arg1) = (0, 0);
+            core::hint::black_box(&exchange.request);
+        }
+        self.pending = None;
+    }
     fn advance(
         &mut self,
         now: u64,
@@ -270,6 +322,12 @@ impl Source {
         }
         self.last_tick = now;
         self.follow_reset(now, raw)?;
+        if matches!(self.state, State::Begin | State::Reading)
+            && (self.drain == Some(0) || self.drain.is_none() && !self.console.clean)
+        {
+            self.blocked = Blocked::RawIdle;
+            return Ok(Progress::Pending);
+        }
         match &mut self.state {
             State::Begin => {
                 // A refused USB change does not start the reset again.
@@ -307,6 +365,7 @@ impl Source {
                 match self.forward_change(now, raw) {
                     // USB does not work, or not yet. The reset decides what follows.
                     Err(Fatal::Raw(RawError::Runtime(Error::Kernel(-14)))) => {
+                        self.read_done(true);
                         self.blocked = Blocked::RawIdle;
                         Ok(Progress::Pending)
                     }
@@ -321,9 +380,11 @@ impl Source {
                             )
                         ) =>
                     {
+                        self.read_done(false);
                         Ok(Progress::Pending)
                     }
                     Ok(change) => {
+                        self.read_done(change.is_none());
                         if change.is_none() {
                             self.blocked = Blocked::RawIdle;
                         }
@@ -337,29 +398,42 @@ impl Source {
                     }
                 }
             }
-            State::Reading => match raw.read().map_err(Fatal::Raw)? {
-                None => {
-                    if self.forward_change(now, raw)?.is_some() {
-                        return Ok(Progress::Pending);
-                    }
-                    self.blocked = Blocked::RawIdle;
-                    Ok(Progress::Idle)
+            State::Reading => {
+                // A pointer on one port that never stops must not hide a key on the other, so
+                // a drain takes the two in turns.
+                if self.drain.is_some_and(|left| left % 2 == 1)
+                    && self.forward_change(now, raw)?.is_some()
+                {
+                    self.read_done(false);
+                    return Ok(Progress::Pending);
                 }
-                Some(sample) => {
-                    if sample.epoch != self.raw_epoch {
-                        return Err(Fatal::Protocol);
+                match raw.read().map_err(Fatal::Raw)? {
+                    None => {
+                        let change = self.forward_change(now, raw)?;
+                        self.read_done(change.is_none());
+                        if change.is_some() {
+                            return Ok(Progress::Pending);
+                        }
+                        self.blocked = Blocked::RawIdle;
+                        Ok(Progress::Idle)
                     }
-                    self.counts.samples_read = self.counts.samples_read.saturating_add(1);
-                    self.state = self.exchange(
-                        now,
-                        Operation::Sample,
-                        u64::from(sample.status),
-                        u64::from(sample.byte),
-                        sample.needs_reset(),
-                    )?;
-                    Ok(Progress::Pending)
+                    Some(sample) => {
+                        if sample.epoch != self.raw_epoch {
+                            return Err(Fatal::Protocol);
+                        }
+                        self.counts.samples_read = self.counts.samples_read.saturating_add(1);
+                        self.read_done(false);
+                        self.state = self.exchange(
+                            now,
+                            Operation::Sample,
+                            u64::from(sample.status),
+                            u64::from(sample.byte),
+                            sample.needs_reset(),
+                        )?;
+                        Ok(Progress::Pending)
+                    }
                 }
-            },
+            }
             State::Exchange => {
                 let exchange = self.pending.as_mut().ok_or(Fatal::Protocol)?;
                 if now.saturating_sub(exchange.started) > EXCHANGE_TICKS {
@@ -396,7 +470,7 @@ impl Source {
                         return Err(Fatal::Protocol);
                     }
                     let sync = exchange.request.operation == Operation::Sync;
-                    self.pending = None;
+                    self.forget();
                     self.state = State::Reading;
                     if sync && self.resetting.is_some() {
                         Ok(Progress::Pending)
@@ -416,7 +490,7 @@ impl Source {
                 {
                     // Core has explicitly invalidated the stream/generation.
                     // Never replay this already processed sample or invent one.
-                    self.pending = None;
+                    self.forget();
                     self.state = State::Begin;
                     self.counts.recoveries = self.counts.recoveries.saturating_add(1);
                     Ok(Progress::Recovering { reason: status })
@@ -429,6 +503,8 @@ impl Source {
     }
     /// One bounded native step; any fatal result permanently stops this source
     /// instance. Epoch recovery requires the real supervisor and fresh grants.
+    // Not in the frame of the caller, which `erase_stack` leaves as it is.
+    #[inline(never)]
     pub fn step(
         &mut self,
         now: u64,
@@ -438,7 +514,7 @@ impl Source {
         self.blocked = Blocked::Local;
         let result = self.advance(now, raw, io);
         if result.is_err() {
-            self.pending = None;
+            self.forget();
             self.state = State::Failed;
         }
         result

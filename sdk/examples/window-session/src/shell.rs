@@ -10,6 +10,7 @@ mod entry;
 mod input;
 mod layout;
 mod settings_page;
+mod setup;
 
 use crate::apps::{window_slot, APP_SLOTS, MAX_APPS};
 use crate::install::{self, Installer};
@@ -32,6 +33,7 @@ use nieuw_os_graphics::{cursor, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 use nieuw_os_settings_core::{Motion, Settings as Record};
 use nieuw_os_settings_volume_example::proto;
+use setup::Setup;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use zeroize::Zeroize;
 
@@ -186,6 +188,10 @@ pub enum Page {
     // The last steps of first use.
     RecoveryKey,
     RecoveryCopy,
+    // After the language, before the name.
+    Place,
+    Check,
+    Time,
 }
 const fn onboarding(page: Page) -> bool {
     matches!(
@@ -196,12 +202,15 @@ const fn onboarding(page: Page) -> bool {
             | Page::Password
             | Page::Storage
             | Page::Summary
+            | Page::Place
+            | Page::Check
+            | Page::Time
     ) || recovery(page)
 }
 const fn setup_field_page(page: Page) -> bool {
     matches!(
         page,
-        Page::ProfileName | Page::Password | Page::RecoveryCopy
+        Page::ProfileName | Page::Password | Page::RecoveryCopy | Page::Place | Page::Time
     )
 }
 /// The TPM is locked out. The number stands at the end, so no language needs a plural form.
@@ -477,6 +486,52 @@ pub enum Field<'a> {
 fn word_at(list: &str, index: usize) -> &str {
     list.split(' ').nth(index).unwrap_or("")
 }
+/// Year, month and day of a time since 1970.
+fn civil(time: i64) -> (u32, u32, u32) {
+    let mut days = time / 86400;
+    let mut year = 1970u32;
+    loop {
+        let length = if leap(year) { 366 } else { 365 };
+        if days < length {
+            break;
+        }
+        days -= length;
+        year += 1;
+    }
+    let mut month = 1u32;
+    for length in [
+        31,
+        if leap(year) { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ] {
+        if days < length {
+            break;
+        }
+        days -= length;
+        month += 1;
+    }
+    (year, month, days as u32 + 1)
+}
+fn write_long_date(out: &mut impl core::fmt::Write, time: i64) {
+    let (_, month, day) = civil(time);
+    write_date(
+        out,
+        UI.date_long(),
+        // Monday is index zero. The Unix epoch fell on a Thursday.
+        word_at(UI.long_weekdays(), ((time / 86400 + 3) % 7) as usize),
+        day,
+        word_at(UI.long_months(), (month - 1) as usize),
+    );
+}
 /// Fills in the order and the marks of the language, such as `{month} {day}., {weekday}`.
 fn write_date(out: &mut impl core::fmt::Write, order: &str, weekday: &str, day: u32, month: &str) {
     for piece in order.split_inclusive('}') {
@@ -748,6 +803,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// Stored pointer size and keep-pointer-visible; defaults until the
     /// settings service answers.
     pub pointer: (settings::PointerSize, bool),
+    setup: Setup,
     /// Present only when the boot manifest names a settings service.
     service: Option<settings::Client>,
     service_out: Option<[u8; proto::SIZE]>,
@@ -927,6 +983,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             reset_unknown: false,
             forgot: Forgot::No,
             recovery_restart: false,
+            setup: Setup::new(),
         }
     }
     /// Configure only the apps actually spawned by this boot. The catalog
@@ -1152,7 +1209,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// The service endpoint refused the request.
     pub fn settings_send_failed(&mut self) -> bool {
         let outcome = self.service.as_mut().and_then(settings::Client::abort);
-        self.settings_outcome(outcome)
+        let changed = self.settings_outcome(outcome);
+        if self.service.as_ref().is_some_and(|c| !c.has_record()) {
+            // Nothing is read again, so the first choices cannot be saved.
+            self.lose_setup();
+        }
+        changed
     }
     /// Connection observations do not confer network or configuration rights.
     /// A refresh never changes the current page, its input or its notice.
@@ -1355,7 +1417,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     "",
                 ]
             }
-            Page::Language => [UI.language(), UI.input(), "", ""],
             Page::Storage => [UI.device_storage(), "", "", ""],
             Page::Summary => [
                 self.summary.as_str(),
@@ -1444,6 +1505,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 Some(23)
             }
             (Page::ProfileName, 0) => Some(24),
+            (Page::Place | Page::Time, 0) => Some(setup::FIELD),
             (Page::Password, 0) => Some(25),
             (Page::Password, 1) => Some(26),
             (Page::RecoveryCopy, 0..GROUPS) => Some(GROUP + index as u8),
@@ -1468,6 +1530,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     .control_focus(SettingTarget::EditPins, self.settings_view())
                     != Some(index);
             }
+            Page::Settings if !self.settings.steps_zone() => {
+                return self
+                    .settings
+                    .control_focus(SettingTarget::TimeZone, self.settings_view())
+                    != Some(index);
+            }
+            Page::Check if index == 0 => return self.can_correct(),
             Page::RecoveryKey if index == 0 => return self.recovery == Recovery::Shown,
             Page::RecoveryCopy if index <= GROUPS + 1 => return self.recovery == Recovery::Shown,
             _ => {}
@@ -1541,6 +1610,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Some(match self.field_action(index)? {
             14 | 64 => Field::Text(self.query()),
             24 => Field::Text(self.name.as_str()),
+            setup::FIELD => Field::Text(self.setup_typed()),
             group @ GROUP..=GROUP_END => Field::Secure {
                 filled: self.recovery_copy[usize::from(group - GROUP)].len > 0,
             },
@@ -1573,6 +1643,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             },
             Page::Welcome => UI.welcome(),
             Page::Language => UI.setup_language(),
+            Page::Place => UI.place_ask(),
+            Page::Check => UI.setup_check(),
+            Page::Time => UI.time_ask(),
             Page::ProfileName => UI.profile_name(),
             Page::Password => UI.password(),
             Page::Storage => UI.setup_storage(),
@@ -1619,6 +1692,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Auth => UI.no_account_service(),
             Page::Welcome => UI.create_here(),
             Page::Language => UI.change_language_later(),
+            Page::Place => UI.place_why(),
+            Page::Check if !self.clock_valid => UI.clock_unset(),
+            Page::Check => "",
+            Page::Time => UI.time_look(),
             Page::ProfileName => UI.name_prompt(),
             Page::Password if self.broker.older_chip() => UI.older_chip(),
             Page::Password => UI.choose_password(),
@@ -1681,9 +1758,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// The display-only time of the chosen zone, from the qualified RTC reading. Never used
     /// for authentication freshness, certificate validity or rate limiting.
     pub fn set_clock(&mut self, unix: Option<i64>) -> bool {
-        let zone = self.settings.region.clock_zone();
+        let zone = self.settings.region.zone;
         let utc = unix.filter(|t| (0..=253_402_300_799).contains(t));
         let unix = utc
+            .map(|t| t + self.settings.correction.seconds())
             .map(|t| t + zone.offset(t))
             .filter(|t| (0..=253_402_300_799).contains(t));
         let mut text = *b"--:-- UTC";
@@ -1701,38 +1779,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let mut date = *b"----------";
         if let Some(time) = unix {
-            let mut days = time / 86400;
-            let mut year = 1970u32;
-            loop {
-                let length = if leap(year) { 366 } else { 365 };
-                if days < length {
-                    break;
-                }
-                days -= length;
-                year += 1;
-            }
-            let mut month = 1u32;
-            for length in [
-                31,
-                if leap(year) { 29 } else { 28 },
-                31,
-                30,
-                31,
-                30,
-                31,
-                31,
-                30,
-                31,
-                30,
-                31,
-            ] {
-                if days < length {
-                    break;
-                }
-                days -= length;
-                month += 1;
-            }
-            let day = days as u32 + 1;
+            let (year, month, day) = civil(time);
             date = [
                 b'0' + (year / 1000) as u8,
                 b'0' + (year / 100 % 10) as u8,
@@ -1757,19 +1804,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     word_at(UI.short_months(), (month - 1) as usize),
                 );
                 self.lock_date.clear();
-                write_date(
-                    &mut self.lock_date,
-                    UI.date_long(),
-                    word_at(UI.long_weekdays(), weekday),
-                    day,
-                    word_at(UI.long_months(), (month - 1) as usize),
-                );
+                write_long_date(&mut self.lock_date, time);
             }
         } else {
             self.lock_date.clear();
             self.orbit_date.clear();
         }
-        let named = unix.is_some() && zone == settings::Zone::Utc;
+        let named = unix.is_some() && matches!(zone, settings::Zone::None | settings::Zone::Utc);
         let changed = (self.clock, self.clock_utc) != (text, named)
             || self.date != date
             || self.clock_valid != unix.is_some();
@@ -1778,6 +1819,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.clock_valid = unix.is_some();
         self.date = date;
         self.unix = utc;
+        if changed {
+            self.answer_setup();
+        }
         changed
     }
     pub fn open(&mut self, page: Page) {
@@ -1828,6 +1872,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if self.recovery != Recovery::None {
                 self.enrolment.abandon();
             }
+            if self.recovery == Recovery::Checking {
+                self.doubt_setup();
+            }
             self.recovery = Recovery::None;
             self.recovery_key.clear();
             self.recovery_copy.iter_mut().for_each(TextBuf::clear);
@@ -1877,6 +1924,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             // Nothing may press Restart by accident; see `show_failure`.
             self.focus = 3;
         }
+        // First: it can bring back the language of the notice.
+        self.enter_setup();
         if refused {
             self.notice.set(UI.setup_unavailable());
         } else if self.flow.phase() == Phase::Unavailable
@@ -2265,6 +2314,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             13 => return Command::Restart,
             15 => self.open(Page::Welcome),
             16 => self.next(),
+            setup::CHOICE..=setup::FIELD if setup::choice_page(self.page) => {
+                self.choose_setup(action)
+            }
             17 => self.back(),
             18 => self.open(Page::Users),
             19 => self.create(),

@@ -7,7 +7,8 @@ use install_plan::{
     wire::Name,
     wire::NoRows,
     Classification, DiskIdentity, Failure, Ids, Left, Medium, Part, ReadOnlyTarget, Stage, Stopped,
-    WritableTarget, FIRMWARE_SECTORS, MIN_TARGET_SECTORS, SECTOR,
+    WritableTarget, FIRMWARE_SECTORS, INBOX, MIN_TARGET_SECTORS, RECOVERY_INBOX, SECTOR,
+    TOKEN_MAGIC,
 };
 use std::{
     cell::RefCell,
@@ -84,7 +85,12 @@ impl Target for Handle {
 /// A firmware volume and a store with some content, the rest is zero.
 struct Stick;
 impl Medium for Stick {
+    fn images(&self) -> [u32; 2] {
+        [2000, 5000]
+    }
     fn read(&mut self, part: Part, first: u64, out: &mut [u8]) -> Option<usize> {
+        // As in the copy of the loader: nothing is there behind an image.
+        install_plan::packed(self.images(), part, first, (out.len() / SECTOR) as u64)?;
         for (at, out) in (first..).zip(out.as_chunks_mut::<SECTOR>().0) {
             out.fill(0);
             if at % 1000 == 0 {
@@ -276,7 +282,20 @@ fn an_empty_disk_is_shown_and_installed() {
     let sectors = &disk.0.borrow().sectors;
     assert_eq!(&sectors[&1][..8], b"EFI PART");
     assert_eq!(&sectors[&2048][82..90], b"FAT32   ");
-    assert_eq!(sectors[&(2048 + FIRMWARE_SECTORS)][0], 2);
+    let store = 2048 + FIRMWARE_SECTORS;
+    assert_eq!(sectors[&store][0], 2);
+    // Each image and its manifest, and zeros in the rest of its place.
+    for (source, place, count) in [(INBOX, 8, 2008), (RECOVERY_INBOX, RECOVERY_INBOX, 5008)] {
+        let copied: Vec<_> = (0..INBOX / 2 - 4)
+            .filter(|at| {
+                let sector = sectors.get(&(store + place + at));
+                sector.is_some_and(|bytes| bytes[..16] != TOKEN_MAGIC)
+            })
+            .collect();
+        let wanted: Vec<_> = (0..count).filter(|at| (source + at) % 1000 == 0).collect();
+        assert_eq!(copied, wanted);
+        assert!(copied.len() > 1);
+    }
 }
 
 #[test]

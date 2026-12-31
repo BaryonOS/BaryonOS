@@ -642,7 +642,7 @@ def check_account_inputs(path: Path, *, product: Path | None = None) -> None:
         start = esp.PART_START * disk.SECTOR
         source.seek(start)
         end = (esp.PART_END + 1) * disk.SECTOR
-        # Hash install_plan::PIECES in copy order, including all sector padding.
+        # Hash install_plan::pieces in copy order, including all sector padding.
         digest = hashlib.sha256()
         for offset in range(start, end, 1024 * 1024):
             chunk = image[offset:min(offset + 1024 * 1024, end)]
@@ -675,7 +675,7 @@ def check_account_inputs(path: Path, *, product: Path | None = None) -> None:
                 raise ValueError(f"the account medium differs from {name}.elf")
             if region in ("inbox", "recovery-inbox"):
                 digest.update(padded)
-                digest.update(actual)
+                digest.update(memoryview(actual)[:-(-len(data) // 4096) * 4096])
         digest.update(install_disk._read(source, medium.STORE_START + disk.HEADER_COPY, disk.HEADER_SECTORS))
         # Role 4 signs the digest as a 32-byte image. Signature verification stays in the loader.
         proof = (product / "copy-account.bin").read_bytes()
@@ -847,6 +847,14 @@ def sign_in(machine: layouts.Machine, number: int) -> None:
     enter(6)  # Wait for the list of accounts on the lock screen.
     if number == 1:
         enter()
+        enter()
+        # No place yet: past the field and the button of the keyboard.
+        machine.keys("tab")
+        machine.keys("tab")
+        enter()
+        # Without a place the focus starts on the second row: the first, the time, cannot be corrected.
+        for _ in range(4):
+            machine.keys("shift", "tab")
         enter()
         type_text("test person")
         enter()

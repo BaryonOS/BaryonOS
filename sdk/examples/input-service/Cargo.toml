@@ -10,6 +10,9 @@ members = ["."]
 
 [features]
 native = []
+# TEST only until the sign-in page is a process of its own (issue #1717): the kernel decides
+# who gets input, and the second client of the policy is the process that asks for secrets.
+console = []
 
 [dependencies]
 nieuw-os-sdk-runtime = { path = "../../runtime" }
@@ -18,6 +21,7 @@ nieuw-os-display-client = { path = "../../display-client" }
 
 [dev-dependencies]
 capability-core = { path = "../../../crates/capability-core" }
+kernel-core = { path = "../../../crates/kernel-core" }
 
 [[bin]]
 name = "input-source"

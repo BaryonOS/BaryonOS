@@ -311,7 +311,18 @@ fn owner_geometry(pid: u64, key: u64) -> Result<Geometry, i64> {
         epoch,
     })
 }
+/// The console changed: the picture under way and its pages go, and nobody owns the display.
+#[cfg(feature = "test-window-session-console")]
+pub(super) fn release(frames: &mut Frames<FRAME_COUNT>) {
+    if let Some((pid, _, _)) = runtime().owner {
+        detach(pid, frames);
+    }
+}
 pub fn syscall(s: &mut State, slot: usize, number: u64, args: [u64; 6]) -> (i64, u64) {
+    #[cfg(feature = "test-window-session-console")]
+    if !super::window_session::console::may_draw(slot) {
+        return (-8, 0);
+    }
     match call(s, slot, number, args) {
         Ok(value) => (0, value),
         Err(error) => {

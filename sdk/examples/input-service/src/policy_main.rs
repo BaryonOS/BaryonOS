@@ -60,12 +60,17 @@ fn run() -> ! {
     let boot = PolicyBoot::decode(&words()).unwrap_or_else(|_| fail(1, None));
     let mode = Mode::from_abi(native::abi_info().unwrap_or_else(|_| fail(2, Some(&boot))))
         .unwrap_or_else(|| fail(2, Some(&boot)));
+    #[cfg_attr(feature = "console", allow(unused_mut))]
     let mut policy = Policy::new(
         boot.configuration,
         boot.replies,
         &boot.clients[..boot.client_count],
     )
     .unwrap_or_else(|_| fail(3, Some(&boot)));
+    #[cfg(feature = "console")]
+    let mut policy = policy
+        .with_entry(boot.clients[1].binding.id)
+        .unwrap_or_else(|_| fail(3, Some(&boot)));
     let ready = boot::ready(2, boot.configuration.epoch, boot.generation, 0)
         .unwrap_or_else(|_| fail(4, Some(&boot)));
     let mut registered = false;
@@ -73,6 +78,20 @@ fn run() -> ! {
     let mut io = NativeIpc;
     loop {
         let mut ready_blocked = false;
+        #[cfg(feature = "console")]
+        {
+            let now = native::console().unwrap_or_else(|_| fail(11, Some(&boot)));
+            let clean = policy
+                .console(now)
+                .unwrap_or_else(|_| fail(11, Some(&boot)));
+            // The last key of a password must not wait here for the next one.
+            if now.entry || clean.is_some() {
+                native::erase_stack();
+            }
+            if let Some(number) = clean {
+                native::console_clean(number).unwrap_or_else(|_| fail(11, Some(&boot)));
+            }
+        }
         if policy.step(&mut io).is_err() {
             policy.shutdown();
             fail(5, Some(&boot));
@@ -97,6 +116,10 @@ fn run() -> ! {
                     fail(6, Some(&boot));
                 }
             }
+        }
+        #[cfg(feature = "console")]
+        if policy.take_attention() {
+            native::console_attention().unwrap_or_else(|_| fail(11, Some(&boot)));
         }
         let c = policy.counts();
         for (offset, value) in [
