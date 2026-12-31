@@ -64,18 +64,20 @@ fn every_date_is_whole_in_every_language() {
                     let mut canvas = Canvas::new(area, &mut pixels).unwrap();
                     shell.render(&mut canvas, w, h, 1, 0);
                 });
-                let (names, months) = if page == Page::Lock {
-                    (UI.long_weekdays(), UI.long_months())
+                let (order, names, months) = if page == Page::Lock {
+                    (UI.date_long(), UI.long_weekdays(), UI.long_months())
                 } else {
-                    (UI.short_weekdays(), UI.short_months())
+                    (UI.date_short(), UI.short_weekdays(), UI.short_months())
                 };
-                let parts = [word(names, weekday), &day.to_string(), word(months, month)];
-                let at = format!("{tag} {w} {percent} {parts:?}");
+                let text = order
+                    .replace("{weekday}", word(names, weekday))
+                    .replace("{day}", &day.to_string())
+                    .replace("{month}", word(months, month));
+                let at = format!("{tag} {w} {percent} {text}");
                 let date = drawn
                     .iter()
-                    .find(|d| parts.iter().all(|part| d.text.contains(part)))
+                    .find(|d| d.text == text)
                     .unwrap_or_else(|| panic!("no date: {at}"));
-                assert!(!date.text.contains(['{', '}']), "{at}");
                 assert_eq!(date.lost, 0, "{at}");
                 assert!(probe::overlaps(&drawn).is_empty(), "{at}");
             }

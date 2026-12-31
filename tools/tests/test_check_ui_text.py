@@ -320,7 +320,8 @@ class UiTextTests(unittest.TestCase):
     def test_a_translation_keeps_every_name_in_braces(self):
         order = "{weekday} {day}"
         english = {**ENGLISH, "date": {"text": order}}
-        for text, wrong in {"{day}., {weekday}": False, "{day}.": True, "{day} {day} {weekday}": True, "{Tag} {weekday}": True}.items():
+        for text, wrong in {"{day}., {weekday}": False, "{day}.": True, "{day} {day} {weekday}": True, "{Tag} {weekday}": True,
+                            "{day}. {weekday} {note": True}.items():
             errors = "\n".join(self.run_check(en=english, de={"date": entry(text, order)})[0])
             self.assertEqual("names in braces" in errors, wrong, text)
 
