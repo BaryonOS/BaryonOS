@@ -270,9 +270,7 @@ class Second(First):
 
     def again(self):
         """Lock and sign in once more. Once in every start: the kernel locks in its second opening."""
-        yield lambda: self.waited(2)
-        self.press("meta_l", "l")
-        yield self.at(LOCK)
+        yield from self.lock()
         self.note("locked")
         yield from self.reader(0)
         yield from self.form()
@@ -291,6 +289,11 @@ class Second(First):
         yield lambda: self.waited(2)
         self.gone(SECRET, WRONG)
         self.erased()
+
+    def lock(self):
+        yield lambda: self.waited(2)
+        self.press("meta_l", "l")
+        yield self.at(LOCK)
 
 
 class Reopen(Second):
