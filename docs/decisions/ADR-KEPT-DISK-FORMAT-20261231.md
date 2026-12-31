@@ -239,6 +239,12 @@ whole disk: first with a disk for each system, then in free space on one disk. T
 3. Baryon OS keeps nothing outside its own three partitions, except the partition table and what the firmware and the TPM hold.
 4. **It always has an EFI partition of its own**, also when the disk has one already. UEFI 2.11, section 13.3.3, sets no
    limit to their number. It never writes to that of another system.
+   - Its type is the general one, so the type does not tell which is ours. Ours is on the disk of our store and holds
+     both loader files of item 3 at their paths with their exact size. With none or several of these there is no
+     replacement and no removal. A loader replaces files only in the partition that the firmware started it from.
+   - "Ours alone" is an agreement and no protection: another system can repair the partition or write to it. Just before
+     a replacement the loader therefore checks again that each file has its size, lies in one piece, starts on 4,096
+     bytes and lies wholly inside this partition. If one fails, it writes nothing and says so.
 5. Beside another system the standard path does not have to lead to Baryon OS. That installation therefore needs a
    boot entry from the start. This changes the firmware and no byte on the disk. The same holds for two disks.
 6. A computer has one Baryon OS. The names in the firmware and the TPM are the same for each installation, and
