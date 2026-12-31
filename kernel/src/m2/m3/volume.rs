@@ -33,6 +33,12 @@ use virtio_core::{whole_sectors, Binding, Completion, Operation, Phase, Policy, 
 /// this value.
 const TIMEOUT: u64 = 500;
 const RESET_TIMEOUT: u64 = 10;
+/// A physical NVMe disk may take 8 s for a request, and 20 s after a reset before its contents
+/// can be read (OCP Datacenter NVMe SSD Specification 2.8, CTO-3 and TTR-2).
+#[cfg(feature = "native-window-session-net")]
+const NVME_TIMEOUT: u64 = 1_000;
+#[cfg(feature = "native-window-session-net")]
+const NVME_RESET_TIMEOUT: u64 = crate::m2::nvme::START_LIMIT_MS.div_ceil(10);
 /// Granted scope: four reserved canary sectors precede the volume, which is
 /// 2 x 34 table sectors plus 64 x 8 content sectors (volume-core v2 geometry).
 const FIRST_SECTOR: u64 = 4;
@@ -3929,6 +3935,8 @@ fn submit(
     };
     let timeout = match op {
         Operation::Flush => FLUSH_TICKS,
+        #[cfg(feature = "native-window-session-net")]
+        _ if lane.nvme.is_some() => NVME_TIMEOUT,
         Operation::Read { .. } | Operation::Write { .. } | Operation::Identity => TIMEOUT,
     };
     let prepared = if lane.read_pair() {
@@ -4083,6 +4091,7 @@ fn reset(r: &mut Runtime, index: usize, now: u64) {
         }
         device_access();
         port.disk.restart(port.clock.now());
+        lane.reset_deadline = now + NVME_RESET_TIMEOUT;
     }
     if let Some(device) = lane.device.as_mut() {
         device_access();
