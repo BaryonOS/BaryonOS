@@ -4,6 +4,6 @@
   "branch": "claude/project-thread-7eyi5o",
   "task": "Find why the resource count of the key gates sometimes differed",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The count of window-key-gates now waits until no frame is being drawn, and a difference is reported with both values of each count. The cause was the display, which holds pages for an unfinished frame; nothing leaked. TCG trials: the old check fails when forced into a frame (40 free pages fewer, nothing else), the new one passes there, and one page that is really lost is still reported. A TEST image, no product change.",
+  "summary": "49/100 unchanged. The count of window-key-gates now waits until no frame is being drawn, and a difference is reported with both values of each count. Best explanation, not a direct observation: the display holds pages for an unfinished frame. The failed CI job did not name the count that differed, so a leak in that job is not ruled out; no trial showed one. TCG trials: the old check fails when forced into a frame (40 free pages fewer, nothing else), the new one passes there, and one page that is really lost is still reported. A TEST image, no product change.",
   "assessment_basis": "tested_commit"
 }
