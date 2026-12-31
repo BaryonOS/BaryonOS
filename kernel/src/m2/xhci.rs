@@ -1065,6 +1065,10 @@ pub(super) fn take(
 
 /// The controller is being reset. Some controllers answer nothing then, or must not be asked.
 static RESETTING: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "native-nvme-probe")]
+pub(super) fn resetting() -> bool {
+    RESETTING.load(Ordering::Acquire)
+}
 
 /// The controller that `claim` took, when the firmware still has no part in it, and it stands
 /// still without access to memory or is contained. This asks the controller itself each time.

@@ -642,7 +642,7 @@ def check_account_inputs(path: Path, *, product: Path | None = None) -> None:
         start = esp.PART_START * disk.SECTOR
         source.seek(start)
         end = (esp.PART_END + 1) * disk.SECTOR
-        # Hash install_plan::PIECES in copy order, including all sector padding.
+        # Hash install_plan::pieces in copy order, including all sector padding.
         digest = hashlib.sha256()
         for offset in range(start, end, 1024 * 1024):
             chunk = image[offset:min(offset + 1024 * 1024, end)]
@@ -675,7 +675,7 @@ def check_account_inputs(path: Path, *, product: Path | None = None) -> None:
                 raise ValueError(f"the account medium differs from {name}.elf")
             if region in ("inbox", "recovery-inbox"):
                 digest.update(padded)
-                digest.update(actual)
+                digest.update(memoryview(actual)[:-(-len(data) // 4096) * 4096])
         digest.update(install_disk._read(source, medium.STORE_START + disk.HEADER_COPY, disk.HEADER_SECTORS))
         # Role 4 signs the digest as a 32-byte image. Signature verification stays in the loader.
         proof = (product / "copy-account.bin").read_bytes()
@@ -848,6 +848,14 @@ def sign_in(machine: layouts.Machine, number: int) -> None:
     if number == 1:
         enter()
         enter()
+        # No place yet: past the field and the button of the keyboard.
+        machine.keys("tab")
+        machine.keys("tab")
+        enter()
+        # Without a place the focus starts on the second row: the first, the time, cannot be corrected.
+        for _ in range(4):
+            machine.keys("shift", "tab")
+        enter()
         type_text("test person")
         enter()
         type_text(auth.SECRET)
@@ -1011,7 +1019,8 @@ def recovery_boot(one: Bench, layout: dict, *, damage_slot: int | None = None) -
     for slot in "AB":
         medium.change_byte(disk, store + rpb.disk.REGIONS[slot][1] + 1)
     if damage_slot is not None:
-        medium.change_byte(disk, store + rpb.disk.REGIONS[f"recovery-{damage_slot}"][1] + 1)
+        for region in (f"recovery-{damage_slot}", "recovery-inbox"):
+            medium.change_byte(disk, store + rpb.disk.REGIONS[region][1] + 1)
     before = install_disk.digest(disk)
     state = run_tpm.fresh_state()
     shutil.copytree(one.tpm / "state", state / "state", dirs_exist_ok=True)
@@ -1036,16 +1045,16 @@ def check_recovery(one: Bench, layout: dict, *, version: int) -> int:
 
 
 def require_recovery_stop(serial: bytes, slot: int, *, version: int) -> None:
-    """An intact inbox must not replace a failed recovery slot on a registered boot."""
+    """Without a good recovery image, also in the inbox, a registered computer stops and writes nothing."""
     expected = [rpb.LOST_A, rpb.LOST_B]
     for index, empty in enumerate((rpb.EMPTY_R0, rpb.EMPTY_R1)):
         expected.append(f"BOOT:RECOVERY:{index}:REJECTED:DIGEST" if index == slot else empty)
-    expected += [f"BOOT:FLOOR:{version}", "BOOT:MODE:KNOWN_GOOD", "BOOT:FAIL:NO_VALID_SLOT", rpb.REQUIRED]
+    expected += ["BOOT:RECOVERY:NOT_RESTORED:DIGEST", f"BOOT:FLOOR:{version}", "BOOT:MODE:KNOWN_GOOD", "BOOT:FAIL:NO_VALID_SLOT", rpb.REQUIRED]
     markers = [line for line in serial.decode("ascii", "replace").splitlines() if line.startswith(rpb.PREFIXES)]
     if (slot not in (0, 1) or markers != expected
             or not serial.endswith((rpb.REQUIRED + "\n").encode())
             or b"BOOT:SIGNED:" in serial or b"WINDOW:" in serial):
-        raise ValueError("expected recovery required without handover after both payloads failed")
+        raise ValueError("expected recovery required without handover after every copy failed")
 
 
 def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int,

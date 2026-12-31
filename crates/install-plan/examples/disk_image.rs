@@ -27,6 +27,15 @@ impl WritableTarget for Image {
 
 struct Files([File; 2]);
 impl Medium for Files {
+    /// The length in each manifest, in blocks of 4096 bytes.
+    fn images(&self) -> [u32; 2] {
+        [INBOX, RECOVERY_INBOX].map(|sector| {
+            let mut length = [0; 4];
+            let at = sector * SECTOR as u64 + 16;
+            self.0[1].read_exact_at(&mut length, at).unwrap();
+            u32::from_le_bytes(length).div_ceil(4096) * 8
+        })
+    }
     fn read(&mut self, part: Part, first: u64, out: &mut [u8]) -> Option<usize> {
         let file = &self.0[usize::from(part == Part::Store)];
         file.read_at(out, first * SECTOR as u64).ok()

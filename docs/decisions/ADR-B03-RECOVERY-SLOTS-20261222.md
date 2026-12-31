@@ -88,7 +88,7 @@ profiles only: no product profile, production key or real disk uses it.
 
 10. **The loader restores a missing recovery image** (amendment of 30 December 2026,
     Builder workstream, [#2276](https://github.com/BaryonOS/BaryonOS/pull/2276#issuecomment-8232620097);
-    decided, not built). A disk that confirmed a write and lost it, or a slot that
+    built on 31 December 2026 in the TEST loader, tried in QEMU only). A disk that confirmed a write and lost it, or a slot that
     became unreadable later, leaves a computer without recovery until its next update,
     while a signed copy is still in the recovery inbox. The loader then installs that
     copy. Writing, reading back and verifying are those of item 8; the choice of the slot
@@ -101,8 +101,9 @@ profiles only: no product profile, production key or real disk uses it.
     - one flush has to succeed before the first write. The copy counts only after a flush
       that succeeded after the writes and a new reading of the whole slot;
     - only with an existing UEFI floor and a Verified TPM; not during a first
-      registration, a trial, a held trial or an unfinished raise of the floor, which
-      have their own rule;
+      registration, a start of a trial, a held trial or an unfinished raise of the floor,
+      which have their own rule. The record of a trial may still be open when this start
+      cannot read its image; the restore does not touch it, and the trial goes on later;
     - at an ordinary start when neither recovery manifest is valid; and when recovery is
       needed and no slot qualifies.
 
@@ -112,13 +113,24 @@ profiles only: no product profile, production key or real disk uses it.
 
     Two known limits. A disk that confirms the writes and loses them again gets the same
     16 MiB at each start; that is accepted, because the loader has no trusted place to
-    count, and every such start reports it. When both slots cannot be read and no release
+    count. A start that finds no image reports it; a disk that kept the manifest and lost
+    the image shows that only to a start that reads the image. When both slots cannot be read and no release
     can start, nothing is written and the computer stops, although the inbox may hold a
     good copy.
 
     Required tests: a cut after each write, a refused flush before and after the writes,
     an unreadable slot, an inbox below the recovery floor, a wrong role, and no write at
     all when one slot is valid.
+
+    As built: the old manifest of the slot goes first, so that half an image never lies
+    under a manifest that looks whole. A start that still has to write another record
+    does only that, and the next start restores. A slot that cannot keep the image is
+    cleared, and the other one gets its turn in the same start, once, unless it cannot be
+    read. `BOOT:RECOVERY:<slot>:ERASE_FAILED` says that the clearing failed. An old image below the floor, whose
+    Retire never ran, may be overwritten. The trial record of an image that got lost
+    stays open and does not block the restore. The log says
+    `BOOT:RECOVERY:<slot>:RESTORED` or `BOOT:RECOVERY:NOT_RESTORED:<reason>`. A computer
+    that never had a recovery image reports `NOT_RESTORED:EMPTY` at every ordinary start.
 
 11. **A flush that the firmware only reports** (amendment of 30 December 2026,
     [#2285](https://github.com/BaryonOS/BaryonOS/issues/2285); decided, not built).

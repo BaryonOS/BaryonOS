@@ -140,6 +140,12 @@ kernel writes the block, for the sign-in service (`0x95 ASK_RECOVERY`, ADR-O2-RE
 Where firmware reports a flush that it did not do (SATA and SCSI, issue #2285), an erased request can come
 back after a power cut and give one more recovery start. The installer does not copy the block.
 
+**A missing recovery image comes back.** At an ordinary start without a usable recovery image, and when
+recovery is needed, the product loader copies the signed image from the recovery inbox to a slot
+([ADR-B03-RECOVERY-SLOTS-20261222](../decisions/ADR-B03-RECOVERY-SLOTS-20261222.md), item 10). It checks
+the same signature, role and floor as an update. `tools/run_product_boot.py` has the trials: the `restore`
+and `disk-restore` chains.
+
 **Reason of a recovery start** (issue #1845): the loader tells the kernel why a recovery image started, in 8 bytes
 of the BootInfo page (`boot_protocol::recovery`): the magic `BOSRCV` with a zero byte, then 1 (somebody asked for
 it), 2 (neither installed copy verifies) or 3 (another cause, such as the restart limit). An ordinary start leaves

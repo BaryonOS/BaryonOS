@@ -3642,6 +3642,55 @@
   "help_report_file": {
    "text": "You cannot save an export to a file yet."
   },
+  "place_ask": {
+   "text": "Where do you use this computer?",
+   "context": "Heading in the first setup"
+  },
+  "place_why": {
+   "text": "For the right time on the clock."
+  },
+  "place_search": {
+   "text": "Town or country",
+   "context": "Name of the search field for the time zone, also shown in the empty field"
+  },
+  "place_later": {
+   "text": "Decide later",
+   "context": "Button: go on without a place"
+  },
+  "place_none": {
+   "text": "No place yet: UTC",
+   "context": "Row in the first setup when no place is chosen; the clock then shows universal time"
+  },
+  "place_unknown": {
+   "text": "Nothing found. Try a larger town.",
+   "context": "One line: at most 50 characters"
+  },
+  "setup_check": {
+   "text": "Is this right?",
+   "context": "Heading above the time, the place and the language that were chosen"
+  },
+  "clock_unset": {
+   "text": "This clock is not set. Set it in the computer's own settings.",
+   "context": "The clock of the computer has no date; its own settings are those before Baryon OS starts"
+  },
+  "time_ask": {
+   "text": "What time is it now?",
+   "context": "Heading in the first setup; the person looks at another clock"
+  },
+  "time_look": {
+   "text": "Look at another clock."
+  },
+  "time_type": {
+   "text": "Time, such as 14:30",
+   "context": "Name of the field for the time, also shown in the empty field"
+  },
+  "time_unknown": {
+   "text": "That is not a time. Type it like 14:30."
+  },
+  "more_languages": {
+   "text": "More",
+   "context": "Last button of a list of languages: shows the next ones"
+  },
   "language_name": {
    "text": "English",
    "context": "The name of this language, written in this language",

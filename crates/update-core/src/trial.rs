@@ -1113,6 +1113,60 @@ pub fn retire_target(slots: &[Option<SlotView>; 2], uefi_floor: Option<u64>) -> 
     })
 }
 
+/// The confirmed state of a start that writes no record: a proven TPM, one floor in the
+/// TPM and the firmware, and no held trial, raise or heal. The trial record may still be
+/// open. That of an image that got lost never closes. That of an image which only this start
+/// cannot read or skips goes on at a later one, and what happens in between does not touch it.
+pub(crate) fn settled(obs: &Observation, plan: &Plan) -> Option<FloorRecord> {
+    let Tpm::Ready(anchor) = obs.tpm else {
+        return None;
+    };
+    let record = FloorRecord::decode(&anchor.floor?)?;
+    let held = plan.markers.iter().any(|m| {
+        matches!(
+            m,
+            Marker::RecoveryNotInstalled(_) | Marker::RecoveryUnconfirmed(_)
+        )
+    });
+    (anchor.identity == Identity::Verified
+        && !held
+        && plan.writes.is_empty()
+        && obs.uefi_floor != 0
+        && record.floor == obs.uefi_floor)
+        .then_some(record)
+}
+
+/// The slot that takes a missing recovery image back from the inbox
+/// (ADR-B03-RECOVERY-SLOTS-20261222, item 10), or `None` when this start restores
+/// nothing: a slot qualifies, or something is not [`settled`].
+///
+/// `slots` holds what verification said of each slot. One that cannot be read is
+/// unknown and stays; two of them are the error.
+pub fn restore_target(
+    obs: &Observation,
+    plan: &Plan,
+    slots: &[core::result::Result<SlotView, Reject>; 2],
+    minimum: u64,
+) -> Option<core::result::Result<u8, Reject>> {
+    let ordinary = matches!(
+        plan.outcome,
+        Outcome::Halt(Halt::NoValidSlot)
+            | Outcome::Handover(Handover {
+                mode: Mode::KnownGood,
+                ..
+            })
+    );
+    let floor = settled(obs, plan)?.floor;
+    if !ordinary || select_recovery(&slots.map(|s| s.ok()), Some(floor), minimum).is_some() {
+        return None;
+    }
+    Some(
+        (0..2u8)
+            .find(|&i| slots[usize::from(i)] != Err(Reject::Read))
+            .ok_or(Reject::Read),
+    )
+}
+
 /// The slot that takes a second copy of the release this start hands over to
 /// (issue #1845), or `None`. Only a confirmed release is copied: a proven TPM
 /// names it in `FLOOR` (the digest only after the first confirmed update), the
@@ -1139,18 +1193,15 @@ pub fn copy_target(
     else {
         return None;
     };
+    let record = settled(obs, plan)?;
     let Tpm::Ready(anchor) = obs.tpm else {
         return None;
     };
-    let record = FloorRecord::decode(&anchor.floor?)?;
     let trial = anchor.trial.as_ref().and_then(TrialRecord::decode);
     let open = trial.is_some_and(|t| t.state == TrialState::Pending && t.version > version);
-    let confirmed = anchor.identity == Identity::Verified
-        && !open
-        && plan.writes.is_empty()
+    let confirmed = !open
         && record.floor == version
-        && (record.last_generation == 0 || record.last_digest == digest)
-        && obs.uefi_floor == version;
+        && (record.last_generation == 0 || record.last_digest == digest);
     let target = slot ^ 1;
     let free = match slots[usize::from(target)] {
         Ok(view) => view.version < version,

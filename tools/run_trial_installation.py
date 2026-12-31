@@ -136,15 +136,20 @@ class Computer:
         shutil.copytree(source / "state", self.tpm / "state", dirs_exist_ok=True)
 
     def registration(self) -> tuple:
-        """Every index of the TPM with its public name, the values of the known ones, and our own variables.
+        """Every index and kept key of the TPM with its public name, the values of the known ones, and our own variables.
 
         The firmware counts its starts and names the USB drive, so its file as a whole always differs."""
         with tpm_seed.server(*run_tpm.swtpm(), self.tpm) as tpm:
-            reply = tpm.ok("GetCapability", params=struct.pack(">III", 1, 0x01000000, 64))
-            count, = struct.unpack(">I", reply[15:19])
-            if reply[10] or len(reply) != 19 + 4 * count:
-                raise ValueError("incomplete list of TPM indices")
-            names = {hex(index): tpm.public(index) for index in struct.unpack(f">{count}I", reply[19:])}
+            def handles(first: int) -> tuple:
+                reply = tpm.ok("GetCapability", params=struct.pack(">III", 1, first, 64))
+                count, = struct.unpack(">I", reply[15:19])
+                if reply[10] or len(reply) != 19 + 4 * count:
+                    raise ValueError("incomplete list of TPM handles")
+                return struct.unpack(f">{count}I", reply[19:])
+
+            names = {hex(index): tpm.public(index) for index in handles(0x01000000)}
+            # The keys that the TPM keeps: on one without P-384 the trial stored one.
+            names |= {hex(key): tpm.ok("ReadPublic", struct.pack(">I", key)) for key in handles(0x81000000)}
         return names, tpm_seed.snapshot(*run_tpm.swtpm(), self.tpm), medium.live(medium.records(self.directory))
 
     def facts(self) -> tuple:
@@ -417,7 +422,9 @@ def case_usb_keyboard(trial: Trial) -> None:
         computer.built_in_keyboard, empty = built_in, medium.digest(computer.disk)
         # The firmware still reads this keyboard: it chooses Install.
         computer.extra = () if built_in else ("-device", "usb-kbd,bus=usb.0")
-        raw = computer.from_medium(b"INSTALLER:START", after=("tab", "ret", "tab", "ret"))
+        # The page about the missing keyboard comes well after the start: wait until the desktop says that it is shown.
+        ready = b"INSTALLER:START" if built_in else b"INPUT:SHOWN:000000000000010a"
+        raw = computer.from_medium(ready, after=("tab", "ret", "tab", "ret"))
         before, after = ((computer.directory / f"{name}-{computer.starts}.ppm").read_bytes()
                          for name in ("start", "end"))
         if built_in:

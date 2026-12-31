@@ -68,7 +68,10 @@ pub(in super::super) fn link(frames: &mut Frames<FRAME_COUNT>, slot: usize, p: &
     if slot == COMP {
         let language = crate::m2::language().word();
         write_word(p.physical(DATA + FIRMWARE_WORD), language);
-        print_number(b"LANGUAGE:FIRMWARE:", language);
+        // It can say something about the person, so only a native trial prints it.
+        if cfg!(feature = "test-window-session-projects-files") {
+            print_number(b"LANGUAGE:FIRMWARE:", language);
+        }
     }
     READERS[slot].store(p.pid, Relaxed);
 }

@@ -527,6 +527,18 @@ impl Tpm {
         };
         tpm_session::enrol(&mut submit)
     }
+
+    /// The key that this trial stored, which a TPM without P-384 has.
+    #[cfg(feature = "trial-installation")]
+    pub(super) fn remove_key(
+        &self,
+        name: &tpm_session::EkName,
+    ) -> Result<(), tpm_session::Error<Fail>> {
+        let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
+            exchange(self.protocol, self.submit, command, response)
+        };
+        tpm_session::remove(&mut submit, name)
+    }
 }
 
 /// What the start of an installation medium does with a TPM. Its identity is
