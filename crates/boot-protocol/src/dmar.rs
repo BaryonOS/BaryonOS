@@ -88,6 +88,9 @@ impl Named {
     }
 }
 
+/// What CPUID leaf 0 gives in EBX, EDX and ECX on a processor of Intel.
+pub const INTEL: [u32; 3] = [0x756e_6547, 0x4965_6e69, 0x6c65_746e];
+
 /// Why no Intel IOMMU can contain a function.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -124,6 +127,12 @@ pub struct Structures {
 }
 
 impl Structures {
+    /// For a trial on a machine whose firmware reserves nothing. More reserved memory can only
+    /// lead to more refusals.
+    pub fn reserve_for(&mut self, function: [u8; 2]) {
+        self.reserved.functions.add(function);
+    }
+
     pub(crate) const NONE: Self = Self {
         reserved: Named::NONE,
         special: Named::NONE,
@@ -287,10 +296,16 @@ impl Discovery {
     }
 
     /// The firmware reserved memory for a device that can be behind `unit`. `own` is the
-    /// function that asks.
-    fn reserved_for_another(&self, unit: &DmarUnit, own: Option<[u8; 2]>) -> bool {
+    /// function that asks. `released`: see [`Self::intel_unit_behind`].
+    fn reserved_for_another(
+        &self,
+        unit: &DmarUnit,
+        own: Option<[u8; 2]>,
+        released: Option<[u8; 2]>,
+    ) -> bool {
         let reserved = &self.dmar_structures.reserved;
-        (reserved.functions.iter()).any(|other| Some(other) != own && self.may_share(unit, other))
+        let counts = |other| Some(other) != own && Some(other) != released;
+        (reserved.functions.iter()).any(|other| counts(other) && self.may_share(unit, other))
             || (reserved.behind.iter()).any(|bridge| self.may_share_behind(unit, bridge))
             || reserved.elsewhere
                 && (unit.include_all
@@ -298,10 +313,36 @@ impl Discovery {
                     || unit.named.behind != Functions::NONE)
     }
 
+    /// Whether the firmware reserved memory for exactly this function of bus 0.
+    pub fn reserves_for(&self, function: [u8; 2]) -> bool {
+        self.dmar_structures.reserved.functions.has(function)
+    }
+
+    /// The only other function of bus 0 with reserved memory that can be behind the unit of the
+    /// disk at this place. `None` also when there are more, or when the unit is not clear.
+    pub fn reserved_beside(&self, root: [u8; 2], bridged: bool) -> Option<[u8; 2]> {
+        self.usable().ok()?;
+        let unit = if bridged {
+            self.owner_behind(root)
+        } else {
+            self.owner(root)
+        }
+        .ok()?;
+        let mut others = (self.dmar_structures.reserved.functions.iter())
+            .filter(|&other| other != root && self.may_share(unit, other));
+        others.next().filter(|_| others.next().is_none())
+    }
+
     /// The Intel unit that can contain this function of bus 0. The function must be off or
     /// taken over from the firmware: memory that the firmware reserved for it is not mapped.
     /// This is not permission for DMA, which needs working hardware and mapped pages.
-    pub fn intel_unit(&self, device: u8, function: u8) -> Result<&DmarUnit, Refusal> {
+    /// `released`: see [`Self::intel_unit_behind`].
+    pub fn intel_unit(
+        &self,
+        device: u8,
+        function: u8,
+        released: Option<[u8; 2]>,
+    ) -> Result<&DmarUnit, Refusal> {
         self.usable()?;
         if device > 31 || function > 7 {
             return Err(Refusal::Unit);
@@ -312,7 +353,7 @@ impl Discovery {
         if special.functions.has(place) || special.behind.has(place) {
             return Err(Refusal::Special);
         }
-        if self.reserved_for_another(unit, Some(place)) {
+        if self.reserved_for_another(unit, Some(place), released) {
             return Err(Refusal::Reserved);
         }
         Ok(unit)
@@ -321,7 +362,15 @@ impl Discovery {
     /// The same for a function behind this bridge of bus 0. Memory that the firmware reserved
     /// for anything behind the bridge is a refusal, also when it was for this function: the
     /// kernel cannot tell the two apart.
-    pub fn intel_unit_behind(&self, bridge: [u8; 2]) -> Result<&DmarUnit, Refusal> {
+    ///
+    /// `released`: a function of bus 0 that the firmware has demonstrably given away, now, and
+    /// that stands still or is contained itself. It does not need its reserved memory, which is
+    /// never mapped, so that memory is no refusal for another device.
+    pub fn intel_unit_behind(
+        &self,
+        bridge: [u8; 2],
+        released: Option<[u8; 2]>,
+    ) -> Result<&DmarUnit, Refusal> {
         self.usable()?;
         if bridge[0] > 31 || bridge[1] > 7 {
             return Err(Refusal::Unit);
@@ -331,7 +380,7 @@ impl Discovery {
         if special.functions.has(bridge) || special.behind.has(bridge) || special.elsewhere {
             return Err(Refusal::Special);
         }
-        if self.reserved_for_another(unit, None) {
+        if self.reserved_for_another(unit, None, released) {
             return Err(Refusal::Reserved);
         }
         Ok(unit)
@@ -344,12 +393,12 @@ impl Discovery {
         unit: &DmarUnit,
         root: [u8; 2],
         behind: Option<BehindPorts>,
+        released: Option<[u8; 2]>,
     ) -> bool {
-        const INTEL: [u32; 3] = [0x756e_6547, 0x4965_6e69, 0x6c65_746e];
         let other = match behind {
-            None => self.intel_unit(root[0], root[1]),
+            None => self.intel_unit(root[0], root[1], released),
             Some(found) if found.processor == INTEL && found.ports_check && found.usb_built_in => {
-                self.intel_unit_behind(root)
+                self.intel_unit_behind(root, released)
             }
             Some(_) => return false,
         };
@@ -588,7 +637,7 @@ mod tests {
     }
     fn usb(found: &Discovery) -> Result<u64, Refusal> {
         found
-            .intel_unit(USB[0], USB[1])
+            .intel_unit(USB[0], USB[1], None)
             .map(|unit| unit.register_base)
     }
     /// The registers of the unit for the USB controller.
@@ -630,8 +679,8 @@ mod tests {
             assert_eq!(chosen(&structures), expected, "{structures:x?}");
         }
         let found = discovery(39, &[all()]);
-        assert_eq!(found.intel_unit(32, 0), Err(Refusal::Unit));
-        assert_eq!(found.intel_unit(0, 8), Err(Refusal::Unit));
+        assert_eq!(found.intel_unit(32, 0, None), Err(Refusal::Unit));
+        assert_eq!(found.intel_unit(0, 8, None), Err(Refusal::Unit));
         assert!(!found.dma_execution_allowed());
     }
 
@@ -688,10 +737,72 @@ mod tests {
         }
     }
 
+    /// The disk is on bus 0 or behind `PORT`, in the unit that also takes the USB controller.
+    #[test]
+    fn reserved_memory_of_a_released_controller_is_no_refusal_for_the_disk() {
+        let graphics = unit(FIRST, false, &[scope(1, 0, &[GRAPHICS])]);
+        let rest = unit(SECOND, true, &[]);
+        let asked = |more: &[Vec<u8>], released| {
+            let found = discovery(39, &[&[graphics.clone(), rest.clone()], more].concat());
+            let base = |unit: &DmarUnit| unit.register_base;
+            let disk = found.intel_unit(DISK[0], DISK[1], released).map(base);
+            assert_eq!(disk, found.intel_unit_behind(PORT, released).map(base));
+            let beside = found.reserved_beside(DISK, false);
+            assert_eq!(beside, found.reserved_beside(PORT, true));
+            (disk, beside)
+        };
+        let usb = reserved(&[scope(1, 0, &[USB])]);
+        let refused = Err(Refusal::Reserved);
+        assert_eq!(
+            asked(core::slice::from_ref(&usb), None),
+            (refused, Some(USB))
+        );
+        assert_eq!(
+            asked(core::slice::from_ref(&usb), Some(GRAPHICS)),
+            (refused, Some(USB))
+        );
+        assert_eq!(
+            asked(core::slice::from_ref(&usb), Some(USB)),
+            (Ok(SECOND), Some(USB))
+        );
+        // The graphics have a unit of their own, so their memory does not count here.
+        let own = reserved(&[scope(1, 0, &[GRAPHICS])]);
+        assert_eq!(
+            asked(&[usb.clone(), own], Some(USB)),
+            (Ok(SECOND), Some(USB))
+        );
+        assert_eq!(asked(&[], None), (Ok(SECOND), None));
+        // Memory for anything else stays a refusal: another function, something behind the
+        // released one or behind another bridge, or on another bus.
+        for (other, beside) in [
+            (scope(1, 0, &[[0x14, 1]]), None),
+            (scope(1, 0, &[USB, [0, 0]]), Some(USB)),
+            (scope(2, 0, &[USB]), Some(USB)),
+            (scope(2, 0, &[[0x1d, 0]]), Some(USB)),
+            (scope(1, 3, &[[0, 0]]), Some(USB)),
+        ] {
+            let more = [usb.clone(), reserved(&[other])];
+            assert_eq!(asked(&more, Some(USB)), (refused, beside), "{more:x?}");
+        }
+        // The disk in a unit of its own: there is nothing to release.
+        let named = unit(FIRST, false, &[scope(1, 0, &[DISK])]);
+        let found = discovery(39, &[named, rest.clone(), usb.clone()]);
+        assert!(found.intel_unit(DISK[0], DISK[1], None).is_ok());
+        assert_eq!(found.reserved_beside(DISK, false), None);
+        assert!(found.reserves_for(USB) && !found.reserves_for(DISK));
+        // The trial asks for the same thing without a table.
+        let mut found = discovery(39, &[graphics, rest]);
+        found.dmar_structures.reserve_for(USB);
+        assert_eq!(
+            found.intel_unit(DISK[0], DISK[1], None),
+            Err(Refusal::Reserved)
+        );
+    }
+
     /// The registers of the unit for everything behind `PORT`.
     fn behind(structures: &[Vec<u8>]) -> Result<u64, Refusal> {
         discovery(39, structures)
-            .intel_unit_behind(PORT)
+            .intel_unit_behind(PORT, None)
             .map(|unit| unit.register_base)
     }
 
@@ -750,14 +861,17 @@ mod tests {
             assert_eq!(behind(&structures), expected, "{structures:x?}");
         }
         let found = discovery(39, &[all(&[])]);
-        assert_eq!(found.intel_unit_behind([32, 0]), Err(Refusal::Unit));
-        assert_eq!(found.intel_unit_behind([0, 8]), Err(Refusal::Unit));
+        assert_eq!(found.intel_unit_behind([32, 0], None), Err(Refusal::Unit));
+        assert_eq!(found.intel_unit_behind([0, 8], None), Err(Refusal::Unit));
         let mut changed = found;
         changed.has_ivrs = true;
-        assert_eq!(changed.intel_unit_behind(PORT), Err(Refusal::Table));
+        assert_eq!(changed.intel_unit_behind(PORT, None), Err(Refusal::Table));
         let mut changed = found;
         changed.dmar_structures.placed = false;
-        assert_eq!(changed.intel_unit_behind(PORT), Err(Refusal::Registers));
+        assert_eq!(
+            changed.intel_unit_behind(PORT, None),
+            Err(Refusal::Registers)
+        );
     }
 
     #[test]
@@ -896,11 +1010,11 @@ mod tests {
 
     fn shares(structures: &[Vec<u8>], root: [u8; 2], behind: Option<BehindPorts>) -> bool {
         let found = discovery(39, structures);
-        let unit = *found.intel_unit(USB[0], USB[1]).unwrap();
+        let unit = *found.intel_unit(USB[0], USB[1], None).unwrap();
         let mut amd = found;
         amd.has_ivrs = true;
-        assert!(!amd.shares_with_disk(&unit, root, behind));
-        found.shares_with_disk(&unit, root, behind)
+        assert!(!amd.shares_with_disk(&unit, root, behind, None));
+        found.shares_with_disk(&unit, root, behind, None)
     }
 
     #[test]
@@ -1004,7 +1118,7 @@ mod tests {
     fn a_neighbour_shares_the_unit_unless_the_table_says_otherwise() {
         let first = [scope(1, 0, &[GRAPHICS]), scope(2, 0, &[PORT])];
         let found = discovery(39, &[unit(FIRST, false, &first), unit(SECOND, true, &[])]);
-        let ours = found.intel_unit(USB[0], USB[1]).unwrap();
+        let ours = found.intel_unit(USB[0], USB[1], None).unwrap();
         assert!(found.may_share(ours, DISK) && !found.may_share(ours, GRAPHICS));
         assert!(found.may_share_behind(ours, [1, 0]) && !found.may_share_behind(ours, PORT));
         // Two units that claim it: it can be ours.
@@ -1014,7 +1128,7 @@ mod tests {
             39,
             &[unit(FIRST, false, &first), unit(SECOND, true, &[twice()])],
         );
-        let ours = found.intel_unit(USB[0], USB[1]).unwrap();
+        let ours = found.intel_unit(USB[0], USB[1], None).unwrap();
         assert!(found.may_share(ours, DISK) && !found.may_share(ours, GRAPHICS));
         assert!(!found.may_share_behind(ours, PORT));
     }

@@ -91,6 +91,32 @@ impl Takeover {
         Ok(self.step == Step::Done)
     }
 
+    /// Whether the firmware has demonstrably no part in the controller now: it says so in the
+    /// ownership register and its interrupts are off. Without that register nothing shows it.
+    pub fn given_away<A: Access>(&self, access: &A) -> bool {
+        self.legacy.is_some_and(|legacy| {
+            access.read32(legacy) & (FIRMWARE_OWNS | SYSTEM_OWNS) == SYSTEM_OWNS
+                && access.read32(legacy + 4) & INTERRUPTS == 0
+        })
+    }
+
+    /// What a report of a controller that the firmware took back shows: the ownership register, the
+    /// interrupts of the firmware, and the status.
+    pub fn report<A: Access>(&self, access: &A) -> [u32; 3] {
+        let legacy = |more| self.legacy.map_or(0, |at| access.read32(at + more));
+        [
+            legacy(0),
+            legacy(4),
+            access.read32(self.operational + USBSTS),
+        ]
+    }
+
+    /// Whether the controller is halted now.
+    pub fn stands_still<A: Access>(&self, access: &A) -> bool {
+        let status = access.read32(self.operational + USBSTS);
+        status != u32::MAX && status & HALTED != 0
+    }
+
     /// Whether the firmware gave the controller away. Then its interrupts go off.
     fn handed_over<A: Access>(&self, access: &mut A) -> Result<bool, Error> {
         let Some(legacy) = self.legacy else {
