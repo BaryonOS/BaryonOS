@@ -71,6 +71,7 @@ pub struct Policy<'a> {
 }
 
 /// The policy in `place`, signed by both keys of `root`, which has number `root_number`.
+/// The caller still refuses one below the lowest policy version of its loader (item 4).
 pub fn verify<'a>(
     place: &'a [u8; PLACE_LEN],
     root: &TrustAnchors,
@@ -154,7 +155,8 @@ impl Policy<'_> {
 
     /// The manifest of an image for the signed role `target`, when this policy lets it start.
     /// `floor` is the highest of the UEFI floor and the minimum compiled into the loader.
-    /// The caller still compares the image with the digest in the manifest.
+    /// The caller still compares the image with the digest in the manifest. For a loader this is
+    /// half of the check: its own key signs it too (ADR-LOADER-REPLACEMENT-20261231).
     pub fn verify_role(
         &self,
         bytes: &[u8; MANIFEST_LEN],
@@ -177,8 +179,9 @@ impl Policy<'_> {
         Ok(manifest)
     }
 
-    /// Whether `next` may follow this policy (item 5, step 1). Its direct predecessor is not
-    /// asked for: a computer that missed policies takes the newest.
+    /// Whether `next` may follow this policy (item 5, step 1). The caller also knows that the TPM
+    /// is proven, or absent or faulty: with a replaced or unproven one no policy is accepted.
+    /// Its direct predecessor is not asked for: a computer that missed policies takes the newest.
     /// Both have the same root; a new root comes with the replacement of the loader (#2418).
     pub fn may_become(&self, next: &Policy<'_>) -> Result<(), PolicyReject> {
         if self.body[32..40] != next.body[32..40] || self.body[56..88] != next.body[56..88] {
@@ -201,7 +204,8 @@ impl Policy<'_> {
 pub enum TpmRecord {
     /// Verified and registered. `None`: the index is gone or holds no record.
     Proven(Option<Record>),
-    /// Absent, faulty, replaced or not proven. Its record says nothing.
+    /// Absent, faulty, replaced or not proven. Its record says nothing. For a start these are
+    /// the same; for a new policy they are not, see [`Policy::may_become`].
     Unproven,
 }
 
@@ -255,7 +259,8 @@ pub fn choose(variable: Option<Record>, tpm: TpmRecord, found: &[Record]) -> Cho
     }
 }
 
-/// The newest policy, or none when two different ones claim that place.
+/// The newest policy, or none when two different ones claim that place. As in [`choose`],
+/// `found` has no policy below the lowest policy version of this loader.
 pub fn newest(found: &[Record]) -> Option<Record> {
     let newest = *found.iter().max_by_key(|record| record.rank)?;
     found

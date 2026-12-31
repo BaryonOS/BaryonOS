@@ -4,7 +4,7 @@ use update_core::product_policy::{
     MAX_KEYS, PLACE_LEN, RECORD_LEN,
 };
 use update_core::{
-    manifest_for, Reject, SigningKeys, TARGET_INSTALLER, TARGET_KERNEL, TARGET_RECOVERY,
+    manifest_for, sha256, Reject, SigningKeys, TARGET_INSTALLER, TARGET_KERNEL, TARGET_RECOVERY,
 };
 
 type Place = Box<[u8; PLACE_LEN]>;
@@ -69,6 +69,8 @@ fn the_bytes_of_the_policy_and_the_record_are_fixed() {
         assert_eq!(place[at..at + 8], value.to_le_bytes(), "{at}");
     }
     let record = policy.record();
+    // Over the body only: not the signatures and not the zeros of the place.
+    assert_eq!(record.digest, sha256(&place[..256 + 2 * 2008]));
     let bytes = record.encode();
     assert_eq!(bytes[..8], *b"BOSPLR01");
     assert_eq!(
@@ -322,6 +324,39 @@ fn record(root_number: u64, version: u64, digest: u8) -> Record {
         },
         digest: [digest; 32],
     }
+}
+
+/// Another root comes only with another loader, also when that policy is newer and valid.
+#[test]
+fn a_policy_of_another_root_never_follows() {
+    let key = [signer(0x11, 1, 99, false)];
+    let current = place(7, 3, &key);
+    let current = check(&current).unwrap();
+    let other = SigningKeys::from_seeds(&[0x61; 32], &[0x62; 32]);
+    for (root_number, root) in [(2, root()), (1, other)] {
+        let mut next = Box::new([0; PLACE_LEN]);
+        let rank = Rank {
+            root_number,
+            version: 8,
+        };
+        fixtures::encode(rank, 3, &key, &root, &mut next);
+        let next = verify(&next, &root.anchors(), root_number).unwrap();
+        assert_eq!(current.may_become(&next), Err(PolicyReject::Root));
+    }
+}
+
+#[test]
+fn a_signed_policy_without_a_key_or_a_root_number_is_refused() {
+    let empty = place(7, 3, &[]);
+    assert_eq!(check(&empty).err(), Some(PolicyReject::Format));
+    let mut zero = Box::new([0; PLACE_LEN]);
+    let rank = Rank {
+        root_number: 0,
+        version: 7,
+    };
+    fixtures::encode(rank, 3, &[signer(0x11, 1, 99, false)], &root(), &mut zero);
+    let refused = verify(&zero, &root().anchors(), 0).err();
+    assert_eq!(refused, Some(PolicyReject::Root));
 }
 
 /// Each row of the table of ADR-B03-PRODUCT-POLICY-20261231, item 3.
