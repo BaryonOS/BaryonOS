@@ -17,7 +17,7 @@
 //! Discovery without a boot record requires a single controller. For an installed disk the
 //! loader checks for copies and only the recorded path is eligible (issue 1755).
 use super::paging::{self, Paging, NVME_BYTES, NVME_MEMORY, NVME_MMIO};
-use super::{iommu, FRAME_COUNT};
+use super::{iommu, ports, FRAME_COUNT};
 use crate::serial;
 use boot_protocol::acpi::Discovery;
 use boot_protocol::boot_disk::{Drive, Kind};
@@ -157,13 +157,14 @@ pub fn vm_slot(last_bus: u8) -> Option<iommu::Place> {
     };
     let mut pci = config();
     match pci.read_u32(slot, 0) {
-        Ok(QEMU_NVME) => Some(place(&[5 << 3])),
+        Ok(QEMU_NVME) => place(&[5 << 3]),
         // A root port by itself is not a disk. Keep the ordinary no-target refusal.
         Ok(QEMU_ROOT_PORT) => {
             let path = PciPath::new(&[5 << 3, 0]).unwrap();
             pci_core::bridge::resolve(&mut pci, last_bus, &path, CLASS)
                 .is_ok_and(|endpoint| pci.read_u32(endpoint, 0) == Ok(QEMU_NVME))
                 .then(|| place(path.steps()))
+                .flatten()
         }
         _ => None,
     }
@@ -171,10 +172,34 @@ pub fn vm_slot(last_bus: u8) -> Option<iommu::Place> {
 
 /// Where a disk with this path is. The first step is on bus 0.
 #[cfg(any(feature = "native-window-session-net", feature = "usb-input"))]
-pub fn place(steps: &[u8]) -> iommu::Place {
-    iommu::Place {
-        root: [steps[0] >> 3, steps[0] & 7],
+pub fn place(steps: &[u8]) -> Option<iommu::Place> {
+    Some(iommu::Place {
+        root: [steps.first()? >> 3, steps[0] & 7],
         bridged: steps.len() > 1,
+        path: PciPath::new(steps)?,
+    })
+}
+
+/// Stops the DMA of the disk and lets the ports above it check the numbers in requests, before
+/// USB or the disk gets its first entry. Without a clear answer they count as not checking.
+pub fn check_ports(
+    discovery: &Discovery,
+    disk: &iommu::Place,
+    memory: &MemoryMap,
+    frames: &mut Frames<FRAME_COUNT>,
+    paging: &mut Paging,
+) {
+    if !disk.bridged || iommu::absent(discovery) {
+        return;
+    }
+    let mut pci = config();
+    let Ok(route) = Route::new(&mut pci, super::last_bus(), &disk.path, CLASS) else {
+        return;
+    };
+    if route.set_bus_mastering(&mut pci, false).is_ok()
+        && route.keeps_requester(&mut pci) == Ok(true)
+    {
+        ports::check(&route, &mut pci, discovery, memory, frames, paging);
     }
 }
 
@@ -293,7 +318,7 @@ fn memory_for(
         serial::write(b"IOMMU:DISK:ABSENT\n");
         return Ok((pages, None));
     }
-    if route.keeps_requester(pci) != Ok(true) {
+    if route.keeps_requester(pci) != Ok(true) || !ports::hold(Some(route), pci) {
         return Err(Refused::Isolation);
     }
     let bridge = route.root_bridge();
@@ -395,6 +420,13 @@ impl Host for Port {
             let off = self.route.set_bus_mastering(pci, false).is_ok();
             return self.deny() && off;
         }
+        #[cfg(feature = "native-nvme-probe")]
+        if FORGET_PORTS.swap(false, Ordering::Relaxed) && !ports::forget(pci) {
+            return false;
+        }
+        if !ports::hold(Some(&self.route), pci) {
+            return false;
+        }
         if let Some(domain) = &mut self.domain {
             if self.route.unchanged(pci) != Ok(true)
                 || domain.allow().is_err()
@@ -406,9 +438,11 @@ impl Host for Port {
         self.route.set_bus_mastering(pci, true).is_ok()
     }
     fn contained(&mut self) -> bool {
-        self.domain
-            .as_ref()
-            .is_none_or(|domain| domain.fault() == Ok(None))
+        !ports::lost()
+            && self
+                .domain
+                .as_ref()
+                .is_none_or(|domain| domain.fault() == Ok(None))
     }
     fn close(&mut self) -> bool {
         let closed = close(&self.route, &mut config());
@@ -449,6 +483,14 @@ static ASTRAY: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 pub fn astray(page: Page, address: u64) {
     ASTRAY[0].store(position(page) as u64, Ordering::Relaxed);
     ASTRAY[1].store(address, Ordering::Relaxed);
+}
+
+/// The first port above the disk loses its check at the next start.
+#[cfg(feature = "native-nvme-probe")]
+static FORGET_PORTS: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "native-nvme-probe")]
+pub fn forget_ports() {
+    FORGET_PORTS.store(true, Ordering::Relaxed);
 }
 
 /// The two pages of a read move up one place. The first is still a page of the controller, and the

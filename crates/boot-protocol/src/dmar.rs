@@ -204,6 +204,19 @@ impl Abilities {
     }
 }
 
+/// What the kernel found about a disk behind ports and the USB controller that wants to share
+/// its unit. The project owner accepts the word of a controller that is built into an Intel
+/// computer about its own number, and of no other (issue 667).
+#[derive(Clone, Copy, Debug)]
+pub struct BehindPorts {
+    /// The name that the processor gives itself, in the order EBX, EDX, ECX of CPUID leaf 0.
+    pub processor: [u32; 3],
+    /// Every port above the disk checks the numbers in requests.
+    pub ports_check: bool,
+    /// `pci_core::route::Route::built_in_usb` says yes.
+    pub usb_built_in: bool,
+}
+
 impl Discovery {
     fn intel_units(&self) -> &[DmarUnit] {
         &self.dmar[..usize::from(self.dmar_count)]
@@ -322,6 +335,25 @@ impl Discovery {
             return Err(Refusal::Reserved);
         }
         Ok(unit)
+    }
+
+    /// Whether the USB controller on bus 0 behind `unit` can share it with the disk at this
+    /// place of bus 0. `behind`: that place is a bridge, and the disk is behind it. Doubt is a no.
+    pub fn shares_with_disk(
+        &self,
+        unit: &DmarUnit,
+        root: [u8; 2],
+        behind: Option<BehindPorts>,
+    ) -> bool {
+        const INTEL: [u32; 3] = [0x756e_6547, 0x4965_6e69, 0x6c65_746e];
+        let other = match behind {
+            None => self.intel_unit(root[0], root[1]),
+            Some(found) if found.processor == INTEL && found.ports_check && found.usb_built_in => {
+                self.intel_unit_behind(root)
+            }
+            Some(_) => return false,
+        };
+        other.is_ok_and(|other| other.register_base == unit.register_base)
     }
 
     /// Whether the requests of this function of bus 0 can go to `unit`. Doubt is a yes.
@@ -848,6 +880,68 @@ mod tests {
         found.mcfg_count = 1;
         place(&mut found, &[]);
         assert_eq!(usb(&found), Err(Refusal::Registers));
+    }
+
+    #[test]
+    fn a_controller_and_a_disk_on_bus_0_must_have_the_same_unit() {
+        assert!(shares(&[unit(SECOND, true, &[])], DISK, None));
+        for own in [USB, DISK] {
+            let two = [
+                unit(FIRST, false, &[scope(1, 0, &[own])]),
+                unit(SECOND, true, &[]),
+            ];
+            assert!(!shares(&two, DISK, None), "{own:x?}");
+        }
+    }
+
+    fn shares(structures: &[Vec<u8>], root: [u8; 2], behind: Option<BehindPorts>) -> bool {
+        let found = discovery(39, structures);
+        let unit = *found.intel_unit(USB[0], USB[1]).unwrap();
+        let mut amd = found;
+        amd.has_ivrs = true;
+        assert!(!amd.shares_with_disk(&unit, root, behind));
+        found.shares_with_disk(&unit, root, behind)
+    }
+
+    #[test]
+    fn beside_a_disk_behind_ports_each_condition_is_needed() {
+        let name = |name: &[u8; 12]| {
+            [0, 4, 8].map(|at| u32::from_le_bytes(name[at..at + 4].try_into().unwrap()))
+        };
+        let good = BehindPorts {
+            processor: name(b"GenuineIntel"),
+            ports_check: true,
+            usb_built_in: true,
+        };
+        let all = || unit(SECOND, true, &[]);
+        assert!(shares(&[all()], PORT, Some(good)));
+        for change in [
+            |found: &mut BehindPorts| found.ports_check = false,
+            |found: &mut BehindPorts| found.usb_built_in = false,
+            |found: &mut BehindPorts| found.processor.swap(1, 2),
+            |found: &mut BehindPorts| found.processor = [0; 3],
+        ] {
+            let mut bad = good;
+            change(&mut bad);
+            assert!(!shares(&[all()], PORT, Some(bad)), "{bad:x?}");
+        }
+        for other in [b"AuthenticAMD", b"GenuineIotel"] {
+            let processor = name(other);
+            assert!(!shares(
+                &[all()],
+                PORT,
+                Some(BehindPorts { processor, ..good })
+            ));
+        }
+        // USB or the port has a unit of its own, or a device behind the port wants more.
+        for more in [
+            unit(FIRST, false, &[scope(1, 0, &[USB])]),
+            unit(FIRST, false, &[scope(2, 0, &[PORT])]),
+        ] {
+            assert!(!shares(&[more, all()], PORT, Some(good)));
+        }
+        let wants = special(5, &[scope(2, 0, &[PORT])]);
+        assert!(!shares(&[all(), wants], PORT, Some(good)));
     }
 
     #[test]

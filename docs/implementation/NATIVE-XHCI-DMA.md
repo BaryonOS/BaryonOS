@@ -49,16 +49,33 @@ to do. A result can still get through when the hardware shows the record later t
 result; the next look then closes the disk. An AMD unit also records what a device without an entry does;
 an Intel unit does not, because the kernel turns those records off.
 
-The kernel uses one unit, and two devices share it only when both are on bus 0. PCI Express does not make a switch or
-a root port check the source address of a request, and the kernel cannot reach the registers
-that turn such a check on. So a device behind a bridge could use the name of the other one.
-The disk then goes first and USB stays off with U10, also when they have different units.
+The kernel uses one unit. Two devices share it when both are on bus 0. A device behind a bridge
+could use the name of the other one, so with the disk behind ports they share it only when all
+of this holds:
+
+1. Every port above the disk checks the source address of each request (ACS Source
+   Validation). The kernel stops the disk, turns the check on and reads it back, before USB or
+   the disk gets an entry (`kernel/src/m2/ports.rs`).
+2. The processor and the USB controller are of Intel, and the controller is on bus 0 without a
+   PCI Express capability, or with one that says that it is integrated
+   (`Route::built_in_usb`). The project owner lets the kernel rely on the number of such a
+   controller, and on nothing else of it (issue 667).
+3. One unit clearly stands before both, as above.
+
+Any other answer, also an unreadable one, means that the disk goes first and USB stays off with
+U10. So does a USB controller behind a bridge.
+
+The kernel asks the ports again before each new entry of the disk or USB. When a port no longer
+checks, both lose their entries and bus mastering, and neither starts again before a restart of
+the computer. The log then says `IOMMU:DISK:PORTS:LOST` and `USB:STOPPED:0000000000000017`. A
+disk goes on when USB never relied on the ports in this start.
 
 | Machine | Disk | USB |
 |---|---|---|
 | No IOMMU | Works, not contained. The kernel accepts only the emulated controller there | Off |
 | IOMMU, both on bus 0 | Contained | Works |
-| Intel IOMMU, one of them behind a bridge or behind another unit | Contained | Off, U10 |
+| Intel IOMMU, disk behind ports that check, USB built into an Intel computer | Contained | Works |
+| Intel IOMMU, any other case with a bridge or with two units | Contained | Off, U10 |
 | AMD IOMMU, disk behind a bridge | Refused, `NVME_ISOLATION` | Off, U10 |
 | IOMMU that the kernel cannot use | Refused, `NVME_ISOLATION` | Off |
 
@@ -156,10 +173,13 @@ allocator, disables the IOMMU or retries uncertain hardware state.
 
 - Before step 4 only the device itself says that it stopped and that its bus mastering is
   off. From step 4 on the unit enforces it.
-- The unit trusts the address in a request. The kernel does not check that the ports before
-  a device let it use only its own address. A device behind a bridge that lies can use the
-  address of another device with an entry. So a device behind a bridge is the only one with an
-  entry.
+- The unit trusts the address in a request. A device behind a bridge that lies can use the
+  address of another device with an entry, unless the ports above it check. The kernel turns
+  that on above the NVMe disk only. A device behind another port, without an entry of its own,
+  can still use the address of the disk or of USB.
+- A built-in USB controller that has itself been taken over can use the address of the disk.
+- The kernel does not watch the ports between two entries. A port that loses the check is found
+  at the next start of the disk or USB, and not before.
 - Requests from one device to the registers of another need not pass the unit.
 - Devices that fill the fault records can make USB and the disk stop. That is the safe side.
   A refused interrupt also takes a record, so a device that the firmware left with its

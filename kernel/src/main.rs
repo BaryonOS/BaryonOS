@@ -192,6 +192,9 @@ compile_error!("nvme-disk is internal; select a profile that owns it");
     feature = "native-nvme-probe",
     any(
         feature = "milestone-m3",
+        feature = "native-window-session",
+        feature = "native-window-session-net",
+        feature = "native-window-session-installer",
         feature = "framebuffer",
         feature = "native-smp",
         feature = "native-smp-legacy",
