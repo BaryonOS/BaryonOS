@@ -1364,7 +1364,10 @@ fn the_guest_is_no_way_past_a_password() {
         let mut shell = Shell::with_services(true, broker, UnavailableEnrolment, &[]);
         shell.flow.select_account(Account::LocalUser(id)).unwrap();
         shell.open(Page::Auth);
-        shell.flow.push_password_byte(b'a').unwrap();
+        shell
+            .flow
+            .push_password_byte(character(PhysicalKey::A).unwrap())
+            .unwrap();
         shell.activate(22);
         let request = shell.flow.pending_request().unwrap();
         shell.broker_reply(BrokerReply::granted(request, ticket()));
@@ -1968,7 +1971,9 @@ fn the_semantics_of_the_board_name_keys_and_never_the_password() {
         };
         let mut before = tree(&scene);
         assert!(before.contains(UI.private_typing()) && before.contains(UI.unlock()));
-        scene.shell.type_key(Key::Text('a'));
+        scene
+            .shell
+            .type_key(Key::Text(character(PhysicalKey::A).unwrap().into()));
         // One letter says only that the field is no longer empty.
         before = {
             let one = tree(&scene);
@@ -2105,7 +2110,7 @@ fn every_line_of_the_form_fits_beside_its_symbol() {
         assert_eq!(room, shell.line_bounds(0, panel, scale).width);
         let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
         assert!(title.measure(UI.local_profile()) <= 312 * scale);
-        for text in [
+        for (n, text) in [
             UI.wrong_password(),
             UI.enter_password(),
             UI.checking(),
@@ -2113,8 +2118,11 @@ fn every_line_of_the_form_fits_beside_its_symbol() {
             UI.sign_in_failed(),
             UI.sign_in_ready(),
             UI.caps_lock_on(),
-        ] {
-            assert!(font.measure(text) <= room, "{text}");
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert!(font.measure(text) <= room, "line {n}");
         }
     }
 }
