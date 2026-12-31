@@ -61,18 +61,24 @@ const SRK_HEAD: [u8; 22] = [
     0x00, 0x10, 0x00, 0x03, 0x00, 0x10,
 ];
 const SRK_PUBLIC: usize = 90;
-/// TCG EK Credential Profile, template L-2 (ECC NIST P-256): fixedTPM |
-/// fixedParent | sensitiveDataOrigin | adminWithPolicy | restricted | decrypt,
-/// authPolicy `PolicySecret(TPM_RH_ENDORSEMENT)`, AES-128-CFB, NULL scheme and
-/// KDF. The unique field follows as two 32 B zero coordinates.
-const EK_HEAD: [u8; 54] = [
-    0x00, 0x23, 0x00, 0x0b, 0x00, 0x03, 0x00, 0xb2, 0x00, 0x20, 0x83, 0x71, 0x97, 0x67, 0x44, 0x84,
-    0xb3, 0xf8, 0x1a, 0x90, 0xcc, 0x8d, 0x46, 0xa5, 0xd7, 0x24, 0xfd, 0x52, 0xd7, 0x6e, 0x06, 0x52,
-    0x0b, 0x64, 0xf2, 0xa1, 0xda, 0x1b, 0x33, 0x14, 0x69, 0xaa, 0x00, 0x06, 0x00, 0x80, 0x00, 0x43,
-    0x00, 0x10, 0x00, 0x03, 0x00, 0x10,
+/// TCG EK Credential Profile 2.5, B.4.6, template H-3 (ECC NIST P-384):
+/// SHA-384, fixedTPM | fixedParent | sensitiveDataOrigin | userWithAuth |
+/// adminWithPolicy | restricted | decrypt, authPolicy PolicyB (B.6.5),
+/// AES-256-CFB, NULL scheme and KDF. The unique field follows as two empty
+/// coordinates.
+const EK_HEAD: [u8; 70] = [
+    0x00, 0x23, 0x00, 0x0c, 0x00, 0x03, 0x00, 0xf2, 0x00, 0x30, 0xb2, 0x6e, 0x7d, 0x28, 0xd1, 0x1a,
+    0x50, 0xbc, 0x53, 0xd8, 0x82, 0xbc, 0xf5, 0xfd, 0x3a, 0x1a, 0x07, 0x41, 0x48, 0xbb, 0x35, 0xd3,
+    0xb4, 0xe4, 0xcb, 0x1c, 0x0a, 0xd9, 0xbd, 0xe4, 0x19, 0xca, 0xcb, 0x47, 0xba, 0x09, 0x69, 0x96,
+    0x46, 0x15, 0x0f, 0x9f, 0xc0, 0x00, 0xf3, 0xf8, 0x0e, 0x12, 0x00, 0x06, 0x01, 0x00, 0x00, 0x43,
+    0x00, 0x10, 0x00, 0x04, 0x00, 0x10,
 ];
+/// A coordinate of the endorsement key, and the length of its SHA-384.
+pub const EK_COORDINATE: usize = 48;
+/// A point (x, y) on the curve of the endorsement key.
+pub type EkPoint = ([u8; EK_COORDINATE], [u8; EK_COORDINATE]);
 /// `TPMT_PUBLIC` of the endorsement key as `CreateEk` returns it.
-pub const EK_PUBLIC: usize = 122;
+pub const EK_PUBLIC: usize = EK_HEAD.len() + 2 * (2 + EK_COORDINATE);
 /// Session attributes of an audited read: continueSession | audit.
 pub const AUDIT_SESSION: u8 = 0x81;
 /// `auditExclusive`, which only the TPM sets, in a response.
@@ -240,10 +246,10 @@ impl core::fmt::Debug for VerifiedTicket {
     }
 }
 /// The EK's public point, from a public area `CreateEk` returned.
-pub fn ek_point(public: &[u8; EK_PUBLIC]) -> ([u8; DIGEST], [u8; DIGEST]) {
-    let (mut x, mut y) = ([0; DIGEST], [0; DIGEST]);
-    x.copy_from_slice(&public[56..88]);
-    y.copy_from_slice(&public[90..]);
+pub fn ek_point(public: &[u8; EK_PUBLIC]) -> EkPoint {
+    let (mut x, mut y) = ([0; EK_COORDINATE], [0; EK_COORDINATE]);
+    x.copy_from_slice(&public[72..120]);
+    y.copy_from_slice(&public[122..]);
     (x, y)
 }
 /// Class of a TPM response code from [`Error::Tpm`] that an O2 caller must
@@ -521,14 +527,14 @@ pub enum Request<'a> {
     StartSaltedSession {
         key: ObjectHandle,
         nonce_caller: &'a [u8; DIGEST],
-        ephemeral: &'a ([u8; DIGEST], [u8; DIGEST]),
+        ephemeral: &'a EkPoint,
     },
     /// [`Request::StartSaltedSession`] with XOR obfuscation of parameters
     /// (Part 1, 21.2; Part 3, 11.1), as an HMAC or as a policy session.
     StartKeyedSession {
         key: ObjectHandle,
         nonce_caller: &'a [u8; DIGEST],
-        ephemeral: &'a ([u8; DIGEST], [u8; DIGEST]),
+        ephemeral: &'a EkPoint,
         policy: bool,
     },
     /// `PCR_Read` of two SHA-256 PCRs in one command (Part 3, 22.4), so that
@@ -829,7 +835,7 @@ fn created<'r>(
         return Err(Error::Protocol);
     }
     r.tpm2b()?;
-    creation_tail(&mut r, RH_OWNER)?;
+    creation_tail(&mut r, DIGEST, RH_OWNER)?;
     r.end()?;
     Ok((wrapped, area))
 }
@@ -855,7 +861,7 @@ fn template_created(
     }
     check(area)?;
     r.tpm2b()?;
-    creation_tail(&mut r, RH_OWNER)?;
+    creation_tail(&mut r, DIGEST, RH_OWNER)?;
     r.end()?;
     Ok((wrapped, area))
 }
@@ -950,10 +956,10 @@ impl<'a> Reader<'a> {
         }
     }
 }
-/// creationHash (SHA-256) and the creation ticket of `hierarchy`, whose
+/// creationHash (`hash` bytes, by the nameAlg) and the creation ticket of `hierarchy`, whose
 /// HMAC uses the TPM's own context hash (libtpms: SHA-512, 64 B).
-fn creation_tail(r: &mut Reader<'_>, hierarchy: u32) -> Result<(), Error> {
-    if r.tpm2b()?.len() != DIGEST
+fn creation_tail(r: &mut Reader<'_>, hash: usize, hierarchy: u32) -> Result<(), Error> {
+    if r.tpm2b()?.len() != hash
         || r.u16()? != ST_CREATION
         || u32at(r.take(4)?, 0) != hierarchy
         || !(1..=MAX_DIGEST).contains(&r.tpm2b()?.len())
@@ -1289,13 +1295,13 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
         }
         Request::PolicyGetDigest { .. } => (14, 0x189, Tail::None, Expectation::Digest, false),
         Request::CreateEk => (
-            41 + EK_PUBLIC,
+            41 + EK_HEAD.len() + 4,
             0x131,
             Tail::Password,
             Expectation::Endorsement,
             false,
         ),
-        Request::StartSaltedSession { .. } => (127, 0x176, Tail::None, Expectation::Salted, false),
+        Request::StartSaltedSession { .. } => (159, 0x176, Tail::None, Expectation::Salted, false),
         Request::StartKeyedSession { policy, .. } => {
             let expect = if *policy {
                 Expectation::Session {
@@ -1304,7 +1310,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             } else {
                 Expectation::Salted
             };
-            (129, 0x176, Tail::None, expect, false)
+            (161, 0x176, Tail::None, expect, false)
         }
         Request::PcrReadPair { pcrs } => {
             check_pcr(pcrs[0])?;
@@ -1601,10 +1607,9 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.u32(RH_ENDORSEMENT);
             w.auth(Password(&[]));
             w.put(&[0, 4, 0, 0, 0, 0]);
-            w.u16(EK_PUBLIC as u16);
+            w.u16(EK_HEAD.len() as u16 + 4);
             w.put(&EK_HEAD);
-            w.tpm2b(&[0; DIGEST]);
-            w.tpm2b(&[0; DIGEST]);
+            w.put(&[0; 4]);
             w.u16(0);
             w.u32(0);
         }
@@ -1616,7 +1621,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.u32(key.0);
             w.u32(RH_NULL);
             w.tpm2b(nonce_caller);
-            w.u16(4 + 2 * DIGEST as u16);
+            w.u16(4 + 2 * EK_COORDINATE as u16);
             w.tpm2b(x);
             w.tpm2b(y);
             w.put(&[SE_HMAC]);
@@ -1632,7 +1637,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.u32(key.0);
             w.u32(RH_NULL);
             w.tpm2b(nonce_caller);
-            w.u16(4 + 2 * DIGEST as u16);
+            w.u16(4 + 2 * EK_COORDINATE as u16);
             w.tpm2b(x);
             w.tpm2b(y);
             w.put(&[if policy { SE_POLICY } else { SE_HMAC }]);
@@ -2063,7 +2068,7 @@ fn parameters(expect: Expectation, bytes: &[u8], body: &[u8]) -> Result<Response
                     return Err(Error::Protocol);
                 }
                 r.tpm2b()?;
-                creation_tail(&mut r, RH_OWNER)?;
+                creation_tail(&mut r, DIGEST, RH_OWNER)?;
             }
             let name = r.tpm2b()?;
             r.end()?;
@@ -2079,14 +2084,14 @@ fn parameters(expect: Expectation, bytes: &[u8], body: &[u8]) -> Result<Response
             let mut r = Reader::new(body);
             let area = r.tpm2b()?;
             if area.len() != EK_PUBLIC
-                || area[..54] != EK_HEAD
-                || u16at(area, 54) != DIGEST as u16
-                || u16at(area, 88) != DIGEST as u16
+                || area[..70] != EK_HEAD
+                || u16at(area, 70) != EK_COORDINATE as u16
+                || u16at(area, 120) != EK_COORDINATE as u16
             {
                 return Err(Error::Protocol);
             }
             r.tpm2b()?;
-            creation_tail(&mut r, RH_ENDORSEMENT)?;
+            creation_tail(&mut r, EK_COORDINATE, RH_ENDORSEMENT)?;
             r.tpm2b()?;
             r.end()?;
             let mut public = [0; EK_PUBLIC];

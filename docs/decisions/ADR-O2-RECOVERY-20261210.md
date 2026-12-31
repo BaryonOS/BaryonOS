@@ -874,12 +874,12 @@ password.
   Earlier versions were never released: they are refused and not converted, and such an
   account is reported as unreadable, never as absent. Where this file and the storage ADR
   write the earlier names, read these.
-- **Still P-256:** the salted session. It is salted to the endorsement key, not to the SRK
-  as the text above says. Someone who can break P-256 and record the traffic between the
+- **Still on a curve** (P-256 when this was written, P-384 since #2351)**:** the salted session. It is salted to the endorsement key, not to the SRK
+  as the text above says. Someone who can break that curve and record the traffic between the
   processor and a separate TPM chip can derive the session key. From an enrolment they
   could read the authValues of the PAK, the EAO and the sealed object, and from an enrolment or an
   unlock they could test guesses of the user secret without the limit of the TPM. The HMAC key does not repair this. A virtual TPM has
-  no such bus. Sign-in must not be called free of P-256 or quantum-safe.
+  no such bus. Sign-in must not be called free of elliptic curves or quantum-safe.
 
 **Second amendment of 31 December 2026: the TPM seals `U` under a mask.** Source:
 [ADR-ECC-TRANSITION-20261231](ADR-ECC-TRANSITION-20261231.md), item 5.
