@@ -729,6 +729,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     pub closed: [bool; MAX_APPS],
     /// Started with the session and not opened by a person yet.
     unopened: [bool; MAX_APPS],
+    /// The desktop was in view since the start.
+    started: bool,
     pub(crate) run: [Run; MAX_APPS],
     app_count: usize,
     settings: Settings,
@@ -869,6 +871,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             hidden: core::array::from_fn(|index| index >= 2),
             closed: core::array::from_fn(|index| index >= 2),
             unopened: [false; MAX_APPS],
+            started: false,
             run: [Run::Running; MAX_APPS],
             app_count: 2,
             settings: Settings::new(),
@@ -2641,7 +2644,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return false;
         }
         // The other apps lie behind Files, where nobody sees them or opened them.
-        let first = self.last_open.is_none() && !self.hidden[0];
+        let first = !core::mem::replace(&mut self.started, true) && !self.hidden[0];
         if first && (self.local_account().is_some() || TRY) {
             for index in 1..self.app_count {
                 let behind = index >= 2 && self.run[index] == Run::Running;
@@ -8127,6 +8130,28 @@ mod profile_input_tests {
         assert!(shell.toggle_desktop());
         assert_eq!(count(&shell), "2");
         assert!((0..5).all(|i| shell.is_window(i) == [0, 3].contains(&i)));
+    }
+
+    /// The desktop from a USB drive has no account and shows Calculator beside Files.
+    #[test]
+    fn a_session_without_an_account_counts_the_same_only_where_people_try_it() {
+        fn enter(shell: &mut Shell) {
+            shell.open(Page::Users);
+            shell.activate(2);
+            shell.activate(5);
+            assert!(shell.finish_unlock());
+        }
+        let mut shell = Shell::new(false);
+        assert!(shell.configure_apps(5));
+        shell.run[..5].fill(Run::Running);
+        enter(&mut shell);
+        let windows = |shell: &Shell<_, _>| (0..5).filter(|&i| shell.is_window(i)).count();
+        assert_eq!(windows(&shell), if TRY { 2 } else { 5 });
+        shell.reveal(3);
+        shell.lock();
+        enter(&mut shell);
+        assert!(shell.is_window(3) && !shell.minimized(3), "a lock keeps it");
+        assert_eq!(windows(&shell), if TRY { 3 } else { 5 });
     }
 
     #[test]
