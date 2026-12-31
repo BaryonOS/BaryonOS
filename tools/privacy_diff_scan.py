@@ -462,6 +462,9 @@ def added_lines(base: str, head: str, root: Path = ROOT,
         while end < shortest - start and old[-1 - end] == new[-1 - end]:
             end += 1
         old, changed = old[start:len(old) - end], new[start:len(new) - end]
+        rest = iter(old)
+        if all(text in rest for text in changed):
+            continue  # Lines were only taken away: all that is left stood in the old file, in this order.
         # The matcher visits the pairs of equal lines again for every block it finds. Past the limit
         # the whole changed part counts as added: every new text is still in it.
         seen = collections.Counter(old)

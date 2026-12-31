@@ -693,7 +693,7 @@ id = "report"
 class = "operational"
 activation = "schedule"
 needs = ["desktop", "apps", "installer", "signed-desktop", "storage-faults"]
-condition = "${{ failure() && github.ref == 'refs/heads/main' }}"
+condition = "${{ !cancelled() && github.ref == 'refs/heads/main' }}"
 timeout_minutes = 5
 evidence = []
 

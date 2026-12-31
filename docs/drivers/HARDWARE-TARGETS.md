@@ -33,7 +33,7 @@ profiles. One driver then covers QEMU, VMware and most physical PCs.
 | Input | PS/2 (i8042) | yes | yes | often (laptop keyboard) | present, polled |
 | Input/USB | xHCI + USB-HID boot protocol | `qemu-xhci` | yes | yes | native QEMU fixture only (`qemu-xhci` `1b36:000d`); physical controllers rejected (H02). A general driver (`drivers/xhci`, `controller`) is a library that the kernel does not use yet, tested against a model and the emulated QEMU controllers |
 | Storage | NVMe | `nvme` | yes | yes | `drivers/nvme`, host-tested and tested against the emulated QEMU device; the volume and the installer use it on the emulated controller only, in one fixed slot ([#1950](https://github.com/BaryonOS/BaryonOS/pull/1950) reports installation and restart); physical controllers rejected |
-| Storage | AHCI/SATA | `ich9-ahci` | yes | older PCs | later |
+| Storage | AHCI/SATA | `ich9-ahci` | yes | older PCs | `drivers/ahci` reads and writes in tests against a model and the emulated QEMU controller; no kernel uses it yet |
 | Networking | Intel e1000e (82574/I219 family) | `e1000e` | `e1000e` | Intel Ethernet | next step (H04) |
 | Audio | Intel HD Audio | `intel-hda` | `hdaudio` | yes | next step (H03) |
 | Power | ACPI (FADT/DSDT, S5, later S3, `_BST`) | yes | yes | yes | S5 and S3 native on QEMU only (S3 woken by QMP `system_wakeup` under the QEMU/OVMF extended-vector policy); no physical evidence (H05) |
@@ -283,6 +283,26 @@ real hardware. A physical run still requires the owner decisions listed in
 [hardware-matrix.json](hardware-matrix.json) and the protocol in
 [physical-protocols.json](physical-protocols.json).
 
+## First start on a physical computer
+
+On 31 December 2026 the `HW-INV` image of commit `68d96eae35` (SHA-256 `42854c3a8d6ab4853f39794cd96aa5d6f570bcac8bc02ba32b8024c64a53bb14`)
+started from a USB stick on one laptop with an Intel processor. It ran to `HWINV:PASS`:
+
+- the loader, the kernel and its first checks (`KS-01` to `KS-03`, `M1`, `M2`) work there;
+- the result is readable on the picture that the firmware left;
+- the firmware names two Intel IOMMUs, and both can refuse interrupts of devices;
+- the TPM 2.0 has the form and place that the kernel driver knows (#2325);
+- there are an NVMe disk behind a root port, a SATA controller in AHCI mode and an Intel USB controller on bus 0.
+
+This shows only that the read-only image runs. No disk, TPM, USB device or network was used, and
+no driver started. It is no signed `HW-INV` record: that still needs the open owner decisions.
+
+That laptop, described by its class only (Intel, TPM 2.0, NVMe, AHCI), is the reference computer for
+criterion H02. The next steps on it, each with its own review and the owner's agreement:
+
+1. The inventory again, with the added lines on ports, disks and reserved memory.
+2. A USB start (`H02-USB`): keyboard and mouse, then unplug and plug in again. It writes to no disk.
+
 ## Physical test protocols
 
 The cross-track [physical test package](../implementation/PHYSICAL-TEST-PACKAGE.md)
@@ -299,13 +319,13 @@ protocol has been executed; all eight are **blocked**:
 
 | Protocol | Criterion / rows | Concrete blocking reasons |
 |---|---|---|
-| `HW-INV` v3 | H06 / FR-H03, FR-R03 | `native-hw-inventory` profile present and QEMU-tested (H06-T3); every terminal path halts without `0xF4` (H06-T5, QEMU fixtures); removable-media image built and QEMU-booted (H06-T6) but never booted physically, and its GPT/FAT32 layout awaits `OD-HW-BOOT`; result also on the screen (issue #2286), in an emulator only; owner decisions |
+| `HW-INV` v3 | H06 / FR-H03, FR-R03 | `native-hw-inventory` profile present and QEMU-tested (H06-T3); every terminal path halts without `0xF4` (H06-T5, QEMU fixtures); removable-media image built and QEMU-booted (H06-T6) and started once on one physical computer ([first start](#first-start-on-a-physical-computer)), which is no signed record; result also on the screen (issue #2286); owner decisions |
 | `H05-S5` v1 | H05 / FR-S04 | no physical image; rejection paths exit through `0xF4`; no `SMI_CMD`/`ACPI_ENABLE`, `_PTS`/`_TTS`; owner decisions |
 | `H05-S3` v1 | H05 / FR-S05 | QEMU-native S3 entry/resume exists (`native-acpi-s3`, [h05-native-s3-20261119](../verification/h05-native-s3-20261119/README.md)) but is woken only by QMP `system_wakeup` under the QEMU/OVMF `Edk2Version0Extended` vector policy; physical firmware path (FACS version, real-mode or extended vector, `_PTS`/`_WAK`) unverified; no physical wake source (`OD-HW-POWER`); protocol markers not yet emitted in the specified form; must not rely on `0xF4`; owner decisions |
-| `H02-USB` v3 | H02 / FR-H01 | QEMU evidence only; only the first controller on PCI bus 0, behind an IOMMU whose firmware tables the kernel understands, which is unknown for a target until `HW-INV` has run; polling, no interrupts; `0xF4` exit |
+| `H02-USB` v3 | H02 / FR-H01 | QEMU evidence only; a controller on PCI bus 0 or behind PCI Express ports, and only behind an IOMMU whose firmware tables the kernel understands, which is unknown for a target until `HW-INV` has run; polling, no interrupts; `0xF4` exit |
 | `H03-AV` v2 | H03 / FR-H02 | no HD Audio driver; GOP evidence is QEMU-only; GPU scope undefined; `0xF4` exit |
 | `H04-NET` v1 | H04 / FR-H03 | no e1000e driver; Wi-Fi/Bluetooth excluded pending `OD-HW-FAMILIES`; `0xF4` exit |
-| `R03-INSTALL` v2 | R01 / FR-R03 | the installer runs in an emulator only and accepts only its emulated disks (issue #1755); no AHCI or USB mass-storage driver in the kernel; install-target transport undecided (`OD-HW-DISKS`, `OD-HW-FAMILIES`); physical disk writes not authorised |
+| `R03-INSTALL` v2 | R01 / FR-R03 | the installer runs in an emulator only and accepts only its emulated disks (issue #1755); no AHCI or USB mass-storage driver in the product kernel; install-target transport undecided (`OD-HW-DISKS`, `OD-HW-FAMILIES`); physical disk writes not authorised |
 | `R02-PERF` v1 | R02 / FR-R02 | rig firmware and host tests not written; RC-1 identity, display, resolution and refresh undecided; parts not purchased; idle-CPU and memory reporting not implemented; energy budget open; no signed final image |
 
 Version 3 of `HW-INV` adds the `M2:FAIL*` failure marker (H06-T5: the M2 kernel
@@ -323,7 +343,27 @@ this computer (#1857). `CLOSABLE`: every Intel IOMMU can. `NO_UNIT`: no such uni
 `FIRMWARE`: every unit can, but the firmware does not allow it. `HARDWARE`: a unit has no table for interrupts or no queue. `IN_USE`: the
 firmware left a unit on. `UNUSABLE`: the kernel cannot use a unit at all. For this answer the
 image reads four registers of each unit, and writes none. The product looks only at the unit that it uses.
-The inventory JSON and the sanitised transcript leave both lines out. Version 2 of `H03-AV` starts listening before playback and requires an
+After the PCI count come lines with facts that the disk and USB drivers need. All are reads:
+
+- `HWINV:UNIT:<n>:CAP=` and `:ECAP=`: what each Intel IOMMU says it can do. A unit after one that
+  the kernel cannot use has no lines.
+- `HWINV:DMAR:<offset>:<bytes>`: the DMAR table without its common header, which names the maker.
+  It holds the units, their devices and the memory that the firmware reserved.
+- `HWINV:CFG:<bb>:<dd>.<f>:<header>:<status and command>`: every function on bus 0, every disk
+  controller and every xHCI controller.
+- `HWINV:PORT:<place>:<highest, second and first bus>:<kind and slot>:<filled>`: each bridge on
+  bus 0. In the kind, `04` is a root port and `10` is added for a slot.
+- `HWINV:ACS:<place>:<offered>:<on>`, `ABSENT` or `UNCLEAR`: which checks a port can make on
+  requests. This is in the extended configuration space, so the kernel maps the page of that port.
+  There is room for 16 ports; any after those are `UNCLEAR`.
+- `HWINV:IOMMU:<place>:`: what the Intel table says of that disk or USB controller: `OK`, or why
+  the kernel refuses it. After `OK` a driver still checks more. Without an Intel table, as on AMD, it is `TABLE`.
+  `RESERVED`: the firmware reserved memory for another device behind the same IOMMU.
+- `HWINV:MSIX:` and `HWINV:BAR:`: as the firmware left them. The size of a BAR needs a write, so
+  it is not asked. The registers of a disk controller are not mapped or read.
+- `HWINV:MORE`: there were more than 64 such functions, and the rest is left out.
+
+The inventory JSON and the sanitised transcript leave all these lines out. Version 2 of `H03-AV` starts listening before playback and requires an
 `HDA:PLAYBACK:START:*` marker that reports the tone duration. Version 2 of
 `R03-INSTALL` lists `nvme` or `ahci` only with that controller's own
 `INSTALL:TARGET:NVME:*` or `INSTALL:TARGET:AHCI:*` marker; until the owner
@@ -348,10 +388,10 @@ Common to every protocol:
   decided, and the loader is not yet bit-reproducible (B04), so a rebuild from
   a clean checkout can produce a different image hash. The other protocols'
   kernel features still have no image.
-- Outside the `native-hw-inventory` profile, every milestone-m2 terminal path
-  calls `exit()` in `kernel/src/serial.rs`, which writes QEMU's `isa-debug-exit`
-  port `0xF4`. That port is undefined on physical PCs; each such profile first
-  needs a halt-based terminal path, as `native-hw-inventory` has since H06-T5.
+- The loader and the kernel write QEMU's `isa-debug-exit` port `0xF4` at the end only when
+  the processor names a hypervisor (CPUID leaf 1, ECX bit 31). On a physical PC that port is
+  undefined, so there they restart or halt. Without a hypervisor a serial port that never gets
+  ready ends only the serial output, because a PC need not have one.
 - Forbidden: firmware flashing, saving firmware settings, `BootOrder` or other
   persistent UEFI variable changes, Secure Boot key or state changes, internal
   disk access, and personal data. Boot only through the firmware one-time boot

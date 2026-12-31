@@ -436,6 +436,18 @@ class Diff(unittest.TestCase):
         write([f"new {MAC}", *["0,"] * 1100, "again"])
         self.assertEqual(scan.added_lines("HEAD~1", "HEAD", self.repo), [("a.txt", 0, "a.txt"), ("a.txt", 1103, "again")])
 
+    def test_a_large_change_that_only_takes_lines_away_adds_none(self):
+        def write(lines):
+            (self.repo / "a.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+            self.git("commit", "-q", "-am", "generated")
+        kept = [*["0,"] * 600, f"kept {MAC}", *["0,"] * 600]
+        write(["gone", *kept, "gone", "last"])
+        write([*kept, "last"])
+        self.assertEqual(scan.added_lines("HEAD~1", "HEAD", self.repo), [("a.txt", 0, "a.txt")])
+        # The same lines in another order are not a removal, so everything between the unchanged ends counts.
+        write([f"kept {MAC}", *["0,"] * 1200, "last"])
+        self.assertIn(("a.txt", 1, f"kept {MAC}"), scan.added_lines("HEAD~1", "HEAD", self.repo))
+
     def test_a_moved_file_is_scanned_in_full(self):
         (self.repo / "evidence").mkdir()
         self.git("mv", "a.txt", "evidence/a.txt")

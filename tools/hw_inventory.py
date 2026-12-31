@@ -2,7 +2,7 @@
 """Convert a HW-INV serial log into the schema-2 inventory JSON (protocol step S6).
 
 The log must hold the complete, ordered HWINV block of one native-hw-inventory
-boot: BEGIN, CPUID, SECUREBOOT, ACPI:DMAR, ACPI:TPM2, ACPI:INTERRUPTS, the PCI lines, COUNT and PASS, with
+boot: BEGIN, CPUID, SECUREBOOT, ACPI:DMAR, ACPI:TPM2, ACPI:INTERRUPTS, the PCI lines, COUNT, details and PASS, with
 no HWINV:FAIL line. The converter only restates those lines; it adds no fact.
 `tools/hw_evidence.py --check` remains the acceptance check of a signed record,
 and rejects a virtual (QEMU) capture by its hypervisor bit or PCI vendors.
@@ -13,7 +13,7 @@ import argparse
 import json
 from pathlib import Path
 
-from hw_evidence import (HWINV_CPUID, HWINV_DMAR, HWINV_INTERRUPTS, HWINV_PCI_COUNT, HWINV_PCI_LINE, HWINV_SECUREBOOT,
+from hw_evidence import (HWINV_CPUID, HWINV_DETAIL, HWINV_DMAR, HWINV_INTERRUPTS, HWINV_PCI_COUNT, HWINV_PCI_LINE, HWINV_SECUREBOOT,
                          HWINV_TPM2, PCI_FIELDS, SECUREBOOT_STATES)
 
 
@@ -43,20 +43,23 @@ def inventory_from_log(text: str) -> dict:
     cpuid = HWINV_CPUID.fullmatch(lines[1])
     secure = HWINV_SECUREBOOT.fullmatch(lines[2])
     dmar = HWINV_DMAR.fullmatch(lines[3])
-    count = HWINV_PCI_COUNT.fullmatch(lines[-2])
+    end = next((place for place, line in enumerate(lines) if HWINV_PCI_COUNT.fullmatch(line)), 0)
+    count = HWINV_PCI_COUNT.fullmatch(lines[end])
     if (cpuid is None or secure is None or dmar is None or HWINV_TPM2.fullmatch(lines[4]) is None
             or HWINV_INTERRUPTS.fullmatch(lines[5]) is None or count is None):
         raise InventoryLogError("CPUID, SECUREBOOT, ACPI:DMAR, ACPI:TPM2, ACPI:INTERRUPTS or PCI:COUNT line missing or out of order")
     if dmar[1] == "ABSENT" and dmar[2] != "0":
         raise InventoryLogError("an absent DMAR table cannot have DRHD units")
     pci = []
-    for line in lines[6:-2]:
+    for line in lines[6:end]:
         match = HWINV_PCI_LINE.fullmatch(line)
         if match is None:
             raise InventoryLogError(f"malformed or unexpected line in the PCI block: {line!r}")
         pci.append(dict(zip(PCI_FIELDS, match.groups())))
     if int(count[1]) != len(pci) or not pci:
         raise InventoryLogError(f"HWINV:PCI:COUNT={count[1]} but {len(pci)} PCI lines")
+    if not all(HWINV_DETAIL.fullmatch(line) for line in lines[end + 1:-1]):
+        raise InventoryLogError("malformed or unexpected line after the PCI count")
     if len({function["address"] for function in pci}) != len(pci):
         raise InventoryLogError("a PCI address is listed twice")
     return {

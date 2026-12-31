@@ -194,7 +194,8 @@ pub(in crate::m2::m3) fn epoch(s: &State) {
 /// AUTH, 8 as 6 when the answer of the store is there and AUTH has not read it. 9: from now
 /// on the kernel does not see that the screen drew a page. 10: four calls of ASK_RECOVERY,
 /// see `recovery_request::probe`. 11 stops the machine as 6 does, while the disk has the write of a
-/// request for a recovery start.
+/// request for a recovery start. 13 ends the reader of the screen. 12: it sees
+/// a drawn page again, after 9.
 #[cfg(feature = "test-window-session-sign-in")]
 #[repr(C)]
 struct Order {
@@ -231,10 +232,10 @@ fn obey(s: &mut State) {
         return;
     }
     if mark[0] != b'T'
-        || !matches!(number & 255, 1..=12)
+        || !matches!(number & 255, 1..=13)
         || !alive(s, AUTH_SLOT)
         || op != 0 && !(busy && op == last)
-        || number == 12 && !alive(s, ASSIST_SLOT)
+        || number == 13 && !alive(s, ASSIST_SLOT)
         || number & 255 == 8
             && m4::engine().endpoint_queue_ready(
                 s.processes[AUTH_SLOT].pid,
@@ -256,6 +257,10 @@ fn obey(s: &mut State) {
         linked().blank = true;
         return serial::write(b"WINDOW:SIGN_IN:NO_PAGE\n");
     }
+    if number & 255 == 12 {
+        linked().blank = false;
+        return serial::write(b"WINDOW:SIGN_IN:LATE_PAGE\n");
+    }
     if number & 255 == 10 {
         return super::super::m5::recovery_request::probe(s, COMP, AUTH_SLOT);
     }
@@ -269,7 +274,7 @@ fn obey(s: &mut State) {
     let (slot, line) = match number & 255 {
         4 => (settings::SLOT, b"WINDOW:SIGN_IN:STORE_ENDED\n".as_slice()),
         5 => (COMP, b"WINDOW:SIGN_IN:SCREEN_ENDED\n".as_slice()),
-        12 => (ASSIST_SLOT, b"WINDOW:READER:ENDED\n".as_slice()),
+        13 => (ASSIST_SLOT, b"WINDOW:READER:ENDED\n".as_slice()),
         _ => (AUTH_SLOT, b"WINDOW:SIGN_IN:AUTH_ENDED\n".as_slice()),
     };
     serial::write(line);

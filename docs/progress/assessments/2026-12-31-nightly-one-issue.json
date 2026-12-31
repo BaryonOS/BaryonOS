@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "387e64cb95354ce79e3d33be265d9483c73ccbae",
+  "branch": "claude/project-thread-7eyi5o",
+  "task": "Keep one issue for a failed night, and repair the test of the desktop that keeps nothing",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The nightly and the weekly tool report find their open issue again, and a scheduled night that passes closes it. The test of the desktop to try no longer counts the Orbit names that the line at the bottom covers, and it also runs on pull requests. No product code changed and no criterion moved.",
+  "assessment_basis": "parent_commit"
+}
