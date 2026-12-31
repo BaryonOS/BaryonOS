@@ -86,6 +86,31 @@ pub struct Identity {
     /// Serial number.
     pub serial: [u8; 20],
 }
+impl Identity {
+    /// The model number as a short name for the screen, zeros behind it: visible ASCII,
+    /// single spaces inside and no bracket, because the screen puts numbers in brackets.
+    pub fn label(&self) -> [u8; 24] {
+        let mut label = [0; 24];
+        let mut length = 0;
+        for &byte in &self.model {
+            let byte = match byte {
+                b'(' | b')' => continue,
+                byte if byte.is_ascii_graphic() => byte,
+                _ if length == 0 || label[length - 1] == b' ' => continue,
+                _ => b' ',
+            };
+            if length == label.len() {
+                break;
+            }
+            label[length] = byte;
+            length += 1;
+        }
+        if length > 0 && label[length - 1] == b' ' {
+            label[length - 1] = 0;
+        }
+        label
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {

@@ -365,9 +365,10 @@ def target_device(target: str, with_medium: bool) -> list[str]:
     if target == "virtio":
         device = "virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8"
     elif target in ("nvme", "nvme-bridge"):
-        place = "addr=0x5"
+        # Not the slot of the virtio disk, and once with the numbers of another maker.
+        place = "addr=0x7,use-intel-id=on"
         if target == "nvme-bridge":
-            args += ["-device", "pcie-root-port,id=bridge,addr=0x5,chassis=1"]
+            args += ["-device", "pcie-root-port,id=bridge,addr=0xc,chassis=1"]
             place = "bus=bridge"
         # This USB controller stands behind the same IOMMU as the disk.
         args = [*intel_iommu_args(), "-device", "qemu-xhci,id=beside,addr=0xb", *args]
@@ -456,6 +457,7 @@ class Bench:
         command += target_device(self.transport, with_medium)
         if four_kn:
             command[-1] += ",logical_block_size=4096,physical_block_size=4096"
+        command += self.add_sata()
         if tpm:
             command += tpm_args(self.tpm / self.control, self.directory)
         if ends:
@@ -463,6 +465,7 @@ class Bench:
             command.remove("-no-shutdown")
             before = medium.digest(own)
             medium.loader_ends(command, self.directory, self.env, {}, self.tpm, ends)
+            self.check_sata(name)
             if medium.digest(own) != before:
                 raise ValueError(f"{name}: the medium was written")
             own.unlink()
@@ -472,6 +475,7 @@ class Bench:
             hook = medium.preparing(person or Person) if with_medium else (person or Picture)
             result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check,
                                       FAILURE.search, hook=hook)
+        self.check_sata(name)
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
             if not path.name.startswith("start-"):
                 path.rename(path.with_name(f"start-{name}-{path.name}"))
@@ -505,6 +509,33 @@ class Bench:
         if before.exists() and not whole(before.read_bytes(), before.with_name(f"start-{name}-end.ppm").read_bytes()):
             raise ValueError(f"{name}: the last picture is not complete")
         return evidence
+
+    def add_sata(self) -> list[str]:
+        """A SATA disk beside an NVMe target: larger and empty, so it looks like the better target, or with the
+        bytes of somebody."""
+        if self.transport == "virtio":
+            return []
+        disk = self.directory / "sata.img"
+        if not disk.exists():
+            with disk.open("xb") as file:
+                file.truncate(2 * SIZE)
+                if self.transport == "nvme-bridge":
+                    file.write(b"the first sector of somebody")
+                    file.seek(SIZE)
+                    file.write(b"a file of somebody")
+            self.sata = medium.digest(disk)
+        (self.directory / "sata.log").touch(exist_ok=False)
+        return ["-drive", "if=none,id=sata,driver=blklogwrites,file.driver=file,file.filename=sata.img,"
+                "log.driver=file,log.filename=sata.log", "-device", "ide-hd,drive=sata,bus=ide.0"]
+
+    def check_sata(self, name: str) -> None:
+        """No start writes to it or flushes it, from the firmware to the end. The log stays empty until then; it has no reads."""
+        if self.transport == "virtio":
+            return
+        log = self.directory / "sata.log"
+        if log.stat().st_size or medium.digest(self.directory / "sata.img") != self.sata:
+            raise ValueError(f"{name}: the SATA disk beside the target was written")
+        log.unlink()
 
     def empty(self, size: int = SIZE) -> None:
         with self.target.open("xb") as file:
@@ -1086,7 +1117,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
 
     def unused() -> dict:
         one = bench("unused")
-        one.empty()
+        one.empty(SIZE + 44 * 1024 * 1024 + 4096)  # A size that nothing in the kernel names.
         one.start("install", installed)
         # The medium starts again, so the token on this disk no longer counts.
         result = one.start("never-started", installed)

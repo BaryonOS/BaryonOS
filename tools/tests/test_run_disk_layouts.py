@@ -49,6 +49,37 @@ class DiskTests(unittest.TestCase):
         self.assertEqual(self.rows(layouts.store_with_table), [(other, disk.STORE, disk.STORE + 4095)])
 
 
+class HeldTests(unittest.TestCase):
+    OUTPUT = "serial_write write addr 0x00 val 0x{:02x}", "serial_write [0x00] <- 0x{:02x}"  # QEMU 8 and 11.
+
+    def trace(self, *events, output=OUTPUT[0]):
+        lines = []
+        for event in events:
+            if isinstance(event, bytes):
+                lines += [output.format(byte) for byte in event]
+            else:
+                lines.append(event)
+        return "\n".join(lines)
+
+    def test_every_use_of_the_controller_after_the_loader_is_found(self):
+        firmware, handoff = "pci_nvme_admin_cmd cid 1", layouts.HANDOFF
+        # The interrupt register of the serial port is no output, and another device may be used.
+        good = (firmware, "serial_write write addr 0x01 val 0x41", "serial_write [0x01] <- 0x41", layouts.desktop.SIGNED,
+                "pci_nvme_io_cmd cid 1", handoff,  # The firmware can still flush while the loader works.
+                "pci_cfg_write virtio-rng-pci 00:06.0 @0x4 <- 0x2")
+        for output in self.OUTPUT:
+            layouts.untouched(self.trace(*good, output=output))
+            with self.assertRaises(ValueError):
+                layouts.untouched(self.trace(*good, "pci_nvme_io_cmd cid 1", output=output))
+        for event in ("pci_cfg_write nvme 00:09.0 @0x4 <- 0x6", "pci_nvme_mmio_read addr 0x1c size 4",
+                      "pci_nvme_mmio_write addr 0x14 data 0x0 size 4", "pci_nvme_io_cmd cid 1"):
+            with self.assertRaises(ValueError):
+                layouts.untouched(self.trace(*good, event))
+        for broken in ((handoff,), (firmware,), (firmware, handoff[:-1])):  # A trace that saw too little proves nothing.
+            with self.assertRaises(ValueError):
+                layouts.untouched(self.trace(*broken))
+
+
 class SaveTests(unittest.TestCase):
     ACK = b"SAVE:ACK:COUNT:1\nSAVE:ACK:OBJECT:0\nSAVE:ACK:LENGTH:6\n"
 
@@ -230,7 +261,7 @@ class VerdictTests(unittest.TestCase):
     def good(self, case):
         """A start as it must be."""
         drives, reason, marks, target = layouts.CASES[case]
-        ends = reason not in layouts.STOPS
+        ends = reason not in layouts.STOPS and case != layouts.HELD
         return dict(
             loader=layouts.desktop.CASES["release"][1] if not reason else ["another start"],
             refusals=[f"BOOT:DISK:REJECTED:{reason}"] if reason and ends else [],

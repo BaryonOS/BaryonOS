@@ -1,6 +1,5 @@
-//! The existing volume broker serves a synthetic NVMe disk on
-//! bus zero or behind a root port. Its fixed geometry, path and controller
-//! name are fixture checks. They do not authenticate hardware. The IOMMU contains its DMA,
+//! The volume broker serves one NVMe disk: the recorded one, or the only one as the target of
+//! an installation. `nvme::held` keeps this to virtual machines. The IOMMU contains its DMA,
 //! except on a machine without one.
 //! Single CPU with interrupts disabled. No process has a disk right here.
 use super::{runtime, Completion, Operation};
@@ -12,7 +11,8 @@ use boot_protocol::{
     MemoryMap,
 };
 use kernel_core::Frames;
-use nvme_driver::{Device, Error, Mapped, IDENTITY_BYTES};
+use nvme_driver::{Device, Error, Mapped};
+use pci_core::bridge::PciPath;
 
 pub(super) struct Controller {
     pub(super) drive: Option<Drive>,
@@ -43,6 +43,7 @@ impl Controller {
 
 pub(in crate::m2) fn open_nvme(
     discovery: &Discovery,
+    path: &PciPath,
     frames: &mut Frames<FRAME_COUNT>,
     kernel: &mut Paging,
     memory: &MemoryMap,
@@ -55,19 +56,14 @@ pub(in crate::m2) fn open_nvme(
             ..
         } if drive.kind == (Kind::Nvme { namespace: 1 })
             && drive.identity.sector_bytes == 512
-            && data.count > 0
-            && nvme::vm_slot(last_bus).is_some()
-            && matches!(drive.identity.size(), Some(524_288 | 67_108_864)) =>
+            && data.count > 0 =>
         {
             (nvme::find(last_bus, drive), Some(drive))
         }
-        BootDisk::Installer { last_bus, .. } => (nvme::target(last_bus), None),
-        _ => serial::fail(b"NVME_FIXTURE"),
+        BootDisk::Installer { last_bus, .. } => (nvme::target(last_bus, path), None),
+        _ => serial::fail(b"NVME_RECORD"),
     };
-    let found = found
-        .ok()
-        .filter(nvme::Found::vm_endpoint)
-        .unwrap_or_else(|| serial::fail(b"NVME_ROUTE"));
+    let found = found.unwrap_or_else(|_| serial::fail(b"NVME_ROUTE"));
     let clock = Clock::calibrate().unwrap_or_else(|| super::super::no_clock(b"NVME_CLOCK"));
     let mut disk = found
         .open(discovery, frames, kernel, memory, clock.now())
@@ -105,16 +101,6 @@ pub(in crate::m2) fn open_nvme(
         clock,
         capacity,
     };
-    const NAME: &[u8] = b"BARYON-TEST-EMPTY";
-    let mut name = [0; IDENTITY_BYTES];
-    name[..NAME.len()].copy_from_slice(NAME);
-    if !device
-        .request(Operation::Identity, None)
-        .is_some_and(|reply| reply[..IDENTITY_BYTES] == name)
-    {
-        device.disk.close(clock.now());
-        serial::fail(b"NVME_NAME");
-    }
     if let BootDisk::Captured { store, .. } = crate::m2::disk() {
         match crate::m2::install_token::erase(store.first, |op, input| device.request(op, input)) {
             Ok(true) => serial::write(b"INSTALL_TOKEN:ERASED\n"),

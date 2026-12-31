@@ -200,6 +200,8 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     // Resetting the appearance keeps the language someone can read.
     click(&mut scene.shell, UI.accessibility());
     click(&mut scene.shell, UI.reset_settings());
+    // What would change is shown first; the same words take it.
+    click(&mut scene.shell, UI.reset_settings());
     let reset = proto::decode(answer(&mut scene.shell, COMMITTED, None)).unwrap();
     assert_eq!(reset, proto::defaults().with_language(choice.language()));
     assert_eq!(scene.shell.notice(), UI.settings_reset());
