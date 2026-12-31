@@ -9,8 +9,8 @@ use volume_core::table::{self, Table, RESERVED_BLOCKS};
 use volume_core::upload;
 use volume_core::wire::{self, Header};
 use volume_core::{
-    Status, CHUNK, CHUNK_SECTORS, DATA_START, DOMAINS, KEY_STATES, MAX_LENGTH, PER_DOMAIN, SECTOR,
-    VOLUME_SECTORS_V5,
+    Status, CHUNK, CHUNK_SECTORS, DATA_START, DOMAINS, FIRST_MORE, KEPT, KEY_STATES, MAX_LENGTH,
+    PER_DOMAIN, SECTOR, VOLUME_SECTORS_V5,
 };
 
 const SMALL: u64 = 16 * 2048 - 4;
@@ -895,63 +895,104 @@ fn allocation_counts_only_committed_content_and_maps_including_history() {
     assert_eq!(store.allocation(), Some((2, total)));
 }
 
+/// Save `length` bytes in one go, as this client. `Err`: the answer to BEGIN.
+fn write_as(
+    service: &mut Service,
+    disk: &mut Sparse,
+    binding: Binding,
+    (object, revision): (u64, u64),
+    length: usize,
+) -> Result<(), i32> {
+    let mut h = wire::Header::new(wire::BEGIN, 70_000 + object, EPOCH, object);
+    (h.revision, h.aux, h.name_length, h.length) = (revision, length as u64, 4, 4);
+    let mut ask = |h: &wire::Header, data: &[u8]| {
+        let reply = service.handle_bound(0, binding, &wire::encode(h, data), disk);
+        wire::header(&reply).status
+    };
+    match ask(&h, b"name") {
+        0 => {}
+        status => return Err(status),
+    }
+    (h.operation, h.name_length) = (wire::APPEND, 0);
+    for at in (0..length).step_by(wire::DATA) {
+        h.aux = at as u64;
+        h.length = (length - at).min(wire::DATA) as u32;
+        assert_eq!(ask(&h, &[1; wire::DATA][..h.length as usize]), 0);
+    }
+    (h.operation, h.aux, h.length) = (wire::COMMIT, length as u64, 0);
+    assert_eq!(ask(&h, &[]), 0);
+    Ok(())
+}
+
+/// The exact promise: whenever another client may save, Files can afterwards keep an
+/// unsaved text and save a document, both of the longest length. Whenever Files may keep a
+/// text, it can afterwards save such a document. Tried at each size around the limit.
 #[test]
 fn an_app_leaves_room_for_files() {
-    let mut disk = Sparse::default();
-    let mut service = mount(&mut disk);
-    let mut store = Box::new(volume_core::store::Store::EMPTY);
-    save(&mut client(&mut service, &mut disk, 0, 1), 0, 0, 10).unwrap();
-    // Take all space but one largest document and a bit.
-    store.open(&mut disk, SMALL, false).unwrap();
-    let begin = |store: &mut volume_core::store::Store, disk: &mut Sparse, document, length| {
-        store
-            .begin(disk, &[], document, 0, b"x", length)
-            .map(|_| ())
-    };
-    let mut document = 32;
-    let mut size = volume_core::store::ONE_COMMIT;
-    while size >= CHUNK as u64 {
-        if begin(
-            &mut store,
-            &mut disk,
-            document,
-            size + (MAX_LENGTH + 4 * CHUNK) as u64,
-        )
-        .is_err()
-        {
-            size /= 2;
-            continue;
+    const LONGEST: usize = volume_core::store::ONE_COMMIT as usize;
+    for scattered in [false, true] {
+        let mut disk = Sparse::default();
+        let mut service = mount(&mut disk);
+        let full = Binding::Full;
+        write_as(&mut service, &mut disk, full, (0, 0), 10).unwrap();
+        let mut next = FIRST_MORE;
+        if scattered {
+            // Every second document goes away again, so the free blocks lie apart.
+            for object in next..next + 60 {
+                write_as(&mut service, &mut disk, full, (object, 0), 7 * CHUNK).unwrap();
+            }
+            let mut person = client(&mut service, &mut disk, 0, 1);
+            for object in (next..next + 60).step_by(2) {
+                assert_eq!(person.delete(object, 1), Ok(2));
+                assert_eq!(person.purge(object, 2), Ok(3));
+            }
+            next += 60;
         }
-        let mut upload = store
-            .begin(&mut disk, &[], document, 0, b"x", size)
-            .unwrap();
-        store
-            .append(&mut disk, &mut upload, &vec![1; size as usize])
-            .unwrap();
-        store.commit(&mut disk, &upload, 1).unwrap();
-        document += 1;
+        let free = |service: &mut Service, disk: &mut Sparse| {
+            let space = client(service, disk, 0, 1).personal_space().unwrap();
+            ((space.capacity_bytes - space.used_bytes) / CHUNK as u64) as usize
+        };
+        // Down to a little more than the reserve of an app: 2 saves of 257 blocks.
+        while free(&mut service, &mut disk) > 600 + 257 {
+            write_as(&mut service, &mut disk, full, (next, 0), LONGEST).unwrap();
+            next += 1;
+        }
+        let rest = free(&mut service, &mut disk).saturating_sub(580);
+        if rest > 1 {
+            write_as(&mut service, &mut disk, full, (next, 0), (rest - 1) * CHUNK).unwrap();
+            next += 1;
+        }
+        let (mut allowed, mut refused) = (0, 0);
+        while free(&mut service, &mut disk) > 257 {
+            let start = disk.durable.clone();
+            let mut run = Sparse::of(start.clone());
+            let mut other = mount(&mut run);
+            other.grant(0, 0, 1, true).unwrap();
+            match write_as(&mut other, &mut run, Binding::Object(0), (0, 1), CHUNK) {
+                Ok(()) => {
+                    allowed += 1;
+                    for object in [KEPT.start + 8, next] {
+                        write_as(&mut other, &mut run, full, (object, 0), LONGEST).unwrap();
+                    }
+                }
+                Err(status) => {
+                    assert_eq!(status, Status::Quota as i32);
+                    refused += 1;
+                }
+            }
+            let mut run = Sparse::of(start);
+            let mut files = mount(&mut run);
+            match write_as(&mut files, &mut run, full, (KEPT.start + 8, 0), CHUNK) {
+                Ok(()) => write_as(&mut files, &mut run, full, (next, 0), LONGEST).unwrap(),
+                Err(status) => assert_eq!(status, Status::Quota as i32),
+            }
+            // One step fuller. Near the end of the reserve of an app each block counts.
+            let step = if refused > 20 { 40 } else { 1 };
+            write_as(&mut service, &mut disk, full, (next, 0), step * CHUNK).unwrap();
+            next += 1;
+        }
+        assert!(allowed > 10 && refused > 20, "{allowed} {refused}");
     }
-    let mut service = mount(&mut disk);
-    service.grant(0, 0, 1, true).unwrap();
-    let begin = |service: &mut Service, disk: &mut Sparse, binding, id, length: usize| {
-        let mut header = wire::Header::new(wire::BEGIN, id, EPOCH, 0);
-        (header.revision, header.aux, header.name_length) = (1, length as u64, 4);
-        header.length = 4;
-        let body = wire::encode(&header, b"name");
-        wire::header(&service.handle_bound(0, binding, &body, disk)).status
-    };
-    let app = |service: &mut Service, disk: &mut Sparse, id, length| {
-        begin(service, disk, Binding::Object(0), id, length)
-    };
-    assert_eq!(app(&mut service, &mut disk, 70, CHUNK), 0);
-    assert_eq!(
-        app(&mut service, &mut disk, 71, MAX_LENGTH),
-        Status::Quota as i32
-    );
-    assert_eq!(
-        begin(&mut service, &mut disk, Binding::Full, 72, MAX_LENGTH),
-        0
-    );
 }
 
 #[test]
@@ -1628,4 +1669,171 @@ fn unmarked_large_reopen_never_caches_an_earlier_blank_scan() {
         Err(Status::Foreign)
     );
     assert_eq!(disk.disk.changes, 0);
+}
+
+/// The numbers and revisions of all pages of one listing from `aux` on, and their count.
+fn all(
+    client: &mut Client<impl Transport>,
+    list: (u16, u32, &[u8]),
+    from: u64,
+) -> Result<(Vec<(u64, u64)>, usize), Status> {
+    let (mut found, mut aux, mut pages) = (Vec::new(), from, 0);
+    while aux != wire::LIST_END && aux != PER_DOMAIN as u64 {
+        let page = client.page(0, list, aux)?;
+        found.extend(page.entries().iter().map(|e| (e.object, e.revision)));
+        (aux, pages) = (page.next, pages + 1);
+    }
+    Ok((found, pages))
+}
+const EVERY: (u16, u32, &[u8]) = (wire::LIST, 0, &[]);
+const DELETED: (u16, u32, &[u8]) = (wire::LIST, wire::DELETED, &[]);
+const UNUSED: (u16, u32, &[u8]) = (wire::LIST, wire::UNUSED, &[]);
+
+fn first_unused(client: &mut Client<impl Transport>) -> Option<(u64, u64)> {
+    let mut aux = FIRST_MORE;
+    while aux != wire::LIST_END {
+        let page = client.page(0, UNUSED, aux).unwrap();
+        if let Some(first) = page.entries().first() {
+            return Some((first.object, first.revision));
+        }
+        aux = page.next;
+    }
+    None
+}
+
+#[test]
+fn documents_behind_the_first_eight_are_listed_found_and_counted_as_free() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    let mut person = client(&mut service, &mut disk, 0, 1);
+    // Nothing is written yet, so every number is free.
+    assert_eq!(all(&mut person, EVERY, FIRST_MORE).unwrap().0, []);
+    assert_eq!(first_unused(&mut person), Some((48, 0)));
+
+    let numbers: Vec<u64> = (FIRST_MORE..FIRST_MORE + 100).collect();
+    for number in &numbers {
+        assert_eq!(first_unused(&mut person), Some((*number, 0)));
+        assert_eq!(save(&mut person, *number, 0, 10), Ok(1));
+    }
+    // Text that is kept is in no list.
+    assert_eq!(save(&mut person, KEPT.start, 0, 10), Ok(1));
+    assert_eq!(save(&mut person, KEPT.end - 1, 0, 10), Ok(1));
+    assert_eq!(save(&mut person, 3, 0, 10), Ok(1));
+    let (found, pages) = all(&mut person, EVERY, FIRST_MORE).unwrap();
+    assert_eq!(found.iter().map(|e| e.0).collect::<Vec<_>>(), numbers);
+    assert_eq!(pages, 100_usize.div_ceil(wire::LIST_MAX));
+    assert_eq!(all(&mut person, EVERY, 0).unwrap().0, [(3, 1)]);
+
+    // Deleted: in that list alone, and its number is not free before it is purged.
+    assert_eq!(person.delete(60, 1), Ok(2));
+    assert_eq!(all(&mut person, EVERY, FIRST_MORE).unwrap().0.len(), 99);
+    assert_eq!(all(&mut person, DELETED, FIRST_MORE).unwrap().0, [(60, 2)]);
+    assert_eq!(first_unused(&mut person), Some((148, 0)));
+    assert_eq!(person.purge(60, 2), Ok(3));
+    assert_eq!(all(&mut person, DELETED, FIRST_MORE).unwrap().0, []);
+    assert_eq!(first_unused(&mut person), Some((60, 3)));
+
+    person
+        .write(60, 3, b"Letter", 1 << 20, |offset, out| {
+            out.fill(b'.');
+            let word = b"needle";
+            let at = (1 << 20) - word.len();
+            for (i, byte) in word.iter().enumerate() {
+                if (offset..offset + out.len()).contains(&(at + i)) {
+                    out[at + i - offset] = *byte;
+                }
+            }
+        })
+        .unwrap();
+    // At the end of the longest document. The page ends there, and the next one goes on.
+    let search = (wire::SEARCH, 0, &b"NEEDLE"[..]);
+    let page = person.page(0, search, FIRST_MORE).unwrap();
+    assert_eq!((page.entries()[0].object, page.next), (60, 61));
+    assert_eq!(all(&mut person, search, FIRST_MORE).unwrap().0, [(60, 4)]);
+}
+
+#[test]
+fn a_volume_can_be_full_of_documents() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    let last = u64::from(volume_core::page::Layout::of(SMALL).unwrap().documents);
+    let mut person = client(&mut service, &mut disk, 0, 1);
+    for number in FIRST_MORE..last {
+        assert_eq!(save(&mut person, number, 0, 0), Ok(1), "{number}");
+    }
+    assert_eq!(first_unused(&mut person), None);
+    assert_eq!(save(&mut person, last, 0, 0), Err(Status::Range));
+    assert_eq!(
+        all(&mut person, EVERY, FIRST_MORE).unwrap().0.len() as u64,
+        last - FIRST_MORE
+    );
+}
+
+/// The numbers 32 to 47 may never be used, so the first document of the second list can
+/// need up to three new pages in one commit.
+#[test]
+fn a_power_cut_in_the_first_document_of_the_second_list_keeps_all_or_nothing() {
+    let mut before = Sparse::default();
+    {
+        let mut service = mount(&mut before);
+        let mut person = client(&mut service, &mut before, 0, 1);
+        assert_eq!(save(&mut person, 0, 0, 10), Ok(1));
+    }
+    let before = Sparse::of(before.durable);
+    let (mut cut, mut outcomes) = (0, [0; 2]);
+    loop {
+        let mut disk = before.clone();
+        let mut service = mount(&mut disk);
+        disk.cut = Some(disk.changes + cut);
+        let saved = save(
+            &mut client(&mut service, &mut disk, 0, 1),
+            FIRST_MORE,
+            0,
+            10,
+        );
+        let done = saved == Ok(1);
+        let mut disk = Sparse::of(disk.durable);
+        let mut service = mount(&mut disk);
+        let mut person = client(&mut service, &mut disk, 0, 1);
+        assert_eq!(all(&mut person, EVERY, 0).unwrap().0, [(0, 1)]);
+        let found = all(&mut person, EVERY, FIRST_MORE).unwrap().0;
+        assert!(found.is_empty() && !done || found == [(48, 1)], "cut {cut}");
+        outcomes[found.len()] += 1;
+        assert_eq!(save(&mut person, 49, 0, 10), Ok(1));
+        // On a page that the commit of 48 or 49 left empty.
+        assert_eq!(save(&mut person, 40, 0, 10), Ok(1));
+        if done {
+            break;
+        }
+        cut += 1;
+    }
+    assert!(outcomes[0] > 3 && outcomes[1] > 0, "{outcomes:?}");
+}
+
+#[test]
+fn only_files_reaches_the_second_row_and_the_second_list() {
+    let mut disk = Sparse::default();
+    let mut service = mount(&mut disk);
+    let mut person = client(&mut service, &mut disk, 0, 1);
+    assert_eq!(save(&mut person, 40, 0, 10), Ok(1));
+    assert_eq!(save(&mut person, FIRST_MORE, 0, 10), Ok(1));
+    for domain in 1..DOMAINS {
+        let mut other = client(&mut service, &mut disk, domain, 1);
+        assert_eq!(other.stat(40), Err((Status::Range, 0)));
+        let page = other.page(domain, EVERY, FIRST_MORE);
+        assert!(page.is_err(), "domain {domain}");
+    }
+    for binding in [
+        Binding::ReadOnly,
+        Binding::Object(0),
+        Binding::CreateOnly(1),
+    ] {
+        let mut list = Header::new(wire::LIST, 5, EPOCH, 0);
+        list.aux = FIRST_MORE;
+        for request in [list, Header::new(wire::STAT, 5, EPOCH, 40)] {
+            let body = upload::encode(&request, &[], 0);
+            let answer = service.handle_bound(0, binding, &body, &mut disk);
+            assert_ne!(wire::header(&answer).status, 0, "{binding:?}");
+        }
+    }
 }

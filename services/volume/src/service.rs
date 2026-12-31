@@ -245,6 +245,10 @@ struct Grant {
 
 /// The documents that one app can hold: the one that it still saves and the next.
 const GRANTS: usize = 2;
+/// One LIST or SEARCH page behind the first row ends after this many records, or once this
+/// many blocks of content were read: one document of the longest length.
+const LIST_RECORDS: u64 = 64;
+const LIST_BLOCKS: usize = crate::store::ONE_COMMIT as usize / CHUNK;
 
 /// Simultaneously live `CreateOnly` bindings: 2 in total (3.2).
 pub const CREATE_ONLY_BINDINGS: usize = 2;
@@ -1526,9 +1530,12 @@ impl Service {
                 wire::COMMIT => self.commit(domain, &request, disk),
                 wire::ABORT => self.abort(domain, &request),
                 wire::READ => self.read(&request, disk),
-                wire::LIST => Ok(self.list(domain, &request)),
+                wire::LIST => self.list(domain, &request, &[], disk),
                 #[cfg(feature = "content-search")]
-                wire::SEARCH => self.search(domain, &request, body, disk),
+                wire::SEARCH => {
+                    let query = wire::data(body, request.length as usize);
+                    self.list(domain, &request, query, disk)
+                }
                 wire::GRANT => {
                     let (app, object) = (request.aux as usize, request.object as usize);
                     self.grant(app, object, request.revision, request.count == 1)
@@ -1672,7 +1679,7 @@ impl Service {
         }
         let length = request.aux as usize;
         let needed = chunks_for(length);
-        // An app leaves room for the largest document that Files can save, so
+        // On a small volume, an app leaves room for the largest document that Files can save, so
         // no app can stop Files from saving.
         // shortcut: domain 0 holds 40 chunks, so an app saves only while at
         // most 24 are in use after it. Raise the quota of domain 0 when
@@ -1726,7 +1733,13 @@ impl Service {
         if large {
             let name = &session.name[..session.name_length];
             let target = (object as u32, session.expected);
-            let room = (spare * CHUNK) as u64;
+            // Files can always save one document of the longest length after another client
+            // wrote, with its unsaved text before it (#1658).
+            let saves = match binding {
+                Binding::Full if crate::KEPT.contains(&request.object) => 1,
+                Binding::Full => 0,
+                _ => 2,
+            };
             self.store
                 .begin_in(
                     disk,
@@ -1735,10 +1748,10 @@ impl Service {
                     target,
                     name,
                     length as u64,
-                    room,
+                    saves,
                 )
                 .map_err(|status| match status {
-                    Status::Full if spare != 0 => (Status::Quota, 0),
+                    Status::Full if saves != 0 => (Status::Quota, 0),
                     _ => self.store_failed(status, disk),
                 })?;
         }
@@ -2716,30 +2729,78 @@ impl Service {
             .map(|_| ())
     }
 
-    /// Paged listing of present objects; `count` filters by collection
-    /// (0 = all, `c + 1` = collection `c`, where 0 means "no collection").
-    fn list(&self, domain: usize, request: &Header) -> [u8; SIZE] {
-        let filter = request.count as usize;
+    /// Paged listing of present objects; `count` filters by collection (0 = all, `c + 1` =
+    /// collection `c`, where 0 means "no collection") or asks for `DELETED` or `UNUSED`.
+    /// A page with a query has the objects whose name or current content contains it:
+    /// SEARCH (VOLUME-CONTENT-SEARCH.md section 3), without an index or a side copy.
+    fn list(
+        &mut self,
+        domain: usize,
+        request: &Header,
+        query: &[u8],
+        disk: &mut impl Disk,
+    ) -> Outcome {
+        let more = request.aux >= crate::FIRST_MORE;
+        let (last, end) = if more {
+            // Every number behind the last page of records was never used. Those that a
+            // commit may add now can be the next document.
+            let last = if request.count == wire::UNUSED {
+                self.store.stageable()
+            } else {
+                self.store.table.root.records * page::RECORDS_PER_PAGE
+            };
+            (last.min(self.store.layout().documents), wire::LIST_END)
+        } else {
+            (PER_DOMAIN as u32, PER_DOMAIN as u64)
+        };
         let mut data = [0; wire::LIST_ENTRY * wire::LIST_MAX];
-        let mut count = 0;
-        let mut next = PER_DOMAIN as u64;
-        for index in request.aux as usize..PER_DOMAIN {
-            let object = domain * PER_DOMAIN + index;
-            let entry = &self.store.table.entries[object];
-            if !entry.present || filter != 0 && usize::from(entry.collection) + 1 != filter {
+        let (mut count, mut next, mut read) = (0, end, 0);
+        for index in request.aux..u64::from(last) {
+            let object = domain * PER_DOMAIN + index as usize;
+            // The first row can always end in one page. Behind it, a client asks again.
+            if more && (read >= LIST_BLOCKS || index - request.aux >= LIST_RECORDS) {
+                next = index;
+                break;
+            }
+            let entry = if !more {
+                self.store.table.entries[object]
+            } else if !self.format_initialized {
+                Entry::EMPTY
+            } else if let Ok(entry) = self.large_entry(object, disk) {
+                entry
+            } else {
+                // As in the first row: STAT says why it is not here.
+                continue;
+            };
+            let chosen = match request.count {
+                0 => entry.present,
+                wire::DELETED => !entry.present && entry.history_count != 0,
+                wire::UNUSED => !entry.present && entry.history_count == 0,
+                filter => entry.present && u32::from(entry.collection) + 1 == filter,
+            };
+            if !chosen {
                 continue;
             }
             if count == wire::LIST_MAX {
-                next = index as u64;
+                // A page may end before the next hit; the cursor resumes there.
+                next = index;
                 break;
+            }
+            let version = match request.count {
+                wire::DELETED => entry.history[0],
+                wire::UNUSED => Version::EMPTY,
+                _ => entry.current,
+            };
+            if !query.is_empty() && !self.contains(query, &version, object, &mut read, disk)? {
+                continue;
             }
             wire::encode_list_entry(
                 &wire::ListEntry {
                     object: object as u64,
                     revision: entry.revision,
-                    length: entry.current.length,
-                    name_length: entry.current.name_length,
-                    name: entry.current.name,
+                    length: version.length,
+                    name_length: version.name_length,
+                    name: version.name,
                     collection: entry.collection,
                     history_count: entry.history_count as u8,
                 },
@@ -2756,8 +2817,48 @@ impl Service {
             &data[..count * wire::LIST_ENTRY],
         );
         // Echo the filter so the client can bind pages to one query.
-        body[48..52].copy_from_slice(&(filter as u32).to_le_bytes());
-        body
+        body[48..52].copy_from_slice(&request.count.to_le_bytes());
+        Ok(body)
+    }
+
+    /// Without the feature no SEARCH gets here.
+    #[cfg(not(feature = "content-search"))]
+    fn contains(
+        &mut self,
+        _: &[u8],
+        _: &Version,
+        _: usize,
+        _: &mut usize,
+        _: &mut impl Disk,
+    ) -> Result<bool, (Status, u64)> {
+        Ok(false)
+    }
+
+    /// Whether the name or the content has the query in it. Adds the blocks it reads.
+    #[cfg(feature = "content-search")]
+    fn contains(
+        &mut self,
+        query: &[u8],
+        version: &Version,
+        object: usize,
+        read: &mut usize,
+        disk: &mut impl Disk,
+    ) -> Result<bool, (Status, u64)> {
+        let mut finder = Finder::new(query);
+        let mut found = finder.feed(&version.name[..version.name_length]);
+        // Name and content are separate fields; only content chunks join.
+        finder.state = 0;
+        let mut chunk = 0;
+        while !found && chunk * CHUNK < version.length {
+            // Fail closed: an unreadable or corrupt chunk is Io, never "no match".
+            self.load(version, object, chunk, disk)
+                .map_err(|(status, _)| (device(status), 0))?;
+            let used = core::cmp::min(CHUNK, version.length - chunk * CHUNK);
+            found = finder.feed(&self.cache.bytes[..used]);
+            chunk += 1;
+        }
+        *read += chunk;
+        Ok(found)
     }
 }
 
@@ -2812,78 +2913,6 @@ impl Finder {
             }
         }
         false
-    }
-}
-
-/// SEARCH (VOLUME-CONTENT-SEARCH.md section 3): no index, no side copy; each
-/// page reads at most the current versions of the domain through `load`.
-#[cfg(feature = "content-search")]
-impl Service {
-    fn search(
-        &mut self,
-        domain: usize,
-        request: &Header,
-        body: &[u8; SIZE],
-        disk: &mut impl Disk,
-    ) -> Outcome {
-        let filter = request.count as usize;
-        let query = wire::data(body, request.length as usize);
-        let mut data = [0; wire::LIST_ENTRY * wire::LIST_MAX];
-        let mut count = 0;
-        let mut next = PER_DOMAIN as u64;
-        for index in request.aux as usize..PER_DOMAIN {
-            let object = domain * PER_DOMAIN + index;
-            let entry = self.store.table.entries[object];
-            if !entry.present || filter != 0 && usize::from(entry.collection) + 1 != filter {
-                continue;
-            }
-            if count == wire::LIST_MAX {
-                // A page may end before the next hit; the cursor resumes there.
-                next = index as u64;
-                break;
-            }
-            let version = entry.current;
-            let mut finder = Finder::new(query);
-            let mut found = finder.feed(&version.name[..version.name_length]);
-            // Name and content are separate fields; only content chunks join.
-            finder.state = 0;
-            let mut chunk = 0;
-            while !found && chunk * CHUNK < version.length {
-                // Fail closed: an unreadable or corrupt chunk is Io, never "no match".
-                self.load(&version, object, chunk, disk)
-                    .map_err(|(status, _)| (device(status), 0))?;
-                let used = core::cmp::min(CHUNK, version.length - chunk * CHUNK);
-                found = finder.feed(&self.cache.bytes[..used]);
-                chunk += 1;
-            }
-            if !found {
-                continue;
-            }
-            wire::encode_list_entry(
-                &wire::ListEntry {
-                    object: object as u64,
-                    revision: entry.revision,
-                    length: version.length,
-                    name_length: version.name_length,
-                    name: version.name,
-                    collection: entry.collection,
-                    history_count: entry.history_count as u8,
-                },
-                &mut data[count * wire::LIST_ENTRY..(count + 1) * wire::LIST_ENTRY],
-            );
-            count += 1;
-        }
-        let mut reply = reply(
-            request,
-            self.epoch,
-            self.store.table.domain_generation(domain),
-            next,
-            count as u32,
-            &data[..count * wire::LIST_ENTRY],
-        );
-        // Echo the filter so the client binds pages to one query, as LIST.
-        reply[48..52].copy_from_slice(&(filter as u32).to_le_bytes());
-        Ok(reply)
     }
 }
 

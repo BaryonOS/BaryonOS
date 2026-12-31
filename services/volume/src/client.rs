@@ -205,7 +205,10 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
                 && length == count * wire::LIST_ENTRY
                 && h.name_length == request.count
                 && h.aux > request.aux
-                && h.aux <= PER_DOMAIN as u64;
+                && (h.aux <= PER_DOMAIN as u64
+                    || request.aux >= crate::FIRST_MORE && h.aux <= wire::LIST_END);
+            let more = request.aux >= crate::FIRST_MORE;
+            let limit = wire::stream_limit(request.aux) as usize;
             // Entries are only inspected once the header is canonical, so an
             // untrusted `aux` never enters the bound arithmetic below.
             let entries = if ok { count } else { 0 };
@@ -217,15 +220,21 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
                 let filter = request.count as usize;
                 ok &= entry.object >= request.object + request.aux
                     && entry.object < request.object + h.aux
-                    && entry.object < OBJECTS as u64
+                    && (more || entry.object < OBJECTS as u64)
                     && previous.is_none_or(|p| entry.object > p)
-                    && entry.revision != 0
-                    && entry.length <= MAX_LENGTH
+                    && (entry.revision != 0 || request.count == wire::UNUSED)
+                    && entry.length <= limit
                     && usize::from(entry.collection) <= COLLECTIONS
-                    && (filter == 0 || usize::from(entry.collection) + 1 == filter)
+                    && (filter == 0
+                        || request.count >= wire::DELETED
+                        || usize::from(entry.collection) + 1 == filter)
                     && usize::from(entry.history_count) <= HISTORY
                     && entry.name_length <= NAME
-                    && valid_name(&entry.name[..entry.name_length])
+                    && if request.count == wire::UNUSED {
+                        entry.name_length == 0 && entry.length == 0 && entry.history_count == 0
+                    } else {
+                        valid_name(&entry.name[..entry.name_length])
+                    }
                     && entry.name[entry.name_length..]
                         .iter()
                         .all(|byte| *byte == 0);
@@ -403,6 +412,37 @@ pub struct Client<T: Transport> {
     next_request: u64,
     unconfirmed_install: Option<UnconfirmedInstall>,
     confirmed_install: Option<(u64, u64, u64)>,
+}
+
+/// Some documents of a list, by rising number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Page {
+    entries: [wire::ListEntry; wire::LIST_MAX],
+    count: usize,
+    /// The cursor of the next page.
+    pub next: u64,
+    /// The pages of one list have the same one.
+    pub generation: u64,
+}
+
+impl Page {
+    /// From a reply that `validate_reply` accepted.
+    pub fn of(reply: &Header, body: &[u8; wire::SIZE]) -> Self {
+        let mut page = Self {
+            entries: [wire::ListEntry::EMPTY; wire::LIST_MAX],
+            count: (reply.count as usize).min(wire::LIST_MAX),
+            next: reply.aux,
+            generation: reply.revision,
+        };
+        let (entries, _) = body[64..].as_chunks::<{ wire::LIST_ENTRY }>();
+        for (entry, bytes) in page.entries[..page.count].iter_mut().zip(entries) {
+            *entry = wire::decode_list_entry(bytes);
+        }
+        page
+    }
+    pub fn entries(&self) -> &[wire::ListEntry] {
+        &self.entries[..self.count]
+    }
 }
 
 impl<T: Transport> Client<T> {
@@ -1156,6 +1196,25 @@ impl<T: Transport> Client<T> {
         }
     }
 
+    /// One page of LIST or SEARCH from cursor `aux` on: 0 for the first eight documents, or
+    /// `FIRST_MORE` for the others of a large volume. It ends at `PER_DOMAIN` and `LIST_END`.
+    pub fn page(
+        &mut self,
+        domain: usize,
+        (operation, filter, query): (u16, u32, &[u8]),
+        aux: u64,
+    ) -> Result<Page, Status> {
+        let object = (domain * PER_DOMAIN) as u64;
+        let mut header = Header::new(operation, self.fresh(), self.epoch, object);
+        header.aux = aux;
+        header.count = filter;
+        header.length = query.len() as u32;
+        header.name_length = query.len() as u32;
+        let (reply, body) = self.exchange(&header, query)?;
+        Self::status(&reply)?;
+        Ok(Page::of(&reply, &body))
+    }
+
     /// Collect the LIST or SEARCH pages of one domain generation.
     fn pages(
         &mut self,
@@ -1169,32 +1228,16 @@ impl<T: Transport> Client<T> {
         let mut cursor = 0u64;
         let mut generation = None;
         while cursor < PER_DOMAIN as u64 {
-            let mut header = Header::new(
-                operation,
-                self.fresh(),
-                self.epoch,
-                (domain * PER_DOMAIN) as u64,
-            );
-            header.aux = cursor;
-            header.count = filter as u32;
-            header.length = query.len() as u32;
-            header.name_length = query.len() as u32;
-            let (reply, body) = self.exchange(&header, query)?;
-            Self::status(&reply)?;
-            if generation.is_some_and(|g| g != reply.revision) {
+            let page = self.page(domain, (operation, filter as u32, query), cursor)?;
+            if generation.is_some_and(|g| g != page.generation) {
                 return Err(Status::Stale);
             }
-            generation = Some(reply.revision);
-            for index in 0..reply.count as usize {
-                if count == PER_DOMAIN {
-                    return Err(Status::Protocol);
-                }
-                let bytes =
-                    &body[64 + index * wire::LIST_ENTRY..64 + (index + 1) * wire::LIST_ENTRY];
-                out[count] = wire::decode_list_entry(bytes);
+            generation = Some(page.generation);
+            for entry in page.entries() {
+                *out.get_mut(count).ok_or(Status::Protocol)? = *entry;
                 count += 1;
             }
-            cursor = reply.aux;
+            cursor = page.next;
         }
         Ok((count, generation.unwrap_or(0)))
     }
