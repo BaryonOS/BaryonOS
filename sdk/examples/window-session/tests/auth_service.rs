@@ -420,6 +420,8 @@ impl Tpm for Model {
                     signature.copy_from_slice(&digest(&[auth, &signed]));
                 }
             }
+            // `services/auth/examples/sign_in_swtpm.rs` runs it on a TPM.
+            Op::Renew => return Err(Fault::Unavailable),
             Op::Unseal => {
                 let sealed = request.len() - 1 - wrapped(SEALED_PUBLIC);
                 let private = &request[sealed + SEALED_PUBLIC + 2..][..MAX_PRIVATE];
