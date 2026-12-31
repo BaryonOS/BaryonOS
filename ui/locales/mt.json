@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Iċ-ċippa tas-sigurtà hija antika wisq. Ma tistax toħloq it-tip ta' ċavetta li jeħtieġ Baryon OS (P-384).",
-   "source": "cd9faad3",
+   "text": "Iċ-ċippa tas-sigurtà ma toħloq l-ebda tip ta' ċavetta li Baryon OS jista' juża (P-384 jew RSA-2048), jew ir-risposti tagħha ma jaqblux.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Iċ-ċippa tas-sigurtà (TPM) hija msakkra wara tentattivi żbaljati, jew ma tillimitax biżżejjed it-tentattivi żbaljati.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Installa l-aktar firmware ġdid għaċ-ċippa tas-sigurtà (TPM) mingħand il-manifattur ta' dan il-kompjuter, bis-sistema li hemm fuqu issa. Imbagħad erġa' ibda l-kompjuter minn dan id-disk.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Iċ-ċippa tas-sigurtà (TPM) toħloq ċwievet li jistgħu jinkisru. Dan huwa difett magħruf li firmware aktar ġdid isewwi (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Iċ-ċippa tas-sigurtà hija eqdem. Agħżel password twila.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {

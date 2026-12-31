@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Der Sicherheitschip ist zu alt. Er kann die Art von Schlüssel, die Baryon OS braucht (P-384), nicht erstellen.",
-   "source": "cd9faad3",
+   "text": "Der Sicherheitschip erstellt keine Art von Schlüssel, die Baryon OS verwenden kann (P-384 oder RSA-2048), oder seine Antworten passen nicht zusammen.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Der Sicherheitschip (TPM) ist nach falschen Versuchen gesperrt oder begrenzt falsche Versuche nicht genug.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Installiere die neueste Firmware für den Sicherheitschip (TPM) vom Hersteller dieses Computers, und zwar mit dem System, das jetzt darauf ist. Starte dann den Computer erneut von diesem Datenträger.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Der Sicherheitschip (TPM) erstellt Schlüssel, die geknackt werden können. Das ist ein bekannter Fehler, den neuere Firmware behebt (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Der Sicherheitschip ist älter. Wähle ein langes Passwort.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {
