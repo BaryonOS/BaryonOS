@@ -7,6 +7,7 @@
 //! which only [`revalidate_target`] makes.
 
 mod layout;
+pub mod parts;
 #[cfg(test)]
 mod power_cuts;
 pub mod wire;
