@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "O chip de segurança está bloqueado. Tente daqui a 10 minutos. Não reinicie.",
-   "source": "fbcd8fc1",
+   "text": "O chip de segurança está bloqueado. Tente mais tarde. Não reinicie.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "O chip de segurança está bloqueado. Não reinicie. Minutos de espera: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "Dados de início de sessão de um Baryon OS mais recente. Nada foi alterado.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "O seu perfil não foi guardado. Reinicie e depois crie-o novamente.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2068,6 +2078,11 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_key_private": {
+   "text": "Nunca diga a ninguém esta chave de recuperação. Ninguém lha pode pedir, nem sequer pessoas do Baryon OS.",
+   "source": "e899960a",
+   "status": "ai-verified"
+  },
   "recovery_extend": {
    "text": "Tempo a acabar. F3: +10 min",
    "source": "2b3f36e0",
@@ -2176,6 +2191,36 @@
   "undo_change": {
    "text": "Anular a última alteração",
    "source": "1095dd19",
+   "status": "ai-verified"
+  },
+  "reset_lead": {
+   "text": "O idioma e o fuso horário mantêm-se. Exclua também o que mais deva ficar como está.",
+   "source": "c6f0f74e",
+   "status": "ai-verified"
+  },
+  "reset_becomes": {
+   "text": "{now}, passa a {new}",
+   "source": "2eac9b91",
+   "status": "ai-verified"
+  },
+  "reset_stays": {
+   "text": "{now}, mantém-se",
+   "source": "4db6ca4d",
+   "status": "ai-verified"
+  },
+  "reset_some": {
+   "text": "Repor {chosen} de {all}",
+   "source": "ed2874d1",
+   "status": "ai-verified"
+  },
+  "reset_none": {
+   "text": "Escolha pelo menos uma definição.",
+   "source": "f595ebca",
+   "status": "ai-verified"
+  },
+  "reduce_stopped": {
+   "text": "Reduzir movimento · Sem animações",
+   "source": "20a5dcb2",
    "status": "ai-verified"
   },
   "settings_already_default": {

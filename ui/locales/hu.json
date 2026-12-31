@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "A biztonsági chip zárolt. Próbálja újra 10 perc múlva. Ne indítsa újra a gépet.",
-   "source": "fbcd8fc1",
+   "text": "A biztonsági chip zárolt. Próbálja újra később. Ne indítsa újra a gépet.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "A biztonsági chip zárolt. Ne indítsa újra a gépet. Várakozás percben: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "A belépési adatokat a Baryon OS újabb verziója írta. Nincs változás.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "A profilja nem lett mentve. Indítsa újra a gépet, majd hozza létre újra.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2064,8 +2074,13 @@
    "status": "ai-verified"
   },
   "recovery_key_once": {
-   "text": "Ezt a kulcsot senki sem tudja újra megmutatni Önnek.",
+   "text": "Ezt a kulcsot senki sem tudja újra megmutatni.",
    "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_key_private": {
+   "text": "Soha ne mondja el senkinek ezt a kulcsot. Senki sem kérheti, a Baryon OS munkatársai sem.",
+   "source": "e899960a",
    "status": "ai-verified"
   },
   "recovery_extend": {
@@ -2176,6 +2191,36 @@
   "undo_change": {
    "text": "Utolsó módosítás visszavonása",
    "source": "1095dd19",
+   "status": "ai-verified"
+  },
+  "reset_lead": {
+   "text": "A nyelv és az időzóna megmarad. Hagyja ki azt is, aminek még változatlanul kell maradnia.",
+   "source": "c6f0f74e",
+   "status": "ai-verified"
+  },
+  "reset_becomes": {
+   "text": "{now}, új érték: {new}",
+   "source": "2eac9b91",
+   "status": "ai-verified"
+  },
+  "reset_stays": {
+   "text": "{now}, marad",
+   "source": "4db6ca4d",
+   "status": "ai-verified"
+  },
+  "reset_some": {
+   "text": "Visszaállítás: {chosen}/{all}",
+   "source": "ed2874d1",
+   "status": "ai-verified"
+  },
+  "reset_none": {
+   "text": "Válasszon legalább egy beállítást.",
+   "source": "f595ebca",
+   "status": "ai-verified"
+  },
+  "reduce_stopped": {
+   "text": "Mozgás csökkentése · Nincs animáció",
+   "source": "20a5dcb2",
    "status": "ai-verified"
   },
   "settings_already_default": {

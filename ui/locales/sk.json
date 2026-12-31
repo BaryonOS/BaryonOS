@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "Bezpečnostný čip je zablokovaný. Skúste to o 10 minút. Nereštartujte.",
-   "source": "fbcd8fc1",
+   "text": "Bezpečnostný čip je zablokovaný. Skúste to neskôr. Nereštartujte.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "Bezpečnostný čip je zablokovaný. Nereštartujte. Počet minút čakania: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "Prihlasovacie údaje zapísala novšia verzia Baryon OS. Nič sa nezmenilo.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "Váš profil nebol uložený. Reštartujte a potom ho vytvorte znova.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2068,6 +2078,11 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_key_private": {
+   "text": "Nikdy nikomu nehovorte tento kľúč na obnovu. Nikto ho od vás nesmie žiadať, ani ľudia z Baryon OS.",
+   "source": "e899960a",
+   "status": "ai-verified"
+  },
   "recovery_extend": {
    "text": "Čas sa kráti. F3: +10 min",
    "source": "2b3f36e0",
@@ -2176,6 +2191,36 @@
   "undo_change": {
    "text": "Vrátiť poslednú zmenu",
    "source": "1095dd19",
+   "status": "ai-verified"
+  },
+  "reset_lead": {
+   "text": "Jazyk a časové pásmo zostanú. Vynechajte aj to ostatné, čo má zostať bez zmeny.",
+   "source": "c6f0f74e",
+   "status": "ai-verified"
+  },
+  "reset_becomes": {
+   "text": "{now}, zmení sa na {new}",
+   "source": "2eac9b91",
+   "status": "ai-verified"
+  },
+  "reset_stays": {
+   "text": "{now}, zostane",
+   "source": "4db6ca4d",
+   "status": "ai-verified"
+  },
+  "reset_some": {
+   "text": "Obnoviť {chosen} z {all}",
+   "source": "ed2874d1",
+   "status": "ai-verified"
+  },
+  "reset_none": {
+   "text": "Vyberte aspoň jedno nastavenie.",
+   "source": "f595ebca",
+   "status": "ai-verified"
+  },
+  "reduce_stopped": {
+   "text": "Obmedziť pohyb · Bez animácií",
+   "source": "20a5dcb2",
    "status": "ai-verified"
   },
   "settings_already_default": {

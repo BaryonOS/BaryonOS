@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "Sigurnosni čip je zaključan. Pokušajte za 10 minuta. Ne pokrećite ponovno.",
-   "source": "fbcd8fc1",
+   "text": "Sigurnosni čip je zaključan. Pokušajte kasnije. Ne pokrećite ponovno.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "Sigurnosni čip je zaključan. Ne pokrećite ponovno. Minute čekanja: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "Podatke za prijavu zapisala je novija verzija sustava Baryon OS. Bez promjena.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "Vaš profil nije spremljen. Ponovno pokrenite, a zatim ga izradite još jednom.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2068,6 +2078,11 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_key_private": {
+   "text": "Nikada nikome nemojte reći ovaj ključ za oporavak. Nitko ga ne smije tražiti od vas, čak ni ljudi iz Baryon OS-a.",
+   "source": "e899960a",
+   "status": "ai-verified"
+  },
   "recovery_extend": {
    "text": "Vrijeme istječe. F3: +10 min",
    "source": "2b3f36e0",
@@ -2176,6 +2191,36 @@
   "undo_change": {
    "text": "Poništi posljednju promjenu",
    "source": "1095dd19",
+   "status": "ai-verified"
+  },
+  "reset_lead": {
+   "text": "Jezik i vremenska zona ostaju. Izostavite i ostalo što treba ostati kako jest.",
+   "source": "c6f0f74e",
+   "status": "ai-verified"
+  },
+  "reset_becomes": {
+   "text": "{now}, postaje {new}",
+   "source": "2eac9b91",
+   "status": "ai-verified"
+  },
+  "reset_stays": {
+   "text": "{now}, ostaje",
+   "source": "4db6ca4d",
+   "status": "ai-verified"
+  },
+  "reset_some": {
+   "text": "Vrati {chosen} od {all}",
+   "source": "ed2874d1",
+   "status": "ai-verified"
+  },
+  "reset_none": {
+   "text": "Odaberite barem jednu postavku.",
+   "source": "f595ebca",
+   "status": "ai-verified"
+  },
+  "reduce_stopped": {
+   "text": "Smanji kretanje · Bez animacija",
+   "source": "20a5dcb2",
    "status": "ai-verified"
   },
   "settings_already_default": {

@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "Varnostni čip je zaklenjen. Poskusite čez 10 minut. Ne zaganjajte znova.",
-   "source": "fbcd8fc1",
+   "text": "Varnostni čip je zaklenjen. Poskusite pozneje. Ne zaganjajte znova.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "Varnostni čip je zaklenjen. Ne zaganjajte znova. Čakanje v minutah: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "Podatke za prijavo je zapisala novejša različica Baryon OS. Nič ni spremenjeno.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "Vaš profil ni bil shranjen. Znova zaženite in ga nato ponovno ustvarite.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2068,6 +2078,11 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_key_private": {
+   "text": "Nikoli nikomur ne povejte tega ključa za obnovitev. Nihče ga ne sme zahtevati od vas, niti ljudje iz Baryon OS.",
+   "source": "e899960a",
+   "status": "ai-verified"
+  },
   "recovery_extend": {
    "text": "Čas se izteka. F3: +10 min",
    "source": "2b3f36e0",
@@ -2176,6 +2191,36 @@
   "undo_change": {
    "text": "Razveljavi zadnjo spremembo",
    "source": "1095dd19",
+   "status": "ai-verified"
+  },
+  "reset_lead": {
+   "text": "Jezik in časovni pas ostaneta. Izpustite tudi drugo, kar naj ostane, kot je.",
+   "source": "c6f0f74e",
+   "status": "ai-verified"
+  },
+  "reset_becomes": {
+   "text": "{now}, postane {new}",
+   "source": "2eac9b91",
+   "status": "ai-verified"
+  },
+  "reset_stays": {
+   "text": "{now}, ostane",
+   "source": "4db6ca4d",
+   "status": "ai-verified"
+  },
+  "reset_some": {
+   "text": "Obnovi {chosen} od {all}",
+   "source": "ed2874d1",
+   "status": "ai-verified"
+  },
+  "reset_none": {
+   "text": "Izberite vsaj eno nastavitev.",
+   "source": "f595ebca",
+   "status": "ai-verified"
+  },
+  "reduce_stopped": {
+   "text": "Manj gibanja · Brez animacij",
+   "source": "20a5dcb2",
    "status": "ai-verified"
   },
   "settings_already_default": {

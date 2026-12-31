@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "Saugos lustas užrakintas. Bandykite po 10 minučių. Nepaleiskite iš naujo.",
-   "source": "fbcd8fc1",
+   "text": "Saugos lustas užrakintas. Bandykite vėliau. Nepaleiskite iš naujo.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "Saugos lustas užrakintas. Nepaleiskite iš naujo. Laukti minučių: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "Prisijungimo duomenis įrašė naujesnė „Baryon OS“ versija. Nieko nepakeista.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "Jūsų profilis neįrašytas. Paleiskite iš naujo, tada sukurkite jį dar kartą.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2068,6 +2078,11 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_key_private": {
+   "text": "Niekada niekam nesakykite šio atkūrimo rakto. Niekas neturi teisės jo iš jūsų prašyti, net žmonės iš „Baryon OS“.",
+   "source": "e899960a",
+   "status": "ai-verified"
+  },
   "recovery_extend": {
    "text": "Laikas baigiasi. F3: +10 min",
    "source": "2b3f36e0",
@@ -2176,6 +2191,36 @@
   "undo_change": {
    "text": "Anuliuoti paskutinį pakeitimą",
    "source": "1095dd19",
+   "status": "ai-verified"
+  },
+  "reset_lead": {
+   "text": "Kalba ir laiko juosta lieka. Praleiskite ir visa kita, kas turi likti kaip yra.",
+   "source": "c6f0f74e",
+   "status": "ai-verified"
+  },
+  "reset_becomes": {
+   "text": "{now}, bus {new}",
+   "source": "2eac9b91",
+   "status": "ai-verified"
+  },
+  "reset_stays": {
+   "text": "{now}, lieka",
+   "source": "4db6ca4d",
+   "status": "ai-verified"
+  },
+  "reset_some": {
+   "text": "Grąžinti {chosen} iš {all}",
+   "source": "ed2874d1",
+   "status": "ai-verified"
+  },
+  "reset_none": {
+   "text": "Pasirinkite bent vieną nuostatą.",
+   "source": "f595ebca",
+   "status": "ai-verified"
+  },
+  "reduce_stopped": {
+   "text": "Mažiau judesio · Be animacijų",
+   "source": "20a5dcb2",
    "status": "ai-verified"
   },
   "settings_already_default": {

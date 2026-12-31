@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "Sicherheitschip gesperrt. Versuch es in 10 Minuten erneut. Nicht neu starten.",
-   "source": "fbcd8fc1",
+   "text": "Sicherheitschip gesperrt. Versuch es später erneut. Nicht neu starten.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "Sicherheitschip gesperrt. Nicht neu starten. Wartezeit in Minuten: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "Anmeldedaten von einer neueren Version von Baryon OS. Nichts geändert.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "Dein Profil wurde nicht gespeichert. Starte neu und erstelle es noch einmal.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2068,6 +2078,11 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_key_private": {
+   "text": "Verrate diesen Schlüssel nie. Niemand darf dich danach fragen, auch niemand von Baryon OS.",
+   "source": "e899960a",
+   "status": "ai-verified"
+  },
   "recovery_extend": {
    "text": "Zeit fast um. F3: +10 min",
    "source": "2b3f36e0",
@@ -2176,6 +2191,36 @@
   "undo_change": {
    "text": "Letzte Änderung rückgängig machen",
    "source": "1095dd19",
+   "status": "ai-verified"
+  },
+  "reset_lead": {
+   "text": "Sprache und Zeitzone bleiben. Lass auch weg, was sonst bleiben soll, wie es ist.",
+   "source": "c6f0f74e",
+   "status": "ai-verified"
+  },
+  "reset_becomes": {
+   "text": "{now}, wird {new}",
+   "source": "2eac9b91",
+   "status": "ai-verified"
+  },
+  "reset_stays": {
+   "text": "{now}, bleibt",
+   "source": "4db6ca4d",
+   "status": "ai-verified"
+  },
+  "reset_some": {
+   "text": "{chosen} von {all} wiederherstellen",
+   "source": "ed2874d1",
+   "status": "ai-verified"
+  },
+  "reset_none": {
+   "text": "Wähle mindestens eine Einstellung.",
+   "source": "f595ebca",
+   "status": "ai-verified"
+  },
+  "reduce_stopped": {
+   "text": "Bewegung reduzieren · Keine Animationen",
+   "source": "20a5dcb2",
    "status": "ai-verified"
   },
   "settings_already_default": {

@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "Turvasiru on lukittu. Yritä 10 minuutin kuluttua. Älä käynnistä uudelleen.",
-   "source": "fbcd8fc1",
+   "text": "Turvasiru on lukittu. Yritä myöhemmin. Älä käynnistä uudelleen.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "Turvasiru on lukittu. Älä käynnistä uudelleen. Odotusaika minuutteina: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "Kirjautumistiedot ovat uudemmasta Baryon OS:n versiosta. Mitään ei muutettu.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "Profiiliasi ei tallennettu. Käynnistä uudelleen ja luo se sitten uudestaan.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2068,6 +2078,11 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_key_private": {
+   "text": "Älä koskaan kerro tätä palautusavainta kenellekään. Kukaan ei saa pyytää sitä sinulta, eivät edes Baryon OS:n ihmiset.",
+   "source": "e899960a",
+   "status": "ai-verified"
+  },
   "recovery_extend": {
    "text": "Aika loppuu. F3: +10 min",
    "source": "2b3f36e0",
@@ -2176,6 +2191,36 @@
   "undo_change": {
    "text": "Kumoa viimeisin muutos",
    "source": "1095dd19",
+   "status": "ai-verified"
+  },
+  "reset_lead": {
+   "text": "Kieli ja aikavyöhyke säilyvät. Jätä pois myös muut, joiden pitää pysyä ennallaan.",
+   "source": "c6f0f74e",
+   "status": "ai-verified"
+  },
+  "reset_becomes": {
+   "text": "{now}, uusi arvo {new}",
+   "source": "2eac9b91",
+   "status": "ai-verified"
+  },
+  "reset_stays": {
+   "text": "{now}, säilyy",
+   "source": "4db6ca4d",
+   "status": "ai-verified"
+  },
+  "reset_some": {
+   "text": "Palauta {chosen}/{all}",
+   "source": "ed2874d1",
+   "status": "ai-verified"
+  },
+  "reset_none": {
+   "text": "Valitse vähintään yksi asetus.",
+   "source": "f595ebca",
+   "status": "ai-verified"
+  },
+  "reduce_stopped": {
+   "text": "Vähennä liikettä · Ei animaatioita",
+   "source": "20a5dcb2",
    "status": "ai-verified"
   },
   "settings_already_default": {

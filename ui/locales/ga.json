@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "Tá an tslis slándála faoi ghlas. Triail arís i gceann 10 nóiméad. Ná hatosaigh.",
-   "source": "fbcd8fc1",
+   "text": "Tá an tslis slándála faoi ghlas. Triail arís ar ball. Ná hatosaigh.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "Tá an tslis slándála faoi ghlas. Ná hatosaigh. Nóiméid le fanacht: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "Sonraí sínithe isteach ó leagan níos nuaí de Baryon OS. Gan athrú.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "Níor sábháladh do phróifíl. Atosaigh, ansin cruthaigh arís í.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2068,6 +2078,11 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_key_private": {
+   "text": "Ná hinis an eochair seo d'éinne choíche. Níl cead ag éinne í a iarraidh, ná ag muintir Baryon OS.",
+   "source": "e899960a",
+   "status": "ai-verified"
+  },
   "recovery_extend": {
    "text": "Am beagnach istigh. F3: +10 nóim",
    "source": "2b3f36e0",
@@ -2176,6 +2191,36 @@
   "undo_change": {
    "text": "Cealaigh an t-athrú deireanach",
    "source": "1095dd19",
+   "status": "ai-verified"
+  },
+  "reset_lead": {
+   "text": "Fanfaidh do theanga agus do chrios ama. Fág ar lár aon rud eile ba chóir fanacht mar atá.",
+   "source": "c6f0f74e",
+   "status": "ai-verified"
+  },
+  "reset_becomes": {
+   "text": "{now}, luach nua: {new}",
+   "source": "2eac9b91",
+   "status": "ai-verified"
+  },
+  "reset_stays": {
+   "text": "{now}, fanfaidh",
+   "source": "4db6ca4d",
+   "status": "ai-verified"
+  },
+  "reset_some": {
+   "text": "Athchóirigh {chosen} as {all}",
+   "source": "ed2874d1",
+   "status": "ai-verified"
+  },
+  "reset_none": {
+   "text": "Roghnaigh socrú amháin ar a laghad.",
+   "source": "f595ebca",
+   "status": "ai-verified"
+  },
+  "reduce_stopped": {
+   "text": "Laghdaigh gluaiseacht · Gan beochan",
+   "source": "20a5dcb2",
    "status": "ai-verified"
   },
   "settings_already_default": {

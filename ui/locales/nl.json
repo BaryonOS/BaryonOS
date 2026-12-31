@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "Beveiligingschip geblokkeerd. Probeer het over 10 minuten. Niet herstarten.",
-   "source": "fbcd8fc1",
+   "text": "Beveiligingschip geblokkeerd. Probeer het later opnieuw. Niet herstarten.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "Beveiligingschip geblokkeerd. Niet herstarten. Wachttijd in minuten: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "Aanmeldgegevens van een nieuwere versie van Baryon OS. Niets gewijzigd.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "Je profiel is niet opgeslagen. Start opnieuw op en maak het dan nog eens.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2068,6 +2078,11 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_key_private": {
+   "text": "Vertel deze herstelsleutel nooit aan iemand. Niemand mag erom vragen, ook niet iemand van Baryon OS.",
+   "source": "e899960a",
+   "status": "ai-verified"
+  },
   "recovery_extend": {
    "text": "Tijd bijna om. F3: +10 min",
    "source": "2b3f36e0",
@@ -2181,32 +2196,32 @@
   "reset_lead": {
    "text": "Je taal en tijdzone blijven. Laat weg wat ook moet blijven zoals het is.",
    "source": "c6f0f74e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reset_becomes": {
    "text": "{now}, wordt {new}",
    "source": "2eac9b91",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reset_stays": {
    "text": "{now}, blijft",
    "source": "4db6ca4d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reset_some": {
    "text": "{chosen} van {all} herstellen",
    "source": "ed2874d1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reset_none": {
    "text": "Kies minstens één instelling.",
    "source": "f595ebca",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reduce_stopped": {
    "text": "Beweging verminderen · Geen animaties",
    "source": "20a5dcb2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_already_default": {
    "text": "Standaardwaarden al actief.",

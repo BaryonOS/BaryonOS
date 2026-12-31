@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "Drošības mikroshēma ir bloķēta. Mēģiniet pēc 10 minūtēm. Nerestartējiet.",
-   "source": "fbcd8fc1",
+   "text": "Drošības mikroshēma ir bloķēta. Mēģiniet vēlāk. Nerestartējiet.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "Drošības mikroshēma ir bloķēta. Nerestartējiet. Jāgaida minūtes: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "Pierakstīšanās datus rakstīja jaunāka Baryon OS versija. Nekas nav mainīts.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "Jūsu profils netika saglabāts. Restartējiet, tad izveidojiet to vēlreiz.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2068,6 +2078,11 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_key_private": {
+   "text": "Nekad nevienam nesakiet šo atkopšanas atslēgu. Neviens nedrīkst jums to prasīt, pat ne cilvēki no Baryon OS.",
+   "source": "e899960a",
+   "status": "ai-verified"
+  },
   "recovery_extend": {
    "text": "Laiks beidzas. F3: +10 min",
    "source": "2b3f36e0",
@@ -2176,6 +2191,36 @@
   "undo_change": {
    "text": "Atsaukt pēdējās izmaiņas",
    "source": "1095dd19",
+   "status": "ai-verified"
+  },
+  "reset_lead": {
+   "text": "Valoda un laika josla paliek. Izlaidiet arī citu, kam jāpaliek, kā ir.",
+   "source": "c6f0f74e",
+   "status": "ai-verified"
+  },
+  "reset_becomes": {
+   "text": "{now}, kļūs {new}",
+   "source": "2eac9b91",
+   "status": "ai-verified"
+  },
+  "reset_stays": {
+   "text": "{now}, paliek",
+   "source": "4db6ca4d",
+   "status": "ai-verified"
+  },
+  "reset_some": {
+   "text": "Atjaunot {chosen} no {all}",
+   "source": "ed2874d1",
+   "status": "ai-verified"
+  },
+  "reset_none": {
+   "text": "Izvēlieties vismaz vienu iestatījumu.",
+   "source": "f595ebca",
+   "status": "ai-verified"
+  },
+  "reduce_stopped": {
+   "text": "Mazāk kustību · Bez animācijām",
+   "source": "20a5dcb2",
    "status": "ai-verified"
   },
   "settings_already_default": {
