@@ -5349,6 +5349,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 Some(view) => view.draw(c, pal),
                 None => c.fill_rect(Rect::new(0, 0, width, height), pal.background),
             }
+            if let Some(texts) = notice() {
+                let bold = self.font(Size::Body, Weight::Semibold, scale);
+                let text = fitting(texts, |text| bold.measure(text) + 48 * scale <= width);
+                c.text(24 * s, 12 * s, text, bold, pal.text);
+            }
             return;
         }
         let body = self.font(Size::Body, Weight::Regular, scale);
@@ -8336,6 +8341,24 @@ mod profile_input_tests {
             press_key(&mut shell, Key::Text('?'), size);
             press_key(&mut shell, Key::Search, size);
             assert_eq!(shell.broker.attempts, 1);
+        }
+    }
+
+    #[cfg(feature = "trial-installation")]
+    #[test]
+    fn the_installer_of_a_trial_says_so() {
+        use nieuw_os_graphics::probe;
+        for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (1600, 1000, 2)] {
+            let mut shell = Shell::new(true);
+            shell.connect_installer(h, s);
+            let mut pixels = std::vec![0; (w * h) as usize];
+            let texts = probe::record(|| {
+                let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+                shell.render(&mut canvas, w, h, s, 0);
+            });
+            let said = |text: &str| super::notice().unwrap().contains(&text);
+            assert!(texts.iter().any(|t| said(&t.text) && t.lost == 0));
+            assert!(probe::overlaps(&texts).is_empty(), "{w} {h}: {texts:?}");
         }
     }
 
