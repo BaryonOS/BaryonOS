@@ -624,11 +624,11 @@ const _: () = {
     assert!((VOLUME_FIRST + address_v7(1, 0)).is_multiple_of(CHUNK_SECTORS));
     assert!((VOLUME_FIRST + address_v7(0, TABLE_SECTORS)).is_multiple_of(CHUNK_SECTORS));
     assert!(EXTENSION_SECTORS.is_multiple_of(CHUNK_SECTORS));
-    // The table takes nothing of the reserved blocks, and they end at the fixed number.
+    // The reserved blocks are exactly what the table and the first page leave.
     let [before, after] = RESERVED_BLOCKS;
-    assert!(VOLUME_SECTORS_V5 <= DATA_START + before.start * CHUNK_SECTORS);
-    assert!(address_v7(1, 0) >= DATA_START + before.end * CHUNK_SECTORS);
-    assert!(address_v7(1, TABLE_SECTORS - 1) < DATA_START + after.start * CHUNK_SECTORS);
+    assert!(DATA_START + before.start * CHUNK_SECTORS == VOLUME_SECTORS_V5);
+    assert!(DATA_START + before.end * CHUNK_SECTORS == address_v7(1, 0));
+    assert!(after.start == before.end + TABLE_SECTORS.div_ceil(CHUNK_SECTORS));
     assert!(after.end == 896);
 };
 

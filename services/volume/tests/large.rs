@@ -494,7 +494,7 @@ fn a_token_upload_to_the_last_personal_object_remains_bound_to_its_sender() {
     assert_eq!(read(&mut person, last, 1, 3).unwrap(), b"end");
 }
 
-/// Room for later accounts (#1765): no write of this version may reach it.
+/// Room for later accounts (#1765): making a volume and saving in it leave it alone.
 #[test]
 fn the_room_for_later_accounts_stays_unused() {
     let mut disk = Sparse::default();
@@ -503,9 +503,10 @@ fn the_room_for_later_accounts_stays_unused() {
         let mut client = client(&mut service, &mut disk, domain, 1);
         for object in objects.filter(|object| domain != 0 || !(8..32).contains(object)) {
             for (revision, length) in [(0, 900), (1, MAX_LENGTH)] {
-                // Until the domain is full.
                 let saved = save(&mut client, object, revision, length);
-                assert!(matches!(saved, Ok(_) | Err(Status::Quota)), "{saved:?}");
+                // The larger ones go on until the domain is full.
+                let full = revision == 1 && saved == Err(Status::Quota);
+                assert!(full || saved == Ok(revision + 1), "{object}: {saved:?}");
             }
         }
     }
