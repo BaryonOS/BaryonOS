@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "cd8b5a9b5e5de498cbf57342c91f3e641f0ddaeb",
+  "branch": "claude/project-thread-1stg5l",
+  "task": "boot: nothing starts without Secure Boot unless the loader has TEST anchors (#1832)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "A loader without TEST anchors refuses every start while Secure Boot is off or unreadable, and the release check refuses other loaders. No criterion changes; virtual machines only, no release loader exists yet."
+}
