@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib
 import json
+import struct
 import sys
 import unittest
 
@@ -40,7 +41,16 @@ class LanguageResourceTests(unittest.TestCase):
 
     def test_the_repository_packs_every_language(self):
         parts = tool.repository()
-        self.assertEqual(int.from_bytes(parts[6:8], "little"), 3 + len(list(tool.text.LOCALES.glob("*.json"))) - 1)
+        languages = len(list(tool.text.LOCALES.glob("*.json")))
+        # The letter sets, the words without English, and the places with English and the local names.
+        self.assertEqual(int.from_bytes(parts[6:8], "little"), 3 + languages - 1 + languages + 1)
+
+    def test_bulgarian_reads_both_page_tables_of_the_kernel(self):
+        # The desktop trial depends on this: tools/run_window_files_projects.py chooses Bulgarian.
+        parts = tool.repository()
+        entry = parts.index(b"cyrillic\0")
+        start, length = struct.unpack_from("<II", parts, entry + 12)
+        self.assertTrue(start < 2 << 20 < start + length <= 4 << 20)
 
     def test_the_letter_sets_are_the_recorded_ones(self):
         assets = ROOT / "ui/graphics/assets"

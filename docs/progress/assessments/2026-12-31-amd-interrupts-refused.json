@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "cb5e696c86f61d107815a3507c26232d135b4b73",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "claude/small-rests",
+  "task": "Show that an AMD IOMMU refuses the interrupts of the disk (issue 1857)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A trial in an emulator shows that the entry of the disk refuses an ordinary interrupt, NMI, INIT and one of the old controller on AMD, and it fails when the kernel leaves the refusal out. The kernel already refused them. An SMI and a physical computer are not covered, so no criterion changes."
+}

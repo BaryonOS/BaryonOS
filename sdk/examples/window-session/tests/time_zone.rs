@@ -101,6 +101,8 @@ fn a_reset_and_the_ends_of_the_calendar_keep_a_true_clock() {
     let mut shell = desktop(stored);
     shell.open(Page::Settings);
     click(&mut shell, UI.accessibility());
+    // First what would change, then the change.
+    click(&mut shell, UI.reset_settings());
     click(&mut shell, UI.reset_settings());
     let reset = answer(&mut shell, COMMITTED, None);
     assert_eq!(reset, proto::defaults().with_zone(Zone::Azores));

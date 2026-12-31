@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "e093e77dcb4085740cc38cf6b07e9a22f810d143",
+  "branch": "claude/small-rests",
+  "task": "Last OSDev class A records and cargo-nextest 0.9.155 (#283, #2416)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. 51 records without an established reuse right leave the active OSDev corpus, and the other 62 flagged records were read and stay. The coverage job uses the newest cargo-nextest. No product code changes and no criterion is accepted.",
+  "assessment_basis": "parent_commit"
+}

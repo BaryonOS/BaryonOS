@@ -38,6 +38,36 @@ pub fn name(place: u16) -> Option<&'static str> {
     table::PLACES.get(index(place)?).copied()
 }
 
+/// How many countries there are. Their numbers start at 0.
+pub const COUNTRIES: usize = table::COUNTRIES.len();
+
+/// The number of the country of a place; UTC has none.
+pub fn country(place: u16) -> Option<u8> {
+    let number = *table::COUNTRY_OF.get(index(place)?)?;
+    (usize::from(number) < COUNTRIES).then_some(number)
+}
+
+/// The ISO 3166 code of a country, and the place that comes first for it.
+pub fn country_entry(number: u8) -> Option<(&'static str, u16)> {
+    table::COUNTRIES.get(usize::from(number)).copied()
+}
+
+/// The names of all places and then the codes of all countries: the order of the texts
+/// that `tools/gen_place_names.py` writes.
+pub const NAMES: [&str; COUNT + COUNTRIES] = {
+    let mut names = [""; COUNT + COUNTRIES];
+    let mut at = 0;
+    while at < names.len() {
+        names[at] = if at < COUNT {
+            table::PLACES[at]
+        } else {
+            table::COUNTRIES[at - COUNT].0
+        };
+        at += 1;
+    }
+    names
+};
+
 /// Seconds to add to `unix` for the time on the clock at `place`.
 pub fn offset(place: u16, unix: i64) -> Option<i64> {
     let rule = &table::RULES[usize::from(*table::RULE_OF.get(index(place)?)?)];

@@ -136,7 +136,7 @@ const NO_APP: AppEvidence = AppEvidence {
 const RUN: usize = virtio_core::MAX_SECTORS as usize * 512;
 
 /// One disk of the broker. Lane 0 normally uses virtio at 00:05.0. The
-/// NVMe trial uses that slot for its controller or its root port. Lane 1
+/// recorded or chosen NVMe disk takes its place. Lane 1
 /// holds the read-only copy of the installation medium or the test archive.
 ///
 /// K5 (S09 destination specification 2.7 and 4.3; owner decision O4 (a) of

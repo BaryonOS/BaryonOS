@@ -2,9 +2,12 @@
 
 This directory holds the text of the native interface: the English source and
 its translations. `ui/graphics/src/labels.rs` holds the English and the Dutch
-text, generated from these files; both are in every image. An image with the
-settings service also holds one file with the 23 translations and their
-letters, which `tools/language_resource.py` makes from this directory.
+text, generated from these files; both are in every image. The names of places and
+countries in `places.tsv` are not translations of this project: they come from the
+Unicode CLDR through `tools/gen_place_names.py`, under
+[Unicode-3.0](LICENSE-Unicode-3.0.txt). An image with the
+settings service also holds one file with the 23 translations, their
+letters and the names of places, which `tools/language_resource.py` makes from this directory.
 
 ## Current state
 

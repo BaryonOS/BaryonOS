@@ -6,6 +6,7 @@
 pub mod acs;
 pub mod bridge;
 pub mod route;
+pub mod storage;
 pub mod windows;
 
 pub use driver_core::PciAddress;

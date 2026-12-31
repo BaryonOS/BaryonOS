@@ -386,6 +386,12 @@ catalog! {
     reset_settings: "Restore defaults", "Standaard herstellen";
     undo_reset: "Undo reset", "Herstel ongedaan maken";
     undo_change: "Undo last change", "Laatste wijziging ongedaan maken";
+    reset_lead: "Your language and time zone stay. Leave out what should stay as it is too.", "Je taal en tijdzone blijven. Laat weg wat ook moet blijven zoals het is.";
+    reset_becomes: "{now}, becomes {new}", "{now}, wordt {new}";
+    reset_stays: "{now}, stays", "{now}, blijft";
+    reset_some: "Restore {chosen} of {all}", "{chosen} van {all} herstellen";
+    reset_none: "Choose at least one setting.", "Kies minstens één instelling.";
+    reduce_stopped: "Reduce motion · No animations", "Beweging verminderen · Geen animaties";
     settings_already_default: "Defaults already in use.", "Standaardwaarden al actief.";
     settings_reset: "Defaults restored.", "Standaardwaarden hersteld.";
     settings_restored: "Previous settings restored.", "Vorige instellingen hersteld.";
@@ -1080,6 +1086,12 @@ pub fn set_language(tag: Option<&str>) -> bool {
     };
     let index = index.unwrap_or(OWN);
     LANGUAGE.swap(index, Ordering::Relaxed) != index
+}
+
+/// The names of places in the language `tag` for the names in `list`, or the local ones for
+/// `local`. This checks the whole part, so keep the answer while a page needs it.
+pub fn place_names(tag: &str, list: MessageList) -> Option<Words<'static>> {
+    FILE.get()?.places(tag, list).ok()
 }
 
 /// The number of a language of the file, after its letters are in use.

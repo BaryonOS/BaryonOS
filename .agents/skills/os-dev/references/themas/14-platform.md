@@ -5,7 +5,6 @@ Platform tables and firmware descriptions are grouped here: ACPI, AML, relevant 
 ## Selected entry points
 
 - [AML](../corpus/wiki-08.md#w003184) [W003184] · revision 30224 · 2026-03-16T14:52:15Z
-- [XSDT](../corpus/wiki-08.md#w003319) [W003319] · revision 30273 · 2026-03-16T17:51:03Z
 - [MADT](../corpus/wiki-08.md#w003259) [W003259] · revision 29938 · 2026-01-28T14:45:54Z
 - [Devicetree](../corpus/wiki-13.md#w004422) [W004422] · revision 30825 · 2026-06-29T19:22:14Z
 
@@ -26,4 +25,3 @@ The selection below was generated automatically from page titles and categories;
 - [SSDT](../corpus/wiki-07.md#w003108) [W003108]
 - [UACPI](../corpus/wiki-14.md#w004861) [W004861]
 - [WAET](../corpus/wiki-14.md#w004807) [W004807]
-- [XSDT](../corpus/wiki-08.md#w003319) [W003319]

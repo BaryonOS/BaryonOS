@@ -23,7 +23,7 @@ use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZ
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
 #[cfg(not(feature = "smp-handoff"))]
-use boot_protocol::medium::Medium;
+use boot_protocol::{medium::Medium, recovery::Reason};
 use boot_protocol::{boot_disk::BootDisk, install::Install, session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
@@ -517,6 +517,9 @@ pub struct Loaded {
     /// Bytes of the image.
     pub length: usize,
     pub trial: Option<TrialHandoff>,
+    /// Why this is a recovery start; `None` in every other start.
+    #[cfg(not(feature = "smp-handoff"))]
+    pub recovery: Option<Reason>,
     /// Its name in the session record.
     pub image: u64,
     /// Only from the product path.
@@ -543,6 +546,8 @@ extern "efiapi" fn trampoline(context: *mut Context) {
             image,
             disk: None,
             install: None,
+            #[cfg(not(feature = "smp-handoff"))]
+            recovery: None,
             #[cfg(not(feature = "smp-handoff"))]
             medium: None,
         });
@@ -946,6 +951,7 @@ fn product(
         }
         let mut length = 0;
         let mut trial = None;
+        let mut reason = None;
         let mut id = 0;
         if let Outcome::Handover(Handover {
             slot, mode, ..
@@ -978,11 +984,21 @@ fn product(
                     if from_recovery {
                         report_recovery(slot, reject, &mut recovery_printed);
                     } else {
+                        found[usize::from(slot)] = Err(reject);
                         report(slot, reject, &mut printed);
                     }
                     continue;
                 }
             }
+            reason = from_recovery.then(|| {
+                if found.iter().all(|slot| slot.is_err()) {
+                    Reason::Damaged
+                } else if asked.is_some() {
+                    Reason::Requested
+                } else {
+                    Reason::Other
+                }
+            });
             if core::mem::take(&mut retire_open) {
                 retire(&store, recovery.get_or_insert([None; 2]), uefi_floor, scratch);
             }
@@ -1073,6 +1089,7 @@ fn product(
         return Ok(Loaded {
             length,
             trial,
+            recovery: reason,
             image: id,
             disk: Some(disk),
             install: None,
