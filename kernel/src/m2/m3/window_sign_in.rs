@@ -231,9 +231,10 @@ fn obey(s: &mut State) {
         return;
     }
     if mark[0] != b'T'
-        || !matches!(number & 255, 1..=11)
+        || !matches!(number & 255, 1..=12)
         || !alive(s, AUTH_SLOT)
         || op != 0 && !(busy && op == last)
+        || number == 12 && !alive(s, ASSIST_SLOT)
         || number & 255 == 8
             && m4::engine().endpoint_queue_ready(
                 s.processes[AUTH_SLOT].pid,
@@ -258,7 +259,7 @@ fn obey(s: &mut State) {
     if number & 255 == 10 {
         return super::super::m5::recovery_request::probe(s, COMP, AUTH_SLOT);
     }
-    if number & 255 >= 6 {
+    if matches!(number & 255, 6..=8 | 11) {
         serial::write(b"WINDOW:SIGN_IN:CUT\n");
         loop {
             // SAFETY: IF=0 for good: no process and no device handler runs any more.
@@ -268,6 +269,7 @@ fn obey(s: &mut State) {
     let (slot, line) = match number & 255 {
         4 => (settings::SLOT, b"WINDOW:SIGN_IN:STORE_ENDED\n".as_slice()),
         5 => (COMP, b"WINDOW:SIGN_IN:SCREEN_ENDED\n".as_slice()),
+        12 => (ASSIST_SLOT, b"WINDOW:READER:ENDED\n".as_slice()),
         _ => (AUTH_SLOT, b"WINDOW:SIGN_IN:AUTH_ENDED\n".as_slice()),
     };
     serial::write(line);

@@ -47,7 +47,7 @@ DENIED, THROTTLED, LOCKED, UNAVAILABLE = 1, 2, 3, 4  # statuses there, without t
 TRIAL_START, NO_TPM, TPM_SILENT, NOT_APPROVED, TPM_LOCKOUT, DISK, NO_RANDOM, NEWER = 1, 2, 3, 4, 5, 7, 8, 9  # `Cause` there
 WRITTEN = 4 + 256  # `OP_WRITE` in sdk/examples/settings-volume/src/records.rs, with the last part of the records
 DEFINE_EPOCH = 4  # `Op::DefineEpoch` in drivers/tpm-crb/src/o2.rs
-END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, NO_PAGE, ASK, CUT_ASKING = range(1, 12)  # orders to the kernel; with 256 * operation: while AUTH handles that request
+END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, NO_PAGE, ASK, CUT_ASKING, READER_END = range(1, 13)  # orders to the kernel; with 256 * operation: while AUTH handles that request
 # Two of the 16 pages stay free.
 STACK = 56 << 10
 SECRET, WRONG = "public test words 1", "public test words 2"  # TEST passwords of this runner only
@@ -143,6 +143,17 @@ class Person(net.RelinkFault):
             # On the page before the desktop it can be busy for longer.
             yield lambda: self.page == DESKTOP or self.page == AUTH and self.waited(15)
         self.note("desktop")
+        yield from self.reader(1)
+
+    def reader(self, count):
+        """The process that reads the screen runs only in an open session (window_reader.rs)."""
+        def running():
+            return (self.serial.count(b"WINDOW:READER:STARTED")
+                    - self.serial.count(b"WINDOW:READER:ENDED"))
+        yield lambda: running() == count or self.waited(5)
+        if running() != count:
+            raise RuntimeError(f"{running()} screen readers instead of {count}")
+        self.note(f"screen readers: {count}")
 
 
 class First(Person):
@@ -263,6 +274,7 @@ class Second(First):
         self.press("meta_l", "l")
         yield self.at(LOCK)
         self.note("locked")
+        yield from self.reader(0)
         yield from self.form()
         self.type(SECRET)
         self.press("ret")
@@ -272,6 +284,7 @@ class Second(First):
         if self.page == DESKTOP or b"WINDOW:SIGN_IN:LATE_SESSION_REFUSED" not in self.serial:
             raise RuntimeError("the kernel opened a session of a sign-in from before a lock")
         self.note("sign-in from before a lock refused")
+        yield from self.reader(0)
         if self.page != AUTH:
             yield from self.form()
         yield from self.enter()
@@ -457,11 +470,25 @@ class EndedOpen(Look):
         self.order(END)
         yield self.ended(2)
         yield from self.look("AUTH ended with an open session")
+        yield from self.reader(0)
         self.gone(SECRET)
         yield from self.form()
         yield from self.enter()
         yield lambda: self.waited(2)
         self.gone(SECRET)
+
+
+class ReaderEnded(Look, Second):
+    """The reader of the screen faults: the desktop goes on without it, and the next sign-in starts another."""
+    def steps(self):
+        yield from self.form()
+        yield from self.enter()
+        self.order(READER_END)
+        yield from self.reader(0)
+        yield from self.look("the reader of the screen ended", 5)
+        if self.page != DESKTOP:
+            raise RuntimeError("the desktop went away with the reader of the screen")
+        yield from self.again()
 
 
 class ScreenEnded(Look):
@@ -878,6 +905,7 @@ CASES = {
     "store-ended": (StoreEnded, After),
     "ended-open": (First, EndedOpen),
     "screen-ended": (First, ScreenEnded),
+    "reader-ended": (First, ReaderEnded),
     "lock-during": (First, Raised),
     "types-on": (First, TypesOn),
     "cut-making": (CutMaking, After),

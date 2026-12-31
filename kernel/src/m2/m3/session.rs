@@ -166,6 +166,10 @@ pub(super) fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6
     #[cfg(feature = "native-sign-in")]
     if matches!(number, SESSION_OPEN | SESSION_SET_STATE | SESSION_RETIRE) {
         super::window_session::preferences::poll(state);
+        // Only init moves a session, and a reader never ends inside a call of its own.
+        if issuer_slot(state, slot) {
+            super::window_session::reader::follow(state);
+        }
     }
     count(slot, number, rax);
     #[cfg(feature = "test-window-session-assist")]

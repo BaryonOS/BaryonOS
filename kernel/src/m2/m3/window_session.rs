@@ -53,6 +53,9 @@ mod projects;
 #[cfg(feature = "native-window-session-qsim")]
 #[path = "window_qsim.rs"]
 mod qsim;
+#[cfg(feature = "native-sign-in")]
+#[path = "window_reader.rs"]
+pub(super) mod reader;
 #[path = "window_reopen.rs"]
 mod reopen;
 #[path = "window_retirement.rs"]
@@ -138,9 +141,13 @@ pub(super) const SLOTS: usize = BASE
     + cfg!(feature = "native-window-session-settings") as usize
     + cfg!(feature = "test-window-session-assist") as usize;
 /// U04 S3 TEST leaf (#1309): the resident ASSIST broker is the last slot, so
-/// its PID is the highest in the boot manifest. `usize::MAX` matches no slot.
+/// its PID is the highest in the boot manifest. Behind a sign-in it starts with
+/// the session, in the first slot after that manifest (window_reader.rs).
+/// `usize::MAX` matches no slot.
 const ASSIST_SLOT: usize = if cfg!(feature = "test-window-session-assist") {
     SLOTS - 1
+} else if cfg!(feature = "native-sign-in") {
+    SLOTS
 } else {
     usize::MAX
 };
@@ -1198,8 +1205,13 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
             .checked_add(parsed.pages + SPAWN_FRAME_MARGIN)
             .ok_or(-7)?;
     }
+    // These two end below, before their successors start.
+    let leaving = [SOURCE, POLICY]
+        .iter()
+        .filter(|role| s.processes[**role].status != Status::Dead)
+        .count();
     if s.free_count() < frames
-        || e.available_processes() < 3
+        || e.available_processes() + leaving < GROUP.len()
         || e.available_process_objects() < 1
         || e.available_endpoints() < GROUP_ENDPOINTS
         || e.available_nodes() < GROUP_NODES
@@ -1472,6 +1484,7 @@ fn survivable_fault(slot: usize) -> bool {
         return APP_ENDS_SURVIVABLE;
     }
     slot == COMP
+        || slot == ASSIST_SLOT && cfg!(feature = "native-sign-in")
         || services::survives(slot)
         || APP_ENDS_SURVIVABLE && (APPS.contains(&slot) || matches!(slot, SOURCE | POLICY))
 }
@@ -1773,7 +1786,10 @@ pub(super) fn poll(s: &mut State) {
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
     #[cfg(feature = "native-sign-in")]
-    preferences::poll(s);
+    {
+        preferences::poll(s);
+        reader::follow(s);
+    }
     end_apps(s);
     #[cfg(feature = "test-window-session-sign-in")]
     sign_in::poll(s);
@@ -2173,6 +2189,10 @@ fn other_exit(_s: &State, _slot: usize) {
     // TEST: AUTH ends during its last operation.
     #[cfg(feature = "test-window-session-auth-tpm")]
     if _slot == AUTH_SLOT && _s.last_event.code == 0 {
+        return;
+    }
+    #[cfg(feature = "native-sign-in")]
+    if _slot == ASSIST_SLOT {
         return;
     }
     require(services::survives(_slot), b"CRITICAL_SERVICE_EXIT")
