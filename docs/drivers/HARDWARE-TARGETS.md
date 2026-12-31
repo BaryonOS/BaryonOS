@@ -388,10 +388,10 @@ Common to every protocol:
   decided, and the loader is not yet bit-reproducible (B04), so a rebuild from
   a clean checkout can produce a different image hash. The other protocols'
   kernel features still have no image.
-- Outside the `native-hw-inventory` profile, every milestone-m2 terminal path
-  calls `exit()` in `kernel/src/serial.rs`, which writes QEMU's `isa-debug-exit`
-  port `0xF4`. That port is undefined on physical PCs; each such profile first
-  needs a halt-based terminal path, as `native-hw-inventory` has since H06-T5.
+- The loader and the kernel write QEMU's `isa-debug-exit` port `0xF4` at the end only when
+  the processor names a hypervisor (CPUID leaf 1, ECX bit 31). On a physical PC that port is
+  undefined, so there they restart or halt. Without a hypervisor a serial port that never gets
+  ready ends only the serial output, because a PC need not have one.
 - Forbidden: firmware flashing, saving firmware settings, `BootOrder` or other
   persistent UEFI variable changes, Secure Boot key or state changes, internal
   disk access, and personal data. Boot only through the firmware one-time boot
