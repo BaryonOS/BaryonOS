@@ -172,10 +172,12 @@ class Log(unittest.TestCase):
 
     def test_a_round_is_checked_before_it_is_left_out(self):
         for bad in (b"WINDOW:FAULT_SLOT:7\r\n", Apps.END):
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
+            with self.subTest(bad=bad):
+                self.setUp()
                 self.one_round()
                 self.log += bad
-                self.session.forget()
+                with self.assertRaises(ValueError):
+                    self.session.forget()
 
 
 class Starts(unittest.TestCase):
