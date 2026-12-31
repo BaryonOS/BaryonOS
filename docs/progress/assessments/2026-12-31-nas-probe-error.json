@@ -1,9 +1,9 @@
 {
   "date": "2026-12-31",
-  "source_commit": "4b5a4a573cbd0df61b7930459f65e8ef5a5f1878",
-  "branch": "claude/project-thread-le7mmq",
+  "source_commit": "d25e526d41d8ce8f2fe8bd43085fcff6a775ab78",
+  "branch": "claude/nas-probe-error",
   "task": "Keep the error behind a failed NAS probe start (issue 1271)",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The NAS probe names the NAS error behind startup steps 4 and 12, and the archived NAS output keeps the block timeout counters. Diagnostics only: no deadline, retry, acceptance rule or product profile changes. The cause of the rare failures stays open.",
+  "summary": "49/100 unchanged. The NAS probe names the NAS error behind startup steps 4, 11 and 12, and the archived NAS output keeps the block timeout counters. Diagnostics only: no deadline, retry, acceptance rule or product profile changes. The cause of the rare failures stays open.",
   "assessment_basis": "parent_commit"
 }
