@@ -57,7 +57,7 @@ CASES = {
     "plain": dict(cpu="qemu64,vendor=AuthenticAMD,-hypervisor", vendor="AuthenticAMD", hypervisor="0",
                   # QEMU has no ownership register.
                   devices=["-device", "qemu-xhci,addr=0x9"], dmar="HWINV:ACPI:DMAR=ABSENT:DRHD=0", tpm="HWINV:ACPI:TPM2=ABSENT", interrupts="HWINV:ACPI:INTERRUPTS=NO_UNIT",
-                  details=(r"IOMMU:00:01\.0:TABLE", r"BAR:00:01\.0:0:.*", r"LEGACY:00:09\.0:ABSENT"),
+                  details=(r"IOMMU:00:01\.0:TABLE", r"BAR:00:01\.0:0:.*", r"LEGACY:00:09\.0:(?:ABSENT|UNCLEAR)"),
                   acpi="ACPI:UNAVAILABLE:NO_DMAR"),
     # One VT-d unit, hypervisor bit set, Intel vendor string, and an xHCI
     # function behind a PCIe root port (bus 1, bridge header type 1).
@@ -169,6 +169,11 @@ def evaluate(text: str, case: str, qmp_pci: set | None, alive_at_pass: bool) -> 
     checks["interrupts_match_configuration"] = block[5] == spec["interrupts"]
     checks["details_match_configuration"] = all(
         sum(re.fullmatch("HWINV:" + wanted, line) is not None for line in block) == 1 for wanted in spec["details"])
+    # Some firmware leaves the memory decoding of the USB controller off; then the kernel must not read it.
+    decoding = {line[10:17] for line in block if line.startswith("HWINV:CFG:") and int(line[-1], 16) & 2}
+    checks["usb_registers_read_only_when_decoded"] = all(
+        line.endswith(":UNCLEAR") == (line[13:15] != "00" or line[13:20] not in decoding)
+        for line in block if line.startswith("HWINV:LEGACY:"))
     checks["log_binding"] = pci_log_problem(lines, inventory["pci"], required=True) is None
     ours = {(f["address"], f["vendor"], f["device"], f["class"], f["subclass"]) for f in inventory["pci"]}
     checks["pci_equals_qmp_query_pci"] = qmp_pci is not None and ours == qmp_pci
