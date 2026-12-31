@@ -333,6 +333,11 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_volume_newer": {
+   "text": "En nyare version av Baryon OS har skrivit på den här disken. Inget ändrades.",
+   "source": "c1dc77c8",
+   "status": "ai-verified"
+  },
   "fs_no_disk": {
    "text": "Ingen disk hittades. Filer kan inte öppna eller spara dokument.",
    "source": "0ad1d53b",
@@ -521,6 +526,11 @@
   "fs_foreign_device_compact": {
    "text": "Disken är inte tom. Inget ändrat.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer_compact": {
+   "text": "Nyare version. Inget ändrat.",
+   "source": "cc3ea89f",
    "status": "ai-verified"
   },
   "fs_no_disk_compact": {
@@ -1763,6 +1773,16 @@
    "source": "7add5e31",
    "status": "ai-verified"
   },
+  "system_damaged": {
+   "text": "Baryon OS är skadat",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "Det här är återställningskopian. Du kan inte logga in här. Den här starten ändrade inte dina filer. Starta om för att försöka igen. Den här versionen kan inte reparera sig själv än.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Utloggad",
    "source": "80c6e7ca",
@@ -1803,6 +1823,11 @@
    "source": "99127ce0",
    "status": "ai-verified"
   },
+  "sign_in_newer": {
+   "text": "En nyare version av Baryon OS skrev inloggningsuppgifterna. Inget ändrades.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
   "setup_after_restart": {
    "text": "En uppdatering provas. Starta om och skapa sedan din profil.",
    "source": "44f6442c",
@@ -1811,6 +1836,11 @@
   "drive_silent": {
    "text": "Disken svarar inte.",
    "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "Datorn ger inga säkra slumptal. Försök igen eller starta om.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -2971,6 +3001,26 @@
   "guest_warning": {
    "text": "VM-förhandsvisning · Skärmkontroller skyddar inte något konto",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept": {
+   "text": "Inget behålls när du har stängt av",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Behålls tills du stänger av.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Tills du stänger av",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Inget behålls",
+   "source": "8204768d",
    "status": "ai-verified"
   },
   "sign_in_warning": {

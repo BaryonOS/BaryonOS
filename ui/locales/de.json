@@ -333,6 +333,11 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_volume_newer": {
+   "text": "Eine neuere Version von Baryon OS hat diesen Datenträger beschrieben. Nichts geändert.",
+   "source": "c1dc77c8",
+   "status": "ai-verified"
+  },
   "fs_no_disk": {
    "text": "Kein Datenträger gefunden. Die App Dateien kann keine Dokumente öffnen oder speichern.",
    "source": "0ad1d53b",
@@ -521,6 +526,11 @@
   "fs_foreign_device_compact": {
    "text": "Datenträger nicht leer. Unverändert.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer_compact": {
+   "text": "Neuere Version. Nichts geändert.",
+   "source": "cc3ea89f",
    "status": "ai-verified"
   },
   "fs_no_disk_compact": {
@@ -1763,6 +1773,16 @@
    "source": "7add5e31",
    "status": "ai-verified"
   },
+  "system_damaged": {
+   "text": "Baryon OS ist beschädigt",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "Das ist die Wiederherstellungskopie. Anmelden geht hier nicht. Dieser Start hat deine Dateien nicht verändert. Starte neu für einen neuen Versuch. Diese Version kann sich noch nicht selbst reparieren.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Abgemeldet",
    "source": "80c6e7ca",
@@ -1803,6 +1823,11 @@
    "source": "99127ce0",
    "status": "ai-verified"
   },
+  "sign_in_newer": {
+   "text": "Anmeldedaten von einer neueren Version von Baryon OS. Nichts geändert.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
   "setup_after_restart": {
    "text": "Ein Update wird erprobt. Starte neu und erstelle dann dein Profil.",
    "source": "44f6442c",
@@ -1811,6 +1836,11 @@
   "drive_silent": {
    "text": "Der Datenträger reagiert nicht.",
    "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "Keine sicheren Zufallszahlen verfügbar. Versuch es erneut oder starte neu.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -2971,6 +3001,26 @@
   "guest_warning": {
    "text": "VM-Vorschau · Bildschirmsteuerung schützt kein Konto",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept": {
+   "text": "Nach dem Ausschalten bleibt nichts erhalten",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Bleibt bis zum Ausschalten erhalten.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Bis zum Ausschalten",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Nichts bleibt",
+   "source": "8204768d",
    "status": "ai-verified"
   },
   "sign_in_warning": {

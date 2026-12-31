@@ -333,6 +333,11 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_volume_newer": {
+   "text": "Uma versão mais recente do Baryon OS escreveu neste disco. Nada foi alterado.",
+   "source": "c1dc77c8",
+   "status": "ai-verified"
+  },
   "fs_no_disk": {
    "text": "Nenhum disco encontrado. A app Ficheiros não pode abrir nem guardar documentos.",
    "source": "0ad1d53b",
@@ -521,6 +526,11 @@
   "fs_foreign_device_compact": {
    "text": "Disco não vazio. Nada alterado.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer_compact": {
+   "text": "Versão mais recente. Nada alterado.",
+   "source": "cc3ea89f",
    "status": "ai-verified"
   },
   "fs_no_disk_compact": {
@@ -1763,6 +1773,16 @@
    "source": "7add5e31",
    "status": "ai-verified"
   },
+  "system_damaged": {
+   "text": "O Baryon OS está danificado",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "Esta é a cópia de recuperação. Não pode iniciar sessão aqui. Este arranque não alterou os seus ficheiros. Reinicie para tentar novamente. Esta versão ainda não consegue reparar-se a si própria.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Sessão terminada",
    "source": "80c6e7ca",
@@ -1803,6 +1823,11 @@
    "source": "99127ce0",
    "status": "ai-verified"
   },
+  "sign_in_newer": {
+   "text": "Dados de início de sessão de um Baryon OS mais recente. Nada foi alterado.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
   "setup_after_restart": {
    "text": "Está a ser testada uma atualização. Reinicie e depois crie o seu perfil.",
    "source": "44f6442c",
@@ -1811,6 +1836,11 @@
   "drive_silent": {
    "text": "O disco não responde.",
    "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "Sem números aleatórios seguros. Tente novamente ou reinicie o computador.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -2971,6 +3001,26 @@
   "guest_warning": {
    "text": "Pré-visualização em VM · Os controlos do ecrã não protegem uma conta",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept": {
+   "text": "Nada é mantido depois de encerrar",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Mantido até encerrar.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Até encerrar",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Nada é mantido",
+   "source": "8204768d",
    "status": "ai-verified"
   },
   "sign_in_warning": {

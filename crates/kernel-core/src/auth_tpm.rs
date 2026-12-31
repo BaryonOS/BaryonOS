@@ -83,16 +83,27 @@ pub const fn enrols(number: u64) -> bool {
     matches!(number, 2 | 3 | 4 | 7)
 }
 
-#[derive(Default)]
+/// The one of them that a recovery start has too: it seals the same `U` under a new
+/// password. The others make or remove a key or an index.
+const fn renews(number: u64) -> bool {
+    number == 7
+}
+
 pub struct AuthTpm {
+    /// This kernel is a recovery environment.
+    recovery: bool,
+    /// The TPM said that this start is of the kind that this kernel is for.
+    fits: Option<bool>,
     enroller: Option<u64>,
     operation: Option<Operation>,
     polled: Option<u64>,
 }
 
 impl AuthTpm {
-    pub const fn new() -> Self {
+    pub const fn new(recovery: bool) -> Self {
         Self {
+            recovery,
+            fits: None,
             enroller: None,
             operation: None,
             polled: None,
@@ -103,6 +114,19 @@ impl AuthTpm {
     /// launch without it takes the right from the earlier instance.
     pub fn launched(&mut self, pid: u64, enrol: bool) {
         self.enroller = enrol.then_some(pid);
+    }
+
+    /// Nobody asked the TPM yet which start this is, or it did not answer. No command of
+    /// AUTH goes out before the kernel has read it.
+    pub fn start_unknown(&self) -> bool {
+        self.fits.is_none()
+    }
+
+    /// What PCR 13 says of this start, read by the kernel. Only a recovery environment in a
+    /// recovery start has the call, and only another kernel in another start. It is final:
+    /// no process can extend PCR 13, and an extend never leads back.
+    pub fn start_known(&mut self, recovery_start: bool) -> bool {
+        *self.fits.get_or_insert(recovery_start == self.recovery)
     }
 
     /// The whole call. `holder` is the calling process if it is the AUTH
@@ -134,7 +158,13 @@ impl AuthTpm {
             return Err(Denied::Invalid);
         };
         let lengths = lengths.ok_or(Denied::Invalid)?;
-        if enrols(number) && self.enroller != Some(holder.pid) {
+        let refused = self.recovery && !renews(number);
+        if enrols(number) && (self.enroller != Some(holder.pid) || refused) {
+            return Err(Denied::Access);
+        }
+        let runs = matches!(self.stage(), Some(Stage::Queued | Stage::Running));
+        if self.fits == Some(false) && !runs {
+            self.operation = None;
             return Err(Denied::Access);
         }
         let expected = if phase == 0 {
@@ -276,7 +306,7 @@ mod tests {
             let mut signal = AuthSignal::new(SLOT);
             signal.launched(KEY_SLOT, 2);
             signal.launched(SLOT, AUTH.pid);
-            let mut tpm = AuthTpm::new();
+            let mut tpm = AuthTpm::new(false);
             tpm.launched(AUTH.pid, enrol);
             Self {
                 signal,
@@ -512,6 +542,48 @@ mod tests {
     }
 
     #[test]
+    fn a_recovery_environment_makes_no_account() {
+        let mut m = Machine::new(true);
+        m.tpm = AuthTpm::new(true);
+        m.tpm.launched(AUTH.pid, true);
+        let lengths = Some(Lengths {
+            request: 0,
+            reply: 0,
+        });
+        let holder = m.signal.held_by(AUTH);
+        for number in 1..=10 {
+            let args = [number, 4096, 0, 0, 0, 0];
+            let made = matches!(number, 2..=4);
+            let expected = if made { Denied::Access as i64 } else { 0 };
+            assert_eq!(m.tpm.call(holder, args, lengths, 0, |_| Ok(())), expected);
+            m.tpm.operation = None;
+        }
+    }
+
+    /// Both kernels, in both kinds of start: only the one that fits keeps the call.
+    #[test]
+    fn a_kernel_has_the_tpm_only_in_its_own_kind_of_start() {
+        for (kernel, start) in [(false, false), (false, true), (true, false), (true, true)] {
+            let mut m = Machine::new(false);
+            m.tpm = AuthTpm::new(kernel);
+            assert!(m.tpm.start_unknown());
+            assert_eq!(m.submit(0), 0, "asked before the first command goes out");
+            m.tpm.begin();
+            assert_eq!(m.tpm.start_known(start), kernel == start);
+            assert!(!m.tpm.start_unknown());
+            if kernel != start {
+                m.tpm.finish(Outcome::Unavailable);
+                assert_eq!(m.collect(AUTH, 1), Denied::Access as i64);
+                let copies = m.copies.len();
+                assert_eq!(m.submit(2), Denied::Access as i64);
+                assert_eq!(m.copies.len(), copies, "nothing of the request is read");
+            }
+            // A later reading does not change it.
+            assert_eq!(m.tpm.start_known(!start), kernel == start);
+        }
+    }
+
+    #[test]
     fn the_deadline_ends_every_stage() {
         for stage in 0..4 {
             let mut m = Machine::new(false);
@@ -555,7 +627,7 @@ mod tests {
 
     #[test]
     fn the_tpm_is_looked_at_once_per_tick() {
-        let mut tpm = AuthTpm::new();
+        let mut tpm = AuthTpm::new(false);
         let looks = [0, 0, 0, 1, 1, 3].map(|now| tpm.due(now));
         assert_eq!(looks, [true, false, false, true, false, true]);
     }
