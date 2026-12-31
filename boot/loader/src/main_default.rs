@@ -631,6 +631,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     let signed::Loaded {
         length: file_length,
         trial,
+        recovery,
         image: image_id,
         disk,
         install,
@@ -724,6 +725,15 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         // extension at offset 352, clear of every other one (checked there).
         unsafe {
             ((info_address + TRIAL_OFFSET) as *mut [u8; TRIAL_SIZE]).write(trial.to_bytes());
+        }
+    }
+    #[cfg(feature = "signed-boot-test")]
+    if let Some(reason) = recovery {
+        use boot_protocol::recovery::{RECOVERY_OFFSET, RECOVERY_SIZE};
+        // SAFETY: The zeroed, retained BootInfo page has room for this record after
+        // every other one (checked there).
+        unsafe {
+            ((info_address + RECOVERY_OFFSET) as *mut [u8; RECOVERY_SIZE]).write(reason.to_bytes());
         }
     }
     #[cfg(feature = "signed-boot-test")]

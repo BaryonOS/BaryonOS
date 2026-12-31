@@ -137,6 +137,7 @@ pub fn start(
     Ok(Loaded {
         length,
         trial: None,
+        recovery: None,
         image: image_name(&installer.image_sha256, true),
         disk: Some(disk),
         install: Some(Install(token.map_err(|reason| reason as u64))),
