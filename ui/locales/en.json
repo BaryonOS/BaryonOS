@@ -1099,7 +1099,7 @@
    "text": "Pick a profile on this device."
   },
   "guest_no_keys": {
-   "text": "Public VM guest · no personal keys",
+   "text": "Guest · no personal keys",
    "critical": true
   },
   "local_profile": {

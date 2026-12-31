@@ -1629,9 +1629,9 @@
    "status": "ai-verified"
   },
   "guest_no_keys": {
-   "text": "Openbare VM-gast · geen persoonlijke sleutels",
-   "source": "23a5584e",
-   "status": "ai-verified"
+   "text": "Gast · geen persoonlijke sleutels",
+   "source": "9792829a",
+   "status": "machine-translated"
   },
   "local_profile": {
    "text": "Lokaal profiel op dit apparaat",

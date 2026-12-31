@@ -334,7 +334,7 @@ catalog! {
     sign_in: "Sign in", "Aanmelden";
     session: "Session", "Sessie";
     pick_local_profile: "Pick a profile on this device.", "Kies een profiel op dit apparaat.";
-    guest_no_keys: "Public VM guest · no personal keys", "Openbare VM-gast · geen persoonlijke sleutels";
+    guest_no_keys: "Guest · no personal keys", "Guest · no personal keys";
     local_profile: "Local profile on this device", "Lokaal profiel op dit apparaat";
     no_account_service: "No account service yet. Do not enter a password.", "Nog geen accountdienst. Voer geen wachtwoord in.";
     public_session: "Session without an account", "Sessie zonder account";
