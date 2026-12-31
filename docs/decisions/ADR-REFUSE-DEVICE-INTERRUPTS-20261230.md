@@ -19,7 +19,7 @@ The kernel polls every device and gives no device an interrupt, so refusing all 
 5. **Every other failure keeps the devices closed.** That covers a table, queue, command or readback that fails on a unit that does offer remapping. It also covers a unit that the firmware left in use, with translation, remapping, the queue or the old form on: the kernel does not take it over, as today.
 6. **A refused interrupt is a fault of its sender.** The device loses its access to memory, as after an access outside its pages. Without a known sender no other device is blamed. There is one exception: when the fault log of the unit overflows or a record in it cannot be read, that fault can have been of any device, so every contained device loses its access.
 7. **It must stay on.** The regular check of the unit covers this bit as well as translation, and that the old form is still off.
-8. **A device of ours starts with its own interrupts off.** The interrupt line, MSI and MSI-X are turned off and read back as off before the device gets access to memory. A sound controller then sends nothing that item 6 would count against it.
+8. **A device of ours starts with its own interrupts off.** The interrupt line, MSI and MSI-X are turned off and read back as off before the device gets access to memory. A healthy controller then sends nothing that item 6 would count against it.
 
 ## Conditions before it lands
 
