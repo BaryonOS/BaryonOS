@@ -312,6 +312,10 @@ fn records_round_trip_at_their_largest_and_fit_one_kib() {
     assert_eq!(State::decode(&bytes), Ok(s));
     let seal_bytes = encoded(|o| b.encode(o));
     assert_eq!(Seal::decode(&seal_bytes), Ok(b));
+    // `O2SEAL02` held `U` without a mask.
+    let mut bare = seal_bytes.clone();
+    bare[7] = b'2';
+    assert_eq!(Seal::decode(&bare), Err(O2Error::Format));
     let appr_bytes = encoded(|o| a.encode(o));
     assert_eq!(Approvals::decode(&appr_bytes), Ok(a));
     assert_eq!(appr_bytes.len(), 9 + 6 * 109);
@@ -1169,18 +1173,20 @@ fn a_packed_side_refuses_every_altered_header_field_and_trailing_byte() {
     let set = largest_set(5, 77);
     let bytes = packed(&set);
     let refused = |data: &[u8]| assert_eq!(unpack(data), Err(O2Error::Format));
-    // Bit 1 makes version 0 of the current one.
+    // Bit 1 makes version 1 of the current one.
     for at in 0..7 {
         let mut altered = bytes.clone();
         altered[at] ^= 2;
         refused(&altered);
     }
-    // The version before, with a P-256 key in its records.
-    let mut older = bytes.clone();
-    older[6] = 1;
-    refused(&older);
+    // The versions before: with a P-256 key in the records, and with `U` sealed bare.
+    for version in [1, 2] {
+        let mut older = bytes.clone();
+        older[6] = version;
+        refused(&older);
+    }
     // A newer version is told apart, whatever follows it.
-    for version in [3, 0x0101, u16::MAX] {
+    for version in [4, 0x0101, u16::MAX] {
         let mut newer = bytes.clone();
         newer[6..8].copy_from_slice(&version.to_le_bytes());
         newer[8..].fill(0xFF);

@@ -875,7 +875,7 @@ unchanged PCR 7, no operation pending, and a forgotten password.
 - **Still P-256:** the salted session. It is salted to the endorsement key, not to the SRK
   as the text above says. Someone who can break P-256 and record the traffic between the
   processor and a separate TPM chip can derive the session key. From an enrolment they
-  could read the authValues of the PAK and the sealed object, and from an enrolment or an
+  could read the authValues of the PAK, the EAO and the sealed object, and from an enrolment or an
   unlock they could test guesses of the user secret without the limit of the TPM. The HMAC key does not repair this. A virtual TPM has
   no such bus. Sign-in must not be called free of P-256 or quantum-safe.
 
@@ -884,15 +884,15 @@ unchanged PCR 7, no operation pending, and a forgotten password.
 
 - The sealed value is `U` XOR `HKDF-SHA-256(salt, IKM = user secret, info =
   "baryon-o2-seal-pad-v1" ‖ account id u64 LE)`, with the salt of the sealed object's
-  authValue. Every sealed object has a new salt, so no pad is used twice. A secret change or
-  a new enrolment on another TPM seals again with a new salt and pad.
+  authValue. Every sealed object has a new salt, so no pad is used twice. A secret change
+  and a new enrolment on another TPM, both not built yet, must draw a new salt too.
 - `U` stays the same random value. The recovery key, the PAK, the EAO and the data keys do
   not change, and the TPM still limits guesses for someone who has only the disk.
 - **Limit.** Someone who broke the session and has the disk can test guesses of the user
   secret at the speed of HKDF. A weak user secret falls. A slow derivation is a separate
   decision.
 - `O2SEAL03` replaces `O2SEAL02`, with the same layout. The earlier version was never
-  released: it is refused and not converted.
+  released: it is refused and not converted. The stored side gets version 3.
 
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
 decision (a fixed `PolicyOR` over PCR {7, 13} with `PolicyAuthValue`) without
