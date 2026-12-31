@@ -1135,9 +1135,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     /// This start installs: from here on there is no other page.
-    pub fn connect_installer(&mut self, height: u32, scale: u32) {
+    pub fn connect_installer(&mut self, width: u32, height: u32, scale: u32) {
         let mut installer = Installer::new();
         installer.set_fits(install::render::fits(height, scale));
+        install::render::paginate(&mut installer, width, height, scale);
         self.installer = Some(installer);
         self.wish = Some(install::Request::Look);
         self.open(Page::Installer);
@@ -8597,7 +8598,7 @@ mod profile_input_tests {
     #[test]
     fn a_start_that_installs_keeps_its_own_page() {
         let mut shell = entry();
-        shell.connect_installer(720, 1);
+        shell.connect_installer(1280, 720, 1);
         shell.broker.recovery_copy = true;
         assert!(!shell.show_recovery_copy());
         assert_eq!(shell.page(), Page::Installer);

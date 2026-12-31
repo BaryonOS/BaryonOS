@@ -2574,6 +2574,30 @@
    "context": "Installer",
    "critical": true
   },
+  "ins_licence": {
+   "text": "Licence",
+   "context": "Title in the installer; the number of the page follows"
+  },
+  "ins_licence_draft": {
+   "text": "This is a draft in English. The final text is not ready yet.",
+   "context": "Installer, above the text of the licence"
+  },
+  "ins_accept": {
+   "text": "Accept",
+   "context": "Button: agree to the licence"
+  },
+  "ins_decline": {
+   "text": "Decline and shut down",
+   "context": "Button: do not agree to the licence; nothing is installed"
+  },
+  "ins_page_later": {
+   "text": "Next page",
+   "context": "Button: the next page of the licence"
+  },
+  "ins_page_earlier": {
+   "text": "Previous page",
+   "context": "Button: the page of the licence before this one"
+  },
   "ins_place": {
    "text": "Where",
    "context": "Heading: the drive BaryonOS goes on"

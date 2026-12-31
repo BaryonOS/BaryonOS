@@ -26,7 +26,7 @@ impl Start {
         let mut scene = Box::new(Scene::new(D.0, D.1, D.2, [1, 2]).unwrap());
         // The order of `main`; init may never open the session of this start.
         scene.shell.hold();
-        scene.shell.connect_installer(D.1, D.2);
+        scene.shell.connect_installer(D.0, D.1, D.2);
         assert_eq!(scene.shell.page(), Page::Installer);
         let mut start = Self { scene, now: 1 };
         start.seen();
@@ -100,7 +100,12 @@ impl Start {
         let mut start = Self::new();
         assert!(matches!(start.wish(), Some(Request::Look)));
         start.offer();
-        for control in [Control::ChooseDrive, Control::Drive(0), Control::Install] {
+        for control in [
+            Control::ChooseDrive,
+            Control::Accept,
+            Control::Drive(0),
+            Control::Install,
+        ] {
             assert!(start.click(control).consumed);
             if control != Control::Install {
                 start.seen();
@@ -241,6 +246,8 @@ fn on_a_black_screen_nothing_counts() {
     let mut start = Start::new();
     start.offer();
     start.click(Control::ChooseDrive);
+    start.seen();
+    start.click(Control::Accept);
     start.seen();
     start.click(Control::Drive(0));
     let now = start.now;

@@ -1,6 +1,7 @@
 //! The installation on a small disk in memory: a power cut, a fault and an exchange
 //! of the disk at every request.
 use crate::{layout::*, *};
+use sha2::Digest;
 
 const CAPACITY: u64 = MIN_TARGET_SECTORS + 5;
 
@@ -232,6 +233,16 @@ fn an_installed_disk_holds_the_medium_and_an_empty_data_partition() {
     assert!(bytes == want);
     let data = DATA_AT as usize * SECTOR..(CAPACITY as usize - 33) * SECTOR;
     assert!(bytes[data].iter().all(|byte| *byte == 0));
+    // The licence is behind the 72 sectors of the store, and alone in the rest of its partition.
+    let record = &bytes[152 * SECTOR..160 * SECTOR];
+    assert_eq!(record[..32], *b"BARYON-LICENCE-10.1-draft\0\0\0\0\0\0\0");
+    assert_eq!(record[32..64], sha2::Sha256::digest(LICENCE)[..]);
+    assert!(record[64..].iter().all(|byte| *byte == 0));
+    assert!(bytes[34 * SECTOR..40 * SECTOR]
+        .iter()
+        .all(|byte| *byte == 0));
+    let version = format!("Version [{LICENCE_VERSION}]");
+    assert!(LICENCE.contains(&version));
 }
 
 #[test]
@@ -267,6 +278,25 @@ fn a_complete_disk_is_offered_again_only_while_it_never_ran() {
     ] {
         if !(FIRMWARE_AT as usize * SECTOR..data).contains(&at) {
             refused("changed", &|bytes| bytes[at] ^= 1);
+        }
+    }
+    // The licence that was accepted for the old copy may be another one, or none at all.
+    let licence = LICENCE_AT as usize * SECTOR;
+    for (from, fill) in [(16, 0x39), (0, 0)] {
+        let mut bytes = complete.clone();
+        bytes[licence + from..licence + 64].fill(fill);
+        assert_eq!(kind(&bytes, &mut newer()), Classification::Interrupted);
+        let mut disk = Disk::new(bytes);
+        run(&mut disk, 9, &mut usb(), |disk| disk.cuts = Some(vec![])).unwrap();
+        assert!(disk.bytes == installed(9));
+        for cut in disk.cuts.take().unwrap() {
+            assert_ne!(kind(&cut, &mut usb()), Classification::Unknown);
+            let table = [SECTOR, cut.len() - SECTOR]
+                .iter()
+                .any(|at| cut[*at..].starts_with(b"EFI PART"));
+            // The new table never stands on a disk without the new record.
+            let new = table && cut[SECTOR + 56..][..16] == disk.bytes[SECTOR + 56..][..16];
+            assert!(!new || cut[licence..][..SECTOR] == disk.bytes[licence..][..SECTOR]);
         }
     }
 
