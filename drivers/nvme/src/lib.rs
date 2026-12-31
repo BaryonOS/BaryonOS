@@ -40,6 +40,7 @@ const SECTOR_BYTES: usize = 512;
 // Identify Controller byte 77: MDTS zero imposes no limit. With CAP.MPSMIN
 // zero (required at start), the smallest nonzero MDTS is 2^1 * 4096 bytes.
 // Namespace metadata is excluded at identification.
+#[cfg(not(feature = "look-only"))]
 fn two_pages(operation: Operation) -> bool {
     matches!(
         operation,
@@ -74,6 +75,18 @@ pub struct Disk {
     pub write_cache: WriteCache,
     /// The disk refuses all writes; the driver sends none.
     pub write_protected: bool,
+}
+
+/// Limits that a controller gives itself.
+#[cfg(feature = "look-only")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// Longest wait for a start or a stop.
+    pub ready_ms: u64,
+    /// Longest wait for an orderly shutdown.
+    pub shutdown_ms: u64,
+    /// Largest transfer, as a power of two of 4 KiB. 0: no limit.
+    pub largest_transfer: u8,
 }
 
 /// Names of the disk, for a person who chooses one. Untrusted bytes: ASCII with
@@ -118,12 +131,22 @@ enum Step {
     Namespaces,
     Namespace,
     Cache,
+    #[cfg(not(feature = "look-only"))]
     QueueCount,
+    #[cfg(not(feature = "look-only"))]
     CreateCompletion,
+    #[cfg(not(feature = "look-only"))]
     CreateSubmission,
+    #[cfg(not(feature = "look-only"))]
     DeleteSubmission,
+    #[cfg(not(feature = "look-only"))]
     DeleteCompletion,
 }
+/// What follows once the disk said what it is.
+#[cfg(not(feature = "look-only"))]
+const AFTER_LOOK: Option<Step> = Some(Step::QueueCount);
+#[cfg(feature = "look-only")]
+const AFTER_LOOK: Option<Step> = None;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
     Disabling,
@@ -136,6 +159,7 @@ enum State {
     Reset,
     Closed,
 }
+#[cfg(not(feature = "look-only"))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Request {
     None,
@@ -143,6 +167,7 @@ enum Request {
     Published(Operation),
 }
 /// Progress of a request that covers a part of a larger sector of the disk.
+#[cfg(not(feature = "look-only"))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Part {
     /// First sector of 512 bytes that is not done.
@@ -190,6 +215,7 @@ impl Queue {
     }
 }
 const ADMIN: usize = 0;
+#[cfg(not(feature = "look-only"))]
 const IO: usize = 1;
 
 /// One disk.
@@ -208,15 +234,20 @@ pub struct Device<A: Access> {
     queues: [Queue; 2],
     next_identifier: u16,
     /// What an identity request waits for.
+    #[cfg(not(feature = "look-only"))]
     asked: Step,
     last_namespace: u32,
     namespace: u32,
     started: bool,
+    #[cfg(not(feature = "look-only"))]
     request: Request,
+    #[cfg(not(feature = "look-only"))]
     part: Part,
     disk: Disk,
     identity: Identity,
     fault: Option<Error>,
+    #[cfg(feature = "look-only")]
+    largest_transfer: u8,
 }
 
 impl<A: Access> Device<A> {
@@ -264,11 +295,14 @@ impl<A: Access> Device<A> {
                 Queue::new(1, QUEUE_ENTRIES.min(caps.queue_entries)),
             ],
             next_identifier: 0,
+            #[cfg(not(feature = "look-only"))]
             asked: Step::Controller,
             last_namespace: 0,
             namespace: 0,
             started: false,
+            #[cfg(not(feature = "look-only"))]
             request: Request::None,
+            #[cfg(not(feature = "look-only"))]
             part: Part {
                 next: 0,
                 merging: false,
@@ -284,6 +318,8 @@ impl<A: Access> Device<A> {
                 serial: [0; 20],
             },
             fault: None,
+            #[cfg(feature = "look-only")]
+            largest_transfer: 0,
         })
     }
 
@@ -306,6 +342,15 @@ impl<A: Access> Device<A> {
     pub fn identity(&self) -> Option<&Identity> {
         self.disk().map(|_| &self.identity)
     }
+    /// The limits that the controller gave itself, once the disk has started.
+    #[cfg(feature = "look-only")]
+    pub fn limits(&self) -> Option<Limits> {
+        self.started.then_some(Limits {
+            ready_ms: self.ready_ms,
+            shutdown_ms: self.shutdown_ms,
+            largest_transfer: self.largest_transfer,
+        })
+    }
     /// Number of the one namespace, once the disk has started; 0 before.
     pub fn namespace(&self) -> u32 {
         self.namespace
@@ -319,6 +364,10 @@ impl<A: Access> Device<A> {
     pub fn unchanged(&self) -> bool {
         self.state == State::Ready && self.healthy().is_ok()
     }
+}
+
+#[cfg(not(feature = "look-only"))]
+impl<A: Access> Device<A> {
     /// A request is with the controller.
     pub fn pending(&self) -> bool {
         matches!(self.request, Request::Published(_))
@@ -401,7 +450,7 @@ impl<A: Access> Device<A> {
             ),
         };
         if two_pages(operation) {
-            command.second = self.access.physical(Page::ReadTail);
+            command = command.with_second(self.access.physical(Page::ReadTail));
         }
         self.issue(IO, command);
         Ok(())
@@ -486,10 +535,39 @@ impl<A: Access> Device<A> {
             result => result,
         }
     }
+}
 
+impl<A: Access> Device<A> {
+    /// The disk became ready and gets the questions.
+    #[cfg(feature = "look-only")]
+    pub fn asking(&self) -> bool {
+        matches!(self.state, State::Admin(_))
+    }
+    /// Tells the controller that the power goes off, also when it left a question unanswered: it
+    /// has no other work. [`Self::poll_shutdown`] says when it is done.
+    #[cfg(feature = "look-only")]
+    pub fn begin_shutdown(&mut self, now_ms: u64) -> Result<(), Error> {
+        self.healthy()?;
+        // Told to stop and still ready: the notice would switch it on again.
+        if matches!(
+            self.state,
+            State::Resetting | State::Reset | State::Disabling
+        ) || self.access.read32(wire::CC) & wire::CC_ENABLE == 0
+        {
+            return Err(Error::Offline);
+        }
+        self.halt(now_ms);
+        Ok(())
+    }
+    /// The controller was told that the power goes off, whether it answered or not.
+    #[cfg(feature = "look-only")]
+    pub(crate) fn told(&self) -> bool {
+        self.access.read32(wire::CC) & wire::CC_SHUTDOWN != 0
+    }
     /// Begins an orderly shutdown of an idle disk, before the power goes off. This is
     /// no replacement for a flush. Keep the controller as it is afterwards: a reset
     /// may start it again.
+    #[cfg(not(feature = "look-only"))]
     pub fn begin_shutdown(&mut self, now_ms: u64) -> Result<(), Error> {
         if self.state != State::Ready {
             return Err(Error::Offline);
@@ -508,7 +586,9 @@ impl<A: Access> Device<A> {
     pub fn poll_shutdown(&mut self, now_ms: u64) -> Result<bool, Error> {
         match self.state {
             State::Halted => return Ok(true),
-            State::Halting | State::Admin(Step::DeleteSubmission | Step::DeleteCompletion) => {}
+            State::Halting => {}
+            #[cfg(not(feature = "look-only"))]
+            State::Admin(Step::DeleteSubmission | Step::DeleteCompletion) => {}
             _ => return Err(Error::Offline),
         }
         self.guarded(|device| device.advance(now_ms))?;
@@ -521,6 +601,7 @@ impl<A: Access> Device<A> {
         self.state = State::Resetting;
         self.since = now_ms;
         self.stop_sent = false;
+        #[cfg(not(feature = "look-only"))]
         if let Request::Prepared(_) = self.request {
             self.request = Request::None;
         }
@@ -666,14 +747,8 @@ impl<A: Access> Device<A> {
                 };
                 match self.finish(step, status, value)? {
                     Some(next) => self.step(next, now_ms),
-                    None if step == Step::DeleteCompletion => {
-                        self.access.write32(
-                            wire::CC,
-                            wire::CC_SETTINGS | wire::CC_ENABLE | wire::CC_SHUTDOWN,
-                        );
-                        self.state = State::Halting;
-                        self.since = now_ms;
-                    }
+                    #[cfg(not(feature = "look-only"))]
+                    None if step == Step::DeleteCompletion => self.halt(now_ms),
                     None => {
                         self.started = true;
                         self.state = State::Ready;
@@ -696,23 +771,39 @@ impl<A: Access> Device<A> {
         Ok(())
     }
 
+    /// Tells the controller that the power goes off.
+    fn halt(&mut self, now_ms: u64) {
+        self.access.write32(
+            wire::CC,
+            wire::CC_SETTINGS | wire::CC_ENABLE | wire::CC_SHUTDOWN,
+        );
+        self.state = State::Halting;
+        self.since = now_ms;
+    }
+
     /// Sends the command of one admin step.
     fn step(&mut self, step: Step, now_ms: u64) {
         let data = self.access.physical(Page::Data);
+        #[cfg(not(feature = "look-only"))]
         let entries = self.queues[IO].entries;
         let command = match step {
             Step::Controller => Command::identify(wire::IDENTIFY_CONTROLLER, 0, data),
             Step::Namespaces => Command::identify(wire::ACTIVE_NAMESPACES, 0, data),
             Step::Namespace => Command::identify(wire::IDENTIFY_NAMESPACE, self.namespace, data),
             Step::Cache => Command::cache_state(),
+            #[cfg(not(feature = "look-only"))]
             Step::QueueCount => Command::one_queue_pair(),
+            #[cfg(not(feature = "look-only"))]
             Step::CreateCompletion => {
                 Command::create_completion(entries, self.access.physical(Page::Completion))
             }
+            #[cfg(not(feature = "look-only"))]
             Step::CreateSubmission => {
                 Command::create_submission(entries, self.access.physical(Page::Submission))
             }
+            #[cfg(not(feature = "look-only"))]
             Step::DeleteSubmission => Command::delete_submission(),
+            #[cfg(not(feature = "look-only"))]
             Step::DeleteCompletion => Command::delete_completion(),
         };
         self.access.clear(Page::Data);
@@ -726,9 +817,11 @@ impl<A: Access> Device<A> {
         match refusal(status) {
             None => {}
             // A cache is present but its state is unknown: treat it as on.
-            Some(_) if step == Step::Cache => return Ok(Some(Step::QueueCount)),
+            Some(_) if step == Step::Cache => return Ok(AFTER_LOOK),
             // The shutdown itself matters more than the orderly end of the queues.
+            #[cfg(not(feature = "look-only"))]
             Some(_) if step == Step::DeleteSubmission => return Ok(Some(Step::DeleteCompletion)),
+            #[cfg(not(feature = "look-only"))]
             Some(_) if step == Step::DeleteCompletion => return Ok(None),
             Some(Completion::Unsupported) => return Err(Error::Unsupported),
             Some(_) => return Err(Error::Io),
@@ -754,7 +847,7 @@ impl<A: Access> Device<A> {
             Step::Namespace => {
                 self.accept_namespace()?;
                 match self.disk.write_cache {
-                    WriteCache::Absent => Step::QueueCount,
+                    WriteCache::Absent => return Ok(AFTER_LOOK),
                     _ => Step::Cache,
                 }
             }
@@ -762,11 +855,15 @@ impl<A: Access> Device<A> {
                 if value & 1 == 0 {
                     self.disk.write_cache = WriteCache::Off;
                 }
-                Step::QueueCount
+                return Ok(AFTER_LOOK);
             }
+            #[cfg(not(feature = "look-only"))]
             Step::QueueCount => Step::CreateCompletion,
+            #[cfg(not(feature = "look-only"))]
             Step::CreateCompletion => Step::CreateSubmission,
+            #[cfg(not(feature = "look-only"))]
             Step::DeleteSubmission => Step::DeleteCompletion,
+            #[cfg(not(feature = "look-only"))]
             Step::CreateSubmission | Step::DeleteCompletion => return Ok(None),
         }))
     }
@@ -797,6 +894,10 @@ impl<A: Access> Device<A> {
         let typical = u32::from_le_bytes(self.field(controller::SHUTDOWN_LATENCY));
         self.shutdown_ms =
             (u64::from(typical) / 1000 * 2).clamp(*SHUTDOWN_MS.start(), *SHUTDOWN_MS.end());
+        #[cfg(feature = "look-only")]
+        {
+            [self.largest_transfer] = self.field(controller::LARGEST_TRANSFER);
+        }
         let [cache] = self.field(controller::WRITE_CACHE);
         if cache & 1 == 0 {
             self.disk.write_cache = WriteCache::Absent;
@@ -850,7 +951,10 @@ impl<A: Access> Device<A> {
         self.disk.write_protected = attributes & 1 != 0;
         Ok(())
     }
+}
 
+#[cfg(not(feature = "look-only"))]
+impl<A: Access> Device<A> {
     /// The bounds of a request, before anything is written.
     fn check(&self, operation: Operation) -> Result<(), Error> {
         if matches!(operation, Operation::Flush | Operation::Identity) {
@@ -948,7 +1052,9 @@ impl<A: Access> Device<A> {
         self.next_part(operation);
         false
     }
+}
 
+impl<A: Access> Device<A> {
     /// Writes one command and rings its doorbell. The queue has no other command.
     fn issue(&mut self, queue: usize, command: Command) {
         // Base figure 92: FFFFh names no command.
@@ -1011,6 +1117,7 @@ impl<A: Access> Device<A> {
     }
 
     /// With no command outstanding, a new completion answers nothing that was asked.
+    #[cfg(not(feature = "look-only"))]
     fn no_stray_completion(&self) -> Result<(), Error> {
         if self
             .queues
@@ -1021,7 +1128,10 @@ impl<A: Access> Device<A> {
         }
         Ok(())
     }
+}
 
+#[cfg(not(feature = "look-only"))]
+impl<A: Access> Device<A> {
     /// Asks a running disk again for what it reported at the start.
     fn ask_again(&mut self, step: Step, now_ms: u64) {
         let (kind, namespace) = match step {
@@ -1103,7 +1213,7 @@ fn refusal(status: u32) -> Option<Completion> {
     }
 }
 
-#[cfg(all(test, target_arch = "x86_64"))]
+#[cfg(all(test, target_arch = "x86_64", not(feature = "look-only")))]
 mod read_pages {
     use super::*;
     use virtio_core::PHYSICAL_LIMIT;

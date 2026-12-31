@@ -29,6 +29,17 @@ The hold goes in a change of its own. The project owner approves it for one name
 7. The trials with a SATA disk beside the target, which exist since this change, also with a copy of an installed disk on SATA and for an update.
 8. A read-only inventory of that computer that gives the same answer as the rules above, and shows that its SATA controller hides no NVMe disk.
 
+## A first look at one disk
+
+The kernel feature `native-nvme-look` has no hold. It is a kernel of its own, with no product, service or installer in it, and it answers whether the rules above fit one computer before anything is planned that writes. Building it starts nothing: each start on a physical computer needs the approval of the project owner for that exact image.
+
+- **It sends no command that writes.** The driver is built with `look-only`. Then only two commands can be made, Identify and Get Features, and no queue exists that a read or a write could use. No sector is read. Commands such as Format also go through the queue that does exist, so the missing commands carry this rule, and not the missing queue. This is no promise that the disk cannot change: another device inside the computer that is faulty or hacked can replace a command while the disk fetches it, and that can cost all contents. The kernel cannot exclude that, and the project owner has to know it before the first start.
+- **One computer.** The build setting `BARYON_LOOK_TARGET` names the place, the vendor and the device number of the port above the disk, of the disk and of the USB controller. The build refuses without it. When one of them differs the kernel stops before its first change. This guards against a mistake and is no protection: another computer of the same model passes. The medium therefore stays with the one computer and is erased afterwards, and `tools/hw_inventory_image.py --look` gives the image names of its own. The values of a real computer stay out of the repository, its logs and public images. Two builds with another setting differ in those bytes only.
+- **Look first.** Step 1 only reads: exactly one NVMe disk and one USB controller, both as in the setting, a unit for the disk, and a picture that does not need that unit. Then the kernel takes USB from the firmware, closes the other ports, sets the port above the disk, gives the disk its own pages, starts it, asks what it is, stops it in order and closes it. A failure after the start of the disk still stops and closes it. Not covered: a failure before that leaves a disk that the firmware switched on as it is, and a fault of the kernel itself only halts, without the notice to the disk. USB gets no entry, so a port that does not check does not end this start.
+- **What a person sees.** Each step is on the screen before it begins, with its longest time. The last line is `LOOK:COMPLETE` or `LOOK:STOPPED:STEP=n:` with a code: one of those below, `OTHER_COMPUTER`, `PICTURE`, `NO_CLOCK` or `USB_NOT_RELEASED`. The page stays until the person turns the computer off. The model name and the serial number are not shown.
+
+`tools/run_nvme_look.py` tries it with emulated devices. It cannot show a disk that is silent for a long time, a firmware that keeps USB, or memory that is reserved for USB: host tests and `run_nvme.py` do that, with other builds.
+
 ## When the disk does not start
 
 The start ends with `M1:FAIL:` and a code. The screen gives the code and one sentence in English. The computer then restarts as after any other failure, up to its limit. The codes do not change:

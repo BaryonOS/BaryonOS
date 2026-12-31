@@ -45,7 +45,15 @@ test-xhci-no-dmar = ["native-xhci-probe"]
 native-rtc = ["milestone-m2", "dep:nieuw-os-rtc"]
 # H06-T3: read-only HW-INV inventory (CPUID, SecureBoot, DMAR, PCI identity);
 # no device writes except the text on the picture of the firmware, ends in a halt loop instead of the isa-debug-exit port.
-native-hw-inventory = ["milestone-m2", "if0-device-window", "dep:pci-core", "dep:ui-core", "dep:nieuw-os-xhci"]
+native-hw-inventory = ["milestone-m2", "if0-device-window", "dep:pci-core", "firmware-screen", "dep:nieuw-os-xhci"]
+# Internal: the serial lines also as text on the picture of the firmware, and every end only halts.
+firmware-screen = ["dep:ui-core"]
+# A first look at the disk of ONE computer, which the build setting BARYON_LOOK_TARGET names. It has no hold for
+# physical disks, so its driver can only ask the disk what it is: there is no command that writes.
+native-nvme-look = ["milestone-m2", "nvme-disk", "native-xhci-probe", "firmware-screen", "nvme-driver/look-only"]
+# The disk gets no access to memory, so it never answers; and its stop counts as not confirmed.
+test-look-no-answer = ["native-nvme-look"]
+test-look-no-stop = ["native-nvme-look"]
 # H06-T5: HW-INV terminal fixtures, one boot each; every one must halt without port 0xF4.
 test-hwinv-panic = ["native-hw-inventory", "test-panic"]
 test-hwinv-m2-fault = ["native-hw-inventory", "test-m2-kernel-fault"]

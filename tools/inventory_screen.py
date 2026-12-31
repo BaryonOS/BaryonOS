@@ -23,7 +23,7 @@ def glyphs() -> dict[tuple[int, ...], str]:
     return found
 
 
-def screen_text(width: int, height: int, pixels: bytes) -> tuple[list[str], list[str]] | None:
+def screen_text(width: int, height: int, pixels: bytes, title: str = TITLE) -> tuple[list[str], list[str]] | None:
     """(header, log) of a picture with three bytes for each pixel, or None without the title."""
     shapes = glyphs()
 
@@ -38,10 +38,10 @@ def screen_text(width: int, height: int, pixels: bytes) -> tuple[list[str], list
     for scale in range(1, 9):
         across = (width - 2 * MARGIN) // (CELL * scale)
         rows = (height - 2 * MARGIN) // (LINE * scale) - HEADER
-        if across < len(TITLE) or rows < 1:
+        if across < len(title) or rows < 1:
             break
         header = [read(MARGIN, MARGIN + line * LINE * scale, scale, across) for line in range(HEADER)]
-        if header[0] != TITLE:
+        if header[0] != title:
             continue
         log: list[str] = []
         for index in range((width - 2 * MARGIN) // (WIDTH * scale) * rows):
