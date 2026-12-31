@@ -534,7 +534,9 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                     accepted
                 }
             }
-            Event::Cancel(_) | Event::PointerLeave => self.controller.deliver(envelope),
+            Event::Cancel(_) | Event::PointerLeave | Event::Documents { .. } => {
+                self.controller.deliver(envelope)
+            }
             Event::Appearance { high_contrast } => self
                 .controller
                 .set_language(offer.language())

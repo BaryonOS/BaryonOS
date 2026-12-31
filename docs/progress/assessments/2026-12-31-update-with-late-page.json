@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "e8cf2236c19e01db0bec1eee27ca9a87ee22d54f",
+  "branch": "claude/project-thread-6nsf4t",
+  "task": "Trial of a healthy update whose first page comes late (#1905)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A new QEMU trial holds the page of a healthy update back for a minute, as on a slow computer. Until then the kernel does not wait for a sign-in; afterwards a sign-in confirms the release and the next start is final. Only a TEST order in the kernel, the runner and its host test change. Virtual machine only. No criterion is accepted.",
+  "assessment_basis": "parent_commit"
+}

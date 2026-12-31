@@ -1,0 +1,11 @@
+[package]
+name = "ctap-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Bounded messages of the FIDO2 security key protocol: CTAPHID packets and CTAP2 CBOR"
+
+[workspace]
+
+[profile.release]
+panic = "abort"

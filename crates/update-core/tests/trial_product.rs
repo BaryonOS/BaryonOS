@@ -4,7 +4,7 @@
 //! loader, kernel, TPM, UEFI or QEMU.
 use std::sync::OnceLock;
 
-use update_core::trial::*;
+use update_core::{trial::*, Reject};
 
 const MAX_VERSION: u64 = 4;
 
@@ -571,6 +571,101 @@ fn check_unconfirmed(c: &Case, confirmed: &Plan, plan: &Plan) {
     }
 }
 
+/// The second copy (issue #1845) takes only the slot that is not started, only
+/// from a proven machine, and afterwards the same release starts from both slots
+/// together and from each one alone, whatever the header says. Returns whether a
+/// copy is made.
+fn check_copy(c: &Case, plan: &Plan) -> bool {
+    let obs = observe(c.store, &c.disk, c.hint, c.dev);
+    let slots = views(&c.disk).map(|v| v.ok_or(Reject::Digest));
+    let Some(target) = copy_target(&obs, plan, &slots) else {
+        return false;
+    };
+    let Outcome::Handover(start) = plan.outcome else {
+        panic!("a copy without a start: {plan:?}");
+    };
+    assert_eq!(start.mode, Mode::KnownGood);
+    assert_eq!((c.dev, target), (Dev::Verified, start.slot ^ 1));
+    assert_eq!(
+        (start.version, plan.writes.len()),
+        (c.store.floor_value(), 0)
+    );
+    assert_eq!(c.store.uefi, start.version);
+    let replaced = c.disk[usize::from(target)];
+    assert!(replaced.is_none_or(|(version, _)| version < start.version));
+    let good = c.disk[usize::from(start.slot)];
+    for disk in [[good, good], [good, None], [None, good]] {
+        for hint in 0..2 {
+            let obs = observe(c.store, &disk, hint, c.dev);
+            let next = product_step(&obs, HEALTH_LIST_1, c.enrolled, &c.recovery, c.min, true);
+            let Outcome::Handover(again) = next.outcome else {
+                panic!("no start after the copy: {next:?}");
+            };
+            assert_eq!(
+                (again.version, again.digest, again.mode, again.extend),
+                (start.version, start.digest, start.mode, start.extend)
+            );
+            assert!(next.writes.is_empty());
+            let slots = views(&disk).map(|v| v.ok_or(Reject::Digest));
+            assert_eq!(
+                copy_target(&obs, &next, &slots).is_none(),
+                disk[0] == disk[1]
+            );
+        }
+    }
+    let mut unread = slots;
+    unread[usize::from(target)] = Err(Reject::Read);
+    assert_eq!(copy_target(&obs, plan, &unread), None);
+    true
+}
+
+/// An update in progress keeps the other slot: a trial, also when its slot does
+/// not verify at one start, its fallback, an abandoned release that verifies, and
+/// a release that waits for its trial.
+#[test]
+fn an_open_update_gets_no_second_copy() {
+    let mut rejected = Store::provisioned(1, 1);
+    rejected.trial = Some(
+        TrialRecord {
+            state: TrialState::Rejected,
+            slot: 1,
+            attempts: 1,
+            reason: TrialReason::Exhausted,
+            health_list: HEALTH_LIST_1,
+            generation: 2,
+            version: 2,
+            max_rejected: 2,
+            digest: digest(2, 0)[..TRIAL_DIGEST_LEN].try_into().unwrap(),
+        }
+        .encode(),
+    );
+    rejected.generation = Some(2);
+    for store in [
+        Store::provisioned(1, 1),
+        Store::pending(1, 2, false),
+        Store::pending(1, 2, true),
+        rejected,
+    ] {
+        for confirmed in [false, true] {
+            let disk = [Some((1, 0)), Some((2, 0))];
+            let obs = observe(&store, &disk, 0, Dev::Verified);
+            let plan = product_step(&obs, HEALTH_LIST_1, true, &[None; 2], 0, confirmed);
+            assert_eq!(
+                copy_target(&obs, &plan, &obs.slots.map(|v| v.ok_or(Reject::Digest))),
+                None
+            );
+        }
+    }
+    for passed in [false, true] {
+        let store = Store::pending(1, 2, passed);
+        let obs = observe(&store, &[Some((1, 0)), None], 0, Dev::Verified);
+        let plan = product_step(&obs, HEALTH_LIST_1, true, &[None; 2], 0, true);
+        assert!(matches!(plan.outcome, Outcome::Handover(h) if h.version == 1));
+        let slots = [obs.slots[0].ok_or(Reject::Digest), Err(Reject::Digest)];
+        assert_eq!(copy_target(&obs, &plan, &slots), None);
+    }
+}
+
 /// Class × floor state × slot validity × recovery availability, both hints,
 /// enrolled or not, two compiled-in minimums, and an extend failure.
 #[test]
@@ -579,6 +674,7 @@ fn exhaustive_product_classes() {
     let disks = disk_options();
     let recs = recovery_options();
     let mut n = 0usize;
+    let mut copies = 0usize;
     for store in &stores {
         for &a in &disks {
             for &b in &disks {
@@ -607,6 +703,7 @@ fn exhaustive_product_classes() {
                                             true,
                                         );
                                         check(&c, &plan);
+                                        copies += usize::from(check_copy(&c, &plan));
                                         let unconfirmed = product_step(
                                             &obs,
                                             HEALTH_LIST_1,
@@ -627,6 +724,7 @@ fn exhaustive_product_classes() {
         }
     }
     assert!(n > 1_000_000, "{n}");
+    assert!(copies > 0);
 }
 
 /// 25 November 2026 finding: no TPM, a rejected v2 above the floor and the

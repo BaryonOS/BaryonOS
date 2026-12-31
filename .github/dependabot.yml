@@ -86,6 +86,7 @@ updates:
   - package-ecosystem: cargo
     directories:
       - /crates/background-job-core
+      - /crates/ctap-core
       - /crates/firmware-descriptor-core
       - /crates/notification-core
       - /crates/power-lifecycle-core
@@ -166,6 +167,7 @@ updates:
       - /services/network-service/protocol
       - /services/pdf-render
       - /services/system-sound
+      - /tools/security-key-simulator
       - /ui/graphics
       - /ui/native
       - /ui/surface-protocol

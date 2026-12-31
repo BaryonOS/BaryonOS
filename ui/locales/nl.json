@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Wachtwoord vergeten?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Stel met je herstelsleutel een nieuw wachtwoord in. Het apparaat start opnieuw op. Zonder de sleutel opent alleen je huidige wachtwoord dit account.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Herstel starten",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Herstel wordt aangevraagd. Dit kan even duren.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Herstel is aangevraagd",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Het apparaat start opnieuw op. Opent Herstel niet, probeer het dan nog eens vanaf de aanmeldpagina.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "Herstel kon niet worden aangevraagd. Start het apparaat opnieuw op en probeer het nog eens.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Andere gebruiker",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Dit is de herstelkopie. Je kunt je hier niet aanmelden. Deze start heeft je bestanden niet gewijzigd. Start opnieuw op om het nog eens te proberen. Deze versie kan zichzelf nog niet herstellen.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Hiermee kun je een nieuw wachtwoord kiezen.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Sleutel controleren",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "Deze sleutel bevat een typefout. Vergelijk hem met je papier.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Deze sleutel opent geen account op deze computer.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Je nieuwe wachtwoord",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Nieuw wachtwoord instellen",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Je nieuwe wachtwoord is ingesteld",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Start opnieuw op en meld je aan met je nieuwe wachtwoord.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Het nieuwe wachtwoord is niet ingesteld. Probeer het nog eens.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Onduidelijk welk wachtwoord geldt. Herstart en probeer eerst het nieuwe.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2926,12 +3011,12 @@
   "apps_scope": {
    "text": "Deze apps horen bij Baryon OS.",
    "source": "19863c76",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "profile_scope": {
    "text": "Een profiel gaat pas open als de eigenaar zich aanmeldt.",
    "source": "faa60251",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "storage_scope": {
    "text": "Open je documenten in Bestanden.",
@@ -2954,9 +3039,9 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Deze versie kan nog niet laten zien welke app wat mag gebruiken.",
+   "text": "Deze versie kan nog niet laten zien welke app wat kan gebruiken.",
    "source": "f7b53a45",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "identity": {
    "text": "Baryon OS · Orbital v2 · Native Rust",
@@ -2971,22 +3056,22 @@
   "updates_none": {
    "text": "Deze versie kan nog niet naar updates zoeken.",
    "source": "e54b29cd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "devices_input": {
    "text": "Toetsenbord en aanwijzer: ze werken in het venster dat je gebruikt. Andere apps zien niet wat je typt.",
    "source": "f59239b5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "devices_screen": {
    "text": "Scherm: apps zien niet wat andere vensters laten zien.",
    "source": "1e97be33",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "devices_drive": {
    "text": "Systeemschijf: hierop staan Baryon OS en je bestanden.",
    "source": "a4024b8c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_results": {
    "text": "Geen instellingen gevonden.",
@@ -3831,6 +3916,16 @@
   "ins_c7_why": {
    "text": "De beveiligingschip is te oud. Hij kan niet het soort sleutel maken dat Baryon OS nodig heeft (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Misschien heeft een ander systeem de limieten van de chip veranderd: herstel ze daar. Heb je foute wachtwoorden geprobeerd, laat de computer dan eerst een paar uur aanstaan.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "De beveiligingschip (TPM) is geblokkeerd na foute pogingen, of hij beperkt foute pogingen niet genoeg.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {
