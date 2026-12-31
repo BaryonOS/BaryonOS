@@ -512,9 +512,9 @@ fn read_pair_at(at: usize) -> usize {
 }
 
 /// Turns on the interrupt messages of the controller, which `Route::open` turned off. Its first
-/// message then goes to `address`, at the next command that ends. False when it has none.
+/// message then writes `kind` to `address`, at the next command that ends. False when it has none.
 #[cfg(feature = "native-nvme-probe")]
-pub fn send_interrupts(requester: u16, address: u64) -> bool {
+pub fn send_interrupts(requester: u16, address: u64, kind: u32) -> bool {
     const MSI_X: u32 = 0x11;
     const ENABLE: u32 = 1 << 31;
     const MASK_ALL: u32 = 1 << 30;
@@ -534,7 +534,7 @@ pub fn send_interrupts(requester: u16, address: u64) -> bool {
             if table & 7 != 0 || table + 16 > NVME_BYTES {
                 return false;
             }
-            for (word, value) in [address as u32, (address >> 32) as u32, 0, 0]
+            for (word, value) in [address as u32, (address >> 32) as u32, kind, 0]
                 .into_iter()
                 .enumerate()
             {
