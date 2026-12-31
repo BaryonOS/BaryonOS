@@ -1,9 +1,12 @@
 import contextlib
+import ctypes
+import functools
 import io
 import os
 import re
 import hashlib
 import json
+import operator
 import shutil
 import sys
 import pty
@@ -2305,7 +2308,7 @@ class RunnerResiduals(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "linux", "PR_SET_CHILD_SUBREAPER and ptys are Linux-only here")
     def test_ctrl_z_does_not_stop_a_session_on_a_terminal(self):
-        # The session's group holds the terminal while the launcher waits in os.wait(): stopped by Ctrl-Z,
+        # The session's group holds the terminal while the launcher waits for it: stopped by Ctrl-Z,
         # nothing could continue it and the terminal would hang. Ctrl-C still ends it.
         with tempfile.TemporaryDirectory() as tmp, self.live_state(tmp) as (repo, state, controller):
             run = Path(tmp)
@@ -2350,6 +2353,28 @@ class RunnerResiduals(unittest.TestCase):
                 os.kill(launcher, signal.SIGTERM)
                 self.assertEqual(self.reap(launcher, 5), 143)
             finally:
+                self.end(run, child, launcher)
+
+    @unittest.skipUnless(sys.platform == "linux", "PR_SET_CHILD_SUBREAPER is Linux-only")
+    def test_a_signal_just_before_the_wait_is_forwarded(self):
+        # The launcher has decided to wait and the signal arrives before the system call. map() makes both
+        # calls without a bytecode between them, so no Python handler can run in that gap.
+        def prepare():
+            send = functools.partial(getattr(ctypes.CDLL(None), "raise"), signal.SIGTERM)
+
+            def late(wait):
+                return lambda *args: list(map(operator.call, (send, functools.partial(wait, *args))))[-1]
+            os.wait, signal.sigwait = late(os.wait), late(signal.sigwait)
+        with tempfile.TemporaryDirectory() as tmp, self.live_state(tmp) as (repo, state, controller):
+            run = Path(tmp)
+            argv = ["/bin/sh", "-c", f"echo $$ > {run}/child.pid; exec sleep 20"]
+            self.launcher_marker(controller, argv)
+            launcher, child = self.launch(controller, argv, prepare=prepare), None
+            try:
+                self.assertEqual(self.reap(launcher), 143)
+            finally:
+                with contextlib.suppress(FileNotFoundError, ValueError):  # ended before it wrote its pid
+                    child = int((run / "child.pid").read_text())
                 self.end(run, child, launcher)
 
     @unittest.skipUnless(sys.platform == "linux", "PR_SET_CHILD_SUBREAPER and /proc are Linux-only")
