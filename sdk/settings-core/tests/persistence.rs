@@ -461,6 +461,76 @@ fn a_correction_out_of_range_or_in_an_older_schema_is_refused() {
 }
 
 #[test]
+fn a_keyboard_layout_stays_outside_undo_and_uses_schema_12_only_when_set() {
+    let (mut media, mut store) = updated();
+    assert_eq!(store.keyboard(), Ok(0));
+    let hour = Correction::from_quarters(4).unwrap();
+    store.set_correction(&mut media, hour).unwrap();
+    // Also a number that no list has yet: it is kept, not damage.
+    for keyboard in [5, 31, 32, u8::MAX] {
+        store.set_keyboard(&mut media, keyboard).unwrap();
+        let generation = store.generation().unwrap();
+        assert_eq!(store.get(), Ok(changed()));
+        let newest = usize::from(media.slots[1][16] > media.slots[0][16]);
+        assert_eq!(media.slots[newest][8], 12);
+        assert_eq!(media.slots[newest][13..16], [4, keyboard, 0]);
+        // Undo and a new setting change the settings only.
+        store.revert(&mut media).unwrap();
+        assert_eq!(store.get(), Ok(original()));
+        store.set(&mut media, changed()).unwrap();
+        let mut again = SettingsStore::new();
+        assert_eq!(again.recover(&mut media), Ok(generation + 2));
+        assert_eq!(again.keyboard(), Ok(keyboard));
+        assert_eq!(again.correction(), Ok(hour));
+        assert_eq!(again.get(), Ok(changed()));
+    }
+    // Back to zero: the correction decides the schema again, then the settings.
+    store.set_keyboard(&mut media, 0).unwrap();
+    store.revert(&mut media).unwrap();
+    assert!(media
+        .slots
+        .iter()
+        .all(|slot| slot[8] == 11 && slot[14] == 0));
+    store.set_correction(&mut media, Correction::NONE).unwrap();
+    store.revert(&mut media).unwrap();
+    assert!(media.slots.iter().all(|slot| slot[8] == 3));
+
+    let events = media.events.len();
+    let mut fresh = SettingsStore::new();
+    assert_eq!(fresh.keyboard(), Err(Error::RecoveryRequired));
+    assert_eq!(
+        fresh.set_keyboard(&mut media, 5),
+        Err(Error::RecoveryRequired)
+    );
+    assert_eq!(media.events.len(), events);
+}
+
+#[test]
+fn a_failed_keyboard_layout_retires_the_store_and_keeps_the_old_record() {
+    let (mut media, mut store) = updated();
+    media.write_error = Some((40, MediaError::Io));
+    assert_eq!(
+        store.set_keyboard(&mut media, 5),
+        Err(Error::Media(MediaError::Io))
+    );
+    unknown(&mut store, &mut media);
+    media.write_error = None;
+    assert_eq!(store.recover(&mut media), Ok(2));
+    assert_eq!(store.keyboard(), Ok(0));
+}
+
+#[test]
+fn a_keyboard_layout_in_an_older_schema_is_refused() {
+    for (version, good) in [(12u8, true), (11, false), (10, false), (3, false)] {
+        let (mut media, mut store) = initialized();
+        media.slots[0][8] = version;
+        media.slots[0][14] = 5;
+        rechecksum(&mut media.slots[0]);
+        assert_eq!(store.recover(&mut media).is_ok(), good, "{version}");
+    }
+}
+
+#[test]
 fn a_correction_is_the_nearest_quarter_hour_and_never_hides_a_wrong_date() {
     let quarters = |clock, right| Correction::between(clock, right).map(Correction::quarters);
     let now = 1_798_720_000;

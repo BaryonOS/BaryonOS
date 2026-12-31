@@ -318,7 +318,7 @@ mod service {
             let mut reply = service.handle(PEER, 0, TAG, &request.encode()).unwrap();
             assert!(parse_reply(&reply, request).is_some());
             assert_eq!(change_lost(&reply), damage);
-            for (at, value) in [(40, 2), (41, 57), (42, 1)] {
+            for (at, value) in [(40, 2), (41, 57), (43, 1)] {
                 let old = core::mem::replace(&mut reply[at], value);
                 assert!(parse_reply(&reply, request).is_none());
                 reply[at] = old;
@@ -482,6 +482,47 @@ mod service {
     }
 
     #[test]
+    fn a_keyboard_layout_is_stored_beside_the_settings_and_answered_with_them() {
+        fn ask(service: &mut Svc<VolumeMedia<Local>>, op: u16, value: u64) -> (u64, u64, u8, i8) {
+            let request = Request {
+                op,
+                id: 7,
+                epoch: 9,
+                value,
+            };
+            let reply = service.handle(PEER, 0, TAG, &request.encode()).unwrap();
+            let (status, value) = parse_reply(&reply, request).unwrap();
+            let quarters = correction(&reply).quarters();
+            (status, value, keyboard(&reply), quarters)
+        }
+        // On a blank store the defaults come with it.
+        let mut service = Svc::new(media(1), PEER);
+        let base = encode(defaults());
+        assert_eq!(ask(&mut service, OP_GET, 0), (DEFAULTED, base, 0, 0));
+        assert_eq!(ask(&mut service, OP_KEYBOARD, 5), (COMMITTED, base, 5, 0));
+        assert_eq!(service.generation(), Ok(1));
+        assert_eq!(ask(&mut service, OP_CORRECT, 4), (COMMITTED, base, 5, 4));
+        let value = encode(first(1));
+        assert_eq!(ask(&mut service, OP_SET, value), (COMMITTED, value, 5, 4));
+        let generation = service.generation();
+        for bad in [256, u64::MAX] {
+            assert_eq!(ask(&mut service, OP_KEYBOARD, bad), (REJECTED, value, 5, 4));
+        }
+        assert_eq!(service.generation(), generation);
+        // A number of a later system stays.
+        assert_eq!(
+            ask(&mut service, OP_KEYBOARD, 255),
+            (COMMITTED, value, 255, 4)
+        );
+        let mut again = Svc::new(service.into_media(), PEER);
+        assert_eq!(ask(&mut again, OP_GET, 0), (COMMITTED, value, 255, 4));
+        // Not certain whether it is stored: the last confirmed number stays.
+        again.media_mut().client.transport.disk.fail_flush_in = 2;
+        assert_eq!(ask(&mut again, OP_KEYBOARD, 8), (FAILED, value, 255, 4));
+        assert_eq!(ask(&mut again, OP_GET, 0), (COMMITTED, value, 255, 4));
+    }
+
+    #[test]
     fn set_commits_and_get_returns_it() {
         let mut service = ready();
         let value = encode(second(0));
@@ -619,10 +660,12 @@ mod service {
             (DEFAULTED, encode(defaults()))
         );
         let value = encode(second(0));
-        assert_eq!(
-            call(&mut service, OP_SET, 2, value),
-            (FAILED, encode(defaults()))
-        );
+        for (op, value) in [(OP_SET, value), (OP_CORRECT, 4), (OP_KEYBOARD, 5)] {
+            assert_eq!(
+                call(&mut service, op, 2, value),
+                (FAILED, encode(defaults()))
+            );
+        }
     }
 
     #[test]

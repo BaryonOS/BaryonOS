@@ -130,9 +130,11 @@ on the system domain and no native group restart with the service have run yet.
 
 Messages are 96 bytes (INP1 layout), tag `0x424f535345540001`: magic `SET1`,
 version 1, op u16 (reply = op | `0x8000`), id, epoch, status (0 in requests),
-value at 32..40, remaining bytes zero, except two bytes of a reply: byte 40 is 1 when the
-volume may miss the last saved change, and byte 41 is the correction of the clock in
-quarter hours (signed, −56 to 56). `value` is the full `Settings` report-word
+value at 32..40, remaining bytes zero, except three bytes of a reply: byte 40 is 1 when the
+volume may miss the last saved change, byte 41 is the correction of the clock in
+quarter hours (signed, −56 to 56), and byte 42 is the number of the keyboard layout. Without
+a readable record bytes 41 and 42 are 0: with COMMITTED that is what is stored, with DEFAULTED
+only the default. `value` is the full `Settings` report-word
 encoding (theme bits 0–7, reduced motion bit 8, time zone 9–14, no motion
 bit 15, text scale 16–31, contrast bit 32, the high bits of the time zone 33–35, pointer size 40–47, keep-visible
 bit 48, right primary button bit 49, blank timer 50–52, lock timer 53–55,
@@ -140,25 +142,26 @@ language 56–62 and sticky keys bit 63). None sets both motion bits.
 Bit 15 alone is invalid. SET1 and the [slot schema](../../settings-core/README.md)
 use the same eight-byte value codec. It rejects unknown values and any set
 unused bit. The stored schema version depends on the current and
-previous values and on the correction.
+previous values, on the correction and on the keyboard layout.
 
 | Op | Request | Reply |
 |---|---|---|
 | 1 GET | value 0 | status + current value |
 | 2 SET | encoded `Settings` | status + value |
 | 3 CORRECT | the correction in the low byte, other bytes zero | status + current value |
+| 4 KEYBOARD | the number of the layout in the low byte, other bytes zero | status + current value |
 
 | Status | Meaning |
 |---|---|
-| 0 COMMITTED | `value` is the committed record (SET and CORRECT: confirmed durable) |
+| 0 COMMITTED | `value` is the committed record (SET, CORRECT and KEYBOARD: confirmed durable) |
 | 1 DEFAULTED | blank or corrupt store; `value` is the defaults (shell shows a notice) |
 | 2 UNAVAILABLE | media read error; `value` 0 |
-| 3 REJECTED | SET or CORRECT value invalid; nothing written |
-| 4 FAILED | SET or CORRECT not confirmed; `value` is the record still reported |
+| 3 REJECTED | SET, CORRECT or KEYBOARD value invalid; nothing written |
+| 4 FAILED | SET, CORRECT or KEYBOARD not confirmed; `value` is the record still reported |
 
 Requests from any sender other than the configured compositor PID, with
 capabilities, or failing any exact check get no reply and change no state; they
-are only counted. A SET or CORRECT on a blank store initializes it; a corrupt store is
+are only counted. A SET, CORRECT or KEYBOARD on a blank store initializes it; a corrupt store is
 never reformatted.
 
 TEST only: `build.py --bin settings-service --test-write-fault` (cargo feature

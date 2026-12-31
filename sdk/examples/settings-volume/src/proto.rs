@@ -3,11 +3,12 @@
 //! One request or reply is exactly `SIZE` bytes in the INP1 layout:
 //! magic `SET1` [0..4], version u16 [4..6], op u16 [6..8] (reply = op | `REPLY`),
 //! id u64 [8..16], epoch u64 [16..24], status u64 [24..32] (0 in requests),
-//! value u64 [32..40]; all remaining bytes are zero, except two bytes of a reply.
-//! Byte 40 is 1 when the volume may miss the last saved change (`change_lost`), and
-//! byte 41 is the correction of the clock in quarter hours (`correction`). `value` is
-//! the `encode` report-word encoding of a full `Settings` record. In a CORRECT
-//! request it is the new correction in its low byte.
+//! value u64 [32..40]; all remaining bytes are zero, except three bytes of a reply.
+//! Byte 40 is 1 when the volume may miss the last saved change (`change_lost`),
+//! byte 41 is the correction of the clock in quarter hours (`correction`), and byte 42
+//! is the number of the keyboard layout (`keyboard`). `value` is
+//! the `encode` report-word encoding of a full `Settings` record. In a CORRECT or
+//! KEYBOARD request it is the new correction or number in its low byte.
 //!
 //! Only the configured compositor PID is served. Anything malformed or from
 //! anyone else gets no reply and changes no state; the drop is only counted.
@@ -27,6 +28,8 @@ pub const OP_GET: u16 = 1;
 pub const OP_SET: u16 = 2;
 /// Another correction of the clock; the settings stay the same.
 pub const OP_CORRECT: u16 = 3;
+/// Another keyboard layout; the settings stay the same.
+pub const OP_KEYBOARD: u16 = 4;
 
 /// `value` is the committed record.
 pub const COMMITTED: u64 = 0;
@@ -34,7 +37,7 @@ pub const COMMITTED: u64 = 0;
 pub const DEFAULTED: u64 = 1;
 /// The medium could not be read; `value` is 0.
 pub const UNAVAILABLE: u64 = 2;
-/// The value of a SET or CORRECT failed strict decoding; nothing was written.
+/// The value of a SET, CORRECT or KEYBOARD failed strict decoding; nothing was written.
 pub const REJECTED: u64 = 3;
 /// The change was not confirmed durable; `value` is what is still reported.
 pub const FAILED: u64 = 4;
@@ -95,7 +98,7 @@ pub fn parse_request(bytes: &[u8]) -> Option<Request> {
     }
     let op = u16::from_le_bytes([bytes[6], bytes[7]]);
     let value = word(bytes, 32);
-    if !(matches!(op, OP_SET | OP_CORRECT) || op == OP_GET && value == 0) {
+    if !(matches!(op, OP_SET | OP_CORRECT | OP_KEYBOARD) || op == OP_GET && value == 0) {
         return None;
     }
     Some(Request {
@@ -117,7 +120,7 @@ pub fn parse_reply(bytes: &[u8], request: Request) -> Option<(u64, u64)> {
         || word(bytes, 16) != request.epoch
         || bytes[40] > 1
         || Correction::from_quarters(bytes[41] as i8).is_none()
-        || bytes[42..].iter().any(|byte| *byte != 0)
+        || bytes[43..].iter().any(|byte| *byte != 0)
     {
         return None;
     }
@@ -140,10 +143,17 @@ pub fn correction(reply: &[u8]) -> Correction {
         .unwrap_or_default()
 }
 
+/// The number of the keyboard layout in a reply that `parse_reply` accepted. It may be one
+/// that this system does not know. Without a readable record it is 0: a choice of
+/// the person with COMMITTED, only the default with DEFAULTED.
+pub fn keyboard(reply: &[u8]) -> u8 {
+    reply.get(42).copied().unwrap_or_default()
+}
+
 /// What GET reports; kept in step with the medium by `refresh`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum View {
-    Committed(Settings, Correction),
+    Committed(Settings, Correction, u8),
     Defaulted,
     Unavailable,
 }
@@ -233,15 +243,21 @@ impl<M: SettingsMedia> Service<M> {
 
     /// Only after a success of the store, which then has a current record.
     fn committed(&self) -> View {
-        match (self.store.get(), self.store.correction()) {
-            (Ok(settings), Ok(correction)) => View::Committed(settings, correction),
+        match (
+            self.store.get(),
+            self.store.correction(),
+            self.store.keyboard(),
+        ) {
+            (Ok(settings), Ok(correction), Ok(keyboard)) => {
+                View::Committed(settings, correction, keyboard)
+            }
             _ => unreachable!(),
         }
     }
 
     fn report(&self) -> (u64, u64) {
         match self.view {
-            View::Committed(settings, _) => (COMMITTED, encode(settings)),
+            View::Committed(settings, ..) => (COMMITTED, encode(settings)),
             View::Defaulted => (DEFAULTED, encode(defaults())),
             View::Unavailable => (UNAVAILABLE, 0),
         }
@@ -272,7 +288,20 @@ impl<M: SettingsMedia> Service<M> {
             self.store.set_correction(&mut self.media, correction)
         } else {
             self.store
-                .initialize_with(&mut self.media, defaults(), correction)
+                .initialize_with(&mut self.media, defaults(), correction, 0)
+        };
+        self.answer(result)
+    }
+
+    fn set_keyboard(&mut self, value: u64) -> (u64, u64) {
+        let Ok(keyboard) = u8::try_from(value) else {
+            return (REJECTED, self.report().1);
+        };
+        let result = if self.store.generation().is_ok() {
+            self.store.set_keyboard(&mut self.media, keyboard)
+        } else {
+            self.store
+                .initialize_with(&mut self.media, defaults(), Correction::NONE, keyboard)
         };
         self.answer(result)
     }
@@ -314,13 +343,15 @@ impl<M: SettingsMedia> Service<M> {
         let (status, value) = match request.op {
             OP_GET => self.report(),
             OP_CORRECT => self.correct(request.value),
+            OP_KEYBOARD => self.set_keyboard(request.value),
             _ => self.set(request.value),
         };
         self.served += 1;
         let mut reply = frame(request.op | REPLY, request.id, request.epoch, status, value);
         reply[40] = u8::from(self.change_lost);
-        if let View::Committed(_, correction) = self.view {
+        if let View::Committed(_, correction, keyboard) = self.view {
             reply[41] = correction.quarters() as u8;
+            reply[42] = keyboard;
         }
         Some(reply)
     }
