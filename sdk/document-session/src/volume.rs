@@ -662,6 +662,14 @@ impl<T: Transport> VolumeSession<T> {
         )
     }
 
+    /// When this revision was made, in the order of all changes.
+    fn changed_at(&mut self, entry: &ListEntry) -> Result<u64, Error> {
+        let mut h = self.header(wire::VERSION_STAT, entry.object)?;
+        h.revision = entry.revision;
+        let (_, body) = self.exchange(&h, &[])?;
+        Ok(volume_core::get64(wire::data(&body, 16), 8))
+    }
+
     /// Refuse a version that carries the project signature. Read-only.
     fn refuse_project(&mut self, object: u64, revision: u64, selector: usize) -> Result<(), Error> {
         let mut h = self.header(wire::READ, object)?;
@@ -1540,6 +1548,30 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.available()?;
         self.idle()?;
         self.session.list_filtered(filter, out)
+    }
+
+    /// Give `take` the ordinary documents, the last changed one first, for as long as it asks
+    /// for more. Leaves out what cannot be read, what changed in between, and bytes of a
+    /// protected project.
+    pub fn last_changed(&mut self, take: &mut dyn FnMut(&ListEntry) -> bool) -> Result<(), Error> {
+        let mut all = [ListEntry::EMPTY; PER_DOMAIN];
+        let count = self.list(&mut all)?;
+        let mut found = [(None, 0); PER_DOMAIN];
+        for (at, entry) in all[..count].iter().enumerate() {
+            found[at] = (self.session.changed_at(entry).ok(), at);
+        }
+        found[..count].sort_unstable_by(|a, b| b.cmp(a));
+        for (when, at) in &found[..count] {
+            let entry = &all[*at];
+            if when.is_none() {
+                break;
+            }
+            let ordinary = self.session.refuse_project(entry.object, entry.revision, 0);
+            if ordinary.is_ok() && !take(entry) {
+                break;
+            }
+        }
+        Ok(())
     }
 
     pub fn search_filtered(

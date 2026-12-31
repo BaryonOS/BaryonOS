@@ -240,7 +240,7 @@ class First(Person):
         """The settings service holds the place that first use chose; defaults would have another flag."""
         shown = int([b"0", *re.findall(rb"^WINDOW:SETTINGS:SHOWN:(\d{20})\r?$", self.serial, re.M)][-1])
         raw = shown.to_bytes(8, "little")
-        zone = (raw[1] & 0x7f) >> 1 | raw[4] >> 1 << 6
+        zone = (raw[1] & 0x7f) >> 1 | (raw[4] & 0x7f) >> 1 << 6
         if raw[7] != 1 or zone != self.zone:
             raise RuntimeError(f"zone {zone} with flags {raw[7]} instead of the chosen place")
         self.note("the chosen place is stored")

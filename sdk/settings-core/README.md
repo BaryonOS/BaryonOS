@@ -97,13 +97,14 @@ masked out, 0x00 means Normal, 0x01 means Reduced and 0x81 means None.
 A high bit without the reduced-motion bit is invalid. Schema 10 adds the places of the
 table in `zones` after the first five: byte 1 keeps the low six bits of the number, and
 bits 1–3 of byte 4 hold the rest. Schema 11 changes only byte 13 of the record,
-and schema 12 only byte 14. All bits undefined
+and schema 12 only byte 14. Schema 13 adds bit 7 of byte 4: the desktop shows no
+names of documents. All bits undefined
 by the selected schema must be zero.
 Absent fields decode to their defaults.
 Invalid values and zero generations are rejected even with a matching checksum.
 
 Each write uses the oldest schema that holds both the current and previous
-values. The writer selects 12 for a keyboard layout other than 0, else 11 for a correction of the clock, else 10 for a place after the first five, else 9 for `Motion::None`, else 8 for a chosen time zone,
+values. The writer selects 13 when the names of documents are off, else 12 for a keyboard layout other than 0, else 11 for a correction of the clock, else 10 for a place after the first five, else 9 for `Motion::None`, else 8 for a chosen time zone,
 else 7 for sticky keys, else 6 for a chosen language, else 5 for a changed
 timer, else 4 for right as primary, else 3. Restoring
 a default does not guarantee a safe downgrade. Older readers reject recovery

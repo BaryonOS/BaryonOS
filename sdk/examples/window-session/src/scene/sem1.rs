@@ -16,6 +16,7 @@ use crate::shell::{Field, Page};
 use crate::sticky::{Stay, NAMES};
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::Rect;
+use nieuw_os_surface_protocol::MAX_DOCUMENTS;
 use ui_core::semantics::{self as sem, Live, Node, Role, States};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -63,6 +64,8 @@ pub const DESKTOP_SEARCH: u32 = 870;
 pub const DESKTOP_FILES: u32 = 871;
 /// Add the boot-image slot, independent of the visible card position.
 pub const DESKTOP_WINDOW: u32 = 872;
+/// The name of a document on line `i`, from 0.
+pub const DESKTOP_DOCUMENT: u32 = 880;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// The card about an update beside the sign-in form; its two texts follow.
@@ -100,9 +103,9 @@ pub const OPEN_AGAIN: u32 = 900;
 /// Printable keys retain their id across Shift and layout changes.
 pub const KEY: u32 = 1000;
 /// The desktop can show root, clock and status, four sticky indicators,
-/// six windows, five Open again buttons, the keyboard tray and 53 app keys.
+/// six documents, six windows, five Open again buttons, the keyboard tray and 53 app keys.
 /// Search and private panels replace the desktop and have fewer keys.
-pub const MAX_SHELL_NODES: usize = 3 + 4 + 6 + 5 + 1 + 53;
+pub const MAX_SHELL_NODES: usize = 3 + 4 + MAX_DOCUMENTS + 6 + 5 + 1 + 53;
 
 fn rect(r: Rect) -> Result<sem::Rect, Error> {
     Ok(sem::Rect {
@@ -555,6 +558,7 @@ impl Scene {
             }
             for (id, action) in [DESKTOP_SEARCH, DESKTOP_FILES, RESTORE_DESKTOP]
                 .into_iter()
+                .chain((DESKTOP_DOCUMENT..).take(MAX_DOCUMENTS))
                 .chain(DESKTOP_WINDOW..)
                 .zip(shell.desktop_actions(self.width, self.height, s))
             {

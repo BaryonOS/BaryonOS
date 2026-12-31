@@ -838,8 +838,8 @@ fn run() -> ! {
                 files.ended.is_none() && !scene.is_retired(FILES) && !scene.shell.closed[FILES];
             let source = recent_documents::source(&scene.shell, only, runs.then_some(files.pid));
             if scene
-                .documents
-                .turn(source, &mut queues[FILES])
+                .shell
+                .follow_documents(source, &mut queues[FILES])
                 .unwrap_or_else(|_| fail(23))
             {
                 damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
@@ -1197,6 +1197,11 @@ fn run() -> ! {
                     ShellCommand::Notifications => scene.open_notifications(&mut damage),
                     ShellCommand::Windows => scene.show_windows(&mut damage),
                     ShellCommand::Open(index) => scene.ask_open(index),
+                    ShellCommand::OpenDocument(line) => scene
+                        .shell
+                        .documents
+                        .open(line, scene.focused, &mut queues[FILES])
+                        .unwrap_or_else(|_| fail(23)),
                     ShellCommand::Type(key, modifiers) => {
                         scene.type_into_front(key, modifiers, queues);
                     }
@@ -1990,7 +1995,7 @@ fn run() -> ! {
                         ) => reply,
                         Ok(Action::Documents(list, names, reply)) => {
                             follow_documents!();
-                            if scene.documents.take(list, names) {
+                            if scene.shell.documents.take(list, names) {
                                 damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
                             }
                             reply
@@ -1998,8 +2003,13 @@ fn run() -> ! {
                         Ok(Action::DocumentOpened(list, line, opened, reply)) => {
                             follow_documents!();
                             let answered = scene
-                                .documents
-                                .opened(list, line, opened, scene.focused, &mut queues[FILES])
+                                .shell
+                                .document_opened(
+                                    (list, line),
+                                    opened,
+                                    scene.focused,
+                                    &mut queues[FILES],
+                                )
                                 .unwrap_or_else(|_| fail(23));
                             match answered {
                                 Answered::Nothing => {}

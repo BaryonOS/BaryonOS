@@ -507,6 +507,8 @@ catalog! {
     pointer_extra_large: "Pointer size · Extra large", "Aanwijzergrootte · Extra groot";
     keep_pointer_on: "Keep pointer visible · On", "Aanwijzer altijd tonen · Aan";
     keep_pointer: "Keep pointer visible · Off", "Aanwijzer altijd tonen · Uit";
+    desktop_documents_on: "Document names on the desktop · On", "Documentnamen op het bureaublad · Aan";
+    desktop_documents: "Document names on the desktop · Off", "Documentnamen op het bureaublad · Uit";
     primary_left: "Primary mouse button · Left", "Primaire muisknop · Links";
     primary_right: "Primary mouse button · Right", "Primaire muisknop · Rechts";
     sticky_keys_on: "Keys one at a time · On", "Toetsen één voor één · Aan";
