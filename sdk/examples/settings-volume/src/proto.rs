@@ -4,7 +4,8 @@
 //! magic `SET1` [0..4], version u16 [4..6], op u16 [6..8] (reply = op | `REPLY`),
 //! id u64 [8..16], epoch u64 [16..24], status u64 [24..32] (0 in requests),
 //! value u64 [32..40]; all remaining bytes are zero, except byte 40 of a reply:
-//! 1 when the volume may miss the last saved change (`change_lost`). `value` is
+//! 1 when the volume may miss the last saved change (`change_lost`), and byte 41 of a
+//! `DEFAULTED` reply: 1 when the store is damaged and not empty (`damaged`). `value` is
 //! the `encode` report-word encoding of a full `Settings` record.
 //!
 //! Only the configured compositor PID is served. Anything malformed or from
@@ -110,12 +111,15 @@ pub fn parse_reply(bytes: &[u8], request: Request) -> Option<(u64, u64)> {
         || word(bytes, 8) != request.id
         || word(bytes, 16) != request.epoch
         || bytes[40] > 1
-        || bytes[41..].iter().any(|byte| *byte != 0)
+        || bytes[42..].iter().any(|byte| *byte != 0)
     {
         return None;
     }
     let status = word(bytes, 24);
     let value = word(bytes, 32);
+    if bytes[41] > u8::from(status == DEFAULTED) {
+        return None;
+    }
     (status <= FAILED && (status != UNAVAILABLE || value == 0)).then_some((status, value))
 }
 
@@ -125,11 +129,16 @@ pub fn change_lost(reply: &[u8]) -> bool {
     reply.get(40) == Some(&1)
 }
 
+/// Whether a `DEFAULTED` reply hides choices that a person did make but that cannot be read.
+pub fn damaged(reply: &[u8]) -> bool {
+    reply.get(41) == Some(&1)
+}
+
 /// What GET reports; kept in step with the medium by `refresh`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum View {
     Committed(Settings),
-    Defaulted,
+    Defaulted { damaged: bool },
     Unavailable,
 }
 
@@ -212,14 +221,16 @@ impl<M: SettingsMedia> Service<M> {
             Err(Error::Media(MediaError::Io | MediaError::Full) | Error::ReadbackMismatch) => {
                 View::Unavailable
             }
-            Err(_) => View::Defaulted,
+            Err(error) => View::Defaulted {
+                damaged: error != Error::NotInitialized,
+            },
         };
     }
 
     fn report(&self) -> (u64, u64) {
         match self.view {
             View::Committed(settings) => (COMMITTED, encode(settings)),
-            View::Defaulted => (DEFAULTED, encode(defaults())),
+            View::Defaulted { .. } => (DEFAULTED, encode(defaults())),
             View::Unavailable => (UNAVAILABLE, 0),
         }
     }
@@ -276,6 +287,8 @@ impl<M: SettingsMedia> Service<M> {
         self.served += 1;
         let mut reply = frame(request.op | REPLY, request.id, request.epoch, status, value);
         reply[40] = u8::from(self.change_lost);
+        let damaged = self.view == View::Defaulted { damaged: true };
+        reply[41] = u8::from(status == DEFAULTED && damaged);
         Some(reply)
     }
 }

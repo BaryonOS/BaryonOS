@@ -2165,6 +2165,8 @@ pub struct Client {
     shown: u64,
     /// A reply said that the volume may miss the last saved change.
     change_lost: bool,
+    /// Defaults stand in for choices that cannot be read.
+    damaged: bool,
 }
 
 impl Client {
@@ -2180,6 +2182,7 @@ impl Client {
             retry_get: None,
             shown: 0,
             change_lost: false,
+            damaged: false,
         }
     }
     fn start(&mut self, now: u64, op: u16, kind: Kind, value: u64) -> Option<[u8; proto::SIZE]> {
@@ -2247,7 +2250,10 @@ impl Client {
         self.committed.map_or(100, text_step)
     }
     pub fn region(&self) -> Region {
-        self.committed.map_or(Region::DEFAULT, Region::of)
+        let mut region = self.committed.map_or(Region::DEFAULT, Region::of);
+        // Who turned the names off must not see them again because that choice is unreadable.
+        region.hide_documents |= self.damaged || self.committed.is_none();
+        region
     }
     /// Editing the original settings leaves the other confirmed choices unchanged.
     pub fn set(
@@ -2357,6 +2363,7 @@ impl Client {
             return Some(Outcome::Failed(kind));
         };
         self.committed = Some(settings);
+        self.damaged = proto::damaged(payload);
         let defaulted = if status == proto::DEFAULTED {
             SHOWN_DEFAULTED
         } else {

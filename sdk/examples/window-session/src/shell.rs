@@ -1037,6 +1037,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.wanted = None;
         self.declined = false;
         self.unsaved = false;
+        // Not read yet: the page says what the desktop does until then.
+        self.settings.region.hide_documents = true;
         let mut client = settings::Client::new(pid, epoch, timeout);
         self.service_now = now;
         self.service_out = client.get(now);

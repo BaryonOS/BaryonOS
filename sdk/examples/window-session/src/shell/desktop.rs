@@ -135,11 +135,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Whether this person left the names of documents on. Unknown is no.
     pub(crate) fn wants_documents(&self) -> bool {
-        let stored = self
-            .service
-            .as_ref()
-            .and_then(super::settings::Client::stored);
-        stored.is_some_and(|stored| !stored.hide_documents())
+        let client = self.service.as_ref();
+        client.is_some_and(|client| !client.region().hide_documents)
     }
     /// See [`RecentDocuments::turn`]. A press or the focus never moves to another name.
     pub fn follow_documents(
@@ -486,12 +483,23 @@ pub(crate) fn with_settings<B: AuthBroker, E: ProfileEnrolment>(
 ) {
     use nieuw_os_settings_volume_example::{encode, proto};
     let stored = proto::defaults().with_hide_documents(hide_documents);
+    answer(shell, proto::COMMITTED, encode(stored), false);
+}
+#[cfg(test)]
+fn answer<B: AuthBroker, E: ProfileEnrolment>(
+    shell: &mut Shell<B, E>,
+    status: u64,
+    value: u64,
+    damaged: bool,
+) {
+    use nieuw_os_settings_volume_example::proto;
     shell.connect_settings(77, 9, 300, 0);
     let mut frame = shell.take_settings_request().unwrap();
     let op = u16::from_le_bytes([frame[6], frame[7]]) | proto::REPLY;
     frame[6..8].copy_from_slice(&op.to_le_bytes());
-    frame[24..32].copy_from_slice(&proto::COMMITTED.to_le_bytes());
-    frame[32..40].copy_from_slice(&encode(stored).to_le_bytes());
+    frame[24..32].copy_from_slice(&status.to_le_bytes());
+    frame[32..40].copy_from_slice(&value.to_le_bytes());
+    frame[41] = u8::from(damaged);
     assert!(shell.settings_reply(77, 0, proto::TAG, &frame));
 }
 
@@ -646,6 +654,22 @@ mod documents {
     fn the_setting_turns_the_names_off_and_a_reset_leaves_it_off() {
         let mut shell = Shell::new(false);
         assert!(!shell.wants_documents(), "not read yet");
+        // The page always says what the desktop does: also in a store without a record yet,
+        // in a damaged one, which may hide that the names are off, and in one that is not read.
+        use nieuw_os_settings_volume_example::{encode, proto};
+        let usual = encode(proto::defaults());
+        for (status, value, damaged, on) in [
+            (proto::DEFAULTED, usual, false, true),
+            (proto::DEFAULTED, usual, true, false),
+            (proto::UNAVAILABLE, 0, false, false),
+        ] {
+            answer(&mut shell, status, value, damaged);
+            assert_eq!(shell.wants_documents(), on, "{status} {damaged}");
+            assert_eq!(
+                !shell.settings.region.hide_documents, on,
+                "{status} {damaged}"
+            );
+        }
         with_settings(&mut shell, false);
         assert!(shell.wants_documents());
         shell.activate_setting(super::super::SettingTarget::Documents.action());

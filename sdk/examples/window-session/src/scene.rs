@@ -304,7 +304,6 @@ impl LateKeys {
 
 pub struct Scene {
     pub shell: Shell,
-    pub documents: crate::recent_documents::RecentDocuments,
     /// The stop (its CONTROL byte) that waits for a write, the page and the time at which the
     /// user asked, and when a write was last seen.
     stop: Option<(u8, crate::shell::Page, u64, Option<u64>)>,
@@ -532,7 +531,6 @@ impl Scene {
         Ok(Self {
             sticky_page: shell.page(),
             shell,
-            documents: Default::default(),
             stop: None,
             last_activity: None,
             lit: None,

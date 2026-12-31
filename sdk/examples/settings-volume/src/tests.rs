@@ -318,7 +318,7 @@ mod service {
             let mut reply = service.handle(PEER, 0, TAG, &request.encode()).unwrap();
             assert!(parse_reply(&reply, request).is_some());
             assert_eq!(change_lost(&reply), damage);
-            for (at, value) in [(40, 2), (41, 1)] {
+            for (at, value) in [(40, 2), (41, 2), (42, 1)] {
                 let old = core::mem::replace(&mut reply[at], value);
                 assert!(parse_reply(&reply, request).is_none());
                 reply[at] = old;
@@ -588,6 +588,36 @@ mod service {
             call(&mut service, OP_SET, 2, value),
             (FAILED, encode(defaults()))
         );
+    }
+
+    #[test]
+    fn only_a_damaged_store_says_that_choices_are_hidden() {
+        let request = |op, id, value| Request {
+            op,
+            id,
+            epoch: 9,
+            value,
+        };
+        for harm in [false, true] {
+            let mut m = media(0);
+            if harm {
+                m.client
+                    .write(0, 0, NAMES[0], SLOT_LEN, |_, b| b.fill(0xa5))
+                    .unwrap();
+            }
+            let mut service = Svc::new(m, PEER);
+            let get = request(OP_GET, 1, 0);
+            let mut reply = service.handle(PEER, 0, TAG, &get.encode()).unwrap();
+            assert_eq!(parse_reply(&reply, get).unwrap().0, DEFAULTED);
+            assert_eq!(damaged(&reply), harm);
+            reply[41] = 2;
+            assert_eq!(parse_reply(&reply, get), None);
+            let set = request(OP_SET, 2, encode(second(0)));
+            let mut reply = service.handle(PEER, 0, TAG, &set.encode()).unwrap();
+            assert!(!damaged(&reply));
+            reply[41] = 1;
+            assert_eq!(parse_reply(&reply, set), None, "only with DEFAULTED");
+        }
     }
 
     #[test]

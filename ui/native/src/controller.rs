@@ -425,6 +425,8 @@ fn silent(error: StorageError) -> bool {
             | StorageError::Service(volume_core::Status::Unknown)
     )
 }
+/// How many names the desktop shows at most.
+const DESKTOP_NAMES: usize = 6;
 const MENU_ORDER: [usize; 6] = [0, 1, 2, 5, 4, 3];
 
 // Keyboard events carry physical US keys. Fold the non-ASCII initials
@@ -574,7 +576,7 @@ pub struct Controller<'a, T> {
     /// The question of the system that waits for an answer.
     asking: Option<(u32, Question)>,
     /// The documents whose names the desktop has.
-    on_desktop: [ListEntry; PER_DOMAIN],
+    on_desktop: [ListEntry; DESKTOP_NAMES],
 }
 
 impl<'a, T: Transport> Controller<'a, T> {
@@ -664,7 +666,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             pending_accent: None,
             history: History::default(),
             asking: None,
-            on_desktop: [ListEntry::EMPTY; PER_DOMAIN],
+            on_desktop: [ListEntry::EMPTY; DESKTOP_NAMES],
         })
     }
 
@@ -1578,18 +1580,17 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// It returns whether it took the name, and only those can be opened.
     #[inline(never)]
     pub fn offer_names(&mut self, take: &mut dyn FnMut(&str) -> bool) {
-        let mut rows = [ListEntry::EMPTY; PER_DOMAIN];
-        let count = self.document.last_changed(&mut rows).unwrap_or(0);
-        self.on_desktop = [ListEntry::EMPTY; PER_DOMAIN];
+        self.on_desktop = [ListEntry::EMPTY; DESKTOP_NAMES];
         let mut free = self.on_desktop.iter_mut();
-        for row in &rows[..count] {
+        let _ = self.document.last_changed(&mut |row| {
             let name = core::str::from_utf8(&row.name[..row.name_length]);
             if name.is_ok_and(&mut *take) {
                 if let Some(free) = free.next() {
                     *free = *row;
                 }
             }
-        }
+            free.len() != 0
+        });
     }
     /// Open name `line`, from 1, of the last [`Self::offer_names`]. `None` when it is gone,
     /// and false when something here comes first: this window then shows what.
