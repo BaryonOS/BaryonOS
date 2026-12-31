@@ -21,8 +21,16 @@ variables and the TPM of that start:
   password opens nothing, and Restart and Shut down end it. Each start leaves every byte of the update store and of
   the volume as it was. With the release back in its slot the password opens again.
 - `recovery`: somebody asked for a recovery start and the recovery image is the recovery environment. It ends its two
-  stand-ins for apps before they ran, leaves the network card alone, and the right password is no request that it knows. Shut down ends it. Only the request is gone from the update store; the next start is ordinary.
+  stand-ins for apps before they ran, leaves the network card alone and asks for the recovery key. A wrong key opens
+  nothing and changes no byte of the disk. In a second such start the right key and a new password follow; then the
+  forgotten password is refused in an ordinary start and the new one opens. Only the request is gone from the update store.
   The same kernel, signed and started as a release, refuses its sign-in service the TPM.
+- `forgotten`: the same from the sign-in page, on one disk as the installer makes it. "Forgot your password?" and
+  "Start Recovery" write the request and restart; the recovery key gives a new password and the start after it is an
+  ordinary one. Only the block of the request changes in the update store. Before that nobody else can ask, also not
+  with a word in a register, in an open session or in a recovery start; with a damaged header, or on a disk that
+  refuses the write or the flush, the page says that it could not ask and an ordinary start follows. The power goes
+  during the write: the start after it is a whole one.
 - `unsigned`: another loader starts the same kernel without the signed start. The right password opens nothing. The
   signed start afterwards opens with it.
 - `ended`, `settings-ended`, `unreadable` and `silent`: the desktop of release 3 is healthy, but its sign-in service
@@ -41,6 +49,7 @@ Nothing here shows encrypted files."""
 from __future__ import annotations
 import argparse
 import contextlib
+import hashlib
 import itertools
 import re
 import shutil
@@ -50,6 +59,8 @@ from pathlib import Path
 
 from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import report_error
+import hw_inventory_image as esp_image
+import install_disk
 from run import intel_iommu_args
 import run_product_boot as rpb
 import run_signed_desktop as rsd
@@ -63,10 +74,12 @@ WAITS = "WAITS_FOR_SIGN_IN"
 WAITING = b"UPDATE:TRIAL:" + WAITS.encode()
 OTHER_START = b"TPMCRB:SIGN_IN:OTHER_START"
 RECOVERY_START = b"TPMCRB:SIGN_IN:RECOVERY_START"
-INVALID = 5  # services/auth/src/wire.rs, without its sign
 DESKTOP = b"WINDOW:SIGN_IN:PAGE:%020d" % rsi.DESKTOP
 RECORDS = b"O2STATE03"  # services/keyring/src/o2/records.rs
 READ = 3  # `OP_READ` in sdk/examples/settings-volume/src/records.rs
+RENEW, RECOVER = 10, 11  # services/auth/src/wire.rs
+INVALID, REFUSES, AGAIN = 1, 5, 8  # the answers of ASK_RECOVERY in the kernel, without their sign
+NEW = "public test words 3"  # TEST password of this runner only
 RELEASE = [rpb.EMPTY_B, *rpb.FLOOR_1]
 EXHAUSTED = "BOOT:TRIAL:EXHAUSTED:3"
 REFUSED = ["BOOT:TRIAL:REFUSED:3", *rpb.FLOOR_1]
@@ -77,7 +90,12 @@ DAMAGED = ["BOOT:SLOT:B:REJECTED:DIGEST", *rpb.FLOOR_1]
 
 
 class First(rsi.First):
-    """Makes the account; `rsi.First` with nothing changed."""
+    """Makes the account. The runner remembers the recovery key, as its person would on paper."""
+    paper = None
+
+    def finish(self, key):
+        type(self).paper = key.replace("-", "")
+        yield from super().finish(key)
 
 
 class Final(rsi.Second):
@@ -90,16 +108,6 @@ class SignIn(rsi.Second):
         yield from self.enter()
         yield lambda: self.waited(2)
         self.gone(rsi.SECRET)
-
-
-class SignInWithCard(SignIn):
-    """An ordinary start of the same computer works with the card that the recovery environment left alone."""
-    card = True
-
-    def steps(self):
-        yield from super().steps()
-        if b"1" not in cards(self.serial):
-            raise RuntimeError("the kernel does not use the network card")
 
 
 class Confirms(rsi.Second):
@@ -250,20 +258,257 @@ def cards(serial: bytes) -> set[bytes]:
     return set(re.findall(rb"NET:STATUS:NIC:0*(\d)\r?\n", serial))
 
 
-class Environment(ShutsDown):
-    """The same in the recovery environment."""
-    # The form stays and its password field has the focus.
-    answer, card, tabs = (INVALID,), True, 6
+def right_environment(serial: bytes) -> None:
+    left_out = re.findall(rb"RECOVERY:APP_LEFT_OUT:0*(\d+)\r?\n", serial)
+    if left_out != [b"3", b"7"] or OTHER_START in serial:
+        raise RuntimeError(f"another recovery environment: apps {left_out}")
+    # `P_RECOVERY`, read by the kernel, and an answer of the TPM to the sign-in service.
+    if RECOVERY_START not in serial:
+        raise RuntimeError("the recovery environment has no TPM")
+    if cards(serial) != {b"0"}:
+        raise RuntimeError("the kernel uses the network card")
 
-    def right_kernel(self):
-        left_out = re.findall(rb"RECOVERY:APP_LEFT_OUT:0*(\d+)\r?\n", self.serial)
-        if left_out != [b"3", b"7"] or OTHER_START in self.serial:
-            raise RuntimeError(f"another recovery environment: apps {left_out}")
-        # `P_RECOVERY`, read by the kernel, and an answer of the TPM to the sign-in service.
-        if RECOVERY_START not in self.serial:
-            raise RuntimeError("the recovery environment has no TPM")
-        if cards(self.serial) != {b"0"}:
-            raise RuntimeError("the kernel uses the network card")
+
+def other_key() -> str:
+    """A recovery key without a typing error that opens nothing: `RecoveryKey::encode` of zeros."""
+    coded = bytes(16) + hashlib.sha256(b"baryon-rk-check-v1" + bytes(16)).digest()[:4]
+    number = int.from_bytes(coded, "big")
+    return "".join("0123456789ABCDEFGHJKMNPQRSTVWXYZ"[number >> 5 * at & 31] for at in reversed(range(32)))
+
+
+class Environment(rsi.Look):
+    """The recovery environment asks for the recovery key after the lock page. A wrong key opens nothing; Shut down ends it."""
+    ends, card = b"POWER:S5:WRITE", True
+
+    def steps(self):
+        yield self.at(rsi.LOCK)
+        self.press("ret")
+        yield self.at(rsi.RECOVERY_COPY)
+        yield from self.look("the recovery environment asks for the key", 5)
+        self.type(other_key())
+        self.press("ret")
+        yield from self.look("a wrong recovery key", 4)
+        self.told(rsi.VERIFY, rsi.DENIED)
+        # The wait after a wrong key, in which the button for the key is no control.
+        yield lambda: self.waited(40)
+        if self.page != rsi.RECOVERY_COPY:
+            raise RuntimeError(f"page {self.page} after a wrong recovery key")
+        right_environment(self.serial)
+        self.gone(other_key())
+        for _ in range(11):  # seven groups, the button, the screen keyboard and Restart come first
+            self.press("tab")
+        self.note("asks to shut down")
+        self.press("ret")
+        yield lambda: self.ends in self.serial
+
+
+class Renews(rsi.Look):
+    """The recovery key opens the way to a new password. Restart ends the start."""
+    ends, card, account = b"POWER:RESET:WRITE", True, First
+
+    def steps(self):
+        yield self.at(rsi.LOCK)
+        self.press("ret")
+        yield self.at(rsi.RECOVERY_COPY)
+        yield lambda: self.waited(5)
+        self.type(self.account.paper)
+        self.press("ret")
+        yield lambda: self.page == rsi.PASSWORD or self.waited(60)
+        yield from self.look("the recovery key is right", 2)
+        if self.page != rsi.PASSWORD:
+            raise RuntimeError(f"page {self.page} after the recovery key")
+        self.gone(self.account.paper)
+        self.type(NEW)
+        self.press("tab")
+        self.type(NEW)
+        self.press("ret")
+        yield lambda: self.page == rsi.AUTH or self.waited(120)
+        yield from self.look("the new password counts", 2)
+        if self.page != rsi.AUTH:
+            raise RuntimeError(f"page {self.page} after the new password")
+        self.told(RENEW, 0)
+        right_environment(self.serial)
+        self.gone(self.account.paper, NEW)
+        self.press("tab")
+        self.note("asks to restart")
+        self.press("ret")
+        yield lambda: self.ends in self.serial
+
+
+class AfterReset(rsi.Look):
+    """An ordinary start: the forgotten password is refused and the new one opens."""
+    card = True
+
+    def steps(self):
+        yield from self.form()
+        self.type(rsi.SECRET)
+        self.press("ret")
+        yield from self.look("the forgotten password", 10)
+        self.told(rsi.VERIFY, rsi.DENIED)
+        if self.page != rsi.AUTH:
+            raise RuntimeError(f"page {self.page} after the forgotten password")
+        self.note("forgotten password refused")
+        yield lambda: self.waited(5)
+        self.type(NEW)
+        self.press("ret")
+        yield lambda: self.page == rsi.DESKTOP or self.waited(60)
+        if self.page != rsi.DESKTOP:
+            raise RuntimeError(f"page {self.page} after the new password")
+        self.note("desktop")
+        yield lambda: self.waited(2)
+        self.gone(rsi.SECRET, NEW)
+        self.erased()
+        if b"1" not in cards(self.serial):
+            raise RuntimeError("the kernel does not use the network card")
+
+
+class OwnFirst(First):
+    """The account on the one disk, with its own recovery key."""
+
+
+class OwnRenews(Renews):
+    account = OwnFirst
+
+    def steps(self):
+        yield self.at(rsi.LOCK)
+        yield from asks(self, OTHER=REFUSES, INIT=REFUSES, WORDS=INVALID, RIGHT=REFUSES)
+        yield from super().steps()
+
+
+def asks(person, **answers):
+    """The kernel makes the four calls itself; see `probe` in kernel/src/m2/m3/volume_recovery_request.rs."""
+    found = lambda: {name.decode(): int(code) for name, code in
+                     re.findall(rb"SIGN_IN:ASK:([A-Z]+):0*(\d+)\r?\n", person.serial)}
+    seen = person.serial.count(b"SIGN_IN:ASK:RIGHT:")
+    person.order(rsi.ASK)
+    yield lambda: person.serial.count(b"SIGN_IN:ASK:RIGHT:") == seen + 1
+    if found() != answers:
+        raise RuntimeError(f"the kernel answered {found()}, not {answers}")
+    person.note(f"asked by the kernel: {answers}")
+
+
+class Forgets(rsi.Look):
+    """Asks for a recovery start on the sign-in page."""
+    ends, held = b"POWER:RESET:WRITE", True
+
+    def steps(self):
+        yield from self.form()
+        yield lambda: self.waited(3)
+        # The eye, Unlock, another user and the screen keyboard come first.
+        for _ in range(5):
+            self.press("tab")
+        self.press("ret")
+        yield from self.look("forgot the password", 3)
+        self.before()
+        self.press("ret")
+        yield from self.after()
+
+    def before(self):
+        pass
+
+    def after(self):
+        yield lambda: self.ends in self.serial
+
+
+class InVain(Forgets):
+    """The disk does not take it. The page says so, and the person restarts."""
+    held = False
+
+    def after(self):
+        yield lambda: self.replied() or self.waited(60)
+        yield from self.look("it could not be asked", 3)
+        self.told(RECOVER, rsi.UNAVAILABLE)
+        # Not for another reason: the disk did this many steps.
+        if (steps := self.serial.count(b"WINDOW:SIGN_IN:ASK:STEP")) != self.steps_done:
+            raise RuntimeError(f"the disk did {steps} steps, not {self.steps_done}")
+        self.repair()
+        if self.page != rsi.AUTH or self.ends in self.serial:
+            raise RuntimeError("the page or the computer went on without a request")
+        self.press("tab")
+        self.press("tab")
+        self.note("asks to restart")
+        self.press("ret")
+        yield lambda: self.ends in self.serial
+
+    def repair(self):
+        pass
+
+    def replied(self):
+        return re.search(rb"REPLY_STATUS:0*%d\r?\n" % (rsi.UNAVAILABLE + 256 * RECOVER), self.serial)
+
+
+class DamagedHeader(InVain):
+    """The first sector of the store changes while the computer runs."""
+    steps_done = 1
+
+    def before(self):
+        at = self.store * 512
+        with (self.run_dir / "disk.img").open("r+b") as disk:
+            disk.seek(at)
+            self.header = disk.read(512)
+            disk.seek(at)
+            disk.write(bytes([self.header[0] ^ 1]) + self.header[1:])
+
+    def repair(self):
+        with (self.run_dir / "disk.img").open("r+b") as disk:
+            disk.seek(self.store * 512)
+            disk.write(self.header)
+
+
+class RefusedWrite(InVain):
+    steps_done = 2
+    fault = "inject-error.0.event=write_aio,inject-error.0.errno=5,inject-error.0.sector={request}"
+
+
+class RefusedFlush(InVain):
+    """The block is there afterwards, but the disk never said that it keeps it. So the next start may be either."""
+    fault = ("set-state.0.event=write_aio,set-state.0.state=1,set-state.0.new_state=2,"
+             "inject-error.0.event=flush_to_disk,inject-error.0.errno=5,inject-error.0.state=2,inject-error.0.once=on")
+    held, steps_done = None, 3
+
+
+class CutAsking(Forgets, PowerCut):
+    """The power goes while the disk has the write."""
+    held = None
+
+    def before(self):
+        self.order(rsi.CUT_ASKING)
+
+    def after(self):
+        yield lambda: b"WINDOW:SIGN_IN:CUT" in self.serial
+        self.cut()
+
+
+class SignedIn(rsi.Look):
+    """In an open session nobody asks; after a lock the person can again."""
+    held = True
+
+    def steps(self):
+        yield from self.form()
+        yield from self.enter()
+        yield from asks(self, OTHER=REFUSES, INIT=REFUSES, WORDS=INVALID, RIGHT=REFUSES)
+        self.gone(rsi.SECRET)
+        self.order(rsi.LOCK_NOW)
+        yield lambda: b"WINDOW:SIGN_IN:EPOCH_RAISED" in self.serial
+        yield from asks(self, OTHER=REFUSES, INIT=REFUSES, WORDS=INVALID, RIGHT=AGAIN)
+        # Header, block, write, flush and block again.
+        yield lambda: self.serial.count(b"WINDOW:SIGN_IN:ASK:STEP") == 5
+        self.note("the disk holds the request")
+
+
+class InTrial(rsi.Look):
+    """In the trial of an update nobody asks, also not after the kernel confirmed it."""
+
+    def steps(self):
+        yield lambda: WAITING in self.serial
+        yield from asks(self, OTHER=REFUSES, INIT=REFUSES, WORDS=INVALID, RIGHT=REFUSES)
+        yield from self.form()
+        self.type(NEW)
+        self.press("ret")
+        yield lambda: CONFIRMED in self.serial
+        self.order(rsi.LOCK_NOW)
+        yield lambda: b"WINDOW:SIGN_IN:EPOCH_RAISED" in self.serial
+        yield from asks(self, OTHER=REFUSES, INIT=REFUSES, WORDS=INVALID, RIGHT=REFUSES)
 
 
 class Misplaced(PowerCut):
@@ -403,6 +648,13 @@ class Computer:
             rpb.ru.mutate(store, [("flip_image", "B", 1000)])
         self.state = bytes(store), self.state[1]
 
+    def machine(self, directory, qemu, roms, control, person) -> list[str]:
+        return rsd.machine(directory, self.state, self.volume, qemu, roms, control)
+
+    def keep(self, directory) -> None:
+        self.state = (directory / "store.img").read_bytes(), (directory / "OVMF_VARS.fd").read_bytes()
+        self.volume = (directory / "volume.img").read_bytes()
+
     def boot(self, person, lines, trial=(), signed=True, runs=True, usb: list[str] | None = None) -> dict:
         """`runs`: the desktop goes on; otherwise the kernel resets the machine.
         With `usb`, these USB devices replace the PS/2 keyboard."""
@@ -417,7 +669,7 @@ class Computer:
 
         with run_tpm.backend(result, self.tpm) as tpm, \
                 (rsi.relay if person in (Silent, TpmLost) else contextlib.nullcontext)(tpm) as control:
-            command = rsd.machine(directory, self.state, self.volume, qemu, roms, control)
+            command = self.machine(directory, qemu, roms, control, person)
             command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
             if usb is not None:
                 command[command.index("-machine") + 1] += ",i8042=off"
@@ -435,8 +687,7 @@ class Computer:
         result.update(loader=decision, actions=boot["evidence"]["actions"], duration_s=boot["duration_s"],
                       raw_qemu_exit=boot["returncode"], trial=[line.decode() for line in rsd.TRIAL_LINE.findall(desktop)])
         judge(result, boot, desktop, lines, trial, "cut" if cut else "runs" if runs else "resets")
-        self.state = (directory / "store.img").read_bytes(), (directory / "OVMF_VARS.fd").read_bytes()
-        self.volume = (directory / "volume.img").read_bytes()
+        self.keep(directory)
         result["usb"] = [line.decode() for line in re.findall(rb"^USB:(STARTED|OFF|UNAVAILABLE.*?)\r?$", desktop, re.M)]
         result["no_ps2"] = b"PS2:ABSENT" in desktop.splitlines()
         result["power"] = [line.decode() for line in re.findall(rb"^(POWER:(?:RESET|S5):WRITE)\r?$", desktop, re.M)]
@@ -444,6 +695,54 @@ class Computer:
         result["tpm_failed_attempts"] = facts["lockout_counter"]
         result["confirmed"] = facts["confirm"].get("value") is not None
         return result
+
+
+class OneDisk(Computer):
+    """The firmware volume, the update store and the volume on one disk, as the installer makes it."""
+
+    def __init__(self, name, report, kept, options):
+        super().__init__(name, report, kept, options)
+        store = bytearray(self.state[0])
+        rpb.place(store, "recovery-0", "d5")
+        self.state = bytes(store), self.state[1]
+        self.disk = rpb.OUT / f"{name}-disk.img"
+        install_disk.write(self.disk, self.state[0], esp_image.build_image(rpb.OUT / "esp-desktop"), install_disk.SIZE)
+        self.parts = install_disk.check(self.disk, self.state[0])
+        self.volume = self.part("data")
+
+    def part(self, name) -> bytes:
+        first, count = self.parts[name]
+        with self.disk.open("rb") as disk:
+            disk.seek(first * 512)
+            return disk.read(count * 512)
+
+    def machine(self, directory, qemu, roms, control, person) -> list[str]:
+        command = rsd.machine(directory, self.state, "empty", qemu, roms, control)
+        for name in ("store.img", "volume.img"):
+            (directory / name).unlink()
+        shutil.copyfile(self.disk, directory / "disk.img")
+        with (directory / "disk.img").open("r+b") as disk:
+            disk.seek(self.parts["store"][0] * 512)
+            disk.write(self.state[0])
+        # The disk takes the place of the volume; the two other disks go.
+        for own in ("file=fat:esp", "file=store.img", "drive=store,"):
+            at = next(at for at, word in enumerate(command) if own in word)
+            del command[at - 1:at + 1]
+        store = person.store = self.parts["store"][0]
+        at = next(at for at, word in enumerate(command) if "file=volume.img" in word)
+        command[at] = "if=none,id=volume,format=raw,cache=writeback,file=disk.img"
+        if fault := getattr(person, "fault", None):
+            words = fault.format(request=store + rpb.disk.RECOVERY_REQUEST).split(",")
+            command[at] = ",".join(["if=none,id=volume,format=raw,cache=writeback,werror=report,rerror=report",
+                                    "file.driver=blkdebug,file.image.driver=file,file.image.filename=disk.img",
+                                    *(f"file.{word}" for word in words)])
+        command[at + 2] += ",bootindex=0"
+        return command
+
+    def keep(self, directory) -> None:
+        self.disk = directory / "disk.img"
+        self.state = self.part("store"), (directory / "OVMF_VARS.fd").read_bytes()
+        self.volume = self.part("data")
 
 
 def system(serial: bytes, signed: bool) -> tuple[list[str], bytes]:
@@ -579,24 +878,56 @@ def both_damaged(computer: Computer) -> None:
     expect("failed attempts in the TPM", result["tpm_failed_attempts"], 0)
 
 
-def recovery(computer: Computer) -> None:
+def requested(computer: Computer) -> bytes:
+    """Asks for a recovery start, as a person will do from the sign-in page; returns the update store without that."""
     disk = rpb.disk
     store = bytearray(computer.state[0])
-    rpb.place(store, "recovery-0", "d5")
     settled, at = bytes(store), disk.RECOVERY_REQUEST * disk.SECTOR
     store[at:at + disk.SECTOR] = disk.recovery_request(disk.parse_header(settled[:disk.SECTOR])["generation"])
-    volume = computer.volume
     computer.state = bytes(store), computer.state[1]
-    result = computer.boot(Environment, ENVIRONMENT, runs=False)
-    expect("the end of the start", result["power"], [Environment.ends.decode()])
-    expect("changed sectors of the update store", changes(settled, computer.state[0]), [])
-    expect("changed sectors of the volume", changes(volume, computer.volume), [])
-    result = computer.boot(SignInWithCard, RELEASE)
-    expect("failed attempts in the TPM", result["tpm_failed_attempts"], 0)
+    return settled
+
+
+def recovery(computer: Computer) -> None:
+    store = bytearray(computer.state[0])
+    rpb.place(store, "recovery-0", "d5")
+    computer.state = bytes(store), computer.state[1]
+    volume = computer.volume
+    for person in (Environment, Renews):
+        settled = requested(computer)
+        result = computer.boot(person, ENVIRONMENT, runs=False)
+        expect("the end of the start", result["power"], [person.ends.decode()])
+        expect("changed sectors of the update store", changes(settled, computer.state[0]), [])
+        # Only a new password writes.
+        expect("a changed volume", computer.volume != volume, person is Renews)
+    computer.boot(AfterReset, RELEASE)
     store = bytearray(computer.state[0])
     rpb.place(store, "A", "d6")
     computer.state = bytes(store), computer.state[1]
     computer.boot(Misplaced, RELEASE)
+
+
+def forgotten(computer: OneDisk) -> None:
+    computer.boot(OwnFirst, RELEASE)
+    settled, request = computer.state[0], rpb.disk.RECOVERY_REQUEST
+    for person in (SignedIn, DamagedHeader, RefusedWrite, RefusedFlush, CutAsking, Forgets):
+        result = computer.boot(person, RELEASE, runs=person is SignedIn)
+        if person is not SignedIn and not issubclass(person, PowerCut):
+            expect("the end of the start", result["power"], [person.ends.decode()])
+        changed = changes(settled, computer.state[0])
+        if changed not in {None: ([], [request]), True: ([request],), False: ([],)}[person.held]:
+            raise ValueError(f"{person.__name__}: the update store changed in sectors {changed}")
+        if person is not Forgets and changed:
+            # Nobody knows it, so the next start is the recovery environment. It offers an ordinary start.
+            result["asked_all_the_same"] = True
+            expect("the end of the start", computer.boot(Environment, ENVIRONMENT, runs=False)["power"],
+                   [Environment.ends.decode()])
+            expect("changed sectors of the update store", changes(settled, computer.state[0]), [])
+    expect("the end of the start", computer.boot(OwnRenews, ENVIRONMENT, runs=False)["power"], [Renews.ends.decode()])
+    expect("changed sectors of the update store", changes(settled, computer.state[0]), [])
+    computer.boot(AfterReset, RELEASE)
+    computer.update()
+    computer.boot(InTrial, [*rpb.INSTALLED, *rpb.trial(2, 1)], attempt(1, WAITS, "CONFIRMED"))
 
 
 def changes(old: bytes, new: bytes, most: int = 8) -> list[int]:
@@ -643,7 +974,7 @@ def without_accounts(volume: bytes) -> bytes:
     return bytes(changed)
 
 
-CASES = {"update": update, "fallback": fallback, "damaged": damaged, "both-damaged": both_damaged, "recovery": recovery, "unsigned": unsigned, "no-account": no_account,
+CASES = {"update": update, "fallback": fallback, "damaged": damaged, "both-damaged": both_damaged, "recovery": recovery, "forgotten": forgotten, "unsigned": unsigned, "no-account": no_account,
          "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent),
          "no-page": no_page, "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost),
          "no-keyboard": no_keyboard, "usb-keyboard": usb_keyboard}
@@ -696,8 +1027,8 @@ def main() -> int:
 
         def run(name, case, kept) -> Computer | None:
             report = dict(schema_version=1, case=name, source_sha256=frozen, passed=False)
-            computer = Computer(name, report, kept, options)
             try:
+                computer = (OneDisk if name == "forgotten" else Computer)(name, report, kept, options)
                 case(computer)
                 report["passed"] = source_hash() == frozen
             except Exception as error:
@@ -712,7 +1043,7 @@ def main() -> int:
         old = first.state, first.volume, first.tpm
         # Two at a time, as run_signed_desktop.py: a hosted runner has four CPUs.
         with ThreadPoolExecutor(2) as pool:
-            results = list(pool.map(lambda name: run(name, CASES[name], new if name == "no-account" else old),
+            results = list(pool.map(lambda name: run(name, CASES[name], new if name in ("no-account", "forgotten") else old),
                                     dict.fromkeys(args.case or CASES)))
     finally:
         build()  # restore the normal artifacts, as tools/test.py does

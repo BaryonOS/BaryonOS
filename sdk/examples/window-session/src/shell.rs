@@ -267,6 +267,16 @@ pub enum EnrolFailure {
     RandomUnavailable,
     /// A newer version wrote the sign-in data or its drive.
     Newer,
+    /// The sign-in data is damaged, or not of this computer.
+    Damaged,
+    /// The typed recovery key has an error that it shows itself.
+    Typo,
+    /// The recovery key opens no account here.
+    WrongKey,
+    /// The service does not listen yet.
+    Throttled,
+    /// The service ended while it stored a new password.
+    Unknown,
 }
 /// Why the accounts could not be read, for [`Shell::accounts_unknown`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -286,6 +296,12 @@ pub enum EnrolReply<'a> {
     /// The profile is stored.
     Created(AccountId),
     Failed(EnrolFailure),
+    /// The recovery key is right, so a new password can follow.
+    KeyRight,
+    /// The new password counts.
+    Renewed,
+    /// It does not, and the service listens again at this moment.
+    Refused(EnrolFailure, Option<crate::session::RetryPolicy>),
 }
 const GROUPS: usize = 8;
 /// 32 symbols and 7 hyphens.
@@ -311,6 +327,45 @@ enum Recovery {
     /// The service compares the copy and stores the profile.
     Checking,
 }
+/// How far a new password is in a recovery start. The pages of first use for the typed
+/// key and for the password serve it, and no other page opens then.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Reset {
+    /// Not a recovery start.
+    Off,
+    Key,
+    /// The key goes to the service once the accounts are read.
+    Listing,
+    Checking,
+    Password,
+    /// It takes as long as the disk needs: only the service knows which password counts.
+    Storing,
+    Done,
+}
+impl Reset {
+    const fn page(self) -> Option<Page> {
+        match self {
+            Self::Off => None,
+            Self::Key | Self::Listing | Self::Checking => Some(Page::RecoveryCopy),
+            Self::Password | Self::Storing => Some(Page::Password),
+            Self::Done => Some(Page::Auth),
+        }
+    }
+}
+/// How far the person is who forgot the password, on the sign-in page of an ordinary start.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Forgot {
+    No,
+    /// What will happen, with the choice to start it.
+    Explained,
+    /// The same choice, after an answer that the disk does not hold the request.
+    Failed,
+    Asking,
+    /// The disk holds the request, so nobody types a password in this start any more.
+    Asked,
+}
+/// When a wait takes the place of the text about a wrong recovery key.
+const WRONG_KEY_MS: u64 = 5_000;
 /// PROVISIONAL: stands in for the trusted enrolment service until its adapter
 /// exists. Implement only at the trusted adapter. No call waits: each sends a
 /// request, and the answer goes to [`Shell::enrolment_reply`]. The adapter
@@ -332,6 +387,16 @@ pub trait ProfileEnrolment {
     }
     /// Sends the 32 symbols that the person typed.
     fn confirm(&mut self, copy: &[u8]) -> Result<(), EnrolFailure>;
+    /// Sends a recovery key of 32 symbols. The answer is [`EnrolReply::KeyRight`]. `None`:
+    /// there is no account, and the answer is that to a wrong key.
+    fn check_key(&mut self, _: Option<AccountId>, _: &[u8]) -> Result<(), EnrolFailure> {
+        Err(EnrolFailure::Unavailable)
+    }
+    /// Sends the new password, once for each right key. The answer is
+    /// [`EnrolReply::Renewed`].
+    fn renew(&mut self, _: &[u8]) -> Result<(), EnrolFailure> {
+        Err(EnrolFailure::Unavailable)
+    }
     /// The person left. The service erases the name, password and key.
     fn abandon(&mut self);
 }
@@ -348,6 +413,10 @@ impl ProfileEnrolment for UnavailableEnrolment {
 }
 /// First and last action of the fields for the typed recovery key.
 pub(crate) const EXTEND: u8 = 36;
+const FORGOT: u8 = 46;
+const START_RECOVERY: u8 = 47;
+/// Below the other rows of the form.
+const FORGOT_ROW: usize = 5;
 const GROUP: u8 = 48;
 const GROUP_END: u8 = GROUP + GROUPS as u8 - 1;
 const GROUP_LABELS: [&str; GROUPS] = ["1", "2", "3", "4", "5", "6", "7", "8"];
@@ -631,6 +700,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     #[cfg(test)]
     pub(crate) form_in_test: bool,
     #[cfg(test)]
+    pub(crate) recovery_in_test: bool,
+    #[cfg(test)]
     pub(crate) update_in_test: bool,
     /// See `show_recovery_copy`.
     recovery_shown: bool,
@@ -679,7 +750,9 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// Where the pointer changed the text size. All rows move, but another click
     /// without moving the pointer is meant for the same control. A key ends this.
     text_click: Option<(u32, u32)>,
-    clock: [u8; 5],
+    clock: [u8; 9],
+    /// The clock shows universal time, and the desktop says so.
+    pub(crate) clock_utc: bool,
     clock_valid: bool,
     date: [u8; 10],
     /// The reading that `date` and the lines with words come from.
@@ -704,6 +777,17 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     recovery_copy: [TextBuf<4>; GROUPS],
     /// The group that the person has to correct, until the next change.
     wrong_copy: Option<usize>,
+    reset: Reset,
+    /// When `reset` stops waiting for the service or for the person.
+    reset_until: u64,
+    /// The service refuses a recovery key before the first moment. The page counts down
+    /// from the second.
+    reset_wait: Option<(u64, u64)>,
+    /// The service ended while it stored a new password, and nobody knows which one counts.
+    reset_unknown: bool,
+    forgot: Forgot,
+    /// The answer came, and nobody restarted the computer yet.
+    recovery_restart: bool,
 }
 impl Shell {
     /// Native shell: no broker, no enrolment service and no listed profiles.
@@ -759,6 +843,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             #[cfg(test)]
             form_in_test: false,
             #[cfg(test)]
+            recovery_in_test: false,
+            #[cfg(test)]
             update_in_test: false,
             recovery_shown: false,
             caps_lock: false,
@@ -790,7 +876,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             unsaved: false,
             lost_set: false,
             text_click: None,
-            clock: *b"--:--",
+            clock: *b"--:-- UTC",
+            clock_utc: false,
             clock_valid: false,
             date: *b"----------",
             unix: None,
@@ -808,6 +895,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             recovery_key: TextBuf::new(),
             recovery_copy: [const { TextBuf::new() }; GROUPS],
             wrong_copy: None,
+            reset: Reset::Off,
+            reset_until: 0,
+            reset_wait: None,
+            reset_unknown: false,
+            forgot: Forgot::No,
+            recovery_restart: false,
         }
     }
     /// Configure only the apps actually spawned by this boot. The catalog
@@ -1677,7 +1770,53 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// The password form for an account that the service can check.
     fn sign_in_form(&self) -> bool {
-        self.page == Page::Auth && !self.broker.recovery_copy() && self.password_available()
+        self.page == Page::Auth
+            && !self.broker.recovery_copy()
+            && self.reset == Reset::Off
+            && self.forgot == Forgot::No
+            && self.password_available()
+    }
+    /// The way out for a person who forgot the password, below the form.
+    fn offers_recovery(&self) -> bool {
+        #[cfg(test)]
+        if self.recovery_in_test {
+            return self.sign_in_form();
+        }
+        self.sign_in_form() && self.broker.offers_recovery()
+    }
+    /// The answer of the service. After a lock nobody waits for it.
+    pub fn recovery_reply(&mut self, asked: bool) -> bool {
+        if self.forgot != Forgot::Asking {
+            return false;
+        }
+        if asked {
+            self.forgot = Forgot::Asked;
+            self.recovery_restart = true;
+        } else {
+            self.forgot = Forgot::Failed;
+        }
+        // Nothing may press Restart by accident; see `show_failure`.
+        self.focus = if asked { 3 } else { 0 };
+        true
+    }
+    /// Once, when the computer has to restart for the recovery environment.
+    pub fn take_recovery_restart(&mut self) -> bool {
+        core::mem::take(&mut self.recovery_restart)
+    }
+    /// Back to the form. While the request runs, only its answer ends the page, and then the
+    /// computer restarts.
+    fn leave_forgot(&mut self) {
+        if !matches!(self.forgot, Forgot::Asking | Forgot::Asked) {
+            self.open(Page::Auth);
+        }
+    }
+    fn ask_recovery(&mut self) {
+        if matches!(self.forgot, Forgot::Explained | Forgot::Failed) {
+            self.forgot = match self.broker.ask_recovery() {
+                Ok(()) => Forgot::Asking,
+                Err(_) => Forgot::Failed,
+            };
+        }
     }
     /// Index of the button that sends the password.
     fn submit_index(&self) -> usize {
@@ -1760,7 +1899,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             (Page::Search, 0) => Some(14),
             (Page::Settings, 0) => Some(64),
             (Page::Auth, 0)
-                if !self.ended() && self.flow.selected_account() != Some(Account::VmGuest) =>
+                if !self.ended()
+                    && self.forgot == Forgot::No
+                    && self.flow.selected_account() != Some(Account::VmGuest) =>
             {
                 Some(23)
             }
@@ -1775,6 +1916,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// flow ended. While the service makes the person wait, only the button is.
     pub fn enabled(&self, index: usize) -> bool {
         match self.page {
+            Page::RecoveryCopy if index == GROUPS && self.reset != Reset::Off => {
+                return self.reset == Reset::Key && self.reset_wait.is_none()
+            }
+            Page::RecoveryCopy if index <= GROUPS + 1 && self.reset != Reset::Off => {
+                return self.reset == Reset::Key
+            }
+            // Both fields and the button; Restart stays, because a start loses nothing.
+            Page::Password if self.reset == Reset::Storing => return index > 4,
             Page::Settings if self.settings.loading(SettingTarget::EditPins) => {
                 return self
                     .settings
@@ -1785,7 +1934,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::RecoveryCopy if index <= GROUPS + 1 => return self.recovery == Recovery::Shown,
             _ => {}
         }
+        if self.page == Page::Auth && self.forgot != Forgot::No {
+            return self.forgot != Forgot::Asking;
+        }
         let submit = self.submit_index();
+        // While a password is checked, its answer comes first.
+        if self.offers_recovery() && index == FORGOT_ROW {
+            return !matches!(
+                self.flow.phase(),
+                Phase::Authenticating | Phase::SessionStarting
+            );
+        }
         self.page != Page::Auth
             || self.ended()
             || index > submit
@@ -1834,12 +1993,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Sign-in is over until a restart, so the page offers only that.
     pub(crate) fn ended(&self) -> bool {
         self.page == Page::Auth
-            && (self.flow.phase() == Phase::Unavailable || self.broker.recovery_copy())
+            && (self.flow.phase() == Phase::Unavailable
+                || self.broker.recovery_copy()
+                || self.reset == Reset::Done
+                || self.forgot == Forgot::Asked)
     }
-    /// How much closer the buttons are to the long text of the recovery copy when it is
+    /// How much closer the buttons are to the long text of this page when it is
     /// large: most languages need one line more than English, with a notice below.
-    fn recovery_copy_up(&self) -> u32 {
-        u32::from(self.broker.recovery_copy() && self.text_percent() > 100) * 44
+    fn long_text_up(&self) -> u32 {
+        let long = self.broker.recovery_copy() || self.forgot == Forgot::Explained;
+        u32::from(long && self.text_percent() > 100) * 44
     }
     /// In a start of the recovery copy one page takes the place of all others, so that
     /// nobody types a password that cannot work. Returns whether it came now.
@@ -1850,6 +2013,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             // With a password that was being typed.
             self.withdraw();
             self.open(Page::Auth);
+        }
+        shows | self.show_recovery_start()
+    }
+    /// The same for a start in which the recovery key opens the way to a new password.
+    fn show_recovery_start(&mut self) -> bool {
+        let shows = self.broker.recovery_start()
+            && !self.broker.recovery_copy()
+            && self.installer.is_none()
+            && self.reset == Reset::Off;
+        if shows {
+            self.reset = Reset::Key;
+            self.withdraw();
+            self.open(Page::RecoveryCopy);
+            self.read_accounts(false);
+            self.notice.clear();
         }
         shows
     }
@@ -1893,6 +2071,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         match self.page {
             Page::Users => UI.select_user(),
             Page::Auth if self.broker.recovery_copy() => UI.system_damaged(),
+            Page::Auth if self.reset == Reset::Done => UI.reset_done(),
+            Page::Auth if self.forgot == Forgot::Asked => UI.forgot_asked(),
+            Page::Auth if self.forgot != Forgot::No => UI.forgot_password(),
+            Page::Password if self.reset != Reset::Off => UI.reset_password(),
             Page::Auth if self.sign_in_form() => self.account_name(),
             Page::Auth => UI.sign_in(),
             Page::Unlocking => UI.open_desktop(),
@@ -1931,6 +2113,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         match self.page {
             Page::Users => UI.pick_local_profile(),
             Page::Auth if self.broker.recovery_copy() => UI.system_damaged_why(),
+            Page::Auth if self.reset == Reset::Done => UI.reset_done_why(),
+            Page::Auth if self.forgot != Forgot::No => match self.forgot {
+                Forgot::Asked => UI.forgot_asked_why(),
+                Forgot::Asking => UI.forgot_asking(),
+                Forgot::Failed => UI.forgot_failed(),
+                Forgot::No | Forgot::Explained => UI.forgot_why(),
+            },
+            Page::RecoveryCopy if self.reset_unknown => UI.reset_unknown(),
+            Page::RecoveryCopy if self.reset != Reset::Off => UI.reset_key_why(),
             Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => {
                 UI.guest_no_keys()
             }
@@ -2026,7 +2217,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         core::str::from_utf8(&self.query[..self.query_len]).unwrap_or("")
     }
     pub fn clock(&self) -> &str {
-        core::str::from_utf8(&self.clock).unwrap_or("--:--")
+        core::str::from_utf8(&self.clock[..5]).unwrap_or("--:--")
+    }
+    /// The clock of the desktop, with the name of the zone when that is UTC.
+    pub fn named_clock(&self) -> &str {
+        if self.clock_utc {
+            core::str::from_utf8(&self.clock).unwrap_or("--:--")
+        } else {
+            self.clock()
+        }
     }
     pub fn date(&self) -> &str {
         core::str::from_utf8(&self.date).unwrap_or("")
@@ -2042,18 +2241,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let unix = utc
             .map(|t| t + zone.offset(t))
             .filter(|t| (0..=253_402_300_799).contains(t));
-        let mut text = *b"--:--";
+        let mut text = *b"--:-- UTC";
         if let Some(time) = unix.filter(|t| *t >= 0) {
             let minutes = (time / 60) % 1440;
             let hour = (minutes / 60) as u8;
             let minute = (minutes % 60) as u8;
-            text = [
+            text[..5].copy_from_slice(&[
                 b'0' + hour / 10,
                 b'0' + hour % 10,
                 b':',
                 b'0' + minute / 10,
                 b'0' + minute % 10,
-            ];
+            ]);
         }
         let mut date = *b"----------";
         if let Some(time) = unix {
@@ -2125,8 +2324,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.lock_date.clear();
             self.orbit_date.clear();
         }
-        let changed = self.clock != text || self.date != date || self.clock_valid != unix.is_some();
+        let named = unix.is_some() && zone == settings::Zone::Utc;
+        let changed = (self.clock, self.clock_utc) != (text, named)
+            || self.date != date
+            || self.clock_valid != unix.is_some();
         self.clock = text;
+        self.clock_utc = named;
         self.clock_valid = unix.is_some();
         self.date = date;
         self.unix = utc;
@@ -2139,16 +2342,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         } else if self.broker.recovery_copy() {
             Page::Auth
         } else {
-            page
+            self.reset.page().unwrap_or(page)
         };
+        let resets = self.reset != Reset::Off;
         // A covered screen shows first use only while the machine has no account.
         let refused = onboarding(page)
+            && !resets
             && !self.setup_preview
             && (!self.enrolment.available()
                 || self.local_account().is_some()
                 || self.held && !self.no_account());
         let page = match page {
-            _ if refused || recovery(page) && self.recovery == Recovery::None => Page::Users,
+            _ if refused || recovery(page) && self.recovery == Recovery::None && !resets => {
+                Page::Users
+            }
             // These pages cover the whole session.
             Page::Lock | Page::Users | Page::Auth | Page::Unlocking | Page::Installer => page,
             page if onboarding(page) => page,
@@ -2217,6 +2424,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.app_modifiers = Default::default();
         self.upper = false;
         self.revealed = false;
+        self.forgot = Forgot::No;
         if self.ended() {
             // Nothing may press Restart by accident; see `show_failure`.
             self.focus = 3;
@@ -2253,19 +2461,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return installer.restart_refused();
         }
         // Escape on the session page uncovers the desktop.
-        if !self.entry_page() {
+        if !self.stops_here() {
             self.open(Page::Session);
         }
         self.stop_said = self.now_ms;
-        self.asks = self.entry_page();
-        self.notice.set(if self.entry_page() && !self.ended() {
+        self.asks = self.stops_here();
+        self.notice.set(if self.stops_here() && !self.ended() {
             UI.app_stop_locked()
         } else {
             UI.app_stop_timeout()
         });
     }
     fn warns(&self) -> bool {
-        (self.page == Page::Session || self.entry_page())
+        (self.page == Page::Session || self.stops_here())
             && self.notice.as_str() == UI.storage_unconfirmed()
     }
     /// Everything that was drawn is on the screen. On a black screen the time to read the
@@ -2291,14 +2499,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         };
         if let Some(text) = refusal {
             // On these pages the focus stays on the action that the user chose.
-            if self.page != Page::Session && !self.entry_page() {
+            if self.page != Page::Session && !self.stops_here() {
                 self.open(Page::Session);
             }
             self.stop_said = self.now_ms;
             self.notice.set(text);
             return false;
         }
-        if (self.page == Page::Session || self.entry_page()) && self.stop_notice() {
+        if (self.page == Page::Session || self.stops_here()) && self.stop_notice() {
             self.notice.clear();
         }
         self.asks = false;
@@ -2324,6 +2532,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         held
     }
     pub fn lock(&mut self) {
+        if self.reset == Reset::Storing {
+            // Only the answer tells which password counts, and no secret is on the screen.
+            return;
+        }
+        if self.reset != Reset::Off && self.reset != Reset::Done {
+            self.reset = Reset::Key;
+            self.recovery_copy.iter_mut().for_each(TextBuf::clear);
+        }
         self.broker.lock();
         let _ = self.flow.lock();
         self.open(Page::Lock);
@@ -2398,6 +2614,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.now_ms = now_ms;
         }
         if let Err(error) = result {
+            if self.reset == Reset::Storing {
+                // The failure would withdraw the request, and its answer would never come.
+                return false;
+            }
             if self.page == Page::Unlocking {
                 self.open(Page::Auth);
             }
@@ -2412,6 +2632,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.accounts_unread();
             return true;
         }
+        let resets = matches!(self.reset, Reset::Checking | Reset::Password);
+        if resets && self.now_ms >= self.reset_until {
+            self.enrolment.abandon();
+            self.reset_again(UI.sign_in_timeout());
+            return true;
+        }
         if self.recovery != Recovery::None && self.now_ms >= self.recovery_until {
             return self.enrolment_failed(EnrolFailure::Rejected);
         }
@@ -2422,6 +2648,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if self.recovery == Recovery::Checking {
             self.say_saving();
+        }
+        if self.reset == Reset::Storing && !self.stop_notice() {
+            self.say_waiting(self.now_ms.saturating_sub(self.reset_until));
+        }
+        if self.reset == Reset::Key {
+            self.count_reset();
         }
         // A person who asked for a stop reads the answer first.
         let reading = self.stop_notice()
@@ -2500,21 +2732,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.notice.set(text);
     }
+    fn say_retry(&mut self, until: u64) {
+        let seconds = until.saturating_sub(self.now_ms).div_ceil(1000);
+        self.notice.clear();
+        let _ = write!(
+            self.notice,
+            "{}{seconds}{}",
+            UI.retry_prefix(),
+            UI.retry_suffix()
+        );
+    }
     fn refresh_countdown(&mut self) {
         self.notice.clear();
         match self.flow.retry_policy() {
-            Some(policy) => {
-                let seconds = policy
-                    .retry_at_ms()
-                    .saturating_sub(self.now_ms)
-                    .div_ceil(1000);
-                let _ = write!(
-                    self.notice,
-                    "{}{seconds}{}",
-                    UI.retry_prefix(),
-                    UI.retry_suffix()
-                );
-            }
+            Some(policy) => self.say_retry(policy.retry_at_ms()),
             None => {
                 self.countdown = false;
                 if self.page == Page::Auth {
@@ -2531,6 +2762,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.notice.set(UI.enter_profile_name())
             }
             Page::ProfileName => self.open(Page::Password),
+            Page::Password if self.reset == Reset::Storing => {}
             Page::Password if self.secret.len == 0 => self.notice.set(UI.set_password()),
             Page::Password
                 if self.secret.as_bytes() != self.confirm.as_bytes()
@@ -2546,6 +2778,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.confirm.clear();
                 self.focus = 0;
             }
+            Page::Password if self.reset != Reset::Off => self.send_new_password(),
             Page::Password => self.open(Page::Storage),
             Page::Storage => {
                 self.open(Page::Summary);
@@ -2553,11 +2786,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let _ = self.summary.write_str(self.name.as_str().trim());
             }
             Page::RecoveryKey if self.enabled(0) => self.open(Page::RecoveryCopy),
+            Page::RecoveryCopy if self.reset == Reset::Key => self.send_key(),
             Page::RecoveryCopy if self.enabled(GROUPS) => self.send_copy(),
             _ => {}
         }
     }
     fn back(&mut self) {
+        if self.reset != Reset::Off {
+            if self.reset == Reset::Password {
+                self.enrolment.abandon();
+                self.reset_again("");
+            }
+            return;
+        }
         let page = match self.page {
             Page::Language => Page::Welcome,
             Page::ProfileName => Page::Language,
@@ -2574,7 +2815,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// What the person reads while the service compares the copy and saves the account.
     fn say_saving(&mut self) {
-        let waited = SAVE_MS.saturating_sub(self.recovery_until.saturating_sub(self.now_ms));
+        self.say_waiting(SAVE_MS.saturating_sub(self.recovery_until.saturating_sub(self.now_ms)));
+    }
+    fn say_waiting(&mut self, waited: u64) {
         self.notice.set(if waited < 1_000 {
             UI.checking()
         } else if waited < SLOW_SAVE_MS {
@@ -2610,15 +2853,111 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
     }
-    fn send_copy(&mut self) {
+    /// The groups as one key, or `None` after a word about the first one that is too short.
+    fn typed_key(&mut self) -> Option<TextBuf<{ GROUPS * 4 }>> {
         if let Some(short) = self.recovery_copy.iter().position(|group| group.len < 4) {
             self.wrong_group(short);
-            return;
+            return None;
         }
-        let mut copy = TextBuf::<{ GROUPS * 4 }>::new();
+        let mut copy = TextBuf::new();
         for group in &self.recovery_copy {
             let _ = copy.write_str(group.as_str());
         }
+        Some(copy)
+    }
+    fn send_key(&mut self) {
+        if let Some((_, counts)) = &mut self.reset_wait {
+            *counts = self.now_ms;
+            return self.count_reset();
+        }
+        let Some(key) = self.typed_key() else { return };
+        self.keyboard = None;
+        self.notice.set(UI.checking());
+        if self.listing != Listing::Read {
+            if !matches!(self.listing, Listing::Reading { .. }) {
+                self.read_accounts(false);
+            }
+            self.reset = Reset::Listing;
+            return;
+        }
+        // shortcut: the first account; ask which one when a computer can have more.
+        let account = self.profiles().next().map(|profile| profile.id);
+        match self.enrolment.check_key(account, key.as_bytes()) {
+            Ok(()) => {
+                self.reset = Reset::Checking;
+                self.reset_until = self.now_ms.saturating_add(ENROL_MS);
+            }
+            Err(failure) => self.reset_refused(failure, None),
+        }
+    }
+    fn send_new_password(&mut self) {
+        match self.enrolment.renew(self.secret.as_bytes()) {
+            Ok(()) => {
+                self.reset = Reset::Storing;
+                // From here on this is when the wait began. It has no end of its own.
+                self.reset_until = self.now_ms;
+                // This also erases the password here.
+                self.open(Page::Password);
+                self.notice.set(UI.checking());
+            }
+            Err(failure) => self.reset_refused(failure, None),
+        }
+    }
+    /// Back to the typed key. A new password needs the key again.
+    fn reset_again(&mut self, notice: &str) {
+        self.reset = Reset::Key;
+        if self.page != Page::RecoveryCopy {
+            self.open(Page::RecoveryCopy);
+        }
+        self.notice.set(notice);
+    }
+    fn reset_refused(&mut self, failure: EnrolFailure, retry: Option<crate::session::RetryPolicy>) {
+        self.reset_again(match failure {
+            EnrolFailure::Typo => UI.reset_typo(),
+            EnrolFailure::WrongKey | EnrolFailure::Throttled => UI.reset_wrong(),
+            // The page itself says it, until a new password counts.
+            EnrolFailure::Unknown => "",
+            EnrolFailure::Damaged => UI.sign_in_damaged(),
+            EnrolFailure::NoChip => UI.sign_in_chip_removed(),
+            EnrolFailure::ChipSilent => UI.sign_in_no_chip(),
+            EnrolFailure::ChipLocked => UI.sign_in_chip_locked(),
+            EnrolFailure::StartChanged => UI.sign_in_start_changed(),
+            EnrolFailure::DriveUnavailable => UI.drive_silent(),
+            EnrolFailure::RandomUnavailable => UI.no_random(),
+            EnrolFailure::Newer => UI.sign_in_newer(),
+            EnrolFailure::Unavailable => UI.sign_in_unavailable(),
+            EnrolFailure::Rejected | EnrolFailure::Group(_) | EnrolFailure::TrialStart => {
+                UI.reset_failed()
+            }
+        });
+        self.reset_unknown |= failure == EnrolFailure::Unknown;
+        self.focus = 0;
+        self.reset_wait = retry.map(|retry| {
+            let read = if failure == EnrolFailure::Throttled {
+                0
+            } else {
+                WRONG_KEY_MS
+            };
+            (retry.retry_at_ms(), self.now_ms.saturating_add(read))
+        });
+        self.count_reset();
+    }
+    /// The wait before the next recovery key.
+    fn count_reset(&mut self) {
+        let Some((until, counts)) = self.reset_wait else {
+            return;
+        };
+        if self.now_ms >= until {
+            self.reset_wait = None;
+            if self.now_ms >= counts {
+                self.notice.set(UI.sign_in_ready());
+            }
+        } else if self.now_ms >= counts {
+            self.say_retry(until);
+        }
+    }
+    fn send_copy(&mut self) {
+        let Some(copy) = self.typed_key() else { return };
         match self.enrolment.confirm(copy.as_bytes()) {
             Ok(()) => {
                 self.keyboard = None;
@@ -2707,6 +3046,29 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// shell changed; an answer that nobody waits for is ignored.
     pub fn enrolment_reply(&mut self, reply: EnrolReply<'_>) -> bool {
         match (self.recovery, reply) {
+            (_, EnrolReply::KeyRight) if self.reset == Reset::Checking => {
+                self.reset = Reset::Password;
+                // The service began to count before its answer came.
+                self.reset_until = (self.reset_until - ENROL_MS).saturating_add(COPY_MS);
+                // This also erases the key here.
+                self.open(Page::Password);
+                true
+            }
+            (_, EnrolReply::Renewed) if self.reset == Reset::Storing => {
+                self.reset = Reset::Done;
+                self.reset_unknown = false;
+                self.open(Page::Auth);
+                true
+            }
+            (_, EnrolReply::Refused(failure, retry)) if self.reset != Reset::Off => {
+                self.reset_refused(failure, retry);
+                true
+            }
+            (_, EnrolReply::Failed(failure)) if self.reset != Reset::Off => {
+                self.reset_refused(failure, None);
+                true
+            }
+            (_, EnrolReply::KeyRight | EnrolReply::Renewed | EnrolReply::Refused(..)) => false,
             (Recovery::Making, EnrolReply::Key(key)) => {
                 let formed = key.len() == KEY_BYTES
                     && key.bytes().enumerate().all(|(at, byte)| {
@@ -2770,13 +3132,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             EnrolFailure::DriveUnavailable => UI.drive_silent(),
             EnrolFailure::RandomUnavailable => UI.no_random(),
             EnrolFailure::Newer => UI.sign_in_newer(),
-            EnrolFailure::Rejected | EnrolFailure::Group(_) => UI.setup_failed(),
+            _ => UI.setup_failed(),
         });
         true
     }
     /// Whether the person needs time to copy the recovery key.
     pub(crate) fn copies_recovery_key(&self) -> bool {
         self.recovery != Recovery::None
+            || !matches!(self.reset, Reset::Off | Reset::Key | Reset::Done)
     }
     /// Rows above Back. Without a list these are the guest and the listed
     /// profiles, or the unlinked placeholder and the new profile action.
@@ -2820,11 +3183,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.page == Page::Users {
             self.notice.set(UI.accounts_unread());
         }
+        if self.reset == Reset::Listing {
+            self.reset_again(UI.accounts_unread());
+        }
     }
     /// Delivers that the list could not be read, and why.
     pub fn accounts_unknown(&mut self, why: Unread) -> bool {
+        let asked = self.page == Page::Users || self.reset == Reset::Listing;
         let changed = self.accounts_reply(None);
-        if changed && self.page == Page::Users {
+        if changed && asked {
             self.notice.set(match why {
                 Unread::Unknown => UI.accounts_unread(),
                 Unread::Drive => UI.drive_silent(),
@@ -2862,6 +3229,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         self.accounts = core::array::from_fn(|i| list.get(i).map(|a| Profile::new(a.id, a.name)));
+        if self.reset == Reset::Listing {
+            self.reset = Reset::Key;
+            self.send_key();
+        }
         if self.page == Page::Users && list.is_empty() {
             if !self.enrolment.available() {
                 self.notice.set(UI.setup_unavailable());
@@ -2873,6 +3244,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub(crate) fn entry_page(&self) -> bool {
         matches!(self.page, Page::Lock | Page::Users | Page::Auth)
+    }
+    /// The computer can stop from this page, and the page stays in front meanwhile.
+    pub(crate) fn stops_here(&self) -> bool {
+        self.entry_page() || self.reset != Reset::Off
+    }
+    /// A lock after some time without input would change nothing on this page. It would
+    /// come again in every turn, and the page would take no input.
+    pub(crate) fn lock_hides_nothing(&self) -> bool {
+        self.ended()
+            || self.reset == Reset::Key
+                && self
+                    .recovery_copy
+                    .iter()
+                    .all(|group| group.as_str().is_empty())
     }
     /// Nobody, or somebody else, may be there after this page.
     pub(crate) fn signs_in(&self) -> bool {
@@ -2911,10 +3296,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         settings::row_height(self.font(Size::Body, Weight::Regular, scale), scale).max(44)
     }
     /// The lines of a text above the controls; one line, as drawn, at 100 percent.
-    /// Only the page of the recovery copy has more to say.
+    /// Only the pages of the recovery copy and of a forgotten password have more to say. A
+    /// change of page repaints the panel alone, so a longer line would lose its end.
     fn wrapped<'a>(&self, text: &'a str, room: u32, scale: u32) -> impl Iterator<Item = &'a str> {
         let font = self.font(Size::Body, Weight::Regular, scale);
-        let room = if self.text_percent() <= 100 && !self.broker.recovery_copy() {
+        let one_line = !self.broker.recovery_copy() && self.forgot == Forgot::No;
+        let room = if self.text_percent() <= 100 && one_line {
             u32::MAX / 64
         } else {
             room
@@ -3039,9 +3426,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let panel_height = match self.page {
                     Page::Users => self.users_back_y() as u32 + 72,
                     // The long text leaves less room for a notice below the buttons.
-                    Page::Auth if self.broker.recovery_copy() => 304 - self.recovery_copy_up(),
+                    Page::Auth if self.broker.recovery_copy() => 304 - self.long_text_up(),
+                    Page::Auth if self.forgot != Forgot::No => 312 - self.long_text_up(),
                     Page::Auth if self.ended() => 376,
                     Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => 304,
+                    // The portrait stays in view on the lowest screen.
+                    Page::Auth if self.offers_recovery() => 420,
                     Page::Auth if self.sign_in_form() => 376,
                     // Without the two ways that do not exist yet, see `controls`.
                     _ if self.text_percent() > 100 && h < 600 => 296,
@@ -3384,11 +3774,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if self.keyboard.is_none() {
                     add(3, 320, ui.another_user(), Icon::User, 1);
                     add(4, 320, ui.on_screen_keyboard(), Icon::Key, 34);
+                    if self.offers_recovery() {
+                        add(FORGOT_ROW, 364, ui.forgot_password(), Icon::Refresh, FORGOT);
+                    }
                 }
                 let body = self.font(Size::Body, Weight::Regular, scale);
                 let [_, first, .., button, last] = self.form_rows(scale);
                 let board = self.wide(192) * scale;
-                let other = body.measure(ui.another_user()) + (28 + self.wide(20)) * scale;
+                let wide = |text| body.measure(text) + (28 + self.wide(20)) * scale;
+                let other = wide(ui.another_user());
+                let forgot = wide(ui.forgot_password()).min(field);
                 for (index, x, width, down, less) in [
                     // The eye lies in the box of the field, but not in its target.
                     (0, 0, field - 48 * scale, first, 0),
@@ -3396,6 +3791,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     (2, 0, field, button, 0),
                     (3, board + 8 * scale, other, last, 4),
                     (4, 0, board, last, 4),
+                    (FORGOT_ROW, 0, forgot, last, 4),
                 ] {
                     if let Some(control) = &mut out[index] {
                         control.bounds.x += x as i32;
@@ -3408,9 +3804,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Auth => {
                 if self.ended() {
                     // Between the places of the field and of its button.
-                    let up = self.recovery_copy_up() as i32;
+                    let up = self.long_text_up() as i32;
                     add(0, 152 - up, ui.restart(), Icon::Refresh, 13);
                     add(1, 208 - up, ui.shutdown(), Icon::Power, 12);
+                } else if self.forgot != Forgot::No {
+                    let up = self.long_text_up() as i32;
+                    add(
+                        0,
+                        152 - up,
+                        ui.forgot_start(),
+                        Icon::Refresh,
+                        START_RECOVERY,
+                    );
+                    add(1, 208 - up, ui.editor_cancel(), Icon::Close, 1);
                 } else if self.flow.selected_account() == Some(Account::VmGuest) {
                     add(0, 168, ui.open_guest(), Icon::ChevronRight, 5);
                     add(1, 232, ui.switch_user(), Icon::User, 1);
@@ -3448,9 +3854,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Password => {
                 add(0, 112, ui.password(), Icon::Key, 25);
                 add(1, 168, ui.confirm_password(), Icon::Key, 26);
-                add(2, 224, ui.setup_next(), Icon::ChevronRight, 16);
+                if self.reset == Reset::Off {
+                    add(2, 224, ui.setup_next(), Icon::ChevronRight, 16);
+                    add(4, 280, ui.editor_cancel(), Icon::Close, 18);
+                } else {
+                    add(2, 224, ui.reset_store(), Icon::Check, 16);
+                    add(4, 280, ui.restart(), Icon::Refresh, 13);
+                }
                 add(3, 280, ui.editor_back(), Icon::ChevronLeft, 17);
-                add(4, 280, ui.editor_cancel(), Icon::Close, 18);
                 halve(&mut out, 3, scale);
             }
             Page::Summary => {
@@ -3483,9 +3894,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(1, 288, ui.editor_cancel(), Icon::Close, 18);
             }
             Page::RecoveryCopy => {
-                add(GROUPS, 224, ui.setup_next(), Icon::ChevronRight, 16);
-                add(GROUPS + 1, 280, ui.editor_back(), Icon::ChevronLeft, 17);
-                add(GROUPS + 2, 280, ui.editor_cancel(), Icon::Close, 18);
+                if self.reset == Reset::Off {
+                    add(GROUPS, 224, ui.setup_next(), Icon::ChevronRight, 16);
+                    add(GROUPS + 1, 280, ui.editor_back(), Icon::ChevronLeft, 17);
+                    add(GROUPS + 2, 280, ui.editor_cancel(), Icon::Close, 18);
+                } else {
+                    add(GROUPS, 224, ui.reset_check(), Icon::Check, 16);
+                    add(GROUPS + 1, 280, ui.restart(), Icon::Refresh, 13);
+                    add(GROUPS + 2, 280, ui.shutdown(), Icon::Power, 12);
+                }
                 let last = out[GROUPS + 2].unwrap().bounds;
                 if last.y + last.height as i32 > self.notice_bounds(p, scale).y {
                     action_row(&mut out[GROUPS..], scale);
@@ -3879,6 +4296,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn activate(&mut self, action: u8) -> Command {
         match action {
             0 => self.open(Page::Desktop),
+            FORGOT if self.offers_recovery() && self.enabled(FORGOT_ROW) => {
+                self.flow.clear_password();
+                self.open(Page::Auth);
+                self.forgot = Forgot::Explained;
+                self.notice.clear();
+                self.countdown = false;
+            }
+            START_RECOVERY => self.ask_recovery(),
+            1 if self.page == Page::Auth && self.forgot != Forgot::No => self.leave_forgot(),
             1 => {
                 // A lock leads back to the account that was chosen.
                 if self.page == Page::Lock
@@ -4458,6 +4884,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.reviewing_blank = None;
                     self.focus = 0;
                 }
+                Page::Auth if self.forgot != Forgot::No => self.leave_forgot(),
                 Page::Users | Page::Auth => {
                     // The person of a locked session stays chosen.
                     if self.flow.context().purpose() == AuthPurpose::Login {
@@ -4474,7 +4901,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 | Page::Launcher => self.open(Page::Desktop),
                 Page::Question => self.answer_question(false),
                 // Escape cancels onboarding like its Annuleren row.
-                page if onboarding(page) => self.open(Page::Users),
+                page if onboarding(page) && self.reset == Reset::Off => self.open(Page::Users),
                 _ => {}
             }
             return Effect::take(true, Command::None);
@@ -4633,6 +5060,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 accepted &= result.is_ok();
             }
             24 => self.name.edit(backspace, byte),
+            25 | 26 if !self.enabled(self.focus) => return,
             25 => self.secret.edit(backspace, byte),
             26 => self.confirm.edit(backspace, byte),
             GROUP..=GROUP_END if self.enabled(self.focus) => {
@@ -4743,12 +5171,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
                 return Effect::take(true, Command::None);
             }
-            let orbit = Orbit::with_apps(
+            let orbit = Orbit::with_clock(
                 width,
                 height,
                 scale,
                 self.text_percent(),
                 &self.closed[..self.app_count],
+                self.clock_utc,
             );
             let hit = |r: Rect| r.contains(x as i32, y as i32);
             if self.desktop_action_pressed() || down && self.keyboard.is_none() {
@@ -5312,18 +5741,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 State::Running
             }
         });
-        Orbit::with_apps(
+        Orbit::with_clock(
             width,
             height,
             scale,
             self.text_percent(),
             &self.closed[..self.app_count],
+            self.clock_utc,
         )
         .draw(
             c,
             backdrop,
             &states[..self.app_count],
-            self.clock(),
+            self.named_clock(),
             self.orbit_date(),
             k,
         );
@@ -6162,9 +6592,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 // Its symbol and the name of the layout are the last line above.
                 4 => {}
                 _ => {
+                    // In line with the keyboard above it.
+                    let inset = if i == FORGOT_ROW { 0 } else { 12 * s };
                     c.symbol(
                         square(
-                            b.x + 12 * s,
+                            b.x + inset,
                             b.y + (b.height as i32 - (sign * scale) as i32) / 2,
                             sign,
                         ),
@@ -6172,7 +6604,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         ink,
                     );
                     c.text(
-                        b.x + 20 * s + (sign * scale) as i32,
+                        b.x + inset + 8 * s + (sign * scale) as i32,
                         text_y,
                         control.label,
                         body,
@@ -6272,6 +6704,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // The line is about signing in, which the recovery copy does not offer.
         if self.authenticated_session()
             || self.broker.recovery_copy()
+            || self.reset != Reset::Off
             || (setup_field_page(self.page) && self.keyboard.is_some())
         {
             return;
@@ -6757,9 +7190,27 @@ mod profile_input_tests {
         list: Option<Result<(), AuthFailure>>,
         update_trial: bool,
         recovery_copy: bool,
+        recovery_start: bool,
+        offers_recovery: bool,
+        /// How often the page asked for a recovery start, and whether the desk was busy.
+        recovery_asks: usize,
+        busy: bool,
     }
 
     impl AuthBroker for PendingBroker {
+        fn offers_recovery(&self) -> bool {
+            self.offers_recovery
+        }
+        fn ask_recovery(&mut self) -> Result<(), AuthFailure> {
+            self.recovery_asks += 1;
+            match self.busy {
+                true => Err(AuthFailure::Unavailable),
+                false => Ok(()),
+            }
+        }
+        fn recovery_start(&self) -> bool {
+            self.recovery_start
+        }
         fn update_trial(&self) -> bool {
             self.update_trial
         }
@@ -9150,7 +9601,15 @@ mod profile_input_tests {
             for theme in [Theme::Dark, Theme::Light, Theme::Contrast] {
                 scene.shell.settings.set_theme(theme);
                 scene.shell.setup_preview = true;
-                for page in [Page::Password, Page::RecoveryKey, Page::RecoveryCopy] {
+                for (page, reset) in [
+                    (Page::Password, Reset::Off),
+                    (Page::RecoveryKey, Reset::Off),
+                    (Page::RecoveryCopy, Reset::Off),
+                    (Page::RecoveryCopy, Reset::Key),
+                    (Page::Password, Reset::Password),
+                    (Page::Auth, Reset::Done),
+                ] {
+                    scene.shell.reset = reset;
                     scene.shell.recovery = Recovery::Shown;
                     scene.shell.recovery_key.set(TEST_KEY);
                     scene.shell.open(page);
@@ -9159,6 +9618,9 @@ mod profile_input_tests {
                             group.set("WWWW");
                         }
                         scene.shell.wrong_group(7);
+                    }
+                    if reset == Reset::Key {
+                        scene.shell.notice.set(UI.reset_typo());
                     }
                     assert_eq!(scene.shell.page(), page);
                     let mut frame = vec![0; (w * h) as usize];
@@ -9185,12 +9647,187 @@ mod profile_input_tests {
                     if let Ok(folder) = std::env::var("RECOVERY_IMAGES") {
                         let mut out = std::format!("P6 {w} {h} 255\n").into_bytes();
                         out.extend(frame.iter().flat_map(|p| p.to_be_bytes()[1..].to_vec()));
-                        let name = std::format!("{folder}/{page:?}-{w}-{scale}-{theme:?}.ppm");
+                        let name =
+                            std::format!("{folder}/{page:?}-{reset:?}-{w}-{scale}-{theme:?}.ppm");
                         std::fs::write(name, out).unwrap();
                     }
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_way_out_for_a_forgotten_password_is_whole_and_readable_at_every_size() {
+        use crate::settings::Theme;
+        use nieuw_os_graphics::probe;
+        use std::vec;
+        let backing = vec![0; crate::scene::MAX_PIXELS];
+        for (w, h, scale) in [
+            (800, 500, 1),
+            (1280, 720, 1),
+            (1920, 1080, 1),
+            (1600, 1000, 2),
+        ] {
+            for percent in [100, 125, 150, 200] {
+                for forgot in [
+                    Forgot::No,
+                    Forgot::Explained,
+                    Forgot::Failed,
+                    Forgot::Asking,
+                    Forgot::Asked,
+                ] {
+                    let mut scene = crate::scene::Scene::new(w, h, scale, [1, 2]).unwrap();
+                    scene.shell.settings.text_percent = percent;
+                    scene.shell.settings.set_theme(Theme::Dark);
+                    scene.shell.flow = entry().flow;
+                    scene.shell.form_in_test = true;
+                    scene.shell.recovery_in_test = true;
+                    scene.shell.hold();
+                    scene.shell.open(Page::Auth);
+                    scene.shell.forgot = forgot;
+                    let what = std::format!("{forgot:?} {w}x{h}@{scale} {percent}%");
+                    let mut frame = vec![0; (w * h) as usize];
+                    let texts = probe::record(|| {
+                        let all = Rect::new(0, 0, w, h);
+                        scene.render(all, &mut frame, &backing).unwrap();
+                    });
+                    if let Ok(folder) = std::env::var("RECOVERY_IMAGES") {
+                        let mut out = std::format!("P6 {w} {h} 255\n").into_bytes();
+                        out.extend(frame.iter().flat_map(|p| p.to_be_bytes()[1..].to_vec()));
+                        let name =
+                            std::format!("{folder}/Forgot-{forgot:?}-{w}-{scale}-{percent}.ppm");
+                        std::fs::write(name, out).unwrap();
+                    }
+                    for text in texts {
+                        assert!(
+                            text.lost == 0 && text.contrast >= 450,
+                            "{what}: {:?}",
+                            text.text
+                        );
+                    }
+                    if forgot != Forgot::No {
+                        // From another page only the panel is painted.
+                        let p = scene.shell.panel(w, h, scale);
+                        let shell = &scene.shell;
+                        let room = p.width - 24 * scale;
+                        let font = shell.font(Size::Body, Weight::Regular, scale);
+                        for line in shell.wrapped(shell.detail(), room, scale) {
+                            assert!(font.measure(line) <= room, "{what}: {line}");
+                        }
+                    }
+                    let controls = scene.shell.controls(w, h, scale);
+                    let screen = Rect::new(0, 0, w, h);
+                    for (at, c) in controls.iter().flatten().enumerate() {
+                        let b = c.bounds;
+                        assert!(
+                            screen.contains(b.x, b.y)
+                                && b.y + b.height as i32 <= h as i32
+                                && b.x + b.width as i32 <= w as i32,
+                            "{what}: {}",
+                            c.label
+                        );
+                        for other in controls.iter().flatten().skip(at + 1) {
+                            assert!(
+                                !b.intersects(other.bounds),
+                                "{what}: {} {}",
+                                c.label,
+                                other.label
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_person_who_forgot_the_password_asks_once_and_the_computer_restarts() {
+        let size = (1280, 720, 1);
+        let offered = || {
+            let mut shell = entry();
+            shell.broker.offers_recovery = true;
+            shell
+        };
+        // Without the offer of the service the form is as before.
+        let shell = entry();
+        let actions = |shell: &Shell<PendingBroker>| {
+            let controls = shell.controls(size.0, size.1, size.2);
+            (controls.iter().flatten())
+                .map(|c| c.action)
+                .collect::<std::vec::Vec<_>>()
+        };
+        assert!(!actions(&shell).contains(&FORGOT));
+
+        let mut shell = offered();
+        assert!(actions(&shell).contains(&FORGOT));
+        type_key(&mut shell, PhysicalKey::A, KeyboardModifiers::default());
+        assert_eq!(shell.held_secret_bytes(), 1);
+        shell.activate(FORGOT);
+        assert_eq!(shell.held_secret_bytes(), 0);
+        assert_eq!(shell.heading(), UI.forgot_password());
+        assert_eq!(shell.detail(), UI.forgot_why());
+        assert_eq!(actions(&shell)[..2], [START_RECOVERY, 1]);
+        assert_eq!(shell.broker.recovery_asks, 0);
+        // No letter goes into a password that is not on the screen.
+        type_key(&mut shell, PhysicalKey::A, KeyboardModifiers::default());
+        assert_eq!(shell.held_secret_bytes(), 0);
+        // Cancel and Escape lead back to the form of the same account.
+        shell.activate(1);
+        assert!(shell.sign_in_form() && shell.broker.recovery_asks == 0);
+        shell.activate(FORGOT);
+        type_key(
+            &mut shell,
+            PhysicalKey::Escape,
+            KeyboardModifiers::default(),
+        );
+        assert!(shell.sign_in_form() && shell.local_account().is_some());
+
+        // The service is busy: nothing was asked, and the person can try again.
+        shell.activate(FORGOT);
+        shell.broker.busy = true;
+        shell.activate(START_RECOVERY);
+        assert_eq!(shell.detail(), UI.forgot_failed());
+        shell.broker.busy = false;
+        shell.activate(START_RECOVERY);
+        assert_eq!(shell.detail(), UI.forgot_asking());
+        assert_eq!(shell.broker.recovery_asks, 2);
+        // Until the answer the page stays, and a second press asks nothing.
+        shell.activate(START_RECOVERY);
+        shell.activate(1);
+        type_key(
+            &mut shell,
+            PhysicalKey::Escape,
+            KeyboardModifiers::default(),
+        );
+        assert_eq!(shell.forgot, Forgot::Asking);
+        assert_eq!(shell.broker.recovery_asks, 2);
+        assert!(!shell.take_recovery_restart());
+        // A refusal is no restart.
+        assert!(shell.recovery_reply(false));
+        assert_eq!(shell.detail(), UI.forgot_failed());
+        assert!(!shell.take_recovery_restart());
+        shell.activate(START_RECOVERY);
+        assert!(shell.recovery_reply(true));
+        assert_eq!(shell.heading(), UI.forgot_asked());
+        assert!(shell.take_recovery_restart() && !shell.take_recovery_restart());
+        assert_eq!(actions(&shell), [13, 12]);
+        assert!(!shell.recovery_reply(true));
+
+        // A lock ends the wait. Its answer restarts nothing.
+        let mut shell = offered();
+        shell.activate(FORGOT);
+        shell.activate(START_RECOVERY);
+        shell.lock();
+        assert!(!shell.recovery_reply(true) && !shell.take_recovery_restart());
+        assert_eq!((shell.page(), shell.forgot), (Page::Lock, Forgot::No));
+
+        // While a password is checked, its answer comes first.
+        let mut shell = offered();
+        submit_with_button(&mut shell);
+        assert_eq!(shell.flow.phase(), Phase::Authenticating);
+        assert!(!shell.enabled(FORGOT_ROW));
+        shell.activate(FORGOT);
+        assert_eq!(shell.forgot, Forgot::No);
     }
 
     #[test]
@@ -9302,6 +9939,8 @@ mod profile_input_tests {
         copies: Vec<Vec<u8>>,
         abandoned: usize,
         refused: Option<EnrolFailure>,
+        keys: Vec<(Option<u64>, Vec<u8>)>,
+        renewed: Vec<Vec<u8>>,
     }
     impl ProfileEnrolment for Enrolment {
         fn available(&self) -> bool {
@@ -9316,6 +9955,14 @@ mod profile_input_tests {
         }
         fn confirm(&mut self, copy: &[u8]) -> Result<(), EnrolFailure> {
             self.copies.push(copy.to_vec());
+            Ok(())
+        }
+        fn check_key(&mut self, id: Option<AccountId>, key: &[u8]) -> Result<(), EnrolFailure> {
+            self.keys.push((id.map(AccountId::get), key.to_vec()));
+            self.refused.map_or(Ok(()), Err)
+        }
+        fn renew(&mut self, secret: &[u8]) -> Result<(), EnrolFailure> {
+            self.renewed.push(secret.to_vec());
             Ok(())
         }
         fn abandon(&mut self) {
@@ -9361,6 +10008,273 @@ mod profile_input_tests {
                 .iter()
                 .all(|group| group.bytes == [0; 4])
             && shell.held_secret_bytes() == 0
+    }
+
+    /// The first page of a recovery start, before the accounts are read.
+    fn recovery_start() -> FirstUse {
+        let broker = PendingBroker {
+            list: Some(Ok(())),
+            recovery_start: true,
+            ..PendingBroker::default()
+        };
+        let mut shell = Shell::with_services(false, broker, Enrolment::default(), &[]);
+        shell.lock();
+        assert!(shell.show_recovery_copy() && !shell.show_recovery_copy());
+        assert_eq!((shell.page(), shell.notice()), (Page::RecoveryCopy, ""));
+        shell
+    }
+    /// The same with the key of account 9 sent.
+    fn key_sent() -> FirstUse {
+        let mut shell = recovery_start();
+        shell.accounts_reply(Some(&[listed(9, "Anna")]));
+        type_copy(&mut shell, &TEST_KEY.replace('-', ""));
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert_eq!(shell.enrolment.keys.len(), 1);
+        assert_eq!(
+            (shell.reset, shell.notice()),
+            (Reset::Checking, UI.checking())
+        );
+        shell
+    }
+    fn type_passwords(shell: &mut FirstUse) {
+        for next in [PhysicalKey::Tab, PhysicalKey::Enter] {
+            for _ in 0..8 {
+                type_first_use(shell, PhysicalKey::A);
+            }
+            type_first_use(shell, next);
+        }
+    }
+    fn no_secret(shell: &FirstUse) -> bool {
+        let mut groups = shell.recovery_copy.iter();
+        groups.all(|group| group.bytes == [0; 4]) && shell.held_secret_bytes() == 0
+    }
+
+    #[test]
+    fn a_recovery_start_leads_from_the_key_to_a_new_password() {
+        let mut shell = key_sent();
+        let key = TEST_KEY.replace('-', "").into_bytes();
+        assert_eq!(shell.enrolment.keys, [(Some(9), key)]);
+        // Nothing else opens, and an answer of first use means nothing here.
+        for page in [Page::Users, Page::Desktop, Page::Lock, Page::Welcome] {
+            let mut other = recovery_start();
+            other.open(page);
+            assert_eq!(other.page(), Page::RecoveryCopy);
+            assert!(!other.enrolment_reply(EnrolReply::KeyRight));
+            assert!(!other.enrolment_reply(EnrolReply::Renewed));
+        }
+        assert!(shell.enrolment_reply(EnrolReply::KeyRight));
+        assert_eq!(
+            (shell.page(), shell.heading()),
+            (Page::Password, UI.reset_password())
+        );
+        assert!(no_secret(&shell));
+        type_passwords(&mut shell);
+        assert_eq!(shell.enrolment.renewed, [b"aaaaaaaa".to_vec()]);
+        assert_eq!(
+            (shell.reset, shell.page()),
+            (Reset::Storing, Page::Password)
+        );
+        assert!(no_secret(&shell));
+        // No end but the answer; a lock, Escape and a clock that runs back do not hide it.
+        let locks = shell.broker.locks;
+        shell.advance_time(3 * COPY_MS);
+        assert_eq!(shell.notice(), UI.setup_slow());
+        shell.lock();
+        shell.advance_time(1);
+        assert_eq!(shell.broker.locks, locks);
+        type_first_use(&mut shell, PhysicalKey::Escape);
+        type_first_use(&mut shell, PhysicalKey::A);
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert_eq!(
+            (shell.reset, shell.enrolment.renewed.len()),
+            (Reset::Storing, 1)
+        );
+        assert!(no_secret(&shell));
+        assert!(shell.enrolment_reply(EnrolReply::Renewed));
+        assert_eq!(
+            (shell.page(), shell.heading()),
+            (Page::Auth, UI.reset_done())
+        );
+        assert_eq!(shell.detail(), UI.reset_done_why());
+        let actions: Vec<_> = (shell.controls(1280, 720, 1).iter().flatten())
+            .map(|control| control.action)
+            .collect();
+        assert_eq!(actions, [13, 12]);
+        shell.lock();
+        assert_eq!(shell.heading(), UI.reset_done());
+    }
+
+    #[test]
+    fn a_refused_recovery_key_can_be_corrected_after_its_wait() {
+        let mut shell = key_sent();
+        let wrong = |until| EnrolReply::Refused(EnrolFailure::WrongKey, until);
+        assert!(shell.enrolment_reply(wrong(Some(RetryPolicy::new(30_000)))));
+        assert_eq!(
+            (shell.reset, shell.notice()),
+            (Reset::Key, UI.reset_wrong())
+        );
+        assert_eq!(
+            shell.recovery_copy[7].as_str(),
+            "STVW",
+            "it can be corrected"
+        );
+        assert!(!shell.enabled(GROUPS) && shell.enabled(0));
+        shell.advance_time(4_000);
+        assert_eq!(shell.notice(), UI.reset_wrong());
+        // Who tries too early reads how long it takes.
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert_eq!(shell.enrolment.keys.len(), 1);
+        assert!(shell.notice().contains("26"), "{}", shell.notice());
+        shell.advance_time(30_000);
+        assert_eq!(shell.notice(), UI.sign_in_ready());
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert_eq!(shell.enrolment.keys.len(), 2);
+
+        // A typing error is found here and costs no wait.
+        let mut shell = recovery_start();
+        shell.accounts_reply(Some(&[]));
+        shell.enrolment.refused = Some(EnrolFailure::Typo);
+        type_copy(&mut shell, &TEST_KEY.replace('-', ""));
+        type_first_use(&mut shell, PhysicalKey::Enter);
+        assert_eq!((shell.reset, shell.notice()), (Reset::Key, UI.reset_typo()));
+        assert!(shell.enabled(GROUPS));
+        // Without an account the service gives its usual answer.
+        assert_eq!(shell.enrolment.keys[0].0, None);
+    }
+
+    #[test]
+    fn a_recovery_key_waits_for_the_list_of_accounts() {
+        for list in [Some(&[listed(9, "Anna")][..]), None] {
+            let mut shell = recovery_start();
+            type_copy(&mut shell, &TEST_KEY.replace('-', ""));
+            type_first_use(&mut shell, PhysicalKey::Enter);
+            assert_eq!(
+                (shell.reset, shell.enrolment.keys.len()),
+                (Reset::Listing, 0)
+            );
+            if list.is_some() {
+                assert!(shell.accounts_reply(list));
+                assert_eq!(shell.enrolment.keys[0].0, Some(9));
+            } else {
+                assert!(shell.accounts_unknown(Unread::Drive));
+                assert_eq!(
+                    (shell.reset, shell.notice()),
+                    (Reset::Key, UI.drive_silent())
+                );
+                type_first_use(&mut shell, PhysicalKey::Enter);
+                assert!(matches!(shell.listing, Listing::Reading { .. }));
+            }
+        }
+    }
+
+    /// Leaving, a lock, the end of the time and a fault: the key is asked again.
+    #[test]
+    fn a_new_password_that_is_not_set_leaves_no_secret() {
+        for way in 0..5 {
+            let mut shell = key_sent();
+            assert!(shell.enrolment_reply(EnrolReply::KeyRight));
+            type_first_use(&mut shell, PhysicalKey::A);
+            assert_eq!(shell.held_secret_bytes(), 1);
+            let (abandoned, locks) = (shell.enrolment.abandoned, shell.broker.locks);
+            let notice = match way {
+                0 => {
+                    shell.back();
+                    ""
+                }
+                1 => {
+                    shell.lock();
+                    ""
+                }
+                2 => {
+                    assert!(shell.advance_time(COPY_MS));
+                    UI.sign_in_timeout()
+                }
+                3 => {
+                    shell.enrolment_reply(EnrolReply::Failed(EnrolFailure::Rejected));
+                    UI.reset_failed()
+                }
+                _ => {
+                    shell.reset = Reset::Storing;
+                    let reply = EnrolReply::Refused(EnrolFailure::Unknown, None);
+                    shell.enrolment_reply(reply);
+                    let told = shell.enrolment.abandoned + shell.broker.locks;
+                    assert_eq!(told, abandoned + locks);
+                    // No lock, no typing and no other notice hides it.
+                    shell.lock();
+                    type_copy(&mut shell, "A");
+                    assert_eq!(shell.detail(), UI.reset_unknown());
+                    shell.lock();
+                    ""
+                }
+            };
+            assert_eq!((shell.page(), shell.notice()), (Page::RecoveryCopy, notice));
+            assert!(no_secret(&shell) && shell.reset == Reset::Key);
+            // The service erases what the key opened, unless it said itself that it ended.
+            let told = shell.enrolment.abandoned + shell.broker.locks - abandoned - locks;
+            assert_eq!(told > 0, way != 3);
+        }
+    }
+
+    #[test]
+    fn the_pages_of_a_recovery_start_stop_the_computer_and_stay_usable() {
+        use crate::{
+            clipboard::Broker,
+            scene::{Damage, Scene},
+        };
+        for (reset, action) in [
+            (Reset::Key, 13),
+            (Reset::Key, 12),
+            (Reset::Password, 13),
+            (Reset::Storing, 13),
+        ] {
+            let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+            let mut damage = Damage::new(1280, 720).unwrap();
+            scene.shell.reset = reset;
+            let page = reset.page().unwrap();
+            scene.shell.open(page);
+            let b = (scene.shell.controls(1280, 720, 1).iter().flatten())
+                .find(|control| control.action == action)
+                .unwrap()
+                .bounds;
+            let hit = (b.x as u32 + 5, b.y as u32 + 5);
+            scene.shell.mouse(hit, true, true, 1280, 720, 1);
+            let command = scene.shell.mouse(hit, false, false, 1280, 720, 1).command;
+            assert!(matches!(command, Command::Restart | Command::Shutdown));
+            // As on the sign-in page: a write that runs, all written, and a refused write.
+            assert!(!scene.prepare_session_stop(0).unwrap());
+            assert_eq!(scene.shell.notice(), UI.storage_busy());
+            assert!(scene.prepare_session_stop(1).unwrap());
+            assert!(!scene.prepare_session_stop(2).unwrap());
+            assert_eq!(scene.shell.notice(), UI.storage_unconfirmed());
+            scene.question_painted(1_000);
+            scene.shell.set_time(1_100);
+            assert!(scene.prepare_session_stop(2).unwrap());
+            assert_eq!((scene.shell.page(), scene.shell.reset), (page, reset));
+            // Time without input erases a typed key, once, and the page works on. The
+            // other pages end by their own time.
+            if reset == Reset::Key {
+                scene.shell.recovery_copy[0].set("A1B0");
+            }
+            let mut locks = [1_100, 1_000_000, 1_000_001].map(|now| {
+                scene
+                    .lock_if_idle(
+                        now,
+                        &mut damage,
+                        [&mut None, &mut None],
+                        &mut [],
+                        &mut Broker::new(),
+                    )
+                    .unwrap()
+            });
+            assert_eq!(
+                core::mem::take(&mut locks[1]),
+                reset == Reset::Key,
+                "{reset:?}"
+            );
+            assert_eq!(locks, [false; 3], "{reset:?}");
+            assert!(scene.shell.recovery_copy[0].as_str().is_empty());
+            assert_eq!(scene.shell.held_secret_bytes(), 0);
+        }
     }
 
     #[test]

@@ -62,6 +62,18 @@ impl Orbit {
         percent: u16,
         closed: &[bool],
     ) -> Self {
+        Self::with_clock(width, height, scale, percent, closed, false)
+    }
+
+    /// A clock that names UTC takes the room of that name as well.
+    pub(crate) fn with_clock(
+        width: u32,
+        height: u32,
+        scale: u32,
+        percent: u16,
+        closed: &[bool],
+        utc: bool,
+    ) -> Self {
         let bar = Self::bounds(width, height, scale);
         if bar.width == 0 || closed.len() > APP_SLOTS.len() {
             return Self::default();
@@ -80,7 +92,12 @@ impl Orbit {
         let mut menu_width = MENU_WIDTH.max(label_x + font.measure(UI.menu()) + PAD);
         let mut search_width = label_x + font.measure(UI.search()) + PAD - 1;
         let mut settings_width = label_x + font.measure(UI.settings()) + PAD;
-        let status_width = ((width / scale).saturating_mul(12) / 100).clamp(148, 190);
+        // The widest font of the clock, so that the name never costs the date its room.
+        let named = Font::new(Size::Body, Weight::Semibold, false)
+            .percent(percent)
+            .measure(" UTC");
+        let status_width = ((width / scale).saturating_mul(12) / 100).clamp(148, 190)
+            + if utc { named } else { 0 };
         // Words go before signs: Settings, then Search, then Menu.
         let shut = closed.iter().filter(|&&closed| closed).count();
         let icons = (1 + closed.len() - shut) as u32 * (TARGET + GAP);
@@ -568,6 +585,42 @@ fn dock_shortcuts_follow_open_slots_after_closing_apps() {
                     assert!(!app.intersects(dock.status));
                     last = app;
                 }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_clock_that_names_utc_keeps_the_date_wherever_the_plain_one_has_it() {
+    for percent in [100, 125, 150, 200] {
+        for width in [800, 1024, 1280, 1920] {
+            let bar =
+                |utc| Orbit::with_clock(width, 800, 1, percent, &[false; APP_SLOTS.len()], utc);
+            let shows = |orbit: Orbit, clock: &str, style: Chrome| {
+                let ink = |date: &str| {
+                    let area = orbit.status;
+                    let mut pixels = std::vec![0; (area.width * area.height) as usize];
+                    let mut canvas = Canvas::new(area, &mut pixels).unwrap();
+                    orbit.draw(&mut canvas, None, &[], clock, date, style);
+                    pixels
+                };
+                ink("Wed 28 May") != ink("")
+            };
+            for style in [Chrome::LIGHT, Chrome::CONTRAST] {
+                let plain = shows(bar(false), "09:09", style);
+                assert!(
+                    !plain || shows(bar(true), "09:09 UTC", style),
+                    "{width} at {percent} %"
+                );
+            }
+            let named = bar(true);
+            assert!(named.quick.x + named.quick.width as i32 <= named.status.x);
+            let left = [named.menu, named.search, named.desktop, named.settings];
+            for rect in left {
+                assert!(
+                    rect.x + rect.width as i32 <= named.keyboard.x,
+                    "{width} at {percent} %"
+                );
             }
         }
     }

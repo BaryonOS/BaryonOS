@@ -23,6 +23,7 @@ pub mod policy_anchor;
 pub mod policy_envelope;
 pub mod recovery_request;
 pub mod registration;
+pub mod request_job;
 #[cfg(feature = "test-signing-anchors")]
 pub mod test_policy;
 pub mod trial;
