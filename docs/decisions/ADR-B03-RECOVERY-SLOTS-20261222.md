@@ -47,6 +47,8 @@ profiles only: no product profile, production key or real disk uses it.
    before handover.
 6. **Lowest accepted version.** The recovery floor stays the maximum of the UEFI
    floor and a minimum compiled into the loader. The TEST loader uses 2.
+   Amended on 31 December 2026, decided and not built: in the product the minimum of the
+   policy in force counts as well (ADR-B03-PRODUCT-POLICY-20261231, item 1).
 
 7. **Policy and bindings belong in this store.** The TEST policy ingress reads
    the signed policy and the image bindings from files on the EFI partition,
@@ -57,6 +59,9 @@ profiles only: no product profile, production key or real disk uses it.
    because a new policy must not make the existing recovery image unusable. The
    regions are added together with their first reader and raise the header version
    again; as in item 3, nothing is converted.
+   Amended on 31 December 2026, decided and not built: the product uses no image
+   bindings, for any role. ADR-B03-PRODUCT-POLICY-20261231 gives the rules instead and the
+   places and records of the policy.
 
 8. **Execution order in the loader.** The loader executes the plan of
    `trial::product_step` in the planned order and flushes every store write.

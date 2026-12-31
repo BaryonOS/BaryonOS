@@ -194,7 +194,8 @@ pub(in crate::m2::m3) fn epoch(s: &State) {
 /// AUTH, 8 as 6 when the answer of the store is there and AUTH has not read it. 9: from now
 /// on the kernel does not see that the screen drew a page. 10: four calls of ASK_RECOVERY,
 /// see `recovery_request::probe`. 11 stops the machine as 6 does, while the disk has the write of a
-/// request for a recovery start.
+/// request for a recovery start. 12: it sees
+/// a drawn page again, after 9.
 #[cfg(feature = "test-window-session-sign-in")]
 #[repr(C)]
 struct Order {
@@ -231,7 +232,7 @@ fn obey(s: &mut State) {
         return;
     }
     if mark[0] != b'T'
-        || !matches!(number & 255, 1..=11)
+        || !matches!(number & 255, 1..=12)
         || !alive(s, AUTH_SLOT)
         || op != 0 && !(busy && op == last)
         || number & 255 == 8
@@ -254,6 +255,10 @@ fn obey(s: &mut State) {
         linked().drew = 0;
         linked().blank = true;
         return serial::write(b"WINDOW:SIGN_IN:NO_PAGE\n");
+    }
+    if number & 255 == 12 {
+        linked().blank = false;
+        return serial::write(b"WINDOW:SIGN_IN:LATE_PAGE\n");
     }
     if number & 255 == 10 {
         return super::super::m5::recovery_request::probe(s, COMP, AUTH_SLOT);

@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Unohditko salasanasi?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Aseta uusi salasana palautuksessa palautusavaimellasi. Laite käynnistyy uudelleen. Ilman avainta tämän tilin avaa vain nykyinen salasanasi.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Käynnistä palautus",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Palautusta pyydetään. Tämä voi kestää hetken.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Palautusta on pyydetty",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Laite käynnistyy uudelleen. Jos palautus ei avaudu, yritä uudelleen kirjautumissivulta.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "Palautusta ei voitu pyytää. Käynnistä laite uudelleen ja yritä sitten uudelleen.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Toinen käyttäjä",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Tämä on palautuskopio. Et voi kirjautua täällä sisään. Tämä käynnistys ei muuttanut tiedostojasi. Yritä uudelleen käynnistämällä tietokone uudelleen. Tämä versio ei osaa vielä korjata itseään.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Sen avulla voit valita uuden salasanan.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Tarkista avain",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "Avaimessa on kirjoitusvirhe. Vertaa sitä paperiisi.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Tämä avain ei avaa mitään tiliä tällä tietokoneella.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Uusi salasanasi",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Aseta uusi salasana",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Uusi salasanasi on asetettu",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Käynnistä uudelleen ja kirjaudu sisään uudella salasanallasi.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Uutta salasanaa ei asetettu. Yritä uudelleen.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Ei tiedossa, kumpi salasana pätee. Käynnistä uudelleen ja kokeile ensin uutta.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Tähän käynnistyslevykuvaan sisältyvät sovellukset.",
-   "source": "8a88b375",
+   "text": "Nämä sovellukset kuuluvat Baryon OS:ään.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Vain tilipalvelu voi avata profiileja.",
-   "source": "be881c81",
+   "text": "Profiili avautuu vasta, kun sen omistaja kirjautuu sisään.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Käyttöoikeustiedot eivät ole käytettävissä.",
-   "source": "70028601",
+   "text": "Tämä versio ei osaa vielä näyttää, mitkä sovellukset voivat käyttää mitäkin.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Nämä asetukset eivät ole käytettävissä.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Tämä versio ei osaa vielä etsiä päivityksiä.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Näppäimistö ja osoitin: ne toimivat siinä ikkunassa, jota käytät. Muut sovellukset eivät näe, mitä kirjoitat.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Näyttö: sovellukset eivät näe, mitä muut ikkunat näyttävät.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Järjestelmälevy: sillä ovat Baryon OS ja tiedostosi.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3746,6 +3851,16 @@
   "ins_c7_why": {
    "text": "Turvasiru on liian vanha. Se ei pysty luomaan sellaista avainta, jonka Baryon OS tarvitsee (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Toinen järjestelmä on voinut muuttaa sirun rajoja: palauta ne siellä. Jos kokeilit vääriä salasanoja, pidä tietokone ensin päällä muutama tunti.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Turvasiru (TPM) on lukittu väärien yritysten jälkeen, tai se ei rajoita vääriä yrityksiä riittävästi.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {

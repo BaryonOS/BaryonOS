@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "7a442cfc9b7fc605b0255c12007c6f283a32887c",
+  "branch": "builder/second-release-copy",
+  "task": "Second verified copy of the installed release (#1845)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The product loader keeps a second copy of the confirmed release in the other slot and repairs a damaged one. This needs a proven TPM and no open update. It has virtual machine trials only; no physical disk was used, and the page for a system with two damaged copies is not connected yet. No criterion is met by this step alone.",
+  "assessment_basis": "tested_commit"
+}

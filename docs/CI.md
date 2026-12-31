@@ -365,8 +365,20 @@ as the queue. An open conversation, a missing response or a different PR
 number or head SHA blocks the group. The review bot needs about
 five minutes after a pull request is marked ready: wait for its check, answer
 and resolve its remarks, and only then queue. A check that ends without a
-review because the bot's limit was reached counts as finished. Graphify's check
-need not be awaited; its remarks count as review conversations like any other.
+review because the bot's limit was reached counts as finished.
+
+Graphify also begins when a pull request is marked ready, and its remarks count
+as review conversations like any other. From 28 to 31 December 2026, 15 of 52
+removals from the queue for a failed check came from remarks that it wrote after
+the pull request was queued. Therefore:
+
+1. Make the last push while the pull request is a draft and mark it ready at
+   once, not only when the checks are green. The review usually takes six
+   minutes, less than the checks. After a push to a ready pull request it can
+   take 35 minutes: the first check ends without a review and a second one follows.
+2. Queue only when Graphify's check on that commit has ended. If it has not
+   ended after 45 minutes, or the service is down, the pull request may be queued
+   without it. An outside service never stops all work.
 
 `.coderabbit.yaml` keeps automatic incremental reviews active and selects
 `quiet`: important comments remain inline; other suggestions appear in the
