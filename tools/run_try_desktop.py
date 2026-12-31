@@ -27,7 +27,7 @@ from pathlib import Path
 from common import BUILD, environment, firmware, save_json, sha256, sha256_bytes, source_hash
 from evidence_paths import build_reference, qemu_report_command, report_error
 from hw_inventory_image import product_image
-from run_hw_inventory import IOMMU
+from run import intel_iommu_args
 import run_tpm
 import run_window_session_net as net
 import tpm_seed
@@ -134,7 +134,7 @@ def machine(directory: Path, variables: bytes, qemu: str, roms: tuple, control: 
             "-device", "VGA,vgamem_mb=16,romfile=VGA.rom,addr=0x2",
             "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
             "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
-            "-device", IOMMU, "-device", "qemu-xhci,id=xhci,addr=0xa", "-device", "usb-kbd,bus=xhci.0",
+            *intel_iommu_args(), "-device", "qemu-xhci,id=xhci,addr=0xa", "-device", "usb-kbd,bus=xhci.0",
             "-drive", drive.format(STICK), "-device", f"usb-storage,bus=xhci.0,drive={STICK},bootindex=0",
             "-drive", drive.format("nvme"), "-device", "pcie-root-port,id=rp,addr=0x3,chassis=1",
             "-device", "nvme,drive=nvme,serial=NOS-TRY-NVME,bus=rp",

@@ -8,7 +8,7 @@
 pub struct Fault {
     pub requester: u16,
     pub address: u64,
-    /// The page is not there or does not have this right.
+    /// The page is not there or does not have this right, or it was an interrupt.
     pub denied: bool,
     /// None when the IOMMU does not say, as AMD for a page that is not there.
     pub write: Option<bool>,
@@ -73,6 +73,16 @@ impl<E: Copy, const N: usize> Faults<E, N> {
         for device in self.devices.iter_mut().flatten() {
             if matches!(device.found, Ok(None)) {
                 device.found = Err(reason);
+            }
+        }
+    }
+
+    /// This device had no access to memory yet, so a fault that was lost until now took nothing
+    /// from it. A fault of its own stays.
+    pub fn forgive_lost(&mut self, requester: u16) {
+        for device in self.devices.iter_mut().flatten() {
+            if device.requester == requester && device.found.is_err() {
+                device.found = Ok(None);
             }
         }
     }
@@ -144,6 +154,15 @@ mod tests {
         // One that comes later did not lose anything.
         assert!(faults.follow(3));
         assert_eq!(faults.of(3), Some(Ok(None)));
+        // Nor one without access so far. A fault of its own stays, and so does a failed command.
+        for requester in 1..=2 {
+            faults.forgive_lost(requester);
+        }
+        assert_eq!(faults.of(1), Some(Ok(Some(fault(1, 7)))));
+        assert_eq!(faults.of(2), Some(Ok(None)));
+        faults.fail(6);
+        faults.forgive_lost(2);
+        assert_eq!(faults.of(2), Some(Err(6)));
     }
 
     #[test]
