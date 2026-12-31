@@ -426,7 +426,7 @@ fn iommu(
     discovery: &Discovery,
 ) -> &'static [u8] {
     let found = if at.bus == 0 {
-        discovery.intel_unit(at.device, at.function)
+        discovery.intel_unit(at.device, at.function, None)
     } else {
         let above = all.iter().flatten().find(|port| {
             let buses = pci.read_u32(port.address, 0x18).unwrap_or(0);
@@ -435,7 +435,9 @@ fn iommu(
                 && ((buses >> 8) as u8..=(buses >> 16) as u8).contains(&at.bus)
         });
         match above {
-            Some(port) => discovery.intel_unit_behind([port.address.device, port.address.function]),
+            Some(port) => {
+                discovery.intel_unit_behind([port.address.device, port.address.function], None)
+            }
             None => return b"NO_PORT",
         }
     };
