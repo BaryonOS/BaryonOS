@@ -137,6 +137,9 @@ chosen, its text is drawn from its letter set.
 - Danish, Dutch, Estonian, Finnish, German, Irish, Italian, Maltese, Polish, Spanish and
   Swedish address the user informally. Portuguese uses the implicit formal third person.
   The other translations are formal.
+- `date_short` and `date_long` hold the order of a date. The short one has a narrow
+  place beside the clock, which leaves out a date that does not fit; the test
+  `date_languages` of `window-session` draws every date of a year in every language.
 
 ## Known gaps
 
