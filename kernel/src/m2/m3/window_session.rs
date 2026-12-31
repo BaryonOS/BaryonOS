@@ -412,6 +412,11 @@ fn runtime() -> &'static mut Runtime {
     // pointer/reference is retained in this kernel-owned bookkeeping.
     unsafe { &mut *ptr::addr_of_mut!(RUNTIME) }
 }
+/// Init ended, so the computer stops or restarts as soon as the disk is done.
+#[cfg(feature = "native-sign-in")]
+pub(super) fn ending() -> bool {
+    runtime().init_done
+}
 fn fail(reason: &[u8]) -> ! {
     serial::fail_in(b"WINDOW", reason)
 }

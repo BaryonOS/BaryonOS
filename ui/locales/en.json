@@ -1181,6 +1181,41 @@
    "text": "Unlock",
    "critical": true
   },
+  "forgot_password": {
+   "text": "Forgot your password?",
+   "context": "Button below the sign-in form, and the title of the page that it opens",
+   "critical": true
+  },
+  "forgot_why": {
+   "text": "Use your recovery key in Recovery to set a new password. The device will restart. Without the key, only your current password opens this account.",
+   "context": "Below 'Forgot your password?'. The buttons are Start Recovery and Cancel",
+   "critical": true
+  },
+  "forgot_start": {
+   "text": "Start Recovery",
+   "context": "Button. The computer then asks for a recovery start and restarts",
+   "critical": true
+  },
+  "forgot_asking": {
+   "text": "Asking for Recovery. This can take a moment.",
+   "context": "Below 'Forgot your password?', while the disk writes the request",
+   "critical": true
+  },
+  "forgot_asked": {
+   "text": "Recovery was asked for",
+   "context": "Title of a page. It does not promise that the next start is Recovery",
+   "critical": true
+  },
+  "forgot_asked_why": {
+   "text": "The device restarts. If Recovery does not open, try again from the sign-in page.",
+   "context": "Below 'Recovery was asked for'; the buttons are Restart and Shut down",
+   "critical": true
+  },
+  "forgot_failed": {
+   "text": "Recovery could not be asked for. Restart the device and try again.",
+   "context": "Below 'Forgot your password?', in place of the explanation. Nothing changed in the account",
+   "critical": true
+  },
   "another_user": {
    "text": "Another user",
    "critical": true
@@ -1224,6 +1259,55 @@
   "system_damaged_why": {
    "text": "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.",
    "context": "Below that title; the buttons are Restart and Shut down",
+   "critical": true
+  },
+  "reset_key_why": {
+   "text": "With it you can choose a new password.",
+   "context": "Below 'Type your recovery key', in the start for a forgotten password. One line",
+   "critical": true
+  },
+  "reset_check": {
+   "text": "Check the key",
+   "context": "Button below the typed recovery key"
+  },
+  "reset_typo": {
+   "text": "This key has a typing error. Compare it with your paper.",
+   "context": "Notice. The computer found it without the account",
+   "critical": true
+  },
+  "reset_wrong": {
+   "text": "This key does not open an account on this computer.",
+   "context": "Notice after a wrong recovery key. It must not say whether an account exists",
+   "critical": true
+  },
+  "reset_password": {
+   "text": "Your new password",
+   "context": "Title of the page after the right recovery key",
+   "critical": true
+  },
+  "reset_store": {
+   "text": "Set the new password",
+   "context": "Button below the two password fields",
+   "critical": true
+  },
+  "reset_done": {
+   "text": "Your new password is set",
+   "context": "Title of the last page",
+   "critical": true
+  },
+  "reset_done_why": {
+   "text": "Restart and sign in with your new password.",
+   "context": "Below 'Your new password is set'",
+   "critical": true
+  },
+  "reset_failed": {
+   "text": "The new password was not set. Try again.",
+   "context": "Notice. The password from before still counts",
+   "critical": true
+  },
+  "reset_unknown": {
+   "text": "Not known which password counts. Restart and try the new one first.",
+   "context": "Notice when the service stopped while it saved",
    "critical": true
   },
   "signed_out": {

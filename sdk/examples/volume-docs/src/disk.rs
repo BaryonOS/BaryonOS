@@ -25,10 +25,12 @@ pub fn status(error: Error) -> Status {
     }
 }
 
-/// 100 Hz ticks, ten times the longest reset of a lane in the kernel.
-const RESET_ENDS: u64 = 100;
+/// 100 Hz ticks: the longest flush of the kernel itself, and ten times the longest reset of
+/// a lane after it.
+const WAIT_ENDS: u64 = 3_000 + 100;
 /// A failed request resets the disk, and until that ends each new one gets -8, which the
-/// kernel then did not take. Nobody may see that as another failure.
+/// kernel then did not take. Nobody may see that as another failure. The same answer comes
+/// while the kernel asks this disk for a recovery start (0x95).
 fn submit(request: impl Fn() -> Result<u64, Error>) -> Result<u64, Error> {
     let mut end = None;
     let mut polls = 0;
@@ -38,7 +40,7 @@ fn submit(request: impl Fn() -> Result<u64, Error>) -> Result<u64, Error> {
                 polls += 1;
                 // Older profiles have no clock.
                 let late = match native::monotonic_ticks() {
-                    Ok(now) => now >= *end.get_or_insert(now + RESET_ENDS),
+                    Ok(now) => now >= *end.get_or_insert(now + WAIT_ENDS),
                     Err(_) => polls >= POLL_LIMIT,
                 };
                 if late {
