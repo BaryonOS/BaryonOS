@@ -612,6 +612,9 @@ jobs:
       - name: SDK tests and lint
         run: |
           cargo +1.101.0 test --manifest-path sdk/Cargo.toml --locked
+          # Until Files has the feature (#1658).
+          cargo +1.101.0 test --manifest-path sdk/Cargo.toml --locked -p nieuw-os-document-session --features many-documents --test kept
+          cargo +1.101.0 clippy --manifest-path sdk/Cargo.toml --locked -p nieuw-os-document-session --features many-documents --all-targets -- -D warnings
           for manifest in sdk/examples/calculator/Cargo.toml sdk/examples/materiaal/Cargo.toml sdk/examples/compositor/Cargo.toml sdk/examples/desktop-init/Cargo.toml sdk/input-client/Cargo.toml; do
             cargo +1.101.0 test --manifest-path "$manifest" --locked --target-dir "$PWD/target"
           done

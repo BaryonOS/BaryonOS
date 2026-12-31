@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "8f90f5af919bee253eadd2c3c0c5db42b653c49c",
+  "branch": "builder/preview-end-date",
+  "task": "Show the last day of support of a preview in Settings, without a lockout (#1261)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. About in Settings can name the last day of support of a preview and says that the system keeps starting after it. The day itself is a decision of the project owner and is not set, so the page shows nothing yet. A sign-in case starts the same disk with the clock in 2099. Export of files after that day has no trial of its own. No criterion is accepted.",
+  "assessment_basis": "parent_commit"
+}

@@ -2,8 +2,9 @@
 //! unseal codecs. Golden bytes follow TPM 2.0 Part 3 layouts; they prove
 //! encoding and decoding only. Acceptance by swtpm is a separate step.
 use nieuw_os_tpm_crb::codec::{
-    self, refusal, Error, ObjectHandle, Password, PolicySession, Refusal, Request, Response,
-    DIGEST, MAX_COMMAND, MAX_PRIVATE, MAX_SEALED, SEALED_ATTRIBUTES, SEALED_PUBLIC,
+    self, refusal, Error, ObjectHandle, Password, PolicySession, Property, Refusal, Request,
+    Response, DIGEST, MAX_COMMAND, MAX_PRIVATE, MAX_PROPERTIES, MAX_SEALED, SEALED_ATTRIBUTES,
+    SEALED_PUBLIC,
 };
 use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op};
 
@@ -484,6 +485,36 @@ fn exchange_has_an_outcome_only_after_a_successful_end() {
     let mut exchange = Exchange::new(Op::Pcrs);
     exchange.accept(Answer::Refused(0x101)).unwrap();
     assert_eq!(exchange.outcome(), Err(Some(0x101)));
+}
+
+#[test]
+fn the_lockout_interval_is_one_question_and_no_other_property_counts() {
+    let answer = |property, value, count| {
+        let mut values = [Property::default(); MAX_PROPERTIES];
+        values[0] = Property { property, value };
+        Answer::Decoded(Response::Properties {
+            more: true,
+            count,
+            values,
+        })
+    };
+    let mut exchange = Exchange::new(Op::Interval);
+    let mut out = [0; MAX_COMMAND];
+    let command = exchange.command(&mut out).unwrap().unwrap();
+    // TPM2_GetCapability, TPM_CAP_TPM_PROPERTIES, TPM_PT_LOCKOUT_INTERVAL, one.
+    let expected = [
+        0x80, 1, 0, 0, 0, 22, 0, 0, 1, 0x7a, 0, 0, 0, 6, 0, 0, 2, 0x10, 0, 0, 0, 1,
+    ];
+    assert_eq!(command.bytes(), expected);
+    exchange.accept(answer(0x210, 7200, 1)).unwrap();
+    assert_eq!(exchange.outcome(), Ok(&7200u32.to_le_bytes()[..]));
+    assert!(exchange.command(&mut out).is_none());
+    for (property, count) in [(0x211, 1), (0x210, 0), (0x210, 2)] {
+        let mut exchange = Exchange::new(Op::Interval);
+        let wrong = exchange.accept(answer(property, 7200, count));
+        assert_eq!(wrong, Err(Error::Protocol));
+        assert_eq!(exchange.outcome(), Err(None));
+    }
 }
 
 #[test]

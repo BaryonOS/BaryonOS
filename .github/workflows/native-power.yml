@@ -110,6 +110,16 @@ jobs:
         run: |
           python3 -B tools/build.py --kernel-feature native-acpi-s5
           python3 -B tools/run_power.py --repeat 5
+      - name: ACPI mode that is off is switched on before the poweroff
+        env:
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/power-native/legacy-mode
+          NOS_TARGET_DIR: ${{ github.workspace }}/target/power-native
+        run: |
+          mkdir -p "$NOS_BUILD_DIR"
+          python3 -B tools/build.py --kernel-feature test-acpi-s5-legacy-mode
+          python3 -B tools/run_power.py --repeat 2
+          python3 -B tools/build.py --kernel-feature test-acpi-s5-enable-deaf
+          python3 -B tools/run_power.py --repeat 1
       - name: Corrupted DSDT copy is rejected without PM1 write
         env:
           NOS_BUILD_DIR: ${{ github.workspace }}/build/power-native/corrupt-dsdt

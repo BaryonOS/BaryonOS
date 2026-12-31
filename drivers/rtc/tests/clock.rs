@@ -547,6 +547,51 @@ fn rollback_and_caller_floor_are_visible_and_never_silently_reset() {
 }
 
 #[test]
+fn a_date_from_before_the_system_existed_is_no_time() {
+    let read = |fields: [(usize, u8); 7]| {
+        let mut io = Ports::bcd();
+        for (register, value) in fields {
+            io.bytes[register] = value;
+        }
+        Rtc::new(
+            io,
+            IndexSelection::new(15, NmiState::Enabled).unwrap(),
+            Configuration {
+                minimum: Some(UnixUtc::EARLIEST),
+                ..config()
+            },
+        )
+        .unwrap()
+        .read_utc()
+    };
+    // The last second of 2025, and what firmware fills in after an empty battery.
+    let last = [
+        (0, 0x59),
+        (2, 0x59),
+        (4, 0x23),
+        (7, 0x31),
+        (8, 0x12),
+        (9, 0x25),
+        (0x32, 0x20),
+    ];
+    let default = [(0, 0), (2, 0), (4, 0), (7, 1), (8, 1), (9, 0), (0x32, 0x20)];
+    clock_fault(read(last).unwrap_err(), Fault::Rollback);
+    clock_fault(read(default).unwrap_err(), Fault::Rollback);
+    let first = read([
+        (0, 0),
+        (2, 0),
+        (4, 0),
+        (7, 1),
+        (8, 1),
+        (9, 0x26),
+        (0x32, 0x20),
+    ])
+    .unwrap();
+    assert_eq!(first.utc, UnixUtc::EARLIEST);
+    assert_eq!(first.quality, Quality::UnauthenticatedRtc);
+}
+
+#[test]
 fn port_errors_restore_index_and_restore_failure_poison_prevents_more_io() {
     for kind in [IoError::Read, IoError::Select, IoError::Settle] {
         let mut io = Ports::bcd();

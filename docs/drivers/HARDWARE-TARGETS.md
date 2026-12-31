@@ -320,7 +320,7 @@ protocol has been executed; all eight are **blocked**:
 | Protocol | Criterion / rows | Concrete blocking reasons |
 |---|---|---|
 | `HW-INV` v3 | H06 / FR-H03, FR-R03 | `native-hw-inventory` profile present and QEMU-tested (H06-T3); every terminal path halts without `0xF4` (H06-T5, QEMU fixtures); removable-media image built and QEMU-booted (H06-T6) and started once on one physical computer ([first start](#first-start-on-a-physical-computer)), which is no signed record; result also on the screen (issue #2286); owner decisions |
-| `H05-S5` v1 | H05 / FR-S04 | no physical image; rejection paths exit through `0xF4`; no `SMI_CMD`/`ACPI_ENABLE`, `_PTS`/`_TTS`; owner decisions |
+| `H05-S5` v1 | H05 / FR-S04 | no physical image; rejection paths exit through `0xF4`; `SMI_CMD`/`ACPI_ENABLE` tried only in QEMU, no `_PTS`/`_TTS`; owner decisions |
 | `H05-S3` v1 | H05 / FR-S05 | QEMU-native S3 entry/resume exists (`native-acpi-s3`, [h05-native-s3-20261119](../verification/h05-native-s3-20261119/README.md)) but is woken only by QMP `system_wakeup` under the QEMU/OVMF `Edk2Version0Extended` vector policy; physical firmware path (FACS version, real-mode or extended vector, `_PTS`/`_WAK`) unverified; no physical wake source (`OD-HW-POWER`); protocol markers not yet emitted in the specified form; must not rely on `0xF4`; owner decisions |
 | `H02-USB` v3 | H02 / FR-H01 | QEMU evidence only; a controller on PCI bus 0 or behind PCI Express ports, and only behind an IOMMU whose firmware tables the kernel understands, which is unknown for a target until `HW-INV` has run; polling, no interrupts; `0xF4` exit |
 | `H03-AV` v2 | H03 / FR-H02 | no HD Audio driver; GOP evidence is QEMU-only; GPU scope undefined; `0xF4` exit |
@@ -353,12 +353,19 @@ After the PCI count come lines with facts that the disk and USB drivers need. Al
   controller and every xHCI controller.
 - `HWINV:PORT:<place>:<highest, second and first bus>:<kind and slot>:<filled>`: each bridge on
   bus 0. In the kind, `04` is a root port and `10` is added for a slot.
+- `HWINV:ERRORS:<place>:<bridge>:<device>:<root>`: the control registers that say what a port does with
+  an error. A port that reports system errors can stop the computer when it refuses a request.
 - `HWINV:ACS:<place>:<offered>:<on>`, `ABSENT` or `UNCLEAR`: which checks a port can make on
   requests. This is in the extended configuration space, so the kernel maps the page of that port.
   There is room for 16 ports; any after those are `UNCLEAR`.
 - `HWINV:IOMMU:<place>:`: what the Intel table says of that disk or USB controller: `OK`, or why
   the kernel refuses it. After `OK` a driver still checks more. Without an Intel table, as on AMD, it is `TABLE`.
   `RESERVED`: the firmware reserved memory for another device behind the same IOMMU.
+- `HWINV:LEGACY:<place>:<owner>:<interrupts>`, `ABSENT` or `UNCLEAR`: whether the firmware uses a
+  USB controller (xHCI 7.1.1 and 7.1.2). In the first value `00010000` means the firmware owns it. For this
+  the kernel maps and reads a few registers of the controller, and writes none. It does so after all other
+  lines, and only for a controller on bus 0 that is awake; else the answer is `UNCLEAR`. QEMU has no such register, so
+  only host tests show the two values.
 - `HWINV:MSIX:` and `HWINV:BAR:`: as the firmware left them. The size of a BAR needs a write, so
   it is not asked. The registers of a disk controller are not mapped or read.
 - `HWINV:MORE`: there were more than 64 such functions, and the rest is left out.

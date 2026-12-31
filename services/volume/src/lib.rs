@@ -74,9 +74,13 @@ pub const PER_DOMAIN: usize = 8;
 pub const DOCUMENT_APPS: usize = 2;
 pub const OBJECTS: usize = DOMAINS * PER_DOMAIN;
 /// Personal places reserved for text that Files keeps for a person who has not saved it
-/// yet: that of document `n` is `KEPT.start + n`. An ordinary record of format 7, in no
-/// list or search, and never one of the person's documents.
-pub const KEPT: core::ops::Range<u64> = OBJECTS as u64..(OBJECTS + PER_DOMAIN) as u64;
+/// yet. That of document `n` below `PER_DOMAIN` is `KEPT.start + n`; in the second row, from
+/// `KEPT.start + PER_DOMAIN`, the text itself names its document (#1658). An ordinary
+/// record of format 7, in no list or search, and never one of the person's documents.
+pub const KEPT: core::ops::Range<u64> = OBJECTS as u64..(OBJECTS + 2 * PER_DOMAIN) as u64;
+/// Personal documents have the numbers `0..PER_DOMAIN`, and on a volume of format 7 also
+/// those from here.
+pub const FIRST_MORE: u64 = KEPT.end;
 /// Places of init reserved for the key states of accounts: that of the account at place
 /// `n` is `KEY_STATES.start + n`. Only the first is in use (#1765).
 pub const KEY_STATES: core::ops::Range<u64> = PER_DOMAIN as u64..2 * PER_DOMAIN as u64;

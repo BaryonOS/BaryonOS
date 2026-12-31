@@ -329,6 +329,12 @@ Lock has two separate requirements (B, C4):
   the audio broker drops any assistive-speech PCM still queued. A queued announcement
   spoken after LOCK would disclose session content to whoever is at the locked device.
   This does not depend on S3.
+- **Product lifetime (`kernel/src/m2/m3/window_reader.rs`):** the kernel starts the broker
+  at each opening of a session, whether or not a screen reader is in use, and ends the
+  process at the lock, at sign-out and at the end of the sign-in service. Its pages are
+  erased before reuse and the next sign-in starts a new one. A broker that faults stays
+  away until then. It holds `ASSIST_READ` only and serves nothing yet: the
+  `SESSION_OBSERVE` handle of the compositor, the session view and speech are not built.
 - **Before a product S3 (OQ1 erasure):** the broker's memory that held session
   plaintext, including utterance text and PCM in the broker's domain, is zeroised; the
   broker then reports clean, otherwise S3 refuses with a visible reason. This is U's

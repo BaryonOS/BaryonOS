@@ -4,9 +4,13 @@
 use core::ops::Range;
 
 mod kept;
+#[cfg(feature = "many-documents")]
+mod many;
 #[cfg(feature = "projects")]
 mod projects;
 pub use kept::Kept;
+#[cfg(feature = "many-documents")]
+pub use many::{Listing, Page};
 
 use crate::{EditMode, SaveOutcome};
 use nieuw_os_catalog_client::{Delivery, Transport, MAX_POLL_BUDGET};
@@ -20,6 +24,15 @@ pub use volume_core::{
     wire::ListEntry,
     Status, MAX_LENGTH,
 };
+
+/// Does this app know documents behind the first eight?
+const MANY: bool = cfg!(feature = "many-documents");
+
+/// Whether a personal document can have this number.
+fn is_document(object: u64) -> bool {
+    object < PER_DOMAIN as u64
+        || MANY && (volume_core::FIRST_MORE..=u16::MAX.into()).contains(&object)
+}
 
 /// A collection is a bounded index in the already granted volume domain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -296,10 +309,11 @@ impl<T: Transport> VolumeSession<T> {
         let request = upload::encode(h, data, token);
         // An object of another domain never leaves the app. The service checks the rest of
         // the request and names the same error.
-        if h.object >= volume_core::KEPT.end {
+        let personal = volume_core::KEPT.contains(&h.object)
+            || h.object >= volume_core::FIRST_MORE && is_document(h.object);
+        if h.object >= volume_core::KEPT.end && !personal {
             return Err(Error::Service(Status::Range));
         }
-        let personal = volume_core::KEPT.contains(&h.object);
         if personal && self.domain != 0
             || !personal && volume_core::domain_of(h.object as usize) != self.domain
         {
@@ -793,6 +807,9 @@ struct Upload {
     id: u64,
     token: u32,
     offset: usize,
+    /// So many bytes come before the text, and are sent by themselves.
+    #[cfg(feature = "many-documents")]
+    head: usize,
 }
 
 /// The commit whose reply was lost.
@@ -1264,7 +1281,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         let unchanged = !self.conflict && !self.is_dirty();
         let length = if history {
             if self.session.domain != 0
-                || object >= PER_DOMAIN as u64
+                || !is_document(object)
                 || object == loaded.object
                 || self.stored.is_some()
             {
@@ -2238,7 +2255,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.routes(loaded.object) {
             return self.begin_project_save(loaded);
         }
-        match self.begin_upload(loaded.object, loaded.revision) {
+        match self.begin_upload(loaded.object, loaded.revision, 0) {
             Ok(upload) => {
                 self.upload = Some(upload);
                 Ok(())
@@ -2246,15 +2263,15 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             Err(e) => Err(self.failed(e, false)),
         }
     }
-    /// BEGIN of the open name and text, as `object`.
+    /// BEGIN of the open name and text, as `object`, with `head` bytes before the text.
     #[inline(never)]
-    fn begin_upload(&mut self, object: u64, revision: u64) -> Result<Upload, Error> {
+    fn begin_upload(&mut self, object: u64, revision: u64, head: usize) -> Result<Upload, Error> {
         let loaded = self.loaded.as_ref().ok_or(Error::NotLoaded)?;
         let mut h = self.session.header(wire::BEGIN, object)?;
         h.revision = revision;
         h.length = loaded.name_length as u32;
         h.name_length = h.length;
-        h.aux = loaded.length as u64;
+        h.aux = (head + loaded.length) as u64;
         let (_, body) = self
             .session
             .exchange(&h, &loaded.name[..loaded.name_length])?;
@@ -2262,6 +2279,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             id: h.request_id,
             token: upload::token(&body),
             offset: 0,
+            #[cfg(feature = "many-documents")]
+            head,
         })
     }
     /// The next APPEND of the draft, or COMMIT after the last one. The revision in the
@@ -2287,6 +2306,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             h.count = wire::REPLACE;
         }
         let end = (upload.offset + wire::DATA).min(length);
+        #[cfg(feature = "many-documents")]
+        let data = &self.buffers.draft[upload.offset - upload.head..end - upload.head];
+        #[cfg(not(feature = "many-documents"))]
         let data = &self.buffers.draft[upload.offset..end];
         h.length = data.len() as u32;
         let (reply, _) = self.session.exchange_upload(&h, data, upload.token)?;

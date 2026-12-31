@@ -1,7 +1,7 @@
 use nieuw_os_settings_core::{
-    zones, Contrast, Error, Language, MediaError, Motion, PointerSize, Settings, SettingsMedia,
-    SettingsStore, Theme, Timers, Zone, BLANK_MINUTES, LANGUAGES, LOCK_MINUTES,
-    MAX_TEXT_SCALE_PERCENT, MIN_TEXT_SCALE_PERCENT, SCHEMA_VERSION, SLOT_LEN,
+    later_keyboard, zones, Contrast, Correction, Error, Language, MediaError, Motion, PointerSize,
+    Settings, SettingsMedia, SettingsStore, Theme, Timers, Zone, BLANK_MINUTES, LANGUAGES,
+    LOCK_MINUTES, MAX_TEXT_SCALE_PERCENT, MIN_TEXT_SCALE_PERCENT, SCHEMA_VERSION, SLOT_LEN,
 };
 use sha2::{Digest, Sha256};
 
@@ -391,6 +391,199 @@ fn both_corrupt_and_equal_generation_copies_are_rejected() {
 }
 
 #[test]
+fn a_correction_stays_outside_undo_and_uses_schema_11_only_when_set() {
+    let (mut media, mut store) = updated();
+    assert_eq!(store.correction(), Ok(Correction::NONE));
+    for quarters in [4, -4, Correction::MAX, -Correction::MAX] {
+        let correction = Correction::from_quarters(quarters).unwrap();
+        store.set_correction(&mut media, correction).unwrap();
+        let generation = store.generation().unwrap();
+        assert_eq!(store.get(), Ok(changed()));
+        let newest = usize::from(media.slots[1][16] > media.slots[0][16]);
+        assert_eq!(media.slots[newest][8], 11);
+        assert_eq!(media.slots[newest][13], quarters as u8);
+        // Undo and a new setting change the settings only.
+        store.revert(&mut media).unwrap();
+        assert_eq!(store.get(), Ok(original()));
+        store.set(&mut media, changed()).unwrap();
+        let mut again = SettingsStore::new();
+        assert_eq!(again.recover(&mut media), Ok(generation + 2));
+        assert_eq!(again.correction(), Ok(correction));
+        assert_eq!(again.get(), Ok(changed()));
+    }
+    // Back to zero: the record is one that an older system reads.
+    store.set_correction(&mut media, Correction::NONE).unwrap();
+    store.revert(&mut media).unwrap();
+    assert!(media.slots.iter().all(|slot| slot[8] == 3 && slot[13] == 0));
+
+    let events = media.events.len();
+    let mut fresh = SettingsStore::new();
+    assert_eq!(fresh.correction(), Err(Error::RecoveryRequired));
+    assert_eq!(
+        fresh.set_correction(&mut media, Correction::NONE),
+        Err(Error::RecoveryRequired)
+    );
+    assert_eq!(media.events.len(), events);
+}
+
+#[test]
+fn a_failed_correction_retires_the_store_and_keeps_the_old_record() {
+    let (mut media, mut store) = updated();
+    media.write_error = Some((40, MediaError::Io));
+    let hour = Correction::from_quarters(4).unwrap();
+    assert_eq!(
+        store.set_correction(&mut media, hour),
+        Err(Error::Media(MediaError::Io))
+    );
+    unknown(&mut store, &mut media);
+    media.write_error = None;
+    assert_eq!(store.recover(&mut media), Ok(2));
+    assert_eq!(store.correction(), Ok(Correction::NONE));
+}
+
+#[test]
+fn a_correction_out_of_range_or_in_an_older_schema_is_refused() {
+    for (version, byte, good) in [
+        (11u8, 56u8, true),
+        (11, 200, true), // -56
+        (11, 57, false),
+        (11, 199, false),
+        (11, 128, false),
+        (10, 4, false),
+        (3, 252, false),
+    ] {
+        let (mut media, mut store) = initialized();
+        media.slots[0][8] = version;
+        media.slots[0][13] = byte;
+        rechecksum(&mut media.slots[0]);
+        assert_eq!(store.recover(&mut media).is_ok(), good, "{version} {byte}");
+    }
+}
+
+#[test]
+fn a_keyboard_layout_stays_outside_undo_and_uses_schema_12_only_when_set() {
+    let (mut media, mut store) = updated();
+    assert_eq!(store.keyboard(), Ok(0));
+    let hour = Correction::from_quarters(4).unwrap();
+    store.set_correction(&mut media, hour).unwrap();
+    // Also a number that no list has yet: it is kept, not damage.
+    for keyboard in [5, 31, 32, u8::MAX] {
+        store.set_keyboard(&mut media, keyboard).unwrap();
+        let generation = store.generation().unwrap();
+        assert_eq!(store.get(), Ok(changed()));
+        let newest = usize::from(media.slots[1][16] > media.slots[0][16]);
+        assert_eq!(media.slots[newest][8], 12);
+        assert_eq!(media.slots[newest][13..16], [4, keyboard, 0]);
+        // Undo and a new setting change the settings only.
+        store.revert(&mut media).unwrap();
+        assert_eq!(store.get(), Ok(original()));
+        store.set(&mut media, changed()).unwrap();
+        let mut again = SettingsStore::new();
+        assert_eq!(again.recover(&mut media), Ok(generation + 2));
+        assert_eq!(again.keyboard(), Ok(keyboard));
+        assert_eq!(again.correction(), Ok(hour));
+        assert_eq!(again.get(), Ok(changed()));
+    }
+    // Back to zero: the correction decides the schema again, then the settings.
+    store.set_keyboard(&mut media, 0).unwrap();
+    store.revert(&mut media).unwrap();
+    assert!(media
+        .slots
+        .iter()
+        .all(|slot| slot[8] == 11 && slot[14] == 0));
+    store.set_correction(&mut media, Correction::NONE).unwrap();
+    store.revert(&mut media).unwrap();
+    assert!(media.slots.iter().all(|slot| slot[8] == 3));
+
+    let events = media.events.len();
+    let mut fresh = SettingsStore::new();
+    assert_eq!(fresh.keyboard(), Err(Error::RecoveryRequired));
+    assert_eq!(
+        fresh.set_keyboard(&mut media, 5),
+        Err(Error::RecoveryRequired)
+    );
+    assert_eq!(media.events.len(), events);
+}
+
+#[test]
+fn a_failed_keyboard_layout_retires_the_store_and_keeps_the_old_record() {
+    let (mut media, mut store) = updated();
+    media.write_error = Some((40, MediaError::Io));
+    assert_eq!(
+        store.set_keyboard(&mut media, 5),
+        Err(Error::Media(MediaError::Io))
+    );
+    unknown(&mut store, &mut media);
+    media.write_error = None;
+    assert_eq!(store.recover(&mut media), Ok(2));
+    assert_eq!(store.keyboard(), Ok(0));
+}
+
+#[test]
+fn a_keyboard_layout_in_an_older_schema_is_refused() {
+    for (version, good) in [(12u8, true), (11, false), (10, false), (3, false)] {
+        let (mut media, mut store) = initialized();
+        media.slots[0][8] = version;
+        media.slots[0][14] = 5;
+        rechecksum(&mut media.slots[0]);
+        assert_eq!(store.recover(&mut media).is_ok(), good, "{version}");
+    }
+}
+
+#[test]
+fn the_keyboard_layout_of_a_later_system_is_read_only_from_a_whole_record() {
+    // (schema, generation, layout) of both slots, and what an older system answers.
+    for (slots, layout) in [
+        ([(14, 9, 5), (12, 8, 3)], 5),
+        ([(12, 8, 3), (14, 9, 5)], 5),
+        ([(14, 8, 5), (12, 9, 3)], 3),
+        ([(14, 8, 5), (11, 9, 0)], 0),
+        ([(14, 9, 5), (14, 9, 3)], 0),
+        ([(14, 9, 255), (14, 8, 3)], 255),
+        ([(14, 0, 5), (14, 0, 3)], 0),
+    ] {
+        let (mut media, mut store) = updated();
+        for (slot, (schema, generation, layout)) in media.slots.iter_mut().zip(slots) {
+            slot[8] = schema;
+            slot[14] = layout;
+            slot[16] = generation;
+            slot[50] = u8::from(schema == 14); // A later schema may use the other bytes.
+            rechecksum(slot);
+        }
+        assert_eq!(store.recover(&mut media), Err(Error::UnsupportedVersion));
+        assert_eq!(later_keyboard(&mut media), layout, "{slots:?}");
+        // One wrong bit: that slot counts no more.
+        for slot in &mut media.slots {
+            slot[14] ^= 1;
+        }
+        assert_eq!(later_keyboard(&mut media), 0);
+    }
+}
+
+#[test]
+fn a_correction_is_the_nearest_quarter_hour_and_never_hides_a_wrong_date() {
+    let quarters = |clock, right| Correction::between(clock, right).map(Correction::quarters);
+    let now = 1_798_720_000;
+    // A clock on the winter time of Berlin is one hour ahead of UTC.
+    assert_eq!(quarters(now + 3600, now), Some(-4));
+    assert_eq!(quarters(now + 3600 + 449, now), Some(-4));
+    assert_eq!(quarters(now + 3600 - 449, now), Some(-4));
+    assert_eq!(quarters(now, now + 449), Some(0));
+    assert_eq!(quarters(now, now + 450), Some(1));
+    assert_eq!(quarters(now, now - 451), Some(-1));
+    assert_eq!(quarters(now, now + 14 * 3600), Some(56));
+    assert_eq!(quarters(now, now - 14 * 3600), Some(-56));
+    assert_eq!(quarters(now, now + 14 * 3600 + 450), None);
+    assert_eq!(quarters(now, now - 86_400), None);
+    // The difference of 64 hours is 256 quarters; it must not wrap to zero.
+    assert_eq!(quarters(now, now + 256 * 900), None);
+    assert_eq!(quarters(i64::MIN, i64::MAX), None);
+    assert_eq!(quarters(0, i64::MAX), None);
+    let hour = Correction::from_quarters(-4).unwrap();
+    assert_eq!(now + 3600 + hour.seconds(), now);
+}
+
+#[test]
 fn checksum_valid_unknown_versions_abort_even_with_another_good_slot() {
     for slot in 0..2 {
         for version in [0u32, SCHEMA_VERSION + 1, u32::MAX] {
@@ -413,6 +606,8 @@ fn rejects_checksum_valid_invalid_settings_flags_padding_and_generation() {
         (0, b'X'),
         (12, 2),
         (13, 1),
+        (14, 1),
+        (15, 1),
         (24, 3),
         (25, 2),
         (26, 74),
@@ -971,14 +1166,14 @@ fn the_language_decides_until_somebody_chooses_a_zone() {
 }
 
 #[test]
-fn hidden_document_names_use_schema_11_until_they_leave_both_values() {
+fn hidden_document_names_use_schema_13_until_they_leave_both_values() {
     let plain = original().with_zone(Zone::from_number(zones::COUNT as u16).unwrap());
     let hidden = plain.with_hide_documents(true);
     assert!(hidden.hide_documents() && !plain.hide_documents());
     assert_eq!(hidden.to_word(), plain.to_word() | 1 << 39);
     assert_eq!(Settings::from_word(hidden.to_word()), Some(hidden));
     let (mut media, mut store) = initialized();
-    for (value, schema) in [(hidden, 11u32), (plain, 11), (plain, 10)] {
+    for (value, schema) in [(hidden, 13u32), (plain, 13), (plain, 10)] {
         store.set(&mut media, value).unwrap();
         let newest = media.slots.iter().max_by_key(|slot| slot[16]).unwrap();
         assert_eq!(newest[8..12], schema.to_le_bytes());

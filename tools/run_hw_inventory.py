@@ -55,8 +55,9 @@ TPM_TABLE = bytes(4) + (0x1_FD21_0040).to_bytes(8, "little") + (7).to_bytes(4, "
 CASES = {
     # No VT-d unit, hypervisor bit cleared, AMD vendor string.
     "plain": dict(cpu="qemu64,vendor=AuthenticAMD,-hypervisor", vendor="AuthenticAMD", hypervisor="0",
-                  devices=[], dmar="HWINV:ACPI:DMAR=ABSENT:DRHD=0", tpm="HWINV:ACPI:TPM2=ABSENT", interrupts="HWINV:ACPI:INTERRUPTS=NO_UNIT",
-                  details=(r"IOMMU:00:01\.0:TABLE", r"BAR:00:01\.0:0:.*"),
+                  # QEMU has no ownership register.
+                  devices=["-device", "qemu-xhci,addr=0x9"], dmar="HWINV:ACPI:DMAR=ABSENT:DRHD=0", tpm="HWINV:ACPI:TPM2=ABSENT", interrupts="HWINV:ACPI:INTERRUPTS=NO_UNIT",
+                  details=(r"IOMMU:00:01\.0:TABLE", r"BAR:00:01\.0:0:.*", r"LEGACY:00:09\.0:(?:ABSENT|UNCLEAR)"),
                   acpi="ACPI:UNAVAILABLE:NO_DMAR"),
     # One VT-d unit, hypervisor bit set, Intel vendor string, and an xHCI
     # function behind a PCIe root port (bus 1, bridge header type 1).
@@ -73,8 +74,10 @@ CASES = {
                            "-acpitable", "sig=TPM2,rev=4,data=tpm2.bin"],
                   # The disk: its port with a full slot and the checks off, its IOMMU, MSI-X and registers.
                   details=(r"UNIT:0:CAP=.*", r"UNIT:0:ECAP=.*", r"DMAR:024:.*", r"PORT:00:07\.0:020200:14:1",
-                           r"ACS:00:07\.0:....:0000", r"IOMMU:01:00\.0:OK", r"CFG:02:00\.0:00:....0[0-9a-f]{2}7",
-                           r"IOMMU:02:00\.0:OK", r"MSIX:02:00\.0:....:00002000:00003000", r"BAR:02:00\.0:0:[0-9a-f]{7}4"),
+                           r"ERRORS:00:07\.0:....:....:0000", r"ACS:00:07\.0:....:0000", r"IOMMU:01:00\.0:OK", r"CFG:02:00\.0:00:....0[0-9a-f]{2}7",
+                           r"IOMMU:02:00\.0:OK", r"MSIX:02:00\.0:....:00002000:00003000", r"BAR:02:00\.0:0:[0-9a-f]{7}4",
+                           # Only a controller on bus 0 is asked.
+                           r"LEGACY:01:00\.0:UNCLEAR"),
                   tpm="HWINV:ACPI:TPM2=7:00000001fd210040", interrupts="HWINV:ACPI:INTERRUPTS=CLOSABLE",
                   dmar="HWINV:ACPI:DMAR=PRESENT:DRHD=1", acpi="ACPI:DISCOVERY:MCFG_DMAR"),
 }
@@ -166,6 +169,11 @@ def evaluate(text: str, case: str, qmp_pci: set | None, alive_at_pass: bool) -> 
     checks["interrupts_match_configuration"] = block[5] == spec["interrupts"]
     checks["details_match_configuration"] = all(
         sum(re.fullmatch("HWINV:" + wanted, line) is not None for line in block) == 1 for wanted in spec["details"])
+    # Some firmware leaves the memory decoding of the USB controller off; then the kernel must not read it.
+    decoding = {line[10:17] for line in block if line.startswith("HWINV:CFG:") and int(line[-1], 16) & 2}
+    checks["usb_registers_read_only_when_decoded"] = all(
+        line.endswith(":UNCLEAR") == (line[13:15] != "00" or line[13:20] not in decoding)
+        for line in block if line.startswith("HWINV:LEGACY:"))
     checks["log_binding"] = pci_log_problem(lines, inventory["pci"], required=True) is None
     ours = {(f["address"], f["vendor"], f["device"], f["class"], f["subclass"]) for f in inventory["pci"]}
     checks["pci_equals_qmp_query_pci"] = qmp_pci is not None and ours == qmp_pci

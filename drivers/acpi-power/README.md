@@ -30,7 +30,8 @@ only calculates a masked 16-bit value from an already read value. There is no
 port I/O, `unsafe`, pointer input, firmware-code execution, shutdown syscall,
 kernel authorisation or host action. A plan must never be accepted over IPC as
 a shutdown command. The kernel remains the privileged owner of table access
-and the opt-in, QEMU-only PM1 write action. A service-driven power-off
+and the PM1 write action, which also runs on physical PCs but has only been
+tried in QEMU. A service-driven power-off
 capability and prior service flushing are not implemented.
 
 ## Bounded AML subset
@@ -50,12 +51,22 @@ remain within the current scope; checking surrounding terms continues after
 the scope ends. Duplicate `_S5_` definitions in separate root scopes are also
 rejected. Other scopes, methods and extended namespace package objects are
 skipped only with a checked `PkgLength` and cannot promote nested `_S5_`
-bytes into the selected root definition. This does not resolve a general
-namespace, aliases, dynamic definitions or method effects; the future kernel
-action therefore remains bound to the explicit QEMU profile. Name objects
+bytes into the selected root definition. The table can run code while it
+loads, also in what is skipped, so the selected name may stand only once in the
+whole table, texts included. This does not resolve a general namespace, dynamic
+definitions or method effects. A table can therefore still change the value
+unseen, through a text that it puts together or a shorter form of the name in
+one (`DerefOf ("\\_S5")`). Only the DSDT is read: a method or a condition in an
+SSDT can change the object too, and nothing here sees that. The kernel also
+does not run `_PTS`; it does switch ACPI mode on when the firmware left it off. Name objects
 outside `_S5_` support only literal data objects, bounded package/buffer/string
 data or a NameString. Top-level Alias, External, Noop, Mutex, Event and
-OperationRegion are skipped with limited structural parsing; unknown AML
+OperationRegion are skipped with limited structural parsing. The address and
+length of an OperationRegion may be a sum or another expression with two
+operands. A root `If` or
+`Else` is skipped by its checked `PkgLength`. An `If`
+without a condition, an `Else` that does not directly follow an `If`, and an
+`Alias` from or to the selected name are refused. Unknown AML
 terms, expressions, malformed lengths, invalid packages and missing/duplicate
 `_S5_` return an explicit error. This is not a general AML interpreter.
 Firmware DSDTs outside the subset are not accepted; broaden the subset only

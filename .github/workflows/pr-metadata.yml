@@ -37,12 +37,13 @@ jobs:
           for what in "${missing[@]}"; do
             echo "::error::This pull request has no ${what#a }. Its owner sets it: gh pr edit <number> --add-label <label> --milestone <title>"
           done
+          # A merged pull request counts as not closed here; an issue that was opened again still has one.
           # shellcheck disable=SC2016
           double=$(gh api graphql -F owner="$GITHUB_REPOSITORY_OWNER" -F name="${GITHUB_REPOSITORY#*/}" -F number="$NUMBER" -f query='
             query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
-            closingIssuesReferences(first:20){nodes{number closedByPullRequestsReferences(first:20,includeClosedPrs:false){nodes{number}}}}}}}' \
+            closingIssuesReferences(first:20){nodes{number closedByPullRequestsReferences(first:20,includeClosedPrs:false){nodes{number state}}}}}}}' \
             --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[] | .number as $issue
-              | .closedByPullRequestsReferences.nodes[].number | select(. < (env.NUMBER | tonumber)) | "#\($issue) is also closed by the older open #\(.)"')
+              | .closedByPullRequestsReferences.nodes[] | select(.state == "OPEN").number | select(. < (env.NUMBER | tonumber)) | "#\($issue) is also closed by the older open #\(.)"')
           [ -z "$double" ] || while read -r line; do
             echo "::error::Issue $line. Agree with its owner which of the two continues, or remove the closing word from one."
           done <<< "$double"

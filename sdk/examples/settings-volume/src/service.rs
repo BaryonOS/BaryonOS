@@ -1,7 +1,7 @@
 #![no_std]
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
-//! Resident settings service: serves SET1 GET/SET requests from exactly one
+//! Resident settings service: serves SET1 requests from exactly one
 //! compositor process (see `proto`), persisting through the same volume-backed
 //! A/B store as `settings-app`. The native window session launches it on the
 //! system domain (slot 3, issue #1198 part D) with these startup words:

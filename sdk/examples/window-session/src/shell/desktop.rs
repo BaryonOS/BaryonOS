@@ -499,7 +499,7 @@ fn answer<B: AuthBroker, E: ProfileEnrolment>(
     frame[6..8].copy_from_slice(&op.to_le_bytes());
     frame[24..32].copy_from_slice(&status.to_le_bytes());
     frame[32..40].copy_from_slice(&value.to_le_bytes());
-    frame[41] = u8::from(damaged);
+    frame[43] = u8::from(damaged);
     assert!(shell.settings_reply(77, 0, proto::TAG, &frame));
 }
 

@@ -1237,7 +1237,7 @@ mod tests {
             assert_eq!(found.mcfg_count, 1);
             let unit = found.native_amd_unit(5 << 3).map(|unit| unit.register_base);
             assert_eq!(unit, amd.then_some(0xfed8_0000));
-            assert!(found.intel_unit(5, 0).is_err());
+            assert!(found.intel_unit(5, 0, None).is_err());
             found.reset(Availability::MissingDmar);
             assert_eq!((found.has_ivrs, found.ivrs), (false, None));
         }

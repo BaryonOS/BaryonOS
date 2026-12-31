@@ -113,7 +113,7 @@ class RecordOracle(unittest.TestCase):
         self.assertEqual(rs.encode_record(2, value(A2), value(A1)), record(2, A2, A1))
 
     def test_resealed_invalid_fields_stay_bad(self):
-        for patch in ({13: 1}, {40: 1}, {63: 1}, {12: 2}, {24: 3}, {25: 2}, {28: 2}, {29: 3}, {30: 2}, {31: 1}):
+        for patch in ({13: 1}, {14: 1}, {15: 1}, {40: 1}, {63: 1}, {12: 2}, {24: 3}, {25: 2}, {28: 2}, {29: 3}, {30: 2}, {31: 1}):
             with self.subTest(patch=patch):
                 self.assertEqual(rs.decode_record(record(2, A2, A1, patch=patch)), ("bad",))
         self.assertEqual(rs.decode_record(record(0, A1, None)), ("bad",))
@@ -145,13 +145,28 @@ class RecordOracle(unittest.TestCase):
             self.assertEqual(rs.decode_record(record(1, place(number), None, schema=9)), ("bad",))
         self.assertEqual(rs.decode_record(record(1, place(420), None, schema=10)), ("bad",))
 
-    def test_hidden_document_names_need_schema_11(self):
+    def test_hidden_document_names_need_schema_13(self):
         hidden = bytes([*A1[:4], A1[4] | 0x80]) + A1[5:]
         encoded = rs.encode_record(2, value(A1), value(hidden))
-        self.assertEqual(encoded, record(2, A1, hidden, schema=11))
+        self.assertEqual(encoded, record(2, A1, hidden, schema=13))
         self.assertEqual(rs.decode_record(encoded), ("good", 2, value(A1), value(hidden)))
-        self.assertEqual(rs.decode_record(record(1, hidden, None, schema=10)), ("bad",))
-        self.assertEqual(rs.decode_record(record(1, bytes([*A1[:4], A1[4] | 0x40]) + A1[5:], None, schema=11)), ("bad",))
+        self.assertEqual(rs.decode_record(record(1, hidden, None, schema=12)), ("bad",))
+        self.assertEqual(rs.decode_record(record(1, bytes([*A1[:4], A1[4] | 0x40]) + A1[5:], None, schema=13)), ("bad",))
+
+    def test_a_correction_of_the_clock_needs_schema_11(self):
+        good = ("good", 2, value(A2), value(A1))
+        for quarters in (4, -4, 56, -56):
+            self.assertEqual(rs.decode_record(record(2, A2, A1, schema=11, patch={13: quarters & 255})), good)
+            self.assertEqual(rs.decode_record(record(2, A2, A1, schema=10, patch={13: quarters & 255})), ("bad",))
+        for byte in (57, 128, 199):
+            self.assertEqual(rs.decode_record(record(2, A2, A1, schema=11, patch={13: byte})), ("bad",))
+
+    def test_a_keyboard_layout_needs_schema_12_and_is_never_damage(self):
+        good = ("good", 2, value(A2), value(A1))
+        for number in (1, 31, 32, 255):
+            self.assertEqual(rs.decode_record(record(2, A2, A1, schema=12, patch={13: 4, 14: number})), good)
+            self.assertEqual(rs.decode_record(record(2, A2, A1, schema=11, patch={13: 4, 14: number})), ("bad",))
+        self.assertEqual(rs.decode_record(record(2, A2, A1, schema=12, patch={15: 1})), ("bad",))
 
     def test_motion_none_and_undo_require_schema_9(self):
         off = settings(1, 0x81 | (5 << 1), 125)
@@ -173,7 +188,7 @@ class RecordOracle(unittest.TestCase):
                 self.assertEqual(rs.expected_recovery([older, bad]), (1, value(reduced), 0))
 
     def test_unknown_schema_with_valid_digest(self):
-        self.assertEqual(rs.decode_record(record(1, A1, None, schema=12)), ("unsupported",))
+        self.assertEqual(rs.decode_record(record(1, A1, None, schema=14)), ("unsupported",))
         self.assertEqual(rs.decode_record(record(1, A1, None, schema=0)), ("unsupported",))
 
     def test_pointer_bytes_start_in_schema_3(self):
@@ -234,7 +249,7 @@ class RecordOracle(unittest.TestCase):
         self.assertEqual(rs.expected_recovery([good1, bad]), (1, value(A1), 0))
         self.assertEqual(rs.expected_recovery([bad, rs.damaged(good1)]), (0, 0, rs.CORRUPT))
         self.assertEqual(rs.expected_recovery([good2, record(2, A1, A2)]), (0, 0, rs.CORRUPT))
-        self.assertEqual(rs.expected_recovery([good2, record(1, A1, None, schema=12)]), (0, 0, rs.UNSUPPORTED))
+        self.assertEqual(rs.expected_recovery([good2, record(1, A1, None, schema=14)]), (0, 0, rs.UNSUPPORTED))
         self.assertEqual(rs.expected_recovery([bytes(96), bytes(96)]), (0, 0, 3))
 
     def test_fixture_values_match_the_app_encoding(self):

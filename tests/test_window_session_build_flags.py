@@ -122,7 +122,8 @@ class WindowSessionBuildFlagsTests(unittest.TestCase):
         for flag in ["--sign-in", "--auth-tpm-test"]:
             with self.subTest(flag=flag):
                 _, _, inspected, result, _ = self.invoke([flag])
-                self.assertEqual(inspected, ["window-compositor", "window-init", "window-auth"])
+                assist = ["window-assist"] if flag == "--sign-in" else []
+                self.assertEqual(inspected, ["window-compositor", "window-init", "window-auth"] + assist)
                 self.assertTrue(result["extra_env"]["NOS_WINDOW_AUTH_ELF"].endswith("window-auth"))
                 self.assertFalse(result["native_runtime_performed"])
 

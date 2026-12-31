@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 pub mod zones;
 
 /// Newest supported schema. A record uses the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = SCHEMA_V11;
+pub const SCHEMA_VERSION: u32 = SCHEMA_V13;
 /// Schema 1 has no contrast byte; it decodes as `Contrast::Standard`.
 const SCHEMA_V1: u32 = 1;
 /// Schema 2 has no pointer bytes; they decode as the defaults.
@@ -30,8 +30,13 @@ const SCHEMA_V8: u32 = 8;
 const SCHEMA_V9: u32 = 9;
 /// Schema 10 adds places after the first five, with three more bits in the contrast byte.
 const SCHEMA_V10: u32 = 10;
-/// Schema 11 adds the names of documents on the desktop, in the high bit of the contrast byte.
+/// Schema 11 adds the correction of the clock, in byte 13 of the record.
 const SCHEMA_V11: u32 = 11;
+/// Schema 12 adds the keyboard layout, in byte 14 of the record. Every later schema keeps it
+/// there: `later_keyboard` reads it from a record that this version cannot read.
+const SCHEMA_V12: u32 = 12;
+/// Schema 13 adds the names of documents on the desktop, in the high bit of the contrast byte.
+const SCHEMA_V13: u32 = 13;
 /// The last place that schema 10 may hold. A longer table needs a new schema with a limit of its
 /// own: an older system must see an unknown schema, not a damaged record that it writes over.
 const LAST_PLACE_V10: u16 = 419;
@@ -162,6 +167,39 @@ impl Zone {
     /// Seconds to add to `unix` for the time on the clock.
     pub fn offset(self, unix: i64) -> i64 {
         zones::offset(self.0, unix).unwrap_or(0)
+    }
+}
+
+/// What to add to the hardware clock for the time that is shown, in quarter hours. It is for a
+/// computer whose clock keeps local time. It describes the computer, so Undo leaves it alone.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Correction(i8);
+
+impl Correction {
+    pub const NONE: Self = Self(0);
+    /// Fourteen hours: no time zone is further from UTC.
+    pub const MAX: i8 = 14 * 4;
+
+    pub const fn from_quarters(quarters: i8) -> Option<Self> {
+        if quarters < -Self::MAX || quarters > Self::MAX {
+            return None;
+        }
+        Some(Self(quarters))
+    }
+
+    pub const fn quarters(self) -> i8 {
+        self.0
+    }
+
+    /// The nearest correction that turns `clock` into `right`. A larger difference is a wrong
+    /// date, which a correction must not hide.
+    pub fn between(clock: i64, right: i64) -> Option<Self> {
+        let quarters = right.checked_sub(clock)?.checked_add(450)?.div_euclid(900);
+        Self::from_quarters(i8::try_from(quarters).ok()?)
+    }
+
+    pub const fn seconds(self) -> i64 {
+        self.0 as i64 * 900
     }
 }
 
@@ -422,6 +460,8 @@ struct Record {
     generation: u64,
     current: Settings,
     previous: Option<Settings>,
+    correction: Correction,
+    keyboard: u8,
 }
 
 #[derive(Clone, Copy)]
@@ -437,7 +477,8 @@ enum Probe {
 }
 
 /// No current value is available until explicit initialization or recovery.
-/// Any failed initialize/recover/set/revert retires the in-memory state.
+/// Any failed initialize, recover, set, set_correction, set_keyboard or revert retires the
+/// in-memory state.
 /// Discard returned values after an error; they are historical observations,
 /// not proof of what the medium currently contains.
 #[derive(Default)]
@@ -454,6 +495,16 @@ impl SettingsStore {
         Ok(self.state.ok_or(Error::RecoveryRequired)?.record.current)
     }
 
+    pub fn correction(&self) -> Result<Correction, Error> {
+        Ok(self.state.ok_or(Error::RecoveryRequired)?.record.correction)
+    }
+
+    /// The number of the keyboard layout, 0 for the default. A number that this system does not
+    /// know is no damage: it stays stored, and the reader of the number falls back.
+    pub fn keyboard(&self) -> Result<u8, Error> {
+        Ok(self.state.ok_or(Error::RecoveryRequired)?.record.keyboard)
+    }
+
     pub fn generation(&self) -> Result<u64, Error> {
         Ok(self.state.ok_or(Error::RecoveryRequired)?.record.generation)
     }
@@ -465,6 +516,17 @@ impl SettingsStore {
         media: &mut M,
         value: Settings,
     ) -> Result<u64, Error> {
+        self.initialize_with(media, value, Correction::NONE, 0)
+    }
+
+    /// `initialize` with a correction and a keyboard layout, in one write.
+    pub fn initialize_with<M: SettingsMedia>(
+        &mut self,
+        media: &mut M,
+        value: Settings,
+        correction: Correction,
+        keyboard: u8,
+    ) -> Result<u64, Error> {
         self.state = None;
         let first = read_slot(media, 0)?;
         let second = read_slot(media, 1)?;
@@ -475,6 +537,8 @@ impl SettingsStore {
             generation: 1,
             current: value,
             previous: None,
+            correction,
+            keyboard,
         };
         persist(media, 0, record)?;
         self.state = Some(State { slot: 0, record });
@@ -522,6 +586,40 @@ impl SettingsStore {
         self.commit(media, state, value)
     }
 
+    /// Commits another correction; the settings and what `revert` restores stay the same.
+    pub fn set_correction<M: SettingsMedia>(
+        &mut self,
+        media: &mut M,
+        correction: Correction,
+    ) -> Result<u64, Error> {
+        let state = self.state.take().ok_or(Error::RecoveryRequired)?;
+        self.store(
+            media,
+            state,
+            Record {
+                correction,
+                ..state.record
+            },
+        )
+    }
+
+    /// Commits another keyboard layout, in the same way.
+    pub fn set_keyboard<M: SettingsMedia>(
+        &mut self,
+        media: &mut M,
+        keyboard: u8,
+    ) -> Result<u64, Error> {
+        let state = self.state.take().ok_or(Error::RecoveryRequired)?;
+        self.store(
+            media,
+            state,
+            Record {
+                keyboard,
+                ..state.record
+            },
+        )
+    }
+
     /// One-level revert persists the previous committed value at a NEW
     /// generation. Repeated revert toggles the last two committed values.
     pub fn revert<M: SettingsMedia>(&mut self, media: &mut M) -> Result<u64, Error> {
@@ -536,16 +634,29 @@ impl SettingsStore {
         state: State,
         value: Settings,
     ) -> Result<u64, Error> {
+        self.store(
+            media,
+            state,
+            Record {
+                current: value,
+                previous: Some(state.record.current),
+                ..state.record
+            },
+        )
+    }
+
+    fn store<M: SettingsMedia>(
+        &mut self,
+        media: &mut M,
+        state: State,
+        mut record: Record,
+    ) -> Result<u64, Error> {
         let generation = state
             .record
             .generation
             .checked_add(1)
             .ok_or(Error::GenerationExhausted)?;
-        let record = Record {
-            generation,
-            current: value,
-            previous: Some(state.record.current),
-        };
+        record.generation = generation;
         let slot = 1 - state.slot;
         persist(media, slot, record)?;
         self.state = Some(State { slot, record });
@@ -616,7 +727,7 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
         return None;
     }
     let hide_documents = bytes[4] >> 7 != 0;
-    if hide_documents && version < SCHEMA_V11 {
+    if hide_documents && version < SCHEMA_V13 {
         return None;
     }
     let contrast = match (version, bytes[4] & 1) {
@@ -678,6 +789,10 @@ fn encode(record: Record) -> [u8; SLOT_LEN] {
     let needs =
         |test: fn(Settings) -> bool| test(record.current) || record.previous.is_some_and(test);
     let version = if needs(Settings::hide_documents) {
+        SCHEMA_V13
+    } else if record.keyboard != 0 {
+        SCHEMA_V12
+    } else if record.correction != Correction::NONE {
         SCHEMA_V11
     } else if needs(|settings| settings.zone.0 > Zone::Eastern.0) {
         SCHEMA_V10
@@ -698,6 +813,8 @@ fn encode(record: Record) -> [u8; SLOT_LEN] {
     };
     bytes[8..12].copy_from_slice(&version.to_le_bytes());
     bytes[12] = u8::from(record.previous.is_some());
+    bytes[13] = record.correction.0 as u8;
+    bytes[14] = record.keyboard;
     bytes[16..24].copy_from_slice(&record.generation.to_le_bytes());
     bytes[24..32].copy_from_slice(&encode_settings(record.current));
     if let Some(previous) = record.previous {
@@ -708,11 +825,46 @@ fn encode(record: Record) -> [u8; SLOT_LEN] {
     bytes
 }
 
+/// The keyboard layout after `recover` gave `UnsupportedVersion`. The computer went back to this
+/// version, and a password has to be typed on the keys that the person had. Only this byte of a
+/// whole record is used; without one, or when it is not clear which is the last, it is 0.
+pub fn later_keyboard<M: SettingsMedia>(media: &mut M) -> u8 {
+    let mut last = (0, 0);
+    for slot in 0..2 {
+        let Ok(bytes) = read_slot(media, slot) else {
+            return 0;
+        };
+        if !sealed(&bytes) {
+            continue;
+        }
+        let version = bytes[8..12]
+            .iter()
+            .rev()
+            .fold(0, |sum, byte| sum << 8 | u32::from(*byte));
+        let generation = bytes[16..24]
+            .iter()
+            .rev()
+            .fold(0, |sum, byte| sum << 8 | u64::from(*byte));
+        let keyboard = if version < SCHEMA_V12 { 0 } else { bytes[14] };
+        if generation > last.0 {
+            last = (generation, keyboard);
+        } else if generation == last.0 {
+            last.1 = 0;
+        }
+    }
+    last.1
+}
+
+/// Whether the magic and the checksum of a slot are right, in any schema.
+fn sealed(bytes: &[u8; SLOT_LEN]) -> bool {
+    bytes[..8] == MAGIC[..] && bytes[BODY_LEN..] == Sha256::digest(&bytes[..BODY_LEN])[..]
+}
+
 fn probe(bytes: &[u8; SLOT_LEN]) -> Result<Probe, Error> {
     if bytes.iter().all(|byte| *byte == 0) {
         return Ok(Probe::Blank);
     }
-    if bytes[..8] != MAGIC[..] || bytes[BODY_LEN..] != Sha256::digest(&bytes[..BODY_LEN])[..] {
+    if !sealed(bytes) {
         return Ok(Probe::Bad);
     }
     let version = u32::from_le_bytes(bytes[8..12].try_into().map_err(|_| Error::Corrupt)?);
@@ -722,13 +874,16 @@ fn probe(bytes: &[u8; SLOT_LEN]) -> Result<Probe, Error> {
     let generation = u64::from_le_bytes(bytes[16..24].try_into().map_err(|_| Error::Corrupt)?);
     if generation == 0
         || bytes[12] > 1
-        || bytes[13..16]
-            .iter()
-            .chain(bytes[40..BODY_LEN].iter())
-            .any(|byte| *byte != 0)
+        || version < SCHEMA_V11 && bytes[13] != 0
+        || version < SCHEMA_V12 && bytes[14] != 0
+        || bytes[15] != 0
+        || bytes[40..BODY_LEN].iter().any(|byte| *byte != 0)
     {
         return Ok(Probe::Bad);
     }
+    let Some(correction) = Correction::from_quarters(bytes[13] as i8) else {
+        return Ok(Probe::Bad);
+    };
     let Some(current) = decode_settings(&bytes[24..32], version) else {
         return Ok(Probe::Bad);
     };
@@ -747,5 +902,7 @@ fn probe(bytes: &[u8; SLOT_LEN]) -> Result<Probe, Error> {
         generation,
         current,
         previous,
+        correction,
+        keyboard: bytes[14],
     }))
 }

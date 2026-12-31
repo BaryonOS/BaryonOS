@@ -92,7 +92,8 @@ def third_party(output: str, root: Path = ROOT) -> set[tuple[str, str]]:
 
 
 def tree(args: list[str], root: Path = ROOT) -> set[tuple[str, str]]:
-    command = ["cargo", "tree", "--locked", "--offline", "-e", "normal", "--prefix", "none",
+    # A procedural macro and the crates it uses run in the compiler; the image holds none of them.
+    command = ["cargo", "tree", "--locked", "--offline", "-e", "normal,no-proc-macro", "--prefix", "none",
                "--format", "{p} | {l}", *args]
     result = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)
     if result.returncode:

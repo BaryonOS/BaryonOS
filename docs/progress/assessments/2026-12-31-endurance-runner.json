@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "4f76310d44b21b693754718e984ac82eba3d3b3a",
+  "branch": "claude/project-thread-7eyi5o",
+  "task": "Build the runner of the endurance series",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A series of ten runs of at most four hours can be started by hand; each run works on the disk of the run before it. Full storage and faults that replace a service are not part of it yet. The memory report of the kernel no longer counts its permanent page tables as memory in use. The series itself waits for the complete release image, so no criterion moved.",
+  "assessment_basis": "parent_commit"
+}

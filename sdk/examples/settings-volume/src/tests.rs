@@ -267,7 +267,7 @@ mod service {
     use super::{vec, Vec};
     use crate::proto::{Service as Svc, *};
     use nieuw_os_settings_core::Timers;
-    use nieuw_os_settings_core::{Language, Motion, PointerSize, Zone};
+    use nieuw_os_settings_core::{Language, Motion, PointerSize, SettingsMedia, Zone};
 
     const PEER: u64 = 42;
 
@@ -318,7 +318,7 @@ mod service {
             let mut reply = service.handle(PEER, 0, TAG, &request.encode()).unwrap();
             assert!(parse_reply(&reply, request).is_some());
             assert_eq!(change_lost(&reply), damage);
-            for (at, value) in [(40, 2), (41, 2), (42, 1)] {
+            for (at, value) in [(40, 2), (41, 57), (43, 2), (44, 1)] {
                 let old = core::mem::replace(&mut reply[at], value);
                 assert!(parse_reply(&reply, request).is_none());
                 reply[at] = old;
@@ -444,6 +444,83 @@ mod service {
             assert_eq!(service.generation(), generation);
         }
         assert_eq!(call(&mut service, OP_GET, 5, 0), (COMMITTED, value));
+    }
+
+    #[test]
+    fn a_correction_is_stored_beside_the_settings_and_answered_with_them() {
+        fn ask(service: &mut Svc<VolumeMedia<Local>>, op: u16, value: u64) -> (u64, u64, i8) {
+            let request = Request {
+                op,
+                id: 7,
+                epoch: 9,
+                value,
+            };
+            let reply = service.handle(PEER, 0, TAG, &request.encode()).unwrap();
+            let (status, value) = parse_reply(&reply, request).unwrap();
+            (status, value, correction(&reply).quarters())
+        }
+        // On a blank store the defaults come with it.
+        let mut service = Svc::new(media(1), PEER);
+        let base = encode(defaults());
+        assert_eq!(ask(&mut service, OP_GET, 0), (DEFAULTED, base, 0));
+        assert_eq!(ask(&mut service, OP_CORRECT, 252), (COMMITTED, base, -4));
+        assert_eq!(service.generation(), Ok(1));
+        let value = encode(first(1));
+        assert_eq!(ask(&mut service, OP_SET, value), (COMMITTED, value, -4));
+        let generation = service.generation();
+        for bad in [57, 128, 199, 256, u64::MAX] {
+            assert_eq!(ask(&mut service, OP_CORRECT, bad), (REJECTED, value, -4));
+        }
+        assert_eq!(service.generation(), generation);
+        let mut again = Svc::new(service.into_media(), PEER);
+        assert_eq!(ask(&mut again, OP_GET, 0), (COMMITTED, value, -4));
+        assert_eq!(ask(&mut again, OP_CORRECT, 0), (COMMITTED, value, 0));
+        assert_eq!(ask(&mut again, OP_CORRECT, 252), (COMMITTED, value, -4));
+        // Not certain whether it is stored: the last confirmed correction stays.
+        again.media_mut().client.transport.disk.fail_flush_in = 2;
+        assert_eq!(ask(&mut again, OP_CORRECT, 4), (FAILED, value, -4));
+        assert_eq!(ask(&mut again, OP_GET, 0), (COMMITTED, value, -4));
+    }
+
+    #[test]
+    fn a_keyboard_layout_is_stored_beside_the_settings_and_answered_with_them() {
+        fn ask(service: &mut Svc<VolumeMedia<Local>>, op: u16, value: u64) -> (u64, u64, u8, i8) {
+            let request = Request {
+                op,
+                id: 7,
+                epoch: 9,
+                value,
+            };
+            let reply = service.handle(PEER, 0, TAG, &request.encode()).unwrap();
+            let (status, value) = parse_reply(&reply, request).unwrap();
+            let quarters = correction(&reply).quarters();
+            (status, value, keyboard(&reply), quarters)
+        }
+        // On a blank store the defaults come with it.
+        let mut service = Svc::new(media(1), PEER);
+        let base = encode(defaults());
+        assert_eq!(ask(&mut service, OP_GET, 0), (DEFAULTED, base, 0, 0));
+        assert_eq!(ask(&mut service, OP_KEYBOARD, 5), (COMMITTED, base, 5, 0));
+        assert_eq!(service.generation(), Ok(1));
+        assert_eq!(ask(&mut service, OP_CORRECT, 4), (COMMITTED, base, 5, 4));
+        let value = encode(first(1));
+        assert_eq!(ask(&mut service, OP_SET, value), (COMMITTED, value, 5, 4));
+        let generation = service.generation();
+        for bad in [256, u64::MAX] {
+            assert_eq!(ask(&mut service, OP_KEYBOARD, bad), (REJECTED, value, 5, 4));
+        }
+        assert_eq!(service.generation(), generation);
+        // A number of a later system stays.
+        assert_eq!(
+            ask(&mut service, OP_KEYBOARD, 255),
+            (COMMITTED, value, 255, 4)
+        );
+        let mut again = Svc::new(service.into_media(), PEER);
+        assert_eq!(ask(&mut again, OP_GET, 0), (COMMITTED, value, 255, 4));
+        // Not certain whether it is stored: the last confirmed number stays.
+        again.media_mut().client.transport.disk.fail_flush_in = 2;
+        assert_eq!(ask(&mut again, OP_KEYBOARD, 8), (FAILED, value, 255, 4));
+        assert_eq!(ask(&mut again, OP_GET, 0), (COMMITTED, value, 255, 4));
     }
 
     #[test]
@@ -584,10 +661,63 @@ mod service {
             (DEFAULTED, encode(defaults()))
         );
         let value = encode(second(0));
-        assert_eq!(
-            call(&mut service, OP_SET, 2, value),
-            (FAILED, encode(defaults()))
-        );
+        for (op, value) in [(OP_SET, value), (OP_CORRECT, 4), (OP_KEYBOARD, 5)] {
+            assert_eq!(
+                call(&mut service, op, 2, value),
+                (FAILED, encode(defaults()))
+            );
+        }
+    }
+
+    /// A record of schema 14, generation 9, with keyboard layout 5 and a byte that no schema
+    /// uses yet. The digest is from Python's hashlib.
+    fn later_record() -> [u8; SLOT_LEN] {
+        let mut record = [0; SLOT_LEN];
+        record[..8].copy_from_slice(b"BOSSET01");
+        (record[8], record[14], record[16], record[50]) = (14, 5, 9, 1);
+        record[64..].copy_from_slice(&[
+            197, 182, 75, 204, 223, 34, 164, 241, 41, 128, 220, 66, 59, 168, 73, 99, 42, 189, 253,
+            132, 14, 212, 17, 104, 119, 43, 156, 134, 134, 15, 104, 231,
+        ]);
+        record
+    }
+
+    #[test]
+    fn after_a_step_back_the_keyboard_layout_still_counts_and_nothing_is_written_over() {
+        for (wrong_bit, layout) in [(false, 5), (true, 0)] {
+            let mut record = later_record();
+            record[30] ^= u8::from(wrong_bit);
+            let mut m = media(0);
+            m.client
+                .write(0, 0, NAMES[0], SLOT_LEN, |at, b| {
+                    b.copy_from_slice(&record[at..][..b.len()])
+                })
+                .unwrap();
+            let mut service = Svc::new(m, PEER);
+            let base = encode(defaults());
+            for (op, value, status) in [
+                (OP_GET, 0, DEFAULTED),
+                (OP_SET, encode(second(0)), FAILED),
+                (OP_CORRECT, 4, FAILED),
+                (OP_KEYBOARD, 8, FAILED),
+                (OP_GET, 0, DEFAULTED),
+            ] {
+                let request = Request {
+                    op,
+                    id: 1,
+                    epoch: 2,
+                    value,
+                };
+                let reply = service.handle(PEER, 0, TAG, &request.encode()).unwrap();
+                assert_eq!(parse_reply(&reply, request), Some((status, base)));
+                assert_eq!(keyboard(&reply), layout);
+                assert_eq!(damaged(&reply), status == DEFAULTED);
+            }
+            // The later system finds its record as it left it.
+            let mut kept = [0; SLOT_LEN];
+            service.into_media().read(0, &mut kept).unwrap();
+            assert_eq!(kept, record);
+        }
     }
 
     #[test]
@@ -610,12 +740,12 @@ mod service {
             let mut reply = service.handle(PEER, 0, TAG, &get.encode()).unwrap();
             assert_eq!(parse_reply(&reply, get).unwrap().0, DEFAULTED);
             assert_eq!(damaged(&reply), harm);
-            reply[41] = 2;
+            reply[43] = 2;
             assert_eq!(parse_reply(&reply, get), None);
             let set = request(OP_SET, 2, encode(second(0)));
             let mut reply = service.handle(PEER, 0, TAG, &set.encode()).unwrap();
             assert!(!damaged(&reply));
-            reply[41] = 1;
+            reply[43] = 1;
             assert_eq!(parse_reply(&reply, set), None, "only with DEFAULTED");
         }
     }

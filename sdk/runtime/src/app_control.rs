@@ -3,6 +3,12 @@
 use crate::Received;
 
 pub const CONTROL_TICKS: u64 = 200;
+/// Init to Files with the send tick, before the first app of a session stop ends: is
+/// anything unsaved? Files returns the number alone, or refuses as it refuses a stop.
+pub const STOP_CHECK: u8 = 26;
+/// From an app that refused a stop: the person saved or discarded, so the stop can go on.
+/// After "Cancel" or a failed save it sends nothing.
+pub const STOP_ANSWERED: u8 = 27;
 
 /// Reject future timestamps as well as requests init has given up.
 pub fn current(sent: u64, now: u64) -> bool {
@@ -15,7 +21,15 @@ pub fn sent(bytes: &[u8]) -> Option<u64> {
 
 /// Window init to app only. The compositor retains its one-byte stop.
 pub fn stop_request(sent: u64) -> [u8; 9] {
-    let mut request = [5; 9];
+    timed(5, sent)
+}
+
+pub fn stop_check(sent: u64) -> [u8; 9] {
+    timed(STOP_CHECK, sent)
+}
+
+fn timed(number: u8, sent: u64) -> [u8; 9] {
+    let mut request = [number; 9];
     request[1..].copy_from_slice(&sent.to_le_bytes());
     request
 }

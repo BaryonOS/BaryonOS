@@ -1,7 +1,8 @@
 //! The driver against a model of a controller with devices, which can break every rule.
 use nieuw_os_usb_core::boot_session::Changes;
 use nieuw_os_xhci_probe::controller::{
-    pages_needed, written, Access, Controller, Error, Event, Reason, Takeover, PAGE_BYTES,
+    ownership, pages_needed, written, Access, Controller, Error, Event, Reason, Takeover,
+    PAGE_BYTES,
 };
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -1111,6 +1112,48 @@ fn firmware_hands_over_the_controller_before_it_stops() {
     model.set(|world| assert_eq!(world.registers[LEGACY / 4 + 1], 0xe000_e011));
 }
 
+/// What the kernel asks before and while a disk relies on it.
+#[test]
+fn only_a_finished_hand_over_shows_that_the_firmware_left() {
+    let finished = |change: fn(&mut World)| {
+        let mut model = Model::new();
+        model.set(change);
+        let mut takeover = Takeover::start(&mut model, 0).unwrap();
+        assert!(!takeover.given_away(&model), "not before the end");
+        while !takeover.poll(&mut model, 0).unwrap() {}
+        (model, takeover)
+    };
+    let (model, takeover) = finished(|_| {});
+    assert!(takeover.given_away(&model) && takeover.stands_still(&model));
+    let after = |register: usize, value: u32| {
+        let old = model.set(|w| std::mem::replace(&mut w.registers[register / 4], value));
+        let answers = (takeover.given_away(&model), takeover.stands_still(&model));
+        model.set(|w| w.registers[register / 4] = old);
+        answers
+    };
+    let ours = 1 << 24 | 1;
+    assert_eq!(after(LEGACY, ours), (true, true));
+    // The firmware owns it too, nobody does, or an interrupt of the firmware is on again.
+    for owner in [ours | 1 << 16, 1 << 16 | 1, 1, u32::MAX] {
+        assert_eq!(after(LEGACY, owner), (false, true), "{owner:#x}");
+    }
+    for interrupt in [1, 1 << 4, 1 << 13, 1 << 14, 1 << 15] {
+        assert_eq!(
+            after(LEGACY + 4, interrupt),
+            (false, true),
+            "{interrupt:#x}"
+        );
+    }
+    // It runs again, or it is gone.
+    for status in [0, u32::MAX] {
+        assert_eq!(after(STATUS, status), (true, false), "{status:#x}");
+    }
+
+    // Without the ownership register nothing shows it.
+    let (model, takeover) = finished(|world| world.registers[LEGACY / 4] = 8 << 8 | 9);
+    assert!(!takeover.given_away(&model) && takeover.stands_still(&model));
+}
+
 #[test]
 fn a_takeover_without_proof_is_an_error() {
     let refused = |change: fn(&mut World)| {
@@ -1137,6 +1180,33 @@ fn a_takeover_without_proof_is_an_error() {
     let result = Takeover::start(&mut model.clone(), 0);
     assert_eq!(result.err(), Some(Error::Unsupported));
     model.set(|world| assert_eq!(world.registers, before));
+}
+
+#[test]
+fn a_look_at_the_ownership_only_reads() {
+    let look = |registers: &[(u64, u32)]| {
+        ownership(|offset| {
+            let found = registers.iter().find(|register| register.0 == offset);
+            found.map(|register| register.1)
+        })
+    };
+    let first = (0x10, 0x140 << 16); // the list starts at 0x500
+                                     // The firmware owns the controller, and its interrupts are on.
+    let owned = [
+        first,
+        (0x500, 0x0402),
+        (0x510, 0x0001_0001),
+        (0x514, 0xe001),
+    ];
+    assert_eq!(look(&owned), Ok(Some([0x0001_0001, 0xe001])));
+    assert_eq!(look(&[first, (0x500, 2)]), Ok(None));
+    assert_eq!(look(&[(0x10, 0)]), Ok(None));
+    // A register out of reach, a controller that is gone, and a list that does not end soon.
+    assert_eq!(look(&[first]), Err(Error::Fault));
+    assert_eq!(look(&owned[..3]), Err(Error::Fault));
+    assert_eq!(look(&[(0x10, u32::MAX)]), Err(Error::Fault));
+    let endless = ownership(|_| Some(0x0001_0102));
+    assert_eq!(endless, Err(Error::Unsupported));
 }
 
 fn takeover_refused_before_writes(change: impl FnOnce(&mut World)) {

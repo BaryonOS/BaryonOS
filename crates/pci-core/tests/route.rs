@@ -1,6 +1,6 @@
 //! Opening and closing the way to a function, on a model of its registers.
 use pci_core::bridge::PciPath;
-use pci_core::route::{Registers, Route, RouteError};
+use pci_core::route::{awake, Registers, Route, RouteError};
 use pci_core::{ConfigError, PciAddress, PciConfigAccess};
 
 const DISK: [u8; 3] = [0x01, 0x08, 0x02];
@@ -634,4 +634,32 @@ fn bridges_open_without_a_change_to_the_function() {
     assert_eq!(model.states()[2], 0, "the function stays off");
     assert!(model.states()[..2].iter().all(|state| state & 7 == 2));
     assert_eq!(route.root_bridge().map(|b| (b.bus, b.device)), Some((0, 1)));
+}
+
+#[test]
+fn only_a_function_in_its_working_state_is_awake() {
+    let mut model = Model::new(0);
+    let address = PciAddress {
+        segment: 0,
+        bus: 0,
+        device: 1,
+        function: 0,
+    };
+    // One list with only the power management capability, at 0x40.
+    model.disk().registers[1] |= 1 << 20;
+    model.disk().registers[0x34 / 4] = 0x40;
+    model.disk().registers[0x40 / 4] = 1;
+    for (state, wanted) in [(0, true), (1, false), (2, false), (3, false)] {
+        // The other bits of the register do not count.
+        model.disk().registers[0x44 / 4] = 0x8108 | state;
+        assert_eq!(awake(&mut model, address), Ok(wanted));
+    }
+    model.disk().registers[0x40 / 4] = 5;
+    assert_eq!(awake(&mut model, address), Ok(true));
+    // Two of them, or a list that cannot be read, is no answer.
+    model.disk().registers[0x40 / 4] = 0x5001;
+    model.disk().registers[0x50 / 4] = 1;
+    assert_eq!(awake(&mut model, address), Err(RouteError::Capabilities));
+    model.fail_at = Some(model.accesses + 1);
+    assert!(awake(&mut model, address).is_err());
 }
