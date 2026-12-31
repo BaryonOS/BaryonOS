@@ -1,6 +1,7 @@
 use core::arch::global_asm;
 
-const STARTUP: u64 = 0x40020000;
+/// 0x4002 pages of 64 KiB: the colour check reads the whole address as a colour.
+const STARTUP: u64 = 0x4002 << 16;
 
 global_asm!(
     r#"

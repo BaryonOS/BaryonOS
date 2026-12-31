@@ -29,7 +29,7 @@ _start:
 "#
 );
 
-const TAG: u64 = 0x4b45_5931;
+const TAG: u64 = u32::from_be_bytes(*b"KEY1") as u64;
 const PACKET: usize = 64;
 const AGAIN: i64 = -8;
 
