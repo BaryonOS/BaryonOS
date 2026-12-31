@@ -312,7 +312,7 @@ the native authorization path. Loader and service call exactly the same
 `KEY_EXPIRED`/8, `KEY_NOT_YET_VALID`/9 and `KEY_POLICY`/10.
 
 Acceptance: 6 new real cryptographic host tests, the existing tool round trip,
-harness negatives and the full `tools/test_update.py` gate (18 stages).
+harness negatives and the full `tools/test_update.py` gate (19 stages).
 The five extra stages are rotation install, cold boot with the successor pair
 on the same disk/OVMF state, and three cases in which loader and service
 reject revoked/expired/not-yet-valid respectively. The three rejections
