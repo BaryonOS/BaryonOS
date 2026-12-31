@@ -26,7 +26,9 @@ key never sees the PIN.
    picture, blank the screen, tell the new owner that no key is down, start a new number for picture and
    input. A key that was down never types a character on the other side.
 4. **What ENTRY reads.** Nothing from apps, documents or the network. From the settings only language,
-   theme, text size, contrast and motion, as checked fixed values.
+   keyboard layout, theme, text size, contrast and motion, as checked fixed values. The on-screen keyboard
+   of these pages is part of ENTRY. The input policy process applies the layout to a physical keyboard,
+   ENTRY to the one on the screen.
 5. **When ENTRY ends,** init starts it again with the limit of the automatic reset. Without ENTRY the
    screen stays blank and the machine restarts at that limit. The console never falls back to the
    desktop.
@@ -41,6 +43,10 @@ key never sees the PIN.
 9. **Secrets during a session.** Changing a password, adding a security key and renewing a recovery key
    happen in ENTRY, after a lock or Ctrl+Alt+Delete. Settings explains this and has no button that opens
    the page, because an app can imitate such a page. After a cancel the person signs in again.
+10. **Setup, recovery and installation.** Choosing the first password and showing and confirming the
+    recovery key happen in ENTRY. The recovery environment uses the same process for the recovery key and a
+    new password; it has no apps and no desktop session, so the console stays there. The installer asks for
+    no secret and has no ENTRY.
 
 ## Order
 
@@ -55,6 +61,8 @@ reading before it lands; ENTRY as a process; the native proof.
   code.
 - Keys and buttons held during a change in both directions; the desktop drawing at the moment of the
   lock; the desktop or ENTRY ending at each step of a change.
+- The search also covers the first password and the recovery key at setup, and text typed on the on-screen
+  keyboard.
 - The desktop asks for input, for the display and for a message to the input policy process while ENTRY
   has the console: all refused.
 

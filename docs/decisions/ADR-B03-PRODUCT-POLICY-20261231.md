@@ -24,6 +24,10 @@ contains the root key and no release keys. Image bindings are not used in the pr
 - A version number is never signed for two different images of one role. The release version registry
   of ADR-B03-PRODUCT-TPM-20261217 (owner decision 1) enforces it, for each role.
 - A policy never lowers the minimum of the policy in force.
+- The first public release supports one line of versions at a time (ADR-AUTOMATIC-UPDATES-20261231), so
+  one minimum is enough. The policy format keeps a reserved area for rules for each line. It must be
+  zero, and a loader refuses anything else. Such rules can come only after a loader that reads them
+  (#2418).
 
 **2. Places.** The update store has one inbox for a policy, which the update service writes, and two
 places that only the loader writes. They exist from the first installable format that is kept; the
@@ -48,8 +52,11 @@ policy with valid root signatures and exactly that digest.
 The UEFI variable is not authenticated. A false high version in it stops the start, but never reaches
 the TPM record; clearing the variable ends it.
 
-After a replaced TPM or motherboard, the new enrolment in the recovery environment writes the missing
-records, never with a lower version than a record that is still there.
+After a replaced TPM or motherboard, no running system can write these records: the variable is closed
+after the start of the kernel, and PCR 13 closes the TPM records of the loader. The loader writes them at
+the first start after the authenticated enrolment in the recovery environment, under the policy that the
+recovery start used and never with a lower version than a record that is still there. Until then the
+registration is unfinished, and not `ANCHOR_LOST`.
 
 The separate route for security updates without a working TPM, which the project owner required on
 17 December 2026, is not designed here. Until it exists such a computer receives no new policy.
@@ -83,7 +90,8 @@ record is accepted from either place, the inbox or an installation medium.
 - On a computer with a record, a lower version is refused with the request to make a new medium. An
   equal version must have the same digest. A higher one counts for that start; only the installation
   or registration records it.
-- On a computer without a record, the policy of the medium counts, at or above the minimum of item 4.
+- On a computer without a record, the highest valid policy on the medium and the disk counts, at or above
+  the minimum of item 4.
 - The images and the policy used during a registration are checked. The policy record must exist
   before the registration counts as finished. A finished registration is not ended by revoking a key
   later.
@@ -91,10 +99,11 @@ record is accepted from either place, the inbox or an installation medium.
 **8. Keys.** The first policy names two release keys. The second is kept offline, apart from the first.
 
 - The ranges of versions are whole lines (ADR-AUTOMATIC-UPDATES-20261231), do not overlap, and each
-  has an end. The range of the reserve starts above the range of the key in use.
+  has an end. The range of a reserve starts above every end that any earlier policy gave, so no computer
+  can have a floor above its first release.
 - After a theft: a release and a recovery image signed by the reserve key install as an ordinary
-  update; then a policy marks the stolen key as **revoked** and names a new reserve. It also ends the
-  range of the key in use below the range of the new reserve. Ending a range is never a revocation.
+  update; then a policy marks the stolen key as **revoked** and names a new reserve. Ending a range is
+  never a revocation.
 - A policy holds eight keys and a revoked key keeps its place. Whether eight is enough is decided
   before the first policy is signed.
 
@@ -136,8 +145,8 @@ signed. A lost root key means that no policy can be made again without a new loa
   followed by a release of the next key.
 - A release, a recovery image and an installer signed by a revoked key, and a withdrawn image above the
   floor: refused.
-- A replaced TPM, and a replaced motherboard without any record: the recovery key still works, and both
-  records exist afterwards.
+- A replaced TPM, and a replaced motherboard without any record: the recovery key still works, and the
+  loader writes both records at the next start. A cut before and between them starts that step again.
 - A medium with a lower, an equal and a higher policy; one unreadable place; both releases damaged
   directly after a new policy.
 

@@ -18,22 +18,36 @@ itself.
 **2. The source is not trusted.** It offers the same files to everyone: the images, the signed policy
 (ADR-B03-PRODUCT-POLICY-20261231) and a signed list with the newest versions, their kind, size and
 digest, a note in plain language, the end of support and the date before which a next list appears.
-Both signature algorithms are required for each. The computer chooses for itself and sends no number,
+Both signature algorithms are required for each. A release key signs the list and the images; the root
+key signs the policy. The computer chooses for itself and sends no number,
 version or other property of itself. The source does see its network address. An image is limited to
 the size of a slot and checked in full before it is offered.
 
+The list is judged under the policy in force. The computer remembers the highest list number for each
+signing key, and a list from the key with the higher range of versions goes before one from a lower
+range. When a key is revoked, its lists, numbers and dates no longer count. A new policy is fetched and
+offered to the loader also when there is no valid list, so a thief who signs a list with the highest
+number and a date far ahead cannot hold back the revocation.
+
 **3. Version numbers.** One number holds the line and the correction: line × 2³² + correction. The rule
 against older versions keeps working without a change of format. A security update raises only the
-correction and brings no new functions; a new line is a feature update. One exception: the first
-release of a reserve key starts a new line, brings no new functions, and the list calls it a security
-update. The signed list names the kind; the number alone does not. This starts with the first public
-release.
+correction and brings no new functions; a new line is a feature update. The first release of a reserve key
+starts a new line without new functions. For each version the signed list therefore names the lowest
+version from which it counts as a security update; the number alone does not decide. This starts with the
+first public release.
+
+**One supported line.** The first public release supports one line at a time. Once a new line is out,
+security fixes appear only in that line. A computer on an older line keeps working. Its Updates page then
+says plainly that it receives no more security fixes until the person chooses the new line, and that a
+postponed revocation waits for the same choice. Fixes for an older line beside a newer one need more
+design first: a version registry that rises for each line, a minimum for each line in the policy, and a
+continuation of each line under the reserve key.
 
 | | Security | New functions |
 |---|---|---|
 | Fetch | By itself | By itself |
 | Install | By itself; can be switched off, with the consequence stated | Only after the person chooses it |
-| Postpone | At most 7 days | Without limit while the line is supported |
+| Postpone | At most 7 days | Without limit; security fixes stop once a new line is out |
 
 **4. Restart.**
 
@@ -58,8 +72,10 @@ exists.
 
 ## Open for the project owner
 
-Where updates are downloaded from; how long an older line receives security updates; how often lists
-and policies are signed.
+Where updates are downloaded from; whether an older line must receive security fixes beside a newer one,
+and for how long, which needs the extra design of item 3 before the first public release; how often lists
+and policies are signed. Whether one supported line satisfies the legal requirement on separable security
+updates (#1258) is not assessed here.
 
 ## Limits
 
@@ -75,7 +91,10 @@ first public release; then the fetch process against a local test server; then t
   security update.
 - Security updates are on by default. Switching off, the notice and postponing work in the product;
   after 7 days postponing ends; with unsaved work no restart follows.
-- Refused: a changed list, an older list, one missing signature, a file that is too large, a cut
+- A list from a stolen key with the highest number and a late date: the policy that revokes the key is
+  still fetched and accepted, and a list from the next key counts.
+- On an older line: the page says that fixes have stopped, and nothing of the new line installs by itself.
+- Refused: a changed list, an older list of the same key, one missing signature, a file that is too large, a cut
   connection at every stage, another address.
 - The requests of two different computers contain no property of either.
 
