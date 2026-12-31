@@ -94,7 +94,9 @@ the hold on that disk each need an approval of their own.
 names, after the TPM has proved its key, on a page of its own with a key that a person presses. It removes a
 closed list: the counters of the accounts, the four update indices, the version floor and the registration.
 It never clears the TPM and never erases the disk. Anything that is not of this trial, and an owner password
-on the TPM, is a refusal without a change. Afterwards nobody can open the sign-in of the trial again. This is
+on the TPM, is a refusal without a change. Afterwards the password of the trial opens nothing again.
+The recovery key does not depend on the TPM, so it may still open what is on the disk until the disk is
+erased. This is
 an exception to "a finished registration is never cleared" (ADR-B03-PRODUCT-TPM-20261217) for this profile
 only. Using it on a physical TPM needs its own approval of the project owner. When it fails, a TPM clear and
 erasing the firmware variables remain, where the firmware offers both.

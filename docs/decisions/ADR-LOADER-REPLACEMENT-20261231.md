@@ -45,23 +45,32 @@ next update, but no longer starts by itself. The loader then raises the UEFI flo
 Only security updates take this route.
 
 **7. A policy** is accepted here by the same steps, without the one that writes the TPM. Otherwise a
-computer without a TPM would keep trusting a stolen key. This replaces "accepts no new policy" in the
-table of ADR-B03-PRODUCT-POLICY-20261231 for an absent or faulty TPM only.
+computer without a TPM would keep trusting a stolen key. It holds for
+an absent or faulty TPM only.
 
 **8. When the TPM works again.** Today a UEFI floor above the TPM floor gives `ANCHOR_BEHIND`, which allows
-only recovery. With a proven TPM the loader instead brings the TPM up to the UEFI values, in this order and
-only when each step holds:
+only recovery. With a proven TPM the loader instead brings the TPM up to the UEFI values, only when
+every check holds. All checks come before the first write:
 
-1. A trial that is open in the TPM goes first. If its version is at or below the UEFI floor, the takeover
-   closes it. If not, the trial in the TPM wins, the record in the variable is dropped, and the ordinary
-   rules decide about the image in the slot.
-2. The version is above the highest refused version in the TPM (`max_rejected`).
+1. No trial above the UEFI floor is open in the TPM. When one is, that trial wins: only an open trial in the
+   variable is dropped, and the ordinary rules decide about the image in the slot.
+2. The version is above the highest refused version in the TPM (`max_rejected`) and in the variable. An
+   open trial in the TPM with all attempts used and no valid confirmation counts as refused here, because
+   the loader records a refusal only at the next start.
 3. A release with exactly that version is in a slot and valid under the policy in force.
 4. A recovery image at or above that version verifies.
 5. The policy record goes up only when the loader has the policy with exactly that digest, and when the
-   release at the floor and a recovery image may both start under it.
+   release at the floor and a recovery image may both start under it. This also holds when only the policy is
+   higher and the floors are equal.
 
-When a step fails, nothing in the TPM changes and `ANCHOR_BEHIND` stays.
+Then the loader writes `FLOOR`, with the digest of the release in the slot, and after it `TRIAL`: a trial at
+or below the UEFI floor closes as finished (`Idle`), not as refused. When a check fails, nothing in the TPM
+changes and `ANCHOR_BEHIND` stays.
+
+The highest refused version in the variable always stays and counts beside the one in the TPM. It is never
+copied into the TPM, because the variable is not authenticated. For the same version and digest the higher
+number of attempts counts. A confirmation without the TPM that was not finished when the TPM works again does
+not count: the release then starts an ordinary trial with a sign-in.
 
 ## B. Replacing the loader
 
@@ -75,12 +84,21 @@ structure of the partition.
 - a release key that the policy in force allows.
 
 The file also needs the signature that Secure Boot checks. A stolen loader key alone, or a stolen release
-key alone, replaces nothing. A lost or stolen policy root can be replaced through a new loader. A lost
-loader key ends only the replacement of loaders.
+key alone, replaces nothing. A lost policy root can be replaced through a new loader, and a stolen one on
+every computer that did not yet accept a policy of the thief. A lost loader key ends only the replacement of
+loaders.
+
+**A new root.** The policy and both its records carry a **root number** that only rises and is compared before
+the version (ADR-B03-PRODUCT-POLICY-20261231, item 3). A loader with a new root has the next number. It
+accepts a policy with that number only from the new root. The policy in force, which the old root signed, it
+accepts only by the exact digest in the record, until a policy of the new root replaces it. So it can start
+its trial, and a policy of the old root never wins from one of the new root, whatever its version.
 
 **11. A person confirms it on the page of the loader.** No loader is installed by itself. The running loader
 asks on its own page, with a key, without a time limit and after earlier keys are discarded. So a program
-that only reaches the inbox cannot replace the loader without somebody at the computer.
+that only reaches the inbox cannot replace the loader without somebody at the computer. The signed manifest
+names the root key and the loader key inside the new loader. When one differs from that of the running
+loader, the page says so.
 
 **12. Order.** The new loader arrives in the ordinary inbox. The running loader:
 
@@ -114,7 +132,8 @@ one.
 
 ## Before the first installation that is kept
 
-The store is never converted. So these exist from the start, in one change of the layout with the places for
+The store and the records are never converted. So the root number exists in the first policy and in both its
+records. And these exist from the start, in one change of the layout with the places for
 the policy: the confirmation block, the second loader file with its boot entry, and the fixed size of the
 loader file.
 
@@ -130,8 +149,12 @@ loader file.
   is never taken over; such a computer then goes to recovery.
 - **Both keys stolen.** Whoever has the loader key and an allowed release key can offer a loader with
   another root key, and every other protection then follows them. The person at the computer still has to
-  confirm it, but cannot see the difference. Revoking the release key in a policy stops this; no policy can
-  revoke the loader key itself. A stolen loader key is replaced by a new loader that carries another one.
+  confirm it, and a false manifest can hide the difference. Revoking the release key in a policy stops this
+  only on computers that receive that policy before the false loader; no policy can revoke the loader key
+  itself. A stolen loader key is replaced by a new loader that carries another one.
+- **A stolen root key.** The thief can publish a policy that revokes the real release keys. A computer that
+  accepted it also refuses the new loader, because item 10 asks for an allowed release key. It needs a new
+  installation.
 - **An old, faulty loader** that is signed for Secure Boot can still be started by somebody with access, and
   can skip item 15. Only the block list of the firmware stops it: a separate step with a prior approval,
   for serious faults only.
@@ -153,6 +176,10 @@ the firmware of each computer.
 - A version that the TPM refused, offered with the TPM off and then on: refused both times.
 - The variable raised by hand to an authentic release that was never on trial: with a recovery image it is
   taken over; without one, above a refused version or under a policy that locks out, the TPM is unchanged.
+- Version 6 open in the TPM, version 7 refused without it, and the TPM works again: 7 does not start.
+- Three attempts used in the TPM and the variable raised to that version by hand: the TPM is unchanged.
+- A trial of the TPM that is confirmed without it and then taken over, with a cut between `FLOOR` and `TRIAL`.
+- A confirmation without the TPM that is not finished when the TPM works again: an ordinary trial follows.
 - A policy that revokes a key, accepted without a TPM and brought into the TPM later.
 - A forged confirmation of an unsigned, older or refused image does nothing.
 - A page that is drawn but receives no input: not confirmed. Three attempts, then the old release.
@@ -163,7 +190,8 @@ the firmware of each computer.
 - Firmware that follows `BootNext` and ignores the boot order, with a cut at each write: the standard path is
   never written.
 - A loader on trial with a newer policy and a newer release in the inbox: it writes neither.
-- A new policy root through a new loader.
+- A new root through a new loader: before and after its first policy, and against a policy of the old root
+  with the highest version. A policy of the old root with the new root number is refused.
 
 ## Order
 
