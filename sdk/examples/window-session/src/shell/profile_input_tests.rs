@@ -2897,6 +2897,24 @@ fn the_first_choices_wait_for_the_list_after_leaving_during_the_save() {
     }
 }
 
+/// The list says that the account exists, and the settings could never be read.
+#[test]
+fn choices_that_cannot_be_saved_after_an_uncertain_account_are_named() {
+    for notice in [UI.setup_unknown(), UI.checking()] {
+        let mut shell = list_shell();
+        shell.accounts_reply(Some(&[]));
+        shell.connect_settings(1, 1, 100, 0);
+        shell.settings_send_failed();
+        shell.setup.stage = setup::Stage::Unknown;
+        shell.settings.region.zone = settings::Zone::Central;
+        shell.open(Page::Users);
+        shell.notice.set(notice);
+        shell.accounts_reply(Some(&[listed(9, "Anna")]));
+        assert_ne!(shell.settings.region.zone, settings::Zone::Central);
+        assert_eq!(shell.notice(), UI.settings_not_saved());
+    }
+}
+
 /// Keeps what the screen sent, as the service would.
 #[derive(Default)]
 struct Enrolment {

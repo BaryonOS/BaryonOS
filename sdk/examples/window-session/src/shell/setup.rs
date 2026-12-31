@@ -36,6 +36,8 @@ pub(super) enum Stage {
     Unknown,
     /// The account is stored and these choices follow it.
     Saving,
+    /// Settings asks for the place or the time: one choice, stored at once.
+    Settings,
 }
 #[derive(Clone, Copy)]
 enum Answer {
@@ -50,6 +52,8 @@ pub(super) struct Setup {
     firmware: Language,
     /// The proposed language comes first, and stays there when another one is chosen.
     lead: Language,
+    /// The person went on with the language that was shown.
+    agreed: bool,
     /// How often the person asked for more languages.
     turned: usize,
     /// How often saving failed.
@@ -67,6 +71,7 @@ impl Setup {
             before: (Region::DEFAULT, Correction::NONE),
             firmware: Language::NONE,
             lead: Language::NONE,
+            agreed: false,
             turned: 0,
             failed: 0,
             typed: TextBuf::new(),
@@ -134,11 +139,59 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let known = firmware.filter(|firmware| offered().any(|language| language == *firmware));
         self.setup.firmware = known.unwrap_or_default();
     }
+    /// Whether Settings opened this page.
+    pub(crate) fn asked_by_settings(&self) -> bool {
+        self.setup.stage == Stage::Settings && matches!(self.page, Page::Place | Page::Time)
+    }
+    /// Whether `page` belongs to first use now.
+    pub(super) fn first_use(&self, page: Page) -> bool {
+        onboarding(page)
+            && !(self.setup.stage == Stage::Settings && matches!(page, Page::Place | Page::Time))
+    }
+    /// The place or the time from its row in Settings.
+    pub(super) fn ask_from_settings(&mut self, page: Page) {
+        if self.setup.stage != Stage::Off {
+            // The choices of first use are stored first.
+            self.set_settings_notice(UI.fs_saving());
+            return;
+        }
+        // The time can only be compared in a place.
+        let page = if self.settings.region.zone == Zone::None {
+            Page::Place
+        } else {
+            page
+        };
+        if page == Page::Time && !self.clock_valid {
+            self.set_settings_notice(UI.clock_unset());
+        } else {
+            self.setup.stage = Stage::Settings;
+            self.open(page);
+            self.pressed_at = Some(self.now_ms);
+        }
+    }
+    /// Back to the row that opened this page.
+    pub(super) fn return_to_settings(&mut self) {
+        let target = if self.page == Page::Time {
+            settings::Target::SetClock
+        } else {
+            settings::Target::TimeZone
+        };
+        self.open(Page::Settings);
+        self.settings.select(settings::TIME_LANGUAGE);
+        self.focus = (self.settings)
+            .control_focus(target, self.settings_view())
+            .unwrap_or_else(|| settings::category_focus(settings::TIME_LANGUAGE));
+        self.pressed_at = Some(self.now_ms);
+    }
     /// Part of every change of page.
     pub(super) fn enter_setup(&mut self) {
-        let choosing = onboarding(self.page) && self.reset == Reset::Off;
+        if self.setup.stage == Stage::Settings && !self.asked_by_settings() {
+            self.setup.stage = Stage::Off;
+        }
+        let choosing = self.first_use(self.page) && self.reset == Reset::Off;
         if choosing && self.setup.stage == Stage::Off {
             self.setup.stage = Stage::Choosing;
+            self.setup.agreed = false;
             self.show_stored(self.settings.region, self.settings.correction);
         } else if !choosing && self.setup.stage == Stage::Choosing {
             self.end_setup();
@@ -148,7 +201,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.setup.stage = Stage::Choosing;
         }
         self.setup.typed.clear();
-        if self.page == Page::Check && !self.can_correct() {
+        if self.page == Page::Check && self.clock_valid && !self.can_correct() {
             self.focus = 1;
         }
         if self.page == Page::Language {
@@ -184,10 +237,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// What the settings service confirmed. The choices of a person who has not finished
     /// stay on the screen.
     pub(super) fn stored_region(&mut self, region: Region, correction: Correction) {
-        if self.setup.stage == Stage::Off {
+        if matches!(self.setup.stage, Stage::Off | Stage::Settings) {
             self.settings.correction = correction;
             self.show_region(region);
+            if self.setup.stage == Stage::Settings {
+                // The answers in the present language, with the letters of this page.
+                self.answer_setup();
+            }
         } else if self.setup.stage == Stage::Choosing
+            && !self.setup.agreed
             && matches!(self.page, Page::Welcome | Page::Language)
             && self.settings.region == self.proposed(self.setup.before.0)
             && self.settings.correction == self.setup.before.1
@@ -294,6 +352,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     name_place(labels, &Names::open(), Hit { zone, town: None });
                 }
             }
+            // The page before it can have had other letters.
+            Page::Settings => self.settings.name_zone(),
             _ => {}
         }
     }
@@ -407,6 +467,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             (Page::Place, LATER) => {
                 region.zone = Zone::None;
+                if self.asked_by_settings() {
+                    return self.store_choice(region, self.settings.correction);
+                }
                 // The time in no place is UTC, and cannot be put right.
                 self.settings.correction = Correction::NONE;
                 self.show_region(region);
@@ -414,11 +477,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             (Page::Place | Page::Time, CHOICE..=CHOICE_END) => {
                 let at = usize::from(action - CHOICE);
+                let mut correction = self.settings.correction;
                 match self.setup.answers.get(at).copied().flatten() {
                     Some(Answer::Place(zone)) => region.zone = zone,
-                    Some(Answer::Time(correction)) => self.settings.correction = correction,
+                    Some(Answer::Time(right)) => correction = right,
                     None => return,
                 }
+                if self.asked_by_settings() {
+                    return self.store_choice(region, correction);
+                }
+                self.settings.correction = correction;
                 self.show_region(region);
                 self.open(Page::Check);
             }
@@ -444,9 +512,32 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => {}
         }
     }
+    /// The choice of a page that Settings opened: back there, and stored.
+    fn store_choice(&mut self, region: Region, correction: Correction) {
+        let place = self.page == Page::Place;
+        self.return_to_settings();
+        // What is on the screen may be about to change, or not be stored.
+        let sure = !self.unsaved && !self.service.as_ref().is_some_and(settings::Client::busy);
+        if place && !(sure && region == self.settings.region) {
+            self.change_setting(
+                None,
+                self.settings.theme(),
+                self.motion(),
+                self.pointer,
+                self.settings.input,
+                self.settings.timers,
+                region,
+                "",
+            );
+        }
+        if !place && !(sure && correction == self.settings.correction) {
+            self.change_correction(correction);
+        }
+    }
     /// The present language counts as chosen once the person goes on.
     pub(super) fn after_language(&mut self) {
         self.settings.region.language = shown_language();
+        self.setup.agreed = true;
         self.open(if self.settings.region.zone == Zone::None {
             Page::Place
         } else {
@@ -568,8 +659,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let mut labels = self.setup.labels.as_str().lines();
                 let mut label = || labels.next().unwrap_or("");
                 let (time, place) = (label(), label());
-                add(control(row(first), time, Icon::Check, CHOICE));
-                add(control(row(first + step), place, Icon::Check, CHOICE + 1));
+                // Without a clock its row says nothing, and the text above needs the room.
+                let mut first = first;
+                if self.clock_valid {
+                    add(control(row(first), time, Icon::Check, CHOICE));
+                    first += step;
+                }
+                add(control(row(first), place, Icon::Check, CHOICE + 1));
                 let tongues = self.tongues();
                 let list = tongues.iter().flatten().copied();
                 let count = list.clone().count() as u32;
@@ -579,7 +675,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let list = list.filter(|l| fits || *l == shown_language());
                 let wide = if fits { room / count } else { room };
                 for (at, language) in list.enumerate() {
-                    let mut bounds = row(first + 2 * step);
+                    let mut bounds = row(first + step);
                     bounds.x += (at as u32 * wide) as i32;
                     bounds.width = wide - 8 * scale;
                     let action = LANGUAGE + language.number();
@@ -591,6 +687,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return out;
         }
         let from = n;
+        let from_settings = self.asked_by_settings();
         let mut add = |entry| {
             out[n] = entry;
             n += 1;
@@ -598,7 +695,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         match self.page {
             Page::Place => add(control(
                 row(below),
-                UI.place_later(),
+                if from_settings {
+                    UI.place_none()
+                } else {
+                    UI.place_later()
+                },
                 Icon::ChevronRight,
                 LATER,
             )),
@@ -606,6 +707,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => add(control(row(below), UI.setup_next(), Icon::ChevronRight, 16)),
         }
         add(control(row(one), UI.editor_back(), Icon::ChevronLeft, 17));
+        if from_settings {
+            if below != two && self.page == Page::Place {
+                halve(&mut out, n - 2, scale);
+            }
+            return out;
+        }
         add(control(row(one), UI.editor_cancel(), Icon::Close, 18));
         if self.page == Page::Time || below == two {
             halve(&mut out, n - 2, scale);

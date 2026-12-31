@@ -2137,24 +2137,12 @@
   "language": {
    "text": "Language · English"
   },
+  "set_clock": {
+   "text": "Set the clock",
+   "context": "Row in Settings; opens a page that asks what time it is now, for a clock that is wrong"
+  },
   "zone_utc": {
    "text": "Time zone · Universal time (UTC)",
-   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
-  },
-  "zone_azores": {
-   "text": "Time zone · Azores",
-   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
-  },
-  "zone_western": {
-   "text": "Time zone · Lisbon, London",
-   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
-  },
-  "zone_central": {
-   "text": "Time zone · Berlin, Paris",
-   "context": "Row in Settings that shows the time zone of the clock by its largest cities"
-  },
-  "zone_eastern": {
-   "text": "Time zone · Athens, Helsinki",
    "context": "Row in Settings that shows the time zone of the clock by its largest cities"
   },
   "input": {

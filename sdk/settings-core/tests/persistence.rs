@@ -1149,11 +1149,4 @@ fn summer_time_starts_and_ends_on_the_last_sundays() {
 #[test]
 fn without_a_choice_the_clock_shows_universal_time() {
     assert_eq!(Zone::None.offset(1_782_862_200), 0);
-    // The choice goes round, and never back to nobody's choice.
-    let mut zone = Zone::Utc;
-    for _ in 0..5 {
-        zone = zone.next();
-        assert_ne!(zone, Zone::None);
-    }
-    assert_eq!(zone, Zone::Utc);
 }

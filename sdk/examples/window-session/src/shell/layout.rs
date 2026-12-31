@@ -95,7 +95,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         settings::row_height(self.font(Size::Body, Weight::Regular, scale), scale).max(44)
     }
     /// The lines of a text above the controls; one line, as drawn, at 100 percent.
-    /// Only the pages of the recovery copy, of a forgotten password and of a new recovery key have more to say. A
+    /// Only the first choices and the pages of the recovery copy, of a forgotten password and of a new recovery key
+    /// have more to say. A
     /// change of page repaints the panel alone, so a longer line would lose its end.
     pub(super) fn wrapped<'a>(
         &self,
@@ -107,6 +108,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let one_line = !self.broker.recovery_copy()
             && self.forgot == Forgot::No
             && self.page != Page::RecoveryKey
+            && !setup::choice_page(self.page)
             && !self.says_above();
         let room = if self.text_percent() <= 100 && one_line {
             u32::MAX / 64

@@ -212,6 +212,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         self.wanted = None;
                         ""
                     }
+                    Some(Choice::Correct(asked)) if asked == correction => {
+                        self.wanted = None;
+                        self.settings.undo = None;
+                        self.settings.changed = None;
+                        ""
+                    }
                     _ => "",
                 };
                 self.unsaved = self.declined || self.wanted.is_some();
@@ -342,11 +348,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // The choice is kept until a stored record confirms it.
         self.wanted = choice;
     }
+    /// The clock of the computer runs ahead or behind. This describes the computer, so
+    /// Undo does not bring it back, and no longer offers the change before it.
+    pub(super) fn change_correction(&mut self, correction: settings::Correction) {
+        let Some(client) = self.service.as_mut() else {
+            self.settings.undo = None;
+            self.settings.changed = None;
+            self.settings.correction = correction;
+            self.set_clock(self.unix);
+            self.set_settings_notice("");
+            return;
+        };
+        let Some(frame) = client.correct(self.service_now, correction) else {
+            return self.decline_change();
+        };
+        self.service_out = Some(frame);
+        self.declined = false;
+        self.wanted = Some(Choice::Correct(correction));
+    }
     /// Every text is read again for the next frame.
     pub(super) fn show_region(&mut self, region: settings::Region) {
         self.settings.region = region;
         self.set_clock(self.unix);
-        if !labels::set_language(region.language.code()) {
+        let same = !labels::set_language(region.language.code());
+        self.settings.name_zone();
+        if same {
             return;
         }
         // These lines were put together from words of the previous language.
@@ -694,20 +720,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 },
                 "",
             ),
-            SettingTarget::TimeZone if !self.settings.steps_zone() => {}
-            SettingTarget::TimeZone => self.change_setting(
-                None,
-                self.settings.theme(),
-                self.motion(),
-                self.pointer,
-                self.settings.input,
-                self.settings.timers,
-                settings::Region {
-                    zone: self.settings.region.zone.next(),
-                    ..self.settings.region
-                },
-                "",
-            ),
+            SettingTarget::TimeZone => self.ask_from_settings(Page::Place),
+            SettingTarget::SetClock => self.ask_from_settings(Page::Time),
             SettingTarget::KeepPointer => {
                 let (theme, motion, pointer) = (self.settings.theme(), self.motion(), self.pointer);
                 self.change_setting(

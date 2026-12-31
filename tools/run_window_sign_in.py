@@ -3,7 +3,7 @@
 
 TEST profile `test-window-session-sign-in`, started by `signed-desktop-test` on a disposable swtpm and an empty
 volume. Boot 1 makes the first account, copies the recovery key from the screen's memory as a person copies it from
-the screen, and reaches the desktop. Boot 2 refuses a wrong password, opens with the right one, locks and unlocks.
+the screen, and reaches the desktop, where it changes the place and the time of the clock. Boot 2 refuses a wrong password, opens with the right one, locks and unlocks.
 
 The recovery key is read from the memory of the QEMU process, never through a file. It is in no report, log or
 exception. After use the runner looks for it, and for the password, in the memory of the guest. This profile opens no
@@ -34,8 +34,9 @@ import volume_disk
 FEATURE = "test-window-session-sign-in"
 # `Page` in sdk/examples/window-session/src/shell.rs.
 LOCK, USERS, AUTH, UNLOCKING, DESKTOP = range(5)
+SETTINGS = 6
 WELCOME, LANGUAGE, NAME, PASSWORD, STORAGE, SUMMARY = range(9, 15)
-RECOVERY_KEY, RECOVERY_COPY, PLACE, CHECK = range(18, 22)
+RECOVERY_KEY, RECOVERY_COPY, PLACE, CHECK, TIME = range(18, 23)
 SHELL = re.compile(rb"^WINDOW:SIGN_IN:PAGE:0*(\d+)\r?$", re.M)
 APP_START = re.compile(rb"^WINDOW:APP_START_PID:\d+\r?$", re.M)
 LOCKED_NOW = b"WINDOW:SIGN_IN:LOCKED"
@@ -963,9 +964,56 @@ class NewerVolume(Look):
             raise RuntimeError(f"page {self.page} for a volume of a newer version")
 
 
+class Clock(First):
+    """After first use the person moves to Athens and puts a clock right that is 75 minutes slow. The shell writes the
+    row with the place, and the date of the corrected clock, only from what the settings service has stored.
+    The date proves a correction of an hour or more, not its size."""
+    clock, shown = "2026-06-30T20:00:00", ("Time zone \u00b7 Athens".encode(), b"2026-07-01")
+
+    def steps(self):
+        yield from super().steps()
+        memory = guest_memory(self.pid)
+        if any(text in memory for text in self.shown):
+            raise RuntimeError("the new place or date was there before the change")
+        self.press("f3")
+        yield lambda: self.waited(2)
+        self.type("zone")
+        yield lambda: self.waited(2)
+        self.press("ret")
+        yield self.at(SETTINGS)
+        for page, answer in ((PLACE, "athens"), (TIME, "0015")):
+            if page == TIME:
+                self.press("down")
+            self.press("ret")
+            yield self.at(page)
+            self.type(answer)
+            self.press("ret")
+            self.press("ret")
+            yield self.at(SETTINGS)
+            yield lambda: self.waited(5)  # until it is stored
+        self.shows_change()
+        self.note("place and clock changed in Settings")
+
+    def shows_change(self):
+        memory = guest_memory(self.pid)
+        for text in self.shown:
+            if text not in memory:
+                raise RuntimeError(f"the desktop does not show {text.decode()}")
+
+
+class ClockAgain(Second):
+    """The place and the correction survive a restart."""
+    clock, shown, zone = Clock.clock, Clock.shown, 5  # Europe/Athens
+
+    def steps(self):
+        yield from super().steps()
+        Clock.shows_change(self)
+        self.note("place and clock kept")
+
+
 # The boots of each case; the first one gets its `volume`.
 CASES = {
-    "goal": (First, Second),
+    "goal": (Clock, ClockAgain),
     "azerty": (FirstOnAzerty, SecondOnAzerty),
     "older-chip": (FirstOlder, Again),
     "extend": (MoreTime, Second),

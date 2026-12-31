@@ -273,7 +273,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if self.page == Page::Unlocking {
                 self.open(Page::Auth);
             }
-            if onboarding(self.page) {
+            if self.first_use(self.page) {
                 // The ten minutes of first use cannot be counted with this clock.
                 self.open(Page::Users);
             }
@@ -451,6 +451,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     pub(super) fn back(&mut self) {
+        if self.asked_by_settings() {
+            return self.return_to_settings();
+        }
         if self.reset != Reset::Off {
             if self.reset == Reset::Password {
                 self.enrolment.abandon();
@@ -906,16 +909,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // First: the choices can bring back the language of the notice.
         let unknown = self.notice.as_str() == UI.setup_unknown();
         let checking = self.notice.as_str() == UI.checking();
-        self.settle_setup(!list.is_empty());
-        if self.page == Page::Users && checking {
+        if self.page == Page::Users && (unknown || checking) {
             self.notice.clear();
-        } else if self.page == Page::Users && unknown {
+        }
+        // This can say that the choices are not saved.
+        self.settle_setup(!list.is_empty());
+        if self.page == Page::Users && unknown && list.is_empty() {
             // The disk was read, so now it is known.
-            if list.is_empty() {
-                self.notice.set(UI.setup_failed());
-            } else {
-                self.notice.clear();
-            }
+            self.notice.set(UI.setup_failed());
         }
         for account in list {
             if let Some(policy) = account.retry {
