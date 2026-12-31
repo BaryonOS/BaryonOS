@@ -35,6 +35,8 @@ variables and the TPM of that start:
   during the write: the start after it is a whole one.
 - `locked-out`: a TPM that takes two wrong passwords and then none for two hours. The third one, the right password,
   is refused with the reason, and the page names 120 minutes (`locked-out.ppm`, for a person to look at).
+- `idle-lock`: nobody touches the open desktop. It locks by itself five minutes after the last key, not five minutes
+  after the sign-in, and only the password opens it again.
 - `unsigned`: another loader starts the same kernel without the signed start. The right password opens nothing. The
   signed start afterwards opens with it.
 - `ended`, `settings-ended`, `unreadable` and `silent`: the desktop of release 3 is healthy, but its sign-in service
@@ -62,6 +64,7 @@ import re
 import shutil
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -101,6 +104,7 @@ RECOVERS = [rpb.LOST_A, rpb.LOST_B, rpb.EMPTY_R1, *rpb.FLOOR_1[:2], "BOOT:FAIL:N
 LOCKED, TPM_LOCKOUT = 3, 5
 # `rsi.ANSWERS` holds for every TPM of this process, so one machine at a time may silence its own.
 SILENCE = threading.Lock()
+IDLE_LOCK = 300  # seconds: the default of `lock_minutes` in sdk/settings-core
 DAMAGED = [rpb.LOST_B, rpb.COPIED_B, *rpb.FLOOR_1]
 
 
@@ -568,6 +572,23 @@ class LockedOut(rsi.Second):
         self.qmp.command("screendump", {"filename": str(self.run_dir.resolve() / "locked-out.ppm")})
         self.note("locked out")
         self.gone(rsi.SECRET, rsi.WRONG)
+
+
+class LeftAlone(rsi.Second):
+    """The settings hold the default: five minutes without a key or the mouse."""
+    def steps(self):
+        yield from self.form()
+        yield from self.enter()
+        yield from self.again()
+
+    def lock(self):
+        yield lambda: self.waited(30)
+        last = time.monotonic()
+        self.press("shift")
+        yield lambda: self.page == rsi.LOCK or time.monotonic() - last > 330
+        after = time.monotonic() - last
+        if self.page != rsi.LOCK or after < IDLE_LOCK:
+            raise RuntimeError(f"page {self.page}, {after:.0f} seconds after the last key")
 
 
 class NoAccount(rsi.Look):
@@ -1043,6 +1064,12 @@ def locked_out(computer: Computer) -> None:
     expect("failed attempts in the TPM", computer.boot(LockedOut, RELEASE)["tpm_failed_attempts"], 2)
 
 
+def idle_lock(computer: Computer) -> None:
+    *options, timeout = computer.options
+    computer.options = *options, timeout + IDLE_LOCK
+    computer.boot(LeftAlone, RELEASE)
+
+
 def no_account(computer: Computer) -> None:
     computer.volume = "empty"
     computer.update()
@@ -1073,7 +1100,7 @@ def without_accounts(volume: bytes) -> bytes:
 
 CASES = {"update": update, "fallback": fallback, "damaged": damaged, "second-copy": second_copy,
          "both-damaged": both_damaged, "asked": asked, "recovery": recovery, "forgotten": forgotten,
-         "locked-out": locked_out,
+         "locked-out": locked_out, "idle-lock": idle_lock,
          "unsigned": unsigned, "no-account": no_account,
          "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent),
          "no-page": no_page, "late-page": late_page, "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost),

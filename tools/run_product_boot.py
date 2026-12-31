@@ -38,8 +38,12 @@ import sys
 import tempfile
 import time
 import uuid
-from common import BUILD, ROOT, TARGET, environment, firmware, save_json, source_hash, tpm_args
+from common import BUILD, ROOT, TARGET, environment, firmware, qemu_machine, save_json, source_hash, tpm_args
 from evidence_paths import build_reference, qemu_report_command, report_error
+import hw_inventory_image as esp_image
+import install_disk
+import release_image_gate
+import run_secure_boot as rsb
 import run_tpm
 import run_update as ru
 import tpm_seed
@@ -50,6 +54,7 @@ OUT = BUILD / "run" / "product-boot"
 TIMEOUT = 300
 PREFIXES = ("BOOT:", "KERNEL:", "BOOTINFO:", "M1:")
 FLOOR_NAME = "BaryonOsMinVersion\0".encode("utf-16-le")
+REQUEST_NAMES = tuple(f"BaryonOs{name}\0".encode("utf-16-le") for name in ("Pending", "Registered", "PolicyAnchor"))
 FLOOR_GUID = uuid.UUID("50402e54-a387-47bc-8f75-dcd79cd0a603").bytes_le
 VAR_HEADER = 60  # edk2 AUTHENTICATED_VARIABLE_HEADER
 VAR_ADDED = 0x3F
@@ -180,11 +185,24 @@ CASES = {
                             boots=True),
     "enrolled-absent": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm=False, enroll="other",
                             lines=(EMPTY_B, "BOOT:TPM:ABSENT:ENROLLED", *FLOOR_1), boots=True),
+    # The rule of a loader without TEST anchors, on firmware without Secure Boot: a release that would start, one that
+    # would give way to the recovery image, and an installation medium. `--enforcing` has the start.
+    **{f"secure-boot-off-{name}": dict(loader="rule", slots=("a",), active="A", floor=1, lines=("BOOT:FAIL:SECURE_BOOT",),
+                                       boots=False, **case) for name, case in {
+        "release": dict(mutate=[], tpm="update-provisioned", enroll="own", rng=True),
+        "recovery": dict(mutate=[("flip_image", "A", 1000)], recovery=("r2",), tpm="update-provisioned", enroll="own",
+                         rng=True),
+        "medium": dict(mutate=[], tpm=False, medium=True)}.items()},
+    # The same rule lets this computer start: firmware that enforces Secure Boot, and a signed loader.
+    "secure-boot-on": dict(loader="rule", slots=("a",), active="A", mutate=[], floor=1, tpm=False,
+                           lines=(EMPTY_B, "BOOT:TPM:ABSENT", *FLOOR_1), boots=True),
 }
+# Needs `sbsign` and the TEST firmware of `run_secure_boot.py`, so only with `--enforcing`.
+ENFORCING = "secure-boot-on"
 # Size of the desktop image, rounded up: r3 is k1 with zero padding behind its last section.
 DESKTOP_IMAGE = 6 * 1024 * 1024
 LOADERS = {"test": "signed-boot-test", "strict": "product-boot-test", "product": "enroll-file-test", "fault": "product-tpm-fault-test",
-           "cut": "product-cut-test"}
+           "cut": "product-cut-test", "rule": "secure-boot-rule-test"}
 INSTALLED = (EMPTY_R1, "BOOT:RECOVERY:1:INSTALLED")
 RETIRED = "BOOT:RECOVERY:0:RETIRED"
 LOST_B = "BOOT:SLOT:B:REJECTED:DIGEST"
@@ -335,7 +353,7 @@ def evaluate(lines, boots: bool, stdout: str, rc, timed_out: bool, halt=35) -> l
 # The codes of issue 1854 that a person can read out.
 CODES = dict(TPM_UNENROLLED="L5", TPM_IDENTITY="L5", TPM_ANCHOR="L5", UEFI_FLOOR_MISSING="L5", TPM_EXTEND="L6",
              NO_STORE="L7", NO_VALID_SLOT="L7", REGISTRATION="L8", COPY="L9", OTHER_UNREAD="L9",
-             SECTOR_SIZE="L10", TPM_LIMITS="L11", TPM_LIMITS_UNREAD="L6")
+             SECTOR_SIZE="L10", SECURE_BOOT="L12", TPM_LIMITS="L11", TPM_LIMITS_UNREAD="L6")
 
 
 def screen(lines, boots: bool, stdout: str) -> None:
@@ -391,6 +409,8 @@ def prepare(env, *, seed_only: bool = False) -> None:
         shutil.copytree(BUILD / "esp", OUT / f"esp-{name}")
         if (OUT / f"esp-{name}/kernel.elf").exists():
             raise ValueError("a signed loader ESP holds an unsigned kernel")
+        if not any("TEST anchors" in f["detail"] for f in release_image_gate.check_esp(OUT / f"esp-{name}", release=True)):
+            raise ValueError("the release check lets a loader with TEST anchors through")
         if name == "product":
             shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", OUT / "k1.elf")
     if not seed_only:
@@ -447,22 +467,33 @@ def enroll(env, state_dir, which: str, directory) -> bytes:
 
 
 def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, rng=False, cut=None,
-         store: str | None = None):
+         store: str | None = None, medium: bool = False, enforcing: bool = False):
     run_dir = OUT / "run" / f"{name}-{uuid.uuid4().hex[:8]}"
     run_dir.mkdir(parents=True)
     shutil.copytree(OUT / f"esp-{loader}", run_dir / "esp")
-    shutil.copy2(firmware()[0], run_dir / "OVMF_CODE.fd")
+    shutil.copy2(rsb.SECBOOT_CODE if enforcing else firmware()[0], run_dir / "OVMF_CODE.fd")
+    if enforcing:
+        loader_file = run_dir / "esp/EFI/BOOT/BOOTX64.EFI"
+        rsb.make_loader("signed", loader_file, run_dir, env)
+        (run_dir / "BOOTX64.EFI").replace(loader_file)
     if enrollment is not None:
         (run_dir / "esp/ENROLL").write_bytes(enrollment)
     if cut is not None:
         (run_dir / "esp/CUT").write_text(cut)
     args = ru.qemu_command(qemu, run_dir, state_dir)
+    if enforcing:
+        args = rsb.secure_boot_args(args, qemu_machine())
     if store is not None:
         matches = [i for i in range(1, len(args)) if args[i - 1] == "-drive" and "id=store" in args[i].split(",")]
         ids = [part for part in store.split(",") if part.startswith("id=")]
         if len(matches) != 1 or ids != ["id=store"] or "if=none" not in store.split(","):
             raise ValueError("a store override requires exactly one id=store drive")
         args[matches[0]] = store
+    if medium:
+        # The firmware starts from the medium itself.
+        at = next(i for i, arg in enumerate(args) if "file=fat:" in arg)
+        del args[at - 1:at + 1]
+        args = [f"{arg},bootindex=0" if "drive=store" in arg else arg for arg in args]
     if rng:
         # A fixed slot, so that the boot disk stays where the seed boot found it (OVMF 2024.02 tries its shell first).
         args += ["-object", "rng-random,id=rng0,filename=/dev/urandom",
@@ -477,13 +508,13 @@ def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, 
                 run_directory=run_dir.relative_to(ROOT).as_posix(), stdout=out, stderr=err)
 
 
-def seed(env, qemu, template) -> bytes:
+def seed(env, qemu, template, enforcing: bool = False) -> bytes:
     """Floor 1 from a real TEST-loader boot of slot A v1 (it raises the floor)."""
     state_dir = OUT / "state" / "seed"
     state_dir.mkdir(parents=True)
     pack(env, state_dir / "store.img", ("a",), "A")
     shutil.copy2(template, state_dir / "OVMF_VARS.fd")
-    result = boot("seed", "test", state_dir, qemu, env)
+    result = boot("seed", "test", state_dir, qemu, env, enforcing=enforcing)
     evaluate(SEED, True, result["stdout"], result["raw_qemu_exit"], result["timed_out"])
     variables = (state_dir / "OVMF_VARS.fd").read_bytes()
     if live_floor(variables) != 1:
@@ -504,6 +535,10 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
             place(store, *step[1:])
         else:
             ru.mutate(store, [step])
+    if case.get("medium"):
+        install_disk.write(state_dir / "medium.img", bytes(store), esp_image.build_image(OUT / f"esp-{case['loader']}"),
+                           install_disk.SIZE, medium=True)
+        store = (state_dir / "medium.img").read_bytes()
     (state_dir / "store.img").write_bytes(store)
     vars_path = state_dir / "OVMF_VARS.fd"
     if case["floor"] is None:
@@ -518,7 +553,7 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
         directory = run_tpm.fresh_state() if case["tpm"] else None
         if isinstance(case["tpm"], str):
             tpm_seed.seed(*run_tpm.swtpm(), directory, case["tpm"])
-        options = dict(rng=case.get("rng", False))
+        options = dict(rng=case.get("rng", False), medium=case.get("medium", False), enforcing=name == ENFORCING)
         if "enroll" in case:
             options["enrollment"] = enroll(env, state_dir, case["enroll"], directory)
         if case["tpm"]:
@@ -538,6 +573,10 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
             raise ValueError("the slot store changed")
         if floor_records(vars_after) != floor_records(vars_before):
             raise ValueError("the floor variable changed")
+        if "BOOT:FAIL:SECURE_BOOT" in case["lines"]:
+            for written in REQUEST_NAMES:
+                if floor_records(vars_after, written) != floor_records(vars_before, written):
+                    raise ValueError("a refused start changed a variable of the loader")
         if live_floor(vars_after) != case["floor"]:
             raise ValueError(f"live floor {live_floor(vars_after)}, expected {case['floor']}")
         if case["tpm"] and report["tpm_after"] != report["tpm_before"]:
@@ -684,7 +723,9 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--case", action="append", choices=sorted(CASES | CHAINS), help="default: every case and chain")
+    parser.add_argument("--case", action="append", choices=sorted((CASES | CHAINS).keys() - {ENFORCING}),
+                        help="default: every case and chain")
+    parser.add_argument("--enforcing", action="store_true", help=f"only {ENFORCING}, on firmware that enforces Secure Boot")
     parser.add_argument("--jobs", type=int, default=4, help="virtual machines at the same time")
     args = parser.parse_args()
     if not OUT.is_relative_to(ROOT):
@@ -694,16 +735,17 @@ def main() -> int:
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
         raise RuntimeError("qemu-system-x86_64 not found")
-    template = firmware()[1]
+    template = rsb.SNAKEOIL_VARS if args.enforcing else firmware()[1]
     if floor_records(template.read_bytes()):
         raise ValueError("the OVMF variable template already holds a floor")
     results, restore_error = [], None
     try:
         prepare(env)
-        seeded = seed(env, qemu, template)
+        seeded = seed(env, qemu, template, args.enforcing)
         with ThreadPoolExecutor(args.jobs) as pool:
             results = list(pool.map(lambda name: (run_case if name in CASES else run_chain)(
-                name, env, qemu, template, seeded, frozen), args.case or [*CASES, *CHAINS]))
+                name, env, qemu, template, seeded, frozen), [ENFORCING] if args.enforcing else
+                args.case or [name for name in (*CASES, *CHAINS) if name != ENFORCING]))
     finally:
         from build import build
         try:

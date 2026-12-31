@@ -50,7 +50,7 @@ class SeedPreparation(unittest.TestCase):
             esp.mkdir()
 
             def build(loader, feature, label):
-                (esp / "loader").write_text(loader)
+                (esp / "loader").write_text(loader + " TEST:LOADER_ANCHORS")
                 kernel.write_text(feature or loader)
                 return {"loader_feature": loader}
 
@@ -67,7 +67,7 @@ class SeedPreparation(unittest.TestCase):
                 self.assertEqual(compile_image.call_count, len(runner.LOADERS) + 1)
                 self.assertEqual((out / "k2.elf").read_text(), "test-panic")
                 self.assertEqual((out / "k1.elf").read_text(), "enroll-file-test")
-                self.assertEqual((out / "esp-test/loader").read_text(), "signed-boot-test")
+                self.assertEqual((out / "esp-test/loader").read_text(), "signed-boot-test TEST:LOADER_ANCHORS")
                 self.assertEqual((out / "r3.bin").stat().st_size, 64)
                 needed = {p: (out / p).read_bytes() for p in ("k1.elf", "m1.bin", "esp-test/loader")}
                 compile_image.reset_mock()
