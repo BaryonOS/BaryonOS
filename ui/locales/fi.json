@@ -3189,12 +3189,12 @@
    "status": "ai-verified"
   },
   "trial_notice": {
-   "text": "Kokeilu: suojaamaton, ei omia tiedostoja",
+   "text": "Testi: suojaamaton, ei omia tiedostoja",
    "source": "b4633f0d",
    "status": "ai-verified"
   },
   "trial_notice_short": {
-   "text": "Kokeilu: riski",
+   "text": "Testi: suojaton",
    "source": "339355b3",
    "status": "ai-verified"
   },

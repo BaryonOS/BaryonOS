@@ -3189,12 +3189,12 @@
    "status": "ai-verified"
   },
   "trial_notice": {
-   "text": "Proba: nezaštićeno, bez vlastitih datoteka",
+   "text": "Test: nezaštićeno, bez vlastitih datoteka",
    "source": "b4633f0d",
    "status": "ai-verified"
   },
   "trial_notice_short": {
-   "text": "Proba: rizik",
+   "text": "Test: nesigurno",
    "source": "339355b3",
    "status": "ai-verified"
   },

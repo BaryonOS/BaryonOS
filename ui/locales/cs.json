@@ -3189,12 +3189,12 @@
    "status": "ai-verified"
   },
   "trial_notice": {
-   "text": "Zkouška: nechráněno, žádné vlastní soubory",
+   "text": "Test: nechráněno, žádné vlastní soubory",
    "source": "b4633f0d",
    "status": "ai-verified"
   },
   "trial_notice_short": {
-   "text": "Zkouška: riziko",
+   "text": "Test: nechrání",
    "source": "339355b3",
    "status": "ai-verified"
   },

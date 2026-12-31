@@ -3189,12 +3189,12 @@
    "status": "ai-verified"
   },
   "trial_notice": {
-   "text": "Prueba: sin protección, sin archivos propios",
+   "text": "Test: sin protección, sin archivos propios",
    "source": "b4633f0d",
    "status": "ai-verified"
   },
   "trial_notice_short": {
-   "text": "Prueba: riesgo",
+   "text": "Test: no seguro",
    "source": "339355b3",
    "status": "ai-verified"
   },
