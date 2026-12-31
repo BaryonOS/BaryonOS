@@ -62,9 +62,10 @@ class HeldTests(unittest.TestCase):
         return "\n".join(lines)
 
     def test_every_use_of_the_controller_after_the_loader_is_found(self):
-        firmware, signed = "pci_nvme_admin_cmd cid 1", layouts.desktop.SIGNED
+        firmware, handoff = "pci_nvme_admin_cmd cid 1", layouts.HANDOFF
         # The interrupt register of the serial port is no output, and another device may be used.
-        good = (firmware, "serial_write write addr 0x01 val 0x41", "serial_write [0x01] <- 0x41", signed,
+        good = (firmware, "serial_write write addr 0x01 val 0x41", "serial_write [0x01] <- 0x41", layouts.desktop.SIGNED,
+                "pci_nvme_io_cmd cid 1", handoff,  # The firmware can still flush while the loader works.
                 "pci_cfg_write virtio-rng-pci 00:06.0 @0x4 <- 0x2")
         for output in self.OUTPUT:
             layouts.untouched(self.trace(*good, output=output))
@@ -74,7 +75,7 @@ class HeldTests(unittest.TestCase):
                       "pci_nvme_mmio_write addr 0x14 data 0x0 size 4", "pci_nvme_io_cmd cid 1"):
             with self.assertRaises(ValueError):
                 layouts.untouched(self.trace(*good, event))
-        for broken in ((signed,), (firmware,), (firmware, signed[:-1])):  # A trace that saw too little proves nothing.
+        for broken in ((handoff,), (firmware,), (firmware, handoff[:-1])):  # A trace that saw too little proves nothing.
             with self.assertRaises(ValueError):
                 layouts.untouched(self.trace(*broken))
 

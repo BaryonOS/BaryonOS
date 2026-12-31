@@ -218,16 +218,19 @@ def physical() -> list[str]:
             *(word for event in TRACED for word in ("-trace", event))]
 
 
+HANDOFF = b"BOOT:EBS_OK\n"
+
+
 def untouched(trace: str) -> None:
-    """The firmware used the controller. From the moment that the loader accepted the kernel, nobody did."""
+    """The firmware used the controller, until the loader ended its services. After that nobody did."""
     printed, seen = bytearray(), {"before": 0, "after": 0}
     for line in trace.splitlines():
         # QEMU 8 writes "write addr 0x00 val 0x41" and QEMU 11 "[0x00] <- 0x41".
         if byte := re.search(r"serial_write (?:write addr |\[)0x0+(?: val|\] <-) 0x([0-9a-f]+)", line):
             printed.append(int(byte[1], 16))
         elif "pci_nvme_" in line or re.search(r"pci_cfg_write nvme\b", line):
-            seen["after" if desktop.SIGNED in printed else "before"] += 1
-    if desktop.SIGNED not in printed or not seen["before"] or seen["after"]:
+            seen["after" if HANDOFF in printed else "before"] += 1
+    if HANDOFF not in printed or not seen["before"] or seen["after"]:
         raise ValueError(f"the controller was used on a machine that is held: {seen}")
 
 
