@@ -679,7 +679,8 @@ during lockout and the PolicyAuthorize chain with a host-hashed aHash (B:
 ### Salted session codecs (REL-05 step S3b)
 
 `CreateEk` recreates the ECC P-384 endorsement key (template H-3 of the TCG EK
-Credential Profile 2.5), or that of RSA-2048 (template L-1), and returns its public area, which
+Credential Profile 2.5), that of P-384 with SHA-256 (template L-2 with this curve) or that of
+RSA-2048 (template L-1), and returns its public area, which
 must match the template. `StoreEk` keeps the RSA key at one of two fixed places and `ReadEk` reads it there. `StartSaltedSession` starts an unbound HMAC
 session salted to that key, SHA-256, without parameter encryption, and
 `FlushSalted` ends it. `encode_audited` encodes `PCR_Read` of one PCR,
@@ -699,7 +700,8 @@ keys are in `crates/tpm-session`
 `NOS_SWTPM` names another software TPM for the trials. A TPM without P-384 needs swtpm and
 libtpms 0.10 with a custom profile, and a libtpms in which `src/tpm2/RuntimeAlgorithm.c` lets
 P-384 and SHA-384 be left out. The hosted checks use the packaged one, which has them; there
-the installer, the first start and `sign_in_swtpm rsa` cover the RSA key.
+the installer, the first start and `sign_in_swtpm rsa` cover the RSA key, and the first start and
+`sign_in_swtpm sha256` that of P-384 with SHA-256.
 
 ## Rollback, boot, updates and privacy
 

@@ -14,7 +14,7 @@
 use crate::codec::{
     self, Auth, Command, EkHandle, EkKind, EkPlace, Error, HmacSession, Keyed, Name, NvIndex,
     ObjectHandle, Password, PolicySession, Request, Response, VerifiedTicket, AUDIT_SESSION,
-    CONTINUE, DECRYPT, DIGEST, EAO_PUBLIC, EK_MODULUS, EK_POINT, ENCRYPT, MAX_PRIVATE,
+    CONTINUE, DECRYPT, DIGEST, EAO_PUBLIC, EK_CURVE, EK_MODULUS, EK_POINT, ENCRYPT, MAX_PRIVATE,
     MAX_RESPONSE, MAX_SEALED, PAK_PUBLIC, SEALED_PUBLIC,
 };
 use core::ops::Range;
@@ -607,8 +607,10 @@ pub struct Exchange {
     /// The answer to the last question, as long as its command may be sent
     /// again. All zero in a command that is only shown.
     given: Option<Zeroizing<[u8; ANSWER_MAX]>>,
+    /// The kind of the endorsement key.
+    kind: EkKind,
     /// The digest of the enrolled RSA endorsement key, which the TPM has stored, and where it
-    /// is looked for. Without it the P-384 key is made in each exchange.
+    /// is looked for. Without it a P-384 key is made in each exchange.
     stored: Option<([u8; DIGEST], EkPlace)>,
     /// What the session starts from, before the first nonce in the first answer.
     salt: [u8; EK_MODULUS],
@@ -646,6 +648,7 @@ impl Exchange {
             keyed: false,
             number: 0,
             given: None,
+            kind: EkKind::P384,
             stored: None,
             salt: [0; EK_MODULUS],
             heard: Zeroizing::new([0; MAX_RESPONSE]),
@@ -665,10 +668,16 @@ impl Exchange {
     pub fn keyed(op: Op, name: &[u8]) -> Self {
         let digest = name
             .strip_prefix(&codec::ALG_SHA256.to_be_bytes())
-            .and_then(|rest| rest.first_chunk());
+            .and_then(|rest| rest.split_first_chunk());
+        let (kind, stored) = match digest {
+            None => (EkKind::P384, None),
+            Some((_, [EK_CURVE, ..])) => (EkKind::P384Sha256, None),
+            Some((digest, _)) => (EkKind::Rsa2048, Some((*digest, EkPlace::Common))),
+        };
         Self {
             keyed: true,
-            stored: digest.map(|digest| (*digest, EkPlace::Common)),
+            kind,
+            stored,
             number: number(),
             ..Self::new(op)
         }
@@ -1203,7 +1212,7 @@ impl Exchange {
             },
             Do::Ek => match self.stored {
                 Some((_, place)) => Request::ReadEk { place },
-                None => Request::CreateEk { kind: EkKind::P384 },
+                None => Request::CreateEk { kind: self.kind },
             },
             Do::Start => Request::StartKeyedSession {
                 key: match self.stored {

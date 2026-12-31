@@ -26,8 +26,8 @@ pub struct Pending {
 pub struct Registered {
     pub token: TokenHash,
     pub minimum: u64,
-    /// Name of the endorsement key (`nameAlg ‖ digest`): of P-384 with SHA-384, or of
-    /// RSA-2048 with SHA-256 and zeros behind it.
+    /// Name of the endorsement key (`nameAlg ‖ digest`): of P-384 with SHA-384 or
+    /// SHA-256, or of RSA-2048. Behind a SHA-256 come 1 for P-384 or 0, and 15 zeros.
     pub ek_name: [u8; EK_NAME_LEN],
 }
 
@@ -62,12 +62,18 @@ impl Registered {
     const MAGIC: [u8; 8] = *b"BOSREG02";
     /// The record of an RSA-2048 key, which a release from before that key refuses.
     const MAGIC_RSA: [u8; 8] = *b"BOSREG03";
+    /// The record of a P-384 key with SHA-256.
+    const MAGIC_SHA256: [u8; 8] = *b"BOSREG04";
 
     /// The record for this kind of key, `None` for anything else.
     fn magic(name: &[u8; EK_NAME_LEN]) -> Option<[u8; 8]> {
         match name {
             [0, 0x0c, ..] => Some(Self::MAGIC),
-            [0, 0x0b, rest @ ..] if rest[32..] == [0; 16] => Some(Self::MAGIC_RSA),
+            [0, 0x0b, rest @ ..] if rest[33..] == [0; 15] => match rest[32] {
+                0 => Some(Self::MAGIC_RSA),
+                1 => Some(Self::MAGIC_SHA256),
+                _ => None,
+            },
             _ => None,
         }
     }
@@ -194,7 +200,7 @@ pub enum Refusal {
     /// The TPM does not make or prove its endorsement key, as with an endorsement
     /// password. The first start needs that.
     TpmKey = 10,
-    /// The TPM can make neither kind of that key, or it hides that it has P-384.
+    /// The TPM can make no kind of that key, or it hides that it has P-384.
     TpmOld = 11,
     /// The TPM is locked out, or [`Limits::hold`] is false for it.
     TpmLimits = 12,
@@ -524,7 +530,18 @@ mod tests {
             (&record[..8], &REGISTERED.encode()[..8]),
             (&b"BOSREG03"[..], &b"BOSREG02"[..])
         );
-        for (mut record, magic) in [(record, b"BOSREG02"), (REGISTERED.encode(), b"BOSREG03")] {
+        // The mark behind the 32 bytes says that it is a P-384 key.
+        let mut curve = rsa;
+        curve.ek_name[34] = 1;
+        assert_eq!(curve.encode()[..8], *b"BOSREG04");
+        assert_eq!(Registered::decode(&curve.encode()), Some(curve));
+        curve.ek_name[34] = 2;
+        assert_eq!(Registered::decode(&curve.encode()), None);
+        for (mut record, magic) in [
+            (record, b"BOSREG02"),
+            (record, b"BOSREG04"),
+            (REGISTERED.encode(), b"BOSREG03"),
+        ] {
             record[..8].copy_from_slice(magic);
             assert_eq!(Registered::decode(&record), None);
         }

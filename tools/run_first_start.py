@@ -164,13 +164,15 @@ LATER = {
     "older-key": (NORMAL, 33),
     # Another system took the RSA key out of the TPM.
     "older-key-gone": (NORMAL, 33),
+    # The same for a registration from when the TPM had P-384 without SHA-384.
+    "sha256-key": (NORMAL, 33),
     "tpm-off": (("BOOT:TPM:ABSENT:ENROLLED", *NORMAL), 33),
     "registered-lost": (("BOOT:FAIL:TPM_UNENROLLED", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), 33),
 }
 RECOVERY = {"recovery-old": (1, 1), "recovery-floor-2": (2, 2),
             "recovery-floor-3": (3, 3), "recovery-below-3": (3, 2)}
 CONFIRM = ("recovery-cut-before-confirm", "recovery-cut-in-confirm", "recovery-cut-after-confirm")
-CASES = [*RECOVERY, "new", "marked", "taken-probe", *(f"cut-{n}" for n in range(1, WRITES + 1)), "lost",
+CASES = [*RECOVERY, "new", "no-sha384", "marked", "taken-probe", *(f"cut-{n}" for n in range(1, WRITES + 1)), "lost",
          "recovery-read-manifest", "recovery-read-image", *CONFIRM, "full-store", "no-pending", "enroll-file", *STOPS, *LATER]
 
 
@@ -369,6 +371,10 @@ def run(name: str, computer: Computer) -> None:
     if name == "taken-probe":
         # Only a medium uses that number for a moment: the first start goes on and leaves the index there.
         tpm_seed.seed(*run_tpm.swtpm(), computer.tpm, "probe-taken")
+    if name == "no-sha384":
+        # The loader takes the P-384 key with SHA-256.
+        computer.ek = tpm_seed.sha256_curve(*run_tpm.swtpm(), computer.tpm)
+        computer.between = run_tpm.OlderTpm("sha384")
     computer.pose(pending(minimum=computer.minimum, marked=int(name == "marked")), REQUEST)
     if name in ("recovery-read-manifest", "recovery-read-image"):
         computer.start(37, "BOOT:CUT", loader="cut", cut=";P", recovery="whole")
@@ -433,6 +439,9 @@ def run(name: str, computer: Computer) -> None:
             computer.tpm = None
         elif name == "registered-lost":
             computer.pose(ik.record(rpb.FLOOR_NAME, struct.pack("<Q", 1)), REQUEST)
+        elif name == "sha256-key":
+            ek = tpm_seed.sha256_curve(*run_tpm.swtpm(), computer.tpm)
+            computer.pose(ik.record(rpb.FLOOR_NAME, struct.pack("<Q", 1)) + known(ek), REQUEST)
         elif name.startswith("older-key"):
             ek, _ = tpm_seed.rsa_ek(*run_tpm.swtpm(), computer.tpm)
             computer.pose(ik.record(rpb.FLOOR_NAME, struct.pack("<Q", 1)) + known(ek), REQUEST)

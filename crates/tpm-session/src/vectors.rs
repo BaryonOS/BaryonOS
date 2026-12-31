@@ -63,6 +63,22 @@ fn the_salt_and_the_ephemeral_point() {
     );
 }
 
+/// The value comes from OpenSSL (ECDH) and Python (SHA-256), which also give the value above
+/// with SHA-384.
+#[test]
+fn the_salt_for_a_key_with_sha256() {
+    let mut area = [0; 154];
+    area[..54].copy_from_slice(&hex::<54>("0023000b000300b20020837197674484b3f81a90cc8d46a5d724fd52d76e06520b64f2a1da1b331469aa000600800043001000040010"));
+    area[54..].copy_from_slice(&ek().area()[70..]);
+    let ek = EkPublic::new(&area).unwrap();
+    let (salt, _) = salt::<()>(SECRET.into(), &ek, &ek_name(&ek)).unwrap();
+    assert_eq!(salt.length, 32);
+    assert_eq!(
+        salt.value[..32],
+        hex::<32>("bcb15320fe9043902447c55fa7b43d0bb2bd541bf6b57e03a1684840f78bc993")
+    );
+}
+
 #[test]
 fn a_salt_goes_only_to_the_enrolled_key() {
     for at in 0..50 {

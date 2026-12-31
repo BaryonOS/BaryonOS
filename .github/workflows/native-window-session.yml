@@ -1043,8 +1043,8 @@ jobs:
           mkdir -p "$CI_EVIDENCE_DIR"
           SWTPM=$(command -v swtpm) cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --test auth_service -- --ignored \
             2>&1 | tee "$CI_EVIDENCE_DIR/sign-in-tpm.txt"
-          # Every TPM operation of sign-in in sealed sessions, for both kinds of endorsement key.
-          for kind in keyed rsa; do
+          # Every TPM operation of sign-in in sealed sessions, for each kind of endorsement key.
+          for kind in keyed sha256 rsa; do
             mkdir -p "$RUNNER_TEMP/sign-in-$kind"
             cargo +1.101.0 run --offline --locked --release -p auth-core --example sign_in_swtpm -- "$(command -v swtpm)" "$RUNNER_TEMP/sign-in-$kind" "$kind" \
               2>&1 | tee -a "$CI_EVIDENCE_DIR/sign-in-tpm.txt"

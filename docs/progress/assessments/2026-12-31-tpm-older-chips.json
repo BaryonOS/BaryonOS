@@ -2,8 +2,8 @@
   "date": "2026-12-31",
   "source_commit": "3a922606115df0b238a42abcaafed5ee1a254ddd",
   "branch": "claude/project-thread-fo2z1m",
-  "task": "tpm: RSA-2048 endorsement key for a TPM 2.0 without P-384 (#2399)",
+  "task": "tpm: endorsement keys for a TPM 2.0 without SHA-384 or P-384 (#2399)",
   "assessment_basis": "parent_commit",
   "previous_score": 49,
-  "summary": "A computer whose TPM has no P-384 can be installed and used with an RSA-2048 endorsement key that is checked and kept in the TPM. All runs used a software TPM; no physical TPM made or used the key. No criterion changes."
+  "summary": "A computer whose TPM has no P-384 can be installed and used with an RSA-2048 endorsement key that is checked and kept in the TPM. One with P-384 but without SHA-384 uses P-384 with SHA-256. All runs used a software TPM; no physical TPM made or used either key. No criterion changes."
 }

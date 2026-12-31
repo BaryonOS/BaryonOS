@@ -49,18 +49,20 @@ curves.
       because the registration of a computer holds its name. It is in place
       (ADR-B03-TPM-IDENTITY-20261222, amendment). The TPM profile for PCs requires P-384
       since version 1.04 ([T2]). NIST accepts it through 2028 and disallows it after 2032.
-      A TPM without P-384 gets a key of RSA-2048 (same ADR, second amendment). NIST gives both
-      the same dates.
+      A TPM without SHA-384 gets the same curve with SHA-256, and one without P-384 a key of
+      RSA-2048 (same ADR, second amendment). NIST gives P-384 and RSA-2048 the same dates.
    3. An endorsement key on ML-KEM. Version 185 of the TPM library defines it ([T3]). The
       profile for PCs of [T2] does not ask for it. No TPM with it has been tested here. Only
       this step also covers a quantum computer.
 6. **The floor is TPM 2.0 that passes the checks of the installer.** Every computer gets the
    strongest of these that its TPM has. The registration fixes it, and nothing lowers it later.
+   Someone on the connection can make class A into A2 at the registration, which is no weaker
+   against a break of the curve, but not either of them into B.
 
    | Class | Endorsement key | State |
    |---|---|---|
    | A | P-384 with SHA-384 | Supported |
-   | A2 | P-384 with SHA-256 | Refused until it is built; never put in class B |
+   | A2 | P-384 with SHA-256 | Supported |
    | B | RSA-2048 | Supported, with the advice to choose a long password |
    | None | TPM 1.2 or no TPM, a key that can be broken, unsafe limits on wrong attempts | Refused, with the reason |
 

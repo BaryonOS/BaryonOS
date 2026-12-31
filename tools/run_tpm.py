@@ -488,22 +488,28 @@ def exposed(log: str) -> list[str]:
 
 class OlderTpm(BadRandom):
     """Someone between the computer and its TPM says that it has no P-384 (`hidden`), so that the loader takes the
-    RSA key, and also gives that key a modulus that can be factored (`weak`)."""
-    KINDS = ("hidden", "weak")
+    RSA key, and also gives that key a modulus that can be factored (`weak`). Or a TPM that has no SHA-384
+    (`sha384`)."""
+    KINDS = ("hidden", "weak", "sha384")
     MODULUS = bytes.fromhex((ROOT / "crates/tpm-session/tests/rsa.txt").read_text().split()[2])
 
     def request(self, data: bytes) -> bytes:
-        self.asked = data[35:37] if data[6:10] == (0x131).to_bytes(4) else None
-        return data
+        self.asked = data[35:39] if data[6:10] == (0x131).to_bytes(4) else None
+        # An unknown hash: the TPM must not make and keep a key of which the computer never hears.
+        return data[:37] + b"\xff\xff" + data[39:] if self.refused() else data
+
+    def refused(self) -> bool:
+        kind = self.asked or b""
+        return kind[:2] == b"\0\x23" and (self.kind != "sha384" or kind[2:] == b"\0\x0c")
 
     def answer(self, data: bytes) -> bytes:
-        asked, self.asked = self.asked, None
-        if asked == b"\x00\x23":
+        kind, refused, self.asked = (self.asked or b"")[:2], self.refused(), None
+        if refused:
             self.spoiled += 1
             return bytes.fromhex("80010000000a000002e6")  # TPM_RC_CURVE for the template
         # Handle, parameterSize, and the public area up to its modulus.
         start = 14 + 4 + 2 + 58
-        if asked == b"\x00\x01" and self.kind == "weak" and data[6:10] == bytes(4):
+        if kind == b"\x00\x01" and self.kind == "weak" and data[6:10] == bytes(4):
             self.good += 1
             return data[:start] + self.MODULUS + data[start + 256:]
         return data

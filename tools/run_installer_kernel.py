@@ -316,7 +316,7 @@ def pending(token: bytes = HASH, unfinished: int = 0) -> bytes:
 
 
 def registered(token: bytes = HASH, minimum: int = 2, name: bytes = b"\0\x0c" + bytes(range(48))) -> bytes:
-    kind = b"BOSREG03" if name[1] == 0x0B else b"BOSREG02"
+    kind = b"BOSREG02" if name[1] == 0x0C else b"BOSREG04" if name[34] else b"BOSREG03"
     return struct.pack("<8s32sQ50s6x", kind, token, minimum, name)
 
 

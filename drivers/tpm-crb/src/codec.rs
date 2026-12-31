@@ -83,8 +83,19 @@ const EK_RSA_HEAD: [u8; 58] = [
     0x0b, 0x64, 0xf2, 0xa1, 0xda, 0x1b, 0x33, 0x14, 0x69, 0xaa, 0x00, 0x06, 0x00, 0x80, 0x00, 0x43,
     0x00, 0x10, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00,
 ];
+/// For a TPM with P-384 and without SHA-384: template L-2 of the same profile (B.3.4, SHA-256,
+/// PolicyA, AES-128-CFB) with P-384 as its curve. The session encrypts by itself, so nothing
+/// is encrypted with the AES of this key. The unique field follows as two empty coordinates.
+const EK_SHA256_HEAD: [u8; 54] = [
+    0x00, 0x23, 0x00, 0x0b, 0x00, 0x03, 0x00, 0xb2, 0x00, 0x20, 0x83, 0x71, 0x97, 0x67, 0x44, 0x84,
+    0xb3, 0xf8, 0x1a, 0x90, 0xcc, 0x8d, 0x46, 0xa5, 0xd7, 0x24, 0xfd, 0x52, 0xd7, 0x6e, 0x06, 0x52,
+    0x0b, 0x64, 0xf2, 0xa1, 0xda, 0x1b, 0x33, 0x14, 0x69, 0xaa, 0x00, 0x06, 0x00, 0x80, 0x00, 0x43,
+    0x00, 0x10, 0x00, 0x04, 0x00, 0x10,
+];
 /// A coordinate of the P-384 endorsement key, and the length of its SHA-384.
 pub const EK_COORDINATE: usize = 48;
+/// What follows a SHA-256 in the stored Name of a P-384 key. After that of an RSA key it is 0.
+pub const EK_CURVE: u8 = 1;
 /// The modulus of the RSA endorsement key.
 pub const EK_MODULUS: usize = 256;
 /// `TPMT_PUBLIC` of the P-384 endorsement key.
@@ -97,29 +108,51 @@ pub const EK_POINT: usize = 2 * (2 + EK_COORDINATE);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EkKind {
     P384,
+    /// Only for a TPM with P-384 and without SHA-384.
+    P384Sha256,
     /// Only for a TPM without P-384.
     Rsa2048,
 }
-/// Public area of an endorsement key of one of the two templates.
+/// Public area of an endorsement key of one of the templates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EkPublic {
     kind: EkKind,
     bytes: [u8; EK_RSA_PUBLIC],
 }
+impl EkKind {
+    /// The template up to its unique field.
+    const fn head(self) -> &'static [u8] {
+        match self {
+            Self::P384 => &EK_HEAD,
+            Self::P384Sha256 => &EK_SHA256_HEAD,
+            Self::Rsa2048 => &EK_RSA_HEAD,
+        }
+    }
+    /// The unique field of the template: empty coordinates, or a modulus of zeros.
+    const fn blank(self) -> usize {
+        match self {
+            Self::P384 | Self::P384Sha256 => 4,
+            Self::Rsa2048 => EK_MODULUS,
+        }
+    }
+}
 impl EkPublic {
     /// Refuses every area that is not exactly one of the templates with a key in it.
     pub fn new(area: &[u8]) -> Result<Self, Error> {
-        let kind = if area.len() == EK_PUBLIC
-            && area.starts_with(&EK_HEAD)
-            && u16at(area, 70) == EK_COORDINATE as u16
-            && u16at(area, 120) == EK_COORDINATE as u16
-        {
-            EkKind::P384
-        } else if area.len() == EK_RSA_PUBLIC && area.starts_with(&EK_RSA_HEAD) {
-            EkKind::Rsa2048
-        } else {
-            return Err(Error::Protocol);
-        };
+        let kind = [EkKind::P384, EkKind::P384Sha256, EkKind::Rsa2048]
+            .into_iter()
+            .find(|kind| {
+                area.strip_prefix(kind.head())
+                    .is_some_and(|key| match kind {
+                        EkKind::Rsa2048 => key.len() == EK_MODULUS,
+                        _ => {
+                            key.len() == EK_POINT
+                                && u16at(key, 0) == EK_COORDINATE as u16
+                                && u16at(key, EK_POINT / 2) == EK_COORDINATE as u16
+                        }
+                    })
+            })
+            .ok_or(Error::Protocol)?;
         let mut bytes = [0; EK_RSA_PUBLIC];
         bytes[..area.len()].copy_from_slice(area);
         Ok(Self { kind, bytes })
@@ -128,14 +161,17 @@ impl EkPublic {
         self.kind
     }
     pub fn area(&self) -> &[u8] {
-        match self.kind {
-            EkKind::P384 => &self.bytes[..EK_PUBLIC],
-            EkKind::Rsa2048 => &self.bytes,
-        }
+        let key = match self.kind {
+            EkKind::Rsa2048 => EK_MODULUS,
+            _ => EK_POINT,
+        };
+        &self.bytes[..self.kind.head().len() + key]
     }
-    /// The coordinates of the P-384 key.
+    /// The coordinates of a P-384 key.
     pub fn point(&self) -> Option<(&[u8], &[u8])> {
-        (self.kind == EkKind::P384).then(|| (&self.bytes[72..120], &self.bytes[122..EK_PUBLIC]))
+        let (_, point) = self.area().split_last_chunk::<EK_POINT>()?;
+        let (x, y) = point.split_at(EK_POINT / 2);
+        (self.kind != EkKind::Rsa2048).then_some((&x[2..], &y[2..]))
     }
     /// The modulus of the RSA key, big endian.
     pub fn modulus(&self) -> Option<&[u8; EK_MODULUS]> {
@@ -1079,7 +1115,7 @@ impl<'a> Reader<'a> {
         }
     }
 }
-/// The contents of `encryptedSalt` for one of the two kinds of endorsement key.
+/// The contents of `encryptedSalt` for a point or an RSA key.
 fn check_salt(secret: &[u8]) -> Result<(), Error> {
     if [EK_POINT, EK_MODULUS].contains(&secret.len()) {
         Ok(())
@@ -1426,10 +1462,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
         }
         Request::PolicyGetDigest { .. } => (14, 0x189, Tail::None, Expectation::Digest, false),
         Request::CreateEk { kind } => (
-            41 + match kind {
-                EkKind::P384 => EK_HEAD.len() + 4,
-                EkKind::Rsa2048 => EK_RSA_PUBLIC,
-            },
+            41 + kind.head().len() + kind.blank(),
             0x131,
             Tail::Password,
             Expectation::Endorsement { kind: *kind },
@@ -1760,18 +1793,9 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.u32(RH_ENDORSEMENT);
             w.auth(Password(&[]));
             w.put(&[0, 4, 0, 0, 0, 0]);
-            match kind {
-                EkKind::P384 => {
-                    w.u16(EK_HEAD.len() as u16 + 4);
-                    w.put(&EK_HEAD);
-                    w.put(&[0; 4]);
-                }
-                EkKind::Rsa2048 => {
-                    w.u16(EK_RSA_PUBLIC as u16);
-                    w.put(&EK_RSA_HEAD);
-                    w.put(&[0; EK_MODULUS]);
-                }
-            }
+            w.u16((kind.head().len() + kind.blank()) as u16);
+            w.put(kind.head());
+            w.put(&[0; EK_MODULUS][..kind.blank()]);
             w.u16(0);
             w.u32(0);
         }
@@ -2251,7 +2275,7 @@ fn parameters(expect: Expectation, bytes: &[u8], body: &[u8]) -> Result<Response
             r.tpm2b()?;
             let hash = match kind {
                 EkKind::P384 => EK_COORDINATE,
-                EkKind::Rsa2048 => DIGEST,
+                EkKind::P384Sha256 | EkKind::Rsa2048 => DIGEST,
             };
             creation_tail(&mut r, hash, RH_ENDORSEMENT)?;
             r.tpm2b()?;

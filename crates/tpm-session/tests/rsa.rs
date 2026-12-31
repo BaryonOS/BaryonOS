@@ -2,7 +2,7 @@
 //! is never removed, and which key is refused. The TPM here only knows the few commands for
 //! that; `examples/exchange.rs` and `services/auth/examples/sign_in_swtpm.rs` use the key in
 //! sessions with swtpm.
-use nieuw_os_tpm_crb::codec::{EkPublic, MAX_RESPONSE};
+use nieuw_os_tpm_crb::codec::{EkKind, EkPublic, MAX_RESPONSE};
 use tpm_session::{ek_kind, ek_name, enrol, identify, EkName, Error, ENTROPY};
 
 const COMMON: u32 = 0x8101_0001;
@@ -31,6 +31,8 @@ struct Tpm {
     /// What it makes from the template.
     makes: Vec<u8>,
     p384: u32,
+    /// What it makes from the template of P-384 with SHA-256.
+    sha256: Option<Vec<u8>>,
     places: Vec<(u32, Vec<u8>)>,
     codes: Vec<u32>,
 }
@@ -39,6 +41,7 @@ impl Tpm {
         Self {
             makes: area(0),
             p384: 0x2e6, // TPM_RC_CURVE for the template
+            sha256: None,
             places: places
                 .iter()
                 .map(|(at, area)| (*at, area.to_vec()))
@@ -52,11 +55,17 @@ impl Tpm {
         let code = number(6);
         self.codes.push(code);
         let (tag, rc, body) = match code {
-            0x131 if command[36] == 0x23 => (1, self.p384, vec![]),
+            0x131 if command[36] == 0x23 && (command[38] == 0x0c || self.sha256.is_none()) => {
+                (1, self.p384, vec![])
+            }
             0x131 => {
+                let made = match &self.sha256 {
+                    Some(area) if command[36] == 0x23 => area,
+                    _ => &self.makes,
+                };
                 let creation = [&[0x80, 0x21, 0x40, 0, 0, 0x0b][..], &sized(&[1; 32])].concat();
                 let parts = [
-                    sized(&self.makes),
+                    sized(made),
                     sized(&[]),
                     sized(&[2; 32]),
                     creation,
@@ -134,10 +143,7 @@ fn the_key_is_made_once_and_kept_where_nothing_else_is() {
         let mut tpm = Tpm::new(&before);
         let name = tpm.enrol().unwrap();
         assert_eq!(name, self::name(&own));
-        assert_eq!(
-            ek_kind(&name),
-            Some(nieuw_os_tpm_crb::codec::EkKind::Rsa2048)
-        );
+        assert_eq!(ek_kind(&name), Some(EkKind::Rsa2048));
         assert_eq!(tpm.at(), after);
         assert_eq!(tpm.codes.last(), Some(&0x165), "flushed");
         // A later start only reads it.
@@ -190,4 +196,33 @@ fn only_a_tpm_that_cannot_make_p384_gets_an_rsa_key() {
     let mut long = name(&area(0));
     long[49] = 1;
     assert_eq!(tpm.starts(&long), Err(Error::OtherKey));
+}
+
+#[test]
+fn p384_without_sha384_comes_before_rsa_and_has_its_own_name() {
+    let head = [
+        &area(0)[..42],
+        &[0, 6, 0, 0x80, 0, 0x43, 0, 0x10, 0, 4, 0, 0x10],
+    ]
+    .concat();
+    let coordinate = [&[0, 48][..], &[7; 48]].concat();
+    let mut curve = [&head[..], &coordinate, &coordinate].concat();
+    curve[1] = 0x23;
+    let mut tpm = Tpm::new(&[]);
+    tpm.p384 = 0x2c3; // TPM_RC_HASH for the template
+    tpm.sha256 = Some(curve.clone());
+    let name = tpm.enrol().unwrap();
+    assert_eq!(name, self::name(&curve));
+    assert_eq!(ek_kind(&name), Some(EkKind::P384Sha256));
+    assert_eq!((name[34], &name[35..]), (1, &[0; 15][..]));
+    assert_eq!(tpm.codes, [0x131, 0x131, 0x165]);
+    assert!(tpm.at().is_empty(), "made at each start");
+    // The mark says which kind it is, so a TPM that lost its curve gets no RSA session.
+    tpm.sha256 = None;
+    assert_eq!(tpm.starts(&name), Err(Error::NoTemplate));
+    for mark in [0, 2] {
+        let mut other = name;
+        other[34] = mark;
+        assert_ne!(ek_kind(&other), Some(EkKind::P384Sha256));
+    }
 }

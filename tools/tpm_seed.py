@@ -190,19 +190,25 @@ class Tpm:
                          b2(bytes(4)) + b2(template) + b2(b"") + struct.pack(">I", 0))
         return rc or r[20:20 + int.from_bytes(r[18:20])]
 
-    def rsa_ek_name(self):
-        """Name of the RSA-2048 endorsement key (template L-1 of the same profile)."""
+    def sha256_ek_name(self, curve):
+        """Name of the endorsement key with SHA-256: RSA-2048 (template L-1 of the same profile), or
+        P-384 with `curve` (L-2 with that curve). A TPM_RC when the TPM refuses the template."""
         def sha(*parts):
             return hashlib.sha256(b"".join(parts)).digest()
         policy = sha(sha(bytes(32), struct.pack(">II", CC["PolicySecret"], RH_ENDORSEMENT)))
-        template = (struct.pack(">HHI", 0x0001, 0x000B, 0x000300B2) + b2(policy)
-                    + struct.pack(">5HI", 0x0006, 128, 0x0043, 0x0010, 2048, 0) + b2(bytes(256)))
-        return struct.pack(">H", 0x000B) + sha(self.endorsement(template)) + bytes(16)
+        kind = (struct.pack(">3H", 0x0010, 0x0004, 0x0010) + b2(b"") * 2 if curve
+                else struct.pack(">HHI", 0x0010, 2048, 0) + b2(bytes(256)))
+        area = self.endorsement(struct.pack(">HHI", 0x0023 if curve else 0x0001, 0x000B, 0x000300B2)
+                                + b2(policy) + struct.pack(">3H", 0x0006, 128, 0x0043) + kind)
+        return area if isinstance(area, int) else struct.pack(">H", 0x000B) + sha(area) + bytes([curve]) + bytes(15)
+
+    def rsa_ek_name(self):
+        return self.sha256_ek_name(False)
 
     def ek_name(self):
         """Name of the ECC P-384 endorsement key (TCG EK Credential Profile 2.5, template H-3),
         computed here from the public area and the policy rules of B.6, apart from the Rust code.
-        Of a TPM that says that it has no such curve, the RSA one."""
+        Of a TPM that refuses it, the one with SHA-256, and else the RSA one."""
         def sha(*parts):
             return hashlib.sha384(b"".join(parts)).digest()
         zero = bytes(48)
@@ -215,7 +221,10 @@ class Tpm:
                     + struct.pack(">6H", 0x0006, 256, 0x0043, 0x0010, 0x0004, 0x0010) + b2(b"") * 2)
         area = self.endorsement(template)
         # A TPM_RC for parameter 2, which is the template.
-        return self.rsa_ek_name() if isinstance(area, int) and area & 0xFC0 == 0x2C0 else struct.pack(">H", 0x000C) + sha(area)
+        if isinstance(area, int) and area & 0xFC0 == 0x2C0:
+            name = self.sha256_ek_name(True)
+            return self.rsa_ek_name() if isinstance(name, int) and name & 0xFC0 == 0x2C0 else name
+        return struct.pack(">H", 0x000C) + sha(area)
 
 
 def squat(tpm):
@@ -587,6 +596,12 @@ def rsa_ek(binary, env, directory, remove=False):
         if remove:
             tpm.ok("EvictControl", struct.pack(">II", RH_OWNER, RSA_EK), password(), struct.pack(">I", RSA_EK))
         return name, kept
+
+
+def sha256_curve(binary, env, directory):
+    """The Name of the P-384 endorsement key with SHA-256, as of a TPM without SHA-384."""
+    with server(binary, env, directory) as tpm:
+        return tpm.sha256_ek_name(True)
 
 
 def older(binary, env, directory):

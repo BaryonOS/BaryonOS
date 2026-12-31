@@ -165,22 +165,28 @@ the text above says otherwise, this amendment applies.
 - **Limit.** The refusal carries no HMAC. Whoever controls the connection to a separate TPM
   chip can cause it, and gains only that the installation stops.
 
-**Second amendment of 31 December 2026: RSA-2048 for a TPM without P-384.** Source: the
+**Second amendment of 31 December 2026: two more kinds of key for an older TPM.** Source: the
 owner's requirement that Baryon OS also runs on older hardware with the strongest protection
 that it can give, and the decision note #2399. Where the text above says otherwise, this
 amendment applies.
 
 - **Which key.** A computer gets one endorsement key at its registration, and never another
   one after that. P-384 comes first. Only when the TPM refuses that template itself, the
-  installer and the first start take template L-1 of the same profile (B.3.3): RSA-2048, name
-  algorithm SHA-256 and AES-128-CFB for what the TPM stores.
+  installer and the first start try the next: P-384 with SHA-256, and after that RSA-2048,
+  template L-1 of the same profile (B.3.3) with name algorithm SHA-256 and AES-128-CFB.
+- **P-384 with SHA-256** is for a TPM with that curve and without SHA-384. The profile has no
+  template for it. It is L-2 (B.3.4) with P-384 in the place of P-256 and an empty unique field, as in H-3.
+  The salt comes from KDFe with SHA-256 and has 32 bytes. The key is made at each start, as
+  that with SHA-384. Every session uses SHA-256 with each kind of key, so this kind has the
+  same strength against someone who breaks the curve. The loader therefore asks nothing more when
+  someone on the connection causes the refusal of SHA-384.
 - **No choice for an attacker.** The refusal has no HMAC, so someone on the connection can cause
   it. The loader therefore asks for the curve P-384 again inside the session that proved the
   RSA key. When the TPM has it, the registration stops with C7. A later start does not ask:
   new firmware with P-384 does not lock anybody out. The recorded Name alone says which kind of
   key it is; a later start never tries the other kind.
-- **P-384 without SHA-384** is refused with C7 as well, until that kind of key is supported.
-  Such a TPM is never given the RSA key.
+  A TPM with that curve is never given the RSA key: when it refuses both templates with P-384, the
+  registration stops with C7 too.
 - **The key stays in the TPM.** The TPM needs seconds to minutes for an RSA key, so the loader
   keeps it: at `0x81010001`, or at `0x8101b320` when something else is there. It removes and
   replaces nothing of somebody else; when both places are taken the installation stops with C4.
@@ -198,8 +204,9 @@ amendment applies.
   fixed at 65537, and the time does not depend on the secret.
 - **Item 5, entropy.** 96 bytes: 64 for the ephemeral secret of either kind, 32 for the nonce.
 - **`REGISTERED`.** An RSA key has its own record `BOSREG03`: 34 bytes of Name and 16 zeros in
-  the same place. `BOSREG02` stays the record of a P-384 key. Each refuses the Name of the
-  other. `ENROLL` format 2 stays for P-384 only.
+  the same place. P-384 with SHA-256 has `BOSREG04`: 34 bytes of Name, a byte 1 and 15 zeros. That
+  byte tells the two apart where only the Name is handed on. `BOSREG02` stays the record of P-384
+  with SHA-384. Each refuses the Name of the others. `ENROLL` format 2 stays for that last one only.
 - **What it protects.** RSA-2048 has about 112 bits of strength, P-384 about 192. Someone who recorded
   the connection to a separate chip, has the disk, and breaks that key can guess the password
   without the limit of the TPM. The page for a new password therefore advises a long one on

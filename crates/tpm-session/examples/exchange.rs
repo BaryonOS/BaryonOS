@@ -141,7 +141,7 @@ impl Principal<'_> {
             .ok_or("no first question")?
             .map_err(|e| format!("{e:?}"))?;
         // `ReadPublic` of a stored RSA key names no handle before it.
-        let at = if ek_kind(&self.ek) == Some(EkKind::P384) {
+        let at = if ek_kind(&self.ek) != Some(EkKind::Rsa2048) {
             18
         } else {
             10
@@ -354,7 +354,7 @@ fn enrol(
         // The weaker kind is only for a TPM that says in the session that it has no P-384.
         match session.strongest(&ek) {
             Err(Error::Hidden) if kind == EkKind::Rsa2048 && p384.is_ok() => Ok(true),
-            Ok(()) => Ok(kind == EkKind::P384 || p384.is_err()),
+            Ok(()) => Ok(kind != EkKind::Rsa2048 || p384.is_err()),
             other => other.map(|()| false),
         }
     });
@@ -569,7 +569,7 @@ fn all(binary: &str, dir: &Path, kind: EkKind) -> Result<(), String> {
         "another endorsement key",
         // A stored key with another Name is not even used by the kernel.
         got == Err(match kind {
-            EkKind::P384 => "OtherKey".into(),
+            EkKind::P384 | EkKind::P384Sha256 => "OtherKey".into(),
             EkKind::Rsa2048 => "no first question".into(),
         }),
         &got,
@@ -886,14 +886,18 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let dir = Path::new(dir);
-    let done = [(EkKind::P384, "p384"), (EkKind::Rsa2048, "rsa")]
-        .into_iter()
-        .try_for_each(|(kind, name)| {
-            println!("KEY {name}");
-            let dir = dir.join(name);
-            all(binary, &dir.join("all"), kind)?;
-            renewal(binary, &dir.join("renewal"), kind)
-        });
+    let done = [
+        (EkKind::P384, "p384"),
+        (EkKind::P384Sha256, "sha256"),
+        (EkKind::Rsa2048, "rsa"),
+    ]
+    .into_iter()
+    .try_for_each(|(kind, name)| {
+        println!("KEY {name}");
+        let dir = dir.join(name);
+        all(binary, &dir.join("all"), kind)?;
+        renewal(binary, &dir.join("renewal"), kind)
+    });
     match done {
         Ok(()) => {
             println!("EXCHANGE:PASS");

@@ -475,7 +475,10 @@ fn connect(s: &State, number: u64) -> Result<(), Error> {
         ),
         (
             OLDER_CHIP,
-            u64::from(crate::m2::endorsement().starts_with(&[0, 0x0b])),
+            // RSA: SHA-256, and no mark of a P-384 key behind it.
+            u64::from(
+                matches!(crate::m2::endorsement(), [0, 0x0b, rest @ ..] if rest.get(32..) == Some(&[0; 16])),
+            ),
         ),
         (FROM_SCREEN, from_screen),
         (FROM_INIT, from_init),

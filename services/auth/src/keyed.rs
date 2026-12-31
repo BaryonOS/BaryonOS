@@ -127,7 +127,7 @@ fn talk(
     // The Name also says which kind of key it is, so the answer of the TPM chooses nothing.
     let enrolled = look.name().try_into().map_err(|_| Stop::Distrust)?;
     let at = match ek_kind(enrolled).ok_or(Stop::Distrust)? {
-        EkKind::P384 => 18,
+        EkKind::P384 | EkKind::P384Sha256 => 18,
         // The TPM has it stored, so no new handle comes first.
         EkKind::Rsa2048 => 10,
     };

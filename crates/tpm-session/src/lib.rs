@@ -20,8 +20,8 @@ use hmac::{Hmac, KeyInit, Mac};
 use nieuw_os_tpm_crb::codec::{
     self, encode, encode_audited, AuditedRead, EkHandle, EkKind, EkPlace, EkPublic, Error as Codec,
     HmacSession, NvIndex, NvPublicArea, ObjectHandle, Request, Response, Trailer, AUDIT_EXCLUSIVE,
-    AUDIT_SESSION, DECRYPT, DIGEST, EK_COORDINATE, EK_MODULUS, EK_POINT, ENCRYPT, MAX_COMMAND,
-    MAX_NV_DATA, MAX_RESPONSE,
+    AUDIT_SESSION, DECRYPT, DIGEST, EK_COORDINATE, EK_CURVE, EK_MODULUS, EK_POINT, ENCRYPT,
+    MAX_COMMAND, MAX_NV_DATA, MAX_RESPONSE,
 };
 use p384::elliptic_curve::{point::AffineCoordinates, sec1::ToSec1Point};
 use p384::{PublicKey, SecretKey};
@@ -31,17 +31,17 @@ use zeroize::{Zeroize, Zeroizing};
 /// `nameAlg` SHA-256 followed by the digest of a public area.
 pub type Name = [u8; 34];
 /// Name of the EK: `nameAlg` and the digest of its public area. SHA-384 for the P-384 key;
-/// SHA-256 and 16 zeros for the RSA key.
+/// SHA-256 and 16 zeros for the RSA key. SHA-256, [`EK_CURVE`] and 15 zeros for a P-384 key in a
+/// TPM without SHA-384.
 pub type EkName = [u8; 2 + EK_COORDINATE];
-/// The kind of the EK with this Name; `None` for a Name of neither.
+/// The kind of the EK with this Name; `None` for any other Name.
 pub fn ek_kind(name: &EkName) -> Option<EkKind> {
-    let (alg, digest) = name.split_at(2);
-    if alg == codec::ALG_SHA384.to_be_bytes() {
-        Some(EkKind::P384)
-    } else if alg == codec::ALG_SHA256.to_be_bytes() && digest[DIGEST..].iter().all(|b| *b == 0) {
-        Some(EkKind::Rsa2048)
-    } else {
-        None
+    let (alg, digest) = name.split_first_chunk()?;
+    match (u16::from_be_bytes(*alg), &digest[DIGEST..]) {
+        (codec::ALG_SHA384, _) => Some(EkKind::P384),
+        (codec::ALG_SHA256, [EK_CURVE, rest @ ..]) if rest == [0; 15] => Some(EkKind::P384Sha256),
+        (codec::ALG_SHA256, rest) if rest == [0; 16] => Some(EkKind::Rsa2048),
+        _ => None,
     }
 }
 /// Random bytes for one [`salt`]: the ephemeral scalar of P-384, or the salt and the seed of
@@ -67,7 +67,7 @@ pub enum Error<E> {
     Weak,
     /// Without a session this TPM said that it cannot make the P-384 EK, and in the proven
     /// session that it has the curve. Someone may have changed the first answer, so the weaker
-    /// key is not taken. This also is a TPM with P-384 but without SHA-384 (issue 2399).
+    /// key is not taken.
     Hidden,
     /// Neither place for the RSA EK in the TPM is free.
     Full,
@@ -444,7 +444,12 @@ pub fn ek_name(public: &EkPublic) -> EkName {
             ek[..2].copy_from_slice(&codec::ALG_SHA384.to_be_bytes());
             ek[2..].copy_from_slice(&Sha384::digest(public.area()));
         }
-        EkKind::Rsa2048 => ek[..2 + DIGEST].copy_from_slice(&name(public.area())),
+        kind => {
+            ek[..2 + DIGEST].copy_from_slice(&name(public.area()));
+            if kind == EkKind::P384Sha256 {
+                ek[2 + DIGEST] = EK_CURVE;
+            }
+        }
     }
     ek
 }
@@ -493,7 +498,10 @@ pub fn salt<E>(
         return Err(Error::OtherKey);
     }
     if let Some((x, y)) = ek.point() {
-        return agree(&secret, x, y);
+        return match ek.kind() {
+            EkKind::P384 => agree::<Sha384, E>(&secret, x, y),
+            _ => agree::<Sha256, E>(&secret, x, y),
+        };
     }
     let modulus = ek.modulus().ok_or(Error::Key)?;
     let (value, seed) = secret.split_first_chunk().ok_or(Error::Entropy)?;
@@ -511,8 +519,12 @@ pub fn salt<E>(
     Ok((salt, opening))
 }
 
-/// ECDH with the EK and KDFe with SHA-384, the nameAlg of the EK (Part 1, "KDFe for ECDH").
-fn agree<E>(secret: &[u8; SECRET], ek_x: &[u8], ek_y: &[u8]) -> Result<(Salt, Opening), Error<E>> {
+/// ECDH with the EK and KDFe with the nameAlg of the EK (Part 1, "KDFe for ECDH").
+fn agree<H: Digest, E>(
+    secret: &[u8; SECRET],
+    ek_x: &[u8],
+    ek_y: &[u8],
+) -> Result<(Salt, Opening), Error<E>> {
     let secret = &secret[..EK_COORDINATE];
     let mut point = [4u8; 1 + 2 * EK_COORDINATE];
     point[1..=EK_COORDINATE].copy_from_slice(ek_x);
@@ -525,16 +537,19 @@ fn agree<E>(secret: &[u8; SECRET], ek_x: &[u8], ek_y: &[u8]) -> Result<(Salt, Op
     // The body of `p384::ecdh::diffie_hellman`; neither factor is zero.
     let shared = Zeroizing::new((ek.to_projective() * *secret.to_nonzero_scalar()).to_affine());
     let shared = Zeroizing::new(shared.x());
-    let mut hash = Sha384::new();
+    let mut hash = H::new();
     hash.update(1u32.to_be_bytes());
     hash.update(shared.as_slice());
     hash.update(b"SECRET\0");
     hash.update(x);
     hash.update(ek_x);
-    let salt = Salt {
-        value: Zeroizing::new(hash.finalize().into()),
-        length: EK_COORDINATE,
+    let mut digest = hash.finalize();
+    let mut salt = Salt {
+        value: Zeroizing::new([0; EK_COORDINATE]),
+        length: digest.len(),
     };
+    salt.value[..digest.len()].copy_from_slice(&digest);
+    digest.as_mut_slice().zeroize();
     let mut opening = Opening {
         bytes: [0; EK_MODULUS],
         length: EK_POINT,
@@ -586,9 +601,10 @@ where
     }
 
     /// Once, before the EK `name` of [`enrol`] is recorded: this TPM has no stronger kind.
-    /// Someone on the connection can hide that before the session.
+    /// Someone on the connection can hide that before the session. P-384 with SHA-256 needs no
+    /// question: the curve is the same, and the session itself uses SHA-256 with every kind.
     pub fn strongest(&mut self, name: &EkName) -> Result<(), Error<E>> {
-        if ek_kind(name) == Some(EkKind::P384) {
+        if ek_kind(name) != Some(EkKind::Rsa2048) {
             return Ok(());
         }
         match self.read(AuditedRead::P384, &[0; 34])? {
@@ -713,21 +729,24 @@ where
     result.and_then(|found| flushed.map(|_| found))
 }
 
-/// The Name of the EK that this TPM gets at its registration: P-384, or RSA-2048 when it says
-/// that it cannot make that one. Then [`Session::strongest`] must confirm that in the proven
-/// session, or someone on the connection chose the weaker key.
+/// The Name of the EK that this TPM gets at its registration: P-384 with SHA-384 or else SHA-256,
+/// or RSA-2048 when it says that it cannot make those. Then [`Session::strongest`] must confirm
+/// that in the proven session, or someone on the connection chose the weaker key.
 pub fn enrol<F, E>(submit: &mut F) -> Result<EkName, Error<E>>
 where
     F: FnMut(&[u8], &mut [u8; MAX_RESPONSE]) -> Result<usize, E>,
 {
-    match create_ek(submit, EkKind::P384) {
-        Ok((handle, public)) => {
-            plain(submit, Request::FlushObject { handle })?;
-            Ok(ek_name(&public))
+    for kind in [EkKind::P384, EkKind::P384Sha256] {
+        match create_ek(submit, kind) {
+            Ok((handle, public)) => {
+                plain(submit, Request::FlushObject { handle })?;
+                return Ok(ek_name(&public));
+            }
+            Err(Error::NoTemplate) => {}
+            Err(error) => return Err(error),
         }
-        Err(Error::NoTemplate) => Ok(ek_name(&store(submit, None)?.1)),
-        Err(error) => Err(error),
     }
+    Ok(ek_name(&store(submit, None)?.1))
 }
 
 /// Prove that the TPM holds the EK named `enrolled`, then run `reads` in the
@@ -746,12 +765,14 @@ where
     F: FnMut(&[u8], &mut [u8; MAX_RESPONSE]) -> Result<usize, E>,
 {
     let result = match ek_kind(enrolled) {
-        Some(EkKind::P384) => create_ek(submit, EkKind::P384).and_then(|(handle, public)| {
-            let ek = EkHandle::Loaded(handle);
-            let result = prove(submit, entropy, enrolled, pcr, ek, &public, reads);
-            let flushed = plain(submit, Request::FlushObject { handle });
-            result.and_then(|value| flushed.map(|_| value))
-        }),
+        Some(kind @ (EkKind::P384 | EkKind::P384Sha256)) => {
+            create_ek(submit, kind).and_then(|(handle, public)| {
+                let ek = EkHandle::Loaded(handle);
+                let result = prove(submit, entropy, enrolled, pcr, ek, &public, reads);
+                let flushed = plain(submit, Request::FlushObject { handle });
+                result.and_then(|value| flushed.map(|_| value))
+            })
+        }
         Some(EkKind::Rsa2048) => stored(submit, enrolled)
             .and_then(|found| found.map_or_else(|| store(submit, Some(enrolled)), Ok))
             .and_then(|(place, public)| {

@@ -1,6 +1,6 @@
 //! Enrolment and unlock against a disposable local swtpm (TEST only).
 //!
-//! Usage: `cargo run --example sign_in_swtpm -- <swtpm binary> <empty state dir> [keyed|rsa]`.
+//! Usage: `cargo run --example sign_in_swtpm -- <swtpm binary> <empty state dir> [keyed|sha256|rsa]`.
 //! With `keyed` every operation runs in a session that is salted to the endorsement key
 //! of P-384; with `rsa` to that of RSA-2048, which the TPM stores.
 //! Every TPM command comes from `nieuw_os_tpm_crb::o2::Exchange`, the code that
@@ -322,8 +322,9 @@ fn main() {
     let mut tpm = Swtpm::start(&binary, Path::new(&dir));
     let kind = args.next().map(|word| match &*word {
         "keyed" => codec::EkKind::P384,
+        "sha256" => codec::EkKind::P384Sha256,
         "rsa" => codec::EkKind::Rsa2048,
-        _ => panic!("keyed or rsa"),
+        _ => panic!("keyed, sha256 or rsa"),
     });
     let keyed = kind.is_some();
     if keyed {
@@ -447,7 +448,7 @@ fn main() {
     // The commands that read the PCRs. A stored endorsement key is not flushed before them, but it
     // can take one more to find.
     let reading = match kind {
-        Some(codec::EkKind::P384) => 4,
+        Some(codec::EkKind::P384 | codec::EkKind::P384Sha256) => 4,
         Some(codec::EkKind::Rsa2048) => 3 + usize::from(tpm.occupied),
         None => 2,
     };
