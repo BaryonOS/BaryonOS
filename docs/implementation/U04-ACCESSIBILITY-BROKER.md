@@ -200,7 +200,7 @@ asks for each piece. A request with generation, offset and length zero asks for 
 snapshot; the first answer names all three. Each answer carries its generation, offset
 and the whole length in the header, so there is no separate `BEGIN` or `COMMIT`: the
 broker decodes after the last piece. The compositor holds one snapshot of at most 16 KiB,
-erases it after the last piece and at the lock, and sends an answer once without waiting.
+erases it after the last piece and as soon as the lock or a sign-in page shows, and sends an answer once without waiting.
 At every request it asks `0xD5 assist_of` about the sender that the kernel names. It
 answers only a sender with `ASSIST_READ` in an active session, and later pieces only in
 the same session with the same unlock and switch epochs. Every other request gets no

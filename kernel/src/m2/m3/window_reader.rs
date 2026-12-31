@@ -190,7 +190,7 @@ fn verify(s: &mut State, pid: u64, read: u64, key: u64) {
     let observe = word(s, COMP, COMP_OBSERVE);
     let wrong_epoch = s.auth.epoch().wrapping_add(1);
     require(
-        // The user and the key of the session stay away from the compositor.
+        // The user of the session stays away from the compositor.
         session::told(s, COMP, session::SESSION_OF, [observe, pid, 0, 0, 0, 0])
             == Some(Error::NoSys)
             && session::told(s, COMP, session::SESSION_QUERY, [observe, key, 0, 0, 0, 0])

@@ -58,7 +58,8 @@ valid observer learns its result. The `test-session-assist` manifest grants A on
 the new epoch after unlock, and `Closed` after retire). A checks that neither
 a forged handle nor its own ASSIST handle is accepted as `SESSION_OBSERVE`.
 In a product with a sign-in the compositor is the one holder. There `0xD0` and `0xD1`
-answer `NoSys` for everybody, because they carry the user ID and the session key.
+answer `NoSys` for everybody, because they carry the user ID. The compositor does learn
+the session key, from `0xD5`; a key opens nothing without `SESSION_ISSUE`.
 Every other profile routes `0xD5` to the reserved range, which answers `NoSys`
 -2 before argument validation. The plain `test-session-principal` probe
 asserts that answer, for malformed calls as well. The kernel's session

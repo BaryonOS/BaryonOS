@@ -73,8 +73,7 @@ static VIEWS: Single<core::cell::RefCell<Views>> = Single(core::cell::RefCell::n
 #[inline(never)]
 fn show_reader(boot: &Bootstrap, opened: bool, scene: &Scene, sender: u64, request: &[u8]) {
     let asked = (native::assist_of(boot.observe, sender).ok()).filter(|_| opened);
-    let answer =
-        (VIEWS.0.borrow_mut()).answer(sender, request, asked, |out| scene.session_view(out));
+    let answer = scene.answer_reader(&mut VIEWS.0.borrow_mut(), sender, request, asked);
     let to = Handle::from_raw(support::word(READER_AT as u64));
     if let (Some((bytes, length)), Ok(to)) = (answer, to) {
         if let Ok(message) = Outgoing::new(view::TAG, &bytes[..length]) {
@@ -1384,6 +1383,8 @@ fn run() -> ! {
                 }
             }
         }
+        #[cfg(feature = "sign-in")]
+        scene.cover_view(&mut VIEWS.0.borrow_mut());
         for _ in 0..4 {
             let Some(reply) = services.and_then(service_reply) else {
                 break;

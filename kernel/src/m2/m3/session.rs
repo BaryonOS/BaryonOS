@@ -24,7 +24,8 @@
 //! profile answers `NoSys` before argument validation. It is not counted in
 //! `CALLS`/`NOSYS`, whose shape other profiles read. In the window leaf every session
 //! call other than `0xD5` answers `NoSys`. With a sign-in only `0xD0`/`0xD1` do, for
-//! everybody: the compositor would learn the user ID and the session key from them.
+//! everybody, because they carry the user ID. The compositor does learn the session key,
+//! from `0xD5`; a key opens nothing without the right of init.
 use super::*;
 use capability_core::{
     Engine, Error, DERIVE, MAX_PROCESSES, PROCESS_KILLED, SESSION_OBSERVE, TRANSFER,

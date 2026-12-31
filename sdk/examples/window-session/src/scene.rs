@@ -4724,6 +4724,32 @@ mod tests {
         assert_eq!(scene.session_view(&mut out), None);
     }
     #[test]
+    fn the_lock_page_ends_a_view_before_the_kernel_locks() {
+        use crate::view::{Reading, Views, ROOM};
+        // The kernel still says that the session is open.
+        let open = Some([1 << 22, 7, 1, 3, 5]);
+        for asks in [true, false] {
+            let (mut scene, mut views) = (opened(true), Views::new());
+            let mut room = [0; ROOM];
+            let mut reading = Reading::new(&mut room);
+            let first = scene.answer_reader(&mut views, 40, &reading.request(), open);
+            let (piece, length) = first.unwrap();
+            assert_eq!(reading.take(&piece[..length]), Ok(None));
+            scene.shell.lock();
+            if asks {
+                let next = scene.answer_reader(&mut views, 40, &reading.request(), open);
+                assert_eq!(next, None);
+            } else {
+                scene.cover_view(&mut views);
+            }
+            assert!(views.is_empty());
+            // Nothing comes back when the desktop does.
+            let scene = opened(true);
+            let next = scene.answer_reader(&mut views, 40, &reading.request(), open);
+            assert_eq!(next, None);
+        }
+    }
+    #[test]
     fn document_names_are_only_for_the_one_account_with_the_desktop_in_view() {
         use crate::{recent_documents::source, session::AccountId, shell::Page};
         let one = AccountId::new(1);

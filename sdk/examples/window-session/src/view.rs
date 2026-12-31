@@ -69,9 +69,16 @@ impl Views {
     }
     /// At a lock, and when the reader has everything.
     pub fn clear(&mut self) {
+        if self.length == 0 {
+            return;
+        }
         self.view.fill(0);
         self.length = 0;
         self.reader = [0; 4];
+    }
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.length == 0 && self.reader == [0; 4] && self.view.iter().all(|b| *b == 0)
     }
     /// `sender` is the process that the kernel names. `asked` is what `0xD5 assist_of` says
     /// of it now, or nothing when the session is not open on the screen. `draw` writes the
@@ -198,9 +205,6 @@ mod tests {
     fn never(_: &mut [u8]) -> Option<usize> {
         panic!("a view was drawn")
     }
-    fn empty(views: &Views) -> bool {
-        views.length == 0 && views.reader == [0; 4] && views.view.iter().all(|b| *b == 0)
-    }
     /// The screen after the first piece of a view of three, and the request for the next.
     fn begun() -> (Views, [u8; HEADER]) {
         let mut views = Views::new();
@@ -236,7 +240,7 @@ mod tests {
                     view.len() == length
                         && (view.iter().enumerate()).all(|(i, b)| *b == i as u8 | 1)
                 );
-                assert!(empty(&views));
+                assert!(views.is_empty());
             }
         }
     }
@@ -257,7 +261,7 @@ mod tests {
         ] {
             let mut views = Views::new();
             assert_eq!(views.answer(READER, &ask, asked, never), None);
-            assert!(empty(&views));
+            assert!(views.is_empty());
         }
     }
 
@@ -274,13 +278,13 @@ mod tests {
         ] {
             let (mut views, next) = begun();
             assert_eq!(views.answer(READER, &next, asked, never), None);
-            assert!(empty(&views), "{asked:?}");
+            assert!(views.is_empty(), "{asked:?}");
             // It stays away when the old values come back.
             assert_eq!(views.answer(READER, &next, Some(OPEN), never), None);
         }
         let (mut views, next) = begun();
         views.clear();
-        assert!(empty(&views));
+        assert!(views.is_empty());
         assert_eq!(views.answer(READER, &next, Some(OPEN), never), None);
     }
 
@@ -324,7 +328,7 @@ mod tests {
             None
         };
         assert_eq!(views.answer(READER, &ask, Some(OPEN), half), None);
-        assert!(empty(&views));
+        assert!(views.is_empty());
     }
 
     #[test]
