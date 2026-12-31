@@ -3558,6 +3558,11 @@
    "source": "cae7d57b",
    "status": "ai-verified"
   },
+  "ins_stop_means": {
+   "text": "Als je stopt, start Baryon OS niet van deze schijf totdat je het helemaal installeert.",
+   "source": "b98d6820",
+   "status": "machine-translated"
+  },
   "ins_stopping": {
    "text": "Bezig met stoppen. Even wachten.",
    "source": "ef70522b",

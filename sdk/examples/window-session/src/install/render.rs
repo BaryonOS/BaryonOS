@@ -264,6 +264,8 @@ impl View<'_> {
                     c.text(false, false, UI.ins_leave_on());
                     if self.installer.has(Control::Stop) {
                         c.gap(SPACE_4);
+                        c.text(false, false, UI.ins_stop_means());
+                        c.gap(SPACE_2);
                         c.buttons(&[(Control::Stop, false, UI.ins_stop())]);
                     }
                 }

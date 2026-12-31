@@ -2536,15 +2536,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if self.secret.as_bytes() != self.confirm.as_bytes()
                     || !PASSWORD_BYTES.contains(&self.secret.len) =>
             {
-                self.notice
-                    .set(if self.secret.as_bytes() != self.confirm.as_bytes() {
-                        UI.password_mismatch()
-                    } else {
-                        UI.password_length()
-                    });
-                self.secret.clear();
-                self.confirm.clear();
-                self.focus = 0;
+                // What was typed stays, except the repeat that is not the same: nobody
+                // can see which letter of it is wrong.
+                if self.secret.as_bytes() != self.confirm.as_bytes() {
+                    self.notice.set(UI.password_mismatch());
+                    self.confirm.clear();
+                    self.focus = 1;
+                } else {
+                    self.notice.set(UI.password_length());
+                    self.focus = 0;
+                }
             }
             Page::Password => self.open(Page::Storage),
             Page::Storage => {
@@ -7103,14 +7104,16 @@ mod profile_input_tests {
         ] {
             let mut shell = Shell::new(true);
             shell.open(Page::Password);
-            for _ in 0..2 {
-                for key in [PhysicalKey::A, PhysicalKey::Tab, confirm] {
-                    type_first_use(&mut shell, key);
-                    assert_eq!(shell.notice(), "");
-                }
-                type_first_use(&mut shell, PhysicalKey::Enter);
-                assert_eq!(shell.notice(), text);
+            for key in [PhysicalKey::A, PhysicalKey::Tab, confirm] {
+                type_first_use(&mut shell, key);
+                assert_eq!(shell.notice(), "");
             }
+            type_first_use(&mut shell, PhysicalKey::Enter);
+            assert_eq!(shell.notice(), text);
+            // The first field keeps what was typed, and typing takes the notice away.
+            assert_eq!(shell.secret.len, 1);
+            type_first_use(&mut shell, PhysicalKey::A);
+            assert_eq!(shell.notice(), "");
         }
     }
 
@@ -8975,8 +8978,10 @@ mod profile_input_tests {
             type_first_use(&mut shell, PhysicalKey::Enter);
             assert_eq!((shell.page(), shell.notice()), (page, notice), "{typed}");
             if notice == UI.password_length() {
-                // The person corrects it from the first field.
-                assert_eq!((shell.focus(), shell.held_secret_bytes()), (0, 0));
+                // The person corrects it from the first field, and leaving forgets it.
+                assert_eq!((shell.focus(), shell.secret.len), (0, typed.min(129)));
+                shell.back();
+                assert_eq!(shell.held_secret_bytes(), 0);
             }
         }
     }
@@ -9484,7 +9489,11 @@ mod profile_input_tests {
                 // The last key goes to the second field first, and a refusal is readable.
                 keys(&mut shell, "aaaaaaaa\nbbbbbbbb\n");
                 assert_eq!(shell.notice(), UI.password_mismatch());
-                keys(&mut shell, "aaaaaaaa\naaaaaaab");
+                assert_eq!(
+                    (shell.secret.len, shell.confirm.len, shell.focus),
+                    (8, 0, 1)
+                );
+                keys(&mut shell, "aaaaaaab");
                 shell.repeat_backspace(0);
                 tap(&mut shell, 26);
                 assert_eq!(shell.confirm.len, 8);
