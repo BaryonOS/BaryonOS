@@ -16,7 +16,9 @@ struct Recorder {
     asked: Vec<(Op, u8)>,
     /// The values of the indices.
     counters: [u64; 8],
-    /// Part of the name of every index.
+    /// Their write policies.
+    policies: [[u8; 32]; 8],
+    /// Changes the name of every index.
     made: u8,
     sealed: [u8; 32],
     /// PCR 13 at each read, the last one again after that; none is `Closed`.
@@ -41,6 +43,9 @@ impl Tpm for Recorder {
             // One private byte.
             Op::CreatePak => reply[PAK_PUBLIC] = 1,
             Op::CreateEao => reply[EAO_PUBLIC] = 1,
+            Op::DefineEpoch => {
+                self.policies[usize::from(number)].copy_from_slice(&request[..32]);
+            }
             Op::EpochAdvance => self.counters[usize::from(number)] += 1,
             Op::Unseal => reply.copy_from_slice(&self.sealed),
             Op::Seal => {
@@ -50,7 +55,9 @@ impl Tpm for Recorder {
             }
             Op::EpochRead => {
                 reply[..8].copy_from_slice(&self.counters[usize::from(number)].to_le_bytes());
-                reply[9..12].copy_from_slice(&[0x0b, number, self.made]);
+                let policy = &self.policies[usize::from(number)];
+                reply[8..].copy_from_slice(&policy::epoch_name(FIRST + u32::from(number), policy));
+                reply[11] ^= self.made;
             }
             _ => {}
         }

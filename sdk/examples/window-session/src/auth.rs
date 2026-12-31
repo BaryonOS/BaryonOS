@@ -5,6 +5,8 @@
 //! has a verifier, and an O2 grant; without those this process never asserts E1.
 #[cfg(feature = "sign-in")]
 mod auth_links;
+#[cfg(any(feature = "sign-in", feature = "auth-tpm-test"))]
+mod auth_tpm;
 #[cfg(feature = "auth-tpm-test")]
 mod auth_tpm_test;
 #[path = "../../system/src/support.rs"]
