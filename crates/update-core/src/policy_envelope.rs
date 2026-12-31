@@ -5,44 +5,19 @@
 #[cfg(feature = "test-policy-envelope-probe")]
 pub mod probe;
 
-use crate::policy::{Signer, MAX_SIGNERS};
-use crate::{
-    key_id, sha256, verify_hybrid, Manifest, Reject, TrustAnchors, ED25519_PUBLIC,
-    ED25519_SIGNATURE, MANIFEST_LEN, MLDSA65_PUBLIC, MLDSA65_SIGNATURE,
-};
-use sha2::{Digest, Sha256};
+pub use crate::policy::{root_identifier, PolicyReject, HYBRID_SIGNATURE_LEN, SIGNER_ENTRY_LEN};
+use crate::policy::{u64_at, Signer, Table, MAX_SIGNERS};
+use crate::{sha256, verify_hybrid, Manifest, Reject, TrustAnchors, MANIFEST_LEN};
 
 pub const POLICY_MAGIC: [u8; 8] = *b"B03POL01";
 pub const BINDING_MAGIC: [u8; 8] = *b"B03BND01";
 pub const EXPERIMENTAL_TARGET: [u8; 16] = *b"B03-QEMU-TEST01\0";
 pub const POLICY_FORMAT_VERSION: u16 = 1;
 pub const POLICY_HEADER_LEN: usize = 112;
-pub const SIGNER_ENTRY_LEN: usize = 2008;
-pub const HYBRID_SIGNATURE_LEN: usize = ED25519_SIGNATURE + MLDSA65_SIGNATURE;
 pub const MAX_POLICY_BODY_LEN: usize = POLICY_HEADER_LEN + MAX_SIGNERS * SIGNER_ENTRY_LEN;
 pub const MAX_POLICY_ENVELOPE_LEN: usize = MAX_POLICY_BODY_LEN + HYBRID_SIGNATURE_LEN;
 pub const BINDING_MESSAGE_LEN: usize = 88;
 pub const BINDING_ENVELOPE_LEN: usize = BINDING_MESSAGE_LEN + HYBRID_SIGNATURE_LEN;
-const PUBLIC_PAIR_LEN: usize = ED25519_PUBLIC + MLDSA65_PUBLIC;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PolicyReject {
-    Format,
-    Target,
-    Root,
-    Role,
-    SignerTable,
-    Successor,
-    Revocation,
-    Binding,
-    Core(Reject),
-}
-
-impl From<Reject> for PolicyReject {
-    fn from(value: Reject) -> Self {
-        Self::Core(value)
-    }
-}
 
 /// Constructible only after canonical parsing and both root signatures succeed.
 /// Borrowing keeps the authenticated body immutable for this object's lifetime.
@@ -76,19 +51,7 @@ impl VerifiedPolicy<'_> {
     /// Return one authenticated table entry, including a possible tombstone.
     /// This lookup alone does not authenticate or authorize any image.
     pub fn signer(&self, index: usize) -> Option<Signer> {
-        if index >= self.signer_count() {
-            return None;
-        }
-        let entry = entry(self.body, index);
-        Some(Signer {
-            anchors: TrustAnchors {
-                ed25519: entry[..ED25519_PUBLIC].try_into().unwrap(),
-                mldsa65: entry[ED25519_PUBLIC..PUBLIC_PAIR_LEN].try_into().unwrap(),
-            },
-            first_version: u64_at(entry, PUBLIC_PAIR_LEN),
-            last_version: u64_at(entry, PUBLIC_PAIR_LEN + 8),
-            revoked: entry[PUBLIC_PAIR_LEN + 16] == 1,
-        })
+        table(self.body).signer(index)
     }
 
     /// Select the complete pair; neither key identifier independently selects
@@ -98,15 +61,7 @@ impl VerifiedPolicy<'_> {
         ed25519_id: &[u8; 8],
         mldsa_id: &[u8; 8],
     ) -> Result<Signer, PolicyReject> {
-        for index in 0..self.signer_count() {
-            let bytes = entry(self.body, index);
-            if key_id(&bytes[..ED25519_PUBLIC]) == *ed25519_id
-                && key_id(&bytes[ED25519_PUBLIC..PUBLIC_PAIR_LEN]) == *mldsa_id
-            {
-                return Ok(self.signer(index).unwrap());
-            }
-        }
-        Err(Reject::UnknownKey.into())
+        Ok(table(self.body).named(ed25519_id, mldsa_id)?)
     }
 
     /// Authenticate the unchanged manifest and its binding under the same pair,
@@ -184,30 +139,10 @@ pub fn validate_successor(
     if next.version() <= current.version() || next.predecessor_digest() != current.digest() {
         return Err(PolicyReject::Successor);
     }
-    for index in 0..current.signer_count() {
-        let old = entry(current.body, index);
-        if old[PUBLIC_PAIR_LEN + 16] != 1 {
-            continue;
-        }
-        let retained = (0..next.signer_count()).any(|index| {
-            let candidate = entry(next.body, index);
-            candidate[..PUBLIC_PAIR_LEN] == old[..PUBLIC_PAIR_LEN]
-                && candidate[PUBLIC_PAIR_LEN + 16] == 1
-        });
-        if !retained {
-            return Err(PolicyReject::Revocation);
-        }
+    if !table(current.body).revocations_kept(&table(next.body)) {
+        return Err(PolicyReject::Revocation);
     }
     Ok(())
-}
-
-/// Root identity commits to both complete public keys and the root-role domain.
-pub fn root_identifier(root: &TrustAnchors) -> [u8; 32] {
-    let mut digest = Sha256::new();
-    digest.update(b"B03ROOT1");
-    digest.update(root.ed25519);
-    digest.update(root.mldsa65);
-    digest.finalize().into()
 }
 
 fn envelope_len(count: usize) -> Result<usize, PolicyReject> {
@@ -249,51 +184,12 @@ fn validate_structure(envelope: &[u8], root: &TrustAnchors) -> Result<usize, Pol
         return Err(PolicyReject::Root);
     }
     let body = &envelope[..body_len];
-    for index in 0..count {
-        let signer = entry(body, index);
-        if u64_at(signer, PUBLIC_PAIR_LEN) == 0
-            || u64_at(signer, PUBLIC_PAIR_LEN + 8) < u64_at(signer, PUBLIC_PAIR_LEN)
-            || signer[PUBLIC_PAIR_LEN + 16] > 1
-            || signer[PUBLIC_PAIR_LEN + 17..].iter().any(|byte| *byte != 0)
-        {
-            return Err(PolicyReject::SignerTable);
-        }
-        if signer[..ED25519_PUBLIC] == root.ed25519
-            || signer[ED25519_PUBLIC..PUBLIC_PAIR_LEN] == root.mldsa65
-        {
-            return Err(PolicyReject::Role);
-        }
-        if index > 0 && entry(body, index - 1)[..PUBLIC_PAIR_LEN] >= signer[..PUBLIC_PAIR_LEN] {
-            return Err(PolicyReject::SignerTable);
-        }
-        let ed_id = key_id(&signer[..ED25519_PUBLIC]);
-        let pq_id = key_id(&signer[ED25519_PUBLIC..PUBLIC_PAIR_LEN]);
-        for previous in 0..index {
-            let earlier = entry(body, previous);
-            if key_id(&earlier[..ED25519_PUBLIC]) == ed_id
-                && key_id(&earlier[ED25519_PUBLIC..PUBLIC_PAIR_LEN]) == pq_id
-            {
-                return Err(PolicyReject::SignerTable);
-            }
-            if signer[PUBLIC_PAIR_LEN + 16] != earlier[PUBLIC_PAIR_LEN + 16]
-                && (signer[..ED25519_PUBLIC] == earlier[..ED25519_PUBLIC]
-                    || signer[ED25519_PUBLIC..PUBLIC_PAIR_LEN]
-                        == earlier[ED25519_PUBLIC..PUBLIC_PAIR_LEN])
-            {
-                return Err(PolicyReject::Revocation);
-            }
-        }
-    }
+    table(body).check(root)?;
     Ok(body_len)
 }
 
-fn entry(body: &[u8], index: usize) -> &[u8] {
-    let start = POLICY_HEADER_LEN + SIGNER_ENTRY_LEN * index;
-    &body[start..start + SIGNER_ENTRY_LEN]
-}
-
-fn u64_at(bytes: &[u8], offset: usize) -> u64 {
-    u64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap())
+fn table(body: &[u8]) -> Table<'_> {
+    Table(&body[POLICY_HEADER_LEN..])
 }
 
 /// Explicit host-only helpers for generating public synthetic TEST fixtures.
@@ -305,8 +201,8 @@ fn u64_at(bytes: &[u8], offset: usize) -> u64 {
 ))]
 pub mod fixtures {
     use super::*;
+    use crate::policy::fixtures::{encode_signers, sign_message};
     use crate::SigningKeys;
-    use ed25519_dalek::Signer as _;
 
     /// The public synthetic TEST root (seeds 0x71/0x72) of every policy fixture.
     pub fn test_root() -> SigningKeys {
@@ -337,17 +233,7 @@ pub mod fixtures {
         bytes[48..80].copy_from_slice(predecessor_digest);
         let anchors = root.anchors();
         bytes[80..112].copy_from_slice(&root_identifier(&anchors));
-        for (index, signer) in signers.iter().enumerate() {
-            let offset = POLICY_HEADER_LEN + index * SIGNER_ENTRY_LEN;
-            let encoded = &mut bytes[offset..offset + SIGNER_ENTRY_LEN];
-            encoded[..ED25519_PUBLIC].copy_from_slice(&signer.anchors.ed25519);
-            encoded[ED25519_PUBLIC..PUBLIC_PAIR_LEN].copy_from_slice(&signer.anchors.mldsa65);
-            encoded[PUBLIC_PAIR_LEN..PUBLIC_PAIR_LEN + 8]
-                .copy_from_slice(&signer.first_version.to_le_bytes());
-            encoded[PUBLIC_PAIR_LEN + 8..PUBLIC_PAIR_LEN + 16]
-                .copy_from_slice(&signer.last_version.to_le_bytes());
-            encoded[PUBLIC_PAIR_LEN + 16] = u8::from(signer.revoked);
-        }
+        encode_signers(signers, &mut bytes[POLICY_HEADER_LEN..body_len]);
         validate_structure(bytes, &anchors)?;
         let (body, signatures) = bytes.split_at_mut(body_len);
         sign_message(body, root, signatures)?;
@@ -370,20 +256,5 @@ pub mod fixtures {
         let (message, signatures) = out.split_at_mut(BINDING_MESSAGE_LEN);
         sign_message(message, release, signatures)?;
         Ok(out)
-    }
-
-    fn sign_message(
-        message: &[u8],
-        keys: &SigningKeys,
-        signatures: &mut [u8],
-    ) -> Result<(), PolicyReject> {
-        signatures[..ED25519_SIGNATURE].copy_from_slice(&keys.ed25519.sign(message).to_bytes());
-        let pq = keys
-            .mldsa65
-            .expanded_key()
-            .sign_deterministic(message, b"")
-            .map_err(|_| Reject::Signature)?;
-        signatures[ED25519_SIGNATURE..].copy_from_slice(&pq.encode());
-        Ok(())
     }
 }
