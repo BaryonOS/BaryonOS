@@ -653,6 +653,9 @@ fn main() {
         unlock(&mut tpm, &set.slots(), SECRET).expect("unlock");
         let mut drbg = Drbg::from_entropy(b"other public TEST entropy, never a product seed");
         forgotten(&mut tpm, &mut drbg, &rk, &set, (&other, &u));
+        if kind == Some(codec::EkKind::Rsa2048) {
+            tpm.removed();
+        }
     }
 
     // Issue 1741: every account has its own counter.
