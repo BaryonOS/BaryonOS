@@ -1187,7 +1187,7 @@
    "critical": true
   },
   "forgot_why": {
-   "text": "Use your recovery key in Recovery to set a new password. The device will restart. Without the key, only your old password opens this account.",
+   "text": "Use your recovery key in Recovery to set a new password. The device will restart. Without the key, only your current password opens this account.",
    "context": "Below 'Forgot your password?'. The buttons are Start Recovery and Cancel",
    "critical": true
   },

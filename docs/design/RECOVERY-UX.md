@@ -326,7 +326,8 @@ for the new password, and R4 without its NAS panel. These differ from the specif
 
 Section 5 is built for "Forgot your password?" alone, below the sign-in form: an explanation with
 Start Recovery and Cancel, then a restart. The page says that the computer asked for Recovery and does not
-promise that it opens. For who has no recovery key it says that only the old password opens the account:
+promise that it opens. For a person without a recovery key it says that only the current password opens the
+account:
 there is no other way in. When the disk does not take the request, the same page says so. The way there after a
 lockout of the security chip or a changed start is not built. The native runs are the cases `recovery`
 and `forgotten` of `tools/run_sign_in_update.py`.

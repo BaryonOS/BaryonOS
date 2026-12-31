@@ -1004,7 +1004,7 @@ catalog! {
     reset_store: "Set the new password", "Set the new password";
     reset_done: "Your new password is set", "Your new password is set";
     forgot_password: "Forgot your password?", "Forgot your password?";
-    forgot_why: "Use your recovery key in Recovery to set a new password. The device will restart. Without the key, only your old password opens this account.", "Use your recovery key in Recovery to set a new password. The device will restart. Without the key, only your old password opens this account.";
+    forgot_why: "Use your recovery key in Recovery to set a new password. The device will restart. Without the key, only your current password opens this account.", "Use your recovery key in Recovery to set a new password. The device will restart. Without the key, only your current password opens this account.";
     forgot_start: "Start Recovery", "Start Recovery";
     forgot_asking: "Asking for Recovery. This can take a moment.", "Asking for Recovery. This can take a moment.";
     forgot_asked: "Recovery was asked for", "Recovery was asked for";
