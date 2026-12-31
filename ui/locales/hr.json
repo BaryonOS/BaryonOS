@@ -3738,6 +3738,16 @@
    "source": "7724897a",
    "status": "ai-verified"
   },
+  "ins_c7_do": {
+   "text": "Potražite u postavkama računala (firmver) drugi sigurnosni čip, primjerice PTT ili fTPM. Ako ga nema, sustav Baryon OS ne može raditi na ovom računalu.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "Sigurnosni čip je prestar. Ne može izraditi vrstu ključa koja je potrebna sustavu Baryon OS (P-384).",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
   "ins_d1_do": {
    "text": "Provjerite je li disk priključen. Isključite računalo prije otvaranja. Baryon OS možda još ne podržava ovaj disk.",
    "source": "1e93da05",

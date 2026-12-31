@@ -3738,6 +3738,16 @@
    "source": "7724897a",
    "status": "ai-verified"
   },
+  "ins_c7_do": {
+   "text": "Leta i datorns inställningar (fast programvara) efter ett annat säkerhetschip, till exempel PTT eller fTPM. Om det inte finns något kan datorn inte köra Baryon OS.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "Säkerhetschippet är för gammalt. Det kan inte skapa den typ av nyckel som Baryon OS behöver (P-384).",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
   "ins_d1_do": {
    "text": "Kontrollera att disken är ansluten. Stäng av datorn innan du öppnar den. Baryon OS stöder kanske inte den här disken ännu.",
    "source": "1e93da05",

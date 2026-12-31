@@ -135,7 +135,8 @@ qualifies, the TPM is not verified, or this start would do anything but run the 
 a write: a trial, a held trial or an unfinished raise of the floor. When the disk does not confirm the
 erase, the ordinary start goes on (`BOOT:RECOVERY:REQUEST:ERASE_FAILED`) and a later start may still answer
 the request. The digest finds a torn write; it proves no origin. Whoever can write the block gets one start
-of a signed recovery image, in which the TPM opens no password. No program writes the block yet.
+of a signed recovery image, in which the TPM opens no password. Only the
+kernel writes the block, for the sign-in service (`0x95 ASK_RECOVERY`, ADR-O2-RECOVERY-20261210, D1).
 Where firmware reports a flush that it did not do (SATA and SCSI, issue #2285), an erased request can come
 back after a power cut and give one more recovery start. The installer does not copy the block.
 

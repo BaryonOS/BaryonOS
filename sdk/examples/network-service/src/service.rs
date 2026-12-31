@@ -111,9 +111,9 @@ fn generator(entropy: EntropySource, drbg: &mut Option<Drbg>) -> &mut Drbg {
     drbg.as_mut().unwrap_or_else(|| fail(6))
 }
 /// The broker serves one request at a time. Another holder keeps it busy
-/// (EAGAIN) for at most its 128-tick TPM deadline plus the 64-tick completed
+/// (EAGAIN) for at most its 448-tick TPM deadline plus the 64-tick completed
 /// lease. Allow two cycles.
-const BUSY_TICKS: u64 = 400;
+const BUSY_TICKS: u64 = 1_024;
 fn entropy_request(source: EntropySource, length: usize) -> Result<u64, ()> {
     let deadline = native::monotonic_ticks()
         .map_err(|_| ())?

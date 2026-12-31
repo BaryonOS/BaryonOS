@@ -3738,6 +3738,16 @@
    "source": "7724897a",
    "status": "ai-verified"
   },
+  "ins_c7_do": {
+   "text": "Lorg slis slándála eile i socruithe an ríomhaire (dochtearraí), mar shampla PTT nó fTPM. Mura bhfuil ceann ann, ní féidir Baryon OS a rith ar an ríomhaire seo.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "Tá an tslis slándála róshean. Ní féidir léi an cineál eochrach atá de dhíth ar Baryon OS (P-384) a dhéanamh.",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
   "ins_d1_do": {
    "text": "Seiceáil go bhfuil an diosca ceangailte. Múch an ríomhaire sula n-osclaíonn tú é. B'fhéidir nach dtacaíonn Baryon OS leis an diosca seo fós.",
    "source": "1e93da05",

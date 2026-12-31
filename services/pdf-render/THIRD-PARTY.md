@@ -1662,10 +1662,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-## zune-jpeg 0.5.15
+## zune-jpeg 0.5.19
 
-Source: https://static.crates.io/crates/zune-jpeg/zune-jpeg-0.5.15.crate
-SHA-256: `27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296`
+Source: https://static.crates.io/crates/zune-jpeg/zune-jpeg-0.5.19.crate
+SHA-256: `e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15`
 Selected licence: MIT (upstream file `LICENSE-MIT`).
 
 MIT License

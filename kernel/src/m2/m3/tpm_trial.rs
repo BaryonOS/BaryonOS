@@ -8,18 +8,17 @@
 //!
 //! No process has a call or a handle for this. The kernel reads the readiness
 //! words of its own pinned service slots; the binding never comes from ring 3.
-use super::{codec, fail, fault, print_number, serial, Runtime, Step};
+use super::{codec, fail, fault, print_number, report_late, serial, Runtime, Step, LIMIT};
 use boot_protocol::trial::{
     TrialHandoff, CONFIRM_INDEX, DIGEST_SEAL, HEALTH_LIST_DESKTOP, TRIAL_OFFSET, TRIAL_SIZE,
 };
 use boot_protocol::BootInfo;
 use codec::{Auth, NvIndex, Password, PolicySession, Request, Response};
 use core::ptr;
+#[cfg(feature = "native-sign-in")]
+use core::sync::atomic::{AtomicBool, Ordering};
 use kernel_core::trial_watch::{Verdict, Watch};
-use nieuw_os_tpm_crb::{
-    orderly,
-    transport::{Fault, Poll, Ticket},
-};
+use nieuw_os_tpm_crb::transport::{Fault, Poll, Ticket};
 
 const PCR_PHASE: u8 = 13;
 const CC_NV_WRITE: u32 = 0x137;
@@ -49,6 +48,8 @@ pub enum Stage {
     Release,
 }
 
+#[cfg(feature = "native-sign-in")]
+static STARTED: AtomicBool = AtomicBool::new(false);
 static mut TRIAL: Option<(TrialHandoff, State)> = None;
 
 fn trial() -> &'static mut Option<(TrialHandoff, State)> {
@@ -65,6 +66,9 @@ pub fn take(info: &BootInfo) {
     // one-page handoff; the record lies within it (checked in boot-protocol) and
     // is copied by value before parsing. Every other boot left these bytes zero.
     let bytes = unsafe { ptr::read_unaligned(address as *const [u8; TRIAL_SIZE]) };
+    // Also a record that this kernel cannot read is no ordinary start.
+    #[cfg(feature = "native-sign-in")]
+    STARTED.store(bytes != [0; TRIAL_SIZE], Ordering::Relaxed);
     let Some(record) = TrialHandoff::decode(&bytes) else {
         return;
     };
@@ -80,6 +84,12 @@ pub fn take(info: &BootInfo) {
 #[cfg(feature = "native-sign-in")]
 pub fn is_trial() -> bool {
     trial().is_some()
+}
+
+/// The same, also when this kernel cannot read that record or does not know its health list.
+#[cfg(feature = "native-sign-in")]
+pub fn was_started_by_loader() -> bool {
+    STARTED.load(Ordering::Relaxed)
 }
 
 /// One sample per tick from the session: is the machine good, and is a person signed in?
@@ -178,7 +188,10 @@ pub(super) fn advance(
         Err(error) if matches!(error.fault, Fault::Tpm(_)) => None,
         // The outcome of a write is unknown. It is not sent again: the loader
         // reads `CONFIRM` at the next boot.
-        Err(error) => return end(false, fault(error)),
+        Err(error) => {
+            report_late(r);
+            return end(false, fault(error));
+        }
     };
     let (healthy, record) = verdict();
     let index = NvIndex::new(CONFIRM_INDEX).unwrap_or_else(|_| fail(b"ENCODE"));
@@ -252,11 +265,7 @@ fn empty() -> Password<'static> {
 fn submit(r: &mut Runtime, request: Request, next: Stage, now: u64, deadline: u64) -> Step {
     let mut bytes = [0u8; codec::MAX_COMMAND];
     let command = codec::encode(request, &mut bytes).unwrap_or_else(|_| fail(b"ENCODE"));
-    let limit = match next {
-        Stage::Clear => now.saturating_add(orderly::COMMAND),
-        _ => deadline,
-    };
-    match r.transport.execute(&command, now, limit, 10) {
+    match r.transport.execute(&command, now, deadline, LIMIT) {
         Ok(ticket) => Step::Trial(ticket, next),
         Err(error) => end(false, fault(error)),
     }
