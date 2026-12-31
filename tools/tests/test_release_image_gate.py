@@ -143,7 +143,10 @@ class Gate(unittest.TestCase):
         for data, good in ((rule, True), (b"", False), (rule + mark, False)):
             esp = self.tree({"EFI/BOOT/BOOTX64.EFI": b"MZ" + b"\0" * 100 + data + b"\n"})
             self.assertEqual([f["rule"] for f in check_esp(esp, release=True)], [] if good else ["R-6"])
-        self.assertEqual([f["rule"] for f in check_esp(self.tree({"a.txt": b"text"}), release=True)], ["R-6"])
+        good = b"MZ" + rule + b"\n"
+        for files in ({"a.txt": b"text"}, {"tool.efi": good},
+                      {"EFI/BOOT/BOOTX64.EFI": good, "EFI/BOOT/grub.bin": b"MZ"}):
+            self.assertEqual([f["rule"] for f in check_esp(self.tree(files), release=True)], ["R-6"])
         esp = self.tree({"BOOTX64.EFI": b"MZ" + b"\0" * 100 + mark + b"\n"})
         self.assertEqual(check_esp(esp), [])
         self.assertEqual([f["rule"] for f in check_esp(esp, release=True)], ["R-6"])

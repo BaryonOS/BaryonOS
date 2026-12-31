@@ -159,12 +159,12 @@ def check_esp(esp: Path, *, hashes: dict[str, str] | None = None, release: bool 
             found.append(finding("R-4", name, "OVMF firmware inside the OS image"))
         if release and seen and TEST_ANCHORS in seen:
             found.append(finding("R-6", name, "TEST anchors: starts without Secure Boot and trusts public keys"))
-        elif release and path.suffix.lower() == ".efi":
-            loaders += 1
+        elif release and (path.suffix.lower() == ".efi" or path.read_bytes()[:2] == b"MZ"):
+            loaders += name.lower() == "esp/efi/boot/bootx64.efi"
             if not seen or ASKS_SECURE_BOOT not in seen:
                 found.append(finding("R-6", name, "does not say that it asks for Secure Boot"))
     if release and not loaders and not any(f["rule"] == "R-6" for f in found):
-        found.append(finding("R-6", "esp", "no loader"))
+        found.append(finding("R-6", "esp", "no loader at EFI/BOOT/BOOTX64.EFI"))
     return found
 
 
