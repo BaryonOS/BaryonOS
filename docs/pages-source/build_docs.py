@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import re
+import sys
 from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -12,6 +13,11 @@ from string import Template
 SOURCE = Path(__file__).resolve().parent
 SITE = SOURCE.parent / "pages"
 LOCALES = SOURCE / "locales"
+sys.path.insert(0, str(SOURCE.parents[1] / "tools"))
+from progress import load_progress, total_score  # noqa: E402
+
+# {score} in a page is the roadmap score of docs/progress.json, so no page repeats the number by hand.
+SCORE = str(total_score(load_progress()))
 # The published host name is the one GitHub Pages serves, kept in one place.
 SITE_URL = "https://" + (SITE / "CNAME").read_text(encoding="utf-8").strip()
 STATIC_ROUTES = ["/", "/docs/", "/status/", "/contribute/", "/search/"]
@@ -174,7 +180,7 @@ class Language:
                 if not usable(name in CRITICAL_FRAGMENTS, header[2], header[1], (SOURCE / name).read_bytes()):
                     continue
                 text = text[header.end():]
-            self.bodies[route] = icons(text)
+            self.bodies[route] = icons(text).replace("{score}", SCORE)
         self.routes = {*self.bodies, "/docs/"}
         if "/contribute/" in self.bodies and {"nav.contribute", "contribute.description"} <= self.translated.keys():
             self.routes.add("/docs/contribute/")
