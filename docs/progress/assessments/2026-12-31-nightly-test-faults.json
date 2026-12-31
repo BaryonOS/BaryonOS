@@ -2,8 +2,8 @@
   "date": "2026-12-31",
   "source_commit": "5f50ac8678e3dc3d8a3b4c53081e983f21af0899",
   "branch": "claude/project-thread-7eyi5o",
-  "task": "Repair three test faults in the nightly installation trials",
+  "task": "Repair three test faults in the nightly installation trials and let every step run",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The daily-use trial passes the argument that disk_ready takes since the NVMe change. A start without the random device expects the two sources of a computer. The computer trials leave out RDRAND, so newer firmware has no generator of its own and the loader's rule for two sources is what they test. No product code changed and no criterion moved.",
+  "summary": "49/100 unchanged. The daily-use trial passes the argument that disk_ready takes since the NVMe change. A start without the random device expects the two sources of a computer. The computer trials leave out RDRAND, so newer firmware has no generator of its own and the loader's rule for two sources is what they test. The sign-in, update and release steps of the nightly run get a job of their own, because the installer job met its limit of 90 minutes before they ran. No product code changed and no criterion moved.",
   "assessment_basis": "tested_commit"
 }
