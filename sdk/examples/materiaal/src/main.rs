@@ -40,6 +40,10 @@ const TAG: u64 = 0x5359_5354_454d_0001;
 const POLL: usize = 100_000;
 /// Init asks Files to stop.
 const STOP: u8 = 5;
+/// Whether init asks Files to stop, or first whether it could.
+const fn stops(asked: u8) -> bool {
+    matches!(asked, STOP | app_stop::STOP_CHECK)
+}
 /// The word that says whether Files holds unsaved work, published after every step.
 const UNSAVED: u64 = 512;
 const CAPACITY: usize = 64 * 1024;
@@ -78,6 +82,7 @@ static RESIZE_ASKED: AtomicBool = AtomicBool::new(false);
 struct StorageWait {
     wait: NativeReplyWait,
     control: ReceiveEndpoint,
+    registry: SendEndpoint,
     init_pid: u64,
     /// The project service of this connection, which a lock ends at any moment.
     service: Option<Peer>,
@@ -89,6 +94,7 @@ impl StorageWait {
         Self {
             wait: NativeReplyWait::new(abi),
             control: config.control_receive,
+            registry: config.registry_send,
             init_pid: config.init_pid,
             service: None,
         }
@@ -139,6 +145,10 @@ impl Transport for StorageWait {
             }
             match received(self.control, self.init_pid) {
                 Some(RESIZE_CONTROL) => RESIZE_ASKED.store(true, Relaxed),
+                // Answered here: the read goes on, and only a real stop may cut it off.
+                Some(app_stop::STOP_CHECK)
+                    if support::word(UNSAVED) == 0
+                        && try_send(self.registry, &[app_stop::STOP_CHECK]).is_ok() => {}
                 asked => INIT_ASKED.store(asked.unwrap_or(0), Relaxed),
             }
         }
@@ -229,7 +239,7 @@ fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
                 fail(94);
             }
             match message.payload() {
-                [STOP, bytes @ ..] => {
+                &[asked, ref bytes @ ..] if stops(asked) => {
                     let now = current_ticks();
                     let sent = if support::word(656) == 1 {
                         let at = app_stop::sent(bytes).unwrap_or_else(|| fail(94));
@@ -244,7 +254,7 @@ fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
                         fail(94)
                     };
                     INIT_ASKED_AT.store(sent, Relaxed);
-                    Some(STOP)
+                    Some(asked)
                 }
                 &[asked] if asked != 0 => Some(asked),
                 bytes => {
@@ -605,6 +615,11 @@ fn rebind(app: &mut FilesApp, config: &mut Bootstrap, abi: u64, resized: bool) -
     true
 }
 
+fn unsaved(app: &FilesApp) -> bool {
+    let document = app.controller().document();
+    document.is_dirty() || document.is_saving()
+}
+
 #[no_mangle]
 pub extern "C" fn materiaal_main() -> ! {
     let abi = native::abi_info().unwrap_or_else(|_| fail(1));
@@ -646,6 +661,8 @@ pub extern "C" fn materiaal_main() -> ! {
     let mut projects = config.projects;
     let (mut paused, mut unsettled) = (false, false);
     let mut volume_pending = false;
+    // Files refused a stop, and the person has not answered its question yet.
+    let mut answering = false;
     if window_session && support::word(720) & 1 != 0 {
         app.controller_mut().offer_sheets();
     }
@@ -762,7 +779,7 @@ pub extern "C" fn materiaal_main() -> ! {
                 // Dirty work stays in the ordinary input/save loop. A refused
                 // request is not a supervisor shutdown refusal or an exit.
                 let _ = app.request_app_close();
-            } else if message == STOP {
+            } else if stops(message) {
                 // StorageWait may have taken this request long before dispatch.
                 if window_session
                     && !app_stop::current(INIT_ASKED_AT.load(Relaxed), current_ticks())
@@ -770,9 +787,17 @@ pub extern "C" fn materiaal_main() -> ! {
                     continue;
                 }
                 // Closing an open project asks its service, which may be silent.
-                INIT_ASKED.store(STOP, Relaxed);
-                let stopped = app.stop_clean();
-                INIT_ASKED.store(0, Relaxed);
+                let stopped = if message == STOP {
+                    INIT_ASKED.store(STOP, Relaxed);
+                    let stopped = app.stop_clean();
+                    INIT_ASKED.store(0, Relaxed);
+                    stopped
+                } else if unsaved(app) {
+                    Err(nieuw_os_materiaal_app::Error::Unsaved)
+                } else {
+                    send(config.registry_send, &[app_stop::STOP_CHECK]);
+                    continue;
+                };
                 match stopped {
                     Ok(()) => {
                         send(config.registry_send, &[3]);
@@ -783,6 +808,7 @@ pub extern "C" fn materiaal_main() -> ! {
                         send(config.registry_send, &[6]);
                         if window_session && !paused {
                             let _ = app.show_stop_refusal();
+                            answering = true;
                         }
                     }
                     Err(_) => fail(13),
@@ -790,6 +816,17 @@ pub extern "C" fn materiaal_main() -> ! {
             } else {
                 fail(12);
             }
+        }
+        if answering {
+            let view = app.controller().view();
+            let asks =
+                view.saving || view.screen == nieuw_os_materiaal::controller::Screen::ConfirmClose;
+            let open = unsaved(app);
+            if !open {
+                send(config.registry_send, &[app_stop::STOP_ANSWERED]);
+            }
+            // Open without a question: the person cancelled, or the save failed.
+            answering = open && asks;
         }
         if app.app_close_ready() {
             app.stop_clean().unwrap_or_else(|_| fail(13));

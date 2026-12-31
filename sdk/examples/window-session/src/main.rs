@@ -30,7 +30,10 @@ use nieuw_os_window_session::{
     boot::AUTH_AT,
 };
 use nieuw_os_window_session::{
-    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, OPEN_ANSWER, SHOW_APP, STOP_REFUSED},
+    app_exit::{
+        CloseRequests, Delivery, APP_CLOSE_REQUEST, OPEN_ANSWER, SHOW_APP, STOP_ANSWERED,
+        STOP_REFUSED,
+    },
     apps::{APP_SLOTS, MAX_APPS},
     boot::{AppEnd, Bootstrap, CONTROL, STARTED_AT},
     clipboard::{
@@ -1653,6 +1656,10 @@ fn run() -> ! {
                     } else {
                         scene.open_refused(index, outcome, &mut damage);
                     }
+                    continue;
+                }
+                if let &[STOP_ANSWERED, op @ (9 | 10)] = message.payload() {
+                    scene.ask_stop(op, turn_now);
                     continue;
                 }
                 if let &[SHOW_APP, slot] = message.payload() {

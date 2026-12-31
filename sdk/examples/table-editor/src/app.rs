@@ -30,7 +30,7 @@ use nieuw_os_sdk_runtime::{
 };
 use nieuw_os_surface_protocol::RESIZE_CONTROL;
 use nieuw_os_table_editor::{
-    document::{Document, Target},
+    document::{Ask, Document, Target},
     document_view::View,
 };
 use volume_core::notice::Notice;
@@ -205,6 +205,8 @@ pub extern "C" fn table_main() -> ! {
     }
     // The person closes the window; it ends when nothing is unsaved any more.
     let mut closing = false;
+    // The session wants to stop, and the person has not answered the question yet.
+    let mut answering = false;
     let mut confirmed = None;
     let mut gap = None;
     let mut gap_visible = false;
@@ -254,6 +256,7 @@ pub extern "C" fn table_main() -> ! {
                 [5] if editor.is_unsaved() || editor.is_saving() => {
                     editor.request_close();
                     send(config.registry, 6);
+                    answering = window_session;
                 }
                 [12] if window_session && editor.is_open() => {
                     editor.request_close();
@@ -317,6 +320,7 @@ pub extern "C" fn table_main() -> ! {
                     // The person went on with a file: a close that waited for a save ends
                     // here, so the window stays to say why that file does not open.
                     closing &= editor.ask().is_some();
+                    answering &= editor.ask() == Some(Ask::Close);
                 }
             }
             continue;
@@ -424,6 +428,10 @@ pub extern "C" fn table_main() -> ! {
             save_wait_turns = 0;
             editor.step();
         }
+        if answering && !(editor.is_unsaved() || editor.is_saving()) {
+            send(config.registry, app_control::STOP_ANSWERED);
+            answering = false;
+        }
         if closing && !editor.is_open() {
             if !(input.close().is_ok() & surface.close().is_ok()) {
                 fail(10)
@@ -432,6 +440,8 @@ pub extern "C" fn table_main() -> ! {
         }
         // Without a question or a save that is left, the person chose to go on.
         closing &= editor.ask().is_some() || editor.is_saving();
+        // Another question means that the save failed: the session goes on.
+        answering &= editor.ask() == Some(Ask::Close) || editor.is_saving();
         // At most eight tile transactions; a frame counts only after every
         // tile of the same generation got its real COMMIT reply.
         if frame != editor.generation() {
