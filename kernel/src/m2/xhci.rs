@@ -824,12 +824,25 @@ pub(super) fn missing() -> u8 {
 pub(super) fn off() -> Option<u8> {
     Some(SUPPORT.load(Ordering::Relaxed)).filter(|code| *code != NOT_SAID)
 }
-/// Before the computer turns off or restarts.
+/// Before the computer turns off or restarts: the controller stops, at most 1 s, and then loses
+/// its access to memory, also when it did not stop. After a failure of the kernel only that last
+/// step remains: the failure can come from this driver.
 #[cfg(all(feature = "usb-input", not(feature = "native-nvme-probe")))]
 pub(super) fn quiet() {
-    if let Some(live) = live() {
-        let _ = live.route.set_bus_mastering(&mut Pci, false);
+    let Some(live) = live() else { return };
+    #[cfg(feature = "automatic-reset")]
+    let failed = super::session::resetting();
+    #[cfg(not(feature = "automatic-reset"))]
+    let failed = false;
+    if live.state == State::Run && !failed {
+        if let Some(clock) = super::clock::Clock::calibrate() {
+            live.stop(clock.now());
+            while live.controller.poll_stop(clock.now()) == Ok(false) {
+                core::hint::spin_loop();
+            }
+        }
     }
+    let _ = live.route.set_bus_mastering(&mut Pci, false);
 }
 
 /// Prepares the first controller that an IOMMU contains, with bus mastering still off. No

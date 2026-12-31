@@ -5,8 +5,6 @@
 //! something else. It is therefore stopped with bus mastering off before each start.
 
 #[cfg(not(feature = "look-only"))]
-use crate::State;
-#[cfg(not(feature = "look-only"))]
 use crate::{access::PAGE_BYTES, Completion, Operation, SECTOR_BYTES};
 use crate::{Access, Device, Disk, Error, Identity};
 
@@ -152,17 +150,14 @@ impl<H: Host> Guarded<H> {
         }
     }
 
-    /// Closes the disk for good. After an orderly shutdown the controller stays as it is: a
-    /// reset could wake it just before the power goes off.
+    /// Closes the disk for good. After the notice of a shutdown the controller stays as it
+    /// is: a reset could wake it just before the power goes off.
     pub fn close(&mut self, now_ms: u64) {
         if self.phase == Phase::Closed {
             return;
         }
         self.phase = Phase::Closed;
-        #[cfg(not(feature = "look-only"))]
-        let running = |device: &&mut Device<H::Access>| device.state != State::Halted;
         // Also without an answer: it may still be saving its own tables.
-        #[cfg(feature = "look-only")]
         let running = |device: &&mut Device<H::Access>| !device.told();
         if let Some(device) = self.device.as_mut().filter(running) {
             device.begin_reset(now_ms);

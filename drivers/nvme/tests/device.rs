@@ -148,7 +148,6 @@ fn requests_outside_the_contract_send_nothing() {
     device.submit(read(0, 2), None, 0).unwrap();
     assert!(device.pending());
     assert_eq!(device.submit(read(0, 1), None, 0), Err(Error::Busy));
-    assert_eq!(device.begin_shutdown(0), Err(Error::Busy));
     assert_eq!(device.poll_into(0, &mut sector), Err(Error::Invalid));
     assert_eq!(
         device.poll_into(0, &mut [0; 1024]),
@@ -971,13 +970,15 @@ fn a_shutdown_ends_the_queues_and_is_confirmed() {
     device.begin_shutdown(0).unwrap();
     assert!((0..10).any(|now| device.poll_shutdown(now) == Ok(true)));
     assert_eq!(host.0.borrow().medium[&0], [3; 512]);
+    // The submission queue ends first, then the completion queue.
+    assert!(host.0.borrow().opcodes.ends_with(&[(0, 0), (0, 4)]));
     assert_eq!(device.submit(read(0, 1), None, 0), Err(Error::Offline));
     assert_eq!(device.poll_shutdown(0), Ok(true));
     reset(&mut device);
     try_start(&host).unwrap_or_else(|error| panic!("{error:?}"));
 
     // Refused queue commands do not stop the shutdown; a missing answer ends it.
-    for (latency_us, limit) in [(0u32, 5_000), (10_000_000, 20_000), (u32::MAX, 60_000)] {
+    for (latency_us, limit) in [(0u32, 5_000), (10_000_000, 20_000), (u32::MAX, 58_000)] {
         let mut controller = Controller::new(9, 100);
         controller.controller[88..92].copy_from_slice(&latency_us.to_le_bytes());
         controller.shuts_down = false;
@@ -991,6 +992,39 @@ fn a_shutdown_ends_the_queues_and_is_confirmed() {
         assert_eq!(device.poll_shutdown(limit - 1), Ok(false));
         assert_eq!(device.poll_shutdown(limit), Err(Error::Timeout));
     }
+}
+
+#[test]
+fn the_notice_of_a_shutdown_does_not_wait_for_the_disk() {
+    let told = |host: &Host| host.0.borrow().cc >> 14 & 3 == 1;
+    // No answer about the queues: the notice after one second.
+    let (host, mut device) = started(Controller::new(9, 100));
+    host.0.borrow_mut().silent_admin = true;
+    device.begin_shutdown(0).unwrap();
+    assert_eq!(device.poll_shutdown(999), Ok(false));
+    assert!(!told(&host));
+    assert_eq!(device.poll_shutdown(1_000), Ok(false));
+    assert!(told(&host));
+    assert_eq!(device.poll_shutdown(1_000), Ok(true));
+
+    // The whole wait of a disk that answers nothing: 60 s at most, and it was told.
+    let mut controller = Controller::new(9, 100);
+    controller.controller[88..92].copy_from_slice(&u32::MAX.to_le_bytes());
+    controller.shuts_down = false;
+    let (host, mut device) = started(controller);
+    host.0.borrow_mut().silent_admin = true;
+    device.begin_shutdown(0).unwrap();
+    let end = (0..).find(|now| device.poll_shutdown(*now) == Err(Error::Timeout));
+    assert!(end.unwrap() <= 60_000 && told(&host));
+
+    // A request that is still open.
+    let mut controller = Controller::new(9, 100);
+    controller.fault = Some(Fault::Silent);
+    let (host, mut device) = started(controller);
+    device.submit(read(0, 1), None, 0).unwrap();
+    device.begin_shutdown(0).unwrap();
+    assert!(told(&host));
+    assert_eq!(device.poll_shutdown(0), Ok(true));
 }
 
 #[cfg(target_arch = "x86_64")]

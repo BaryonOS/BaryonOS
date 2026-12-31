@@ -54,7 +54,7 @@ class InstalledDay(unittest.TestCase):
 
     def test_the_end_needs_the_lines_of_the_installed_nvme_disk(self):
         ready = [b"USB:STARTED", b"IOMMU:DISK:CONTAINED", b"NVME:INSTALLED", b"DISK:CAPTURED",
-                 b"WINDOW:MANIFEST:PASS", b"WINDOW:CASE:PASS", b"POWER:S5:WRITE"]
+                 b"WINDOW:MANIFEST:PASS", b"WINDOW:CASE:PASS", b"NVME:STOPPED", b"POWER:S5:WRITE"]
         for lines, passes in ((ready, True), ([line for line in ready if line != b"NVME:INSTALLED"], False)):
             trial = object.__new__(day.Day)
             trial.parts, trial.machine = [], unittest.mock.Mock()
