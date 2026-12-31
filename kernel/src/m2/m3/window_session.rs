@@ -237,7 +237,10 @@ const SETTINGS_LINK: usize = cfg!(feature = "native-window-session-settings") as
 const GROUP_NODES: usize = 48
     + 8 * EXTRA_APPS
     + 6 * SETTINGS_LINK
-    + cfg!(any(feature = "test-window-session-assist", feature = "native-sign-in")) as usize
+    + cfg!(any(
+        feature = "test-window-session-assist",
+        feature = "native-sign-in"
+    )) as usize
     + 4 * cfg!(feature = "test-window-session-projects") as usize;
 const GROUP_ENDPOINTS: usize = 12 + 2 * EXTRA_APPS + 2 * SETTINGS_LINK;
 /// Init's startup words 192 + 8 * i: one OBSERVE-only Process handle for app
