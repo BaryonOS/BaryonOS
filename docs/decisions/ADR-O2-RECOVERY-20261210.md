@@ -858,8 +858,10 @@ password.
 - **Forgotten again before the first sign-in (open, D4).** Then there are two complete sides
   and the counter has not moved, so the newer side gives no renewal. The older side still
   does, because its approval and mark are of the counter of now. D4 therefore keeps the older
-  side until the first sign-in, or defines another way. A copy of the disk from between
-  the two renewals would open with the first new password, which nobody signed in with.
+  side until the first sign-in, or defines another way.
+  Residual: a copy of the disk from between the two renewals opens with the first new
+  password, also after the first sign-in, because both sets have the same generation and
+  bound. It needs that copy, this TPM and a password that nobody ever signed in with.
 - A changed PCR 7, another TPM, a counter above the stored bounds or two complete sides
   give no renewal. Those states need the full check of item 3 or the resume rule of item 6.
 - Required tests: an unsigned approval for another PCR 7, one of an older generation and
