@@ -135,9 +135,15 @@ class Gate(unittest.TestCase):
             self.assertEqual(main(["--esp", str(esp), "--package", str(package), "--enforce"]), 0)
 
     def test_a_release_holds_no_loader_with_test_anchors(self):
-        mark = b"TEST:LOADER_ANCHORS"
-        # The gate looks for the text that the loader prints.
-        self.assertIn(mark, (Path(__file__).parents[2] / "boot/loader/src/signed.rs").read_bytes())
+        mark, rule = b"TEST:LOADER_ANCHORS", b"RULE:SECURE_BOOT_ON"
+        # The gate looks for the texts of the loader. `run_product_boot.py` gives it the built files.
+        source = (Path(__file__).parents[2] / "boot/loader/src/signed.rs").read_bytes()
+        self.assertIn(mark, source)
+        self.assertIn(rule, source)
+        for data, good in ((rule, True), (b"", False), (rule + mark, False)):
+            esp = self.tree({"EFI/BOOT/BOOTX64.EFI": b"MZ" + b"\0" * 100 + data + b"\n"})
+            self.assertEqual([f["rule"] for f in check_esp(esp, release=True)], [] if good else ["R-6"])
+        self.assertEqual([f["rule"] for f in check_esp(self.tree({"a.txt": b"text"}), release=True)], ["R-6"])
         esp = self.tree({"BOOTX64.EFI": b"MZ" + b"\0" * 100 + mark + b"\n"})
         self.assertEqual(check_esp(esp), [])
         self.assertEqual([f["rule"] for f in check_esp(esp, release=True)], ["R-6"])

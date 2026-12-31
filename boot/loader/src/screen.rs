@@ -125,8 +125,8 @@ fn text(reason: &[u8]) -> [&'static [u8]; 3] {
         ],
         b"SECURE_BOOT" => [
             b"L12",
-            b"Secure Boot is off. While it's off, Baryon OS won't unlock\r\n\
-              your data, even with the recovery key.",
+            b"Secure Boot is off or can't be checked. Until it is on,\r\n\
+              Baryon OS won't unlock your data, even with a recovery key.",
             b"Turn on Secure Boot in the firmware settings and restart.",
         ],
         b"NO_STORE" | b"NO_VALID_SLOT" => [

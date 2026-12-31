@@ -10,7 +10,8 @@ R-3  The package carries third-party notices covering what it ships: OVMF
      shortcut: checks each licence's identifier in the notices file, not its full
      terms; the notice text itself is reviewed by Specialist J.
 R-4  No QEMU or SeaBIOS anywhere in the package; no OVMF inside the OS image.
-R-6  Only with --release: no loader with TEST anchors in the OS image.
+R-6  Only with --release: every UEFI program in the OS image is a loader that asks for Secure Boot,
+     and none has TEST anchors.
 
 Report-only by default: exit 0 with findings. `--enforce` exits 1 on any finding;
 a missing or empty --esp always fails.
@@ -58,8 +59,8 @@ BINARY_SUFFIXES = (".elf", ".efi")
 QEMU_VERSION = b"QEMU emulator version"
 BYTE_MARKERS = (b"SeaBIOS", b"EDK II", b"OvmfPkg", QEMU_VERSION)
 CHUNK_BYTES = 8 << 20  # memory per file stays CHUNK_BYTES + OVERLAP
-# Every loader with TEST anchors prints this. Lower-case, as the scan compares.
-TEST_ANCHORS = b"test:loader_anchors"
+# `KIND` in boot/loader/src/signed.rs. Lower-case, as the scan compares.
+TEST_ANCHORS, ASKS_SECURE_BOOT = b"test:loader_anchors", b"rule:secure_boot_on"
 OVERLAP = 1024  # longer than the longest possible match of any pattern or marker here
 # UnicodeDecodeError: a ZIP name flagged UTF-8 that is not valid UTF-8.
 READ_ERRORS = (OSError, EOFError, RuntimeError, NotImplementedError, UnicodeDecodeError, zipfile.BadZipFile, zlib.error,
@@ -144,12 +145,13 @@ def check_esp(esp: Path, *, hashes: dict[str, str] | None = None, release: bool 
     if not files:
         raise ValueError("--esp holds no files")  # an empty image must not pass as a clean one
     found = []
+    loaders = 0
     for path in files:
         name = "esp/" + path.relative_to(esp).as_posix()
         if host_path(name):
             found.append(finding("R-2", name, "build-host path in image file name"))
         digest = hashlib.sha256() if hashes is not None else None
-        seen = scan(name, lambda path=path: path.open("rb"), found, (TEST_ANCHORS,), digest=digest)
+        seen = scan(name, lambda path=path: path.open("rb"), found, (TEST_ANCHORS, ASKS_SECURE_BOOT), digest=digest)
         if hashes is not None and seen is not None:
             hashes[name.removeprefix("esp/")] = digest.hexdigest()
         # Marker bytes count only in binary content: documentation may name both strings.
@@ -157,6 +159,12 @@ def check_esp(esp: Path, *, hashes: dict[str, str] | None = None, release: bool 
             found.append(finding("R-4", name, "OVMF firmware inside the OS image"))
         if release and seen and TEST_ANCHORS in seen:
             found.append(finding("R-6", name, "TEST anchors: starts without Secure Boot and trusts public keys"))
+        elif release and path.suffix.lower() == ".efi":
+            loaders += 1
+            if not seen or ASKS_SECURE_BOOT not in seen:
+                found.append(finding("R-6", name, "does not say that it asks for Secure Boot"))
+    if release and not loaders and not any(f["rule"] == "R-6" for f in found):
+        found.append(finding("R-6", "esp", "no loader"))
     return found
 
 
@@ -270,7 +278,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--esp", type=Path, help="built ESP directory (the OS image contents)")
     parser.add_argument("--release", action="store_true",
-                        help="also refuse TEST anchors in the --esp (R-6); no image of today passes it")
+                        help="also require loaders that ask for Secure Boot, without TEST anchors (R-6)")
     parser.add_argument("--package", type=Path, help="product package ZIP")
     parser.add_argument("--account-evidence", nargs=2, type=Path, metavar=("INVENTORY", "REPORT"),
                         help="require the scanned TEST account files to match the inventory and installed USB run")

@@ -372,7 +372,7 @@ appear. `{minuten}` stands for the remaining time in minutes.
 | Forgot your password? | Use your recovery code in Recovery to set a new password. The device will restart. | Start Recovery · Cancel |
 | Security chip locked | Too many attempts. Try again in {minuten} minutes or start Recovery with your recovery code. | Start Recovery |
 | Boot state changed | This device started differently this time. Your data remains locked. Start Recovery and enter your recovery code to approve this device again. | Start Recovery |
-| Secure Boot off, including R2 | Secure Boot is off. While it’s off, Baryon OS won’t unlock your data, even with the recovery code. Turn on Secure Boot in the firmware settings and restart. | Restart · Shut down |
+| Secure Boot off, including R2 | Secure Boot is off or can’t be checked. Until it is on, Baryon OS won’t unlock your data, even with a recovery key. Turn on Secure Boot in the firmware settings and restart. | Restart · Shut down |
 | R0 · Banner | Recovery | TEST on test profiles |
 | R0 · Loader refusal | Recovery can’t start safely on this device. Nothing has changed. | Restart · Shut down |
 | R0 · Multiple accounts | Which account do you want to use Recovery for? | |

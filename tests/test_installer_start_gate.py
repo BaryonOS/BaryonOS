@@ -137,7 +137,7 @@ class InstallerStartGateTests(unittest.TestCase):
             "signed.rs": ("decimal(anchor.map_or(0, |anchor| anchor.policy_version()))", "decimal(floor)",
                           "decimal(manifest.version)", "decimal(policy.version())", "decimal(report.cases)",
                           "decimal(report.passed_mask)", "decimal(slot.into())", "decimal(version)",
-                          "write(code)", "write(policy_reject_name(reject))", "write(reason)",
+                          "write(code)", "write(core::hint::black_box(&KIND))", "write(policy_reject_name(reject))", "write(reason)",
                           "write(reject_name(reject))", "write(slot_name(slot as u8))", "write(slot_name(slot))",
                           "write(text.as_bytes())"),
             "tpm_hauth.rs": ("bytes_hex(&digest[..usize::from(len)])", "bytes_hex(digest)", "hex(detail)",

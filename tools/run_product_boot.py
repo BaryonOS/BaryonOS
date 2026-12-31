@@ -42,6 +42,7 @@ from common import BUILD, ROOT, TARGET, environment, firmware, qemu_machine, sav
 from evidence_paths import build_reference, qemu_report_command, report_error
 import hw_inventory_image as esp_image
 import install_disk
+import release_image_gate
 import run_secure_boot as rsb
 import run_tpm
 import run_update as ru
@@ -53,6 +54,7 @@ OUT = BUILD / "run" / "product-boot"
 TIMEOUT = 300
 PREFIXES = ("BOOT:", "KERNEL:", "BOOTINFO:", "M1:")
 FLOOR_NAME = "BaryonOsMinVersion\0".encode("utf-16-le")
+REQUEST_NAMES = tuple(f"BaryonOs{name}\0".encode("utf-16-le") for name in ("Pending", "Registered", "PolicyAnchor"))
 FLOOR_GUID = uuid.UUID("50402e54-a387-47bc-8f75-dcd79cd0a603").bytes_le
 VAR_HEADER = 60  # edk2 AUTHENTICATED_VARIABLE_HEADER
 VAR_ADDED = 0x3F
@@ -407,6 +409,8 @@ def prepare(env, *, seed_only: bool = False) -> None:
         shutil.copytree(BUILD / "esp", OUT / f"esp-{name}")
         if (OUT / f"esp-{name}/kernel.elf").exists():
             raise ValueError("a signed loader ESP holds an unsigned kernel")
+        if not any("TEST anchors" in f["detail"] for f in release_image_gate.check_esp(OUT / f"esp-{name}", release=True)):
+            raise ValueError("the release check lets a loader with TEST anchors through")
         if name == "product":
             shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", OUT / "k1.elf")
     if not seed_only:
@@ -569,6 +573,10 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
             raise ValueError("the slot store changed")
         if floor_records(vars_after) != floor_records(vars_before):
             raise ValueError("the floor variable changed")
+        if "BOOT:FAIL:SECURE_BOOT" in case["lines"]:
+            for written in REQUEST_NAMES:
+                if floor_records(vars_after, written) != floor_records(vars_before, written):
+                    raise ValueError("a refused start changed a variable of the loader")
         if live_floor(vars_after) != case["floor"]:
             raise ValueError(f"live floor {live_floor(vars_after)}, expected {case['floor']}")
         if case["tpm"] and report["tpm_after"] != report["tpm_before"]:
