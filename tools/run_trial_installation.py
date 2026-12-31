@@ -80,6 +80,9 @@ def setting() -> str:
     return f"{at[0]:02x}:1b36000c/00:1b360010/{at[1]:02x}:1b36000d/{service.SIZE // SECTOR:016x}"
 
 
+TRACE = ("-D", "trace.txt", *(word for event in layouts.TRACED for word in ("-trace", event)), *PAUSE)
+
+
 def require_marks(serial: bytes) -> bytes:
     """The loader says once that this is a trial, and so does every kernel that starts. The rest, unchanged."""
     serial = serial.replace(b"\r\n", b"\n")
@@ -510,13 +513,12 @@ def case_different(trial: Trial) -> None:
     """One device differs at a time: a code, and after the firmware nothing reaches the disk controller."""
     if not trial.args.computer:
         return trial.check("only with --computer", True)
-    trace = ("-D", "trace.txt", *(word for event in layouts.TRACED for word in ("-trace", event)), *PAUSE)
     empty = ended_trial(trial, "different-ended")
     empty.replace_disk(None)
     for number, (name, (change, code)) in enumerate(DIFFERENT.items()):
         for medium_start in (False, True):
             computer = Computer(trial, f"different-{number}-{medium_start:d}", like=empty if medium_start else None)
-            computer.extra, disk = trace, medium.digest(computer.disk)
+            computer.extra, disk = TRACE, medium.digest(computer.disk)
             with mock.patch.dict(SHAPE, change):
                 raw = (computer.from_medium if medium_start else computer.from_disk)(
                     b"M1:FAIL:" + code, DESKTOP, SAME)
@@ -568,10 +570,13 @@ def case_other_tpm(trial: Trial) -> None:
     shutil.copyfile(bench.directory / "OVMF_VARS.fd", computer.directory / "OVMF_VARS.fd")
     computer.use_tpm(bench.tpm)
     computer.replace_disk(bench.target)
-    computer.extra, disk = PAUSE, medium.digest(computer.disk)
+    # At the first start the loader itself writes the second copy and the recovery image to the store.
+    store = trial.store, regions.STORE_SECTORS
+    computer.extra, others = TRACE, layouts.outside(computer.disk, store)
     raw = computer.from_disk(b"M1:FAIL:OTHER_TPM", DESKTOP, SAME)
     trial.check("the kernel for another TPM stops with its own code", b"M1:FAIL:OTHER_TPM" in raw and SAME not in raw)
-    trial.check("the disk is unchanged", medium.digest(computer.disk) == disk)
+    layouts.untouched((computer.directory / "trace.txt").read_text(errors="replace"))
+    trial.check("only the loader used the disk, and only its own part", layouts.outside(computer.disk, store) == others)
 
 
 def case_no_random_source(trial: Trial) -> None:

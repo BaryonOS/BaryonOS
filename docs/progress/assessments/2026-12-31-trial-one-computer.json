@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "f5432e5d93c7b4f9ebcb5e97445a40d78704b617",
+  "assessment_basis": "branch_commit",
+  "branch": "claude/trial-one-computer",
+  "task": "A trial image that opens the disk and the TPM of one named computer (#2398)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Both stops for physical computers can give way in a trial build for one named computer. It was tried in virtual machines only, also in one without the sign of a virtual machine. No physical computer was started, so no criterion is affected."
+}
