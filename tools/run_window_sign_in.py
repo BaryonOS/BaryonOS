@@ -11,6 +11,7 @@ keys, and nothing here shows encrypted files. TEST keys and disposable images on
 from __future__ import annotations
 import argparse
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -1143,6 +1144,75 @@ class ClockAgain(Second):
         self.note("place and clock kept")
 
 
+class NewerSettings(OnAzerty, Look):
+    """Back from a newer version, which stored text of 200 per cent, high contrast and a lock after a minute. The
+    choices count from the first page on, the password is typed on the keys of the person, and a change is refused."""
+    chosen = {2: b"\xc8\x00", 4: b"\x01", 6: b"\x60"}  # `Settings::to_word` in sdk/settings-core/src/lib.rs
+
+    @staticmethod
+    def records(volume):
+        """The settings records with the byte of the volume where each starts."""
+        found = [match.start() for match in re.finditer(rb"BOSSET01", volume)]
+        return {at: volume[at:at + 96] for at in found}
+
+    @classmethod
+    def prepare(cls, volume):
+        data, base = bytearray(volume), volume_disk.FIRST * volume_disk.SECTOR
+        at, record = max(cls.records(volume).items(), key=lambda item: item[1][16:24][::-1])
+        body = bytearray(record[:64])
+        body[8], body[50] = 14, 1
+        for place, value in cls.chosen.items():
+            old = body[24 + place] & (0xfe if place == 4 else 0x1f if place == 6 else 0)
+            body[24 + place:24 + place + len(value)] = bytes([value[0] | old]) + value[1:]
+        record = bytes(body) + hashlib.sha256(body).digest()
+        data[at:at + 96] = record
+        chunk = (at - base) // volume_disk.SECTOR
+        chunk = (chunk - volume_disk.DATA_START) // volume_disk.CHUNK_SECTORS
+        for copy in range(2):
+            sectors, _ = volume_disk.extension(volume[base:], copy, *volume_disk.slot_states(volume[base:], copy))
+            table = volume_disk.decode_table(copy, sectors, allow_v5=True)
+            for version in (kept for entry in table["entries"] for kept in volume_disk.retained(entry)):
+                if version["chunks"] == [chunk]:
+                    version["content_sum"] = volume_disk.fnv(record)
+                    version["sums"] = [version["content_sum"]]
+            for index, sector in enumerate(volume_disk.encode_table(
+                    *(table[part] for part in ("generation", "request_id", "entries", "collections", "clocks")),
+                    int.from_bytes(sectors[0][8:10], "little"))):
+                start = base + volume_disk.address(copy, index) * volume_disk.SECTOR
+                data[start:start + volume_disk.SECTOR] = sector
+        return bytes(data)
+
+    def counts(self):
+        """The screen uses the choices of the newer record, marked as not of this version."""
+        shown = int(re.findall(rb"^WINDOW:SETTINGS:SHOWN:(\d{20})\r?$", self.serial, re.M)[-1]).to_bytes(8, "little")
+        if shown[7] != 3 or shown[2:4] != b"\xc8\x00" or not shown[4] & 1 or shown[6] >> 5 != 3:
+            raise RuntimeError(f"the choices of the newer version do not count: {shown.hex()}")
+
+    def steps(self):
+        yield from self.form()
+        self.counts()
+        yield from self.look("the password with the choices of a newer version", 2)
+        yield from self.enter()
+        self.press("f3")
+        yield lambda: self.waited(2)
+        self.type("zone")
+        yield lambda: self.waited(2)
+        self.press("ret")
+        yield self.at(SETTINGS)
+        yield from self.look("settings of a newer version", 3)
+        self.press("ret")
+        yield self.at(PLACE)
+        self.type("athens")
+        self.press("ret")
+        self.press("ret")
+        yield from self.look("a change refused", 5)
+        self.counts()
+        yield self.at(LOCK)
+        self.note(f"locked by itself {time.monotonic() - self.since:.0f} seconds after the last look")
+        yield from self.form()
+        yield from self.enter()
+
+
 # The boots of each case; the first one gets its `volume`.
 CASES = {
     "azerty": (FirstOnAzerty, SecondOnAzerty),
@@ -1181,6 +1251,7 @@ CASES = {
     "delay": (First, Guesses, Again),
     "keys-in-settings": (First, KeysInSettings, KeptKeys),
     "newer": (First, NewerVolume),
+    "newer-settings": (FirstOnAzerty, NewerSettings),
     "lockout": (First, LockedOut, StillLockedOut),
 }
 
@@ -1202,7 +1273,8 @@ def play(case, report, state, env, *machine) -> None:
         with run_tpm.backend(result, tpm) as tpm_control, relay(tpm_control, getattr(person, "random", None)) as control:
             state, volume = boot(f"{case}-{name}", person, state, volume, env, *machine, result,
                                  control if person.tpm else None)
-        if prepare and volume != before:
+        kept = getattr(person, "records", bytes)
+        if prepare and kept(volume) != kept(before):
             raise ValueError("the start changed the volume")
         result["tpm_failed_attempts"] = tpm_seed.snapshot(*swtpm, tpm)["lockout_counter"]
     wrong = {"goal": [0, 1], "azerty": [0, 1], "other-keys": [0, 0, 1]}
