@@ -73,17 +73,19 @@ def sized(expected: list[str], size: int) -> list[str]:
     return [line.replace(SEEN, f"INSTALLER:TARGET:{size // 512:020d}") for line in expected]
 
 
-SUPPORT = {1: "C1", 2: "C5", 3: "C5", 4: "C2", 5: "C3", 6: "C6", 7: "C6", 9: "C4", 10: "C4", 11: "C7", 128: "D2"}
+SUPPORT = {1: "C1", 2: "C5", 3: "C5", 4: "C2", 5: "C3", 6: "C6", 7: "C6", 9: "C4", 10: "C4", 11: "C7", 12: "C8", 128: "D2"}
 # Changes in the copied bytes, or in the separate manifest that covers them.
 STORE_START = esp_image.PART_START + install_disk.FIRMWARE
 CHANGES = {"changed-firmware": STORE_START - 1, "changed-header": STORE_START,
            "changed-header-copy": STORE_START + rpb.disk.HEADER_COPY}
 SIGNED_CASES = ("no-release", "damaged-release", "wrong-proof-version")
+LIMITS = ("limits-off", "limits-none", "locked-out")
 REASONS = {**dict.fromkeys((*CHANGES, *SIGNED_CASES, "missing-proof", "release-as-proof"), 6),
            "no-tpm": 1, "bad-pending": 3, "bad-registered": 3, "registered": 4, "other-pending": 4, "tpm-records": 5,
            "old-release": 7,
            "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "no-account": 9, "taken-probe": 9,
-           "endorsement-password": 10}
+           "endorsement-password": 10,
+           **dict.fromkeys(LIMITS, 12)}
 HALTS = {"release-only": b"BOOT:FAIL:NO_INSTALLER", "old-installer": b"BOOT:FAIL:NO_INSTALLER",
          "installer-on-disk": b"BOOT:RECOVERY:REQUIRED", "medium-read-error": b"BOOT:FAIL:MEDIUM_READ",
          "little-memory": b"BOOT:FAIL:MEDIUM_MEMORY"}
@@ -92,7 +94,8 @@ SAID = {"installer-on-disk": b"Reason: L5 (TPM_UNENROLLED)", "medium-read-error"
         "little-memory": b"Reason: L4 (MEDIUM_MEMORY)"}
 SEEDED = {"tpm-records": "update-provisioned", "unfinished-tpm": "update-provisioned",
           "owned-tpm": "foreign-owner", "full-tpm": "nv-full", "no-account": "nv-four", "taken-probe": "probe-taken",
-          "endorsement-password": "foreign-endorsement"}
+          "endorsement-password": "foreign-endorsement",
+          **{name: name for name in LIMITS}}
 # The power goes after this write of the loader: the five trial indices, then the two of the firmware.
 CUTS = {"cut-probe": 1, "cut-1": 2, "cut-2": 3}
 
@@ -686,7 +689,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         good = found == expected and answers >= (expected is ENDED)
         reason = REASONS.get(name)
         # Only a refused trial index or endorsement key names its step and the answer of the TPM.
-        if (reason in (9, 10, 11)) != (b"BOOT:INSTALLER_TPM:" in serial):
+        if (reason in (9, 10, 11, 12)) != (b"BOOT:INSTALLER_TPM:" in serial):
             return False, "the step of the TPM"
         good = good and (f"NO_TOKEN:{reason}" if reason else "TOKEN") in re.findall(
             r"^BOOT:INSTALLER:(.*?)\r?$", serial.decode("ascii", "replace"), re.M)

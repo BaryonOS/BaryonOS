@@ -32,6 +32,8 @@ const _: () = assert!(
         && !enrols(Op::Unseal as u64)
         && !enrols(Op::Mark as u64)
         && !enrols(Op::Renew as u64)
+        && !enrols(Op::Check as u64)
+        && in_recovery(Op::Check as u64)
         && in_recovery(Op::Pcrs as u64)
         && in_recovery(Op::EpochRead as u64)
         && in_recovery(Op::Seal as u64)
@@ -113,6 +115,12 @@ impl Service {
         self.finish(Outcome::Unavailable);
         fault(error)
     }
+}
+
+/// The TPM said that the loader started a release here, and not a recovery image.
+#[cfg(feature = "native-sign-in")]
+pub(in crate::m2::m3) fn ordinary_start() -> bool {
+    !RECOVERY && service().core.start_fits()
 }
 
 pub(in crate::m2::m3) fn launched(pid: u64) {
