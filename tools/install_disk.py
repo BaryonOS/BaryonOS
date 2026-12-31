@@ -11,6 +11,7 @@ store. A start from the disk proves both.
 from __future__ import annotations
 from pathlib import Path
 import hashlib
+import re
 import stat
 import struct
 import uuid
@@ -32,6 +33,7 @@ TABLE = 32  # sectors of 128 entries
 HEADER = "<8sIIIIQQQQ16sQIII"
 NIL = bytes(16)
 TOKEN_MAGIC = b"BARYON-INSTALL-1"  # `install_plan::TOKEN_MAGIC`
+LICENCE = Path(__file__).resolve().parents[1] / "crates/install-plan/licence/public-preview.txt"
 
 
 # A test disk. Holds the update store, which needs 96 MiB. The files are sparse.
@@ -55,6 +57,13 @@ def _read(file, first: int, count: int = 1) -> bytes:
     if len(data) != count * SECTOR:
         raise ValueError(f"sector {first} is outside the disk")
     return data
+
+
+def licence_record() -> bytes:
+    """The mark, the version and the SHA-256 of the licence text of this source."""
+    text = LICENCE.read_bytes()
+    version = re.search(rb"^Version \[([^\]]{1,16})\]", text, re.M)
+    return b"BARYON-LICENCE-1" + version[1].ljust(16, b"\0") + hashlib.sha256(text).digest()
 
 
 def _table(file, at: int, other: int, entries_at: int, total: int) -> tuple[bytes, bytes, int, int]:
@@ -127,6 +136,8 @@ def check(path: Path, store: bytes) -> dict:
             if first <= end or first % MIB or not first <= last <= last_usable:
                 raise ValueError("the partitions overlap, are out of order or lie outside the disk")
             end = last
+        if any(_read(file, 2 + TABLE, esp.PART_START - 2 - TABLE)):
+            raise ValueError("the space before the firmware volume is in use")
         firmware, held, data = ((first, last - first + 1) for _, _, first, last, _ in parts[:3])
         if (firmware[1], held[1]) != (FIRMWARE, STORE) or last_usable - end >= MIB:
             raise ValueError("a partition has the wrong size")
@@ -142,6 +153,9 @@ def check(path: Path, store: bytes) -> dict:
             found[at:at + SECTOR] = bytes(SECTOR)
         if found != store:
             raise ValueError("the store is not the one of the medium")
+        rest = _read(file, held[0] + STORE_SECTORS, STORE - STORE_SECTORS)
+        if rest != licence_record().ljust(len(rest), b"\0"):
+            raise ValueError("the space behind the store does not hold the accepted licence alone")
         # The first four sectors stay zero in a used volume, so they prove nothing. The volume service
         # opens what it finds behind them: without a cleared area an old volume returns.
         if any(_read(file, data[0], 4 + volume_disk.VOLUME_SECTORS_V5)):
@@ -182,5 +196,8 @@ def write(path: Path, store: bytes, image: bytes, size: int, medium: bool = Fals
                          (2, entries), (1, header(1, total - 1, 2)), (0, boot.ljust(510, b"\0") + b"\x55\xaa")):
             file.seek(at * SECTOR)
             file.write(data)
+        if not medium:
+            file.seek((starts[1] + STORE_SECTORS) * SECTOR)
+            file.write(licence_record())
     if medium:
         check_medium(path, size)

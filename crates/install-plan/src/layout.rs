@@ -5,9 +5,12 @@
 //! slot A the release that waits in the inbox of the medium: the installer image
 //! itself is never copied. The recovery inbox is copied to the recovery inbox;
 //! both recovery slots remain empty for the loader. Its own inbox holds the token
-//! that the first start registers the computer with. Everything else is zero, and the first start makes
+//! that the first start registers the computer with. The first sector behind the store, in the
+//! same partition, names the licence that was accepted. Everything else is zero, and the first start makes
 //! the volume in the zeros of the data partition.
-use crate::{Classification, Failure, ReadOnlyTarget, CHUNK, SECTOR};
+use crate::{
+    Classification, Failure, ReadOnlyTarget, CHUNK, LICENCE_SHA256, LICENCE_VERSION, SECTOR,
+};
 use core::ops::Range;
 
 /// Partitions start and end on a multiple of this many sectors.
@@ -59,6 +62,14 @@ const ENTRIES: u64 = 32;
 /// Boot record, header and entries.
 pub(crate) const FRONT: u64 = 2 + ENTRIES;
 const BACK: u64 = ENTRIES + 1;
+
+/// The licence that was accepted before the disk was written: behind the store, because
+/// only our own partitions are ours. No start reads it.
+pub(crate) const LICENCE_AT: u64 = STORE_AT + STORE_SECTORS;
+/// In front of the version and the SHA-256 of the text of the licence.
+const LICENCE_MAGIC: [u8; 16] = *b"BARYON-LICENCE-1";
+// Its own block of 4096 bytes, before the data partition, also when the store grows.
+const _: () = assert!(LICENCE_AT.is_multiple_of(8) && LICENCE_AT + 8 <= DATA_AT);
 
 /// Smallest disk that holds the whole layout.
 pub const MIN_TARGET_SECTORS: u64 = DATA_AT + MIN_DATA_SECTORS + BACK;
@@ -196,6 +207,12 @@ pub(crate) fn content<M: Medium>(
         let bytes = &mut out[(STORE_AT + INBOX - first) as usize * SECTOR..];
         bytes[..16].copy_from_slice(&TOKEN_MAGIC);
         bytes[16..48].copy_from_slice(&ids.1);
+    }
+    if (first..end).contains(&LICENCE_AT) {
+        let bytes = &mut out[(LICENCE_AT - first) as usize * SECTOR..];
+        bytes[..16].copy_from_slice(&LICENCE_MAGIC);
+        bytes[16..][..LICENCE_VERSION.len()].copy_from_slice(LICENCE_VERSION.as_bytes());
+        bytes[32..64].copy_from_slice(&LICENCE_SHA256);
     }
     for (sector, bytes) in (first..end).zip(out.as_chunks_mut::<SECTOR>().0) {
         table(capacity, ids, sector, bytes);

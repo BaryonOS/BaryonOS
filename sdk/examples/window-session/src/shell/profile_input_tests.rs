@@ -1289,7 +1289,7 @@ fn the_recovery_copy_shows_one_page_that_only_restarts_or_shuts_down() {
 #[test]
 fn a_start_that_installs_keeps_its_own_page() {
     let mut shell = entry();
-    shell.connect_installer(720, 1);
+    shell.connect_installer(1280, 720, 1);
     shell.broker.recovery_copy = true;
     assert!(!shell.show_recovery_copy());
     assert_eq!(shell.page(), Page::Installer);
@@ -1613,7 +1613,7 @@ fn the_installer_of_a_trial_says_so() {
     use nieuw_os_graphics::probe;
     for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (1600, 1000, 2)] {
         let mut shell = Shell::new(true);
-        shell.connect_installer(h, s);
+        shell.connect_installer(w, h, s);
         let mut pixels = std::vec![0; (w * h) as usize];
         let texts = probe::record(|| {
             let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
