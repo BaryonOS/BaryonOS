@@ -299,7 +299,10 @@ fn a_pulled_keyboard_releases_its_keys_and_works_again_many_times() {
         assert_eq!(run.keys(), [(vec![5], vec![])]);
         run.machine.remove(&format!("k{turn}"));
         let events = run.events(40);
-        let [Event::Input { device, changes }, Event::Removed(removed)] = events[..] else {
+        let [Event::Input {
+            device, changes, ..
+        }, Event::Removed(removed)] = events[..]
+        else {
             panic!("{events:?}");
         };
         let Changes::Keyboard(changes) = changes else {
@@ -392,6 +395,7 @@ fn devices_behind_hubs_work_and_leave_with_their_hub() {
     let [Event::Input {
         device,
         changes: Changes::Keyboard(changes),
+        ..
     }, Event::Removed(first), Event::Removed(second)] = events[..]
     else {
         panic!("{events:?}");

@@ -6349,7 +6349,7 @@ class MergeGroupGateTests(unittest.TestCase):
         # signed-updates#b03-product-boot and #b03-signed-desktop run beside b03-native-update, below the gate.
         # reproducibility (#1262) adds its two builds and compare below the gate.
         # native-window-session#window-files-projects (#1539) runs beside the packaging, below the gate.
-        self.assertEqual(len(below_any), 44)
+        self.assertEqual(len(below_any), 45)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]

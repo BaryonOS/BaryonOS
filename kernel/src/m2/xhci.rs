@@ -638,7 +638,7 @@ fn live() -> Option<&'static mut Live> {
         return None;
     }
     // SAFETY: One processor uses this with interrupts off: M2 before M3 starts, and then the
-    // tick and call 0x85 with KERNEL held. No caller keeps the reference or nests another.
+    // tick and calls 0x85 and 0x96 with KERNEL held. No caller keeps the reference or nests another.
     unsafe { (*ptr::addr_of_mut!(LIVE)).as_mut() }
 }
 
@@ -680,8 +680,8 @@ impl Live {
         // One line in a tick is enough: the serial port is slow.
         match self.controller.poll(now).map_err(|_| Error::Driver)? {
             None => return Ok(false),
-            Some(Event::Input { changes, .. }) => {
-                self.queue.change(changes);
+            Some(Event::Input { changes, key, .. }) => {
+                self.queue.change(changes, key);
                 return Ok(true);
             }
             Some(Event::Ready(_)) => {
@@ -760,6 +760,13 @@ pub(super) fn forget() {
     if let Some(live) = live() {
         live.queue.lose();
     }
+}
+/// The driver, for the call of the key service (`m3/security_key.rs`).
+#[cfg(feature = "security-key")]
+pub(super) fn keys() -> Option<&'static mut controller::Controller<impl controller::Access>> {
+    live()
+        .filter(|live| live.state == State::Run)
+        .map(|live| &mut live.controller)
 }
 /// Whether the contained controller is still being reset.
 #[cfg(feature = "usb-input")]

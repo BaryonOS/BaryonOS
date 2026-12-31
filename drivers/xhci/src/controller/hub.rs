@@ -239,7 +239,7 @@ impl<A: Access> Controller<A> {
         hub.length = length;
         let found = (hub.endpoint, length, hub.ring, interval);
         job.configuration = bytes[5];
-        self.add_endpoints(job, [Some(found), None], now);
+        self.add_endpoints(job, [Some(found), None, None], now);
         Next::Wait
     }
 
@@ -279,6 +279,7 @@ impl<A: Access> Controller<A> {
                     | Step::Header
                     | Step::Configuration(_)
                     | Step::Configured
+                    | Step::Report
                     | Step::Protocol(_)
                     | Step::Hub(HubStep::Descriptor | HubStep::Power(_))
             )
