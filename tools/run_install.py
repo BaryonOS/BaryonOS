@@ -247,7 +247,7 @@ def prepare_medium(machine: layouts.Machine) -> None:
 
 
 def choose_target(machine: layouts.Machine, offered: bool) -> None:
-    """Open the drive list, select the first drive and confirm the plan."""
+    """Accept the licence, select the first drive in the list and confirm the plan."""
     def screen(name: str) -> str:
         machine.control.command("screendump", {"filename": name})
         return digest(machine.serial.with_name(name))
@@ -263,6 +263,11 @@ def choose_target(machine: layouts.Machine, offered: bool) -> None:
         machine.keys("ret")
         if step == 0:
             machine.until(lambda: target in machine.kernel())
+            machine.pause(service.PAUSE_S)
+            for key in ("tab", "tab"):  # Past "Next page" to "Accept".
+                machine.keys(key)
+            machine.pause(service.PAUSE_S)
+            machine.keys("ret")
         elif step == 1:
             # Selecting a drive changes pages without another disk query. When
             # no drive is offered, the same keys instead ask for a fresh list.

@@ -424,7 +424,8 @@ class MarkTests(unittest.TestCase):
             with self.subTest(offered=offered), unittest.mock.patch.object(ri, "digest", return_value="unchanged"):
                 with self.assertRaisesRegex(TimeoutError, "no new reply"):
                     ri.choose_target(machine, offered)
-                self.assertEqual([call.args[0] for call in machine.keys.call_args_list], ["tab", "ret"] * 2)
+                self.assertEqual([call.args[0] for call in machine.keys.call_args_list],
+                                 ["tab", "ret", "tab", "tab", "ret", "tab", "ret"])
 
     def test_each_outcome_has_its_own_end(self):
         for case, lines in {"empty": [*self.RIGHT, "INSTALLER:DONE"], "foreign-byte": [*self.RIGHT, f"INSTALLER:STOPPED:{5:020d}"],

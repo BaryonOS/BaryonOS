@@ -54,8 +54,8 @@ import run_window_session_net as net
 FEATURE = "native-window-session-net"
 SIZE = 256 * 1024 * 1024
 NAME = "BARYON-TEST-EMPTY"
-# Choose a drive, the first drive, then Install, which needs a second on the screen.
-KEYS = ("tab", "ret", "tab", "ret", "tab", "ret")
+# To the licence, Accept, the first drive, then Install. Accept and Install need a second on the screen.
+KEYS = ("tab", "ret", "tab", "tab", "ret", "tab", "ret", "tab", "ret")
 # The end of an installation only offers to shut down, because the medium is still there.
 SHUT_DOWN = ("tab", "ret")
 OFF = b"POWER:S5:WRITE"
@@ -128,6 +128,12 @@ class Undecided(Person):
     """The plan is on the screen, and nobody presses Install."""
 
     choice = KEYS[:-1]
+
+
+class Decline(Person):
+    """The first page of the licence, and there the control that declines and shuts down."""
+
+    choice = ("tab", "ret", "tab", "tab", "tab", "ret")
 
 
 class Reader(Person):
@@ -255,6 +261,11 @@ def refused(size: int = SIZE):
         passed = found == START and seen == {f"{SEEN}{size // 512:020d}"}
         return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found} on {seen}"
     return check
+
+
+def declined(case, serial, evidence):
+    passed, error = refused()(case, serial, evidence)
+    return passed and OFF in serial.replace(b"\r", b"").split(b"\n"), error
 
 
 def stopped(_case, serial, evidence):
@@ -1064,6 +1075,11 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         one.empty()
         return unchanged("undecided", refused(), one, person=Undecided)
 
+    def decline() -> dict:
+        one = bench("decline")
+        one.empty()
+        return unchanged("decline", declined, one, person=Decline)
+
     def early(name: str, reason: int, **devices) -> dict:
         one = bench(name)
         one.empty()
@@ -1192,7 +1208,8 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     with ThreadPoolExecutor(3) as pool:
         cases = {"occupied": occupied, "unused": unused, "left-over": left_over, "no-answer": no_answer,
                  "token-write": partial(broken, "write"), "token-flush": partial(broken, "flush"), "small": small,
-                 "undecided": undecided, "medium-usb": partial(other_bus, "usb"), "medium-nvme": partial(other_bus, "nvme"),
+                 "undecided": undecided, "decline": decline,
+                 "medium-usb": partial(other_bus, "usb"), "medium-nvme": partial(other_bus, "nvme"),
                  "content": content, "no-token": partial(early, "no-token", 2, random=False),
                  "changed-firmware": partial(early, "changed-firmware", 6, bus="usb"),
                  "no-tpm": partial(early, "no-tpm", 1, tpm=False)}

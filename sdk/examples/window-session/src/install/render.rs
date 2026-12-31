@@ -1,7 +1,7 @@
 //! One layout for the picture, the pointer and assistive technology.
 use super::{
     text::{self, Amount, Line},
-    Cannot, Control, Failure, Installer, Left, Progress, Reason, Screen, STAGES,
+    Cannot, Control, Failure, Installer, Left, Progress, Reason, Screen, LICENCE, STAGES,
 };
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::{
@@ -74,19 +74,48 @@ pub fn view(installer: &Installer, width: u32, height: u32, scale: u32) -> Optio
     (matches!(scale, 1 | 2)
         && (600 * scale..=8192).contains(&width)
         && (440 * scale..=8192).contains(&height)
-        && installer.fits() <= fits(height, scale))
-    .then_some(View {
-        installer,
-        width,
-        height,
-        scale,
-    })
+        && installer.fits() <= fits(height, scale)
+        && (!matches!(installer.screen(), Screen::Licence(_)) || installer.pages() > 0))
+        .then_some(View {
+            installer,
+            width,
+            height,
+            scale,
+        })
 }
 /// How many drives fit on one page of this surface.
 pub fn fits(height: u32, scale: u32) -> usize {
     // The margins and padding, the title, a notice, and two rows of buttons.
     let rest = 2 * MARGIN + 2 * SPACE_6 + 36 + 24 + 2 * (button::HEIGHT + SPACE_4);
     ((height / scale.max(1)).saturating_sub(rest) / (DRIVE + SPACE_2)).max(1) as usize
+}
+
+/// Divide the licence into pages for this surface.
+pub fn paginate(installer: &mut Installer, width: u32, height: u32, scale: u32) {
+    let scale = installer_scale(width, height, scale);
+    // What stands around the text, with every button.
+    let width = column(width, scale);
+    let mut nowhere = |_: Item<'_>| {};
+    let mut around = Column::new(width, scale, &mut nowhere);
+    around.licence_head(LICENCE.len(), LICENCE.len());
+    around.licence_foot(|_| true);
+    let room = height.saturating_sub(2 * SPACE_6 * scale) as i32 - around.y;
+    installer.set_pages(|from| {
+        let mut end = LICENCE.len();
+        let mut nowhere = |_: Item<'_>| {};
+        let mut column = Column::new(width, scale, &mut nowhere);
+        column.licence_text(&LICENCE[from..], &mut |line, bottom| {
+            let fits = bottom <= room;
+            if !fits {
+                end = line.as_ptr() as usize - LICENCE.as_ptr() as usize;
+            }
+            fits
+        });
+        end
+    });
+}
+fn column(width: u32, scale: u32) -> u32 {
+    (width.saturating_sub(2 * (MARGIN + SPACE_6) * scale)).min(WIDTH * scale)
 }
 
 /// Lines of `text` that are at most `width` wide, broken at spaces.
@@ -113,7 +142,83 @@ struct Column<'o> {
     scale: u32,
     out: &'o mut dyn FnMut(Item<'_>),
 }
-impl Column<'_> {
+impl<'o> Column<'o> {
+    fn new(width: u32, scale: u32, out: &'o mut dyn FnMut(Item<'_>)) -> Self {
+        Self {
+            x: 0,
+            y: 0,
+            width,
+            scale,
+            out,
+        }
+    }
+    fn licence_head(&mut self, page: usize, pages: usize) {
+        let title = Line::of(format_args!("{} ({page} / {pages})", UI.ins_licence()));
+        self.title(title.as_str());
+        self.text(true, false, UI.ins_licence_draft());
+        self.gap(SPACE_2);
+    }
+    fn licence_foot(&mut self, has: impl Fn(Control) -> bool) {
+        let all = [
+            (Control::Later, false, UI.ins_page_later()),
+            (Control::Earlier, false, UI.ins_page_earlier()),
+            (Control::Accept, false, UI.ins_accept()),
+            (Control::Shutdown, false, UI.ins_decline()),
+            (Control::Back, false, UI.editor_back()),
+        ];
+        self.gap(SPACE_4);
+        self.present(all, has);
+    }
+    /// One line for each paragraph of `text`. `go_on` hears each line and where the page
+    /// must reach for it, before it is placed; a heading stays with what follows it.
+    fn licence_text<'t>(&mut self, text: &'t str, go_on: &mut dyn FnMut(&'t str, i32) -> bool) {
+        let mut going = true;
+        for (index, paragraph) in text.split_inclusive('\n').enumerate() {
+            let words = paragraph.trim_end();
+            let strong = words.starts_with("# ");
+            let kind = Kind::Text {
+                strong,
+                live: false,
+            };
+            let font = font(kind, self.scale);
+            if index > 0 {
+                self.gap(SPACE_2);
+            }
+            let mut first = strong;
+            wrap(font, words, self.width, |line| {
+                let height = font.height() as i32;
+                let after = if strong {
+                    2 * height + self.px(SPACE_2)
+                } else {
+                    0
+                };
+                going = going && go_on(line, self.y + height + after);
+                if going {
+                    let shown = if first { &line[2..] } else { line };
+                    first = false;
+                    self.put(kind, font.height(), shown);
+                }
+            });
+            if !going {
+                return;
+            }
+        }
+    }
+    /// The buttons that are there now.
+    fn present<const N: usize>(
+        &mut self,
+        mut all: [(Control, bool, &str); N],
+        has: impl Fn(Control) -> bool,
+    ) {
+        let mut count = 0;
+        for index in 0..N {
+            if has(all[index].0) {
+                all[count] = all[index];
+                count += 1;
+            }
+        }
+        self.buttons(&all[..count]);
+    }
     fn px(&self, value: u32) -> i32 {
         (value * self.scale) as i32
     }
@@ -177,7 +282,7 @@ fn font(kind: Kind, scale: u32) -> Font {
 }
 fn icon(control: Control) -> Option<Icon> {
     Some(match control {
-        Control::Install | Control::Drive(_) => Icon::Check,
+        Control::Accept | Control::Install | Control::Drive(_) => Icon::Check,
         Control::Look => Icon::Refresh,
         Control::Earlier | Control::Back => Icon::ChevronLeft,
         Control::Later | Control::ToPlan => Icon::ChevronRight,
@@ -206,7 +311,7 @@ impl View<'_> {
     /// The content from `y`; returns where it ends.
     fn content(&self, y: i32, out: &mut dyn FnMut(Item<'_>)) -> i32 {
         let s = self.scale;
-        let width = (self.width - 2 * (MARGIN + SPACE_6) * s).min(WIDTH * s);
+        let width = column(self.width, s);
         let mut c = Column {
             x: ((self.width - width) / 2) as i32,
             y,
@@ -216,6 +321,15 @@ impl View<'_> {
         };
         match self.installer.screen() {
             Screen::Plan => self.plan(&mut c),
+            Screen::Licence(page) => {
+                c.licence_head(page + 1, self.installer.pages());
+                if self.installer.shutting_down() || self.installer.unrestarted().is_some() {
+                    self.unrestarted(&mut c);
+                } else {
+                    c.licence_text(self.installer.licence(page), &mut |_, _| true);
+                }
+                c.licence_foot(|control| self.installer.has(control));
+            }
             Screen::Where => self.place(&mut c),
             Screen::Cannot(why) => {
                 // On a small surface the reason stands only on the page with the code.
@@ -445,15 +559,7 @@ impl View<'_> {
             (Control::Back, false, UI.editor_back()),
             (Control::Restart, false, UI.restart()),
         ];
-        let mut now = [all[2]; 5];
-        let mut count = 0;
-        for each in all {
-            if self.installer.has(each.0) {
-                now[count] = each;
-                count += 1;
-            }
-        }
-        c.buttons(&now[..count]);
+        c.present(all, |control| self.installer.has(control));
     }
     /// The panel behind everything, and where its content begins.
     pub(crate) fn panel(&self) -> (Rect, i32) {

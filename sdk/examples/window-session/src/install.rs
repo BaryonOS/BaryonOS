@@ -1,4 +1,4 @@
-//! The screens of the installer: your plan, the drive, the work and its end.
+//! The screens of the installer: your plan, the licence, the drive, the work and its end.
 //!
 //! This module reads no drive and writes none, and it has no right to one. The
 //! caller supplies what a read-only inventory found and carries out the
@@ -16,7 +16,7 @@ use install_plan::{
 };
 pub use install_plan::{
     wire::{Cannot, Drive, Message, Name},
-    Failure, Left, Progress, Stage, Stopped,
+    Failure, Left, Progress, Stage, Stopped, LICENCE,
 };
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
@@ -32,6 +32,9 @@ const MAX_DRIVES: usize = MAX_DISKS as usize;
 const ANSWER: u64 = 5 * MONOTONIC_HZ;
 /// The same during the work, where one flush of a slow drive takes long.
 const REPORT: u64 = 120 * MONOTONIC_HZ;
+
+/// Enough for the smallest surface; a longer text has no screen at all.
+const MAX_PAGES: usize = 64;
 
 /// Why a drive cannot be chosen. Such a drive has no control at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +91,8 @@ pub enum Request {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
     Plan,
+    /// This page of the licence, once before the first choice of a drive.
+    Licence(usize),
     Where,
     Cannot(Cannot),
     /// Its code on a page of its own, to photograph or read out.
@@ -104,6 +109,7 @@ pub enum Screen {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
     ChooseDrive,
+    Accept,
     Install,
     /// Index in [`Installer::drives`].
     Drive(usize),
@@ -128,6 +134,9 @@ pub struct Installer {
     /// The chosen drive changed or went away since the choice.
     lost: bool,
     screen: Screen,
+    /// Where each page of the licence ends in the text. The drawing sets them.
+    pages: [u16; MAX_PAGES],
+    accepted: bool,
     /// The person asked to stop; the writer has not answered yet.
     stopping: bool,
     /// The person asked for a restart or to shut down, which may already have begun.
@@ -168,6 +177,8 @@ impl Installer {
             chosen: None,
             lost: false,
             screen: Screen::Plan,
+            pages: [0; MAX_PAGES],
+            accepted: false,
             stopping: false,
             leaving: None,
             unrestarted: None,
@@ -319,6 +330,26 @@ impl Installer {
     pub(crate) fn fits(&self) -> usize {
         self.fits
     }
+    /// Divide the licence: `end` tells where the page that begins at an offset ends.
+    pub(crate) fn set_pages(&mut self, end: impl Fn(usize) -> usize) {
+        let mut at = 0;
+        for page in &mut self.pages {
+            at = end(at);
+            *page = at as u16;
+        }
+        if let Screen::Licence(_) = self.screen {
+            self.open(Screen::Licence(0), None);
+        }
+    }
+    /// The pages of the licence. 0 when no surface was given or the text does not fit in them.
+    pub fn pages(&self) -> usize {
+        let last = |end: &u16| usize::from(*end) == LICENCE.len();
+        self.pages.iter().position(last).map_or(0, |page| page + 1)
+    }
+    pub fn licence(&self, page: usize) -> &'static str {
+        let from = page.checked_sub(1).map_or(0, |before| self.pages[before]);
+        &LICENCE[from.into()..self.pages[page].into()]
+    }
     /// How many drives one page can show.
     pub fn set_fits(&mut self, fits: usize) {
         if self.fits != fits.max(1) {
@@ -418,7 +449,11 @@ impl Installer {
     /// During the work and at its end the drives are not on the screen. While a
     /// restart may begin, no list counts, so that nobody can agree to a write.
     fn choosing(&self) -> bool {
-        self.leaving.is_none() && matches!(self.screen, Screen::Plan | Screen::Where)
+        self.leaving.is_none()
+            && matches!(
+                self.screen,
+                Screen::Plan | Screen::Licence(_) | Screen::Where
+            )
     }
 
     /// The controls of this screen, in the order of Tab.
@@ -429,6 +464,17 @@ impl Installer {
                 if self.chosen().is_some() {
                     each(Control::Install);
                 }
+            }
+            Screen::Licence(page) => {
+                if page + 1 < self.pages() {
+                    each(Control::Later);
+                }
+                if page > 0 {
+                    each(Control::Earlier);
+                }
+                [Control::Accept, Control::Shutdown, Control::Back]
+                    .into_iter()
+                    .for_each(each);
             }
             Screen::Where => {
                 for (index, _) in self.page() {
@@ -605,7 +651,8 @@ impl Installer {
     }
     /// The control is there and visible, and consent had a second to be read.
     fn ready(&self, control: Control, now: u64) -> bool {
-        let wait = u64::from(control == Control::Install) * MONOTONIC_HZ;
+        let consent = matches!(control, Control::Accept | Control::Install);
+        let wait = u64::from(consent) * MONOTONIC_HZ;
         self.seen
             .is_some_and(|seen| now.saturating_sub(seen) >= wait)
             && self.has(control)
@@ -619,7 +666,12 @@ impl Installer {
             return None;
         }
         match control {
-            Control::ChooseDrive => {
+            Control::ChooseDrive if !self.accepted => {
+                self.open(Screen::Licence(0), None);
+                None
+            }
+            Control::ChooseDrive | Control::Accept => {
+                self.accepted = true;
                 if self.lost {
                     // The plan showed the lost choice instead of the empty-list reason.
                     self.forget();
@@ -666,6 +718,15 @@ impl Installer {
                 Some(Request::Look)
             }
             Control::Earlier | Control::Later => {
+                if let Screen::Licence(page) = self.screen {
+                    let page = if control == Control::Later {
+                        page + 1
+                    } else {
+                        page - 1
+                    };
+                    self.open(Screen::Licence(page), Some(control));
+                    return None;
+                }
                 self.first = if control == Control::Later {
                     self.first + self.fits
                 } else {
