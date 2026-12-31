@@ -33,6 +33,13 @@ class Look(unittest.TestCase):
             self.assertEqual(failed("port-512", output(gate.COMPLETE, QUESTION, line)), ["no_queue_for_data"])
         self.assertEqual(failed("port-512", output(gate.COMPLETE)), ["only_questions"])
 
+    def test_a_trace_in_the_middle_of_a_line_hides_nothing(self):
+        text = output(gate.COMPLETE, QUESTION)
+        for at in ("STEP 1", "STEP 7", "SIZE IN"):
+            self.assertEqual(failed("port-512", text.replace(at, f"{at}{QUESTION}\n{QUESTION}\n", 1)), [])
+            self.assertEqual(failed("port-512", text.replace(at, f"{at}{QUESTION.replace('0x6', '0x1')}\n", 1)), ["only_questions"])
+        self.assertEqual(failed("port-512", text.replace("STEP 7: TEXT\n", "")), ["every_step_named"])
+
     def test_another_computer_is_left_before_the_first_write(self):
         last = gate.CASES["other-disk"][3]
         self.assertEqual(failed("other-disk", output(last, steps=1)), [])
