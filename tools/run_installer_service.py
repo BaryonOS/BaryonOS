@@ -371,8 +371,8 @@ def target_device(target: str, with_medium: bool) -> list[str]:
     if target == "virtio":
         device = "virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8"
     elif target in ("nvme", "nvme-bridge"):
-        # Not the slot of the virtio disk, and once with the numbers of another maker.
-        place = "addr=0x7,use-intel-id=on"
+        # Not the slot of the virtio disk or the network card, and once with the numbers of another maker.
+        place = "addr=0x8,use-intel-id=on"
         if target == "nvme-bridge":
             args += ["-device", "pcie-root-port,id=bridge,addr=0xc,chassis=1"]
             place = "bus=bridge"

@@ -145,7 +145,7 @@ class Target(unittest.TestCase):
             self.assertTrue(install[-1].startswith("virtio-blk-pci," if target == "virtio" else "nvme,"))
             self.assertIn("drive=target", install[-1])
             self.assertEqual("intel-iommu" in " ".join(install), target != "virtio")
-            self.assertIn("bus=bridge" if target == "nvme-bridge" else "addr=0x5" if target == "virtio" else "addr=0x7", install[-1])
+            self.assertIn("bus=bridge" if target == "nvme-bridge" else "addr=0x5" if target == "virtio" else "addr=0x8", install[-1])
             self.assertEqual("pcie-root-port" in " ".join(install), target == "nvme-bridge")
         with self.assertRaises(ValueError):
             runner.target_device("other", True)
