@@ -48,6 +48,8 @@ pub fn registered(
         },
         Err(reason) => stop(reason),
     }
+    #[cfg(feature = "trial-installation")]
+    super::trial_installation::finished(fw, &known());
     Ok(match known() {
         Variable::Is(record) => Some(Enrollment {
             serial: 0,
@@ -110,6 +112,8 @@ fn register(
         Ok(_) => return Err(tpm_stop(b"PROOF", (b"PCR_DIRTY", 0))),
         Err(error) => return Err(tpm_stop(b"PROOF", tpm_probe::session_fail(error))),
     }
+    #[cfg(feature = "trial-installation")]
+    super::trial_installation::require(Some(&ek_name));
     let mut last = None;
     loop {
         let indices = match tpm.indices() {

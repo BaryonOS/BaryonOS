@@ -42,7 +42,7 @@ from update_disk import HEADER_COPY
 OTHER_TYPE = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
 SCOPE = volume_disk.scope_for(desktop.FEATURE)
 VOLUME_SLOT = 5  # the PCI device that the kernel uses for its volume
-KERNEL_LINES = ("DISK:", "NVME:", "BOOT:FAIL", "WINDOW:CASE", "WINDOW:FAIL", "INSTALLER:START", "POWER:S5:WRITE")
+KERNEL_LINES = ("DISK:", "NVME:", "M1:FAIL", "BOOT:FAIL", "WINDOW:CASE", "WINDOW:FAIL", "INSTALLER:START", "POWER:S5:WRITE")
 
 
 def retable(path: Path, change) -> None:
@@ -207,6 +207,7 @@ USB_SWITCH = [*intel_iommu_args(), "-device", "pcie-root-port,id=above,chassis=2
 
 
 HELD = "nvme-held"
+SILENT = "nvme-silent"
 TRACED = ("serial_write", "pci_cfg_write", "pci_nvme_mmio_read", "pci_nvme_mmio_write", "pci_nvme_admin_cmd",
           "pci_nvme_io_cmd")
 
@@ -268,6 +269,8 @@ CASES = {
     "nvme-bridge": ([("disk", "nvme-bridge", 0, installed())], "", ["NVME:INSTALLED", CAPTURED], "disk"),
     # Without the sign of a virtual machine the kernel leaves the controller alone (`untouched`).
     HELD: ([("disk", "nvme", 0, installed())], "", ["NVME:HELD:NOT_A_VIRTUAL_MACHINE", MISMATCH], None),
+    # The disk stops answering after the loader. The kernel says so on the screen.
+    SILENT: ([("disk", "nvme", 0, installed())], "", ["M1:FAIL:NVME_START_TIME"], None),
     # The parts of the store share sectors of 4,096 bytes, so nothing starts from them.
     "large-sectors": ([("disk", "nvme-4096", 0, large_sectors)], "SECTOR_SIZE", ["BOOT:FAIL:SECTOR_SIZE"], None),
     # Nothing tells two copies of one disk apart. The firmware does not start from the copy, so it may
@@ -292,7 +295,7 @@ def verdict(case: str, boot: dict, text: bytes) -> list[str]:
     changed and the drives that QEMU counted a write for."""
     _, reason, marks, target = CASES[case]
     stopped = reason in STOPS
-    ends = [] if stopped or case == HELD else ["WINDOW:CASE:PASS", "POWER:S5:WRITE"]
+    ends = [] if stopped or case in (HELD, SILENT) else ["WINDOW:CASE:PASS", "POWER:S5:WRITE"]
     writes = [target] if target else []
     expected = dict(
         refusals=[f"BOOT:DISK:REJECTED:{reason}"] if reason and not stopped else [], kernel=marks + ends,
@@ -646,6 +649,24 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
                 process.wait()
 
 
+def silence(machine: Machine) -> None:
+    """The loader has read the disk. From now on the disk needs hours for each request."""
+    machine.until(lambda: b"BOOT:SIGNED:OK" in machine.lines())
+    limits = dict.fromkeys(("bps_rd", "bps_wr", "iops", "iops_rd", "iops_wr"), 0)
+    machine.control.command("block_set_io_throttle", {"device": "disk", "bps": 128, **limits})
+    # The first request after a limit passes at once, so this one is not left to the kernel.
+    machine.control.command("human-monitor-command", {"command-line": 'qemu-io disk "read -q 0 1M"'})
+
+
+def reason_shown(machine: Machine) -> None:
+    """The kernel asks for a restart, where QEMU stops. The screen then holds nothing but white text."""
+    machine.until(lambda: b"POWER:RESET:WRITE" in machine.lines())
+    machine.control.command("screendump", {"filename": "reason.ppm"})
+    pixels = (machine.serial.parent / "reason.ppm").read_bytes().split(b"\n", 3)[3]
+    if set(pixels) != {0, 255}:
+        raise ValueError("the screen does not show why the disk did not start")
+
+
 def written(machine: Machine, drives) -> list[str]:
     counters = {entry.get("device"): entry["stats"] for entry in machine.control.command("query-blockstats")}
     # A drive without a counter raises here: absence is no evidence of zero writes.
@@ -682,10 +703,14 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
         elif case == HELD:  # Outside a virtual machine the session needs a TPM, which this case does not have.
             machine.phase = "the refusal of the kernel"
             machine.until(lambda: MISMATCH.encode() in machine.lines())
+        elif case == SILENT:
+            machine.phase = "a disk that does not answer"
+            silence(machine)
+            reason_shown(machine)
         else:
             machine.until(lambda: cold.product_ready(machine.kernel(), viewer=True))
         machine.pause(5)  # Time for a write that must not come.
-        if reason not in STOPS and case != HELD:
+        if reason not in STOPS and case not in (HELD, SILENT):
             result["acks"], result["status"] = machine.save_and_shutdown(number, bool(target))
         machine.phase = "write counters and quit"
         result["written"] = written(machine, drives)

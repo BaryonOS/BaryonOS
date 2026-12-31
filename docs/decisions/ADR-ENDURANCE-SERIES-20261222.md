@@ -26,6 +26,6 @@ Together they hold 20 hours of uninterrupted load, 100 more cold starts and a di
 - The decision of [9 December](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7553419736) to run 24 hours on candidate C6 lapses. In the historical [decision register](../DECISIONS.md), the 24 hours of the endurance budget and of item O4 are amended by this record; the text there stays.
 - Dated evidence keeps its text. That includes the [budget of 9 December](../verification/fr-r02-budget-20261209/BUDGET.json) and the [physical protocol of 2 December](../verification/r02-physical-protocol-20261202/PROTOCOL.md). The final image gets a new dated budget, and the physical protocol gets a dated amendment before that measurement.
 
-The plan is in [#1629](https://github.com/BaryonOS/BaryonOS/issues/1629). Nothing of the series is built yet.
+The plan is in [#1629](https://github.com/BaryonOS/BaryonOS/issues/1629). The runner (`tools/run_endurance.py`) and its workflow exist; what they do not cover yet is in [CI.md](../CI.md). No series has run.
 
 **Rollback:** Restore the hours in these documents. No code depends on this record.

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "4f76310d44b21b693754718e984ac82eba3d3b3a",
+  "branch": "claude/power-off-page",
+  "task": "Tell a person when the computer does not turn itself off, and ask for ACPI mode first (H05)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Before the write to the power register the kernel shows a last page with a code for the step and the use of the power button. When ACPI mode is off, it asks the firmware to switch it on. Tested in QEMU only, also with a firmware table over 64 KiB, with which the older kernel stayed on. On a physical Intel computer an older image closed the desktop and did not turn the computer off; its firmware table was over 64 KiB, and main refused it for a memory region whose address is a sum. The parser now reads that table on the host. No physical computer has run this change. No criterion changes."
+}

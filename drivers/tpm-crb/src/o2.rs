@@ -52,8 +52,6 @@ pub const REPLY_MAX: usize = wrapped(SEALED_PUBLIC) + NAME;
 pub const ANSWER_MAX: usize = 2 * DIGEST + SENSITIVE + DIGEST;
 /// `TPMS_SENSITIVE_CREATE`: a sized authValue of 32 bytes and sized data.
 const SENSITIVE: usize = 2 + DIGEST + 2;
-/// `TPM_PT_NV_COUNTERS_AVAIL` (Part 2, 6.13).
-const COUNTERS_LEFT: u32 = 0x20b;
 /// `TPM_PT_LOCKOUT_INTERVAL` (same table).
 const LOCKOUT_INTERVAL: u32 = 0x210;
 
@@ -234,7 +232,7 @@ impl Op {
     }
     /// The part of the password request that a keyed request has: without the
     /// authValues and `U`, which never leave the principal in clear.
-    const fn keyed_request(self) -> Range<usize> {
+    pub const fn keyed_request(self) -> Range<usize> {
         match self {
             Self::Pcrs | Self::CreatePak | Self::CreateEao | Self::Interval => 0..0,
             Self::DefineEpoch | Self::EpochRead | Self::Check => 0..self.request_len(),
@@ -265,7 +263,6 @@ impl Op {
                 Do::Ek,
                 Do::Start,
                 Do::FlushEk,
-                Do::CountersLeft,
                 Do::Present,
                 Do::EpochName,
                 Do::Undefine,
@@ -356,9 +353,7 @@ impl Op {
     const fn attributes(self, step: Do) -> Option<u8> {
         match step {
             // Without the session anyone on the bus could answer that a signature is right.
-            Do::PcrPair | Do::EpochValue | Do::CountersLeft | Do::Present | Do::Check(_) => {
-                Some(AUDIT_SESSION)
-            }
+            Do::PcrPair | Do::EpochValue | Do::Present | Do::Check(_) => Some(AUDIT_SESSION),
             Do::Srk if matches!(self, Self::CreatePak | Self::CreateEao | Self::Seal) => {
                 Some(CONTINUE)
             }
@@ -474,7 +469,6 @@ enum Do {
     Start,
     FlushEk,
     PcrPair,
-    CountersLeft,
     Present,
     AuthValue,
     /// Cleanup, after the program or a refusal.
@@ -523,6 +517,48 @@ pub enum Answer<'a> {
 
 /// The signatures in the reply of [`Op::Renew`]: the approvals, then the mark.
 const RENEWED: usize = PHASES.len() + 1;
+const LOOK_HEAD: usize = 16;
+/// The Name of an endorsement key: at most the algorithm and a SHA-512, and zeros.
+pub const NAME_MAX: usize = 72;
+/// Bytes of a [`Look`].
+pub const LOOK: usize = LOOK_HEAD + NAME_MAX + MAX_RESPONSE + codec::MAX_COMMAND;
+
+/// What the principal of a keyed exchange reads: a question, or the end without a command.
+pub struct Look(pub [u8; LOOK]);
+impl Look {
+    pub const fn new() -> Self {
+        Self([0; LOOK])
+    }
+    fn field(&self, length: usize, start: usize, most: usize) -> &[u8] {
+        let length = usize::from(u16::from_le_bytes([self.0[length], self.0[length + 1]]));
+        &self.0[start..start + length.min(most)]
+    }
+    /// Of the question; the answer has to name it.
+    pub fn number(&self) -> u64 {
+        self.0[..8]
+            .iter()
+            .rev()
+            .fold(0, |number, byte| number << 8 | u64::from(*byte))
+    }
+    /// The enrolled Name of the endorsement key.
+    pub fn name(&self) -> &[u8] {
+        self.field(8, LOOK_HEAD, NAME_MAX)
+    }
+    /// The complete answers of the TPM since the last question, one after the other.
+    pub fn heard(&self) -> &[u8] {
+        self.field(10, LOOK_HEAD + NAME_MAX, MAX_RESPONSE)
+    }
+    /// The command to authorize; empty when the operation has ended.
+    pub fn command(&self) -> &[u8] {
+        self.field(12, LOOK_HEAD + NAME_MAX + MAX_RESPONSE, codec::MAX_COMMAND)
+    }
+}
+impl Default for Look {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// The digest of [`PROOF`], after those of the two stored signatures.
 const PROVES: usize = RENEWED + 2;
 
@@ -674,6 +710,34 @@ impl Exchange {
         let step = self.pending().filter(|_| self.waiting())?;
         let command = self.encode(step, out);
         Some(command.map(|command| (self.number, &self.heard[..self.heard_len], command)))
+    }
+
+    /// Writes a question or the end of a keyed exchange as the principal reads it, see
+    /// [`Look`]. `name`: the enrolled Name of the endorsement key, at most [`NAME_MAX`] bytes.
+    /// An error when there is neither.
+    pub fn look(&self, name: &[u8], out: &mut [u8; LOOK]) -> Result<(), Error> {
+        out.fill(0);
+        let (head, texts) = out.split_at_mut(LOOK_HEAD);
+        let (names, texts) = texts.split_at_mut(NAME_MAX);
+        let (heard_at, command_at) = texts.split_at_mut(MAX_RESPONSE);
+        names
+            .get_mut(..name.len())
+            .ok_or(Error::Length)?
+            .copy_from_slice(name);
+        let (number, heard, command) = match self.question(command_at) {
+            Some(question) => {
+                let (number, heard, command) = question?;
+                (number, heard, command.bytes().len())
+            }
+            None if self.keyed => (0, self.outcome().map_err(|_| Error::Input)?, 0),
+            None => return Err(Error::Input),
+        };
+        heard_at[..heard.len()].copy_from_slice(heard);
+        head[..8].copy_from_slice(&number.to_le_bytes());
+        for (at, length) in [(8, name.len()), (10, heard.len()), (12, command)] {
+            head[at..at + 2].copy_from_slice(&(length as u16).to_le_bytes());
+        }
+        Ok(())
     }
 
     /// The only size that [`Self::answer`] takes now; 0 without a question.
@@ -1105,10 +1169,6 @@ impl Exchange {
                 handle: self.object(EK)?,
             },
             Do::PcrPair => Request::PcrReadPair { pcrs: [7, 13] },
-            Do::CountersLeft => Request::Properties {
-                first: COUNTERS_LEFT,
-                count: 1,
-            },
             Do::Interval => Request::Properties {
                 first: LOCKOUT_INTERVAL,
                 count: 1,
@@ -1163,7 +1223,8 @@ impl Exchange {
             (Do::Session, Response::Session { handle, .. }) => self.session = Some(handle),
             // A policy session ends with the command that it authorized.
             (Do::Increment, Response::Empty) => self.session = None,
-            // Not recomputed: with a false name the TPM's own policy check fails.
+            // Not recomputed. In a keyed exchange the principal compares it with the area; in
+            // the other one nobody notices a false name, which then ends up in an approval.
             (Do::EpochName, Response::NvPublicArea(area)) => {
                 self.running.name = area.name;
             }

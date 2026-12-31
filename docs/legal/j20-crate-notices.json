@@ -717,7 +717,7 @@
     {
       "name": "num-traits",
       "version": "0.2.19",
-      "profile": "B",
+      "profile": "A",
       "upstream_licence": "MIT OR Apache-2.0",
       "elected": "Apache-2.0",
       "source": "crates.io",
@@ -831,6 +831,204 @@
       },
       "copyright": [
         "Copyright (c) 2017 Robert Grosse"
+      ]
+    },
+    {
+      "name": "base16ct",
+      "version": "1.0.0",
+      "profile": "A",
+      "upstream_licence": "Apache-2.0 OR MIT",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "54fb6dfe99a6906f862aa40282f0e8e9d9d0f22d57d99ab8acbaf4c8ceaa70e0"
+      },
+      "copyright": [
+        "Copyright (c) 2014 Steve \"Sc00bz\" Thomas (steve at tobtu dot com)",
+        "Copyright (c) 2022-2025 The RustCrypto Project Developers"
+      ]
+    },
+    {
+      "name": "const-oid",
+      "version": "0.10.3",
+      "profile": "A",
+      "upstream_licence": "Apache-2.0 OR MIT",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "73b9dc2e79c7308998dd30296e073aefaefb944a68fb89aa412c23c0edcabcaa"
+      },
+      "copyright": [
+        "Copyright (c) 2020-2026 The RustCrypto Project Developers"
+      ]
+    },
+    {
+      "name": "cpubits",
+      "version": "0.1.1",
+      "profile": "A",
+      "upstream_licence": "MIT OR Apache-2.0",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "003736bc98408b53511b9cc8ff5d1af3bf0a8f17d53841cc39d8ab1b96a195b0"
+      },
+      "copyright": [
+        "Copyright (c) 2023-2026 The RustCrypto Project Developers"
+      ]
+    },
+    {
+      "name": "crypto-bigint",
+      "version": "0.7.10",
+      "profile": "A",
+      "upstream_licence": "Apache-2.0 OR MIT",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "57a4d75c1d095bb94754a478f3cd15e60ac66a5c5627d844be01a918eea5fe88"
+      },
+      "copyright": [
+        "Copyright (c) 2021-2026 The RustCrypto Project Developers"
+      ]
+    },
+    {
+      "name": "der",
+      "version": "0.8.3",
+      "profile": "A",
+      "upstream_licence": "Apache-2.0 OR MIT",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "73b9dc2e79c7308998dd30296e073aefaefb944a68fb89aa412c23c0edcabcaa"
+      },
+      "copyright": [
+        "Copyright (c) 2020-2026 The RustCrypto Project Developers"
+      ]
+    },
+    {
+      "name": "elliptic-curve",
+      "version": "0.14.3",
+      "profile": "A",
+      "upstream_licence": "Apache-2.0 OR MIT",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "d8c4ab431f20da8452c9a217084163822e5fd9d134e1343903c929f2859fc8fd"
+      },
+      "copyright": [
+        "Copyright (c) 2020-2026 RustCrypto Developers"
+      ]
+    },
+    {
+      "name": "ff",
+      "version": "0.14.0",
+      "profile": "A",
+      "upstream_licence": "MIT/Apache-2.0",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026",
+        "LICENSE-MIT": "8d0c1d1d4b2bebf5b9211f0e883d5a482b7808f3ed31320da14ddee95811f4ef"
+      },
+      "copyright": [
+        "Copyright (c) 2017 Sean Bowe"
+      ]
+    },
+    {
+      "name": "group",
+      "version": "0.14.0",
+      "profile": "A",
+      "upstream_licence": "MIT/Apache-2.0",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "COPYRIGHT": "7429802d3e67e3308471b91fbea341e484c4e0a23d0fb230a8636c38184cec79",
+        "LICENSE-APACHE": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+        "LICENSE-MIT": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      },
+      "copyright": [
+        "Copyrights in the \"group\" library are retained by their contributors."
+      ]
+    },
+    {
+      "name": "p384",
+      "version": "0.14.0",
+      "profile": "A",
+      "upstream_licence": "Apache-2.0 OR MIT",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "02168781a5b59970e3da1784d2eb69f432598a3757f283dbffdafd9d483a9113"
+      },
+      "copyright": [
+        "Copyright (c) 2020-2021 RustCrypto Developers"
+      ]
+    },
+    {
+      "name": "primefield",
+      "version": "0.14.0",
+      "profile": "A",
+      "upstream_licence": "Apache-2.0 OR MIT",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "4621bda86773a67b5645bbd25cf1bf8b6820d4fcec3885b23b9ceec612007f63"
+      },
+      "copyright": [
+        "Copyright (c) 2024-2026 RustCrypto Developers"
+      ]
+    },
+    {
+      "name": "primeorder",
+      "version": "0.14.0",
+      "profile": "A",
+      "upstream_licence": "Apache-2.0 OR MIT",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "233b95ccbf90dc67e32f3e8995c489f6312d9191ebd141a931c3b684f1e3be6d"
+      },
+      "copyright": [
+        "Copyright (c) 2020-2023 RustCrypto Developers"
+      ]
+    },
+    {
+      "name": "sec1",
+      "version": "0.8.1",
+      "profile": "A",
+      "upstream_licence": "Apache-2.0 OR MIT",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "57a4d75c1d095bb94754a478f3cd15e60ac66a5c5627d844be01a918eea5fe88"
+      },
+      "copyright": [
+        "Copyright (c) 2021-2026 The RustCrypto Project Developers"
+      ]
+    },
+    {
+      "name": "wnaf",
+      "version": "0.14.1",
+      "profile": "A",
+      "upstream_licence": "Apache-2.0 OR MIT",
+      "elected": "Apache-2.0",
+      "source": "crates.io",
+      "licence_files": {
+        "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
+        "LICENSE-MIT": "c1c9d5ca65122bab96e368709f8cfe9b92b443a3c21306c3260fc98eaac7e5fc"
+      },
+      "copyright": [
+        "Copyright (c) 2026 RustCrypto Developers",
+        "Copyright (c) 2018-2025 `group` crate developers"
       ]
     }
   ]

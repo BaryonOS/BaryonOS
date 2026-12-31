@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Shut down the product session from the keyboard while its data disk is absent or refuses writes,
-or its random-number device is absent. Also: without the timer chip the start stops with a text.
+or its random-number device is absent (then with a firmware table over 64 KiB). Also: without the timer chip the start stops with a text.
 
 Without one of these devices the first request stops the session. After a refused write the first one shows
 a warning and the second one goes on. The kernel reports the refused write, so no gate can take
@@ -36,6 +36,12 @@ CASES = {"no-disk": (1, []), "no-random": (1, []), "write-fail": (2, [b"WINDOW:F
          "no-clock": (0, [b"M1:FAIL:NO_CLOCK_TICK"])}
 # The picture of `require_tick` in kernel/src/m2/m3.rs. After a change of its text: look at screen.ppm first.
 NO_CLOCK_TEXT = "8c978ebff6517b5a92bfce9e8689c8b3efb6d9275ac48e8452595224da4d4833"
+# The picture of `stop_screen::power_off` before the write. After a change of its text: look at screen.ppm first.
+LAST_PAGE = "5f3061c335f4b8930dd3ff130107ff08765be22e84107b795648a7cbff402666"
+# Room for processors, memory and bridges makes the DSDT of QEMU larger than 64 KiB, as on many
+# physical computers. A kernel that could not read such a table stayed on.
+LARGE_TABLE = ["-smp", "1,maxcpus=255", "-m", "256M,slots=255,maxmem=32G",
+               *(item for n in range(3) for item in ("-device", f"pci-bridge,id=wide{n},chassis_nr={n + 9},addr={n + 9}"))]
 READY = b"WINDOW:INITMASK:00000000000000000255\n"
 STOPS = b"WINDOW:EXIT_SLOT:"
 SHOWN = re.compile(rb"^WINDOW:SETTINGS:SHOWN:", re.MULTILINE)
@@ -53,11 +59,26 @@ def command_for(case: str, qemu: Path) -> list[str]:
         del command[at - 1:at + 1]
         return [*command, "-no-shutdown", "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off"]
     at = command.index(RANDOM if case == "no-random" else DRIVE)
+    if case == "no-disk":
+        # The machine pauses instead of turning off, so the last picture is still there.
+        command.append("-no-shutdown")
+    if case == "no-random":
+        command += LARGE_TABLE
     if case != "write-fail":
         del command[at - 1:at + 3]
     else:
         command[at] = REFUSING
     return [*command, "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off"]
+
+
+def dsdt_size(memory: bytes) -> int:
+    """The size of the largest DSDT with a right checksum; firmware leaves other copies of its name."""
+    sizes = [0]
+    for found in re.finditer(b"DSDT", memory):
+        table = memory[found.start():found.start() + int.from_bytes(memory[found.end():found.end() + 4], "little")]
+        if len(table) >= 36 and sum(table) % 256 == 0:
+            sizes.append(len(table))
+    return max(sizes)
 
 
 def evaluate_no_clock(serial: bytes, picture: bytes) -> str | None:
@@ -133,12 +154,22 @@ def drive(case: str, directory: Path, process, deadline: float) -> int:
                     raise RuntimeError("the refused change was not shown")
                 for key in keys:
                     net.press_drawn(qmp, directory, key)
+        if case == "no-random":
+            qmp.command("pmemsave", {"val": 0, "size": 256 << 20, "filename": "memory.bin"})
+            size = dsdt_size((directory / "memory.bin").read_bytes())
+            (directory / "memory.bin").unlink()
+            if size <= 64 << 10:
+                raise RuntimeError(f"the DSDT has only {size} bytes")
         once, request = CASES[case][0] == 1, 0
         while time.monotonic() < deadline and process.poll() is None:
             press("f10")
             request += 1
             if wait(lambda: STOPS in serial(), deadline if once else time.monotonic() + READ_S):
                 break
+        if case == "no-disk" and wait(
+                lambda: qmp.command("query-status")["status"] == "shutdown", deadline):
+            qmp.command("screendump", {"filename": "screen.ppm"})
+            qmp.command("quit")
         wait(lambda: False, deadline)
         return request
     finally:
@@ -176,6 +207,9 @@ def run(case: str, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
         error = error or evaluate_no_clock(serial, (directory / "screen.ppm").read_bytes())
     else:
         error = error or evaluate(case, serial, process.returncode, requests)
+        if case == "no-disk" and not error:
+            text = hashlib.sha256(ppm((directory / "screen.ppm").read_bytes())[2]).hexdigest()
+            error = None if text == LAST_PAGE else f"another last picture on the screen: {text}"
     report = dict(schema_version=1, passed=error is None, error=error, case=case, feature=feature, requests=requests,
                   scope="product image, disposable data disk, keyboard input over QMP; no hardware",
                   source_sha256=frozen, qemu_sha256=sha256(qemu), command=[qemu.name, *command[1:]],

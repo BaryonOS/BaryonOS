@@ -11,6 +11,7 @@ use super::{
 };
 use boot_protocol::{
     boot_disk::BootDisk,
+    endorsement::Endorsement,
     install::Install,
     medium::{Medium, MEDIUM_SECTORS},
     session::image_name,
@@ -91,6 +92,8 @@ pub fn start(
             serial::halt()
         }
     }
+    #[cfg(feature = "trial-installation")]
+    super::trial_installation::medium(fw);
     // A GOP mode change can invalidate the firmware text console. Keep it
     // until the choice, then validate the graphics handoff before any write.
     #[cfg(feature = "framebuffer")]
@@ -140,6 +143,7 @@ pub fn start(
         recovery: None,
         image: image_name(&installer.image_sha256, true),
         disk: Some(disk),
+        endorsement: Endorsement::NONE,
         install: Some(Install(token.map_err(|reason| reason as u64))),
         medium: Some(medium),
         #[cfg(feature = "framebuffer")]
@@ -257,18 +261,16 @@ fn release(medium: &Medium, proof: &Manifest) -> Option<u64> {
     check().ok().filter(|version| *version == proof.version)
 }
 
-/// Wait in firmware without a timeout. No input or console failure can start setup.
 fn preview(fw: &Firmware, storage: OtherStorage) -> Option<bool> {
-    // SAFETY: Firmware::new validated the live table. Boot services are still active.
-    let input = unsafe { (*fw.table).con_in };
-    if !super::super::aligned(input) {
-        return None;
-    }
-    // SAFETY: The firmware owns this live console protocol until ExitBootServices.
-    let (read, mut event) = unsafe { ((*input).read_key_stroke, (*input).wait_for_key) };
     let label = storage.label();
-    if event.is_null()
-        || !screen::note(&[
+    if let Some(name) = label {
+        serial::write(b"BOOT:STORAGE:");
+        serial::write(name);
+        serial::write(b"\n");
+    }
+    choose(
+        fw,
+        &[
             b"Baryon OS installation drive\r\n\r\n",
             if label.is_some() {
                 b"Firmware also reports "
@@ -285,26 +287,49 @@ fn preview(fw: &Firmware, storage: OtherStorage) -> Option<bool> {
             b"Esc  Cancel and stop\r\n\r\n",
             b"Preparation can change firmware and TPM settings.\r\n",
             b"You will choose and confirm a disk separately.\r\n",
-        ])
-    {
+        ],
+        0x12,
+        0,
+        || serial::write(b"BOOT:INSTALLER_PREVIEW:READY\n"),
+    )
+}
+
+/// True at the key with scan code `yes`, false at Esc. Wait in firmware without a timeout. No
+/// input or console failure can choose.
+/// The page takes keys only after no key came for `pause` microseconds with the text on the screen,
+/// so a key that is held down or still on its way is no answer.
+pub(super) fn choose(fw: &Firmware, text: &[&[u8]], yes: u16, pause: usize, ready: impl FnOnce()) -> Option<bool> {
+    // SAFETY: Firmware::new validated the live table. Boot services are still active.
+    let input = unsafe { (*fw.table).con_in };
+    if !super::super::aligned(input) {
+        return None;
+    }
+    // SAFETY: The firmware owns this live console protocol until ExitBootServices.
+    let (read, mut event) = unsafe { ((*input).read_key_stroke, (*input).wait_for_key) };
+    if event.is_null() || !screen::note(text) {
         return None;
     }
     // Discard buffered keys without resetting every device of a combined console.
     let mut key = r_efi::protocols::simple_text_input::InputKey::default();
-    for n in 0..=64 {
-        // SAFETY: The live input protocol receives one writable key record.
-        match unsafe { read(input, &mut key) } {
-            efi::Status::NOT_READY => break,
-            efi::Status::SUCCESS if n < 64 => {}
-            _ => return None,
+    let mut settled = false;
+    loop {
+        let mut quiet = true;
+        for n in 0..=64 {
+            // SAFETY: The live input protocol receives one writable key record.
+            match unsafe { read(input, &mut key) } {
+                efi::Status::NOT_READY => break,
+                efi::Status::SUCCESS if n < 64 => quiet = false,
+                _ => return None,
+            }
         }
+        if pause == 0 || (settled && quiet) {
+            break;
+        }
+        settled = true;
+        // SAFETY: Boot services are still active; a wait has no other effect.
+        let _ = unsafe { (fw.services().stall)(pause) };
     }
-    if let Some(name) = label {
-        serial::write(b"BOOT:STORAGE:");
-        serial::write(name);
-        serial::write(b"\n");
-    }
-    serial::write(b"BOOT:INSTALLER_PREVIEW:READY\n");
+    ready();
     loop {
         let mut index = usize::MAX;
         // SAFETY: One live console event and a writable index at application TPL.
@@ -319,7 +344,7 @@ fn preview(fw: &Firmware, storage: OtherStorage) -> Option<bool> {
         match unsafe { read(input, &mut key) } {
             efi::Status::NOT_READY => continue,
             efi::Status::SUCCESS => match (key.scan_code, key.unicode_char) {
-                (0x12, 0) => return Some(true),  // F8
+                (code, 0) if code == yes => return Some(true),
                 (0x17, 0) => return Some(false), // Esc
                 _ => {}
             },

@@ -10,12 +10,12 @@ use crate::{
 use core::ptr;
 use kernel_core::{
     auth_signal::{Caller, Holder},
-    auth_tpm::{enrols, in_recovery, AuthTpm, Copy, Denied, Lengths, Outcome},
+    auth_tpm::{enrols, in_recovery, signs_in, AuthTpm, Copy, Denied, Lengths, Outcome},
     user::CopyPlan,
 };
 use nieuw_os_tpm_crb::{
     codec::{MAX_COMMAND, MAX_RESPONSE},
-    o2::{Answer, Exchange, Op, RECOVERY as RECOVERY_START, REPLY_MAX, REQUEST_MAX},
+    o2::{Answer, Exchange, Op, ANSWER_MAX, LOOK, RECOVERY as RECOVERY_START, REQUEST_MAX},
     transport::{Failure, Fault, Poll, RawPoll, Ticket},
     zeroize::Zeroizing,
 };
@@ -43,6 +43,7 @@ const _: () = assert!(
         && !in_recovery(Op::Mark as u64)
         && !in_recovery(Op::Unseal as u64)
         && !in_recovery(Op::Interval as u64)
+        && signs_in(Op::Unseal as u64)
 );
 /// Only a profile that makes accounts launches AUTH with the enrolment right.
 const ENROL: bool = cfg!(any(
@@ -51,14 +52,16 @@ const ENROL: bool = cfg!(any(
 ));
 /// The size of one checked user copy, and how many the longest request takes.
 const BLOCK: usize = 320;
-const BLOCKS: usize = REQUEST_MAX.div_ceil(BLOCK);
-const _: () = assert!(REPLY_MAX <= REQUEST_MAX);
+const BLOCKS: usize = LOOK.div_ceil(BLOCK);
+const _: () = assert!(REQUEST_MAX <= LOOK && ANSWER_MAX <= BLOCK);
 
 #[derive(Clone, core::marker::Copy)]
 pub enum Stage {
     Acquire,
     Decoded,
     Raw,
+    /// No command is under way: AUTH has to answer first.
+    Asked,
     Release,
 }
 
@@ -171,8 +174,9 @@ pub(in crate::m2::m3) fn call(state: &State, slot: usize, args: [u64; 6]) -> i64
     });
     let op = Op::from_raw(args[0]);
     let lengths = op.map(|op| Lengths {
-        request: op.request_len(),
-        reply: op.reply_len(),
+        request: op.keyed_request().len(),
+        reply: LOOK,
+        answer: ANSWER_MAX,
     });
     let service = service();
     let exchange = &mut service.exchange;
@@ -181,8 +185,9 @@ pub(in crate::m2::m3) fn call(state: &State, slot: usize, args: [u64; 6]) -> i64
         .call(holder, args, lengths, state.ticks, |copy| match copy {
             Copy::Request => {
                 let op = op.ok_or(Denied::Invalid)?;
-                let plans = plans(state, slot, args[1], op.request_len(), false)?;
-                let exchange = exchange.insert(Exchange::new(op));
+                let plans = plans(state, slot, args[1], op.keyed_request().len(), false)?;
+                // Never without the session: no authValue and no `U` comes here.
+                let exchange = exchange.insert(Exchange::keyed(op));
                 let blocks = exchange.request_mut().chunks_mut(BLOCK);
                 for (bytes, plan) in blocks.zip(plans.iter().flatten()) {
                     m4::read_plan_into(plan, bytes);
@@ -190,17 +195,38 @@ pub(in crate::m2::m3) fn call(state: &State, slot: usize, args: [u64; 6]) -> i64
                 exchange.start().map_err(|_| Denied::Invalid)
             }
             Copy::Reply => {
-                let reply = exchange
-                    .as_ref()
-                    .and_then(|exchange| exchange.outcome().ok());
-                let reply = reply.ok_or(Denied::Unavailable)?;
-                let plans = plans(state, slot, args[1], reply.len(), true)?;
-                for (bytes, plan) in reply.chunks(BLOCK).zip(plans.iter().flatten()) {
-                    let mut block = Zeroizing::new([0; BLOCK]);
+                let exchange = exchange.as_mut().ok_or(Denied::Unavailable)?;
+                let plans = plans(state, slot, args[1], LOOK, true)?;
+                let mut look = [0; LOOK];
+                if exchange.look(crate::m2::endorsement(), &mut look).is_err() {
+                    if !exchange.waiting() {
+                        return Err(Denied::Unavailable);
+                    }
+                    // An open question that cannot be shown: only the flushes are left.
+                    exchange.abort();
+                    return Err(Denied::Again);
+                }
+                for (bytes, plan) in look.chunks(BLOCK).zip(plans.iter().flatten()) {
+                    let mut block = [0; BLOCK];
                     block[..bytes.len()].copy_from_slice(bytes);
-                    m4::write_plan(plan, &block[..]);
+                    m4::write_plan(plan, &block);
                 }
                 Ok(())
+            }
+            Copy::Answer(number) => {
+                let exchange = exchange.as_mut().ok_or(Denied::Unavailable)?;
+                let plans = plans(state, slot, args[1], args[2] as usize, false)?;
+                let mut bytes = [0; BLOCK];
+                let bytes = &mut bytes[..args[2] as usize];
+                if let Some(plan) = &plans[0] {
+                    m4::read_plan_into(plan, bytes);
+                }
+                // Another number changes nothing. Another length ends the operation, and
+                // that is how AUTH gives it up: only the flushes are left.
+                match exchange.answer(number, bytes) {
+                    Err(_) if exchange.waiting() => Err(Denied::Invalid),
+                    _ => Ok(()),
+                }
             }
         });
     service.settle();
@@ -222,6 +248,12 @@ pub(super) fn begin(r: &mut Runtime, now: u64, deadline: u64) -> Step {
             Step::Absent => Outcome::Absent,
             _ => Outcome::Unavailable,
         });
+        return r.step;
+    }
+    if crate::m2::endorsement().is_empty() {
+        // The loader knows no enrolled key, so nobody could tell this TPM from another one.
+        serial::write(b"TPMCRB:SIGN_IN:NO_KEY\n");
+        service.finish(Outcome::Unavailable);
         return r.step;
     }
     if service.core.start_unknown() {
@@ -258,6 +290,7 @@ pub(super) fn advance(
     }
     let mut response = Zeroizing::new([0; MAX_RESPONSE]);
     let answer = match stage {
+        Stage::Asked => Ok(Some(None)),
         Stage::Decoded => r.transport.poll(ticket, now).map(|poll| match poll {
             Poll::Pending => None,
             Poll::Complete(response) => Some(Some(Answer::Decoded(response))),
@@ -325,6 +358,10 @@ pub(super) fn advance(
     // still names what the exchange must flush.
     if stop {
         exchange.abort();
+        if matches!(stage, Stage::Asked) {
+            // The question is closed: AUTH has to wait for the end.
+            service.core.begin();
+        }
     }
     let limit = if stop {
         deadline
@@ -337,6 +374,10 @@ pub(super) fn advance(
         let Some(exchange) = service.start.as_mut().or(service.exchange.as_mut()) else {
             return refuse(b"STATE");
         };
+        if exchange.waiting() {
+            service.core.asks();
+            return Step::Auth(ticket, Stage::Asked);
+        }
         let mut bytes = Zeroizing::new([0; MAX_COMMAND]);
         let command = match exchange.command(&mut *bytes) {
             Some(Ok(command)) => command,

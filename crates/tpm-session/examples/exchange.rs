@@ -674,7 +674,7 @@ fn all(binary: &str, dir: &Path) -> Result<(), String> {
     }
 
     // Last: it removes the index of the others.
-    stops(tpm, "DefineEpoch", &define, 5)?;
+    stops(tpm, "DefineEpoch", &define, 4)?;
     check("a stop at every question leaves nothing", true, &9)?;
     Ok(())
 }

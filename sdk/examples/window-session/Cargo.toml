@@ -19,6 +19,8 @@ auth-tpm-test = ["auth-principal", "dep:nieuw-os-tpm-crb"]
 sign-in = ["auth-principal", "session-issue", "assist"]
 # The desktop to try from a USB drive: the bar says all the time that nothing is kept.
 try-session = ["nieuw-os-graphics/try-session"]
+# The trial installation on one computer (issue #2398).
+trial-installation = []
 # U04 S3 TEST leaf: decode of the boot-page assist link (words 704/712), on its
 # own so the host tests can enable it; product compositors never set it.
 assist-link = []
@@ -66,6 +68,7 @@ auth-core = { path = "../../../services/auth" }
 nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas", "text-probe"] }
 keyring-core = { path = "../../../services/keyring" }
 nieuw-os-tpm-crb = { path = "../../../drivers/tpm-crb" }
+tpm-session = { path = "../../../crates/tpm-session" }
 volume-core = { path = "../../../services/volume" }
 
 [[bin]]

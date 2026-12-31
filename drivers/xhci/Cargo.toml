@@ -12,6 +12,8 @@ pci-core = { path = "../../crates/pci-core" }
 [workspace]
 
 [features]
+# A security key beside keyboards and mice (issue 2406). No product or trial image has it.
+security-key = []
 arm64-guest = []
 
 [[example]]

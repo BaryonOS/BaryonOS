@@ -2336,13 +2336,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
 /// The desktop to try from a USB drive.
 pub(crate) const TRY: bool = cfg!(feature = "try-session");
-/// The longest text about that which fits. It is in the bar of every page, also beside open windows.
-fn try_text(fits: impl Fn(&str) -> bool) -> &'static str {
-    let whole = UI.try_nothing_kept();
+/// The trial installation on one computer (issue #2398).
+pub(crate) const TRIAL: bool = cfg!(feature = "trial-installation");
+
+/// What this kind of system says on every page, whole and short.
+pub(crate) fn notice() -> Option<[&'static str; 2]> {
+    if TRIAL {
+        Some([UI.trial_notice(), UI.trial_notice_short()])
+    } else if TRY {
+        Some([UI.try_nothing_kept(), UI.try_nothing_kept_short()])
+    } else {
+        None
+    }
+}
+
+/// The longest of them that fits. It is in the bar of every page, also beside open windows.
+fn fitting([whole, short]: [&'static str; 2], fits: impl Fn(&str) -> bool) -> &'static str {
     if fits(whole) {
         whole
     } else {
-        UI.try_nothing_kept_short()
+        short
     }
 }
 

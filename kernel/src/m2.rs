@@ -5,7 +5,10 @@ mod arch;
 #[cfg(any(
     feature = "virtio-snd-transport",
     feature = "nvme-disk",
-    feature = "native-xhci-probe"
+    feature = "native-xhci-probe",
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
 ))]
 mod clock;
 #[cfg(feature = "native-hw-inventory")]
@@ -47,8 +50,12 @@ mod snd;
 #[cfg(feature = "native-xhci-probe")]
 mod xhci;
 use crate::serial;
+#[cfg(feature = "native-auth-tpm")]
+use boot_protocol::endorsement::{Endorsement, ENDORSEMENT_OFFSET, ENDORSEMENT_SIZE};
 #[cfg(feature = "native-window-session")]
 use boot_protocol::install::{Install, INSTALL_OFFSET, INSTALL_SIZE, NO_RECORD};
+#[cfg(feature = "native-window-session-net")]
+use boot_protocol::language::{Language, LANGUAGE_OFFSET, LANGUAGE_SIZE};
 #[cfg(feature = "native-window-session-installer")]
 use boot_protocol::medium::{Medium, MEDIUM_OFFSET, MEDIUM_SIZE};
 #[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
@@ -73,6 +80,10 @@ static mut DISK: BootDisk = BootDisk::Rejected;
 static mut VOLUME_ID: [u8; 16] = [0; 16];
 #[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
 static mut PCI_ROOT: PciRoot = PciRoot::NONE;
+#[cfg(feature = "native-auth-tpm")]
+static mut ENDORSEMENT: Endorsement = Endorsement::NONE;
+#[cfg(feature = "native-window-session-net")]
+static mut LANGUAGE: Language = Language::NONE;
 /// The token of an installer start, or why there is none; taken once.
 #[cfg(feature = "native-window-session")]
 static mut INSTALL: Install = Install(Err(NO_RECORD));
@@ -121,6 +132,12 @@ pub fn start(info: BootInfo, map: &[u8]) -> ! {
         asm!("mov rsp, {stack}","xor rbp,rbp","call {entry}",stack=in(reg) stack,entry=sym run,options(noreturn));
     }
 }
+/// The Name of the endorsement key that the loader proved or enrolled; empty without one.
+#[cfg(feature = "native-auth-tpm")]
+fn endorsement() -> &'static [u8] {
+    // SAFETY: Nothing writes this value after the start of `run`.
+    unsafe { &*ptr::addr_of!(ENDORSEMENT) }.name()
+}
 #[cfg(feature = "native-window-session")]
 fn disk() -> BootDisk {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
@@ -131,6 +148,12 @@ fn disk() -> BootDisk {
 fn pci_root() -> PciRoot {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { PCI_ROOT }
+}
+/// What the firmware of the computer is set to; only the desktop gets it.
+#[cfg(feature = "native-window-session-net")]
+fn language() -> Language {
+    // SAFETY: Copies a value that nothing writes after the start of `run`.
+    unsafe { LANGUAGE }
 }
 #[cfg(feature = "native-window-session")]
 pub(crate) fn volume_id() -> [u8; 16] {
@@ -248,6 +271,20 @@ extern "C" fn run() -> ! {
         all[..5].copy_from_slice(&retained);
         all
     };
+    #[cfg(feature = "native-auth-tpm")]
+    // SAFETY: The loader's retained BootInfo page, identity mapped here, has these bytes, and
+    // this is the only write of ENDORSEMENT.
+    unsafe {
+        let bytes = (info.bootinfo_start + ENDORSEMENT_OFFSET) as *const [u8; ENDORSEMENT_SIZE];
+        ENDORSEMENT = Endorsement::decode(&bytes.read());
+    }
+    #[cfg(feature = "native-window-session-net")]
+    // SAFETY: The loader's retained BootInfo page, identity mapped here, has these bytes, and
+    // this is the only write of LANGUAGE.
+    unsafe {
+        let bytes = (info.bootinfo_start + LANGUAGE_OFFSET) as *const [u8; LANGUAGE_SIZE];
+        LANGUAGE = Language::decode(&bytes.read());
+    }
     #[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
     // SAFETY: The loader's retained BootInfo page, identity mapped here, has these bytes, and
     // this is the only write of PCI_ROOT.
@@ -339,9 +376,9 @@ extern "C" fn run() -> ! {
             if matches!(drive.kind, boot_protocol::boot_disk::Kind::Nvme { .. })
                 && !nvme::held() =>
         {
-            nvme::place(drive.path.steps())
+            Ok(nvme::place(drive.path.steps()))
         }
-        _ => None,
+        _ => Ok(None),
     };
     paging.prepare_firmware_scratch(frames);
     #[cfg(feature = "if0-device-window")]
@@ -359,6 +396,9 @@ extern "C" fn run() -> ! {
         serial::require();
     }
     let _discovery = acpi::discover(info, map_bytes, &mut paging);
+    // The screen and the restart work from here. No disk was opened and USB was not started yet.
+    #[cfg(feature = "native-window-session-net")]
+    let nvme_disk = nvme_disk.unwrap_or_else(|code| nvme::stop(code));
     #[cfg(feature = "native-window-session-net")]
     m3::take_trial(info);
     #[cfg(feature = "native-xhci-probe")]

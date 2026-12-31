@@ -10,7 +10,7 @@
 use super::clock::Clock;
 use super::nvme::{self, NvmeDisk, Refused};
 use super::paging::{self, Paging, NVME_MMIO, SND_MMIO};
-use super::{iommu, xhci, FRAME_COUNT};
+use super::{iommu, ports, xhci, FRAME_COUNT};
 use crate::serial;
 use boot_protocol::acpi::Discovery;
 use boot_protocol::boot_disk::{Drive, Guid, Identity, Kind, Path};
@@ -467,7 +467,19 @@ impl Trial {
             }
             spin_loop();
         }
+        let open = iommu::state(USB).is_some_and(|(open, _)| open);
         self.usb_stops();
+        // Its pages closed first; the controller itself takes longer.
+        if open && !xhci::stopping() {
+            stop(b"USB_LATE");
+        }
+        let end = self.clock.now() + KEYBOARD_MS;
+        while xhci::stopping() {
+            if self.now() > end {
+                stop(b"USB_STOPS");
+            }
+            spin_loop();
+        }
         self.stays_closed();
         if iommu::state(USB).map_or(self.usb, |(open, _)| open) {
             stop(b"USB_ENTRY");
@@ -743,6 +755,10 @@ fn with_disk(mut trial: Trial) {
             }
             b'i' => {
                 trial.unchecked_idle(xhci::firmware::interrupts, b"NVME:FIRMWARE:BOTH_CLOSED\n");
+                return serial::write(b"NVME:CLOSED\n");
+            }
+            b'q' => {
+                trial.unchecked_idle(ports::open_other, b"NVME:PORTS:BOTH_CLOSED\n");
                 return serial::write(b"NVME:CLOSED\n");
             }
             b'm' => {

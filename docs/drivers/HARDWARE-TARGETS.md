@@ -300,8 +300,13 @@ no driver started. It is no signed `HW-INV` record: that still needs the open ow
 That laptop, described by its class only (Intel, TPM 2.0, NVMe, AHCI), is the reference computer for
 criterion H02. The next steps on it, each with its own review and the owner's agreement:
 
-1. The inventory again, with the added lines on ports, disks and reserved memory.
-2. A USB start (`H02-USB`): keyboard and mouse, then unplug and plug in again. It writes to no disk.
+1. The inventory again, with the added lines on ports, disks and reserved memory. Done on 31 December 2026.
+2. The desktop that keeps nothing. Done once on the same day, with an image of commit `504599fcf4`: the
+   picture, the time, the pointer, typing, Calculator, the menu and Settings worked. Shut down closed the
+   desktop, but the computer stayed on ([#2464](https://github.com/BaryonOS/BaryonOS/pull/2464)). The input
+   was the built-in keyboard and touchpad, which are not on USB, so this says nothing about the USB driver.
+3. The same desktop with that repair: does the computer turn off, and does a USB mouse work?
+4. A USB start (`H02-USB`): keyboard and mouse, then unplug and plug in again. It writes to no disk.
 
 ## Physical test protocols
 
@@ -320,7 +325,7 @@ protocol has been executed; all eight are **blocked**:
 | Protocol | Criterion / rows | Concrete blocking reasons |
 |---|---|---|
 | `HW-INV` v3 | H06 / FR-H03, FR-R03 | `native-hw-inventory` profile present and QEMU-tested (H06-T3); every terminal path halts without `0xF4` (H06-T5, QEMU fixtures); removable-media image built and QEMU-booted (H06-T6) and started once on one physical computer ([first start](#first-start-on-a-physical-computer)), which is no signed record; result also on the screen (issue #2286); owner decisions |
-| `H05-S5` v1 | H05 / FR-S04 | no physical image; rejection paths exit through `0xF4`; no `SMI_CMD`/`ACPI_ENABLE`, `_PTS`/`_TTS`; owner decisions |
+| `H05-S5` v1 | H05 / FR-S04 | no physical image; rejection paths exit through `0xF4`; `SMI_CMD`/`ACPI_ENABLE` tried only in QEMU, no `_PTS`/`_TTS`; owner decisions |
 | `H05-S3` v1 | H05 / FR-S05 | QEMU-native S3 entry/resume exists (`native-acpi-s3`, [h05-native-s3-20261119](../verification/h05-native-s3-20261119/README.md)) but is woken only by QMP `system_wakeup` under the QEMU/OVMF `Edk2Version0Extended` vector policy; physical firmware path (FACS version, real-mode or extended vector, `_PTS`/`_WAK`) unverified; no physical wake source (`OD-HW-POWER`); protocol markers not yet emitted in the specified form; must not rely on `0xF4`; owner decisions |
 | `H02-USB` v3 | H02 / FR-H01 | QEMU evidence only; a controller on PCI bus 0 or behind PCI Express ports, and only behind an IOMMU whose firmware tables the kernel understands, which is unknown for a target until `HW-INV` has run; polling, no interrupts; `0xF4` exit |
 | `H03-AV` v2 | H03 / FR-H02 | no HD Audio driver; GOP evidence is QEMU-only; GPU scope undefined; `0xF4` exit |

@@ -37,7 +37,7 @@ def text_size(raw: bytes) -> int | None:
 
 
 class Day:
-    def __init__(self, machine: layouts.Machine, parts: list[str]):
+    def __init__(self, machine: layouts.Machine, parts: list[str], screen: int = FILES):
         self.machine, self.parts = machine, parts
         machine.until(lambda: layouts.cold.product_ready(machine.kernel(), viewer=True))
         machine.pause(5)
@@ -45,10 +45,14 @@ class Day:
         self.enter(15)
         self.enter(6)
         self.password()
-        first = machine.wait_files()
+        self.meet(screen)
+        self.done("sign in")
+
+    def meet(self, screen: int) -> None:
+        """Files has started, for the first time or again."""
+        first = self.machine.wait_files(screen)
         self.identity = first["PID"], first["BINDING_EPOCH"]
         self.generation = first["PRESENTED_GENERATION"]
-        self.done("sign in")
 
     def done(self, part: str) -> None:
         raw = self.machine.kernel()
@@ -128,13 +132,14 @@ class Day:
         self.done(f"text size {sizes[-1]} %")
 
     def lock(self) -> None:
+        locked = self.machine.kernel().count(LOCKED)
         self.machine.keys("f3")
         self.type("lock")
         self.machine.pause(1)
         self.enter(2)
-        if LOCKED not in self.machine.kernel():
+        if self.machine.kernel().count(LOCKED) == locked:
             self.enter(2)  # Search opens Session first, with Lock as its first action.
-        self.machine.until(lambda: self.machine.kernel().count(LOCKED) == 1)
+        self.machine.until(lambda: self.machine.kernel().count(LOCKED) == locked + 1)
         self.machine.pause(1)
         if self.desktop_visible():
             raise ValueError("the desktop is still visible after the lock")
@@ -145,6 +150,10 @@ class Day:
         acks = [dict(count=1, object=0, length=len(NEW))] if saves else []
         if layouts.cold.product_acks(machine.kernel(), final=True) != acks:
             raise ValueError("unexpected save acknowledgements")
+        self.power_off()
+
+    def power_off(self) -> None:
+        machine = self.machine
         machine.keys("f10")
         self.off()
 

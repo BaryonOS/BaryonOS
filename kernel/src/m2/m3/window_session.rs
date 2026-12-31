@@ -1968,6 +1968,9 @@ pub(super) fn poll(s: &mut State) {
             // Full frame-table scan once per sample; a cached counter would
             // need a hook in every Frames allocate/release path.
             let free = s.free_count() as u64;
+            // The kernel keeps its page tables, and takes one more at the first use of
+            // another 2 MiB. Without them a rise in use is a leak (#2350).
+            let used = FRAME_COUNT as u64 - free - s.kernel.owned_table_count() as u64;
             for (slot, p) in s.processes[..s.amount].iter().enumerate() {
                 // C5: no resource line names the ASSIST broker.
                 if p.status == Status::Dead || slot == ASSIST_SLOT {
@@ -1983,7 +1986,7 @@ pub(super) fn poll(s: &mut State) {
                     .push(b":")
                     .decimal(free)
                     .push(b":")
-                    .decimal(FRAME_COUNT as u64 - free)
+                    .decimal(used)
                     .push(b":")
                     .decimal(slot as u64)
                     .push(b":")

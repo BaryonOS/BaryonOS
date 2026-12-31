@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "Iċ-ċippa tas-sigurtà hija msakkra. Erġa' pprova wara 10 minuti. Tirristartjax.",
-   "source": "fbcd8fc1",
+   "text": "Iċ-ċippa tas-sigurtà hija msakkra. Erġa' pprova aktar tard. Tirristartjax.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "Iċ-ċippa tas-sigurtà hija msakkra. Tirristartjax. Minuti x'tistenna: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "Dettalji tad-dħul minn verżjoni aktar ġdida ta' Baryon OS. Ma nbidel xejn.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "Il-profil tiegħek ma ġiex issejvjat. Irristartja, imbagħad erġa' oħolqu.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2068,6 +2078,11 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_key_private": {
+   "text": "Qatt tgħid lil ħadd din iċ-ċavetta tal-irkupru. Ħadd ma jista' jitlobhielek, lanqas nies minn Baryon OS.",
+   "source": "e899960a",
+   "status": "ai-verified"
+  },
   "recovery_extend": {
    "text": "Il-ħin wasal biex jispiċċa. F3: +10 min",
    "source": "2b3f36e0",
@@ -2176,6 +2191,36 @@
   "undo_change": {
    "text": "Annulla l-aħħar bidla",
    "source": "1095dd19",
+   "status": "ai-verified"
+  },
+  "reset_lead": {
+   "text": "Il-lingwa u ż-żona tal-ħin jibqgħu. Ħalli barra wkoll dak li għandu jibqa' kif inhu.",
+   "source": "c6f0f74e",
+   "status": "ai-verified"
+  },
+  "reset_becomes": {
+   "text": "{now}, isir {new}",
+   "source": "2eac9b91",
+   "status": "ai-verified"
+  },
+  "reset_stays": {
+   "text": "{now}, jibqa'",
+   "source": "4db6ca4d",
+   "status": "ai-verified"
+  },
+  "reset_some": {
+   "text": "Irrestawra {chosen} minn {all}",
+   "source": "ed2874d1",
+   "status": "ai-verified"
+  },
+  "reset_none": {
+   "text": "Agħżel mill-inqas issettjar wieħed.",
+   "source": "f595ebca",
+   "status": "ai-verified"
+  },
+  "reduce_stopped": {
+   "text": "Naqqas il-moviment · L-ebda animazzjoni",
+   "source": "20a5dcb2",
    "status": "ai-verified"
   },
   "settings_already_default": {
@@ -3053,6 +3098,16 @@
    "source": "e79d3234",
    "status": "ai-verified"
   },
+  "preview_end": {
+   "text": "Din hija verżjoni preliminari ta' Baryon OS. L-appoġġ tagħha jintemm nhar:",
+   "source": "89d6d142",
+   "status": "ai-verified"
+  },
+  "preview_after": {
+   "text": "Wara dak il-jum tibqa' tibda, u xorta tkun tista' tiftaħ u tikkopja l-fajls tiegħek.",
+   "source": "c3a8ce71",
+   "status": "ai-verified"
+  },
   "updates_none": {
    "text": "Din il-verżjoni għadha ma tistax tfittex aġġornamenti.",
    "source": "e54b29cd",
@@ -3623,6 +3678,11 @@
    "source": "d9ab76c6",
    "status": "ai-verified"
   },
+  "ins_not_now": {
+   "text": "Mhux issa, itfi",
+   "source": "0c297931",
+   "status": "ai-verified"
+  },
   "ins_nothing_written": {
    "text": "Ma jinkiteb xejn qabel ma taqbel.",
    "source": "e185e7f4",
@@ -3721,6 +3781,11 @@
   "ins_stop": {
    "text": "Waqqaf",
    "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stop_means": {
+   "text": "Jekk twaqqaf, Baryon OS ma jibdiex minn dan id-disk sakemm tinstallah kompletament.",
+   "source": "b98d6820",
    "status": "ai-verified"
   },
   "ins_stopping": {

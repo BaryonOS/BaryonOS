@@ -99,9 +99,26 @@ pub fn auth_tpm_submit(op: u64, request: &[u8]) -> Result<(), Error> {
     }
 }
 
-/// The reply to [`auth_tpm_submit`], or the response code of a TPM that
-/// refused. The kernel error -8 means: not finished, collect again.
-pub fn auth_tpm_collect(op: u64, reply: &mut [u8]) -> Result<Result<(), u32>, Error> {
+/// Answers question `number` of the operation. An answer without bytes ends it.
+pub fn auth_tpm_answer(op: u64, number: u64, answer: &[u8]) -> Result<(), Error> {
+    let args = [
+        op,
+        answer.as_ptr() as u64,
+        answer.len() as u64,
+        number,
+        2,
+        0,
+    ];
+    match raw_call(0x94, args) {
+        (0, 0) => Ok(()),
+        (code, 0) if code < 0 => Err(Error::kernel(code)),
+        _ => Err(Error::InvalidReturn),
+    }
+}
+
+/// The next question of the operation or its end, or the response code of a TPM that
+/// refused. The kernel error -8 means: the TPM still works, look again.
+pub fn auth_tpm_look(op: u64, reply: &mut [u8]) -> Result<Result<(), u32>, Error> {
     let args = [op, reply.as_mut_ptr() as u64, reply.len() as u64, 0, 1, 0];
     match raw_call(0x94, args) {
         (0, 0) => Ok(Ok(())),

@@ -8,8 +8,12 @@
 use aes::cipher::{block_padding::NoPadding, BlockModeDecrypt, BlockModeEncrypt, KeyIvInit};
 use ctap_core::cbor::{self, Item, Reader, Writer};
 use ctap_core::hid::PACKET;
+use ctap_core::message::{PinProtocol, Point};
 use hmac::{Hmac, KeyInit, Mac};
-use p256::ecdsa::{signature::Signer, Signature, SigningKey};
+use p256::ecdsa::{
+    signature::{Signer, Verifier},
+    Signature, SigningKey, VerifyingKey,
+};
 use p256::elliptic_curve::sec1::{FromSec1Point, ToSec1Point};
 use p256::{PublicKey, Sec1Point, SecretKey};
 use sha2::{Digest, Sha256};
@@ -96,7 +100,7 @@ struct Salts {
 }
 
 /// The two keys of one exchange. Protocol one uses the same for both.
-struct Shared {
+pub struct Shared {
     protocol: u64,
     mac: [u8; 32],
     cipher: [u8; 32],
@@ -128,10 +132,6 @@ fn hmac(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
     mac.finalize().into_bytes().into()
 }
 
-fn half_hash(pin: &str) -> [u8; 16] {
-    Sha256::digest(pin)[..16].try_into().expect("16 of 32")
-}
-
 fn point(writer: &mut Writer<'_>, key: &PublicKey, algorithm: u64) {
     let point = key.to_sec1_point(false);
     writer.map(5).unsigned(1).unsigned(2).unsigned(3);
@@ -145,11 +145,45 @@ fn point(writer: &mut Writer<'_>, key: &PublicKey, algorithm: u64) {
 }
 
 impl Shared {
-    fn authenticate(&self, message: &[u8]) -> Vec<u8> {
+    fn agree(protocol: u64, own: &SecretKey, peer: &PublicKey) -> Self {
+        let secret = p256::ecdh::diffie_hellman(own.to_nonzero_scalar(), peer.as_affine());
+        let z = secret.raw_secret_bytes();
+        let expand = |label: &[u8]| {
+            let mut key = <[u8; 32]>::default();
+            // Without a salt it is 32 zeros, as the protocol asks (RFC 5869, 2.2).
+            hkdf::Hkdf::<Sha256>::new(None, z)
+                .expand(label, &mut key)
+                .expect("32 bytes");
+            key
+        };
+        let (mac, cipher) = match protocol {
+            1 => (Sha256::digest(z).into(), Sha256::digest(z).into()),
+            _ => (expand(b"CTAP2 HMAC key"), expand(b"CTAP2 AES key")),
+        };
+        Self {
+            protocol,
+            mac,
+            cipher,
+        }
+    }
+
+    /// The computer's side, for tests of the parts that use a key. Gives the point for the key too.
+    pub fn with(protocol: PinProtocol, key: &Point) -> (Self, Point) {
+        let own = SecretKey::from_slice(&[0x21; 32]).expect("a small number");
+        let point = own.public_key().to_sec1_point(false);
+        let point = Point {
+            x: (*point.x().expect("not the identity")).into(),
+            y: (*point.y().expect("not the identity")).into(),
+        };
+        let peer = public_key(key).expect("a point of a key");
+        (Self::agree(protocol as u64, &own, &peer), point)
+    }
+
+    pub fn authenticate(&self, message: &[u8]) -> Vec<u8> {
         mac_of(self.protocol, &self.mac, message)
     }
 
-    fn encrypt(&self, plain: &[u8], random: [u8; 32]) -> Vec<u8> {
+    pub fn encrypt(&self, plain: &[u8], random: [u8; 32]) -> Vec<u8> {
         // Protocol one has no vector of its own: all zero (6.5.6).
         let mut vector = <[u8; 16]>::default();
         let mut result = Vec::new();
@@ -167,7 +201,7 @@ impl Shared {
         result
     }
 
-    fn decrypt(&self, data: &[u8]) -> Option<Vec<u8>> {
+    pub fn decrypt(&self, data: &[u8]) -> Option<Vec<u8>> {
         let (vector, data) = match self.protocol {
             2 => data.split_first_chunk::<16>()?,
             _ => (&Default::default(), data),
@@ -178,6 +212,32 @@ impl Shared {
             .ok()?;
         Some(plain)
     }
+}
+
+fn public_key(point: &Point) -> Option<PublicKey> {
+    let point = Sec1Point::from_affine_coordinates(&point.x.into(), &point.y.into(), false);
+    Option::from(PublicKey::from_sec1_point(&point))
+}
+
+/// Whether the key signed `data` and `hash`.
+pub fn signed(point: &Point, data: &[u8], hash: &[u8; 32], signature: &[u8]) -> bool {
+    let signature = Signature::from_der(signature);
+    let (Some(key), Ok(signature)) = (public_key(point), signature) else {
+        return false;
+    };
+    VerifyingKey::from(key)
+        .verify(&[data, hash].concat(), &signature)
+        .is_ok()
+}
+
+/// Proves the PIN for `hash` with the token.
+pub fn prove(protocol: PinProtocol, token: &[u8], hash: &[u8; 32]) -> Vec<u8> {
+    mac_of(protocol as u64, token, hash)
+}
+
+/// What a computer sends of a PIN, before it is encrypted.
+pub fn half_hash(pin: &str) -> [u8; 16] {
+    Sha256::digest(pin)[..16].try_into().expect("16 of 32")
 }
 
 fn mac_of(protocol: u64, key: &[u8], message: &[u8]) -> Vec<u8> {
@@ -245,8 +305,7 @@ fn read_point(reader: &mut Reader<'_>) -> Result<Option<PublicKey>, cbor::Error>
     let (Some(x), Some(y)) = (coordinate(x), coordinate(y)) else {
         return Ok(None);
     };
-    let point = Sec1Point::from_affine_coordinates(&x.into(), &y.into(), false);
-    Ok(Option::from(PublicKey::from_sec1_point(&point)))
+    Ok(public_key(&Point { x, y }))
 }
 
 impl SecurityKey {
@@ -511,30 +570,7 @@ impl SecurityKey {
 
     fn shared(&self, protocol: u64, peer: Option<PublicKey>) -> Result<Shared, u8> {
         let peer = peer.ok_or(code::INVALID_PARAMETER)?;
-        let secret =
-            p256::ecdh::diffie_hellman(self.agreement.to_nonzero_scalar(), peer.as_affine());
-        let z = secret.raw_secret_bytes();
-        if protocol == 1 {
-            let key = Sha256::digest(z).into();
-            return Ok(Shared {
-                protocol,
-                mac: key,
-                cipher: key,
-            });
-        }
-        let expand = |label: &[u8]| {
-            let mut key = <[u8; 32]>::default();
-            // Without a salt it is 32 zeros, as the protocol asks (RFC 5869, 2.2).
-            hkdf::Hkdf::<Sha256>::new(None, z)
-                .expand(label, &mut key)
-                .expect("32 bytes");
-            key
-        };
-        Ok(Shared {
-            protocol,
-            mac: expand(b"CTAP2 HMAC key"),
-            cipher: expand(b"CTAP2 AES key"),
-        })
+        Ok(Shared::agree(protocol, &self.agreement, &peer))
     }
 
     fn client_pin(&mut self, fields: &Fields<'_>) -> Result<Vec<u8>, u8> {

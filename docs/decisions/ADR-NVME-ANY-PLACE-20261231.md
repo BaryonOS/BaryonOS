@@ -21,7 +21,7 @@ This replaces the fixture conditions of ADR-VM-NVME-CAPACITY-20261228: the exact
 The hold goes in a change of its own. The project owner approves it for one named disk, and it counts first for a trial image of one computer. Required before that, each shown in a virtual machine where it can be:
 
 1. An IOMMU contains the disk. Without one the disk stays closed; today a virtual machine without one is accepted.
-2. Every port on bus 0 meets the access-control requirement of ADR-NVME-IOMMU-20261230.
+2. Every port on bus 0 that is not above the disk is closed, and the ports above it check numbers. The first part exists since 31 December 2026 ("The other ports" in ADR-NVME-IOMMU-20261230). When the ports above the disk do not check, only USB stays off today.
 3. Memory that the firmware reserved for another device behind the same unit has an agreed answer: see "Memory that the firmware reserved for USB" in ADR-NVME-IOMMU-20261230. It exists since 31 December 2026, for the built-in USB controller only.
 4. The picture does not need the unit of the disk, or the disk stays closed. This check exists since 31 December 2026.
 5. An orderly shutdown of the controller at power-off and restart, with a report when it fails.
@@ -29,9 +29,27 @@ The hold goes in a change of its own. The project owner approves it for one name
 7. The trials with a SATA disk beside the target, which exist since this change, also with a copy of an installed disk on SATA and for an update.
 8. A read-only inventory of that computer that gives the same answer as the rules above, and shows that its SATA controller hides no NVMe disk.
 
+## When the disk does not start
+
+The start ends with `M1:FAIL:` and a code. The screen gives the code and one sentence in English. The computer then restarts as after any other failure, up to its limit. The codes do not change:
+
+| Code | Meaning |
+|---|---|
+| `NVME_RECORD` | The loader gave no usable description of the disk |
+| `NVME_ROUTE` | The installer found no single NVMe disk that it can reach |
+| `NVME_MOVED` | The installed disk is not where the loader read it |
+| `NVME_ISOLATION` | The IOMMU cannot keep the disk apart |
+| `NVME_OPEN` | The registers of the disk cannot be opened safely |
+| `NVME_START_TIME` | The disk did not answer in time |
+| `NVME_START_OTHER` | Not the disk that the loader recorded |
+| `NVME_START_KIND` | A kind of disk that is not supported |
+| `NVME_START` | Any other reason while starting, also lost isolation |
+
+A clock that cannot be used gives `NVME_CLOCK`, and a failed erasure of the installation token `INSTALL_TOKEN:FAIL:`.
+
 ## Limits
 
-- Several candidates end the start with `M1:FAIL:NVME_ROUTE`; the installer has no page yet that explains it.
+- Several candidates end the start. The person sees the kernel's page with `NVME_ROUTE`, not a page of the installer.
 - Other PCI segments are not seen. A second NVMe disk there, or behind a controller of an unknown kind, is not counted.
 - Sectors of 4,096 bytes are refused.
 - An Intel SATA controller can hide an NVMe disk behind itself ("remapping"), and only its own registers tell; the Linux driver looks there on every Intel controller that it takes, whatever its class ([`ahci_remap_check`](https://github.com/torvalds/linux/blob/v6.12/drivers/ata/ahci.c)). The kernel does not read those registers, so it does not count such a disk.

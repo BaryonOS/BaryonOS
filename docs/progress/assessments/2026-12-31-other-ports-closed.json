@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "f2db27fabbd0b660bf4e0b8bd5a95f2f71492fea",
+  "branch": "claude/project-thread-ag8g81",
+  "task": "The other ports of bus 0 stay closed while an NVMe disk is in use (#1755)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Before the disk or USB gets memory, the kernel turns bus mastering of every other bridge on bus 0 off and reads that back; an open one closes both. Tried in QEMU, which keeps the setting; what a real port does with it was not tested. Physical disks stay refused."
+}
