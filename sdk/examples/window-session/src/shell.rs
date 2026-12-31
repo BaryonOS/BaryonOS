@@ -9725,9 +9725,8 @@ mod profile_input_tests {
 
         let mut shell = offered();
         assert!(actions(&shell).contains(&FORGOT));
-        for byte in *b"half" {
-            shell.flow.push_password_byte(byte).unwrap();
-        }
+        type_key(&mut shell, PhysicalKey::A, KeyboardModifiers::default());
+        assert_eq!(shell.held_secret_bytes(), 1);
         shell.activate(FORGOT);
         assert_eq!(shell.held_secret_bytes(), 0);
         assert_eq!(shell.heading(), UI.forgot_password());
@@ -9789,10 +9788,7 @@ mod profile_input_tests {
 
         // While a password is checked, its answer comes first.
         let mut shell = offered();
-        for byte in *b"a password" {
-            shell.flow.push_password_byte(byte).unwrap();
-        }
-        shell.activate(22);
+        submit_with_button(&mut shell);
         assert_eq!(shell.flow.phase(), Phase::Authenticating);
         assert!(!shell.enabled(FORGOT_ROW));
         shell.activate(FORGOT);
