@@ -276,7 +276,7 @@ fn an_image_starts_only_with_an_allowed_key_role_and_version() {
 #[test]
 fn a_newer_policy_keeps_the_minimum_and_every_revocation() {
     let old = signer(0x11, 1, 99, false);
-    let stolen = signer(0x31, 1, 99, true);
+    let stolen = signer(0x31, 200, 299, true);
     let current = place(7, 3, &[old, stolen]);
     let current = check(&current).unwrap();
     let follow = |version, minimum, keys: &[Signer]| {
@@ -302,7 +302,7 @@ fn a_newer_policy_keeps_the_minimum_and_every_revocation() {
         (
             8,
             3,
-            vec![old, signer(0x31, 1, 99, false)],
+            vec![old, signer(0x31, 200, 299, false)],
             PolicyReject::Revocation,
         ),
     ] {
