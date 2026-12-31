@@ -1,5 +1,8 @@
 //! What a person can do on the installer screens, and what stands there.
-use install_plan::{execute_allowed, wire::Place, Classification, DiskEntry, DiskIdentity};
+use install_plan::{
+    execute_allowed, parts::Kind as Part, parts::Row, wire::NoRows, wire::Place, wire::ROWS,
+    Classification, DiskEntry, DiskIdentity,
+};
 use nieuw_os_graphics::{text::labels::UI, theme, Canvas, Font, Rect, Size, Weight};
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ as SECOND;
 use nieuw_os_window_session::install::{
@@ -63,6 +66,55 @@ fn list(installer: &mut Installer, drives: &[Drive]) {
     for (index, drive) in drives.iter().enumerate() {
         let place = place(number, index, drives.len());
         hear(installer, Message::Drive(place, *drive));
+    }
+}
+/// A row as it comes from the service.
+fn row(kind: Option<Part>, sectors: u64, name: &str) -> Row {
+    let mut bytes = [0; install_plan::wire::LEN];
+    let kinds = [
+        None,
+        Some(Part::Start),
+        Some(Part::Reserved),
+        Some(Part::Recovery),
+        Some(Part::Content),
+        Some(Part::Member),
+        Some(Part::Baryon),
+        Some(Part::Unknown),
+    ];
+    // List 0, disk 0, row 0 of 1.
+    (bytes[0], bytes[8]) = (13, 1);
+    bytes[10] = kinds.iter().position(|each| *each == kind).unwrap() as u8;
+    bytes[11..19].copy_from_slice(&sectors.to_le_bytes());
+    for (at, letter) in name.encode_utf16().enumerate() {
+        bytes[19 + 2 * at..21 + 2 * at].copy_from_slice(&letter.to_le_bytes());
+    }
+    match Message::decode(&bytes) {
+        Some(Message::Row { row, .. }) => row,
+        other => panic!("{other:?}"),
+    }
+}
+/// Open the page of the drive at `index`; gives the list and the place that are asked for.
+fn look_inside(installer: &mut Installer, index: usize) -> (u32, u8) {
+    act(installer, Control::ChooseDrive);
+    let Some(Request::Inside(list, place, 0)) = act(installer, Control::Inside(index)) else {
+        panic!("no question");
+    };
+    assert_eq!(usize::from(place), index);
+    (list, place)
+}
+/// The answer of a service with these rows, from `first` on.
+fn tell(installer: &mut Installer, (list, index): (u32, u8), rows: &[Row], first: usize) {
+    for (at, row) in rows.iter().enumerate().skip(first).take(ROWS) {
+        hear(
+            installer,
+            Message::Row {
+                list,
+                index,
+                at: at as u16,
+                total: rows.len() as u16,
+                row: *row,
+            },
+        );
     }
 }
 fn work(installer: &mut Installer, stage: Stage, done: u64, total: u64) {
@@ -199,10 +251,10 @@ fn two_drives_with_one_identity_cannot_be_chosen() {
     assert_eq!(installer.refusal(1), Some(Why::Twice));
     assert!(!installer.has(Control::Drive(0)));
     // Also when the other one is on another page.
-    let mut many: Vec<_> = (0..20)
+    let mut many: Vec<_> = (0..16)
         .map(|id| drive(id + 1, "Drive", 512 * GB, Classification::Blank))
         .collect();
-    many[19] = many[0];
+    many[15] = many[0];
     list(&mut installer, &many);
     assert_eq!(installer.refusal(0), Some(Why::Twice));
     assert_eq!(installer.refusal(1), None);
@@ -598,7 +650,32 @@ fn every_screen() -> Vec<Installer> {
     let mut place = installer(&drives);
     act(&mut place, Control::ChooseDrive);
     all.push(place);
-    let many: Vec<_> = (0..20)
+    let wide = "W".repeat(36);
+    let rows = [row(Some(Part::Member), 999 * GB, &wide); 20];
+    for answer in 0..4 {
+        let mut inside = installer(&drives);
+        let ask = look_inside(&mut inside, 1);
+        if answer == 1 {
+            tell(&mut inside, ask, &rows, 0);
+        }
+        if answer == 2 {
+            tell(&mut inside, ask, &rows, 0);
+            let Some(Request::Inside(_, _, first)) = act(&mut inside, Control::Later) else {
+                panic!("no next page");
+            };
+            tell(&mut inside, ask, &rows, first.into());
+        }
+        if answer == 3 {
+            let (list, index) = ask;
+            let why = NoRows::Other;
+            hear(&mut inside, Message::NoRows { list, index, why });
+        }
+        all.push(inside);
+    }
+    let mut again = installer(&[drive(1, "Drive", GB, Classification::Interrupted)]);
+    act(&mut again, Control::ChooseDrive);
+    all.push(again);
+    let many: Vec<_> = (0..16)
         .map(|id| long(id + 1, Classification::Blank))
         .collect();
     let mut full = installer(&many);
@@ -961,7 +1038,7 @@ fn draws_every_screen_in_every_theme() {
 #[test]
 fn every_card_names_its_own_drive_and_the_pages_show_each_once() {
     let names = ["First drive", "Second drive", "Third drive", "Old drive"];
-    let drives: Vec<_> = (0..20)
+    let drives: Vec<_> = (0..16)
         .map(|n| {
             drive(
                 n + 1,
@@ -987,7 +1064,7 @@ fn every_card_names_its_own_drive_and_the_pages_show_each_once() {
         act(&mut installer, Control::Later);
         page(&installer, &mut cards);
     }
-    let expected: Vec<_> = (0..20)
+    let expected: Vec<_> = (0..16)
         .map(|n| format!("{} ({}), {} GB", names[n % 4], n / 4 + 1, n + 1))
         .collect();
     assert_eq!(cards, expected);
@@ -1423,4 +1500,116 @@ fn declining_the_licence_only_shuts_down() {
     installer.restart_refused();
     assert!(controls(&installer).contains(&Control::Accept));
     assert!(installer.chosen().is_none());
+}
+
+#[test]
+fn what_is_on_a_drive_stands_there_in_plain_words_and_gives_no_choice() {
+    let mut installer = installer(&mixed());
+    act(&mut installer, Control::ChooseDrive);
+    // Not the installation drive, an empty one, or one that does not answer.
+    let with: Vec<_> = (0..7).filter(|at| installer.has_inside(*at)).collect();
+    assert_eq!(with, [1, 2, 3]);
+    let ask = look_inside(&mut installer, 1);
+    assert_eq!(controls(&installer), [Control::Back]);
+    assert!(texts(&installer).contains(&UI.ins_inside_looking().to_string()));
+    let rows = [
+        row(Some(Part::Start), 200_000, "EFI system partition"),
+        row(Some(Part::Content), 200 * GB, "Basic\u{202e} data"),
+        row(None, 50 * GB, ""),
+        row(Some(Part::Baryon), GB, ""),
+    ];
+    // An answer for another drive or an older list is not for this page.
+    tell(&mut installer, (ask.0, 2), &rows, 0);
+    tell(&mut installer, (ask.0.wrapping_sub(1), 1), &rows, 0);
+    assert!(installer.inside().is_none());
+    tell(&mut installer, ask, &rows, 0);
+    let shown = texts(&installer);
+    for line in [
+        "Old drive, 256 GB".to_string(),
+        UI.ins_why_not_empty().into(),
+        format!("{}, 102 MB", UI.ins_kind_start()),
+        "\u{201c}EFI system partition\u{201d}".into(),
+        format!("{}, 200 GB", UI.ins_kind_content()),
+        "\u{201c}Basic? data\u{201d}".into(),
+        format!("{}, 50 GB", UI.ins_kind_space()),
+        format!("{}, 1 GB", UI.ins_kind_baryon()),
+        UI.ins_inside_note().into(),
+    ] {
+        assert!(shown.contains(&line), "{line:?} in {shown:?}");
+    }
+    assert_eq!(controls(&installer), [Control::Back]);
+    // Escape goes to the drives, where the same button has the focus.
+    key(&mut installer, PhysicalKey::Escape);
+    assert_eq!(installer.screen(), Screen::Where);
+    assert_eq!(installer.focus(), Some(Control::Inside(1)));
+    assert!(installer.chosen().is_none());
+}
+
+#[test]
+fn a_long_table_goes_over_pages_and_shows_each_part_once() {
+    let mut installer = installer(&[drive(3, "Old drive", 256 * GB, Classification::Foreign)]);
+    let rows: Vec<_> = (0..19)
+        .map(|at| row(Some(Part::Unknown), (at + 1) * GB, &format!("Part {at}")))
+        .collect();
+    let ask = look_inside(&mut installer, 0);
+    tell(&mut installer, ask, &rows, 0);
+    let mut shown = Vec::new();
+    loop {
+        shown.extend(
+            texts(&installer)
+                .into_iter()
+                .filter(|t| t.contains("Part ")),
+        );
+        if !installer.has(Control::Later) {
+            break;
+        }
+        let Some(Request::Inside(_, _, first)) = act(&mut installer, Control::Later) else {
+            panic!("no question");
+        };
+        // Until the answer is there, nothing of the page before stands on this one.
+        assert!(installer.inside().is_none() && !installer.has(Control::Later));
+        tell(&mut installer, ask, &rows, first.into());
+    }
+    let expected: Vec<_> = (0..19)
+        .map(|at| format!("\u{201c}Part {at}\u{201d}"))
+        .collect();
+    assert_eq!(shown, expected);
+    while installer.has(Control::Earlier) {
+        act(&mut installer, Control::Earlier);
+        let Screen::Inside { first, .. } = installer.screen() else {
+            panic!("another page");
+        };
+        tell(&mut installer, ask, &rows, first.into());
+    }
+    assert!(texts(&installer).contains(&expected[0]));
+}
+
+#[test]
+fn a_table_that_cannot_be_told_never_reads_as_free_space() {
+    for (why, line) in [
+        (NoRows::Unreadable, UI.ins_why_unreadable()),
+        (NoRows::None, UI.ins_no_table()),
+        (NoRows::Other, UI.ins_other_table()),
+        (NoRows::Damaged, UI.ins_bad_table()),
+    ] {
+        let mut installer = installer(&[drive(3, "Old drive", 256 * GB, Classification::Corrupt)]);
+        let (list, index) = look_inside(&mut installer, 0);
+        hear(&mut installer, Message::NoRows { list, index, why });
+        let shown = texts(&installer);
+        assert!(shown.contains(&line.to_string()), "{shown:?}");
+        assert!(shown.iter().all(|text| !text.contains(UI.ins_kind_space())));
+        assert_eq!(controls(&installer), [Control::Back]);
+    }
+}
+
+#[test]
+fn a_name_that_is_too_long_ends_where_the_line_ends() {
+    let own = row(Some(Part::Content), GB, "abcdefgh");
+    let line = |count: usize| {
+        text::row_name(&own, |line| line.chars().count() <= count).map(|l| l.as_str().to_string())
+    };
+    assert_eq!(line(10).unwrap(), "\u{201c}abcdefgh\u{201d}");
+    assert_eq!(line(9).unwrap(), "\u{201c}abcdef\u{2026}\u{201d}");
+    assert_eq!(line(2), None);
+    assert!(text::row_name(&row(None, GB, ""), |_| true).is_none());
 }

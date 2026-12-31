@@ -1,9 +1,13 @@
 //! The installer against disks in memory of the real size.
 use baryon_os_installer_service::{Host, Installer, Target};
 use install_plan::{
-    scan, wire::Message, wire::Name, Classification, DiskIdentity, Failure, Ids, Left, Medium,
-    Part, ReadOnlyTarget, Stage, Stopped, WritableTarget, FIRMWARE_SECTORS, MIN_TARGET_SECTORS,
-    SECTOR,
+    parts::{Kind, Parts},
+    scan,
+    wire::Message,
+    wire::Name,
+    wire::NoRows,
+    Classification, DiskIdentity, Failure, Ids, Left, Medium, Part, ReadOnlyTarget, Stage, Stopped,
+    WritableTarget, FIRMWARE_SECTORS, MIN_TARGET_SECTORS, SECTOR,
 };
 use std::{
     cell::RefCell,
@@ -151,6 +155,7 @@ fn setup_with(ids: Result<Ids, u8>) -> (Handle, Installer<Handle, Stick>, Screen
     })));
     let installer = Installer::new(
         Some(disk.clone()),
+        Box::leak(Box::new(Parts::new())),
         Stick,
         Name::new("Stick").unwrap(),
         400_000,
@@ -436,4 +441,103 @@ fn a_disk_that_is_gone_or_says_no_identity_cannot_be_chosen() {
         panic!("{:?}", screen.seen);
     };
     assert_eq!((place.total, medium.medium), (1, true));
+}
+
+/// Ask what stands on the disk at `index` of the last list, and give the answer.
+fn inside(
+    installer: &mut Installer<Handle, Stick>,
+    screen: &mut Screen,
+    (index, first): (u8, u16),
+) -> Vec<Message> {
+    let list = (screen.seen.iter().rev())
+        .find_map(|message| match message {
+            Message::Drive(place, _) => Some(place.list),
+            _ => None,
+        })
+        .unwrap();
+    let before = screen.seen.len();
+    screen
+        .inbox
+        .push_back(Message::Inside { list, index, first });
+    installer.poll(screen);
+    screen.seen[before..].to_vec()
+}
+
+#[test]
+fn the_table_of_an_installed_disk_is_told_and_nothing_is_written() {
+    let (disk, mut installer, mut screen) = setup();
+    look(&mut installer, &mut screen);
+    installer.install(&confirmed(), &mut screen);
+    let sectors = disk.0.borrow().sectors.clone();
+
+    let (disk, mut installer, mut screen) = setup();
+    disk.0.borrow_mut().sectors = sectors;
+    look(&mut installer, &mut screen);
+    let kinds = |answer: Vec<Message>| -> Vec<_> {
+        (answer.iter())
+            .map(|message| match message {
+                Message::Row { at, total, row, .. } => {
+                    (*at, *total, row.kind, row.name().collect::<String>())
+                }
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    };
+    let all = [
+        (0, 3, Some(Kind::Start), "Firmware".to_string()),
+        (1, 3, Some(Kind::Baryon), "Update store".to_string()),
+        (2, 3, Some(Kind::Baryon), "Data".to_string()),
+    ];
+    let answer = inside(&mut installer, &mut screen, (1, 0));
+    assert_eq!(kinds(answer), all);
+    let answer = inside(&mut installer, &mut screen, (1, 2));
+    assert_eq!(kinds(answer), all[2..]);
+    let none = |answer: Vec<Message>, expected| {
+        assert!(
+            matches!(answer[..], [Message::NoRows { why, .. }] if why == expected),
+            "{answer:?}"
+        );
+    };
+    // Behind the end, the installation drive, and a place that is not in the list.
+    for ask in [(1, 3), (0, 0), (2, 0)] {
+        none(inside(&mut installer, &mut screen, ask), NoRows::Unreadable);
+    }
+    let table = disk.0.borrow_mut().sectors.remove(&1).unwrap();
+    none(inside(&mut installer, &mut screen, (1, 0)), NoRows::Damaged);
+    disk.0.borrow_mut().sectors.insert(1, table);
+    // Another disk in the same place: the list no longer tells what is there.
+    disk.0.borrow_mut().identity = b"disk-2";
+    none(
+        inside(&mut installer, &mut screen, (1, 0)),
+        NoRows::Unreadable,
+    );
+    assert_eq!(disk.0.borrow().written, 0);
+}
+
+#[test]
+fn a_disk_without_a_table_says_so_and_an_old_question_gets_no_rows() {
+    let (_, mut installer, mut screen) = setup();
+    look(&mut installer, &mut screen);
+    let answer = inside(&mut installer, &mut screen, (1, 0));
+    assert!(matches!(
+        answer[..],
+        [Message::NoRows {
+            why: NoRows::None,
+            ..
+        }]
+    ));
+    screen.inbox.push_back(Message::Inside {
+        list: 99,
+        index: 1,
+        first: 0,
+    });
+    installer.poll(&mut screen);
+    assert!(matches!(
+        screen.seen.last(),
+        Some(Message::NoRows {
+            list: 99,
+            why: NoRows::Unreadable,
+            ..
+        })
+    ));
 }

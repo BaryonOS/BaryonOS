@@ -2744,6 +2744,81 @@
    "context": "Why a drive cannot be chosen",
    "critical": true
   },
+  "ins_not_empty": {
+   "text": "Not empty, or partly unreadable. Nothing is written to it.",
+   "context": "Why a drive cannot be chosen, short; a button to look at it follows",
+   "critical": true
+  },
+  "ins_inside": {
+   "text": "What is on it",
+   "context": "Button at a drive, and title of the page with the parts of that drive"
+  },
+  "ins_inside_looking": {
+   "text": "Reading the table of this drive.",
+   "context": "Installer. The table of a drive says which parts it has"
+  },
+  "ins_inside_note": {
+   "text": "This is what the table of the drive says. Baryon OS does not look inside the parts.",
+   "context": "Installer, below the list of parts of a drive",
+   "critical": true
+  },
+  "ins_no_table": {
+   "text": "No table of parts was found. There can still be something on this drive.",
+   "context": "Installer",
+   "critical": true
+  },
+  "ins_other_table": {
+   "text": "Baryon OS does not understand the table of this drive. There can still be something on it.",
+   "context": "Installer",
+   "critical": true
+  },
+  "ins_bad_table": {
+   "text": "The table of this drive is damaged or not complete. There can still be something on it.",
+   "context": "Installer",
+   "critical": true
+  },
+  "ins_kind_start": {
+   "text": "Files that start a system",
+   "context": "Part of a drive; its size follows"
+  },
+  "ins_kind_reserved": {
+   "text": "Kept free for a system",
+   "context": "Part of a drive; its size follows"
+  },
+  "ins_kind_recovery": {
+   "text": "Recovery of a system",
+   "context": "Part of a drive; its size follows"
+  },
+  "ins_kind_content": {
+   "text": "Files or a system",
+   "context": "Part of a drive; its size follows"
+  },
+  "ins_kind_member": {
+   "text": "Locked, or part of something larger",
+   "context": "Part of a drive that is encrypted or belongs to a volume over several parts; its size follows"
+  },
+  "ins_kind_baryon": {
+   "text": "Looks like Baryon OS",
+   "context": "Part of a drive; its size follows. Not certain, so do not say that it is",
+   "critical": true
+  },
+  "ins_kind_unknown": {
+   "text": "Unknown part",
+   "context": "Part of a drive; its size follows"
+  },
+  "ins_kind_space": {
+   "text": "Space outside the parts",
+   "context": "Space on a drive that belongs to no part; its size follows. Not certain that it is empty",
+   "critical": true
+  },
+  "ins_parts_earlier": {
+   "text": "Previous parts",
+   "context": "Button: the page of parts before this one"
+  },
+  "ins_parts_later": {
+   "text": "More parts",
+   "context": "Button: the next page of parts"
+  },
   "ins_why_unreadable": {
    "text": "This drive does not answer. Nothing is written to it.",
    "context": "Why a drive cannot be chosen",

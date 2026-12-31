@@ -3,6 +3,7 @@
 //! The work of the installer process (issue #1623): it lists the disks for the screen
 //! and, after the kernel gave the right to write, installs on the confirmed disk. It
 //! decides nothing about consent or rights. `install_plan` decides what may be written.
+use install_plan::parts::{Parts, Table};
 use install_plan::{
     install, plan, revalidate_target, scan, table_guid, wire, wire::Message, DiskEntry,
     DiskIdentity, Failure, Ids, Left, Medium, Progress, Stage, Stopped, WritableTarget, SECTOR,
@@ -33,6 +34,8 @@ pub trait Host {
 
 pub struct Installer<T, M> {
     target: Option<T>,
+    /// What the table of the target says. Too large for the stack of the service.
+    parts: &'static mut Parts,
     medium: M,
     /// How the medium is shown: a disk that cannot be chosen.
     medium_drive: wire::Drive,
@@ -45,13 +48,14 @@ pub struct Installer<T, M> {
     shown: Option<DiskEntry>,
     /// Asked to stop after the last `Look`.
     stop: bool,
-    outbox: [Option<Message>; 2],
+    outbox: [Option<Message>; wire::ROWS],
     end: Option<Message>,
 }
 
 impl<T: Target, M: Medium> Installer<T, M> {
     pub fn new(
         target: Option<T>,
+        parts: &'static mut Parts,
         medium: M,
         name: wire::Name,
         sectors: u64,
@@ -60,6 +64,7 @@ impl<T: Target, M: Medium> Installer<T, M> {
     ) -> Self {
         Self {
             target,
+            parts,
             medium,
             medium_drive: wire::Drive {
                 name,
@@ -72,29 +77,33 @@ impl<T: Target, M: Medium> Installer<T, M> {
             list: 0,
             shown: None,
             stop: false,
-            outbox: [None; 2],
+            outbox: [None; wire::ROWS],
             end: None,
         }
     }
 
     /// Answer the screen while no installation runs.
     pub fn poll(&mut self, host: &mut impl Host) {
-        let mut look = false;
+        let mut ask = None;
         while let Some(message) = host.receive() {
             match message {
-                Message::Look => look = true,
+                Message::Look | Message::Inside { .. } => ask = Some(message),
                 // It can overtake the right to write, which comes from the kernel and
                 // only once in a start. So it holds until the next start.
                 Message::Stop => self.stop = true,
                 _ => {}
             }
         }
-        if look {
-            self.outbox = match (self.end, self.ids) {
-                (Some(end), _) => [Some(end), None],
-                (None, Err(reason)) => [Some(Message::Cannot(reason)), None],
-                (None, Ok(_)) => self.disks(),
-            };
+        if let Some(ask) = ask {
+            self.outbox = [None; wire::ROWS];
+            match (self.end, self.ids, ask) {
+                (Some(end), ..) => self.outbox[0] = Some(end),
+                (None, Err(reason), _) => self.outbox[0] = Some(Message::Cannot(reason)),
+                (None, Ok(_), Message::Inside { list, index, first }) => {
+                    self.inside(list, index, first);
+                }
+                (None, Ok(_), _) => self.disks(),
+            }
         }
         for message in &mut self.outbox {
             if message.is_some_and(|message| !host.send(&message)) {
@@ -104,7 +113,7 @@ impl<T: Target, M: Medium> Installer<T, M> {
         }
     }
 
-    fn disks(&mut self) -> [Option<Message>; 2] {
+    fn disks(&mut self) {
         self.shown = None;
         self.list = self.list.wrapping_add(1);
         let target = self.target.as_mut().and_then(|target| {
@@ -140,10 +149,45 @@ impl<T: Target, M: Medium> Installer<T, M> {
             index,
             total: 1 + u8::from(target.is_some()),
         };
-        [
-            Some(Message::Drive(place(0), self.medium_drive)),
-            target.map(|drive| Message::Drive(place(1), drive)),
-        ]
+        self.outbox[0] = Some(Message::Drive(place(0), self.medium_drive));
+        self.outbox[1] = target.map(|drive| Message::Drive(place(1), drive));
+    }
+
+    /// The table is read again for each question. This is only for the screen: what may be
+    /// written stays with [`revalidate_target`].
+    fn inside(&mut self, list: u32, index: u8, first: u16) {
+        let why = match self.table(list, index) {
+            Some(Table::Read) => {
+                let total = self.parts.rows().count() as u16;
+                let rows = (0..).zip(self.parts.rows()).skip(first.into());
+                for (out, (at, row)) in self.outbox.iter_mut().zip(rows) {
+                    *out = Some(Message::Row {
+                        list,
+                        index,
+                        at,
+                        total,
+                        row,
+                    });
+                }
+                if self.outbox[0].is_some() {
+                    return;
+                }
+                // The table changed since the first rows, or has no room at all.
+                wire::NoRows::Unreadable
+            }
+            Some(Table::None) => wire::NoRows::None,
+            Some(Table::Other) => wire::NoRows::Other,
+            Some(Table::Damaged) => wire::NoRows::Damaged,
+            None => wire::NoRows::Unreadable,
+        };
+        self.outbox[0] = Some(Message::NoRows { list, index, why });
+    }
+    /// Only the disk that the last list showed.
+    fn table(&mut self, list: u32, index: u8) -> Option<Table> {
+        let shown = self.shown.filter(|_| (list, index) == (self.list, 1))?;
+        let target = self.target.as_mut()?;
+        let same = target.binding()? == (shown.identity, shown.capacity_sectors);
+        same.then(|| self.parts.read(target)).flatten()
     }
 
     /// The kernel gave the right to write to the disk with this identity. That happens
@@ -163,7 +207,8 @@ impl<T: Target, M: Medium> Installer<T, M> {
         };
         host.report(&end);
         self.end = Some(end);
-        self.outbox = [self.end, None];
+        self.outbox = [None; wire::ROWS];
+        self.outbox[0] = self.end;
     }
 
     fn run(&mut self, confirmed: &DiskIdentity, work: &mut Work<impl Host>) -> Result<(), Stopped> {

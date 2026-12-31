@@ -9,6 +9,7 @@ mod support;
 use baryon_os_installer_service::{Host, Installer, Target, TAG};
 use install_plan::{
     packed,
+    parts::Parts,
     wire::{self, Message},
     DiskIdentity, Ids, Medium, Part, ReadOnlyTarget, WritableTarget, SECTOR,
 };
@@ -237,6 +238,8 @@ fn token() -> [u8; 32] {
 pub extern "C" fn _start() -> ! {
     run()
 }
+/// About 14 KiB. Only `run` takes it, once.
+static mut PARTS: Parts = Parts::new();
 #[inline(never)]
 fn run() -> ! {
     if native::check_abi().is_err() {
@@ -263,8 +266,12 @@ fn run() -> ! {
         *part = support::word(at).to_le_bytes();
     }
     let target = handle(TARGET).map(|disk| Disk(BlockDevice::from_handle(disk)));
+    // SAFETY: `_start` calls `run` once in this process, which has one thread, and `run` does
+    // not return. So this is the only reference to `PARTS`.
+    let parts = unsafe { &mut *(&raw mut PARTS) };
     let mut installer = Installer::new(
         target,
+        parts,
         Stick(medium),
         name,
         support::word(MEDIUM_SIZE),

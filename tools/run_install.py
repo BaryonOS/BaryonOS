@@ -263,7 +263,7 @@ def press(machine: layouts.Machine, screen, *keys: str) -> None:
         machine.until(lambda: screen() != before)
 
 
-def choose_target(machine: layouts.Machine, offered: bool) -> None:
+def choose_target(machine: layouts.Machine, offered: bool, filled: bool = False) -> None:
     """Accept the licence, select the first drive in the list and confirm the plan."""
     def screen() -> str:
         machine.control.command("screendump", {"filename": "now.ppm"})
@@ -276,6 +276,8 @@ def choose_target(machine: layouts.Machine, offered: bool) -> None:
     if offered:
         press(machine, screen, "ret")
     else:
+        # The button before it shows what is on a disk that is not empty.
+        press(machine, screen, *["tab"] * filled)
         # The same keys ask for a fresh list, which can look like the one before it.
         settle(machine, screen)
         before = machine.kernel().count(target)
@@ -311,7 +313,7 @@ def install(case: str, good: Path | None, one: service.Bench, stores: tuple[byte
         if b"BOOT:FAIL:" in machine.lines():
             raise ValueError("the loader refused the installation medium")
         machine.pause(5)
-        choose_target(machine, case not in NOT_OFFERED)
+        choose_target(machine, case not in NOT_OFFERED, case == "installed")
         if case in NOT_OFFERED:
             machine.pause(10)
         else:
