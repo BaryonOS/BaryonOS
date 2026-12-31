@@ -1629,8 +1629,8 @@
    "status": "ai-verified"
   },
   "guest_no_keys": {
-   "text": "Publisks VM viesis · bez personīgām atslēgām",
-   "source": "23a5584e",
+   "text": "Viesis · bez personīgām atslēgām",
+   "source": "9792829a",
    "status": "ai-verified"
   },
   "local_profile": {
@@ -1644,13 +1644,13 @@
    "status": "ai-verified"
   },
   "public_session": {
-   "text": "Publiska VM testa sesija",
-   "source": "0d7836bd",
+   "text": "Sesija bez konta",
+   "source": "24d6a857",
    "status": "ai-verified"
   },
   "guest_entry": {
-   "text": "VM viesis · publiska testa sesija",
-   "source": "227f33c9",
+   "text": "Viesis · sesija bez konta",
+   "source": "6cbc3554",
    "status": "ai-verified"
   },
   "no_linked_user": {
@@ -2404,8 +2404,8 @@
    "status": "ai-verified"
   },
   "cover_preview": {
-   "text": "Aizsegt ekrānu · VM priekšskatījums",
-   "source": "e4a25ef5",
+   "text": "Aizsegt ekrānu · bez bloķēšanas",
+   "source": "90cdd0b9",
    "status": "ai-verified"
   },
   "back_desktop": {
@@ -3188,6 +3188,21 @@
    "source": "cf15ce4a",
    "status": "ai-verified"
   },
+  "trial_notice": {
+   "text": "Tests: bez aizsardzības, bez saviem failiem",
+   "source": "b4633f0d",
+   "status": "ai-verified"
+  },
+  "trial_notice_short": {
+   "text": "Tests: nedroši",
+   "source": "339355b3",
+   "status": "ai-verified"
+  },
+  "usb_trial_why": {
+   "text": "USB šajā testa instalācijā paliek izslēgts.",
+   "source": "9871f2bc",
+   "status": "ai-verified"
+  },
   "try_nothing_kept_short": {
    "text": "Nekas nepaliek",
    "source": "8204768d",
@@ -3686,6 +3701,36 @@
   "ins_nothing_written": {
    "text": "Nekas netiek ierakstīts, pirms jūs piekrītat.",
    "source": "e185e7f4",
+   "status": "ai-verified"
+  },
+  "ins_licence": {
+   "text": "Licence",
+   "source": "f3ec8e88",
+   "status": "ai-verified"
+  },
+  "ins_licence_draft": {
+   "text": "Šis ir melnraksts angļu valodā. Galīgais teksts vēl nav gatavs.",
+   "source": "2a66f469",
+   "status": "ai-verified"
+  },
+  "ins_accept": {
+   "text": "Piekrist",
+   "source": "89713b9c",
+   "status": "ai-verified"
+  },
+  "ins_decline": {
+   "text": "Noraidīt un izslēgt",
+   "source": "4adf1612",
+   "status": "ai-verified"
+  },
+  "ins_page_later": {
+   "text": "Nākamā lapa",
+   "source": "c08ac736",
+   "status": "ai-verified"
+  },
+  "ins_page_earlier": {
+   "text": "Iepriekšējā lapa",
+   "source": "1208ec01",
    "status": "ai-verified"
   },
   "ins_place": {
