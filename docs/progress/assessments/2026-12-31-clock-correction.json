@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "aac55bf2507022532845ffdcb88f1f76ce6da71d",
+  "branch": "claude/project-thread-vtzjmy",
+  "task": "Store a correction for a computer whose clock keeps local time",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The settings record and the settings service can hold a correction of the shown time in quarter hours, outside what Undo restores. Six native cold starts of the record pass; none stores a correction. The desktop does not use it yet. No physical hardware. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

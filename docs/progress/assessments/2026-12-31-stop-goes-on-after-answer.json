@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "663c921eb5125c191c9dabae37df0fde7eb14d04",
+  "branch": "claude/switch-off-after-save",
+  "task": "Shutting down goes on after Save or Discard (#2393)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. One request to shut down or restart is enough when Files or Sheets asks about unsaved work, and Cancel leaves every app open. Tried in the product image and in an installed system. Virtual machine only. No criterion is accepted.",
+  "assessment_basis": "parent_commit"
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "6c886fccc98d9f49736120850ff3c698d9c945ce",
+  "branch": "claude/sbom-macro-crates",
+  "task": "Count only crates that an image holds in its licence inventory (#1832)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The inventory of the account image stopped after #2388, because it counted crates that only a procedural macro uses in the compiler. No criterion changes."
+}

@@ -104,7 +104,7 @@ loader, the page says so.
 
 **12. Order.** The new loader arrives in the ordinary inbox. The running loader:
 
-1. checks it, asks the person, writes it to the second place, flushes and reads back;
+1. checks it, also by item 12a, asks the person, writes it to the second place, flushes and reads back;
 2. counts an attempt and asks the firmware to start the second place once (`BootNext`). When that fails,
    the next start uses the old loader;
 3. after the confirmation, puts the second place first in the boot order;
@@ -116,6 +116,28 @@ loader, the page says so.
 When the start of step 4 does not come, the standard path stays as it is and the lowest loader number is
 not raised. The Updates page says that this computer keeps its old loader and needs a new installation for
 a newer one. At every cut one complete, proven loader remains.
+
+**12a. The new loader must accept what is on the computer.** The manifest that the loader key signs names its
+lowest policy version with the root number, its lowest image version and, for a new root, the digests of the
+old policies that it still accepts (item 10). Before the question to the person the running loader checks that:
+
+- the policy in force is at or above that policy version, or its digest is in that list;
+- the confirmed release at the floor and a recovery image are at or above that image version.
+
+When one fails, nothing is written and the page says what is missing. The running loader first takes a newer
+policy or release in the ordinary way. A release and a loader share one inbox, so the update service brings
+the loader again after that. A computer that accepted a policy of a thief is told before the trial that it
+needs a new installation. Without this check a policy
+that is too old would count as not found under the new loader, and no image would start. On trial the new
+loader repeats the check and gives up without a write when it fails, because the manifest could be wrong.
+
+**12b. The demands of a loader can be met with the loader before it.** Otherwise a release could wait for the new
+loader and the new loader for that release, and the computer would get no security updates any more.
+
+- A loader is signed only when a policy, a release and a recovery image exist that meet its demands **and**
+  that the loader before it accepts, in size and in format. The signing tool checks this and refuses otherwise.
+- A computer that is several loaders behind may need the loaders in between, with the policies and images that
+  belong to them. They stay available as long as such computers are supported.
 
 **13. A loader on trial writes nothing lasting.** Until it is confirmed it raises no floor, accepts no
 policy, starts no other trial and brings nothing up to date in the TPM. It writes only its own trial
@@ -136,8 +158,9 @@ one.
 
 The store and the records are never converted. So the root number exists in the first policy and in both its
 records. And these exist from the start, in one change of the layout with the places for
-the policy: the confirmation block, the second loader file with its boot entry, and the fixed size of the
-loader file.
+the policy: the confirmation block, the second loader file, and the fixed size of the loader file.
+[ADR-KEPT-DISK-FORMAT-20261231](ADR-KEPT-DISK-FORMAT-20261231.md) gives the exact places. The running loader makes
+the boot entry of the second file in step 2 of item 12.
 
 ## Limits that stay
 
@@ -191,6 +214,13 @@ the firmware of each computer.
   loader stays.
 - Firmware that follows `BootNext` and ignores the boot order, with a cut at each write: the standard path is
   never written.
+- A new loader with a lowest policy version or a lowest image version above what is on the computer: not
+  offered, nothing written. The same with a manifest that names a lower number than the loader has: the trial
+  ends without a write and the old loader starts the system.
+- The signing tool with a loader whose only fitting release is above the limit of the loader before it, and
+  with one whose only fitting policy has a newer format: it signs neither.
+- A new root with a policy in force that is in the list of the manifest, and with one that is not: only the
+  first is offered. The manifest and the loader with different lists: the trial ends without a write.
 - A loader on trial with a newer policy and a newer release in the inbox: it writes neither.
 - A new root through a new loader: before and after its first policy, and against a policy of the old root
   with the highest version. A policy of the old root with the new root number is refused.
@@ -202,7 +232,9 @@ the firmware of each computer.
 
 ## Order
 
-The layout change with #1344, then part A, then part B. All after the first installable image.
+The layout change with #1344, then part B, then part A (changed on 31 December 2026): once a loader can replace
+itself, a fault in a later part can be repaired. All after the first installable image, and all before the first
+installation that is kept.
 
 **Rollback:** Before a first public release: revert the change. After it, the layout and the loader role
 stay; the two routes can be switched off by a release that no longer offers them.

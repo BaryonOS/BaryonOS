@@ -46,6 +46,11 @@ class ToolVersionTests(unittest.TestCase):
         with mock.patch.object(tv, "fetch", return_value="<html>"), self.assertRaisesRegex(ValueError, "no time zone version"):
             tv.latest("tz")
 
+    def test_the_keyboard_layouts_follow_the_published_archives(self):
+        page = '<a href="xkeyboard-config-2.9.tar.xz">x</a> <a href="xkeyboard-config-2.48.tar.xz">x</a> <a href="xkeyboard-config-2.49.tar.xz.sig">x</a>'
+        with mock.patch.object(tv, "fetch", return_value=page):
+            self.assertEqual(tv.latest("xkb"), "2.48")
+
     def test_nextest_tracks_the_runner_instead_of_sibling_crates(self):
         refs = '[{"ref":"refs/tags/cargo-nextest-0.9.154"},{"ref":"refs/tags/nextest-runner-1.0.0"}]'
         with mock.patch.object(tv, "fetch", return_value=refs) as fetch:

@@ -76,7 +76,7 @@ def main() -> int:
     if "--installer-test" in sys.argv:
         binaries["installer-probe"] = target / "x86_64-unknown-none/release/installer-probe"
         extra_env["NOS_INSTALLER_SERVICE_ELF"] = str(binaries["installer-probe"])
-    if "--assist-broker" in sys.argv:
+    if "--assist-broker" in sys.argv or "--sign-in" in sys.argv:
         binaries["window-assist"] = target / "x86_64-unknown-none/release/window-assist"
         extra_env["NOS_WINDOW_ASSIST_ELF"] = str(binaries["window-assist"])
     print(json.dumps({"passed": True, "native_runtime_performed": False,
