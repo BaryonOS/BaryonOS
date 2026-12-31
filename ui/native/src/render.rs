@@ -584,11 +584,13 @@ impl Layout {
             height: d::ROW_HEIGHT,
         }
     }
-    /// Keep a full line visible even in the shortest split window.
+    /// Keep a full line visible even in the shortest split window. Text a little smaller,
+    /// at most a quarter, may show the first changed line without turning the page.
     #[inline(never)]
     fn comparison_line(&self) -> (u32, u16) {
         let room = self.preview.height.saturating_sub(8).max(d::LINE_HEIGHT);
-        let percent = u32::from(self.text_percent).min(room * 100 / d::LINE_HEIGHT);
+        let (wanted, whole) = (u32::from(self.text_percent), room * 100 / d::LINE_HEIGHT);
+        let percent = wanted.min((whole / 4).max(wanted * 3 / 4)).min(whole);
         (d::LINE_HEIGHT * percent / 100, percent as u16)
     }
     pub(crate) fn comparison_font(&self) -> Font {
@@ -677,9 +679,7 @@ impl Layout {
     }
     #[inline(never)]
     fn body_at(&self, percent: u16) -> Font {
-        self.scale
-            .font(Size::Body, Weight::Regular)
-            .percent(percent)
+        self.scale.font_at(Size::Body, Weight::Regular, percent)
     }
     pub fn text_metrics(&self) -> text::Proportional {
         text::Proportional::new(
@@ -804,8 +804,7 @@ impl Layout {
         let size = if compact { Size::Body } else { Size::Title };
         let line = self
             .scale
-            .font(size, Weight::Semibold)
-            .percent(self.editor_percent())
+            .font_at(size, Weight::Semibold, self.editor_percent())
             .height()
             / self.scale;
         if compact && self.width >= 700 {
@@ -3502,8 +3501,8 @@ impl Paint<'_> {
         let pitch = l.comparison_line().0;
         let font = l.comparison_font();
         let caption = self
-            .font(Size::Small, Weight::Semibold)
-            .percent(l.comparison_line().1);
+            .scale
+            .font_at(Size::Small, Weight::Semibold, l.comparison_line().1);
         let (stacked, _, width) = l.comparison();
         let width = if latest { l.preview.width - 24 } else { width };
         let columns = if latest {
@@ -5286,7 +5285,7 @@ impl Paint<'_> {
         .expect("validated private tile")
     }
     fn font(&self, size: Size, weight: Weight) -> Font {
-        self.scale.font(size, weight).percent(self.percent)
+        self.scale.font_at(size, weight, self.percent)
     }
     fn measure(&self, label: &str, size: Size, weight: Weight) -> u32 {
         self.scale.cover(self.font(size, weight).measure(label))

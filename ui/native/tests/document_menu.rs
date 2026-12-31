@@ -1897,6 +1897,7 @@ fn a_click_hits_the_enlarged_controls_where_they_are_drawn() {
         let mut sequence = 0;
         /// The stop for the current version, after the two the storage keeps.
         const CURRENT: usize = 3;
+        let mut least = 0;
         for (width, height) in [(640, 480), (890, 510), (1280, 676)] {
             ui.resize(Viewport::new(width, height, Scale::Percent100, 2).unwrap())
                 .unwrap();
@@ -1910,6 +1911,10 @@ fn a_click_hits_the_enlarged_controls_where_they_are_drawn() {
                 click(ui, &mut sequence, current);
                 assert_eq!(ui.view().workspace.selected_history(), CURRENT, "{at}");
                 let back = node(ui, SemanticId::FormCancel).unwrap();
+                if percent == 100 {
+                    least = back.height;
+                }
+                assert_eq!(back.height > least, percent > 100, "{at}");
                 click(ui, &mut sequence, back);
                 assert_eq!(ui.view().screen, Screen::Editor, "{at}");
             }
@@ -1948,5 +1953,53 @@ fn a_document_without_a_project_never_renames_one_that_exists() {
             (table.entries[0].collection, table.entries[1].collection),
             (1, 2)
         );
+    });
+}
+
+#[test]
+fn with_every_project_in_use_a_choice_comes_before_a_name() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        for (at, name) in ["Een", "Twee", "Drie", "Vier"].into_iter().enumerate() {
+            host.borrow_mut().seed(at as u64 + 1, b"Tekst");
+            ui.open(at as u64).unwrap();
+            ui.begin_organize().unwrap();
+            assert_eq!(ui.view().focus, Focus::FormInput);
+            ui.set_form_value(name).unwrap();
+            ui.confirm_form().unwrap();
+        }
+        ui.open(4).unwrap();
+        ui.begin_organize().unwrap();
+        assert_eq!(ui.view().focus, Focus::CollectionSlot(0));
+    });
+}
+
+#[test]
+fn larger_text_behind_another_page_keeps_the_caret_in_view() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        let lines = "Een lange echte regel met nog veel meer woorden erin\n".repeat(60);
+        host.borrow_mut().seed(0, lines.as_bytes());
+        ui.refresh().unwrap();
+        ui.open(0).unwrap();
+        let mut sequence = 0;
+        for (width, height) in [(640, 480), (890, 510), (1280, 676)] {
+            for percent in [125, 150, 200] {
+                ui.resize(Viewport::new(width, height, Scale::Percent100, 2).unwrap())
+                    .unwrap();
+                ui.system_look(false, false, 100).unwrap();
+                send(ui, &mut sequence, key(PhysicalKey::End, false, true));
+                ui.begin_rename().unwrap();
+                ui.system_look(false, false, percent).unwrap();
+                send(ui, &mut sequence, key(PhysicalKey::Escape, false, false));
+                let view = ui.view();
+                assert_eq!((view.screen, view.caret), (Screen::Editor, lines.len()));
+                let layout = Layout::for_screen(view.viewport, Screen::Editor);
+                let row = layout.text_metrics().position(&lines, view.caret).row;
+                assert!(
+                    (view.scroll..view.scroll + layout.rows()).contains(&row),
+                    "{width}x{height} {percent}%: {row} from {}",
+                    view.scroll
+                );
+            }
+        }
     });
 }

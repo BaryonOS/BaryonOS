@@ -1253,10 +1253,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if resized {
             self.viewport.text_percent = percent;
             self.end_press();
-            if matches!(self.screen, Screen::History | Screen::Conflict) {
-                self.compare(self.workspace.comparison.top);
-            }
-            self.ensure_caret();
+            self.reflow();
         }
         let previous = self.high_contrast;
         if self.system_contrast != Some(high_contrast) {
@@ -1359,6 +1356,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.cursor = self
             .cursor
             .filter(|(x, y)| *x < viewport.width() && *y < viewport.height());
+        self.reflow();
+        self.invalidate()
+    }
+    /// The page has other rows: another window or text size. Its place in them stays.
+    fn reflow(&mut self) {
         if matches!(self.screen, Screen::Deleted | Screen::ConfirmPurge) {
             // Keep the action target visible, even when focus is on a button.
             let focus = self.focus;
@@ -1377,7 +1379,6 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.compare(self.workspace.comparison.top);
         }
         self.ensure_caret();
-        self.invalidate()
     }
     /// The native adapter may call this only after independently obtaining and
     /// authenticating a fresh input-service epoch and fresh endpoint grants.
@@ -1924,10 +1925,16 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.screen = Screen::Organize;
         // A document without a project starts at the new one: a name typed over the
         // first project would rename that project.
-        self.select_collection(match current.checked_sub(1) {
-            Some(index) => index.min(volume_core::COLLECTIONS - 1),
-            None => self.workspace.new_collection().unwrap_or(0),
-        })
+        let current = current
+            .checked_sub(1)
+            .map(|index| index.min(volume_core::COLLECTIONS - 1))
+            .or(self.workspace.new_collection());
+        self.select_collection(current.unwrap_or(0))?;
+        if current.is_none() {
+            // Every place has a project: choose one before a name can change it.
+            self.focus = Focus::CollectionSlot(0);
+        }
+        Ok(())
     }
     pub fn select_collection(&mut self, index: usize) -> Result<(), Error> {
         self.end_press();
@@ -3593,7 +3600,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         };
         self.caret = text::boundary(text, self.caret);
         self.anchor = text::boundary(text, self.anchor);
-        let layout = self.screen_layout();
+        // Also behind another page, which may be enlarged.
+        let layout = Layout::for_screen(self.viewport, Screen::Editor);
         let row = layout
             .text_metrics()
             .position_with_affinity(text, self.caret, self.caret_trailing)
