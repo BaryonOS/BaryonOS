@@ -229,7 +229,7 @@ def start(case: str) -> list[str]:
         ports = ["IOMMU:DISK:PORTS:UNCHECKED:0000000000000005" if case == NO_CHECK else "IOMMU:DISK:PORTS:CHECKED"]
         if case == UNCONTAINED:
             disk = ["IOMMU:DISK:REFUSED:0000000000000000"]
-        if case != UNCONTAINED and PLACES[place(case)][1]:
+        if PLACES[place(case)][1]:
             before = ports
         if case.startswith("intel-"):
             first = usb if keyboard(case) and place(case) % 2 == 0 else disk
