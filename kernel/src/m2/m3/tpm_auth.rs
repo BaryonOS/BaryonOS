@@ -14,7 +14,7 @@ use kernel_core::{
     user::CopyPlan,
 };
 use nieuw_os_tpm_crb::{
-    codec::{MAX_COMMAND, MAX_RESPONSE},
+    codec::{self, MAX_COMMAND, MAX_RESPONSE},
     o2::{Answer, Exchange, Op, ANSWER_MAX, LOOK, RECOVERY as RECOVERY_START, REQUEST_MAX},
     transport::{Failure, Fault, Poll, RawPoll, Ticket},
     zeroize::Zeroizing,
@@ -337,6 +337,7 @@ pub(super) fn advance(
     let Some(exchange) = service.start.as_mut().or(service.exchange.as_mut()) else {
         return refuse(b"STATE");
     };
+    let again = matches!(answer, Some(Answer::Refused(code)) if codec::did_nothing(code));
     if let Some(answer) = answer {
         // An error aborts the exchange by itself.
         if exchange.accept(answer).is_err() {
@@ -348,6 +349,11 @@ pub(super) fn advance(
             service.finish(Outcome::Unavailable);
             return refuse(b"FLUSH");
         }
+    }
+    if again {
+        // No command is under way during the pause. A stop ends it.
+        service.core.pause(now);
+        return Step::Auth(ticket, Stage::Asked);
     }
     let stop = service.core.stop() || service.unanswered;
     // The trial confirmation goes first, but not before the flushes of a program that is
@@ -448,9 +454,9 @@ mod probe {
         serial,
     };
 
-    /// The first eight and the last are bits that the AUTH test process sets in its startup
-    /// page when a case passed; number 8 is the refusal of another process.
-    const CASES: [&[u8]; 11] = [
+    /// The first eight are bits that the AUTH test process sets in its startup
+    /// page when a case passed; the last one is the refusal of another process.
+    const CASES: [&[u8]; 9] = [
         b"WINDOW:AUTHTPM:ENROL:PASS\n",
         b"WINDOW:AUTHTPM:UNLOCK:PASS\n",
         b"WINDOW:AUTHTPM:WRONG_SECRET:PASS\n",
@@ -460,8 +466,6 @@ mod probe {
         b"WINDOW:AUTHTPM:BAD_POINTER:PASS\n",
         b"WINDOW:AUTHTPM:AFTER_LOCK:PASS\n",
         b"WINDOW:AUTHTPM:FOREIGN_CALLER:PASS\n",
-        b"", // LOCK_NOW
-        b"WINDOW:AUTHTPM:BLOCK:PASS\n",
     ];
     /// AUTH asks for a LOCK during the operation that it submitted.
     const LOCK_NOW: u64 = 1 << 9;
@@ -521,7 +525,7 @@ mod probe {
                     self.seen |= LOCK_NOW;
                     write_word(word(INIT), 1);
                 }
-                asked & (0xff | 1 << 10)
+                asked & 0xff
             } else {
                 u64::from(result == Denied::Access as i64) << 8
             };

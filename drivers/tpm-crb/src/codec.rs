@@ -660,6 +660,10 @@ pub enum Request<'a> {
         key: ObjectHandle,
         place: EkPlace,
     },
+    /// `EvictControl` the other way: take the key at [`EkPlace::Own`] out of the TPM, with an empty
+    /// ownerAuth. The caller first read that it is the one it stored. No request does this at the
+    /// place of other systems.
+    RemoveOwnEk,
     /// `StartAuthSession` of an HMAC session salted to `key`, unbound, without
     /// parameter encryption, SHA-256. `secret` is the contents of `encryptedSalt`:
     /// the caller's public point ([`EK_POINT`]) or the salt under the RSA key. Its origin
@@ -1039,6 +1043,28 @@ fn unsealed(sessions: Tail, response: &[u8]) -> Result<&[u8], Error> {
 /// same command again. Every other code is an answer.
 pub const fn asks_again(code: u32) -> bool {
     matches!(code, 0x908 | 0x90a | 0x922)
+}
+/// `asks_again`, or TPM_RC_NV_RATE: the TPM spares its memory and did nothing.
+pub const fn did_nothing(code: u32) -> bool {
+    asks_again(code) || code == 0x920
+}
+/// How often `until_answered` sends one command again.
+pub const RESENDS: u32 = 100;
+/// Send one command until the TPM answers it, with `wait` before each repeat. `send` gives the
+/// response code. After `RESENDS` repeats the last code is the answer, so a TPM that keeps asking is a failure.
+pub fn until_answered<E>(
+    mut send: impl FnMut() -> Result<u32, E>,
+    mut wait: impl FnMut(),
+) -> Result<u32, E> {
+    let mut code = send()?;
+    for _ in 0..RESENDS {
+        if !did_nothing(code) {
+            break;
+        }
+        wait();
+        code = send()?;
+    }
+    Ok(code)
 }
 /// randomBytes of a GetRandom response, after every check.
 fn random(count: u8, sessions: Tail, response: &[u8]) -> Result<&[u8], Error> {
@@ -1469,7 +1495,9 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             false,
         ),
         Request::ReadEk { .. } => (14, 0x173, Tail::None, Expectation::EndorsementStored, false),
-        Request::StoreEk { .. } => (35, 0x120, Tail::Password, Expectation::Empty, false),
+        Request::StoreEk { .. } | Request::RemoveOwnEk => {
+            (35, 0x120, Tail::Password, Expectation::Empty, false)
+        }
         Request::StartSaltedSession { secret, .. } => {
             check_salt(secret)?;
             (
@@ -1788,6 +1816,12 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.u32(key.0);
             w.auth(Password(&[]));
             w.u32(place.raw());
+        }
+        Request::RemoveOwnEk => {
+            w.u32(RH_OWNER);
+            w.u32(EkPlace::Own.raw());
+            w.auth(Password(&[]));
+            w.u32(EkPlace::Own.raw());
         }
         Request::CreateEk { kind } => {
             w.u32(RH_ENDORSEMENT);

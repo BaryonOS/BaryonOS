@@ -185,7 +185,11 @@ fn drive(capacity:u64)->Drive {
 fn live(capacity:u64)->Disk {Disk{sector_bytes:512,capacity,write_protected:false}}
 fn captured(drive:Drive,count:u64,bus:u8)->bool {
  m2::DISK.with(|v|v.set(BootDisk::Captured{drive,data:Range{first:100,count},last_bus:bus}));
- std::panic::catch_unwind(selected).is_ok()
+ match std::panic::catch_unwind(selected) {
+  Ok(_)=>true,
+  // Only the refusal counts as one.
+  Err(why)=>{assert_eq!(why.downcast_ref::<&str>(),Some(&"fixture refused"));false}
+ }
 }
 // A synthetic valid GPT header for the actual boot-protocol Identity::matches_disk.
 fn header(capacity:u64,guid:[u8;16])->[u8;512] {

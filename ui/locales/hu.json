@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "A biztonsági chip túl régi. Nem tudja létrehozni azt a kulcstípust, amelyre a Baryon OS-nek szüksége van (P-384).",
-   "source": "cd9faad3",
+   "text": "A biztonsági chip nem hoz létre olyan kulcstípust, amelyet a Baryon OS használni tud (P-384 vagy RSA-2048), vagy a válaszai nem egyeznek.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "A biztonsági chip (TPM) hibás próbálkozások miatt zárolt, vagy nem korlátozza eléggé a hibás próbálkozásokat.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Telepítse a biztonsági chip (TPM) legújabb firmware-ét a számítógép gyártójától, a gépen jelenleg lévő rendszerrel. Ezután indítsa el újra a számítógépet erről a lemezről.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "A biztonsági chip (TPM) feltörhető kulcsokat hoz létre. Ez ismert hiba, amelyet az újabb firmware kijavít (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "A biztonsági chip régebbi. Válasszon hosszú jelszót.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {

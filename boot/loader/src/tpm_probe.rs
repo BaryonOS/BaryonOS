@@ -7,7 +7,7 @@
 use super::{aligned, Firmware};
 use crate::serial;
 use core::{ffi::c_void, ptr};
-use nieuw_os_tpm_crb::codec::{encode, Request, Response, MAX_COMMAND, MAX_RESPONSE};
+use nieuw_os_tpm_crb::codec::{encode, until_answered, Request, Response, MAX_COMMAND, MAX_RESPONSE};
 use r_efi::{efi, protocols::rng};
 
 pub(super) const TCG2_GUID: efi::Guid = efi::Guid::from_fields(
@@ -24,7 +24,7 @@ const TPM_PT_MAX_AUTH_FAIL: u32 = 0x20f;
 #[cfg(feature = "product-boot-test")]
 const TPM_PT_LOCKOUT_INTERVAL: u32 = 0x210;
 
-pub(super) type Submit =
+type SubmitCommand =
     unsafe extern "efiapi" fn(*mut Tcg2, u32, *mut u8, u32, *mut u8) -> efi::Status;
 /// `HashLogExtendEvent(This, Flags, DataToHash, DataToHashLen, EfiTcgEvent)`.
 pub(super) type Extend =
@@ -42,13 +42,31 @@ pub(super) struct Tcg2 {
     get_capability: *const c_void,
     pub(super) get_event_log: Option<EventLog>,
     pub(super) hash_log_extend_event: Option<Extend>,
-    pub(super) submit_command: Option<Submit>,
+    pub(super) submit_command: Option<SubmitCommand>,
     get_active_pcr_banks: Option<Banks>,
     set_active_pcr_banks: *const c_void,
     get_result_of_set_active_pcr_banks: *const c_void,
 }
 
 pub(super) type Fail = (&'static [u8], u64);
+
+/// The command entry of the firmware TPM, and the wait before a command is sent again.
+#[derive(Clone, Copy)]
+pub(super) struct Submit {
+    send: SubmitCommand,
+    stall: efi::BootStall,
+}
+
+impl Submit {
+    /// Microseconds. With `until_answered` the TPM gets about five seconds in all.
+    const PAUSE: usize = 50_000;
+
+    fn new(fw: &Firmware, protocol: *mut Tcg2) -> Result<Self, Fail> {
+        // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
+        let send = unsafe { (*protocol).submit_command }.ok_or((b"TCG2_TABLE" as &[u8], 0))?;
+        Ok(Self { send, stall: fw.services().stall })
+    }
+}
 
 /// The last trial index stands for the epoch counter of an account.
 #[cfg(feature = "product-boot-test")]
@@ -110,8 +128,7 @@ fn tcg2(fw: &Firmware) -> Result<(), Fail> {
         return Ok(());
     };
     serial::write(b"LOADER-TPM:TCG2:PRESENT\n");
-    // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
-    let submit = unsafe { (*protocol).submit_command }.ok_or((b"TCG2_TABLE" as &[u8], 0))?;
+    let submit = Submit::new(fw, protocol)?;
     let active = active_banks(protocol)?;
     serial::write(b"LOADER-TPM:BANKS:");
     serial::hex(u64::from(active));
@@ -152,8 +169,8 @@ fn command(protocol: *mut Tcg2, submit: Submit, request: Request) -> Result<Resp
     command.decode(&response[..size]).map_err(codec_fail)
 }
 
-/// Submit `bytes` through firmware `SubmitCommand`; returns the response size
-/// from its header, bounded by `response` (the codec checks it again).
+/// Submit `bytes` through firmware `SubmitCommand`, again while the TPM asks for that; returns
+/// the response size from its header, bounded by `response` (the codec checks it again).
 pub(super) fn exchange(
     protocol: *mut Tcg2,
     submit: Submit,
@@ -167,20 +184,29 @@ pub(super) fn exchange(
             b"Do not turn off the computer.\r\n",
         ]);
     }
-    // SAFETY: Firmware TCG2 call before EBS. The input block is only read
-    // (`IN UINT8 *`); both lengths bound live caller buffers.
-    let status = unsafe {
-        submit(
-            protocol,
-            bytes.len() as u32,
-            bytes.as_ptr().cast_mut(),
-            response.len() as u32,
-            response.as_mut_ptr(),
-        )
-    };
-    if status != efi::Status::SUCCESS {
-        return Err((b"SUBMIT", status.as_usize() as u64));
-    }
+    until_answered(
+        || {
+            // SAFETY: Firmware TCG2 call before EBS. The input block is only read
+            // (`IN UINT8 *`); both lengths bound live caller buffers.
+            let status = unsafe {
+                (submit.send)(
+                    protocol,
+                    bytes.len() as u32,
+                    bytes.as_ptr().cast_mut(),
+                    response.len() as u32,
+                    response.as_mut_ptr(),
+                )
+            };
+            if status != efi::Status::SUCCESS {
+                return Err((b"SUBMIT" as &[u8], status.as_usize() as u64));
+            }
+            Ok(u32::from_be_bytes([response[6], response[7], response[8], response[9]]))
+        },
+        // SAFETY: Boot services are still active; a wait has no other effect.
+        || unsafe {
+            let _ = (submit.stall)(Submit::PAUSE);
+        },
+    )?;
     let size = u32::from_be_bytes([response[2], response[3], response[4], response[5]]) as usize;
     if size > MAX_RESPONSE {
         return Err((b"RESPONSE_SIZE", size as u64));
@@ -274,8 +300,7 @@ impl Tpm {
         let Some(protocol) = locate::<Tcg2>(fw, TCG2_GUID)? else {
             return Ok(None);
         };
-        // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
-        let submit = unsafe { (*protocol).submit_command }.ok_or((b"TCG2_TABLE" as &[u8], 0))?;
+        let submit = Submit::new(fw, protocol)?;
         Ok(Some(Self { protocol, submit }))
     }
 
@@ -451,8 +476,7 @@ pub(super) fn classify(
     if cfg!(feature = "product-tpm-fault-test") {
         return (Tpm::Fault, Some(protocol));
     }
-    // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
-    let Some(submit) = (unsafe { (*protocol).submit_command }) else {
+    let Ok(submit) = Submit::new(fw, protocol) else {
         return (Tpm::Fault, Some(protocol));
     };
     let tpm = match command(protocol, submit, Request::PcrRead { pcr: 13 }) {
@@ -502,6 +526,18 @@ impl Tpm {
             exchange(self.protocol, self.submit, command, response)
         };
         tpm_session::enrol(&mut submit)
+    }
+
+    /// The key that this trial stored, which a TPM without P-384 has.
+    #[cfg(feature = "trial-installation")]
+    pub(super) fn remove_key(
+        &self,
+        name: &tpm_session::EkName,
+    ) -> Result<(), tpm_session::Error<Fail>> {
+        let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
+            exchange(self.protocol, self.submit, command, response)
+        };
+        tpm_session::remove(&mut submit, name)
     }
 }
 
@@ -655,6 +691,14 @@ impl Tpm {
         Ok(self.property(TPM_PT_PERMANENT)? & OWNER_AUTH_SET != 0)
     }
 
+    /// The firmware can switch the owner hierarchy off until the next start.
+    #[cfg(feature = "trial-installation")]
+    pub(super) fn owner_off(&self) -> Result<bool, Fail> {
+        const TPM_PT_STARTUP_CLEAR: u32 = 0x201;
+        const SH_ENABLE: u32 = 1 << 1;
+        Ok(self.property(TPM_PT_STARTUP_CLEAR)? & SH_ENABLE == 0)
+    }
+
     /// The four update indices, the eight account counters, and whether any other index of this
     /// system exists.
     #[cfg(feature = "trial-installation")]
@@ -799,9 +843,7 @@ pub(super) fn prove(
 ) -> Result<([u8; 32], update_core::trial::AnchorRead), tpm_session::Error<Fail>> {
     use tpm_session::{identify, Error, ENTROPY};
     use update_core::trial_tpm::PCR_PHASE;
-    // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
-    let submit = unsafe { (*protocol).submit_command }
-        .ok_or(Error::Transport((b"TCG2_TABLE" as &[u8], 0)))?;
+    let submit = Submit::new(fw, protocol).map_err(Error::Transport)?;
     let mut bytes = [0u8; ENTROPY];
     random(fw, b"baryon-os loader TPM proof v1", &mut bytes).map_err(|_| Error::Entropy)?;
     let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
@@ -835,8 +877,7 @@ pub(super) fn write_index(
         Write::IncrementGen { .. } => (&NV_GEN, None),
         Write::UefiFloor(_) => return Err((b"NOT_AN_INDEX", 0)),
     };
-    // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
-    let submit = unsafe { (*protocol).submit_command }.ok_or((b"TCG2_TABLE" as &[u8], 0))?;
+    let submit = Submit::new(fw, protocol)?;
     let tpm = Tpm { protocol, submit };
     let code = if record.is_some() { TPM_CC_NV_WRITE } else { TPM_CC_NV_INCREMENT };
     let session = tpm.policy(fw, code)?;

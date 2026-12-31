@@ -28,7 +28,6 @@ pub mod artifact;
 pub mod auth_signal;
 pub mod auth_tpm;
 pub mod cycle;
-pub mod derivation;
 pub mod dest_scope;
 pub mod device_execution;
 pub mod display;
@@ -121,13 +120,6 @@ impl Range {
     }
 }
 
-/// Normal WB-capable ConventionalMemory of the firmware map. UEFI attributes
-/// describe capabilities, so UC/WC/WT/WB may coexist (OVMF reports 0x0f).
-/// All non-cache capability flags and unknown attributes fail closed.
-pub fn ordinary(memory_type: u32, attributes: u64) -> bool {
-    memory_type == 7 && attributes & !0x0f == 0 && attributes & 8 != 0
-}
-
 pub struct Frames<const N: usize> {
     owners: [Owner; N],
     aliases: [Alias; N],
@@ -157,9 +149,11 @@ impl<const N: usize> Frames<N> {
         }
     }
     /// Call only after validating the complete firmware map for overlaps/overflow.
-    /// Only [`ordinary`] memory is reusable.
+    /// Only normal WB-capable ConventionalMemory is reusable. UEFI attributes
+    /// describe capabilities, so UC/WC/WT/WB may coexist (OVMF reports 0x0f).
+    /// All non-cache capability flags and unknown attributes fail closed.
     pub fn admit(&mut self, range: Range, memory_type: u32, attributes: u64, retained: &[Range]) {
-        if !ordinary(memory_type, attributes) {
+        if memory_type != 7 || attributes & !0x0f != 0 || attributes & 8 == 0 {
             return;
         }
         let end = core::cmp::min(range.end / PAGE, N as u64) as usize;

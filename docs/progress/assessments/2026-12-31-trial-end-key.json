@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "45d8a7894bd2850f8c383c4c649d6f6ac46c3403",
+  "branch": "claude/project-thread-fo2z1m",
+  "task": "trial installation: the end removes the RSA key that the trial stored in the TPM (#2398)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "On a TPM without P-384 the end of a trial removes the key that the trial stored, also when its disk never started, and the medium stores nothing on a computer of another trial. All cases of the trial runner passed with a virtual TPM without P-384. No physical TPM. No criterion changes."
+}

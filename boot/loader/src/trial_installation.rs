@@ -67,12 +67,11 @@ pub(super) fn medium(fw: &Firmware) {
     let Ok(Some(tpm)) = tpm_probe::Tpm::present(fw) else {
         return;
     };
-    let name = tpm.endorsement().unwrap_or_else(|reason| unproven(reason));
-    if let Err(reason) = tpm_probe::prove(fw, tpm.protocol(), &name, true) {
+    // Directly the name of the image: a TPM with another key keeps nothing of this.
+    if let Err(reason) = tpm_probe::prove(fw, tpm.protocol(), &BOUND, true) {
         unproven(reason);
     }
-    let proven = Some(name);
-    require(proven.as_ref());
+    let proven = Some(BOUND);
     let registered = read(fw, REGISTERED_NAME, Registered::decode);
     let pending = read(fw, PENDING_NAME, Pending::decode);
     if registered == Variable::Absent && pending == Variable::Absent {
@@ -80,7 +79,7 @@ pub(super) fn medium(fw: &Firmware) {
     }
     let look = || {
         let (update, accounts, other) = tpm.trial_slots()?;
-        let owner = tpm.owner_password()?;
+        let (owner, hidden) = (tpm.owner_password()?, tpm.owner_off()?);
         Ok::<_, tpm_probe::Fail>(Found {
             pending,
             registered,
@@ -90,6 +89,7 @@ pub(super) fn medium(fw: &Firmware) {
             other,
             floor: floor(fw),
             owner,
+            hidden,
         })
     };
     let found = look().unwrap_or_else(|reason| silent(reason));
@@ -101,6 +101,7 @@ pub(super) fn medium(fw: &Firmware) {
             Keep::OtherRecords => b"OTHER_RECORDS\n",
             Keep::Floor => b"FLOOR\n",
             Keep::OwnerPassword => b"OWNER_PASSWORD\n",
+            Keep::Hidden => b"OWNER_OFF\n",
         });
         // The installer goes on with its own installation, or refuses it itself.
         if pending != Variable::Absent {
@@ -111,6 +112,9 @@ pub(super) fn medium(fw: &Firmware) {
             match reason {
                 Keep::OwnerPassword => {
                     b"Another system set an owner password on the security chip, so this\r\ntrial cannot be ended. Nothing was changed.\r\n"
+                }
+                Keep::Hidden => {
+                    b"The firmware switched a part of the security chip off, so this trial\r\ncannot be ended now. Nothing was changed.\r\n"
                 }
                 _ => b"This computer has records that are not of this trial.\r\nNothing was changed.\r\n",
             },
@@ -145,15 +149,24 @@ pub(super) fn medium(fw: &Firmware) {
         _ => stop(b"CANCELLED", b"Nothing was changed.\r\n"),
     }
     if end(fw, &tpm, &found) {
-        stop(b"ENDED", b"The trial has ended. The disk was not erased.\r\n");
+        stop(b"ENDED", b"The trial has ended. The disk was not erased.\r\nRemove this drive now.\r\n");
     }
     stop(b"UNFINISHED", b"The trial could not be ended completely. Start this drive again.\r\n")
 }
 
-/// The pending record, the accounts, then the update indices, then the version floor, and the
+/// The pending record, the accounts, the update indices, the stored key, the version floor, and the
 /// registration last. After a power cut `ENDING` stops the disk, and the medium offers the rest
-/// again. The pending record goes first, because the disk would go on with its registration.
+/// again. The pending record goes first, because the disk would go on with its registration. Where the
+/// disk never started, the key goes before that record.
 fn end(fw: &Firmware, tpm: &tpm_probe::Tpm, found: &Found) -> bool {
+    // A trial whose disk never started has only the pending record and the stored key. The key goes
+    // first: with the record still there, the medium offers the end again.
+    if found.registered == Variable::Absent {
+        if tpm.remove_key(&BOUND).is_err() {
+            return false;
+        }
+        cut();
+    }
     if found.pending != Variable::Absent {
         write(fw, PENDING_NAME, &mut []);
         if read(fw, PENDING_NAME, Pending::decode) != Variable::Absent {
@@ -174,6 +187,11 @@ fn end(fw: &Firmware, tpm: &tpm_probe::Tpm, found: &Found) -> bool {
     if tpm.remove_trial(cut).is_err() {
         return false;
     }
+    // After a cut the medium makes the key again before it gets here, and removes it again.
+    if tpm.remove_key(&record.ek_name).is_err() {
+        return false;
+    }
+    cut();
     write(fw, FLOOR_NAME, &mut []);
     if floor(fw) != Variable::Absent {
         return false;
@@ -189,9 +207,9 @@ fn floor(fw: &Firmware) -> Variable<u64> {
     read(fw, FLOOR_NAME, |bytes: &[u8; 8]| Some(u64::from_le_bytes(*bytes)))
 }
 
-/// A proven other key is another computer. Every other failure says what failed.
+/// A proven other key, or a TPM that cannot have this key, is another computer. Every other failure says what failed.
 fn unproven(reason: tpm_session::Error<tpm_probe::Fail>) -> ! {
-    if matches!(reason, tpm_session::Error::OtherKey) {
+    if matches!(reason, tpm_session::Error::OtherKey | tpm_session::Error::NoTemplate) {
         require(None);
     }
     silent(tpm_probe::session_fail(reason))

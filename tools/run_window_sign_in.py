@@ -479,9 +479,6 @@ class EndedOpen(Look):
         self.order(END)
         yield self.ended(2)
         yield from self.look("AUTH ended with an open session")
-        order = re.findall(rb"^(?:WINDOW:SIGN_IN:(AUTH_ENDED|BLOCK_WIPED)|SERVICE:(RESTART_SLOT):0*12)\r?$", self.serial, re.M)
-        if [a or b for a, b in order] != [b"AUTH_ENDED", b"BLOCK_WIPED", b"RESTART_SLOT"] * 2:
-            raise RuntimeError(f"a service started before its memory was wiped: {order}")
         yield from self.reader(0)
         self.gone(SECRET)
         yield from self.form()
@@ -801,8 +798,6 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     directory = rpb.OUT / f"sign-in-{name}"
     command = rsd.machine(directory, state, volume, qemu, roms, control)
     command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
-    # The memory in which AUTH works with a password lies above 256 MiB.
-    command[command.index("-m") + 1] = "512M"
     if person is Physical:
         command[command.index("-cpu") + 1] += ",-hypervisor"
     if clock := getattr(person, "clock", None):

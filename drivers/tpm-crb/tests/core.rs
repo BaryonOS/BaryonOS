@@ -1385,6 +1385,36 @@ fn only_a_warning_that_asks_for_the_command_again_may_be_followed_by_it() {
     assert_eq!(again, [0x908, 0x90a, 0x922]);
 }
 
+#[test]
+fn a_command_is_sent_again_only_while_the_tpm_asks_and_not_for_ever() {
+    use nieuw_os_tpm_crb::codec::{until_answered, RESENDS};
+    let run = |codes: &[Result<u32, ()>]| {
+        let (mut sent, mut waits) = (0, 0);
+        let end = until_answered(
+            || {
+                sent += 1;
+                codes[(sent - 1).min(codes.len() - 1)]
+            },
+            || waits += 1,
+        );
+        (end, sent, waits)
+    };
+    for again in [0x908, 0x90a, 0x920, 0x922] {
+        assert_eq!(run(&[Ok(again), Ok(again), Ok(0)]), (Ok(0), 3, 2));
+        assert_eq!(
+            run(&[Ok(again), Err(())]),
+            (Err(()), 2, 1),
+            "a failed transport ends it"
+        );
+        let all = RESENDS as usize;
+        assert_eq!(run(&[Ok(again)]), (Ok(again), all + 1, all), "the limit");
+    }
+    // An answer, a wrong password and the lockout must never lead to a second try.
+    for answer in [0, 0x98e, 0x921, 0x101] {
+        assert_eq!(run(&[Ok(answer), Ok(0)]), (Ok(answer), 1, 0));
+    }
+}
+
 /// Interface register of a TPM: active, supported and selected CRB, with the rest free.
 fn interface(version: u32, localities: bool, bypass: bool) -> u32 {
     0x24001 | version << 4 | (localities as u32) << 8 | (bypass as u32) << 9

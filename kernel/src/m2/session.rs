@@ -58,6 +58,10 @@ static TABLE_TIME: AtomicU32 = AtomicU32::new(0);
 /// First thing in the kernel. A failure before the power tables are read still
 /// stops the machine: there is no validated reset register yet.
 pub fn adopt(info: &BootInfo) {
+    // The line of the trial loader, so that `tools/release_image_gate.py` refuses this kernel
+    // too and the medium cannot mix the two kinds.
+    #[cfg(feature = "trial-installation")]
+    serial::write(b"BOOT:TRIAL_INSTALLATION:NOT_A_RELEASE\n");
     // SAFETY: The loader's retained BootInfo page, identity mapped here, has
     // this extension in bounds; any bytes are a valid array.
     let bytes =
@@ -389,7 +393,12 @@ pub fn restart() {
     end(State::Failed, b"UNNAMED");
     // The start that tries the desktop stays stopped with the reason on the screen. A restart
     // would hide it, and can start the system of the computer instead.
-    if cfg!(feature = "native-window-session-try") {
+    // A trial installation is on such a computer too, and a disk that does not start will not
+    // start at the next try either.
+    if cfg!(any(
+        feature = "native-window-session-try",
+        feature = "trial-installation"
+    )) {
         return unwatch();
     }
     if !ADOPTED.load(Relaxed) || RESETTING.swap(true, Relaxed) {

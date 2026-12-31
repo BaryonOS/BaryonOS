@@ -293,7 +293,12 @@ KERNEL_FEATURES += ["test-h03-audio-right"]
 # H03 row 6: broker-only PCM submission on the TEST profile.
 KERNEL_FEATURES += ["test-h03-audio-pcm"]
 # Issue 1755: kernel-only NVMe disk fixture (own line, same reason).
-KERNEL_FEATURES += ["native-nvme-probe"]
+KERNEL_FEATURES += ["native-nvme-probe", "native-nvme-probe-usb-off"]
+# A first look at the disk of one computer, which BARYON_LOOK_TARGET names (kernel/src/m2/look.rs). It pairs with the
+# loader of the inventory, which only starts the kernel and halts.
+LOOK_FEATURE = "native-nvme-look"
+LOOK_FEATURES = (LOOK_FEATURE, "test-look-no-answer", "test-look-no-stop")
+KERNEL_FEATURES += LOOK_FEATURES
 # L01 S1 sealed artifact window (own line, same reason).
 # R3c: the ring-3 fill sub-feature shares the artifact users, runner and manifest key.
 # R4c: the weight-pool profile builds the same users plus its own reference digest.
@@ -470,8 +475,14 @@ def trial_name(loader_feature):
 
     No receipt, log or message contains the name or this path.
     """
-    if not (value := os.environ.get("BARYON_TRIAL_EK_NAME")):
+    # A trial that was asked for with another or an empty setting must not become an ordinary loader.
+    if any((key.startswith("BARYON_TRIAL") or key.endswith("TRIAL_EK_NAME")) and key != "BARYON_TRIAL_EK_NAME"
+           for key in os.environ):
+        raise ValueError("The setting of a trial installation is BARYON_TRIAL_EK_NAME")
+    if (value := os.environ.get("BARYON_TRIAL_EK_NAME")) is None:
         return None
+    if not value:
+        raise ValueError("BARYON_TRIAL_EK_NAME is empty")
     if loader_feature != SIGNED_DESKTOP_LOADER:
         raise ValueError("BARYON_TRIAL_EK_NAME belongs only to the signed desktop loader")
     path = Path(value).resolve()
@@ -546,7 +557,12 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         raise ValueError("Graphics loader requires a matching framebuffer kernel")
     if kernel_feature not in HWINV_FEATURES and set(HWINV_FEATURES) & set((kernel_feature or "").split(",")):
         raise ValueError("native-hw-inventory is a single-feature profile")
-    if kernel_feature in HWINV_FEATURES:
+    if set(LOOK_FEATURES) & set((kernel_feature or "").split(",")):
+        if kernel_feature not in LOOK_FEATURES:
+            raise ValueError(f"{LOOK_FEATURE} is a single-feature profile")
+        if "BARYON_LOOK_TARGET" not in os.environ:
+            raise ValueError(f"{LOOK_FEATURE} works on one computer only: BARYON_LOOK_TARGET must name it")
+    if kernel_feature in (*HWINV_FEATURES, *LOOK_FEATURES):
         if loader_feature not in (None, "hw-inventory"):
             raise ValueError("native-hw-inventory requires the hw-inventory loader (SecureBoot handoff)")
         loader_feature = "hw-inventory"

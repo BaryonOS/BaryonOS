@@ -17,11 +17,11 @@ const OPTIONAL_UART: bool = cfg!(all(
 /// With a picture the inventory is complete without this port, so a port that never gets
 /// ready ends only the output here. Without one it ends the run.
 fn optional() -> bool {
-    #[cfg(feature = "native-hw-inventory")]
+    #[cfg(feature = "firmware-screen")]
     if crate::screen::replaces_serial() {
         return true;
     }
-    OPTIONAL_UART || !cfg!(feature = "native-hw-inventory") && !virtual_machine()
+    OPTIONAL_UART || !cfg!(feature = "firmware-screen") && !virtual_machine()
 }
 /// Whether a hypervisor runs this. A physical computer need not have a serial port, and the
 /// device behind port 0xF4 exists only in QEMU.
@@ -71,7 +71,7 @@ pub fn inject_timeout() {
 }
 
 /// Ends the run when neither this port nor a picture can show it.
-#[cfg(feature = "native-hw-inventory")]
+#[cfg(feature = "firmware-screen")]
 pub fn require() {
     if DEAD.load(core::sync::atomic::Ordering::Relaxed) && !optional() {
         exit(0x11);
@@ -88,7 +88,7 @@ fn transmit_ready() -> bool {
 }
 
 fn write_raw(bytes: &[u8]) {
-    #[cfg(feature = "native-hw-inventory")]
+    #[cfg(feature = "firmware-screen")]
     crate::screen::write(bytes);
     if DEAD.load(core::sync::atomic::Ordering::Relaxed) && optional() {
         return;
@@ -303,12 +303,12 @@ pub fn fail_in(part: &[u8], reason: &[u8]) -> ! {
 pub fn exit(value: u32) -> ! {
     // HW-INV may boot physical PCs, where port 0xF4 is undefined: every terminal
     // path (panic, M1/M2 failure, serial timeout) only halts (H06-T5).
-    #[cfg(feature = "native-hw-inventory")]
+    #[cfg(feature = "firmware-screen")]
     {
         let _ = value;
         crate::screen::finish(false);
     }
-    #[cfg(not(feature = "native-hw-inventory"))]
+    #[cfg(not(feature = "firmware-screen"))]
     if virtual_machine() {
         // SAFETY: Dedicated isa-debug-exit QEMU device. This never returns to firmware.
         unsafe {

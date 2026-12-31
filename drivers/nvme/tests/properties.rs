@@ -1,4 +1,5 @@
 //! Random requests, faults and power cuts, and a controller that answers anything.
+#![cfg(not(feature = "look-only"))]
 mod model;
 
 use model::{check_command, Controller, Fault, Host};

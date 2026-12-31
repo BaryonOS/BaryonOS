@@ -82,6 +82,25 @@ class ImageTest(unittest.TestCase):
                 image.write_image(self.tmp)
         self.assertFalse((self.tmp / "hw-inventory.img").exists())
 
+    def test_the_look_at_a_disk_needs_its_own_option_and_has_its_own_names(self):
+        (self.esp / "EMPTY").unlink()
+        manifest = dict(kernel_feature=image.LOOK, loader_feature="hw-inventory", source_sha256="s",
+                        kernel=dict(sha256=image.sha256_bytes((self.esp / "kernel.elf").read_bytes())),
+                        loader=dict(sha256=image.sha256_bytes((self.esp / "EFI/BOOT/BOOTX64.EFI").read_bytes())))
+        (self.tmp / "manifest.json").write_text(json.dumps(manifest))
+        with unittest.mock.patch.object(image, "source_hash", return_value="s"):
+            with self.assertRaises(image.ImageError):
+                image.write_image(self.tmp)
+            record = image.write_image(self.tmp, feature=image.LOOK)
+            (self.tmp / "manifest.json").write_text(json.dumps(manifest | dict(kernel_feature=image.INVENTORY)))
+            with self.assertRaises(image.ImageError):
+                image.write_image(self.tmp, feature=image.LOOK)
+        data = (self.tmp / "disk-look.img").read_bytes()
+        self.assertIn("DISK LOOK".encode("utf-16-le"), data)
+        self.assertNotIn("HW-INV".encode("utf-16-le"), data)
+        self.assertNotIn("HW-INV", record["scope"])
+        self.assertFalse((self.tmp / "hw-inventory.img").exists())
+
     def test_write_image_does_not_follow_a_link_at_the_output_path(self):
         (self.esp / "EMPTY").unlink()
         manifest = dict(kernel_feature="native-hw-inventory", loader_feature="hw-inventory", source_sha256="s",
