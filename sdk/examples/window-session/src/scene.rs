@@ -3469,6 +3469,7 @@ impl Scene {
             &self.shell.closed[..self.active_count],
             self.shell.clock_utc,
         )
+        .with_unopened(self.shell.unopened())
     }
 
     /// Return the physical-pixel rectangle occupied by the dock.

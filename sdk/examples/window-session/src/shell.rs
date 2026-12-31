@@ -727,6 +727,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     pub documents: RecentDocuments,
     /// Apps that exited cleanly and have no window (#1041).
     pub closed: [bool; MAX_APPS],
+    /// Started with the session and not opened by a person yet.
+    unopened: [bool; MAX_APPS],
     pub(crate) run: [Run; MAX_APPS],
     app_count: usize,
     settings: Settings,
@@ -866,6 +868,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             documents: RecentDocuments::new(),
             hidden: core::array::from_fn(|index| index >= 2),
             closed: core::array::from_fn(|index| index >= 2),
+            unopened: [false; MAX_APPS],
             run: [Run::Running; MAX_APPS],
             app_count: 2,
             settings: Settings::new(),
@@ -2636,6 +2639,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         } else if !self.broker.guest_allowed() || self.flow.activate_guest().is_err() {
             self.open(Page::Lock);
             return false;
+        }
+        // The other apps lie behind Files, where nobody sees them or opened them.
+        let first = self.last_open.is_none() && !self.hidden[0];
+        if first && (self.local_account().is_some() || TRY) {
+            for index in 1..self.app_count {
+                let behind = index >= 2 && self.run[index] == Run::Running;
+                self.hidden[index] |= behind;
+                self.unopened[index] = self.hidden[index] && !self.closed[index];
+            }
         }
         self.last_open = self.local_account().or(self.last_open);
         self.open(Page::Desktop);
@@ -4520,6 +4532,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // Explicit selection starts a new workspace arrangement.
         self.desktop_restore = None;
         self.hidden[index] = false;
+        self.unopened[index] = false;
+    }
+    /// How many apps run without a window that a person opened or can see.
+    pub(crate) fn unopened(&self) -> usize {
+        (0..self.app_count)
+            .filter(|&i| self.unopened[i] && !self.closed[i])
+            .count()
     }
     pub(crate) fn has_desktop_windows(&self) -> bool {
         (0..self.app_count).any(|i| !self.closed[i] && !self.minimized(i))
@@ -5840,6 +5859,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             &self.closed[..self.app_count],
             self.clock_utc,
         )
+        .with_unopened(self.unopened())
         .draw(
             c,
             backdrop,
@@ -8058,8 +8078,10 @@ mod profile_input_tests {
         assert!(shell.finish_unlock());
         assert!(!shell.minimized(0));
         assert!(shell.minimized(1) && !shell.closed[1]);
+        assert_eq!(shell.unopened(), 1);
 
         shell.reveal(1);
+        assert_eq!(shell.unopened(), 0);
         shell.lock();
         type_key(&mut shell, PhysicalKey::Enter, KeyboardModifiers::default());
         let request = submit_with_button(&mut shell);
@@ -8073,6 +8095,32 @@ mod profile_input_tests {
         assert!(shell.broker_reply(BrokerReply::opened(request)));
         assert!(shell.finish_unlock());
         assert!(!shell.minimized(1));
+    }
+
+    #[test]
+    fn windows_counts_only_what_a_person_opened_or_can_see() {
+        let (mut shell, request) = opening();
+        assert!(shell.configure_apps(5));
+        shell.run[..5].fill(Run::Running);
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert!(shell.finish_unlock());
+        let count = |shell: &Shell<_, _>| {
+            Orbit::with_apps(1920, 1080, 1, 100, &shell.closed[..5])
+                .with_unopened(shell.unopened())
+                .window_count()
+        };
+        assert_eq!(count(&shell), "1");
+        assert!((1..5).all(|i| shell.minimized(i) && !shell.closed[i]));
+        shell.reveal(3);
+        assert_eq!(count(&shell), "2");
+        // A minimized window stays open, and an app that ended was never one.
+        shell.hidden[3] = true;
+        assert_eq!(count(&shell), "2");
+        shell.closed[4] = true;
+        assert_eq!(count(&shell), "2");
+        // Showing the desktop closes nothing.
+        assert!(shell.toggle_desktop());
+        assert_eq!(count(&shell), "2");
     }
 
     #[test]
