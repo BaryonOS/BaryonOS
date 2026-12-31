@@ -187,7 +187,7 @@ pub(in crate::m2::m3) fn call(state: &State, slot: usize, args: [u64; 6]) -> i64
                 let op = op.ok_or(Denied::Invalid)?;
                 let plans = plans(state, slot, args[1], op.keyed_request().len(), false)?;
                 // Never without the session: no authValue and no `U` comes here.
-                let exchange = exchange.insert(Exchange::keyed(op));
+                let exchange = exchange.insert(Exchange::keyed(op, crate::m2::endorsement()));
                 let blocks = exchange.request_mut().chunks_mut(BLOCK);
                 for (bytes, plan) in blocks.zip(plans.iter().flatten()) {
                     m4::read_plan_into(plan, bytes);

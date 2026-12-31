@@ -376,9 +376,9 @@ def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine, *
     report["incidents"] = failure_log(name, (rpb.OUT / f"desktop-{name}/volume.img").read_bytes())
 
 
-def registered(state: tuple[bytes, bytes], tpm: Path) -> tuple[bytes, bytes]:
+def registered(state: tuple[bytes, bytes], tpm: Path, name: bytes | None = None) -> tuple[bytes, bytes]:
     """The computer as a finished installation leaves it: the firmware knows this TPM."""
-    name = tpm_seed.ek_name(*run_tpm.swtpm(), tpm)
+    name = name or tpm_seed.ek_name(*run_tpm.swtpm(), tpm)
     import run_installer_kernel as ik  # Here, because that runner takes `table_machine` from this one.
     return state[0], ik.posed(state[1], ik.record(ik.REGISTERED, ik.registered(name=name)))
 

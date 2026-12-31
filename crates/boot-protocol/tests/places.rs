@@ -1,13 +1,17 @@
 //! Each record of the BootInfo page has its own bytes. A new record that takes the place of
 //! another one compiles, and the kernel then sees no record at all.
 use boot_protocol::{
-    acpi, boot_disk, disk, endorsement, firmware, floor, install, medium, pci_bar, pci_root,
-    picture, recovery, session, trial,
+    acpi, boot_disk, disk, endorsement, firmware, floor, graphics, install, language, medium,
+    pci_bar, pci_root, picture, recovery, session, trial,
 };
 
 #[test]
 fn no_two_records_share_a_place() {
     let mut places = [
+        (
+            graphics::EXTENSION_OFFSET,
+            core::mem::size_of::<graphics::FramebufferInfo>(),
+        ),
         (acpi::HANDOFF_OFFSET, acpi::HANDOFF_SIZE),
         (firmware::FACTS_OFFSET, firmware::FACTS_SIZE),
         (picture::PICTURE_OFFSET, picture::PICTURE_SIZE),
@@ -25,6 +29,7 @@ fn no_two_records_share_a_place() {
             endorsement::ENDORSEMENT_OFFSET,
             endorsement::ENDORSEMENT_SIZE,
         ),
+        (language::LANGUAGE_OFFSET, language::LANGUAGE_SIZE),
     ];
     places.sort();
     for pair in places.windows(2) {

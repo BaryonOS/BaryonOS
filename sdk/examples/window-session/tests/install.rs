@@ -3,9 +3,9 @@ use install_plan::{execute_allowed, wire::Place, Classification, DiskEntry, Disk
 use nieuw_os_graphics::{text::labels::UI, theme, Canvas, Font, Rect, Size, Weight};
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ as SECOND;
 use nieuw_os_window_session::install::{
-    render::{fits, installer_scale, view, Kind},
+    render::{fits, installer_scale, paginate, view, Kind},
     text, Cannot, Control, Drive, Failure, Installer, Left, Message, Name, Progress, Reason,
-    Request, Screen, Stage, Stopped, Why, STAGES, TAG,
+    Request, Screen, Stage, Stopped, Why, LICENCE, STAGES, TAG,
 };
 use std::sync::atomic::{AtomicU32, Ordering};
 use ui_core::{semantics, KeyAction, KeyboardEvent, PhysicalKey};
@@ -74,6 +74,7 @@ fn stop(installer: &mut Installer, why: Failure, left: Left) {
 fn installer(drives: &[Drive]) -> Installer {
     let mut installer = Installer::new();
     installer.set_fits(fits(720, 1));
+    paginate(&mut installer, 1280, 720, 1);
     list(&mut installer, drives);
     installer
 }
@@ -85,7 +86,11 @@ fn seen(installer: &mut Installer) -> u64 {
 }
 fn act(installer: &mut Installer, control: Control) -> Option<Request> {
     let now = seen(installer);
-    installer.activate(control, now)
+    let request = installer.activate(control, now);
+    if matches!(installer.screen(), Screen::Licence(0)) && control == Control::ChooseDrive {
+        return act(installer, Control::Accept);
+    }
+    request
 }
 fn key(installer: &mut Installer, key: PhysicalKey) -> Option<Request> {
     let now = seen(installer);
@@ -208,6 +213,8 @@ fn the_whole_path_works_with_the_keyboard_only() {
     let mut installer = installer(&mixed());
     tab_to(&mut installer, Control::ChooseDrive);
     assert!(key(&mut installer, PhysicalKey::Enter).is_none());
+    tab_to(&mut installer, Control::Accept);
+    assert!(key(&mut installer, PhysicalKey::Enter).is_none());
     // The drive is on the second page.
     while !installer.has(Control::Drive(6)) {
         tab_to(&mut installer, Control::Later);
@@ -233,6 +240,7 @@ fn the_whole_path_works_with_the_keyboard_only() {
 fn the_whole_path_works_with_the_pointer_only() {
     let mut installer = installer(&[blank()]);
     assert!(click(&mut installer, Control::ChooseDrive).is_none());
+    assert!(click(&mut installer, Control::Accept).is_none());
     assert!(click(&mut installer, Control::Drive(0)).is_none());
     let Some(Request::Install(consent)) = click(&mut installer, Control::Install) else {
         panic!("no consent");
@@ -575,6 +583,18 @@ fn every_screen() -> Vec<Installer> {
     let mut looking = Installer::new();
     act(&mut looking, Control::ChooseDrive);
     all.push(looking);
+    for refused in [false, true] {
+        let mut licence = installer(&drives);
+        key(&mut licence, PhysicalKey::Enter);
+        assert_eq!(licence.screen(), Screen::Licence(0));
+        if refused {
+            act(&mut licence, Control::Shutdown);
+            licence.restart_refused();
+        } else {
+            act(&mut licence, Control::Later);
+        }
+        all.push(licence);
+    }
     let mut place = installer(&drives);
     act(&mut place, Control::ChooseDrive);
     all.push(place);
@@ -673,7 +693,7 @@ fn every_screen() -> Vec<Installer> {
 #[test]
 fn a_reason_of_the_loader_is_on_the_screen_with_its_code_and_no_way_to_install() {
     let codes = [
-        "C0", "C1", "C5", "C5", "C2", "C3", "C6", "C6", "C0", "C4", "C4", "C7", "C8", "C0",
+        "C0", "C1", "C5", "C5", "C2", "C3", "C6", "C6", "C0", "C4", "C4", "C7", "C8", "C9", "C0",
     ];
     for (reason, code) in codes.into_iter().enumerate().chain([(128, "D2")]) {
         let mut installer = Installer::new();
@@ -808,6 +828,7 @@ fn everything_fits_and_every_control_can_be_reached() {
         let effective = installer_scale(width, height, scale);
         for (index, mut installer) in every_screen().into_iter().enumerate() {
             installer.set_fits(fits(height, effective));
+            paginate(&mut installer, width, height, scale);
             let view = view(&installer, width, height, scale).unwrap();
             let (mut buttons, mut card) = (Vec::new(), Rect::default());
             view.items(&mut |item| {
@@ -862,6 +883,7 @@ fn automatic_full_hd_matches_explicit_double_scale_on_every_screen() {
     assert_eq!(installer_scale(1920, 1080, 2), 2);
     for (index, mut installer) in every_screen().into_iter().enumerate() {
         installer.set_fits(fits(1080, 2));
+        paginate(&mut installer, 1920, 1080, 1);
         let layout = |scale| {
             let mut rows = Vec::new();
             view(&installer, 1920, 1080, scale)
@@ -1310,4 +1332,95 @@ fn too_many_drives_is_not_a_search_without_end() {
         Some(Request::Look)
     ));
     assert!(texts(&installer).contains(&UI.ins_looking().to_string()));
+}
+
+/// Open the licence as a person does.
+fn licence(drives: &[Drive]) -> Installer {
+    let mut installer = installer(drives);
+    assert!(key(&mut installer, PhysicalKey::Enter).is_none());
+    assert_eq!(installer.screen(), Screen::Licence(0));
+    installer
+}
+
+#[test]
+fn the_licence_on_the_pages_is_the_whole_text() {
+    for (width, height, scale) in [
+        (600, 440, 1),
+        (800, 600, 1),
+        (1280, 720, 1),
+        (1920, 1080, 2),
+        (2560, 1440, 2),
+    ] {
+        let mut installer = licence(&[blank()]);
+        installer.set_fits(fits(height, scale));
+        paginate(&mut installer, width, height, scale);
+        let mut shown = String::new();
+        loop {
+            // Each line on the screen, in one string without its breaks.
+            view(&installer, width, height, scale)
+                .unwrap()
+                .items(&mut |item| {
+                    if matches!(item.kind, Kind::Text { .. }) && item.text != UI.ins_licence_draft()
+                    {
+                        shown.extend(item.text.split_whitespace());
+                    }
+                });
+            if !installer.has(Control::Later) {
+                break;
+            }
+            act(&mut installer, Control::Later);
+        }
+        let draft: String = UI.ins_licence_draft().split_whitespace().collect();
+        let whole: String = (LICENCE.lines())
+            .flat_map(|line| line.trim_start_matches("# ").split_whitespace())
+            .collect();
+        assert_eq!(shown.replace(&draft, ""), whole, "{width}x{height}");
+    }
+}
+
+#[test]
+fn no_drive_can_be_chosen_before_the_licence_is_accepted() {
+    let mut installer = licence(&[blank()]);
+    for control in [Control::Drive(0), Control::Install, Control::Look] {
+        assert!(act(&mut installer, control).is_none());
+        assert_eq!(installer.screen(), Screen::Licence(0));
+    }
+    // Enter that is pressed on and on turns pages and never agrees.
+    for _ in 0..2 * installer.pages() {
+        assert!(key(&mut installer, PhysicalKey::Enter).is_none());
+        assert!(matches!(installer.screen(), Screen::Licence(_)));
+    }
+    // Back is no answer: the next choice asks again.
+    act(&mut installer, Control::Back);
+    assert_eq!(installer.screen(), Screen::Plan);
+    key(&mut installer, PhysicalKey::Enter);
+    assert_eq!(installer.screen(), Screen::Licence(0));
+    // Agreement counts only after a second.
+    installer.painted(0, false);
+    installer.painted(SECOND, true);
+    assert!(installer.activate(Control::Accept, SECOND).is_none());
+    assert_eq!(installer.screen(), Screen::Licence(0));
+    tab_to(&mut installer, Control::Accept);
+    key(&mut installer, PhysicalKey::Enter);
+    assert_eq!(installer.screen(), Screen::Where);
+    // Once is enough.
+    act(&mut installer, Control::Drive(0));
+    key(&mut installer, PhysicalKey::Enter);
+    assert_eq!(installer.screen(), Screen::Where);
+}
+
+#[test]
+fn declining_the_licence_only_shuts_down() {
+    let mut installer = licence(&[blank()]);
+    let request = click(&mut installer, Control::Shutdown);
+    assert!(matches!(request, Some(Request::Shutdown)));
+    assert!(texts(&installer).contains(&UI.ins_decline().to_string()));
+    assert_eq!(controls(&installer), [Control::Shutdown]);
+    for control in [Control::Accept, Control::Shutdown] {
+        assert!(act(&mut installer, control).is_none(), "{control:?}");
+    }
+    // A computer that cannot shut down asks again.
+    installer.restart_refused();
+    assert!(controls(&installer).contains(&Control::Accept));
+    assert!(installer.chosen().is_none());
 }

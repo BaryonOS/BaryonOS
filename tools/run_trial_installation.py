@@ -458,7 +458,9 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="trial-name-") as directory:
         name = Path(directory) / "name"
         name.write_bytes(tpm_seed.ek_name(*run_tpm.swtpm(), tpm))
-        with mock.patch.dict(os.environ, {SETTING: str(name)}):
+        # USB stays off in a trial.
+        with mock.patch.dict(os.environ, {SETTING: str(name)}), \
+                mock.patch.object(service, "beside", lambda _target: ["USB:SUPPORT:U10", "IOMMU:DISK:CONTAINED"]):
             build(args)
             trial = Trial(args, base, install(args, tpm), tpm, qemu)
             for case in args.case or CASES:

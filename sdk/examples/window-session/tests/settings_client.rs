@@ -1064,7 +1064,7 @@ fn the_place_of_the_project_service_is_complete_or_empty() {
         let nobody = with(settings, half).unwrap().projects.unwrap();
         assert_eq!((nobody.service.pid(), nobody.service.send()), (0, None));
     }
-    for at in [712, 720, 736, 744, 984] {
+    for at in [712, 720, 736, 744, 976] {
         let mut stray = startup(settings);
         stray[at / 8] = 1;
         assert!(Bootstrap::decode(&stray).is_err(), "word {at}");
@@ -1073,6 +1073,22 @@ fn the_place_of_the_project_service_is_complete_or_empty() {
     let mut language = startup(settings);
     language[992 / 8] = 4096;
     assert!(Bootstrap::decode(&language).is_ok());
+    // Word 984 is what the firmware is set to; an unknown language never stops the start.
+    for (code, known) in [
+        (&b"nl\0\0\0\0\0\0"[..], Some("nl")),
+        (b"en\0\0\0\0\0\0", Some("en")),
+        (b"\0\0\0\0\0\0\0\0", None),
+        (b"ja\0\0\0\0\0\0", None),
+        (b"fil\0\0\0\0\0", None),
+        (b"\0nl\0\0\0\0\0", None),
+        (b"nl\0x\0\0\0\0", None),
+        (b"\xff\xff\xff\xff\xff\xff\xff\xff", None),
+    ] {
+        let mut firmware = startup(settings);
+        firmware[984 / 8] = u64::from_le_bytes(code.try_into().unwrap());
+        let boot = Bootstrap::decode(&firmware).unwrap();
+        assert_eq!(boot.firmware_language.and_then(|l| l.code()), known);
+    }
 }
 
 #[test]

@@ -95,6 +95,8 @@ pub enum Phase {
     Quarantined,
     Detached,
 }
+// No allocator: one at a time, on the stack of the caller.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Poll {
     Pending,

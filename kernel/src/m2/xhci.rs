@@ -845,6 +845,10 @@ fn start(
     }
     let prepared = prepare(discovery, last_bus, disk, map, frames, paging, event_page);
     let off = controllers_off(None);
+    #[cfg(all(feature = "usb-kept-off", feature = "nvme-disk"))]
+    if off.is_err() {
+        super::ports::usb_not_off();
+    }
     prepared?;
     if let Err(error) = off {
         // SAFETY: This is the sole startup attempt, before M3. Phase 1 keeps the
@@ -936,11 +940,35 @@ struct Owner {
     bytes: u64,
     takeover: Takeover,
 }
+impl Owner {
+    /// The controller has no access to memory.
+    fn silent(&self) -> bool {
+        Pci.read_u32(self.address, COMMAND)
+            .is_ok_and(|command| command & u32::from(BUS_MASTER) == 0)
+    }
+}
 static mut OWNER: Option<Owner> = None;
 /// The address of the registers behind the window, and the power of two of their size.
 static MAPPED: AtomicU64 = AtomicU64::new(0);
 /// The controller has an entry of its own in the unit, or had one: it is then denied.
 static CONTAINED: AtomicBool = AtomicBool::new(false);
+/// The trial installation and one start to try the desktop never start USB: the kernel takes the
+/// controller from the firmware, stops it and leaves it like that, with or without a disk.
+const KEPT_OFF: bool = cfg!(feature = "usb-kept-off");
+/// The controller that the kernel keeps off stands still. This gives no right to the disk: it only
+/// closes it. So it says nothing about memory that is reserved for the controller, as `rely` does.
+static WATCHED: AtomicBool = AtomicBool::new(false);
+
+/// The controller that the kernel keeps off moves again, or the firmware has it again.
+fn moves_again() -> bool {
+    WATCHED.load(Ordering::Acquire)
+        && !owner().is_some_and(|owner| {
+            let memory = Memory::new(owner.bytes);
+            owner.silent()
+                && owner.takeover.stands_still(&memory)
+                && !owner.takeover.back_at_firmware(&memory)
+        })
+}
 
 fn owner() -> Option<&'static Owner> {
     // SAFETY: Only `claim` writes it, before M3, and then nobody holds a reference.
@@ -1014,16 +1042,12 @@ pub(super) fn released() -> Option<[u8; 2]> {
     }
     let owner = owner()?;
     let memory = Memory::new(owner.bytes);
-    let silent = || {
-        Pci.read_u32(owner.address, COMMAND)
-            .is_ok_and(|command| command & u32::from(BUS_MASTER) == 0)
-    };
     let holds = if RESETTING.load(Ordering::Acquire) {
-        silent()
+        owner.silent()
     } else {
         owner.takeover.given_away(&memory)
             && (CONTAINED.load(Ordering::Acquire)
-                || owner.takeover.stands_still(&memory) && silent())
+                || owner.takeover.stands_still(&memory) && owner.silent())
     };
     holds.then_some([owner.address.device, owner.address.function])
 }
@@ -1031,7 +1055,8 @@ pub(super) fn released() -> Option<[u8; 2]> {
 /// The firmware took the controller back, or it moves on its own, while the disk or USB relied on
 /// it. For good: both close.
 pub(super) fn taken_back() -> bool {
-    if RELEASE.load(Ordering::Acquire) == RELIED && released().is_none() {
+    let state = RELEASE.load(Ordering::Acquire);
+    if state == RELIED && released().is_none() || state != TAKEN_BACK && moves_again() {
         RELEASE.store(TAKEN_BACK, Ordering::Release);
         serial::write(b"USB:TAKEN_BACK\n");
         // During a reset only the bus mastering counted, and these must not be asked.
@@ -1062,6 +1087,7 @@ fn prepare(
         let result = route(address, last_bus).and_then(|route| match owner() {
             // The window belongs to the controller that `release` took.
             Some(owner) if owner.address != address => Err(Error::Registers),
+            _ if KEPT_OFF => Ok(()),
             _ => containment(discovery, disk, &route),
         });
         refusal = refusal.or(result.err());
@@ -1075,6 +1101,12 @@ fn prepare(
     let route = route(address, last_bus)?;
     let mut memory = Memory::new(bar.size());
     claim(discovery, map, frames, paging, &route, &found, &mut memory)?;
+    if KEPT_OFF {
+        // From now on the disk closes when the firmware takes the controller back.
+        WATCHED.store(true, Ordering::Release);
+        serial::write(b"USB:KEPT_OFF\n");
+        return Err(Error::Disk);
+    }
     // While `discover` looked, the registers did not answer, so this asks again only now.
     containment(discovery, disk, &route)?;
     // Memory is reserved for this controller, and nothing shows that the firmware left it.

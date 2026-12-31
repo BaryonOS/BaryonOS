@@ -73,12 +73,144 @@ const EK_HEAD: [u8; 70] = [
     0x46, 0x15, 0x0f, 0x9f, 0xc0, 0x00, 0xf3, 0xf8, 0x0e, 0x12, 0x00, 0x06, 0x01, 0x00, 0x00, 0x43,
     0x00, 0x10, 0x00, 0x04, 0x00, 0x10,
 ];
-/// A coordinate of the endorsement key, and the length of its SHA-384.
+/// TCG EK Credential Profile 2.5, B.3.3, template L-1 (RSA 2048), for a TPM without P-384:
+/// SHA-256, fixedTPM | fixedParent | sensitiveDataOrigin | adminWithPolicy | restricted |
+/// decrypt, authPolicy PolicyA (B.6.2), AES-128-CFB, NULL scheme, 2048 bits, the default
+/// exponent. The unique field follows: 256 zeros in the template.
+const EK_RSA_HEAD: [u8; 58] = [
+    0x00, 0x01, 0x00, 0x0b, 0x00, 0x03, 0x00, 0xb2, 0x00, 0x20, 0x83, 0x71, 0x97, 0x67, 0x44, 0x84,
+    0xb3, 0xf8, 0x1a, 0x90, 0xcc, 0x8d, 0x46, 0xa5, 0xd7, 0x24, 0xfd, 0x52, 0xd7, 0x6e, 0x06, 0x52,
+    0x0b, 0x64, 0xf2, 0xa1, 0xda, 0x1b, 0x33, 0x14, 0x69, 0xaa, 0x00, 0x06, 0x00, 0x80, 0x00, 0x43,
+    0x00, 0x10, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00,
+];
+/// For a TPM with P-384 and without SHA-384: template L-2 of the same profile (B.3.4, SHA-256,
+/// PolicyA, AES-128-CFB) with P-384 as its curve. The session encrypts by itself, so nothing
+/// is encrypted with the AES of this key. The unique field follows as two empty coordinates.
+const EK_SHA256_HEAD: [u8; 54] = [
+    0x00, 0x23, 0x00, 0x0b, 0x00, 0x03, 0x00, 0xb2, 0x00, 0x20, 0x83, 0x71, 0x97, 0x67, 0x44, 0x84,
+    0xb3, 0xf8, 0x1a, 0x90, 0xcc, 0x8d, 0x46, 0xa5, 0xd7, 0x24, 0xfd, 0x52, 0xd7, 0x6e, 0x06, 0x52,
+    0x0b, 0x64, 0xf2, 0xa1, 0xda, 0x1b, 0x33, 0x14, 0x69, 0xaa, 0x00, 0x06, 0x00, 0x80, 0x00, 0x43,
+    0x00, 0x10, 0x00, 0x04, 0x00, 0x10,
+];
+/// A coordinate of the P-384 endorsement key, and the length of its SHA-384.
 pub const EK_COORDINATE: usize = 48;
-/// A point (x, y) on the curve of the endorsement key.
-pub type EkPoint = ([u8; EK_COORDINATE], [u8; EK_COORDINATE]);
-/// `TPMT_PUBLIC` of the endorsement key as `CreateEk` returns it.
+/// What follows a SHA-256 in the stored Name of a P-384 key. After that of an RSA key it is 0.
+pub const EK_CURVE: u8 = 1;
+/// The modulus of the RSA endorsement key.
+pub const EK_MODULUS: usize = 256;
+/// `TPMT_PUBLIC` of the P-384 endorsement key.
 pub const EK_PUBLIC: usize = EK_HEAD.len() + 2 * (2 + EK_COORDINATE);
+/// `TPMT_PUBLIC` of the RSA endorsement key.
+pub const EK_RSA_PUBLIC: usize = EK_RSA_HEAD.len() + EK_MODULUS;
+/// `TPMS_ECC_POINT` of an ephemeral P-384 key, what a session with that key starts from.
+pub const EK_POINT: usize = 2 * (2 + EK_COORDINATE);
+/// The kind of an endorsement key. A computer has one, fixed at its registration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EkKind {
+    P384,
+    /// Only for a TPM with P-384 and without SHA-384.
+    P384Sha256,
+    /// Only for a TPM without P-384.
+    Rsa2048,
+}
+/// Public area of an endorsement key of one of the templates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EkPublic {
+    kind: EkKind,
+    bytes: [u8; EK_RSA_PUBLIC],
+}
+impl EkKind {
+    /// The template up to its unique field.
+    const fn head(self) -> &'static [u8] {
+        match self {
+            Self::P384 => &EK_HEAD,
+            Self::P384Sha256 => &EK_SHA256_HEAD,
+            Self::Rsa2048 => &EK_RSA_HEAD,
+        }
+    }
+    /// The unique field of the template: empty coordinates, or a modulus of zeros.
+    const fn blank(self) -> usize {
+        match self {
+            Self::P384 | Self::P384Sha256 => 4,
+            Self::Rsa2048 => EK_MODULUS,
+        }
+    }
+}
+impl EkPublic {
+    /// Refuses every area that is not exactly one of the templates with a key in it.
+    pub fn new(area: &[u8]) -> Result<Self, Error> {
+        let kind = [EkKind::P384, EkKind::P384Sha256, EkKind::Rsa2048]
+            .into_iter()
+            .find(|kind| {
+                area.strip_prefix(kind.head())
+                    .is_some_and(|key| match kind {
+                        EkKind::Rsa2048 => key.len() == EK_MODULUS,
+                        _ => {
+                            key.len() == EK_POINT
+                                && u16at(key, 0) == EK_COORDINATE as u16
+                                && u16at(key, EK_POINT / 2) == EK_COORDINATE as u16
+                        }
+                    })
+            })
+            .ok_or(Error::Protocol)?;
+        let mut bytes = [0; EK_RSA_PUBLIC];
+        bytes[..area.len()].copy_from_slice(area);
+        Ok(Self { kind, bytes })
+    }
+    pub const fn kind(&self) -> EkKind {
+        self.kind
+    }
+    pub fn area(&self) -> &[u8] {
+        let key = match self.kind {
+            EkKind::Rsa2048 => EK_MODULUS,
+            _ => EK_POINT,
+        };
+        &self.bytes[..self.kind.head().len() + key]
+    }
+    /// The coordinates of a P-384 key.
+    pub fn point(&self) -> Option<(&[u8], &[u8])> {
+        let (_, point) = self.area().split_last_chunk::<EK_POINT>()?;
+        let (x, y) = point.split_at(EK_POINT / 2);
+        (self.kind != EkKind::Rsa2048).then_some((&x[2..], &y[2..]))
+    }
+    /// The modulus of the RSA key, big endian.
+    pub fn modulus(&self) -> Option<&[u8; EK_MODULUS]> {
+        (self.kind == EkKind::Rsa2048)
+            .then(|| self.bytes.last_chunk())
+            .flatten()
+    }
+}
+/// Where a TPM keeps the RSA endorsement key, which takes it too long to make at every start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EkPlace {
+    /// Where other systems keep this very key.
+    Common,
+    /// For when that place holds something else.
+    Own,
+}
+impl EkPlace {
+    pub const ALL: [Self; 2] = [Self::Common, Self::Own];
+    pub const fn raw(self) -> u32 {
+        match self {
+            Self::Common => 0x8101_0001,
+            Self::Own => 0x8101_b320,
+        }
+    }
+}
+/// An endorsement key that a session can start from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EkHandle {
+    Loaded(ObjectHandle),
+    Stored(EkPlace),
+}
+impl EkHandle {
+    const fn raw(self) -> u32 {
+        match self {
+            Self::Loaded(handle) => handle.0,
+            Self::Stored(place) => place.raw(),
+        }
+    }
+}
 /// Session attributes of an audited read: continueSession | audit.
 pub const AUDIT_SESSION: u8 = 0x81;
 /// `auditExclusive`, which only the TPM sets, in a response.
@@ -244,13 +376,6 @@ impl core::fmt::Debug for VerifiedTicket {
             .field("len", &self.len)
             .finish_non_exhaustive()
     }
-}
-/// The EK's public point, from a public area `CreateEk` returned.
-pub fn ek_point(public: &[u8; EK_PUBLIC]) -> EkPoint {
-    let (mut x, mut y) = ([0; EK_COORDINATE], [0; EK_COORDINATE]);
-    x.copy_from_slice(&public[72..120]);
-    y.copy_from_slice(&public[122..]);
-    (x, y)
 }
 /// Class of a TPM response code from [`Error::Tpm`] that an O2 caller must
 /// tell apart; everything else is `Other`.
@@ -517,24 +642,39 @@ pub enum Request<'a> {
     CreateSrk {
         owner_auth: Password<'a>,
     },
-    /// `CreatePrimary` of the ECC endorsement key ([`EK_HEAD`]) with an empty
+    /// `CreatePrimary` of an endorsement key of [`EkKind`] with an empty
     /// endorsementAuth. The response public area must match the template and
-    /// is returned whole: the caller computes the Name from it.
-    CreateEk,
-    /// `StartAuthSession` of an HMAC session salted to `key`, unbound, without
-    /// parameter encryption, SHA-256. `ephemeral` is the caller's public point
-    /// (x, y); its secret and `nonce_caller` need real entropy.
-    StartSaltedSession {
+    /// is returned whole: the caller computes the Name from it. A TPM can need
+    /// minutes for the RSA key.
+    CreateEk {
+        kind: EkKind,
+    },
+    /// `ReadPublic` of a stored endorsement key. [`Error::Protocol`] when another
+    /// object is there. The Name the TPM reports is not returned.
+    ReadEk {
+        place: EkPlace,
+    },
+    /// `EvictControl`: keep a loaded RSA endorsement key at `place`, with an empty ownerAuth.
+    /// The TPM refuses it when anything is there, so this never removes a key.
+    StoreEk {
         key: ObjectHandle,
+        place: EkPlace,
+    },
+    /// `StartAuthSession` of an HMAC session salted to `key`, unbound, without
+    /// parameter encryption, SHA-256. `secret` is the contents of `encryptedSalt`:
+    /// the caller's public point ([`EK_POINT`]) or the salt under the RSA key. Its origin
+    /// and `nonce_caller` need real entropy.
+    StartSaltedSession {
+        key: EkHandle,
         nonce_caller: &'a [u8; DIGEST],
-        ephemeral: &'a EkPoint,
+        secret: &'a [u8],
     },
     /// [`Request::StartSaltedSession`] with XOR obfuscation of parameters
     /// (Part 1, 21.2; Part 3, 11.1), as an HMAC or as a policy session.
     StartKeyedSession {
-        key: ObjectHandle,
+        key: EkHandle,
         nonce_caller: &'a [u8; DIGEST],
-        ephemeral: &'a EkPoint,
+        secret: &'a [u8],
         policy: bool,
     },
     /// `PCR_Read` of two SHA-256 PCRs in one command (Part 3, 22.4), so that
@@ -677,13 +817,15 @@ pub(crate) enum Expectation {
     Counter,
     Session { nonce_len: u8 },
     Salted,
-    Endorsement,
+    Endorsement { kind: EkKind },
+    EndorsementStored,
     NullTicket,
     Data { size: u16 },
     Secret,
     Pcr { pcr: u8 },
     PcrPair { pcrs: [u8; 2] },
     NvIndexPresent { index: NvIndex },
+    Curve,
     PcrBank { pcr: u8, alg: u16 },
     PublicArea { index: NvIndex },
     Digest,
@@ -715,7 +857,7 @@ impl Command<'_> {
         Self { raw: true, ..self }
     }
     /// The checks of `decode` and `decode_*` without any output.
-    pub(crate) fn check(&self, response: &[u8]) -> Result<(), Error> {
+    pub fn check(&self, response: &[u8]) -> Result<(), Error> {
         check_raw(self.expect, self.sessions, response)
     }
     pub fn bytes(&self) -> &[u8] {
@@ -942,6 +1084,15 @@ const fn raw(expect: Expectation) -> bool {
             | Expectation::EaoCreated
     )
 }
+/// outPublic of a ReadPublic response, of any object.
+fn stored_public(body: &[u8]) -> Result<&[u8], Error> {
+    let mut r = Reader::new(body);
+    let public = r.tpm2b()?;
+    r.tpm2b()?;
+    r.tpm2b()?;
+    r.end()?;
+    Ok(public)
+}
 /// The checks of `decode_create`/`decode_unsealed` without any output.
 pub(crate) fn check_raw(expect: Expectation, sessions: Tail, bytes: &[u8]) -> Result<(), Error> {
     match expect {
@@ -950,6 +1101,8 @@ pub(crate) fn check_raw(expect: Expectation, sessions: Tail, bytes: &[u8]) -> Re
         Expectation::Random { count } => random(count, sessions, bytes).map(drop),
         Expectation::PakCreated => pak_created(sessions, bytes).map(drop),
         Expectation::EaoCreated => eao_created(sessions, bytes).map(drop),
+        // Somebody else's object may be in this place. That is no fault of the TPM.
+        Expectation::EndorsementStored => stored_public(envelope(sessions, bytes)?).map(drop),
         _ => validate(expect, sessions, bytes).map(drop),
     }
 }
@@ -982,6 +1135,14 @@ impl<'a> Reader<'a> {
         } else {
             Err(Error::Length)
         }
+    }
+}
+/// The contents of `encryptedSalt` for a point or an RSA key.
+fn check_salt(secret: &[u8]) -> Result<(), Error> {
+    if [EK_POINT, EK_MODULUS].contains(&secret.len()) {
+        Ok(())
+    } else {
+        Err(Error::Input)
     }
 }
 /// creationHash (`hash` bytes, by the nameAlg) and the creation ticket of `hierarchy`, whose
@@ -1322,15 +1483,27 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             (len, 0x171, Tail::None, Expectation::Empty, false)
         }
         Request::PolicyGetDigest { .. } => (14, 0x189, Tail::None, Expectation::Digest, false),
-        Request::CreateEk => (
-            41 + EK_HEAD.len() + 4,
+        Request::CreateEk { kind } => (
+            41 + kind.head().len() + kind.blank(),
             0x131,
             Tail::Password,
-            Expectation::Endorsement,
+            Expectation::Endorsement { kind: *kind },
             false,
         ),
-        Request::StartSaltedSession { .. } => (159, 0x176, Tail::None, Expectation::Salted, false),
-        Request::StartKeyedSession { policy, .. } => {
+        Request::ReadEk { .. } => (14, 0x173, Tail::None, Expectation::EndorsementStored, false),
+        Request::StoreEk { .. } => (35, 0x120, Tail::Password, Expectation::Empty, false),
+        Request::StartSaltedSession { secret, .. } => {
+            check_salt(secret)?;
+            (
+                59 + secret.len(),
+                0x176,
+                Tail::None,
+                Expectation::Salted,
+                false,
+            )
+        }
+        Request::StartKeyedSession { policy, secret, .. } => {
+            check_salt(secret)?;
             let expect = if *policy {
                 Expectation::Session {
                     nonce_len: DIGEST as u8,
@@ -1338,7 +1511,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             } else {
                 Expectation::Salted
             };
-            (161, 0x176, Tail::None, expect, false)
+            (61 + secret.len(), 0x176, Tail::None, expect, false)
         }
         Request::PcrReadPair { pcrs } => {
             check_pcr(pcrs[0])?;
@@ -1631,27 +1804,32 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
         Request::FlushContext { session } => w.u32(session.0),
         Request::FlushObject { handle } => w.u32(handle.0),
         Request::FlushSalted { session } => w.u32(session.0),
-        Request::CreateEk => {
+        Request::ReadEk { place } => w.u32(place.raw()),
+        Request::StoreEk { key, place } => {
+            w.u32(RH_OWNER);
+            w.u32(key.0);
+            w.auth(Password(&[]));
+            w.u32(place.raw());
+        }
+        Request::CreateEk { kind } => {
             w.u32(RH_ENDORSEMENT);
             w.auth(Password(&[]));
             w.put(&[0, 4, 0, 0, 0, 0]);
-            w.u16(EK_HEAD.len() as u16 + 4);
-            w.put(&EK_HEAD);
-            w.put(&[0; 4]);
+            w.u16((kind.head().len() + kind.blank()) as u16);
+            w.put(kind.head());
+            w.put(&[0; EK_MODULUS][..kind.blank()]);
             w.u16(0);
             w.u32(0);
         }
         Request::StartSaltedSession {
             key,
             nonce_caller,
-            ephemeral: (x, y),
+            secret,
         } => {
-            w.u32(key.0);
+            w.u32(key.raw());
             w.u32(RH_NULL);
             w.tpm2b(nonce_caller);
-            w.u16(4 + 2 * EK_COORDINATE as u16);
-            w.tpm2b(x);
-            w.tpm2b(y);
+            w.tpm2b(secret);
             w.put(&[SE_HMAC]);
             w.u16(ALG_NULL);
             w.u16(ALG_SHA256);
@@ -1659,15 +1837,13 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
         Request::StartKeyedSession {
             key,
             nonce_caller,
-            ephemeral: (x, y),
+            secret,
             policy,
         } => {
-            w.u32(key.0);
+            w.u32(key.raw());
             w.u32(RH_NULL);
             w.tpm2b(nonce_caller);
-            w.u16(4 + 2 * EK_COORDINATE as u16);
-            w.tpm2b(x);
-            w.tpm2b(y);
+            w.tpm2b(secret);
             w.put(&[if policy { SE_POLICY } else { SE_HMAC }]);
             w.u16(ALG_XOR);
             w.u16(ALG_SHA256);
@@ -1927,6 +2103,8 @@ pub enum Response {
     /// The digests in the order of the request.
     PcrPair([[u8; DIGEST]; 2]),
     NvIndexPresent(bool),
+    /// [`AuditedRead::P384`].
+    Curve(bool),
     NvPublic {
         index: NvIndex,
         attributes: u32,
@@ -1945,8 +2123,10 @@ pub enum Response {
     /// `CreateEk`; the Name the TPM reports is not returned.
     Endorsement {
         handle: ObjectHandle,
-        public: [u8; EK_PUBLIC],
+        public: EkPublic,
     },
+    /// `ReadEk`.
+    EndorsementStored(EkPublic),
     Data {
         len: u8,
         bytes: [u8; MAX_NV_DATA],
@@ -2026,7 +2206,7 @@ pub(crate) fn validate(
     }
     let handles = usize::from(matches!(
         expect,
-        Expectation::Object { .. } | Expectation::Endorsement
+        Expectation::Object { .. } | Expectation::Endorsement { .. }
     ));
     let body = envelope_at(sessions, handles, bytes)?;
     parameters(expect, bytes, body)
@@ -2107,25 +2287,26 @@ fn parameters(expect: Expectation, bytes: &[u8], body: &[u8]) -> Result<Response
             out.copy_from_slice(name);
             Ok(Response::Object { handle, name: out })
         }
-        Expectation::Endorsement => {
+        Expectation::Endorsement { kind } => {
             let handle = ObjectHandle::new(u32at(bytes, 10)).map_err(|_| Error::Protocol)?;
             let mut r = Reader::new(body);
-            let area = r.tpm2b()?;
-            if area.len() != EK_PUBLIC
-                || area[..70] != EK_HEAD
-                || u16at(area, 70) != EK_COORDINATE as u16
-                || u16at(area, 120) != EK_COORDINATE as u16
-            {
+            let public = EkPublic::new(r.tpm2b()?)?;
+            if public.kind != kind {
                 return Err(Error::Protocol);
             }
             r.tpm2b()?;
-            creation_tail(&mut r, EK_COORDINATE, RH_ENDORSEMENT)?;
+            let hash = match kind {
+                EkKind::P384 => EK_COORDINATE,
+                EkKind::P384Sha256 | EkKind::Rsa2048 => DIGEST,
+            };
+            creation_tail(&mut r, hash, RH_ENDORSEMENT)?;
             r.tpm2b()?;
             r.end()?;
-            let mut public = [0; EK_PUBLIC];
-            public.copy_from_slice(area);
             Ok(Response::Endorsement { handle, public })
         }
+        Expectation::EndorsementStored => Ok(Response::EndorsementStored(EkPublic::new(
+            stored_public(body)?,
+        )?)),
         Expectation::Salted => {
             if body.len() != 6 + DIGEST || u16at(body, 4) != DIGEST as u16 {
                 return Err(Error::Length);
@@ -2258,6 +2439,19 @@ fn parameters(expect: Expectation, bytes: &[u8], body: &[u8]) -> Result<Response
             digests[1].copy_from_slice(&body[22 + DIGEST..]);
             Ok(Response::PcrPair(digests))
         }
+        Expectation::Curve => {
+            // `TPM_CAP_ECC_CURVES` and at most the one curve that was asked for.
+            if body.len() < 9 || body[0] > 1 || u32at(body, 1) != 8 {
+                return Err(Error::Protocol);
+            }
+            match (u32at(body, 5), body.len()) {
+                // Nothing from P-384 on, so also nothing more.
+                (0, 9) if body[0] == 0 => Ok(Response::Curve(false)),
+                // The first curve from P-384 on.
+                (1, 11) if u16at(body, 9) >= 4 => Ok(Response::Curve(u16at(body, 9) == 4)),
+                _ => Err(Error::Protocol),
+            }
+        }
         Expectation::NvIndexPresent { index } => {
             if body.len() < 9 || body[0] > 1 || u32at(body, 1) != 1 {
                 return Err(Error::Protocol);
@@ -2336,6 +2530,8 @@ pub enum AuditedRead {
     /// `NV_Read` of 1..=64 bytes at offset 0 with `authHandle` = the index
     /// (AUTHREAD, empty authValue).
     Nv { index: NvIndex, size: u16 },
+    /// `GetCapability(TPM_CAP_ECC_CURVES)` for P-384 (Part 3, 30.2).
+    P384,
 }
 /// What the response HMAC covers, plus the HMAC itself. This codec has no
 /// crypto primitive, so the caller checks it. **Until then `parameters` are the
@@ -2375,18 +2571,20 @@ pub fn encode_audited<'a>(
             }
             (0x14e, index.0, 2, Expectation::Data { size })
         }
+        AuditedRead::P384 => (0x17a, 0, 0, Expectation::Curve),
     };
-    let mut parameters = [0; 10];
+    let mut parameters = [0; 12];
     let parameters: &[u8] = match read {
         AuditedRead::Pcr { pcr } => {
-            parameters = selection(pcr, ALG_SHA256);
-            &parameters
+            parameters[..10].copy_from_slice(&selection(pcr, ALG_SHA256));
+            &parameters[..10]
         }
         AuditedRead::NvPublic { .. } => &[],
         AuditedRead::Nv { size, .. } => {
             parameters[..2].copy_from_slice(&size.to_be_bytes());
             &parameters[..4]
         }
+        AuditedRead::P384 => &[0, 0, 0, 8, 0, 0, 0, 4, 0, 0, 0, 1],
     };
     let len = 10 + 4 * handles + 4 + 73 + parameters.len();
     if out.len() < len {

@@ -33,6 +33,14 @@ still installed first, because only this medium removes its registration.
    behaves like a computer without one. The build checks that the kernel holds no SATA driver, so a
    SATA disk is not written; the loader does read the partition table of every disk that the firmware
    offers. Against a second NVMe disk the installer itself protects: it refuses more than one path.
+   **USB is never started**, with or without a disk, in the installer and in the installed system. The
+   kernel takes the first USB controller from the firmware and stops it, and turns the access to memory
+   of every xHCI controller off and reads that back. Where one stays on, the NVMe disk stays closed.
+   Later the kernel watches only the controller that it took: when that one runs again, gets access to
+   memory or says that the firmware has it again, the disk closes. An older kind of USB controller is not changed. The IOMMU has no entry for any of them.
+   So only a keyboard outside USB works, such as one that is built into a laptop. Without one the
+   installer says so and waits, and the disk stays as it was. The code on the screen is U10, or the one that
+   says why the controller could not be taken over.
 6. **The notice** "Trial: unprotected, no own files" stands in the bar of every page, also at sign-in,
    recovery and in the installer. Where it does not fit it is "Trial: not safe".
 7. **Ending a trial is a rule of the loader of the medium** and no change of C6. It is offered on a
@@ -61,8 +69,9 @@ still installed first, because only this medium removes its registration.
   TPM clear is left, which needs an approval of its own. The same holds when another system set an
   owner password that nobody knows. So the firmware is not updated or reset during a trial.
 - The profile is removed when the first image with a real signature exists (item 5.6 of the limits).
-- A TPM without P-384 is refused until the RSA-2048 link key of
-  [#2399](https://github.com/BaryonOS/BaryonOS/issues/2399) is available.
+- A TPM without P-384 gets an RSA-2048 link key ([#2399](https://github.com/BaryonOS/BaryonOS/issues/2399)). The
+  TPM makes and keeps it at the first start of the medium, which can take minutes, also when nothing is
+  installed after it.
 - A physical TPM may ask to repeat a command (`YIELDED`, `TESTING`, `NV_RATE`, `RETRY`). The loader sends
   it again at most 100 times with 50 ms between them, and then stops. Host tests show the repeat and its
   limit; the virtual TPM never asks for it, so it was not seen in a started system.
@@ -84,9 +93,9 @@ nothing ([ADR-NVME-ANY-PLACE-20261231](ADR-NVME-ANY-PLACE-20261231.md)).
 
 ## A disk that is not empty (proposal, for the project owner)
 
-The installer refuses a disk with anything on it, and that stays. The images of this project get no function
-that empties a disk: such a function would be one wrong choice away from the loss of somebody's files, and
-the refusal is the last protection when a wrong disk is chosen.
+The installer refuses a disk with anything on it, and that stays. A trial image gets no function that empties
+a disk or removes a partition; issue #2460 decides that for other images. Such a function would be one wrong
+choice away from the loss of somebody's files, and the refusal is the last protection when a wrong disk is chosen.
 
 | Question | Proposal |
 | --- | --- |

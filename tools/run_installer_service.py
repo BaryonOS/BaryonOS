@@ -54,8 +54,8 @@ import run_window_session_net as net
 FEATURE = "native-window-session-net"
 SIZE = 256 * 1024 * 1024
 NAME = "BARYON-TEST-EMPTY"
-# Choose a drive, the first drive, then Install, which needs a second on the screen.
-KEYS = ("ret", "tab", "ret", "tab", "ret")
+# Choose is focused; Accept, the first drive, then Install. Accept and Install need a second on the screen.
+KEYS = ("ret", "tab", "tab", "ret", "tab", "ret", "tab", "ret")
 # The end of an installation only offers to shut down, because the medium is still there.
 SHUT_DOWN = ("tab", "ret")
 OFF = b"POWER:S5:WRITE"
@@ -128,6 +128,12 @@ class Undecided(Person):
     """The plan is on the screen, and nobody presses Install."""
 
     choice = KEYS[:-1]
+
+
+class Decline(Person):
+    """The first page of the licence, and there the control that declines and shuts down."""
+
+    choice = ("ret", "tab", "tab", "tab", "ret")
 
 
 class LeavesPlan(Person):
@@ -365,8 +371,8 @@ def target_device(target: str, with_medium: bool) -> list[str]:
     if target == "virtio":
         device = "virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8"
     elif target in ("nvme", "nvme-bridge"):
-        # Not the slot of the virtio disk, and once with the numbers of another maker.
-        place = "addr=0x7,use-intel-id=on"
+        # Not the slot of the virtio disk or the network card, and once with the numbers of another maker.
+        place = "addr=0x8,use-intel-id=on"
         if target == "nvme-bridge":
             args += ["-device", "pcie-root-port,id=bridge,addr=0xc,chassis=1"]
             place = "bus=bridge"
@@ -1240,6 +1246,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
                  "undecided": undecided,
                  "leaves-plan": partial(leaves, "leaves-plan", LeavesPlan),
                  "leaves-chosen": partial(leaves, "leaves-chosen", LeavesChosen),
+                 "decline": partial(leaves, "decline", Decline),
                  "medium-usb": partial(other_bus, "usb"), "medium-nvme": partial(other_bus, "nvme"),
                  "content": content, "no-token": partial(early, "no-token", 2, random=False),
                  "changed-firmware": partial(early, "changed-firmware", 6, bus="usb"),
@@ -1252,7 +1259,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         cuts = [pool.submit(power, *moment) for moment in taken]
         report.update({name: job.result() for name, job in jobs.items()})
         if night is None:
-            for name in ("leaves-plan", "leaves-chosen"):
+            for name in ("leaves-plan", "leaves-chosen", "decline"):
                 if report[name]["kept"] != report["undecided"]["kept"]:
                     raise ValueError(f"{name}: leaving changed the firmware variables or the TPM")
             # Undecided stands on Install. The other left from that very page.

@@ -58,7 +58,8 @@ class DriveInspection(unittest.TestCase):
 
                 machine.control.command.side_effect = dump
                 machine.until.side_effect = until
-                with patch("run_vm_fr_install.panel_hash", side_effect=[PLAN_HD, PLAN_HD, DRIVES_HD, PLAN_HD, PLAN_HD]):
+                with patch("run_vm_fr_install.install.press"), \
+                        patch("run_vm_fr_install.panel_hash", side_effect=[PLAN_HD, PLAN_HD, DRIVES_HD, PLAN_HD, PLAN_HD]):
                     if restored:
                         inspect_drives(machine, Path(tmp), full_hd=True)
                         self.assertEqual((Path(tmp) / "back.ppm").read_bytes(), b"plan")
