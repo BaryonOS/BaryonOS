@@ -384,7 +384,7 @@ impl App {
         let before = (self.phase, self.length, self.theme);
         let mut action = Action::None;
         match event {
-            Event::PointerLeave => {}
+            Event::PointerLeave | Event::Documents { .. } => {}
             Event::Appearance { high_contrast } => {
                 self.theme = OrbitalTheme::from_appearance(high_contrast, light)
             }

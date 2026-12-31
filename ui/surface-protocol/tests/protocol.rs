@@ -1520,3 +1520,112 @@ fn cursor_never_fixes_the_epoch_version() {
     v2[4..6].copy_from_slice(&BATCH_VERSION.to_le_bytes());
     assert!(matches!(receiver.accept(7, 1, &v2), Ok(Action::Staged)));
 }
+
+fn documents(request: u64, list: u64, count: u32, body: &[u8]) -> Vec<u8> {
+    let header = Header {
+        arg0: count,
+        arg1: body.len() as u32,
+        ..h(Operation::Documents, request, list, 0)
+    };
+    [header.encode().as_slice(), body].concat()
+}
+
+#[test]
+fn a_list_of_documents_is_whole_and_plain_or_refused() {
+    let mut receiver = Receiver::new(7, geometry(), 100).unwrap();
+    let two = documents(1, 9, 2, b"\x01a\x04\xf0\x9f\x8c\x8d");
+    // Only a receiver that is made for it knows the message.
+    assert!(matches!(receiver.accept(7, 1, &two), Err(Error::Malformed)));
+    receiver.enable_documents();
+    assert!(matches!(receiver.accept(8, 1, &two), Err(Error::Access)));
+    match receiver.accept(7, 1, &two) {
+        Ok(Action::Documents(9, names, _)) => {
+            assert!(names.names().eq(["a", "\u{1f30d}"]));
+        }
+        _ => panic!("a good list was refused"),
+    }
+    assert!(matches!(receiver.accept(7, 1, &two), Err(Error::Replay)));
+    match receiver.accept(7, 1, &documents(2, 9, 0, &[])) {
+        Ok(Action::Documents(9, names, _)) => assert_eq!(names, Documents::EMPTY),
+        _ => panic!("an empty list was refused"),
+    }
+    let long = [&[33][..], &[b'n'; 33]].concat();
+    let seven = b"\x01a".repeat(7);
+    for (count, body) in [
+        (1, &b""[..]),
+        (0, b"\x01a"),
+        (2, b"\x01a"),
+        (1, b"\x02a"),
+        (1, b"\x01ab"),
+        (1, b"\x00"),
+        (1, b"\x01\xff"),
+        (1, b"\x02a\n"),
+        (1, b"\x02\xc2\x85"),
+        // Text direction and lines: U+061C, U+200E, U+200F, U+2028, U+2029, U+202E, U+2066.
+        (1, b"\x03a\xd8\x9c"),
+        (1, b"\x04a\xe2\x80\x8e"),
+        (1, b"\x04a\xe2\x80\x8f"),
+        (1, b"\x04a\xe2\x80\xa8"),
+        (1, b"\x04a\xe2\x80\xa9"),
+        (1, b"\x04a\xe2\x80\xae"),
+        (1, b"\x04a\xe2\x81\xa6"),
+        (1, &long),
+        (6, &seven),
+        (7, &seven),
+    ] {
+        let refused = receiver.accept(7, 1, &documents(3, 9, count, body));
+        assert!(matches!(refused, Err(Error::Malformed)), "{count} {body:?}");
+    }
+    // No list has number 0.
+    let none = receiver.accept(7, 1, &documents(3, 0, 0, &[]));
+    assert!(matches!(none, Err(Error::Malformed)));
+}
+
+#[test]
+fn six_whole_names_fit_and_a_seventh_does_not() {
+    let mut names = Documents::EMPTY;
+    let longest = "n".repeat(MAX_DOCUMENT_NAME);
+    assert!(!names.push("") && !names.push("a\tb") && !names.push(&"n".repeat(33)));
+    assert!((0..MAX_DOCUMENTS).all(|_| names.push(&longest)));
+    assert!(!names.push("a"));
+    assert_eq!(names.names().count(), MAX_DOCUMENTS);
+}
+
+#[test]
+fn what_became_of_a_document_names_its_list_and_line() {
+    let mut receiver = Receiver::new(7, geometry(), 100).unwrap();
+    receiver.enable_documents();
+    let message = |request, line, result| Header {
+        arg0: result,
+        ..h(Operation::DocumentOpened, request, 9, line)
+    };
+    for (request, line, result, opened) in [
+        (1, 1, 0, Opened::Opened),
+        (2, 6, 1, Opened::Refused),
+        (3, 3, 2, Opened::Gone),
+    ] {
+        match receiver.accept(7, 1, &message(request, line, result).encode()) {
+            Ok(Action::DocumentOpened(9, at, found, _)) => {
+                assert_eq!((at as u64, found), (line, opened));
+            }
+            _ => panic!("{line} {result}"),
+        }
+    }
+    for (line, result) in [(0, 0), (7, 0), (1, 3)] {
+        let refused = receiver.accept(7, 1, &message(4, line, result).encode());
+        assert!(matches!(refused, Err(Error::Malformed)), "{line} {result}");
+    }
+}
+
+#[test]
+fn a_list_between_the_parts_of_a_tile_waits_and_harms_nothing() {
+    let g = geometry();
+    let mut receiver = Receiver::new(7, g, 100).unwrap();
+    receiver.enable_documents();
+    receiver.accept(7, 1, &begin(g, 1, 1, 0)).unwrap();
+    let list = documents(2, 9, 0, &[]);
+    assert!(matches!(receiver.accept(7, 1, &list), Err(Error::Busy)));
+    assert!(receiver.reject(7, &list, Error::Busy).is_none());
+    let part = chunk(1, 1, 0, 0, &[0; CHUNK]);
+    assert!(matches!(receiver.accept(7, 1, &part), Ok(Action::Staged)));
+}

@@ -611,6 +611,7 @@ impl App {
         );
         match event {
             Event::PointerLeave => self.pointer = None,
+            Event::Documents { .. } => {}
             Event::Appearance { high_contrast } => {
                 self.theme = OrbitalTheme::from_appearance(high_contrast, light)
             }

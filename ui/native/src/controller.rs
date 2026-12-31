@@ -4432,7 +4432,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         match envelope.event {
             Event::PointerLeave => self.cancel_pointer(),
-            Event::Appearance { .. } => Ok(()),
+            Event::Appearance { .. } | Event::Documents { .. } => Ok(()),
             #[cfg(not(target_os = "none"))]
             event if self.desktop_overlay() => {
                 self.dismiss_document_menu();
