@@ -51,7 +51,7 @@ pub(super) fn finished(fw: &Firmware, registered: &Variable<Registered>) {
         Variable::Bad => stop(b"BAD_RECORD", b"The record of this trial cannot be read.\r\n"),
     }
     match tpm_probe::Tpm::present(fw) {
-        Ok(Some(tpm)) => match tpm_probe::prove(fw, tpm.protocol(), &BOUND) {
+        Ok(Some(tpm)) => match tpm_probe::prove(fw, tpm.protocol(), &BOUND, false) {
             Ok(_) => {}
             Err(reason) => unproven(reason),
         },
@@ -68,7 +68,7 @@ pub(super) fn medium(fw: &Firmware) {
         return;
     };
     let name = tpm.endorsement().unwrap_or_else(|reason| unproven(reason));
-    if let Err(reason) = tpm_probe::prove(fw, tpm.protocol(), &name) {
+    if let Err(reason) = tpm_probe::prove(fw, tpm.protocol(), &name, true) {
         unproven(reason);
     }
     let proven = Some(name);

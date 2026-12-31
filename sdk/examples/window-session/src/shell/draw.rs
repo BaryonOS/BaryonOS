@@ -235,15 +235,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings_view(),
                 (self.focus == 0).then_some(self.caret),
             );
-            if !self.notice().is_empty() {
-                c.text(
-                    p.x + 28 * s,
-                    p.y + p.height as i32 - 22 * s,
-                    self.notice(),
-                    small,
-                    settings::colors(self.settings.theme()).text,
-                );
-            }
+            let colors = settings::colors(self.settings.theme());
+            self.draw_notice(c, p, scale, colors.text, Some(colors.panel));
             return;
         }
         if self.sign_in_form() {
@@ -378,7 +371,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 p.width - 24 * scale,
                 body.height(),
             );
-            self.draw_text(c, at, self.detail(), scale, pal.muted);
+            let ink = if self.says_above() {
+                k.danger
+            } else {
+                pal.muted
+            };
+            self.draw_text(c, at, self.detail(), scale, ink);
         } else {
             c.rounded_rect(p, 12 * scale, pal.surface);
             let (top, _, down) = self.panel_rows(p, scale);
@@ -405,7 +403,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 body.height(),
             );
             if !compact {
-                self.draw_text(c, at, self.detail(), scale, pal.muted);
+                let ink = if self.says_above() {
+                    k.danger
+                } else {
+                    pal.muted
+                };
+                self.draw_text(c, at, self.detail(), scale, ink);
             }
             for (n, label) in self.lines().iter().enumerate() {
                 self.draw_text(c, self.line_bounds(n, p, scale), label, scale, pal.text);
@@ -1061,6 +1064,23 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             UI.sign_in_warning()
         }
     }
+    /// The notice at the bottom of the panel. It can lie over a line or a row of the page, so it covers that.
+    fn draw_notice(&self, c: &mut Canvas<'_>, p: Rect, scale: u32, ink: u32, ground: Option<u32>) {
+        if self.notice().is_empty() {
+            return;
+        }
+        let at = self.notice_bounds(p, scale);
+        let font = self.font(Size::Small, Weight::Regular, scale);
+        let step = (settings::line_height(font, scale) * scale) as i32;
+        for (row, line) in settings::wrap(self.notice(), font, at.width).enumerate() {
+            let y = at.y + row as i32 * step;
+            let under = Rect::new(at.x, y, font.measure(line), font.height());
+            if let Some(ground) = ground {
+                c.fill_rect(under, ground);
+            }
+            c.text(at.x, y, line, font, ink);
+        }
+    }
     pub(super) fn draw_footer(
         &self,
         c: &mut Canvas<'_>,
@@ -1072,9 +1092,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let s = scale as i32;
         let pal = k.palette;
         let small = self.font(Size::Small, Weight::Regular, scale);
-        if !self.notice().is_empty() && !self.sign_in_form() {
-            let at = self.notice_bounds(p, scale);
-            c.text(at.x, at.y, self.notice(), small, k.danger);
+        if !self.sign_in_form() && !self.says_above() {
+            self.draw_notice(
+                c,
+                p,
+                scale,
+                k.danger,
+                (!self.entry_page()).then_some(pal.surface),
+            );
         }
         // The line is about signing in, which the recovery copy does not offer.
         if self.authenticated_session()

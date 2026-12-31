@@ -15,6 +15,7 @@ An installation changes a disk, the TPM and the UEFI variables. A person, or thi
 5. The bar at the top of the desktop says in every state that nothing is kept after the computer is turned off. The entry page and the name of the desktop for assistive technology say it too. Files and Spreadsheets say "Kept until you turn off" where the installed system says "Saved to this device".
 
 6. After a failure this start stays stopped, with the reason on the screen. It does not restart by itself: a restart would hide the reason and can start the system that is installed in the computer.
+7. A second profile, `native-window-session-try-keyboard`, is the same start with USB kept off as in a trial installation (`ADR-TRIAL-IMAGE-20261231`, item 5). It answers one question before such an installation: does the keyboard of this computer work without USB? Without such a keyboard the screen says so with the code U10, or with the one that says why the controller could not be taken over. Its image has its own name, so the two are not confused.
 
 ## Evidence
 
@@ -23,6 +24,8 @@ An installation changes a disk, the TPM and the UEFI variables. A person, or thi
 - every disk with its copy from before the start, and the request counters of QEMU: no write, flush or discard on any disk and no read on an internal one;
 - the records, indexes and persistent keys of the TPM;
 - the UEFI variables with those that the firmware alone leaves. Firmware writes a counter and its device list at each start, whatever the drive holds.
+
+With `--usb-off` it tries the second profile: a keyboard outside USB types and saves the document, a start with only a USB keyboard shows U10, and the trace of QEMU shows no start of the USB controller after that of the firmware. This runs by hand; no workflow runs it.
 
 A second start does not know the document. The ordinary product image on the same computer does change the virtio disk, so the comparison can fail.
 
