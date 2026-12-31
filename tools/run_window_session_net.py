@@ -1513,10 +1513,17 @@ class StartHangInput(RelinkFault):
                     trace=list(self.qmp.trace) if self.qmp is not None else [])
 
 
-def press_drawn(qmp, directory: Path, key: str) -> None:
+def changed_rows(before: bytes, after: bytes) -> list[int]:
+    """The first and last row in which two PPM pictures of one size differ."""
+    width = 3 * int(before.split(maxsplit=2)[1])
+    rows = [at // width for at in range(0, len(after), width) if before[at:at + width] != after[at:at + width]]
+    return [rows[0], rows[-1]]
+
+
+def press_drawn(qmp, directory: Path, key: str) -> list[int]:
     """One key, then wait until the screen changed and stood still. The input service holds 16 events
     and drops all of them when more wait, so a run of keys must not get ahead of a slow guest.
-    `qmp` ends the wait at the deadline of the case."""
+    `qmp` ends the wait at the deadline of the case. Returns the rows that changed."""
     def screen() -> bytes:
         if qmp.command("screendump", {"filename": "key.ppm"}) != {}:
             raise RuntimeError("failed key screenshot")
@@ -1531,7 +1538,7 @@ def press_drawn(qmp, directory: Path, key: str) -> None:
             time.sleep(0.2)
             now = screen()
             if now == last != before:
-                return
+                return changed_rows(before, now)
             last = now
     except TimeoutError as error:
         seen = b" ".join(FAILURE.findall(serial_head(directory / "serial.txt"))).decode()
@@ -1551,9 +1558,9 @@ class SettingsInput(RelinkFault):
         if self.actions or shown is None:
             return
         self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
-        for key in run_settings.MOTION_KEYS:
-            press_drawn(self.qmp, self.run_dir, key)
-        self.actions.append(dict(keys=list(run_settings.MOTION_KEYS),
+        # The rows tell after which key the pages went another way than usual.
+        rows = [press_drawn(self.qmp, self.run_dir, key) for key in run_settings.MOTION_KEYS]
+        self.actions.append(dict(keys=list(run_settings.MOTION_KEYS), changed_rows=rows,
                                  completed_s=round(time.monotonic() - self.started, 3)))
 
     def evidence(self):

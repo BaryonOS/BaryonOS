@@ -77,6 +77,20 @@ def desktop(serial: bytes, after: bytes = b"") -> list[int]:
     return shown
 
 
+def verdict(serial: bytes, wanted: dict, feature: str) -> tuple[bool, str | None]:
+    """Whether the start did what it had to, with every reason why not."""
+    healthy, error = net.evaluate_product("no-nic", serial, feature=feature)
+    got = outcome(serial)
+    reasons = [error] if error else []
+    if got != wanted:
+        reasons.append(f"{got}, expected {wanted}")
+    try:
+        desktop(serial, ENDED if feature == FAULT else b"")
+    except ValueError as missing:
+        reasons.append(str(missing))
+    return healthy and not reasons, "; ".join(reasons) or None
+
+
 class InputAfterFault(net.SettingsInput):
     """Change Motion over QMP once the service has ended."""
 
@@ -252,14 +266,7 @@ def main() -> int:
             command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
 
         def check(_case, serial, _evidence):
-            healthy, error = net.evaluate_product("no-nic", serial, feature=feature)
-            got = outcome(serial)
-            if healthy and got == wanted:
-                try:
-                    desktop(serial, ENDED if hook else b"")
-                except ValueError as missing:
-                    return False, str(missing)
-            return healthy and got == wanted, error or (None if got == wanted else f"{got}, expected {wanted}")
+            return verdict(serial, wanted, feature)
 
         run = net.stopped_boot("projects", command, directory, env, args.timeout, check, hook=hook)
         passed, error = check(None, run["serial"], None)
@@ -269,7 +276,7 @@ def main() -> int:
         used = None if feature == FAULT else stack_use(run["serial"])
         after = private_path(directory / "volume.img", regular=True).read_bytes()
         report["starts"][name] = dict(passed=passed and not error, error=error, outcome=outcome(run["serial"]), stack_bytes=used,
-                                      disk_before=hashlib.sha256(image).hexdigest(),
+                                      input=(run["evidence"] or {}).get("actions"), disk_before=hashlib.sha256(image).hexdigest(),
                                       disk_after=hashlib.sha256(after).hexdigest(), duration_s=run["duration_s"])
         print(f"{name}: {error or 'passed'}", flush=True)
         if error:

@@ -3,6 +3,7 @@ from pathlib import Path
 import struct
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import run_window_projects as gate
@@ -61,6 +62,15 @@ class WindowProjects(unittest.TestCase):
         for lines, after in (((shown,), b""), ((ready, ("SETTINGS:SHOWN", 0)), b""), ((ready, shown, ended), gate.ENDED)):
             with self.assertRaisesRegex(ValueError, "no running desktop"):
                 gate.desktop(serial(*lines), after)
+
+    def test_a_failure_names_every_reason(self):
+        with patch.object(gate.net, "evaluate_product", return_value=(True, None)):
+            passed, error = gate.verdict(b"", gate.FAULTED, gate.FAULT)
+        self.assertFalse(passed)
+        self.assertRegex(error, "expected {.*; no running desktop")
+        with patch.object(gate.net, "evaluate_product", return_value=(True, None)), \
+                patch.object(gate, "desktop"), patch.object(gate, "outcome", return_value=gate.FAULTED):
+            self.assertEqual(gate.verdict(b"", gate.FAULTED, gate.FAULT), (True, None))
 
 
 if __name__ == "__main__":

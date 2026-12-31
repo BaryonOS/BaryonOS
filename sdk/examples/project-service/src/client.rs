@@ -31,16 +31,12 @@ impl Link for Service {
         if !send(self.send, &Outgoing::new(TAG, frame).ok()?) {
             return None;
         }
-        // At most 60 seconds: the first reply also waits for init and the keys.
-        for _ in 0..6 {
-            if wait(&[WaitCondition::receive(self.receive)], 1000) {
-                let reply = receive(self.receive)?;
-                let genuine =
-                    reply.sender() == self.pid && reply.tag() == TAG && reply.cap_count() == 0;
-                return genuine.then(|| reply.payload().to_vec());
-            }
-        }
-        None
+        // Without a limit of its own: the gate stops the computer at its deadline. A client that
+        // gives up earlier fails a slow start in which the desktop still worked.
+        while !wait(&[WaitCondition::receive(self.receive)], 1000) {}
+        let reply = receive(self.receive)?;
+        let genuine = reply.sender() == self.pid && reply.tag() == TAG && reply.cap_count() == 0;
+        genuine.then(|| reply.payload().to_vec())
     }
     fn report(&mut self, word: u64, value: u64) {
         support::put(word, value);
