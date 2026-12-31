@@ -113,36 +113,57 @@ fn only_exit_code_zero_is_a_clean_end() {
 #[test]
 fn stop_asks_live_apps_in_order_and_skips_ended_ones() {
     // Both live: app 0 first, app 1 only after app 0 is done.
-    assert_eq!(next_stop(0, 0, 2, 0, 0), Stop::Ask(0));
-    assert_eq!(next_stop(0, 1, 2, 0, 0), Stop::Wait);
-    assert_eq!(next_stop(1, 1, 2, 0, 0), Stop::Ask(1));
-    assert_eq!(next_stop(1, 3, 2, 0, 0), Stop::Wait);
-    assert_eq!(next_stop(3, 3, 2, 0, 0), Stop::Done);
+    assert_eq!(next_stop(0, 0, Some(true), 2, 0, 0), Stop::Ask(0));
+    assert_eq!(next_stop(0, 1, Some(true), 2, 0, 0), Stop::Wait);
+    assert_eq!(next_stop(1, 1, Some(true), 2, 0, 0), Stop::Ask(1));
+    assert_eq!(next_stop(1, 3, Some(true), 2, 0, 0), Stop::Wait);
+    assert_eq!(next_stop(3, 3, Some(true), 2, 0, 0), Stop::Done);
     // App 0 ended before the stop: app 1 is asked at once.
-    assert_eq!(next_stop(1, 0, 2, 0, 0), Stop::Ask(1));
+    assert_eq!(next_stop(1, 0, Some(true), 2, 0, 0), Stop::Ask(1));
     // Both ended: nothing to wait for.
-    assert_eq!(next_stop(3, 0, 2, 0, 0), Stop::Done);
+    assert_eq!(next_stop(3, 0, Some(true), 2, 0, 0), Stop::Done);
 }
 
 #[test]
 fn an_app_with_a_document_is_asked_before_files() {
     // Sheets, place 3, refuses while Files still runs.
-    assert_eq!(next_stop(0, 0, 5, 1 << 3, 0), Stop::Ask(3));
-    assert_eq!(next_stop(0, 1 << 3, 5, 1 << 3, 0), Stop::Wait);
+    assert_eq!(next_stop(0, 0, Some(true), 5, 1 << 3, 0), Stop::Ask(3));
+    assert_eq!(next_stop(0, 1 << 3, Some(true), 5, 1 << 3, 0), Stop::Wait);
     // It ended: Files is next, and then the others in order.
-    assert_eq!(next_stop(1 << 3, 1 << 3, 5, 1 << 3, 0), Stop::Ask(0));
-    assert_eq!(next_stop(0b1001, 0b1001, 5, 1 << 3, 0), Stop::Ask(1));
-    assert_eq!(next_stop(0b11111, 0b11111, 5, 1 << 3, 0), Stop::Done);
+    assert_eq!(
+        next_stop(1 << 3, 1 << 3, Some(true), 5, 1 << 3, 0),
+        Stop::Ask(0)
+    );
+    assert_eq!(
+        next_stop(0b1001, 0b1001, Some(true), 5, 1 << 3, 0),
+        Stop::Ask(1)
+    );
+    assert_eq!(
+        next_stop(0b11111, 0b11111, Some(true), 5, 1 << 3, 0),
+        Stop::Done
+    );
+}
+
+#[test]
+fn no_app_ends_before_files_has_nothing_to_ask() {
+    let sheets = 1 << 3;
+    assert_eq!(next_stop(0, 0, None, 5, sheets, 900), Stop::Check);
+    assert_eq!(next_stop(0, 0, Some(false), 5, sheets, 199), Stop::Wait);
+    assert_eq!(next_stop(0, 0, Some(false), 5, sheets, 200), Stop::Refuse);
+    assert_eq!(next_stop(0, 0, Some(true), 5, sheets, 900), Stop::Ask(3));
+    // Without Files nobody can be asked, also when it ended meanwhile.
+    assert_eq!(next_stop(1, 0, None, 5, sheets, 900), Stop::Ask(3));
+    assert_eq!(next_stop(1, 0, Some(false), 5, sheets, 900), Stop::Ask(3));
 }
 
 #[test]
 fn a_silent_or_late_exit_cannot_complete_an_expired_stop() {
-    assert_eq!(next_stop(0, 1, 2, 0, 199), Stop::Wait);
-    assert_eq!(next_stop(0, 1, 2, 0, 200), Stop::Refuse);
-    assert_eq!(next_stop(1, 1, 2, 0, 200), Stop::Refuse);
-    assert_eq!(next_stop(3, 3, 2, 0, 201), Stop::Refuse);
-    assert_eq!(next_stop(1, 0, 2, 0, 0), Stop::Ask(1));
-    assert_eq!(next_stop(3, 2, 2, 0, 199), Stop::Done);
+    assert_eq!(next_stop(0, 1, Some(true), 2, 0, 199), Stop::Wait);
+    assert_eq!(next_stop(0, 1, Some(true), 2, 0, 200), Stop::Refuse);
+    assert_eq!(next_stop(1, 1, Some(true), 2, 0, 200), Stop::Refuse);
+    assert_eq!(next_stop(3, 3, Some(true), 2, 0, 201), Stop::Refuse);
+    assert_eq!(next_stop(1, 0, Some(true), 2, 0, 0), Stop::Ask(1));
+    assert_eq!(next_stop(3, 2, Some(true), 2, 0, 199), Stop::Done);
 }
 
 #[test]
@@ -292,15 +313,15 @@ fn an_old_answer_to_a_stop_never_reaches_a_later_one() {
     let mut refusal = Refusal::default();
     assert!(sent(&mut refusal, true).is_empty());
     // Files asks about unsaved text. The queue is full, so the answer stays owed.
-    assert_eq!(next_stop(0, 0, 2, 0, 0), Stop::Ask(0));
+    assert_eq!(next_stop(0, 0, Some(true), 2, 0, 0), Stop::Ask(0));
     refusal.declined();
     assert_eq!(sent(&mut refusal, false), [STOP_REFUSED, 1]);
     // The person asks again and now both apps end.
     refusal.clear();
     assert!(sent(&mut refusal, true).is_empty());
-    assert_eq!(next_stop(0, 0, 2, 0, 0), Stop::Ask(0));
-    assert_eq!(next_stop(1, 1, 2, 0, 0), Stop::Ask(1));
-    assert_eq!(next_stop(3, 3, 2, 0, 0), Stop::Done);
+    assert_eq!(next_stop(0, 0, Some(true), 2, 0, 0), Stop::Ask(0));
+    assert_eq!(next_stop(1, 1, Some(true), 2, 0, 0), Stop::Ask(1));
+    assert_eq!(next_stop(3, 3, Some(true), 2, 0, 0), Stop::Done);
     assert!(sent(&mut refusal, true).is_empty());
     // An answer goes once, and the last one counts.
     refusal.declined();
@@ -318,7 +339,7 @@ fn a_delayed_app_ignores_only_the_stop_that_init_refused() {
     assert_eq!(request, [5, 8, 7, 6, 5, 4, 3, 2, 1]);
     let first = stop::sent(&request[1..]).unwrap();
     let now = sent + CONTROL_TICKS;
-    assert_eq!(next_stop(0, 1, 1, 0, now - first), Stop::Refuse);
+    assert_eq!(next_stop(0, 1, Some(true), 1, 0, now - first), Stop::Refuse);
     assert!(!stop::current(first, now));
     assert!(stop::current(first, now - 1));
     let retry = stop_request(now - 1);

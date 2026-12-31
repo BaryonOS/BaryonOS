@@ -7,6 +7,7 @@ mod font;
 pub use font::glyph;
 mod input;
 mod keyboard;
+mod layout;
 mod mouse;
 mod routing;
 pub mod semantics;
@@ -16,6 +17,7 @@ pub use keyboard::{
     accented, us_accent, us_character, KeyAction, KeyboardError, KeyboardEvent, KeyboardModifiers,
     PhysicalKey, Set1Keyboard,
 };
+pub use layout::{Accent, Layout, LAYOUTS};
 pub use mouse::{Cursor, MouseButtons, MouseError, MouseEvent, Ps2Mouse};
 pub use routing::{FocusError, FocusOwner, FocusToken, InputRouter, Routed};
 

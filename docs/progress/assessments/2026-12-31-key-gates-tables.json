@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "4d318d16705bd532239b12565738fae2126c23d3",
+  "branch": "claude/project-thread-7eyi5o",
+  "task": "Repair the page count of the key gates after its second failure",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The first use of another 2 MiB of memory takes one page for a permanent kernel page table, and window-key-gates counted it as lost. The count now adds those tables, as the other kernel tests do, and stays exact. A forced trial shows the same difference as the failed job, passes with the repair, and still fails when one page is really lost. A TEST image, no product change.",
+  "assessment_basis": "parent_commit"
+}

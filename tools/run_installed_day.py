@@ -2,8 +2,9 @@
 """One day of use on the installed system, after `run_installer_service.py --account`.
 
 Works on a copy of the installed disk with its firmware and disposable TEST TPM.
-First start: sign in, add to a document, see its versions, enlarge the text, lock with
-Search, unlock and shut down. Second start: the document and the text size are still there
+First start: with unsaved text one request to shut down asks a question; after Save the
+computer goes off and the text is stored. Second start: sign in, add to a document, see its versions, enlarge the text, lock with
+Search, unlock and shut down. Third start: the document and the text size are still there
 and the disk does not change. Keyboard only. A QEMU trial with a TEST account, no hardware evidence."""
 from __future__ import annotations
 
@@ -21,8 +22,8 @@ from run_session_stop import desktop_open
 layouts = installer.layouts
 LOCKED = b"SYSTEM:LOCK:LOCKED"
 SHOWN = re.compile(rb"^WINDOW:SETTINGS:SHOWN:(\d{20})\r?$", re.M)
-FILES, EDITOR, VERSIONS = 1, 2, 6  # Screens of the Files advisory.
-OLD, NEW = b"baryonx", b"baryonx day"
+FILES, EDITOR, QUESTION, VERSIONS = 1, 2, 3, 6  # Screens of the Files advisory.
+FIRST, OLD, NEW = b"baryonx", b"baryonx off", b"baryonx off day"
 
 
 def shown(raw: bytes) -> list[int]:
@@ -145,6 +146,26 @@ class Day:
         if layouts.cold.product_acks(machine.kernel(), final=True) != acks:
             raise ValueError("unexpected save acknowledgements")
         machine.keys("f10")
+        self.off()
+
+    def answer(self) -> None:
+        self.open_document()
+        self.machine.keys("end")
+        self.type(OLD[len(FIRST):].decode())
+        self.machine.pause(3)  # Files also keeps the unsaved text on the disk.
+        self.machine.keys("f10")
+        self.screen(QUESTION)
+        self.machine.keys("esc")
+        self.screen(EDITOR)
+        self.machine.keys("f10")
+        self.screen(QUESTION)
+        for key in ("tab", "tab", "ret"):
+            self.machine.keys(key)
+        self.done("save when the question comes")
+        self.off()
+
+    def off(self) -> None:
+        machine = self.machine
         machine.until(lambda: b"POWER:S5:WRITE" in machine.kernel() or b":FAIL" in machine.kernel())
         machine.pause(1)
         raw = machine.lines()
@@ -172,6 +193,12 @@ def run(source: Path, directory: Path, report: dict, env: dict, qemu: str, timeo
         return layouts.started(directory, number, (), qemu, timeout, devices=devices, base_env=env)
 
     with installer.run_tpm.backend({}, state, base_env=env), start(1) as machine:
+        Day(machine, report["stop_start"]).answer()
+    previous = json.loads((source / "document.json").read_text())
+    previous = layouts.stored(disk, data, outside, previous, OLD)
+    report["stop_start"].append("check the disk")
+
+    with installer.run_tpm.backend({}, state, base_env=env), start(2) as machine:
         day = Day(machine, report["first_start"])
         day.add()
         day.versions()
@@ -184,12 +211,11 @@ def run(source: Path, directory: Path, report: dict, env: dict, qemu: str, timeo
         day.shut_down(saves=1)
     # Text, retained versions and every byte outside the volume. The two private settings
     # records may change, so they are not part of the comparison.
-    previous = json.loads((source / "document.json").read_text())
     layouts.stored(disk, data, outside, previous, NEW)
     report["first_start"].append("check the disk")
 
     held = installer.install_disk.digest(disk)
-    with installer.run_tpm.backend({}, state, base_env=env), start(2) as machine:
+    with installer.run_tpm.backend({}, state, base_env=env), start(3) as machine:
         day = Day(machine, report["second_start"])
         if text_size(machine.kernel()) != 200:
             raise ValueError("the text size was not kept")
@@ -205,7 +231,7 @@ def run(source: Path, directory: Path, report: dict, env: dict, qemu: str, timeo
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--timeout", type=int, default=600, help="Seconds for each of the two starts.")
+    parser.add_argument("--timeout", type=int, default=600, help="Seconds for each of the three starts.")
     args = parser.parse_args()
     out, frozen, env = installer.medium.OUT, installer.source_hash(), installer.environment()
     account = json.loads((out / "account.json").read_text())
@@ -216,7 +242,7 @@ def main() -> int:
     if not qemu:
         raise RuntimeError("qemu-system-x86_64 not found")
     report = dict(schema_version=1, source_sha256=frozen, data=account["disk"]["data"],
-                  first_start=[], second_start=[], passed=False)
+                  stop_start=[], first_start=[], second_start=[], passed=False)
     try:
         run(source, source.parent / "day", report, env, qemu, args.timeout)
         report["passed"] = installer.source_hash() == frozen

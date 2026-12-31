@@ -12,6 +12,10 @@ Everything is done with the keyboard. One disk goes through four starts:
 * a second table is made in Files. With a changed cell of the first one in Sheets, Files opens the second:
   the first is saved without a key in Sheets, and then the second is on the screen.
 
+In three more starts the computer is switched off or restarted with something unsaved. After "Cancel" every
+app is still in the taskbar. After "Save" in Sheets, "Save" in Files and "Discard changes" in Files it
+goes on without a second request, and the disk holds what the answer says.
+
 With kernel feature test-window-session-net-recovery the input source faults while a changed cell is
 not saved. The new display shows the same cells, and they are saved from there. In three more starts the
 storage service faults: with unsaved text in Files, with an unsaved cell in Sheets, and during the first
@@ -42,6 +46,7 @@ FAULT = "test-window-session-net-recovery"
 FAULTS = {"fault": "5 1 7000 1", "storage-files": "2 1 5000 1", "storage-sheets": "2 1 7000 1",
           "storage-save": "2 5 5000 1", "closed": "2 1 4000 1", "reopened": "2 1 7000 1"}
 CELLS = (104, 218, 424, 430)  # the cells of Sheets, without its title
+BAR = (0, 690, 1050, 718)  # the taskbar with its apps, without the clock
 FIRST_FILE = (70, 244, 96, 266)  # the symbol of the first file; empty while Files loads its list
 SAYS = {
     "opened in sheets": "4b1ce860bfcecd6f",  # Opened in Spreadsheets.
@@ -128,6 +133,28 @@ class Desktop(files.Desktop):
                 return False
         self.until(f"revision {newest} on the disk", look)
 
+    def question(self) -> None:
+        """Files asks what to do with its unsaved text."""
+        self.until("the question of Files",
+                   lambda: files.fingerprint(self.frame(), files.STATUS) != files.SAYS["unsaved"])
+        self.settle()
+
+    def ends(self, how: bytes) -> bytes:
+        """The computer switches off or restarts by itself; returns the disk."""
+        while self.process.poll() is None:
+            if time.monotonic() >= self.deadline:
+                raise ValueError(f"the computer stayed on, without {how.decode()}")
+            time.sleep(0.3)
+        serial = net.normalise_serial((self.directory / "serial.txt").read_bytes())
+        if found := net.FAILURE.search(serial):
+            raise ValueError(f"the serial log reports {found.group().decode(errors='replace')}")
+        files.expect("the end", [line for line in serial.split(b"\n")
+                                 if line in (b"WINDOW:CLEANUP:PASS", b"POWER:S5:WRITE", b"POWER:RESET:WRITE")],
+                     [b"WINDOW:CLEANUP:PASS", how])
+        self.record_step(how.decode())
+        self.__exit__()
+        return private_path(self.directory / "volume.img", regular=True).read_bytes()
+
     def stop(self) -> bytes:
         if found := net.FAILURE.search(self.serial()):
             raise ValueError(f"the serial log reports {found.group().decode(errors='replace')}")
@@ -175,7 +202,7 @@ def works(start, *, reopen: bool = False) -> None:
         # A saved disk can precede the next frame. The old A2 selection already
         # differs from the original table, but a cold open starts at A1.
         changed = d.settled("the changed table", lambda now: now not in (opened, edited))
-        image = d.stop()
+        made = image = d.stop()
     with start("again", image) as d:
         d.up()
         d.until("the file in the list", lambda: any(files.lit(d.frame(), FIRST_FILE)))
@@ -251,6 +278,7 @@ def works(start, *, reopen: bool = False) -> None:
         d.saved(SECOND, THIRD, SECOND, second=OTHER, newest=4)
         d.settled("the second table", lambda now: now == other)
         d.stop()
+    switches_off(start, made)
 
 
 NEW_SERVICE = b"SERVICE:RESTART_EPOCH:%020d" % 2
@@ -333,6 +361,51 @@ def faults(start) -> None:
             d.keys("ctrl+s")
         d.saved(draft, FIRST)
         d.stop()
+
+
+def documents(image: bytes) -> list[bytes]:
+    volume, found = files.entries(image)
+    return [bytes(v.content(volume, entry["current"])) for entry in found[:v.PER_DOMAIN] if entry["present"]]
+
+
+def switches_off(start, table: bytes) -> None:
+    """One request to switch off or restart is enough, whoever asks a question first."""
+    with start("off-sheets", table) as d:
+        d.up()
+        d.until("the file in the list", lambda: any(files.lit(d.frame(), FIRST_FILE)))
+        d.keys("ctrl+f", "ret")
+        d.says("opened")
+        d.open_in_sheets("opened in sheets")
+        opened = d.settled("the table", lambda _: True)
+        d.keys("down", "9", "ret")
+        unsaved = d.settled("an unsaved cell", lambda now: now != opened)
+        d.keys("f10")
+        d.settled("the question of Sheets", lambda now: now not in (opened, unsaved))
+        d.keys("shift+tab", "ret")
+        files.expect("the table", documents(d.ends(b"POWER:S5:WRITE")), [FOURTH])
+    with start("off-files", None) as d:
+        d.up()
+        d.new("abc")
+        d.settle()
+        bar = files.lit(d.last, BAR)
+        d.keys("f10")
+        d.question()
+        d.keys("esc")
+        d.says("unsaved")
+        d.settle()
+        files.expect("the same apps in the taskbar after Cancel", files.lit(d.last, BAR) == bar, True)
+        d.keys("f10")
+        d.question()
+        d.keys("tab", "tab", "ret")
+        image = d.ends(b"POWER:S5:WRITE")
+        files.expect("the saved text", documents(image), [b"abc"])
+    with start("restart-files", image) as d:
+        d.up()
+        d.new("def")
+        d.keys("compose", "tab", "tab", "tab", "tab", "ret")
+        d.question()
+        d.keys("tab", "ret")
+        files.expect("the disk without the discarded text", documents(d.ends(b"POWER:RESET:WRITE")), [b"abc"])
 
 
 CASES = {FEATURE: works, FAULT: faults}

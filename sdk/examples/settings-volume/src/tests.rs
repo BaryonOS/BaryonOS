@@ -318,7 +318,7 @@ mod service {
             let mut reply = service.handle(PEER, 0, TAG, &request.encode()).unwrap();
             assert!(parse_reply(&reply, request).is_some());
             assert_eq!(change_lost(&reply), damage);
-            for (at, value) in [(40, 2), (41, 1)] {
+            for (at, value) in [(40, 2), (41, 57), (42, 1)] {
                 let old = core::mem::replace(&mut reply[at], value);
                 assert!(parse_reply(&reply, request).is_none());
                 reply[at] = old;
@@ -443,6 +443,42 @@ mod service {
             assert_eq!(service.generation(), generation);
         }
         assert_eq!(call(&mut service, OP_GET, 5, 0), (COMMITTED, value));
+    }
+
+    #[test]
+    fn a_correction_is_stored_beside_the_settings_and_answered_with_them() {
+        fn ask(service: &mut Svc<VolumeMedia<Local>>, op: u16, value: u64) -> (u64, u64, i8) {
+            let request = Request {
+                op,
+                id: 7,
+                epoch: 9,
+                value,
+            };
+            let reply = service.handle(PEER, 0, TAG, &request.encode()).unwrap();
+            let (status, value) = parse_reply(&reply, request).unwrap();
+            (status, value, correction(&reply).quarters())
+        }
+        // On a blank store the defaults come with it.
+        let mut service = Svc::new(media(1), PEER);
+        let base = encode(defaults());
+        assert_eq!(ask(&mut service, OP_GET, 0), (DEFAULTED, base, 0));
+        assert_eq!(ask(&mut service, OP_CORRECT, 252), (COMMITTED, base, -4));
+        assert_eq!(service.generation(), Ok(1));
+        let value = encode(first(1));
+        assert_eq!(ask(&mut service, OP_SET, value), (COMMITTED, value, -4));
+        let generation = service.generation();
+        for bad in [57, 128, 199, 256, u64::MAX] {
+            assert_eq!(ask(&mut service, OP_CORRECT, bad), (REJECTED, value, -4));
+        }
+        assert_eq!(service.generation(), generation);
+        let mut again = Svc::new(service.into_media(), PEER);
+        assert_eq!(ask(&mut again, OP_GET, 0), (COMMITTED, value, -4));
+        assert_eq!(ask(&mut again, OP_CORRECT, 0), (COMMITTED, value, 0));
+        assert_eq!(ask(&mut again, OP_CORRECT, 252), (COMMITTED, value, -4));
+        // Not certain whether it is stored: the last confirmed correction stays.
+        again.media_mut().client.transport.disk.fail_flush_in = 2;
+        assert_eq!(ask(&mut again, OP_CORRECT, 4), (FAILED, value, -4));
+        assert_eq!(ask(&mut again, OP_GET, 0), (COMMITTED, value, -4));
     }
 
     #[test]
