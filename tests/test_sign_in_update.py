@@ -149,6 +149,10 @@ class SignInUpdate(TestCase):
     def test_a_disk_without_account_records_cannot_show_unreadable_accounts(self):
         self.assertRaises(ValueError, rsu.without_accounts, b"empty")
 
+    def test_the_first_boot_of_every_sign_in_case_names_its_volume(self):
+        for case, boots in rsi.CASES.items():
+            self.assertIsNotNone(getattr(boots[0], "volume", None), case)
+
 
 if __name__ == "__main__":
     main()
