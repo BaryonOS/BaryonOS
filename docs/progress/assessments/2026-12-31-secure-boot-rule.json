@@ -1,6 +1,6 @@
 {
   "date": "2026-12-31",
-  "source_commit": "64f166273aaccbb18d37a3f434a433b5cc143855",
+  "source_commit": "cd8b5a9b5e5de498cbf57342c91f3e641f0ddaeb",
   "branch": "claude/project-thread-1stg5l",
   "task": "boot: nothing starts without Secure Boot unless the loader has TEST anchors (#1832)",
   "assessment_basis": "parent_commit",
