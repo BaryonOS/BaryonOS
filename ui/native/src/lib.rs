@@ -91,10 +91,14 @@ impl Viewport {
     pub const fn scale(self) -> Zoom {
         self.scale
     }
-    /// The pages with one task, such as Rename and Versions, grow as a whole: their
-    /// layout already fits the smallest window, so larger text only makes it narrower.
+    /// The pages with one task, such as Rename and Versions, and the questions grow as
+    /// a whole: their layout already fits the smallest window, so larger text only
+    /// makes it narrower.
     pub(crate) fn for_screen(mut self, screen: controller::Screen) -> Self {
-        if render::is_workspace(screen) {
+        if !matches!(
+            screen,
+            controller::Screen::Material | controller::Screen::Editor
+        ) {
             let size = (self.width, self.height);
             // Two texts and three choices need more room than one field.
             let least = match screen {
