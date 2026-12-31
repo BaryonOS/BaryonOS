@@ -4963,6 +4963,71 @@
    "source": "1c4f7035",
    "status": "ai-verified"
   },
+  "place_ask": {
+   "text": "Var använder du den här datorn?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "För att klockan ska visa rätt tid.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "Ort eller land",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Välj senare",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Ingen plats än: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Inget hittades. Prova en större ort.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "Stämmer det här?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Den här klockan är inte ställd. Ställ den i datorns egna inställningar.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "Vad är klockan nu?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Titta på en annan klocka.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Tid, till exempel 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "Det är inget klockslag. Skriv så här: 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Fler",
+   "source": "d47d7cb0",
+   "status": "ai-verified"
+  },
   "language_name": {
    "text": "Svenska",
    "source": "ba118bf7",

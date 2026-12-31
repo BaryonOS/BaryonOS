@@ -20,6 +20,10 @@ struct Usb {
     wrong: u8,
 }
 impl Medium for Usb {
+    /// The small layout has room for a manifest only.
+    fn images(&self) -> [u32; 2] {
+        [0; 2]
+    }
     fn read(&mut self, part: Part, first: u64, out: &mut [u8]) -> Option<usize> {
         self.reads_left = self.reads_left.checked_sub(1)?;
         assert!(out.len() <= CHUNK * SECTOR && out.len().is_multiple_of(SECTOR));
@@ -760,7 +764,7 @@ fn complete_old_copy_is_skipped_before_an_eight_kib_read_crosses_its_boundary() 
 #[test]
 fn recovery_inbox_is_copied_but_recovery_slots_are_loader_owned() {
     let bytes = installed(1);
-    let (_, source, count) = PIECES[3];
+    let (_, source, count) = pieces([0; 2])[3];
     assert_eq!(source, RECOVERY_INBOX);
     for number in 0..count {
         let mut expected = [0; SECTOR];

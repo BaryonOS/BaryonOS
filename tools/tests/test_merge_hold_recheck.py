@@ -547,6 +547,16 @@ class RecheckTests(TestCase):
         api, _ = decide([run(1, CI), older, higher, superseding])
         self.assertEqual(api.posts, [])
 
+    def test_simultaneous_hold_cancellation_with_the_lower_run_id(self):
+        """Run ids of simultaneous events can be the other way round than their run numbers (#2504)."""
+        passed = dict(run(4, HOLD, attempt=2), event="pull_request", run_number=17,
+                      run_started_at="2026-11-25T11:55:00Z")
+        cancelled = dict(run(3, HOLD, conclusion="cancelled"), event="pull_request", run_number=18)
+        api, _ = decide([run(1, CI), cancelled, passed])
+        self.assertEqual(api.posts, [f"/repos/{REPO}/actions/runs/3/rerun"])
+        api, _ = decide([run(1, CI), dict(cancelled, run_number=16), passed])
+        self.assertEqual(api.posts, [])
+
     def test_cancelled_sibling_across_a_second_boundary(self):
         older = dict(run(3, HOLD, attempt=2), event="pull_request", run_number=8413,
                      run_started_at="2026-11-25T11:55:00Z")

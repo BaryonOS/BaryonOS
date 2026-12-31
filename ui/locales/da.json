@@ -4963,6 +4963,71 @@
    "source": "1c4f7035",
    "status": "ai-verified"
   },
+  "place_ask": {
+   "text": "Hvor bruger du denne computer?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "Så uret viser den rigtige tid.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "By eller land",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Vælg senere",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Intet sted endnu: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Intet fundet. Prøv en større by.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "Er det rigtigt?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Uret er ikke indstillet. Indstil det i computerens egne indstillinger.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "Hvad er klokken nu?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Se på et andet ur.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Tid, for eksempel 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "Det er ikke et klokkeslæt. Skriv det som 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Flere",
+   "source": "d47d7cb0",
+   "status": "ai-verified"
+  },
   "language_name": {
    "text": "Dansk",
    "source": "ba118bf7",
