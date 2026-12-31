@@ -737,6 +737,9 @@ fn from_processor(now: u64, binding: EntropyBinding, length: u32) -> Result<u64,
 #[cfg(feature = "native-window-session-net")]
 fn from_tpm(now: u64, binding: EntropyBinding, length: u32) -> Result<u64, i64> {
     let gather = entropy::Gather::new(length as usize).ok_or(-11)?;
+    if tpm_fixture::random::stuck() {
+        return Err(-12);
+    }
     if !tpm_fixture::random::accept(gather) {
         return Err(-8);
     }

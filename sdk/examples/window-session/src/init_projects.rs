@@ -6,9 +6,11 @@
 use super::{
     handle,
     link::{Link, Volume},
-    support, try_send,
+    support, tick, try_send,
 };
-use nieuw_os_sdk_runtime::{native, Received, SendEndpoint, SYSTEM_REPLY_TICKS};
+use nieuw_os_sdk_runtime::{
+    clock::MONOTONIC_HZ, native, Received, SendEndpoint, SYSTEM_REPLY_TICKS,
+};
 use nieuw_os_window_session::{
     boot::CONTROL,
     project_keys::{commit, restore, Admin, Next},
@@ -19,6 +21,9 @@ use volume_core::{client::Client, wire as vw};
 /// read every sector of a blank disk: 30 to 40 s on a slow emulated machine. A save can
 /// need three flushes of 30 s.
 const TICKS: u64 = SYSTEM_REPLY_TICKS;
+/// The Key Service ends its new attempts well within this time: 362 s of waits
+/// (`keyring_core::Later`) and at most 12 s for each of the eleven attempts.
+const LATE_S: u64 = 600;
 /// The last `Next` value, for the kernel's report.
 const STATE: u64 = 656;
 
@@ -40,30 +45,50 @@ pub struct Projects {
     control: SendEndpoint,
     store: Client<Volume>,
     keys: Keys,
-    next: Next,
+    /// `None` while the Key Service has no random bytes.
+    next: Option<Next>,
+    /// The next look, and the last one.
+    look: u64,
+    last: u64,
 }
 impl Projects {
     pub fn start() -> Self {
         let volume = Volume(Link::read(608, vw::TAG, TICKS));
-        let mut store = Client::new(volume, support::word(664), 1);
-        let mut keys = Keys(Link::read(632, keyring_core::wire::TAG, TICKS));
-        let next = restore(&mut store, &mut keys);
         let mut projects = Self {
             service: support::word(592),
             control: SendEndpoint::from_handle(handle(600)),
-            store,
-            keys,
-            next,
+            store: Client::new(volume, support::word(664), 1),
+            keys: Keys(Link::read(632, keyring_core::wire::TAG, TICKS)),
+            next: None,
+            look: 0,
+            last: tick() + LATE_S * MONOTONIC_HZ,
         };
-        projects.tell(next);
+        projects.poll(tick());
         projects
+    }
+    /// Asks for the stored keys, and again every two seconds while the Key Service has no
+    /// random bytes.
+    pub fn poll(&mut self, now: u64) {
+        if self.next.is_some() || now < self.look {
+            return;
+        }
+        let next = restore(&mut self.store, &mut self.keys).or_else(|| {
+            self.look = tick() + 2 * MONOTONIC_HZ;
+            (self.look > self.last).then_some(Next::Unavailable)
+        });
+        if let Some(next) = next {
+            self.tell(next);
+        }
     }
     /// Takes every message of the project service; `[1]` reports its keys.
     pub fn take(&mut self, message: &Received) -> bool {
         if message.sender() != self.service {
             return false;
         }
-        if self.next == Next::Provision && message.tag() == CONTROL && message.payload() == [1] {
+        if self.next == Some(Next::Provision)
+            && message.tag() == CONTROL
+            && message.payload() == [1]
+        {
             let next = commit(&mut self.store, &mut self.keys);
             self.tell(next);
         }
@@ -73,7 +98,7 @@ impl Projects {
     /// gives up the key management link for the rest of the session. The volume link
     /// stays: init ends the rights of document apps and closes the volume with it.
     fn tell(&mut self, next: Next) {
-        self.next = next;
+        self.next = Some(next);
         let closed = next == Next::Provision
             || [632, 640].map(|at| native::close(handle(at)).is_ok()) == [true; 2];
         support::put(STATE, if closed { next as u64 } else { u64::MAX });

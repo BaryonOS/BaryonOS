@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "d25e526d41d8ce8f2fe8bd43085fcff6a775ab78",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/slow-tpm",
+  "task": "Issue #2327",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A TPM that is busy or slow at the start no longer needs a restart: the Key Service and the network service make at most ten later attempts, each from the beginning; a source that repeats stays refused until the next start. Trials in the emulator with a software TPM only; no physical TPM was tested. No criterion gained formal acceptance."
+}

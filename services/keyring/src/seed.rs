@@ -15,7 +15,7 @@ pub(crate) fn second(
     let mut share = Zeroizing::new([0; SECOND_ENTROPY]);
     if !source
         .second(&mut share)
-        .map_err(|_| HealthFailure::SecondSource)?
+        .map_err(|error| HealthFailure::of(error, HealthFailure::SecondSource))?
     {
         return Ok(0);
     }
@@ -33,7 +33,9 @@ pub(crate) fn second(
 pub fn seed(source: &mut impl EntropySource, drbg: &mut Option<Drbg>) -> Result<(), HealthFailure> {
     let mut raw = Zeroizing::new([0; KEY_BYTES + SECOND_ENTROPY]);
     let (first, last) = raw.split_at_mut(KEY_BYTES);
-    source.read(first).map_err(|_| HealthFailure::Source)?;
+    source
+        .read(first)
+        .map_err(|error| HealthFailure::of(error, HealthFailure::Source))?;
     Health::new().feed(first)?;
     let used = KEY_BYTES + second(source, last)?;
     match drbg {
@@ -41,4 +43,33 @@ pub fn seed(source: &mut impl EntropySource, drbg: &mut Option<Drbg>) -> Result<
         empty => *empty = Some(Drbg::from_entropy(&raw[..used])),
     }
     Ok(())
+}
+
+/// When a seed that came too late is asked for again: after 2, 4, 8, 16 and 32 seconds and
+/// then every minute, ten times in all. Every attempt starts from the beginning.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Later {
+    asked: u32,
+    at: u64,
+}
+impl Later {
+    pub const NEW: Self = Self { asked: 0, at: 0 };
+    pub const TIMES: u32 = 10;
+    const SHORTEST: u64 = 2;
+    const LONGEST: u64 = 60;
+
+    /// Plans the next attempt. `None`: that was the last one.
+    pub fn plan(&mut self, now: u64, hz: u64) -> Option<u64> {
+        if self.asked == Self::TIMES {
+            return None;
+        }
+        let wait = (Self::SHORTEST << self.asked).min(Self::LONGEST);
+        self.asked += 1;
+        self.at = now.saturating_add(wait * hz);
+        Some(self.at)
+    }
+    /// The tick of the planned attempt, once one was planned.
+    pub fn at(&self) -> u64 {
+        self.at
+    }
 }

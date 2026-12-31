@@ -991,7 +991,7 @@ jobs:
             build/window-session-ci/native-scale2-kvm/evidence/
             build/window-session-ci/native-scale2-kvm/window-session-report.json
 
-  # Protected files in Files (#1539): fifteen starts. Its own job, so that they delay no other one.
+  # Protected files in Files (#1539): seventeen starts. Its own job, so that they delay no other one.
   window-files-projects:
     needs: merge-group-gate
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
@@ -1030,6 +1030,8 @@ jobs:
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
         with:
+          # The start with a slow TPM.
+          swtpm: 'true'
           run-in-memory: 'true'
       - name: Fetch every locked app dependency before offline builders
         uses: ./.github/actions/fetch-locked-deps
