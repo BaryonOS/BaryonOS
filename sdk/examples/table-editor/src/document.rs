@@ -4,6 +4,7 @@
 use crate::{
     editor::{Editor, FormulaGap, Refusal, TargetChange, NATIVE_LIMITS},
     render::Look,
+    review::{Again, Review},
     Error as TableError, Table,
 };
 use nieuw_os_catalog_client::Transport;
@@ -67,7 +68,14 @@ pub enum Action {
     /// Changes nothing.
     Keep,
     Discard,
+    /// Use the newer version, or what is chosen of it.
     ReadNew,
+    /// The own table becomes the newest version.
+    SaveMine,
+    /// Not a button: the list of what differs.
+    Changes,
+    /// Not a button: the words about a file that changed again.
+    Again,
     Menu,
     InsertRow,
     InsertColumn,
@@ -115,6 +123,8 @@ pub enum Target {
     LeaveGap,
     Action(Action),
     Pinned(Action),
+    /// A line of the list of what differs.
+    Change(usize),
     /// A cell, and the first row and column in view.
     Cell((usize, usize), (usize, usize)),
 }
@@ -125,6 +135,14 @@ struct Given {
     object: u64,
     revision: u64,
     write: bool,
+}
+
+/// The table before or after the newer version replaced it.
+struct Replaced {
+    cells: Editor,
+    before: bool,
+    /// `Editor::recorded` of the table that is open: another change ends the way forward.
+    recorded: u64,
 }
 
 #[derive(Default)]
@@ -140,6 +158,8 @@ pub struct Document<'a, T> {
     pins: [Action; PIN_LIMIT],
     goal: Goal,
     cells: Editor,
+    replaced: Option<Replaced>,
+    review: Option<Review>,
     session: Option<DocumentSession<'a, T>>,
     /// Until the first `connect`.
     buffers: Option<Buffers<'a>>,
@@ -190,6 +210,8 @@ impl<'a, T: Transport> Document<'a, T> {
             pins: [Action::Keep; PIN_LIMIT],
             goal: Goal::default(),
             cells: read(b"").unwrap_or_else(|_| unreachable!("an empty table is valid")),
+            replaced: None,
+            review: None,
             session: None,
             buffers: Some(buffers),
             app,
@@ -480,7 +502,25 @@ impl<'a, T: Transport> Document<'a, T> {
         match self.ask {
             Some(Ask::Close) if self.can_save() => &[Save, Keep, Discard],
             Some(Ask::Close) => &[Keep, Discard],
-            Some(Ask::Conflict) => &[Keep, ReadNew],
+            Some(Ask::Conflict) => {
+                let Some(review) = &self.review else {
+                    return &[ReadNew, Keep];
+                };
+                match (
+                    review.changes().is_some(),
+                    review.again.is_some(),
+                    self.write,
+                ) {
+                    (true, false, true) => &[Changes, ReadNew, SaveMine, Keep],
+                    (true, false, false) => &[Changes, ReadNew, Keep],
+                    (true, true, true) => &[Again, Changes, ReadNew, SaveMine, Keep],
+                    (true, true, false) => &[Again, Changes, ReadNew, Keep],
+                    (false, false, true) => &[ReadNew, SaveMine, Keep],
+                    (false, false, false) => &[ReadNew, Keep],
+                    (false, true, true) => &[Again, ReadNew, SaveMine, Keep],
+                    (false, true, false) => &[Again, ReadNew, Keep],
+                }
+            }
             Some(Ask::Target) if self.target_proposal().is_none() => &[Keep],
             Some(Ask::Target) if self.goal.options[1].is_some() => &[UseTarget, NextTarget, Keep],
             Some(Ask::Target) => &[UseTarget, Keep],
@@ -527,8 +567,9 @@ impl<'a, T: Transport> Document<'a, T> {
         match action {
             Action::PinsFull => false,
             Action::Target => self.menu_actions().contains(&action),
-            Action::Undo => self.cells.can_replay(false),
-            Action::Redo => self.cells.can_replay(true),
+            Action::Undo => self.cells.can_replay(false) || self.can_swap(false),
+            Action::Redo => self.cells.can_replay(true) || self.can_swap(true),
+            Action::ReadNew => self.review.as_ref().is_none_or(Review::takes_any),
             _ => true,
         }
     }
@@ -609,6 +650,7 @@ impl<'a, T: Transport> Document<'a, T> {
         self.write = write;
         // The old revision still decides about a conflict.
         self.ask = self.ask.filter(|ask| *ask != Ask::Conflict);
+        self.review = None;
         self.settle();
     }
 
@@ -914,10 +956,33 @@ impl<'a, T: Transport> Document<'a, T> {
             let menu = self.ask == Some(Ask::Menu);
             let next = match event.key {
                 _ if !press => return,
+                Up | Down | PageUp | PageDown | Home | End | Space
+                    if self.focus == Action::Changes
+                        && !(m.control() || m.shift() || m.alt() || m.super_key()) =>
+                {
+                    if let Some(review) = self.review.as_mut() {
+                        match event.key {
+                            Space => review.toggle(review.at()),
+                            Up => review.go(-1),
+                            Down => review.go(1),
+                            PageUp => review.go(-8),
+                            PageDown => review.go(8),
+                            Home => review.go(isize::MIN),
+                            _ => review.go(isize::MAX),
+                        }
+                        self.changes += 1;
+                    }
+                    return;
+                }
                 // A chord such as Ctrl+Enter belongs to its own context.
                 // Holding Ctrl after Ctrl+F must not confirm a command.
                 Enter | KeypadEnter | Space
                     if m.control() || m.shift() || m.alt() || m.super_key() =>
+                {
+                    return
+                }
+                Enter | KeypadEnter | Space
+                    if matches!(self.focus, Action::Changes | Action::Again) =>
                 {
                     return
                 }
@@ -962,7 +1027,7 @@ impl<'a, T: Transport> Document<'a, T> {
                 _ => self.write,
             }
         {
-            self.cells.key(event);
+            self.cell_key(event);
         }
     }
 
@@ -985,6 +1050,14 @@ impl<'a, T: Transport> Document<'a, T> {
                 self.show_matches();
             }
             Some(Target::Action(action)) if !right => return self.choose(action),
+            Some(Target::Change(index)) if !right => {
+                if let Some(review) = self.review.as_mut() {
+                    review.toggle(index);
+                    self.focus = Action::Changes;
+                    self.changes += 1;
+                }
+                return;
+            }
             // Text that was typed while the right to write ended stays open.
             Some(Target::Cell(at, view)) if self.ask.is_none() => {
                 if self.write || !self.cells.is_typed() {
@@ -1017,7 +1090,7 @@ impl<'a, T: Transport> Document<'a, T> {
     }
 
     fn press(&mut self, key: PhysicalKey, left_shift: bool, left_control: bool) {
-        self.cells.key(KeyboardEvent {
+        self.cell_key(KeyboardEvent {
             key,
             action: KeyAction::Press,
             modifiers: KeyboardModifiers {
@@ -1026,6 +1099,137 @@ impl<'a, T: Transport> Document<'a, T> {
                 ..KeyboardModifiers::default()
             },
         });
+    }
+
+    /// A key for the cells. Undo and redo also go past a table that was replaced.
+    fn cell_key(&mut self, event: KeyboardEvent) {
+        use PhysicalKey::{Y, Z};
+        let m = event.modifiers;
+        let redo = event.key == Y || m.shift();
+        if matches!(event.key, Y | Z)
+            && event.action == KeyAction::Press
+            && m.control()
+            && !(m.alt() || m.super_key() || event.key == Y && m.shift())
+            && self.cells.draft().is_none()
+            && !self.cells.can_replay(redo)
+            && self.can_swap(redo)
+        {
+            return self.swap();
+        }
+        self.cells.key(event);
+    }
+
+    fn can_swap(&self, redo: bool) -> bool {
+        self.replaced.as_ref().is_some_and(|other| {
+            if redo {
+                !other.before && self.cells.recorded() == other.recorded
+            } else {
+                other.before && self.cells.is_whole()
+            }
+        })
+    }
+
+    /// Go to the table before or after the newer version replaced it.
+    fn swap(&mut self) {
+        if let Some(other) = self.replaced.as_mut() {
+            core::mem::swap(&mut self.cells, &mut other.cells);
+            self.changes += other.cells.generation();
+            other.cells.forget_results();
+            other.before = !other.before;
+            other.recorded = self.cells.recorded();
+            // Only a save finds out whether these cells are the stored ones.
+            self.sent = u64::MAX;
+        }
+    }
+
+    pub fn review(&self) -> Option<&Review> {
+        self.review.as_ref()
+    }
+
+    /// Read what the newer version would change. It changes nothing here.
+    fn compare(&mut self, again: Option<Again>) {
+        self.review = None;
+        let own = &self.cells;
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        let result = session.read_new(|bytes| -> Result<(), Result<Review, Notice>> {
+            Err(read(bytes)
+                .and_then(|stored| Review::new(bytes, stored, own).ok_or(Notice::TooLarge)))
+        });
+        match result {
+            Ok(Ok(())) => {}
+            Ok(Err(Ok(mut review))) => {
+                review.again = again;
+                self.review = Some(review);
+                if again.is_some() {
+                    self.focus = Action::Again;
+                }
+            }
+            // The cells stay, and saving them stays a conflict.
+            Ok(Err(Err(notice))) => self.notice = Some(notice),
+            Err(error) => self.failed(error),
+        }
+    }
+
+    /// Whether the stored file is still the one on the screen, `shown`. Then the own
+    /// cells come after it, and saving them is no conflict any more.
+    fn follow(&mut self, shown: &[u8], again: Again) -> bool {
+        let Some(session) = self.session.as_mut() else {
+            return false;
+        };
+        match session.read_new(|bytes| (bytes == shown).then_some(()).ok_or(())) {
+            Ok(Ok(())) => {
+                self.sent = u64::MAX;
+                self.notice = None;
+                return true;
+            }
+            Ok(Err(())) => {
+                self.question(Ask::Conflict);
+                self.compare(Some(again));
+            }
+            Err(error) => self.failed(error),
+        }
+        false
+    }
+
+    /// Use what is chosen of the newer version.
+    fn use_newer(&mut self) {
+        let Some(mut review) = self.review.take() else {
+            // It could not be read before.
+            self.question(Ask::Conflict);
+            return self.compare(None);
+        };
+        let (taken, all) = review.count();
+        let shown = core::mem::take(&mut review.bytes);
+        let Ok(mut merged) = review.merged(&self.cells) else {
+            self.question(Ask::Conflict);
+            self.compare(None);
+            self.notice = Some(Notice::TooLarge);
+            return;
+        };
+        if !self.follow(&shown, Again::NothingReplaced) {
+            return;
+        }
+        merged.select(self.cells.cursor(), self.cells.view());
+        self.cells.forget_undone();
+        self.replaced = Some(Replaced {
+            cells: merged,
+            before: false,
+            recorded: 0,
+        });
+        self.swap();
+        if taken == all {
+            self.sent = self.cells.edits();
+        }
+    }
+
+    /// Save the own cells after the newer version that is on the screen.
+    fn save_mine(&mut self) {
+        let shown = self.review.take();
+        if shown.is_some_and(|r| self.follow(&r.bytes, Again::NothingSaved)) {
+            self.save();
+        }
     }
 
     /// One of `actions`, by key or pointer.
@@ -1065,6 +1269,9 @@ impl<'a, T: Transport> Document<'a, T> {
             self.query.clear();
         }
         let ask = self.ask.take();
+        if !matches!(action, Action::ReadNew | Action::SaveMine) {
+            self.review = None;
+        }
         match action {
             Action::Target => {
                 self.goal = Goal::default();
@@ -1097,20 +1304,9 @@ impl<'a, T: Transport> Document<'a, T> {
                 self.save();
                 self.closing &= self.is_saving();
             }
-            Action::ReadNew => {
-                let Some(session) = self.session.as_mut() else {
-                    return;
-                };
-                match session.read_new(read) {
-                    Ok(Ok(cells)) => {
-                        self.replace(cells);
-                        self.notice = None;
-                    }
-                    // The cells stay, and saving them stays a conflict.
-                    Ok(Err(notice)) => self.notice = Some(notice),
-                    Err(error) => self.failed(error),
-                }
-            }
+            Action::ReadNew => self.use_newer(),
+            Action::SaveMine => self.save_mine(),
+            Action::Changes | Action::Again => self.ask = ask,
         }
     }
 
@@ -1123,10 +1319,8 @@ impl<'a, T: Transport> Document<'a, T> {
     fn save(&mut self) {
         self.cells.drop_accent();
         self.changes += 1;
-        if self.is_conflicted() {
-            return self.question(Ask::Conflict);
-        }
-        if !self.can_save() {
+        let conflicted = self.is_conflicted();
+        if !conflicted && !self.can_save() {
             return;
         }
         if self.cells.draft().is_some() {
@@ -1135,6 +1329,9 @@ impl<'a, T: Transport> Document<'a, T> {
             if self.cells.draft().is_some() {
                 return;
             }
+        }
+        if conflicted {
+            return self.ask_which();
         }
         let Some(session) = self.session.as_mut() else {
             return;
@@ -1155,8 +1352,21 @@ impl<'a, T: Transport> Document<'a, T> {
             Err(error) => {
                 self.failed(error);
                 if self.notice == Some(Notice::Conflict) {
-                    self.question(Ask::Conflict);
+                    self.ask_which();
                 }
+            }
+        }
+    }
+
+    fn ask_which(&mut self) {
+        self.question(Ask::Conflict);
+        self.compare(None);
+        // Another version with the same cells leaves nothing to choose.
+        if let Some(same) = self.review.take_if(|review| review.is_same()) {
+            self.ask = None;
+            if self.follow(&same.bytes, Again::NothingSaved) {
+                self.sent = self.cells.edits();
+                self.saved();
             }
         }
     }
@@ -1270,6 +1480,8 @@ impl<'a, T: Transport> Document<'a, T> {
         self.query.clear();
         self.changes += self.cells.generation();
         self.cells = cells;
+        self.replaced = None;
+        self.review = None;
         self.sent = 0;
     }
 }

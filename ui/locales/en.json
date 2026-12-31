@@ -2239,10 +2239,69 @@
    "text": "3 pinned",
    "context": "All three Sheets command slots are occupied"
   },
-  "sheets_keep": {
-   "text": "Keep my text open",
-   "context": "Button beside the one that discards the typed cells",
+  "sheets_newer_title": {
+   "text": "This file has a newer version",
    "critical": true
+  },
+  "sheets_newer_lead": {
+   "text": "Leave out what should stay as it is.",
+   "critical": true
+  },
+  "sheets_newer_note": {
+   "text": "Your other cells stay as they are. Undo brings your values back.",
+   "critical": true
+  },
+  "sheets_use_newer": {
+   "text": "Use the newer values",
+   "context": "Button that replaces the listed cells of the user",
+   "critical": true
+  },
+  "sheets_use_some": {
+   "text": "Use {chosen} of {all}",
+   "context": "Button that replaces the chosen cells of the listed ones; {chosen} and {all} are numbers",
+   "critical": true
+  },
+  "sheets_choose_one": {
+   "text": "Choose at least one change.",
+   "critical": true
+  },
+  "sheets_save_mine": {
+   "text": "Save mine as newest",
+   "context": "Button that saves the own table after the newer version",
+   "critical": true
+  },
+  "sheets_save_mine_note": {
+   "text": "If you save yours, the other version stays in Files, under Versions.",
+   "critical": true
+  },
+  "sheets_again_replaced": {
+   "text": "This changed while you were reading. Nothing was replaced. Look again at what differs now.",
+   "critical": true
+  },
+  "sheets_again_saved": {
+   "text": "This changed while you were reading. Nothing was saved. Look again at what differs now.",
+   "critical": true
+  },
+  "sheets_other_shape": {
+   "text": "The two versions differ in size, so their cells cannot be compared one by one. Using the newer one replaces your whole table. Undo brings yours back.",
+   "critical": true
+  },
+  "sheets_rows": {
+   "text": "Rows",
+   "context": "Before the old and the new number of rows"
+  },
+  "sheets_columns": {
+   "text": "Columns",
+   "context": "Before the old and the new number of columns"
+  },
+  "sheets_use_version": {
+   "text": "Use the newer version",
+   "context": "Button that replaces the whole table of the user",
+   "critical": true
+  },
+  "not_now": {
+   "text": "Not now",
+   "context": "Button that changes nothing"
   },
   "sheets_error": {
    "text": "#ERROR",
@@ -2347,11 +2406,6 @@
   },
   "sheets_delete_column": {
    "text": "Delete column"
-  },
-  "sheets_read_new": {
-   "text": "Discard and read new version",
-   "context": "Button that loses the changes of the user",
-   "critical": true
   },
   "sheets_add_row": {
    "text": "Empty table. Insert adds a row."
