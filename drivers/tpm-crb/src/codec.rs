@@ -704,6 +704,12 @@ pub struct Command<'a> {
     pub(crate) raw: bool,
 }
 impl Command<'_> {
+    /// The TPM_CC in the header.
+    pub(crate) fn code(&self) -> u32 {
+        self.bytes[6..10]
+            .iter()
+            .fold(0, |code, byte| code << 8 | u32::from(*byte))
+    }
     /// Hand the answer over unchanged, for a holder of a session key.
     pub(crate) fn keep_raw(self) -> Self {
         Self { raw: true, ..self }

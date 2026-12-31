@@ -8,7 +8,7 @@
 //! belongs to one AUTH instance in one lock epoch. From its deadline on its
 //! result is `Unavailable`, which AUTH still has to collect before it can
 //! submit again. If it still runs then, it first removes its objects from the
-//! TPM, which takes a few ticks more.
+//! TPM: some ticks, or up to about 2 s for each command of a slow TPM.
 use crate::auth_signal::Holder;
 
 /// 10 s at 100 Hz, from the submit to the collected reply.

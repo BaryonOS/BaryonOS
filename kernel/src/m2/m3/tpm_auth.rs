@@ -366,7 +366,7 @@ pub(super) fn advance(
         } else {
             Stage::Decoded
         };
-        return match r.transport.execute(&command, now, limit, 10) {
+        return match r.transport.execute(&command, now, limit, super::LIMIT) {
             Ok(ticket) => {
                 #[cfg(feature = "test-window-session-auth-tpm")]
                 service.probe.sent();
