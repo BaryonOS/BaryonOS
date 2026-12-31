@@ -3710,7 +3710,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Some((current, blank::proposed(self.query(), current)?))
     }
 
-    fn authenticated_session(&self) -> bool {
+    pub(crate) fn authenticated_session(&self) -> bool {
         matches!(
             self.flow.identity(),
             Some(SessionIdentity::Authenticated(_))

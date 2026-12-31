@@ -31,6 +31,7 @@ pub mod principal;
 pub mod project_keys;
 pub mod quantum;
 pub mod question;
+pub mod recent_documents;
 pub mod recovery;
 pub mod retirement;
 pub mod scene;

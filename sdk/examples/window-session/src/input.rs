@@ -335,6 +335,26 @@ impl Queue {
             let _ = self.push(event);
         }
     }
+    /// Only for the queue of Files (`recent_documents.rs`).
+    pub fn ask_documents(&mut self, list: u64, line: u8) -> Result<(), Error> {
+        self.push(Event::Documents { list, line })
+    }
+    /// What the app has not seen yet of `ask_documents` becomes an event without a meaning,
+    /// so every other event keeps its number.
+    pub fn forget_documents(&mut self) {
+        let offered = self.offered;
+        for item in self.items.iter_mut().flatten() {
+            if matches!(item.event, Event::Documents { .. }) && offered != Some(item.sequence) {
+                item.event = Event::PointerLeave;
+            }
+        }
+    }
+    #[cfg(test)]
+    pub fn waiting(&self) -> impl Iterator<Item = Event> + '_ {
+        (0..self.length)
+            .filter_map(|n| self.items[(self.head + n) % CAPACITY])
+            .map(|item| item.event)
+    }
     pub fn push(&mut self, event: Event) -> Result<(), Error> {
         self.push_with(event, Look::default())
     }

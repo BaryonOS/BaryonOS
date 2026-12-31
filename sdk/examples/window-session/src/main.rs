@@ -39,7 +39,9 @@ use nieuw_os_window_session::{
     idle::{CompositorState, Idle, NativeIdle, Quiet},
     input::{PrimaryButton, Queue, Shown},
     install::{self, Message, Request as Wish},
-    network, no_input, quantum, retirement,
+    network, no_input, quantum,
+    recent_documents::{self, FILES},
+    retirement,
     scene::{AckDecision, Damage, Invalid, Scene, MAX_PIXELS},
     settings,
     shell::Command as ShellCommand,
@@ -423,6 +425,14 @@ fn mark_focus(scene: &Scene, damage: &mut Damage) {
 // expired, so leaf 0 takes the exact lost-reply retirement path below.
 #[cfg(feature = "fault-injection")]
 static EXPIRE_MATERIAL: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+/// Only Files can send document names.
+fn receiver(index: usize, pid: u64, geometry: sur::Geometry) -> Receiver {
+    let mut receiver = Receiver::new(pid, geometry, 200).unwrap_or_else(|_| fail(10));
+    if index == FILES {
+        receiver.enable_documents();
+    }
+    receiver
+}
 fn injected_expiry(index: usize, work: &ReplyWork) -> bool {
     #[cfg(feature = "fault-injection")]
     if index == 0 {
@@ -615,8 +625,7 @@ fn run() -> ! {
     let surface_slots = unsafe {
         SURFACES.fill(|i| {
             let index = if i < boot.app_count { i } else { 0 };
-            Receiver::new(boot.apps[index].pid, scene.windows[index].geometry, 200)
-                .unwrap_or_else(|_| fail(10))
+            receiver(i, boot.apps[index].pid, scene.windows[index].geometry)
         })
     };
     let surfaces = &mut surface_slots[..boot.app_count];
@@ -732,6 +741,26 @@ fn run() -> ! {
                     *service = now;
                     scene.shell.connect_projects(now.pid());
                 }
+            }
+        };
+    }
+    // Before every use of the names, so none from before a lock counts after it.
+    macro_rules! follow_documents {
+        () => {
+            #[cfg(feature = "sign-in")]
+            let only = SIGN_IN.0.only_account();
+            #[cfg(not(feature = "sign-in"))]
+            let only = None;
+            let files = boot.apps[FILES];
+            let runs =
+                files.ended.is_none() && !scene.is_retired(FILES) && !scene.shell.closed[FILES];
+            let source = recent_documents::source(&scene.shell, only, runs.then_some(files.pid));
+            if scene
+                .documents
+                .turn(source, &mut queues[FILES])
+                .unwrap_or_else(|_| fail(23))
+            {
+                damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
             }
         };
     }
@@ -982,12 +1011,14 @@ fn run() -> ! {
                         scene.cancel_shell_pointer(&mut damage);
                         pass
                     }
-                    // Appearance is compositor-owned: one from the input service is dropped.
-                    Event::Appearance { .. } => nieuw_os_window_session::shell::Effect {
-                        consumed: true,
-                        changed: false,
-                        command: ShellCommand::None,
-                    },
+                    // Compositor-owned: one from the input service is dropped.
+                    Event::Appearance { .. } | Event::Documents { .. } => {
+                        nieuw_os_window_session::shell::Effect {
+                            consumed: true,
+                            changed: false,
+                            command: ShellCommand::None,
+                        }
+                    }
                 };
                 let power = match effect.command {
                     ShellCommand::Shutdown => Some(9),
@@ -1116,7 +1147,7 @@ fn run() -> ! {
                             }
                             app_pointer_hover = None;
                         }
-                        Event::Appearance { .. } => {}
+                        Event::Appearance { .. } | Event::Documents { .. } => {}
                         Event::Mouse { input: mouse, x, y } => {
                             last_buttons = u64::from(mouse.buttons.bits());
                             let recipient = scene
@@ -1629,8 +1660,7 @@ fn run() -> ! {
                     .and_then(|epoch| scene.reopen(index, epoch, backing, &mut damage).ok());
                     if let Some(geometry) = geometry {
                         let app = boot.apps[index];
-                        surfaces[index] =
-                            Receiver::new(app.pid, geometry, 200).unwrap_or_else(|_| fail(10));
+                        surfaces[index] = receiver(index, app.pid, geometry);
                         queues[index] = Queue::new(app.pid, app.client, app.input_epoch)
                             .unwrap_or_else(|_| fail(11));
                         pending[index] = None;
@@ -1741,8 +1771,7 @@ fn run() -> ! {
                 let epoch = sur::Header::decode_versioned(message.payload()).map(|(h, _)| h.epoch);
                 if let Some(geometry) = epoch.ok().and_then(|e| scene.bind_size(index, e)) {
                     // Another window size: what belongs to the old epoch ends here.
-                    surfaces[index] = Receiver::new(boot.apps[index].pid, geometry, 200)
-                        .unwrap_or_else(|_| fail(10));
+                    surfaces[index] = receiver(index, boot.apps[index].pid, geometry);
                     queues[index].renew();
                     scene.restart_frames(index);
                 }
@@ -1803,6 +1832,31 @@ fn run() -> ! {
                         Ok(
                             Action::Info(reply) | Action::Retain(reply) | Action::Cursor(_, reply),
                         ) => reply,
+                        Ok(Action::Documents(list, names, reply)) => {
+                            follow_documents!();
+                            if scene.documents.take(list, names) {
+                                damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                            }
+                            reply
+                        }
+                        Ok(Action::DocumentOpened(list, line, opened, reply)) => {
+                            follow_documents!();
+                            if scene
+                                .documents
+                                .opened(list, line, opened, &mut queues[FILES])
+                                .unwrap_or_else(|_| fail(23))
+                            {
+                                scene
+                                    .show_files(
+                                        &mut damage,
+                                        [&mut app_pointer_capture, &mut app_pointer_hover],
+                                        queues,
+                                        &mut clipboard,
+                                    )
+                                    .unwrap_or_else(|_| fail(23));
+                            }
+                            reply
+                        }
                         Ok(Action::Commit(token)) => {
                             let Some(result) = surfaces[index]
                                 .commit_batched(token, now, |rect, pixels| {
@@ -1919,6 +1973,7 @@ fn run() -> ! {
                 );
             }
         }
+        follow_documents!();
         scene.settle_board(app_pointer_capture.is_some(), &mut damage);
         scene.compact(backing);
         if let Some(request) = scene.take_open_request(&mut damage) {

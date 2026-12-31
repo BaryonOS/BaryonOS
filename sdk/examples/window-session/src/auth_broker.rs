@@ -77,6 +77,8 @@ struct Desk<C> {
     recovery_copy: bool,
     accounts: [Option<Entry>; MAX_ACCOUNTS],
     listed: usize,
+    /// `accounts` is the whole list, and no account was made since the service sent it.
+    complete: bool,
 }
 
 /// What [`Broker::pump`] has for the shell.
@@ -107,7 +109,16 @@ impl<C: Channel> Broker<C> {
             recovery_copy: false,
             accounts: [None; MAX_ACCOUNTS],
             listed: 0,
+            complete: false,
         }))
+    }
+
+    /// The account of this computer while the service lists exactly one.
+    pub fn only_account(&self) -> Option<AccountId> {
+        let desk = self.0.borrow();
+        (desk.complete && desk.listed == 1)
+            .then(|| desk.accounts[0].map(|entry| entry.id))
+            .flatten()
     }
 
     /// Once per turn of the compositor. Returns whether the shell changed.
@@ -239,6 +250,7 @@ impl<C: Channel> Desk<C> {
         }
         if self.pending.is_none() && core::mem::take(&mut self.list) {
             (self.accounts, self.listed) = ([None; MAX_ACCOUNTS], 0);
+            self.complete = false;
             self.ask_list();
         }
         if let Some(pending) = &mut self.pending {
@@ -378,7 +390,8 @@ impl<C: Channel> Desk<C> {
             });
             self.listed += 1;
         }
-        Some(self.listed == total)
+        self.complete = self.listed == total;
+        Some(self.complete)
     }
 
     /// Whether a new request can start. A list that is being read starts again after it.
@@ -488,6 +501,10 @@ impl<C: Channel> ProfileEnrolment for &Broker<C> {
         let sent = desk.enrolling.is_some()
             && desk.free()
             && desk.ask(Ask::Confirm, |id| wire::confirm(id, copy));
+        if sent {
+            // The account can be there whatever the answer is, so the list is read again.
+            (desk.complete, desk.list) = (false, true);
+        }
         asked(sent, EnrolFailure::Rejected)
     }
     fn abandon(&mut self) {
@@ -778,5 +795,69 @@ mod tests {
         assert!(matches!(answer, Some(Answer::Failed(Unavailable))));
         let answer = told(Ask::Confirm, wire::UNAVAILABLE, &[]);
         assert!(matches!(answer, Some(Answer::Failed(Rejected))));
+    }
+
+    /// Lets the service answer the list that the desk asks for, in pages of these sizes.
+    fn list(desk: &mut Desk<Queue>, total: u8, pages: &[u8]) {
+        desk.list = true;
+        let mut start = 0;
+        for &count in pages {
+            assert!(desk.turn(2).is_none());
+            let mut extra = std::vec![total, count, 0, 0, 0, 0, 0, 0];
+            for id in start..start + count {
+                extra.extend(u64::from(id + 1).to_le_bytes());
+                extra.push(1);
+                extra.extend([&b"a"[..], &[0; 31]].concat());
+            }
+            start += count;
+            let snapshot = wire::Snapshot {
+                state: auth_core::State::Locked as u8,
+                flags: 0,
+                failures: 0,
+                retry_after_ms: 0,
+            };
+            let reply = wire::reply(wire::LIST, desk.last, wire::GRANTED, snapshot, &extra);
+            desk.channel.answer = Some(Zeroizing::new(reply));
+            assert_eq!(desk.turn(2).is_some(), start == total);
+        }
+    }
+
+    #[test]
+    fn only_a_whole_list_of_one_account_names_the_only_account() {
+        let broker = Broker::new(Queue {
+            peer: 1,
+            ..Queue::default()
+        });
+        assert_eq!(broker.only_account(), None);
+        for (total, pages) in [(0, &[0][..]), (2, &[2]), (2, &[1, 1]), (1, &[1])] {
+            list(&mut broker.0.borrow_mut(), total, pages);
+            let only = (total == 1).then(|| AccountId::new(1).unwrap());
+            assert_eq!(broker.only_account(), only);
+        }
+        // One of two, and the second page never comes.
+        list(&mut broker.0.borrow_mut(), 1, &[1]);
+        let mut desk = broker.0.borrow_mut();
+        desk.pending = None;
+        desk.list = true;
+        assert!(desk.turn(3).is_none());
+        drop(desk);
+        assert_eq!(broker.only_account(), None, "a list that is being read");
+    }
+
+    #[test]
+    fn a_new_account_ends_what_was_known_before_its_answer() {
+        let broker = asked();
+        let mut desk = broker.0.borrow_mut();
+        desk.pending = None;
+        list(&mut desk, 1, &[1]);
+        drop(desk);
+        assert!(broker.only_account().is_some());
+        (&broker).confirm(b"copy").unwrap();
+        assert_eq!(broker.only_account(), None);
+        // Also when no answer comes. The next free turn reads the list again.
+        let mut desk = broker.0.borrow_mut();
+        desk.pending = None;
+        assert!(desk.turn(4).is_none());
+        assert!(matches!(desk.pending, Some(Pending { ask: Ask::List, .. })));
     }
 }
