@@ -33,6 +33,14 @@ still installed first, because only this medium removes its registration.
    behaves like a computer without one. The build checks that the kernel holds no SATA driver, so a
    SATA disk is not written; the loader does read the partition table of every disk that the firmware
    offers. Against a second NVMe disk the installer itself protects: it refuses more than one path.
+   **USB is never started**, with or without a disk, in the installer and in the installed system. The
+   kernel takes the first USB controller from the firmware and stops it, and turns the access to memory
+   of every xHCI controller off and reads that back. Where one stays on, the NVMe disk stays closed.
+   This is asked once; firmware that turns it on later is noticed only for a controller with reserved
+   memory. An older kind of USB controller is not changed. The IOMMU has no entry for any of them.
+   So only a keyboard outside USB works, such as one that is built into a laptop. Without one the
+   installer says so and waits, and the disk stays as it was. The code on the screen is U10, or the one that
+   says why the controller could not be taken over.
 6. **The notice** "Trial: unprotected, no own files" stands in the bar of every page, also at sign-in,
    recovery and in the installer. Where it does not fit it is "Trial: not safe".
 7. **Ending a trial is a rule of the loader of the medium** and no change of C6. It is offered on a

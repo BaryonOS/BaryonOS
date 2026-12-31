@@ -845,6 +845,10 @@ fn start(
     }
     let prepared = prepare(discovery, last_bus, disk, map, frames, paging, event_page);
     let off = controllers_off(None);
+    #[cfg(all(feature = "trial-installation", feature = "nvme-disk"))]
+    if off.is_err() {
+        super::ports::usb_not_off();
+    }
     prepared?;
     if let Err(error) = off {
         // SAFETY: This is the sole startup attempt, before M3. Phase 1 keeps the
@@ -941,6 +945,9 @@ static mut OWNER: Option<Owner> = None;
 static MAPPED: AtomicU64 = AtomicU64::new(0);
 /// The controller has an entry of its own in the unit, or had one: it is then denied.
 static CONTAINED: AtomicBool = AtomicBool::new(false);
+/// The trial installation never starts USB: the kernel takes the controller from the firmware,
+/// stops it and leaves it like that, with or without a disk.
+const KEPT_OFF: bool = cfg!(feature = "trial-installation");
 
 fn owner() -> Option<&'static Owner> {
     // SAFETY: Only `claim` writes it, before M3, and then nobody holds a reference.
@@ -1062,6 +1069,7 @@ fn prepare(
         let result = route(address, last_bus).and_then(|route| match owner() {
             // The window belongs to the controller that `release` took.
             Some(owner) if owner.address != address => Err(Error::Registers),
+            _ if KEPT_OFF => Ok(()),
             _ => containment(discovery, disk, &route),
         });
         refusal = refusal.or(result.err());
@@ -1075,6 +1083,10 @@ fn prepare(
     let route = route(address, last_bus)?;
     let mut memory = Memory::new(bar.size());
     claim(discovery, map, frames, paging, &route, &found, &mut memory)?;
+    if KEPT_OFF {
+        serial::write(b"USB:KEPT_OFF\n");
+        return Err(Error::Disk);
+    }
     // While `discover` looked, the registers did not answer, so this asks again only now.
     containment(discovery, disk, &route)?;
     // Memory is reserved for this controller, and nothing shows that the firmware left it.

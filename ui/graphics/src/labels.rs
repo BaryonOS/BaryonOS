@@ -1013,6 +1013,7 @@ catalog! {
     try_nothing_kept_short: "Nothing is kept", "Bewaart niets";
     trial_notice: "Trial: unprotected, no own files", "Trial: unprotected, no own files";
     trial_notice_short: "Trial: not safe", "Trial: not safe";
+    usb_trial_why: "USB stays off in this trial.", "USB stays off in this trial.";
     try_saved: "Kept until you turn off.", "Bewaard tot het uitzetten.";
     try_place: "Until you turn off", "Tot het uitzetten";
     after_update: "Started after an update", "Gestart na een update";
