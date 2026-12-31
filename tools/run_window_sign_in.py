@@ -35,7 +35,7 @@ FEATURE = "test-window-session-sign-in"
 # `Page` in sdk/examples/window-session/src/shell.rs.
 LOCK, USERS, AUTH, UNLOCKING, DESKTOP = range(5)
 WELCOME, LANGUAGE, NAME, PASSWORD, STORAGE, SUMMARY = range(9, 15)
-RECOVERY_KEY, RECOVERY_COPY = 18, 19
+RECOVERY_KEY, RECOVERY_COPY, PLACE, CHECK = range(18, 22)
 SHELL = re.compile(rb"^WINDOW:SIGN_IN:PAGE:0*(\d+)\r?$", re.M)
 APP_START = re.compile(rb"^WINDOW:APP_START_PID:\d+\r?$", re.M)
 LOCKED_NOW = b"WINDOW:SIGN_IN:LOCKED"
@@ -163,6 +163,8 @@ class Person(net.RelinkFault):
 
 
 class First(Person):
+    zone = 321  # Europe/Brussels in sdk/settings-core/src/zone_table.rs
+
     def key(self):
         found = {match.group() for match in RECOVERY.finditer(guest_memory(self.pid))}
         if len(found) > 1:
@@ -179,9 +181,18 @@ class First(Person):
         if self.page != WELCOME:
             self.qmp.command("screendump", {"filename": str(self.run_dir.resolve() / "no-first-use.ppm")})
             raise RuntimeError(f"page {self.page} instead of first use")
-        for page in (LANGUAGE, NAME):
+        for page in (LANGUAGE, PLACE):
             self.press("ret")
             yield self.at(page)
+        # The first place for these letters, and then the button for the next page.
+        self.type("brus")
+        self.press("ret")
+        self.press("ret")
+        yield self.at(CHECK)
+        for _ in range(3):
+            self.press("shift", "tab")
+        self.press("ret")
+        yield self.at(NAME)
         self.type("test person")
         self.press("ret")
         yield self.at(PASSWORD)
@@ -221,8 +232,18 @@ class First(Person):
         else:
             self.note("desktop")
         yield lambda: self.waited(2)
+        self.place_stored()
         self.gone(key, key.replace("-", ""), self.secret)
         self.erased()
+
+    def place_stored(self):
+        """The settings service holds the place that first use chose; defaults would have another flag."""
+        shown = int([b"0", *re.findall(rb"^WINDOW:SETTINGS:SHOWN:(\d{20})\r?$", self.serial, re.M)][-1])
+        raw = shown.to_bytes(8, "little")
+        zone = (raw[1] & 0x7f) >> 1 | raw[4] >> 1 << 6
+        if raw[7] != 1 or zone != self.zone:
+            raise RuntimeError(f"zone {zone} with flags {raw[7]} instead of the chosen place")
+        self.note("the chosen place is stored")
 
     def erased(self):
         """The kernel saw the stacks of the sign-in service and the screen after use, and nothing left on them."""
@@ -272,6 +293,7 @@ class Second(First):
         # No lock follows, so nothing else erases it.
         self.gone(WRONG)
         yield from self.enter()
+        self.place_stored()
         yield from self.again()
 
     def again(self):
