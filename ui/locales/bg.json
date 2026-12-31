@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Забравена парола?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Сменете паролата с ключа си за възстановяване. Устройството ще се рестартира. Без ключа само текущата парола отваря профила.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Стартиране на „Възстановяване“",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Заявява се „Възстановяване“. Това може да отнеме малко време.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "„Възстановяване“ е заявено",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Устройството се рестартира. Ако „Възстановяване“ не се отвори, опитайте отново от страницата за вход.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "„Възстановяване“ не можа да бъде заявено. Рестартирайте устройството и опитайте отново.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Друг потребител",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Това е копието за възстановяване. Тук не можете да влезете. Това стартиране не промени файловете ви. Рестартирайте, за да опитате отново. Тази версия все още не може да се поправи сама.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "С него можете да изберете нова парола.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Проверка на ключа",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "В ключа има грешка при въвеждане. Сравнете го с вашия лист.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Този ключ не отваря профил на този компютър.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Вашата нова парола",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Задаване на новата парола",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Новата ви парола е зададена",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Рестартирайте и влезте с новата си парола.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Новата парола не е зададена. Опитайте отново.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Не се знае коя парола важи. Рестартирайте и пробвайте първо новата.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Приложения в този образ за зареждане.",
-   "source": "8a88b375",
+   "text": "Тези приложения са част от Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Само услугата за акаунти може да отваря профили.",
-   "source": "be881c81",
+   "text": "Профилът се отваря само след като собственикът му влезе.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Няма налична информация за достъпа.",
-   "source": "70028601",
+   "text": "Тази версия все още не може да покаже кои приложения какво могат да използват.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Тези настройки не са налични.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Тази версия все още не може да търси актуализации.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Клавиатура и показалец: те работят в прозореца, който използвате. Другите приложения не виждат какво въвеждате.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Екран: приложенията не виждат какво показват другите прозорци.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Системен диск: на него са Baryon OS и вашите файлове.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3746,6 +3851,16 @@
   "ins_c7_why": {
    "text": "Чипът за сигурност е твърде стар. Той не може да създаде вида ключ, от който Baryon OS се нуждае (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Друга система може да е променила ограниченията на чипа: възстановете ги там. Ако сте опитвали грешни пароли, първо оставете компютъра включен няколко часа.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Чипът за сигурност (TPM) е заключен след грешни опити или не ограничава достатъчно грешните опити.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {

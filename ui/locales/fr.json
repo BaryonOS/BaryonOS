@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Mot de passe oublié ?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Définissez un nouveau mot de passe avec votre clé de récupération. L'appareil va redémarrer. Sans la clé, seul votre mot de passe actuel ouvre ce compte.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Démarrer la Récupération",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Demande de Récupération en cours. Cela peut prendre un moment.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Récupération demandée",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "L'appareil redémarre. Si la Récupération ne s'ouvre pas, réessayez depuis la page de connexion.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "La Récupération n'a pas pu être demandée. Redémarrez l'appareil et réessayez.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Autre utilisateur",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Ceci est la copie de récupération. Vous ne pouvez pas vous connecter ici. Ce démarrage n'a pas modifié vos fichiers. Redémarrez pour réessayer. Cette version ne peut pas encore se réparer elle-même.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Elle vous permet de choisir un nouveau mot de passe.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Vérifier la clé",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "Cette clé contient une faute de frappe. Comparez-la à votre papier.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Cette clé n'ouvre aucun compte sur cet ordinateur.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Votre nouveau mot de passe",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Définir le nouveau mot de passe",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Votre nouveau mot de passe est défini",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Redémarrez et connectez-vous avec votre nouveau mot de passe.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Le nouveau mot de passe n'a pas été défini. Réessayez.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Mot de passe valable inconnu. Redémarrez et essayez d'abord le nouveau.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Apps incluses dans cette image de démarrage.",
-   "source": "8a88b375",
+   "text": "Ces apps sont fournies avec Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Seul le service de comptes peut ouvrir des profils.",
-   "source": "be881c81",
+   "text": "Un profil ne s'ouvre qu'après la connexion de son propriétaire.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Les informations d'accès sont indisponibles.",
-   "source": "70028601",
+   "text": "Cette version ne peut pas encore montrer quelles apps peuvent utiliser quoi.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Ces paramètres sont indisponibles.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Cette version ne peut pas encore rechercher des mises à jour.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Clavier et pointeur : ils agissent dans la fenêtre que vous utilisez. Les autres apps ne voient pas ce que vous tapez.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Écran : les apps ne voient pas ce que montrent les autres fenêtres.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Disque système : il contient Baryon OS et vos fichiers.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3746,6 +3851,16 @@
   "ins_c7_why": {
    "text": "La puce de sécurité est trop ancienne. Elle ne peut pas créer le type de clé dont Baryon OS a besoin (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Un autre système a peut-être modifié les limites de la puce : rétablissez-les dans ce système. Si vous avez essayé de mauvais mots de passe, laissez d'abord l'ordinateur allumé quelques heures.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "La puce de sécurité (TPM) est verrouillée après des essais erronés, ou elle ne limite pas assez les essais erronés.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {

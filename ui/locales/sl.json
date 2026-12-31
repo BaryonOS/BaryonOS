@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Ste pozabili geslo?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Novo geslo nastavite v Obnovitvi s svojim ključem za obnovitev. Naprava se bo znova zagnala. Brez ključa ta račun odpre samo vaše trenutno geslo.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Zaženi Obnovitev",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Obnovitev se zahteva. To lahko traja nekaj trenutkov.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Obnovitev je zahtevana",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Naprava se znova zaganja. Če se Obnovitev ne odpre, poskusite znova s strani za prijavo.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "Obnovitve ni bilo mogoče zahtevati. Znova zaženite napravo in poskusite še enkrat.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Drug uporabnik",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "To je obnovitvena kopija. Tukaj se ne morete prijaviti. Ta zagon ni spremenil vaših datotek. Za nov poskus znova zaženite računalnik. Ta različica se še ne more sama popraviti.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Z njim lahko izberete novo geslo.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Preveri ključ",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "V ključu je tipkarska napaka. Primerjajte ga s svojim papirjem.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Ta ključ ne odpre nobenega računa v tem računalniku.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Vaše novo geslo",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Nastavi novo geslo",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Vaše novo geslo je nastavljeno",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Znova zaženite in se prijavite z novim geslom.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Novo geslo ni bilo nastavljeno. Poskusite znova.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Ni znano, katero geslo velja. Znova zaženite in najprej poskusite z novim.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Aplikacije v tej zagonski sliki.",
-   "source": "8a88b375",
+   "text": "Te aplikacije so del Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Profile lahko odpre samo storitev računov.",
-   "source": "be881c81",
+   "text": "Profil se odpre šele, ko se njegov lastnik prijavi.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Podatki o dostopu niso na voljo.",
-   "source": "70028601",
+   "text": "Ta različica še ne more pokazati, kaj lahko uporablja posamezna aplikacija.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Te nastavitve niso na voljo.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Ta različica še ne more iskati posodobitev.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Tipkovnica in kazalec: delujeta v oknu, ki ga uporabljate. Druge aplikacije ne vidijo, kaj tipkate.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Zaslon: aplikacije ne vidijo, kaj prikazujejo druga okna.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Sistemski disk: na njem so Baryon OS in vaše datoteke.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3746,6 +3851,16 @@
   "ins_c7_why": {
    "text": "Varnostni čip je prestar. Ne more ustvariti vrste ključa, ki jo potrebuje Baryon OS (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Omejitve čipa je morda spremenil drug sistem: tam jih obnovite. Če ste poskušali z napačnimi gesli, naj bo računalnik najprej nekaj ur vklopljen.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Varnostni čip (TPM) je po napačnih poskusih zaklenjen ali pa napačnih poskusov ne omejuje dovolj.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {

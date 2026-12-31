@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Ați uitat parola?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Folosiți cheia de recuperare în Recuperare pentru a seta o parolă nouă. Dispozitivul va reporni. Fără cheie, doar parola dvs. actuală deschide acest cont.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Porniți Recuperarea",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Se solicită Recuperarea. Poate dura puțin.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Recuperarea a fost solicitată",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Dispozitivul repornește. Dacă Recuperarea nu se deschide, încercați din nou din pagina de conectare.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "Recuperarea nu a putut fi solicitată. Reporniți dispozitivul și încercați din nou.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Alt utilizator",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Aceasta este copia de recuperare. Nu vă puteți conecta aici. Această pornire nu v-a modificat fișierele. Reporniți pentru a încerca din nou. Această versiune nu se poate repara încă singură.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Cu ea puteți alege o parolă nouă.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Verificați cheia",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "Cheia conține o greșeală de tastare. Comparați-o cu hârtia dvs.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Această cheie nu deschide niciun cont pe acest computer.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Parola dvs. nouă",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Setați parola nouă",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Parola dvs. nouă este setată",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Reporniți și conectați-vă cu parola nouă.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Parola nouă nu a fost setată. Încercați din nou.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Nu se știe ce parolă este valabilă. Reporniți și încercați întâi parola nouă.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Aplicații incluse în această imagine de pornire.",
-   "source": "8a88b375",
+   "text": "Aceste aplicații sunt incluse în Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Numai serviciul de conturi poate deschide profiluri.",
-   "source": "be881c81",
+   "text": "Un profil se deschide numai după ce proprietarul lui se conectează.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Informațiile despre acces sunt indisponibile.",
-   "source": "70028601",
+   "text": "Această versiune nu poate arăta încă ce aplicații pot folosi ce anume.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Aceste setări sunt indisponibile.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Această versiune nu poate căuta încă actualizări.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Tastatură și indicator: funcționează în fereastra pe care o folosiți. Celelalte aplicații nu văd ce tastați.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Ecran: aplicațiile nu văd ce arată alte ferestre.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Disc de sistem: conține Baryon OS și fișierele dvs.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3746,6 +3851,16 @@
   "ins_c7_why": {
    "text": "Cipul de securitate este prea vechi. Nu poate crea tipul de cheie de care are nevoie Baryon OS (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Este posibil ca alt sistem să fi schimbat limitele cipului: restabiliți-le acolo. Dacă ați încercat parole greșite, lăsați mai întâi calculatorul pornit câteva ore.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Cipul de securitate (TPM) este blocat după încercări greșite sau nu limitează suficient încercările greșite.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {
