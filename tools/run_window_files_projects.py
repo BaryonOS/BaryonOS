@@ -127,6 +127,7 @@ SAYS = {
     "not searched": "0755d1a90a06d6da",  # A damaged file was not searched.
     "unsaved nl": "0d83ba599d37346c",  # Niet-opgeslagen wijzigingen.
     "saved nl": "680e8c76a3bc7522",  # Op dit apparaat opgeslagen.
+    "opened bg": "1ca9e0d03271d645",  # Документът е отворен.
     "unknown": "eb2e863da0642a14",  # Save uncertain. Text stays open.
     "lost": "23da9ad43668f2f2",  # The unavailable message, under the editor.
 }
@@ -663,7 +664,8 @@ def slow_tpm(start, report: dict) -> None:
 
 
 def language(start, image: bytes) -> None:
-    """Change the language with an unsaved text open; the next start keeps the language."""
+    """Change the language with an unsaved text open; the next start keeps the language, and
+    takes one from the language file."""
     with start("language", image) as files:
         files.ready(1)
         files.protected()
@@ -687,6 +689,9 @@ def language(start, image: bytes) -> None:
         files.until("the open document", lambda: fingerprint(files.frame(), HEADING) != PROTECTED_NL)
         files.keys("end")  # the caret hides part of a letter elsewhere
         files.until("the same text", lambda: line(files.frame()) == text)
+        # The letters of Bulgarian are in both page tables of the language file.
+        files.keys(*run_settings.LANGUAGE_KEYS, "esc")
+        files.says("opened bg")
         files.stop()
 
 
