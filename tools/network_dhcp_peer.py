@@ -28,7 +28,7 @@ import threading
 
 from network_service_peer import (ACK, CLIENT_MAC, FIN, MASK, MAX_FRAME, MAX_FRAMES, PEER_IP,
                                   PEER_MAC, PSH, REQUESTS, RESPONSES, RST, SYN, Peer as BasePeer,
-                                  ProtocolError, _wire, checksum)
+                                  ProtocolError, _wire, checksum, scattered, source_slot)
 
 BROADCAST_MAC = b"\xff" * 6
 BROADCAST_IP = b"\xff" * 4
@@ -56,9 +56,9 @@ PARAMETERS = bytes((1, 3, 6, 51, 54, 58, 59))
 BOOTP_BYTES = 300
 DHCP_FRAME = 14 + 20 + 8 + BOOTP_BYTES
 DISCOVER, OFFER, REQUEST, ACK_TYPE, NAK = 1, 2, 3, 5, 6
-# port -> (owner slot, lease index, guest source port); 8081 is held idle.
-EXCHANGES = {8080: (0, 0, 40000), 8090: (1, 0, 40001), 8082: (0, 1, 40004)}
-HELD = {8081: (0, 0, 40002)}
+# port -> (owner slot, lease index); 8081 is held idle.
+EXCHANGES = {8080: (0, 0), 8090: (1, 0), 8082: (0, 1)}
+HELD = {8081: (0, 0)}
 MAX_ACTIONS = 512
 # (lease index, name) -> answer, in the order the guest must ask; any other
 # query, or a repeat, fails the run, and another order leaves it incomplete.
@@ -481,12 +481,15 @@ class DhcpMachine:
         if self.phase != "bound":
             raise ProtocolError("TCP outside a bound lease")
         s = tcp_segment(frame, self.address, self.next_hop_mac())
-        owner, lease, source = {**EXCHANGES, **HELD}.get(s.target, (None, None, None))
-        if owner is None or lease != self.lease or s.source != source:
+        owner, lease = {**EXCHANGES, **HELD}.get(s.target, (None, None))
+        if owner is None or lease != self.lease or source_slot(s.source) != owner:
             raise ProtocolError("TCP tuple outside the selected lease")
         self.event("rx", "tcp", frame, port=s.target, seq=s.seq, ack=s.ack, flags=s.flags,
                    payload_length=len(s.payload))
         c = self.connections.get(s.target)
+        used = [c.source for c in self.connections.values() if source_slot(c.source) == owner]
+        if s.source != c.source if c is not None else s.source in used[-1:]:
+            raise ProtocolError("local TCP port changed or of the last connection reused")
         if s.flags & RST:
             raise ProtocolError("unexpected guest TCP reset")
         if s.flags & SYN:
@@ -615,6 +618,7 @@ class DhcpMachine:
         exchanged = all(p in c and c[p].closed and c[p].data_acked and bytes(c[p].request) == REQUESTS[EXCHANGES[p][0]]
                         and c[p].address == LEASES[EXCHANGES[p][1]] for p in EXCHANGES)
         complete = (exchanged and set(c) == set(EXCHANGES) | set(HELD) and c[8081].phase == "held"
+                    and scattered([k.source for k in c.values() if source_slot(k.source) == 0])
                     and self.lease == 1 and self.phase == "bound" and self.withdrawn == {LEASES[0]}
                     and self.counts["discovers"] == 2 and self.counts["selects"] >= 2
                     # The first renewal of the first lease must be the NAK case;

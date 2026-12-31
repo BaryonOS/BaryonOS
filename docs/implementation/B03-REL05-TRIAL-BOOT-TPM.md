@@ -61,7 +61,7 @@ v1 is refused on every later boot.
 ## 3. Existing components (read on `d436a595`)
 
 - **Loader** (`signed.rs`, feature `signed-boot`): two slots A/B in a
-  `NOSSLOT1` store, hybrid Ed25519 + ML-DSA-65 manifest verification,
+  `BOSSLOT1` store, hybrid Ed25519 + ML-DSA-65 manifest verification,
   `update_core::choose(header, slots, floor)`, floor read/write through boot
   services before ExitBootServices (EBS). The loader already links `sha2`
   through `update-core`. It contains no TCG2 code; `r-efi` is pinned at

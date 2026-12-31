@@ -54,6 +54,10 @@ impl<T: Transport> Broker<T> {
         self.search = None;
         self.session.close().map_err(|_| Error::Locked)
     }
+    /// The key session ended, by `lock` or by a failure. It never opens again.
+    pub fn is_closed(&self) -> bool {
+        self.session.is_closed()
+    }
     pub(super) fn ready(&mut self) -> Result<()> {
         if self.session.is_closed() || self.session.is_uncertain() {
             return Err(Error::Locked);

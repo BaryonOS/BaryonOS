@@ -603,8 +603,8 @@ class DependabotContractTests(unittest.TestCase):
                 "1.90.0",
             ): 1,
             ("tests/test_preflight.py", "rustc_output", "1.89.0"): 1,
-            ("tests/test_preflight.py", "rustc_output", "1.100.0-nightly"): 1,
-            ("tests/test_preflight.py", "rustc_output", "1.101.0"): 1,
+            ("tests/test_preflight.py", "rustc_output", "1.101.0-nightly"): 1,
+            ("tests/test_preflight.py", "rustc_output", "1.102.0"): 1,
             ("tools/tests/test_agent_pipeline.py", "rustup_install", "1.90.0"): 2,
         }
         observed_legacy_pins = {}
@@ -778,12 +778,12 @@ tar() { echo extracted; exit 99; }
                 self.workflows[".github/workflows/net-tls-quality.yml"]["jobs"]["net-tls-quality"]["steps"]]
         manifest = "--manifest-path services/net-tls/Cargo.toml"
         for feature in ("b1-provider", "p3-test"):
-            self.assertIn(f"cargo +1.100.0 test --locked {manifest} --features {feature}", runs)
-            self.assertIn(f"cargo +1.100.0 clippy --locked {manifest} --all-targets --features {feature} -- -D warnings",
+            self.assertIn(f"cargo +1.101.0 test --locked {manifest} --features {feature}", runs)
+            self.assertIn(f"cargo +1.101.0 clippy --locked {manifest} --all-targets --features {feature} -- -D warnings",
                           runs)
 
     def test_python_coverage_report_survives_the_actual_collection_step(self):
-        self.assert_coverage_report_retained("Python", 1057659, 2 * 1024 * 1024)
+        self.assert_coverage_report_retained("Python", 2 * 1024 * 1024 + 1, 4 * 1024 * 1024)
 
     def test_the_release_registry_runs_the_base_copy_on_the_tested_commit(self):
         """#1269 option A: append-only against the trusted base, on PR and merge-queue commits."""
@@ -813,11 +813,11 @@ tar() { echo extracted; exit 99; }
         for job_id, job in self.workflows[".github/workflows/ci.yml"]["jobs"].items():
             for step in job.get("steps", []):
                 run = step.get("run", "")
-                if "rustup toolchain install 1.100.0" in run:
+                if "rustup toolchain install 1.101.0" in run:
                     lines = [line.strip() for line in run.splitlines()]
                     with self.subTest(job=job_id):
-                        self.assertLess(lines.index("rustup toolchain uninstall 1.100.0 || true"),
-                                        lines.index("rustup toolchain install 1.100.0 --profile minimal"))
+                        self.assertLess(lines.index("rustup toolchain uninstall 1.101.0 || true"),
+                                        lines.index("rustup toolchain install 1.101.0 --profile minimal"))
 
     def assert_coverage_report_retained(self, language, observed_size, file_limit):
         """Archive an observed failing XML size through the actual caller and shell step."""
@@ -968,7 +968,7 @@ tar() { echo extracted; exit 99; }
     def test_native_audio_fetches_sdk_before_offline_catalog_build(self):
         steps = self.workflows[".github/workflows/native-xhci.yml"]["jobs"]["native-xhci"]["steps"]
         commands = "\n".join(step.get("run", "") for step in steps)
-        self.assertLess(commands.index("cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml"),
+        self.assertLess(commands.index("cargo +1.101.0 fetch --locked --manifest-path sdk/Cargo.toml"),
                         commands.index("--kernel-feature \"test-h03-audio-"))
 
     def test_hid_report_tracks_the_current_run_on_failure(self):
@@ -1359,7 +1359,7 @@ tar() { echo extracted; exit 99; }
         self.assertEqual(names, [f"M6e/S06 native volume gate ({stages} QEMU runs)"])
 
     def test_nightly_installs_the_signed_desktop_before_detached_restarts(self):
-        job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["installer"]
+        job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["signed-desktop"]
         steps = job["steps"]
         install, = (step for step in steps if "tools/run_install.py" in step.get("run", ""))
         self.assertEqual(install["env"]["NOS_QEMU_ACCEL"], "kvm")
@@ -1415,10 +1415,21 @@ tar() { echo extracted; exit 99; }
         ])
         upload, = (step for step in steps if step.get("uses") == "./.github/actions/preserve-evidence")
         self.assertLess(steps.index(account), steps.index(upload))
-        report = "build/a/run/installer-kernel/account.json"
+        # One day of use on that same installation, with its own report.
+        day = steps[steps.index(account) + 1]
+        self.assertEqual(day["run"], "python3 -B -u tools/run_installed_day.py")
+        self.assertEqual(day["if"], "${{ !cancelled() && steps.account.outcome == 'success' }}")
+        self.assertFalse(day.get("continue-on-error"))
+        self.assertEqual(day["env"], {"NOS_BUILD_DIR": account["env"]["NOS_BUILD_DIR"]})
+        # The same installation with the random sources of a computer comes after it.
+        computer = steps[steps.index(day) + 1]
+        self.assertEqual(computer["run"], command.replace("--account --target nvme", "--computer --account --target nvme --timeout 500"))
+        self.assertEqual((computer["if"], computer["env"]), (day["if"], account["env"]))
+        self.assertFalse(computer.get("continue-on-error"))
+        reports = [f"build/a/run/installer-kernel/{name}.json" for name in ("account", "account-computer", "day")]
         for key in ("path", "required-paths"):
             self.assertEqual([path for path in upload["with"][key].splitlines()
-                              if path.startswith("build/a/")], [report])
+                              if path.startswith("build/a/")], reports)
 
     def test_nightly_account_inventory_failure_stops_before_boot(self):
         job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["desktop"]
@@ -1731,8 +1742,8 @@ python3() {
         steps = self.workflows[".github/workflows/native-system.yml"]["jobs"]["native-system"]["steps"]
         for manifest in ("drivers/tpm-crb/Cargo.toml", "sdk/examples/input-service/Cargo.toml"):
             with self.subTest(manifest=manifest):
-                fetch = f"cargo +1.100.0 fetch --locked --manifest-path {manifest}"
-                test = f"cargo +1.100.0 test --offline --locked --manifest-path {manifest}"
+                fetch = f"cargo +1.101.0 fetch --locked --manifest-path {manifest}"
+                test = f"cargo +1.101.0 test --offline --locked --manifest-path {manifest}"
                 prepare, = [i for i, step in enumerate(steps) if fetch in step.get("run", "").splitlines()]
                 verify, = [i for i, step in enumerate(steps) if test in step.get("run", "").splitlines()]
                 self.assertLess(prepare, verify)
@@ -2389,7 +2400,7 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         command, = (shlex.split(line) for line in lines if "llvm-cov nextest --locked" in line)
         cargo = command.index("cargo")
         self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]), CHECKED_HOST_PROFILE)
-        self.assertEqual(command[cargo:cargo + 5], ["cargo", "+1.100.0", "llvm-cov", "nextest", "--locked"])
+        self.assertEqual(command[cargo:cargo + 5], ["cargo", "+1.101.0", "llvm-cov", "nextest", "--locked"])
         # The only override changes order. All packages still run without default filters or retries.
         packages = command[cargo + 5:command.index("--cobertura")]
         self.assertEqual(packages[::2], ["-p"] * len(packages[1::2]))
@@ -2411,7 +2422,7 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         crash, = (shlex.split(line) for line in lines if "--test crash" in line)
         cargo = crash.index("cargo")
         self.assertEqual(dict(arg.split("=", 1) for arg in crash[:cargo]), CHECKED_HOST_PROFILE)
-        self.assertEqual(crash[cargo:], ["cargo", "+1.100.0", "test", "--locked", "-p", "volume-core", "--test", "crash"])
+        self.assertEqual(crash[cargo:], ["cargo", "+1.101.0", "test", "--locked", "-p", "volume-core", "--test", "crash"])
         self.assertEqual(json.dumps(ci).count("CARGO_PROFILE_TEST_"), 2 * len(CHECKED_HOST_PROFILE))
 
     def test_pinned_nextest_installer(self):
@@ -2849,13 +2860,13 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         for step in covering:
             self.assertFalse({"if", "continue-on-error"} & set(step), step["name"])
         host = "\n".join(step["run"] for step in covering)
-        clippy, = [line for line in host.splitlines() if "cargo +1.100.0 clippy --locked -p boot-protocol " in line]
+        clippy, = [line for line in host.splitlines() if "cargo +1.101.0 clippy --locked -p boot-protocol " in line]
         self.assertTrue(clippy.rstrip().endswith(" --all-targets -- -D warnings"))
         for package in ("boot-protocol", "kernel-core", "pci-core", "keyring-core"):
             self.assertIn(f" -p {package} ", clippy)
-        for covered in ("cargo +1.100.0 fmt --all -- --check",
-                        "cargo +1.100.0 fmt --manifest-path sdk/Cargo.toml --all -- --check",
-                        "cargo +1.100.0 clippy --locked --manifest-path drivers/rtc/Cargo.toml "
+        for covered in ("cargo +1.101.0 fmt --all -- --check",
+                        "cargo +1.101.0 fmt --manifest-path sdk/Cargo.toml --all -- --check",
+                        "cargo +1.101.0 clippy --locked --manifest-path drivers/rtc/Cargo.toml "
                         "--all-targets -- -D warnings"):
             self.assertIn(covered, host)
         for name in ("native-foundation", "native-hw-inventory", "native-power", "native-rtc",
@@ -3813,7 +3824,7 @@ python3() {
             entry, = [item for item in matrix if item["component"] == group]
             self.assertEqual(entry["manifest"].split(), [path for _, path, _ in members])
             self.assertEqual(entry.get("scalar", entry["manifest"]), entry["manifest"])
-            self.assertEqual(entry["toolchain"], "1.100.0")
+            self.assertEqual(entry["toolchain"], "1.101.0")
             for component, _, features in members:
                 self.assertEqual(entry.get("features", ""), features)
                 components.append(component)
@@ -3903,7 +3914,7 @@ python3() {
                         "CARGO_TARGET_X86_64_UNKNOWN_NONE_RUSTFLAGS"):
                 self.assertNotIn(key, env)
         args = shlex.split(step["run"])
-        self.assertEqual(args[:3], ["cargo", "+1.100.0", "build"])
+        self.assertEqual(args[:3], ["cargo", "+1.101.0", "build"])
         self.assertEqual(args.count("--config"), 1)
         additions = tomllib.loads(args[args.index("--config") + 1])
         self.assertEqual(additions, {"target": {"x86_64-unknown-none": {
@@ -4217,7 +4228,7 @@ class CrateNoticeGateTests(unittest.TestCase):
         step = job["steps"][check]
         self.assertNotIn("continue-on-error", step)
         self.assertNotIn("if", step)
-        self.assertIn('cargo +1.100.0 fetch --locked --manifest-path "sdk/examples/$package/Cargo.toml"', step["run"])
+        self.assertIn('cargo +1.101.0 fetch --locked --manifest-path "sdk/examples/$package/Cargo.toml"', step["run"])
         self.assertTrue(step["run"].rstrip().endswith("python3 -B tools/crate_notices.py"))
         tests = job["steps"][names.index("Packager and preview verifier host tests")]["run"]
         self.assertIn("tools.tests.test_crate_notices", tests)
@@ -4512,7 +4523,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, commands)
         for operation in ("test", "clippy", "fmt"):
-            self.assertRegex(commands, rf"cargo \+1\.100\.0 {operation}\b")
+            self.assertRegex(commands, rf"cargo \+1\.101\.0 {operation}\b")
         self.assertNotIn("run_window_session.py", commands)
         self.assertNotIn("tools/build.py", commands)
 
@@ -4524,7 +4535,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]),
                          {**CHECKED_HOST_PROFILE, "CARGO_PROFILE_TEST_OPT_LEVEL": "3"})
         self.assertEqual(command[cargo:], [
-            "cargo", "+1.100.0", "test", "--offline", "--locked", "-p", "update-core", "-p", "update-tool",
+            "cargo", "+1.101.0", "test", "--offline", "--locked", "-p", "update-core", "-p", "update-tool",
             "--features", "update-core/test-policy-envelope-probe",
         ])
 
@@ -4539,7 +4550,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
           fi
         }
         """
-        for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link"):
+        for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link",
+                        "--features sign-in", "--features inter-atlas,", "ui/native/"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
@@ -4556,7 +4568,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                 for line in calls:
                     app = "materiaal/" in line or "calculator/" in line
                     target = "target-apps" if app else "target"
-                    self.assertEqual(line.split()[0], "target-assist" if "--features assist-link" in line else target)
+                    feature = re.search("--features (assist-link|sign-in|inter-atlas)", line)
+                    self.assertEqual(line.split()[0], "target-assist" if feature else target)
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
         step = self.step("host-checks", "scene-host.txt")
@@ -4569,6 +4582,9 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         for evidence, manifest, features in (
             ("scene-host.txt", scene, []),
             ("scene-host-assist.txt", scene, ["--features", "assist-link"]),
+            ("scene-host-sign-in.txt", scene, ["--lib", "--features", "sign-in,project-keys"]),
+            ("graphics-host-atlas.txt", "ui/graphics/Cargo.toml", ["--lib", "--features", "inter-atlas,compact-atlas"]),
+            ("ui-host-atlas.txt", "ui/native/Cargo.toml", ["--test", "library_contract", "--features", "inter-atlas"]),
             ("graphics-host.txt", "ui/graphics/Cargo.toml", []),
             ("$crate-host.txt", "sdk/examples/$crate/Cargo.toml", []),
         ):
@@ -4577,7 +4593,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             settings = dict(arg.split("=", 1) for arg in command[:cargo])
             self.assertEqual(settings, {**CHECKED_HOST_PROFILE, "CARGO_PROFILE_TEST_OPT_LEVEL": "3"})
             self.assertEqual(command[cargo:], [
-                "cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+                "cargo", "+1.101.0", "test", "--offline", "--locked", "--manifest-path",
                 manifest, *features, "2>&1",
             ])
         tcg = self.step("native-window-session", "gate_timeout=1800")
@@ -4587,7 +4603,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 7 * len(CHECKED_HOST_PROFILE) + len(cold))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 10 * len(CHECKED_HOST_PROFILE) + len(cold))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]
@@ -4875,11 +4891,11 @@ python3() {
         step, = action["runs"]["steps"]
         self.assertEqual(step["shell"], "bash")
         lines = [line.strip().rstrip("\\").strip() for line in step["run"].splitlines()]
-        self.assertEqual(lines[0], "cargo +1.100.0 fetch --locked")
+        self.assertEqual(lines[0], "cargo +1.101.0 fetch --locked")
         manifests = lines[lines.index("for manifest in") + 1:lines.index("do")]
         self.assertEqual(len(manifests), len(set(manifests)))
         self.assertEqual(set(manifests), FETCH_MANIFESTS)
-        self.assertIn('cargo +1.100.0 fetch --locked --manifest-path "$manifest"', lines)
+        self.assertIn('cargo +1.101.0 fetch --locked --manifest-path "$manifest"', lines)
         self.assertNotIn("fetch --locked", self.text)
         for job_id, job in self.work_jobs().items():
             with self.subTest(job=job_id):
@@ -4888,7 +4904,7 @@ python3() {
                 self.assertEqual(uses.count("./.github/actions/fetch-locked-deps"), 1)
                 fetch = uses.index("./.github/actions/fetch-locked-deps")
                 rust = next(index for index, item in enumerate(steps)
-                            if "rustup toolchain install 1.100.0" in item.get("run", ""))
+                            if "rustup toolchain install 1.101.0" in item.get("run", ""))
                 offline = [index for index, item in enumerate(steps)
                            if "--offline" in item.get("run", "")
                            or item.get("env", {}).get("CARGO_NET_OFFLINE") == "true"]
@@ -5585,7 +5601,7 @@ class CiImpactShadowTests(unittest.TestCase):
         """S09 C3 (P10): host-quality lints destination-core as the native profile links it."""
         steps = self.ci["jobs"]["host-quality"]["steps"]
         runs = "\n".join(s.get("run", "") for s in steps)
-        self.assertIn("cargo +1.100.0 clippy --locked -p destination-core --lib --no-default-features "
+        self.assertIn("cargo +1.101.0 clippy --locked -p destination-core --lib --no-default-features "
                       "--target x86_64-unknown-none -- -D warnings", runs)
 
     def test_adr_file_report_is_advisory_in_host_quality(self):

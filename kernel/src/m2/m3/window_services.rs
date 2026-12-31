@@ -23,7 +23,10 @@ struct Service {
 const SERVICES: &[Service] = &[
     #[cfg(all(
         feature = "native-window-session-net",
-        not(feature = "test-window-session-net-resolve")
+        not(any(
+            feature = "test-window-session-net-resolve",
+            feature = "native-window-session-recovery"
+        ))
     ))]
     Service {
         slot: net::NET,

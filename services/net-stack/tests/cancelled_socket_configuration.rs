@@ -9,7 +9,7 @@ fn cancelled_socket_cannot_emit_old_traffic_after_gateway_change() {
     let mut stack = Stack::new_unconfigured(
         LinkConfig {
             mac: [2, 0, 0, 0, 0, 7],
-            random_seed: 7,
+            random_seed: [7; 32],
         },
         &mut storage,
         &mut rx,

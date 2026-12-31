@@ -36,7 +36,9 @@ fn notice_texts_fit_their_line_in_every_language() {
             UI.sign_in_chip_locked(),
             UI.sign_in_start_changed(),
             UI.sign_in_damaged(),
+            UI.sign_in_newer(),
             UI.drive_silent(),
+            UI.no_random(),
             UI.setup_after_restart(),
             UI.password_length(),
             UI.storage_unconfirmed(),
@@ -52,6 +54,14 @@ fn notice_texts_fit_their_line_in_every_language() {
             let width = small.measure(text);
             assert!(text.len() <= NOTICE && width <= 544 - 56, "{tag}");
         }
+        // The desktop to try: the bar at double text size, where the network state starts at
+        // 254, and the line below the sign-in page.
+        let bar = Font::new(Size::Body, Weight::Semibold, true);
+        assert!(
+            bar.measure(UI.try_nothing_kept_short()) <= 254 - 24 - 6,
+            "{tag}"
+        );
+        assert!(small.measure(UI.try_nothing_kept()) <= 348, "{tag}");
         for text in [
             UI.recovery_key_why(),
             UI.recovery_key_once(),

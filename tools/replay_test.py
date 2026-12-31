@@ -21,7 +21,7 @@ import re
 import subprocess
 import sys
 
-TOOLCHAIN = "+1.100.0"
+TOOLCHAIN = "+1.101.0"
 LIMIT = 1200  # seconds per run; the workflow allows both runs and the setup
 SHA = re.compile(r"[0-9a-f]{40}")
 FILE = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)+\.(py|rs)")

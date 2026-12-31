@@ -407,13 +407,18 @@ fn a_side_that_cannot_be_read_is_not_an_empty_side() {
             part.copy_from_slice(&long[offset..offset + part.len()]);
         })
         .unwrap();
-    // A newer release can store a longer side: no revision to replace it with.
-    assert_eq!(host.read(0), Err(FAILED));
+    // Only a newer release stores a longer side: no revision to replace it with.
+    assert_eq!(host.read(0), Err(NEWER));
     // A read that can still succeed later does not call for a replacement.
     assert_eq!(host.write(1, 0, &[1]), (DONE, 1));
     for operation in [wire::STAT, wire::READ] {
         host.lose(&[(operation, false, Status::Io)]);
         assert_eq!(host.read(1), Err(FAILED));
+    }
+    // The whole volume is of a newer release: the first question already says so.
+    for side in 0..2 {
+        host.lose(&[(wire::STAT, false, Status::Newer)]);
+        assert_eq!(host.read(side), Err(NEWER));
     }
 
     // Object 3 of another domain can be a document of the user.
@@ -507,8 +512,9 @@ fn a_reply_that_does_not_answer_the_request_is_refused() {
     let none: &[u8] = &[];
     let first: Change = |reply| (reply.revision, reply.total) = (4, REAL);
     let stored: Change = |reply| reply.revision = 5;
-    let good: [(Message, u64, &[u8], Change); 10] = [
+    let good: [(Message, u64, &[u8], Change); 11] = [
         (read, DONE, part, first),
+        (read, NEWER, none, |_| ()),
         (read, DONE, none, |reply| reply.revision = 4),
         (read, DAMAGED, none, |reply| reply.revision = 4),
         (next, DONE, part, |_| ()),
@@ -522,7 +528,7 @@ fn a_reply_that_does_not_answer_the_request_is_refused() {
     for (index, (request, status, data, change)) in good.into_iter().enumerate() {
         assert!(accepts(request, status, data, change), "{index}");
     }
-    let bad: [(&str, Message, u64, &[u8], Change); 29] = [
+    let bad: [(&str, Message, u64, &[u8], Change); 32] = [
         ("op", write, TAKEN, none, |reply| reply.op = OP_READ | REPLY),
         ("no reply", write, TAKEN, none, |reply| reply.op = OP_WRITE),
         ("id", write, TAKEN, none, |reply| reply.id = 2),
@@ -565,7 +571,10 @@ fn a_reply_that_does_not_answer_the_request_is_refused() {
         }),
         ("refused data", write, STALE, part, |_| ()),
         ("refused read", next, UNCERTAIN, part, |_| ()),
-        ("status", next, PENDING + 1, none, |_| ()),
+        ("newer data", read, NEWER, part, first),
+        ("newer write", newest, NEWER, none, |_| ()),
+        ("newer delete", delete, NEWER, none, |_| ()),
+        ("status", next, NEWER + 1, none, |_| ()),
     ];
     for (label, request, status, data, change) in bad {
         assert!(!accepts(request, status, data, change), "{label}");

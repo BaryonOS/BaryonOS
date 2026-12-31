@@ -156,8 +156,8 @@ def first_lease(step, router_arp=True):
     exchange(step, LEASES[0], 40000, 8080, 0)
     exchange(step, LEASES[0], 40001, 8090, 1)
     server = (0x6e303200 + 8081 * 0x100 + 1) & MASK
-    step(tcp(LEASES[0], 40002, 8081, 5, 0, SYN, destination=step.hops[0]))
-    assert step(tcp(LEASES[0], 40002, 8081, 6, server, ACK, destination=step.hops[0])) == []
+    step(tcp(LEASES[0], 50006, 8081, 5, 0, SYN, destination=step.hops[0]))
+    assert step(tcp(LEASES[0], 50006, 8081, 6, server, ACK, destination=step.hops[0])) == []
 
 
 def full_run(case="dhcp", skip_router_arp=None):
@@ -169,7 +169,7 @@ def full_run(case="dhcp", skip_router_arp=None):
     assert options(nak)[53] == bytes((6,))
     acquire(step, 1, 0x33333333, router_arp=skip_router_arp != 1)
     resolve_all(step, 1)
-    exchange(step, LEASES[1], 40004, 8082, 0)
+    exchange(step, LEASES[1], 44008, 8082, 0)
     return step
 
 
@@ -199,15 +199,15 @@ class DhcpPeerTest(unittest.TestCase):
         exchange(step, LEASES[0], 40000, 8080, 0)
         exchange(step, LEASES[0], 40001, 8090, 1)
         server = (0x6e303200 + 8081 * 0x100 + 1) & MASK
-        step(tcp(LEASES[0], 40002, 8081, 5, 0, SYN))
-        step(tcp(LEASES[0], 40002, 8081, 6, server, ACK))
+        step(tcp(LEASES[0], 50006, 8081, 5, 0, SYN))
+        step(tcp(LEASES[0], 50006, 8081, 6, server, ACK))
         nak, = step(dhcp(3, 0x22222222, ciaddr=LEASES[0]))
         self.assertEqual((nak[:6], nak[30:34], nak[42 + 16:42 + 20]), (BROADCAST_MAC, BROADCAST_IP, ZERO_IP))
         self.assertEqual(options(nak)[53], bytes((6,)))
         acquire(step, 1, 0x33333333)
         real, = resolve_all(step, 1)["service.test"]
         self.assertEqual(answer(real)[2][-4:], PEER_IP)
-        exchange(step, LEASES[1], 40004, 8082, 0)
+        exchange(step, LEASES[1], 44008, 8082, 0)
         evidence = step.evidence()
         self.assertEqual(evidence["counts"]["dns_queries"], 3)
         self.assertEqual(evidence["counts"]["dns_spoofs"], 2)
@@ -234,8 +234,8 @@ class DhcpPeerTest(unittest.TestCase):
         exchange(step, LEASES[0], 40000, 8080, 0)
         exchange(step, LEASES[0], 40001, 8090, 1)
         server = (0x6e303200 + 8081 * 0x100 + 1) & MASK
-        step(tcp(LEASES[0], 40002, 8081, 5, 0, SYN))
-        step(tcp(LEASES[0], 40002, 8081, 6, server, ACK))
+        step(tcp(LEASES[0], 50006, 8081, 5, 0, SYN))
+        step(tcp(LEASES[0], 50006, 8081, 6, server, ACK))
         ack, = step(dhcp(3, 0x22222222, ciaddr=LEASES[0]))
         self.assertEqual(options(ack)[53], bytes((5,)))
         self.assertEqual(step.machine.counts["naks"], 0)
@@ -245,7 +245,7 @@ class DhcpPeerTest(unittest.TestCase):
         self.assertEqual(step.machine.counts["naks"], 1)
         acquire(step, 1, 0x33333333)
         resolve_all(step, 1)
-        exchange(step, LEASES[1], 40004, 8082, 0)
+        exchange(step, LEASES[1], 44008, 8082, 0)
         # An ACKed early renewal means the NAK was not tested on the first renewal.
         self.assertEqual(step.machine.counts["early_renewal_acks"], 1)
         self.assertFalse(step.evidence()["complete"])
@@ -264,7 +264,7 @@ class DhcpPeerTest(unittest.TestCase):
             self.assertEqual(len(step(tcp(LEASES[0], 40000, 8080, 1000 * 8080, 0, SYN, tcp_opts=good))), 1)
 
     def test_frames_from_withdrawn_address_are_refused(self):
-        for late in (tcp(LEASES[0], 40002, 8081, 6, 0, ACK), arp(LEASES[0], PEER_IP),
+        for late in (tcp(LEASES[0], 50006, 8081, 6, 0, ACK), arp(LEASES[0], PEER_IP),
                      arp(LEASES[0], LEASES[0]), dhcp(3, 0x44444444, ciaddr=LEASES[0])):
             step = Recorder()
             first_lease(step)
@@ -324,7 +324,7 @@ class DhcpPeerTest(unittest.TestCase):
             step(arp(ZERO_IP, LEASES[0]))
         step(arp(LEASES[0], LEASES[0]))
         with self.assertRaisesRegex(ProtocolError, "selected lease"):
-            step(tcp(LEASES[0], 40004, 8082, 1, 0, SYN))
+            step(tcp(LEASES[0], 44008, 8082, 1, 0, SYN))
 
     def test_dns_queries_are_strict_and_never_repeated(self):
         cases = {
@@ -370,12 +370,12 @@ class DhcpPeerTest(unittest.TestCase):
             exchange(step, LEASES[0], 40000, 8080, 0)
             exchange(step, LEASES[0], 40001, 8090, 1)
             server = (0x6e303200 + 8081 * 0x100 + 1) & MASK
-            step(tcp(LEASES[0], 40002, 8081, 5, 0, SYN))
-            step(tcp(LEASES[0], 40002, 8081, 6, server, ACK))
+            step(tcp(LEASES[0], 50006, 8081, 5, 0, SYN))
+            step(tcp(LEASES[0], 50006, 8081, 6, server, ACK))
             step(dhcp(3, 0x22222222, ciaddr=LEASES[0]))
             acquire(step, 1, 0x33333333)
             resolve_all(step, 1)
-            exchange(step, LEASES[1], 40004, 8082, 0)
+            exchange(step, LEASES[1], 44008, 8082, 0)
             return step.evidence()
         self.assertTrue(run(("service.test", "missing.test"))["complete"])
         reversed_run = run(("missing.test", "service.test"))
@@ -420,7 +420,7 @@ class LinkPeerTest(unittest.TestCase):
             machine.handle(arp(LEASES[0], PEER_IP), 99.0)
         acquire(step, 1, 0x33333333)
         resolve_all(step, 1)
-        exchange(step, LEASES[1], 40004, 8082, 0)
+        exchange(step, LEASES[1], 44008, 8082, 0)
         evidence = step.evidence()
         self.assertTrue(evidence["complete"])
         self.assertEqual((evidence["case"], evidence["counts"]["naks"], evidence["counts"]["renewals"]), ("link", 0, 0))
@@ -545,7 +545,7 @@ class LinkRunnerTest(unittest.TestCase):
         # `late` apps exit after the service (ADR-K-SCHED-CONTINUE I4), so without a pair.
         lines += [line for role in late for line in apps[role]]
         lines += [num(f"SYSTEM:{name}", value) for name, value in net.items()]
-        lines += [num("NETSVC:ENTROPY_BYTES", 12)]
+        lines += [num("NETSVC:ENTROPY_BYTES", 36)]
         if case == "link":
             lines += [num(f"SYSTEM:NETLINK_{name}", value) for name, value in kernel.items()]
         lines += self.netlink() if netlink is None else netlink
@@ -689,11 +689,11 @@ class RoutePeerTest(unittest.TestCase):
         step(dhcp(3, 0x22222222, ciaddr=LEASES[0]))
         acquire(step, 1, 0x33333333)
         for frame in (query(LEASES[1], 50000, 1, "service.test", destination=ROUTER_MACS[0]),
-                      tcp(LEASES[1], 40004, 8082, 1, 0, SYN, destination=ROUTER_MACS[0])):
+                      tcp(LEASES[1], 44008, 8082, 1, 0, SYN, destination=ROUTER_MACS[0])):
             with self.assertRaisesRegex(ProtocolError, "frame bound or Ethernet identity"):
                 step(frame)
         self.assertEqual(len(step(query(LEASES[1], 50000, 1, "service.test", destination=ROUTER_MACS[1]))), 1)
-        self.assertEqual(len(step(tcp(LEASES[1], 40004, 8082, 1, 0, SYN, destination=ROUTER_MACS[1]))), 1)
+        self.assertEqual(len(step(tcp(LEASES[1], 44008, 8082, 1, 0, SYN, destination=ROUTER_MACS[1]))), 1)
 
     def test_router_arp_must_come_from_the_bound_lease(self):
         step = Recorder("route")

@@ -68,7 +68,7 @@ pins the graph, and the host tests check that no hayro crate has a registry
 source (B condition C2). `.cargo/config.toml` sets the `fearless_simd`
 `disable_dispatch_*` cfgs for `x86_64-unknown-none` (C3); Cargo reads that file
 only when it runs from this directory, so build from here:
-`cargo +1.100.0 check --locked --target x86_64-unknown-none`.
+`cargo +1.101.0 check --locked --target x86_64-unknown-none`.
 Cargo locks the optional `glifo` 0.6.0 dependency of `vello_cpu` through
 `glifo?/libm` without building it. The built font crates are
 `skrifa` 0.50.0 and `read-fonts` 0.47.0, through `hayro-interpret`.
@@ -167,7 +167,7 @@ Cargo locks the optional `glifo` 0.6.0 dependency of `vello_cpu` through
    `vello_common`/`vello_cpu` 0.5.0 raise the future-incompatibility lint
    for enabling the `sse` target feature (rust-lang/rust#117938). The
    consumer's `disable_dispatch_*` flags remove every SSE dispatch path, so
-   only the scalar fallback is reachable; those flags and the 1.100.0
+   only the scalar fallback is reachable; those flags and the 1.101.0
    toolchain pin are therefore load-bearing.
 
 Upstream security fixes are tracked against the commit above; the fork is

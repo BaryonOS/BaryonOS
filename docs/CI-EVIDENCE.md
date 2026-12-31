@@ -32,8 +32,11 @@ The Rust Cobertura report in `ci.yml` explicitly uses `max-file-bytes: '4194304'
 2,349,735-byte report that exceeded the default. This allowance preserves the
 complete XML; it does not truncate the report or change coverage measurements.
 The Python Cobertura caller also requires its exact path and explicitly permits
-2 MiB. Run `45311246616` produced a 1,057,659-byte report; its tests passed, but
-the previous 1 MiB allowance correctly failed to preserve the required evidence.
+4 MiB. Run `45311246616` produced a 1,057,659-byte report; its tests passed, but
+the first allowance of 1 MiB correctly failed to preserve the required evidence.
+Run `52919773247` did the same at 2 MiB, when `main` stood at 2,096,778 bytes. The
+report grew by about 36 kB a day between 12 and 30 December 2026, so 4 MiB lasts
+about two months at that rate.
 The caller repair retains the complete original XML and does not change coverage
 measurements or missing-evidence failure.
 

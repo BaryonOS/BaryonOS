@@ -596,11 +596,11 @@ Native (QEMU, one CPU):
 
 ## 6. Acceptance commands, evidence limits and first slice
 
-Existing gates (toolchain `1.100.0` per `rust-toolchain.toml:2` and root `AGENTS.md`):
+Existing gates (toolchain `1.101.0` per `rust-toolchain.toml:2` and root `AGENTS.md`):
 
 ```sh
-cargo +1.100.0 test --locked -p kernel-core
-cargo +1.100.0 test --locked -p capability-core
+cargo +1.101.0 test --locked -p kernel-core
+cargo +1.101.0 test --locked -p capability-core
 python3 -B tools/build.py --kernel-feature native-ai-job
 python3 -B tools/run_ai_job.py          # raw QEMU exit 33, AIJOB:PASS
 ```

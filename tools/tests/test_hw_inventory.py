@@ -30,6 +30,8 @@ HWINV:BEGIN
 HWINV:CPUID:VENDOR=GenuineIntel:HYPERVISOR=1
 HWINV:SECUREBOOT=ABSENT
 HWINV:ACPI:DMAR=PRESENT:DRHD=1
+HWINV:ACPI:TPM2=7:00000001fd210040
+HWINV:ACPI:INTERRUPTS=CLOSABLE
 HWINV:PCI:0000:00:00.0:8086:29c0:06:00:00:00
 HWINV:PCI:0000:00:01.0:1af4:1001:01:00:00:00
 HWINV:PCI:0000:00:06.0:1b36:000c:06:04:00:00
@@ -115,6 +117,11 @@ class ConvertTest(unittest.TestCase):
             "duplicate address": edit("HWINV:PCI:0000:00:1f.3:8086:2930", "HWINV:PCI:0000:00:1f.2:8086:2930"),
             "order": edit("HWINV:CPUID:VENDOR=GenuineIntel:HYPERVISOR=1\nHWINV:SECUREBOOT=ABSENT",
                           "HWINV:SECUREBOOT=ABSENT\nHWINV:CPUID:VENDOR=GenuineIntel:HYPERVISOR=1"),
+            "missing TPM line": edit("HWINV:ACPI:TPM2=7:00000001fd210040\n", ""),
+            "missing interrupts line": edit("HWINV:ACPI:INTERRUPTS=CLOSABLE\n", ""),
+            "unknown interrupts answer": edit("=CLOSABLE", "=CLOSED"),
+            "TPM without place": edit("=7:00000001fd210040", "=7"),
+            "short TPM place": edit("=7:0", "=7:"),
             "absent with units": edit("DMAR=PRESENT:DRHD=1", "DMAR=ABSENT:DRHD=1"),
             "uppercase hex": edit("8086:29c0", "8086:29C0"),
             "missing pass": edit("HWINV:PASS\n", ""),
@@ -272,7 +279,8 @@ class EvaluateTest(unittest.TestCase):
         self.assertEqual(failed(qmp=None), {"pci_equals_qmp_query_pci"})
         self.assertEqual(failed(alive=False), {"halted_without_exit_port"})
         self.assertEqual(failed(case="plain"),
-                         {"cpuid_matches_configuration", "dmar_matches_configuration", "kernel_acpi_marker"})
+                         {"cpuid_matches_configuration", "dmar_matches_configuration", "kernel_acpi_marker",
+                          "tpm_matches_configuration", "interrupts_match_configuration"})
         self.assertEqual(failed(text=edit("SECUREBOOT=ABSENT", "SECUREBOOT=1")), {"secure_boot_not_claimed"})
         self.assertIn("no_failure_marker", failed(text=LOG.replace("M1:PASS", "M1:FAIL:X")))
         self.assertIn("no_failure_marker", failed(text=LOG + "fw KERNEL_PANIC\n"))
@@ -349,7 +357,8 @@ class ScreenTest(unittest.TestCase):
         self.assertEqual(failed(self.HEADER, log[:-1], text=""),
                          {"screen_markers_in_order", "screen_inventory_complete"})
         self.assertEqual(failed(self.HEADER, log, qmp=QMP - {min(QMP)}), {"screen_pci_equals_qmp_query_pci"})
-        for part in ("HWINV:CPUID", "HWINV:SECUREBOOT", "HWINV:ACPI:DMAR"):
+        for part in ("HWINV:CPUID", "HWINV:SECUREBOOT", "HWINV:ACPI:DMAR", "HWINV:ACPI:TPM2",
+                     "HWINV:ACPI:INTERRUPTS"):
             without = [line for line in log if not line.startswith(part)]
             self.assertEqual(failed(self.HEADER, without, text=""), {"screen_inventory_complete"})
         lost = [line for line in log if "29C0" not in line]

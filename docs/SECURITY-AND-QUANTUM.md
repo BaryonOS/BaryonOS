@@ -28,6 +28,7 @@ Proposed design:
 | Kernel | Memory, scheduling, interrupts, IPC and capability checks | As small as possible; no browser, network protocol parser or complex file parser in the kernel |
 | Initial manager | Distributes resources and authority at startup | Temporary broad permissions; split and restrict after initialisation; version the policy |
 | Drivers | Only the assigned device and buffers | Separate processes where feasible; DMA restriction before real DMA devices are trusted |
+| USB controller built into an Intel computer | Trusted to send only its own number to the IOMMU, for nothing else, so that USB can work beside an NVMe disk behind a port (project owner, 30 December 2026, issue 667) | Its memory stays limited to its own IOMMU entry. A controller of another maker, on a card, or on a computer with an AMD processor does not get this trust, and neither does a device on a USB port. If such a built-in controller is itself taken over, the isolation between USB and the disk does not hold |
 | System services | Own isolated address space | Only specific IPC endpoints and explicit transfer of resources |
 | Apps | No general access by default | Own storage; consent via system portals for additional files/devices/network |
 | Updater and key management | Highly sensitive roles | Separate responsibilities and keys; no general app permissions |
@@ -99,7 +100,7 @@ These standards were published on 13 August 2024. NIST phrases the resistance as
 Recommended design policy:
 
 1. **No own cryptographic algorithms or self-devised hybrid combinations.** Reuse maintained, independently reviewed implementations that support the chosen standard version. An own OS does not need to use its own mathematics.
-2. **Create a crypto inventory.** Register algorithms, keys, certificates, protocols, trust anchors, retention periods and dependencies on firmware/TPM/cloud. Start before the first encrypted network protocol.
+2. **Create a crypto inventory.** [ADR-ECC-TRANSITION-20261231](decisions/ADR-ECC-TRANSITION-20261231.md) lists the public-key uses of 31 December 2026. Register algorithms, keys, certificates, protocols, trust anchors, retention periods and dependencies on firmware/TPM/cloud. Start before the first encrypted network protocol.
 3. **Design for crypto agility.** Give keys and metadata explicit algorithm and format versions, with a restricted list of permitted options. Never negotiate down insecurely to a weaker algorithm. Test revocation and migration.
 4. **Use PQC in a suitable, specified protocol.** “ML-KEM added” is not proof that authentication, channel binding, downgrade protection and key derivation are correct. Hybrid deployment can be useful, but requires an established protocol and independent review; do not glue algorithms together yourself.
 5. **Protect long-term confidential data early.** Recorded network traffic can be attacked later. Disk encryption therefore does not replace a future-proof transport protocol, and vice versa.

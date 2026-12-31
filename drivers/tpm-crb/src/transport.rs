@@ -410,7 +410,7 @@ impl<I: Io> Transport<I> {
         }
         // The kernel maps the CRB buffer: a secret read must never be submitted
         // here, because refusing its response afterwards would come too late.
-        // Create and Unseal complete only through `poll_raw`, into a caller buffer.
+        // Create, Unseal and GetRandom complete only through `poll_raw`, into a caller buffer.
         if !Self::bounded(now, deadline)
             || cancel_ticks == 0
             || cancel_ticks > MAX_TICKS
@@ -495,7 +495,7 @@ impl<I: Io> Transport<I> {
             effect: Effect::Unknown,
         })
     }
-    /// Completes every command except CreateSealed and Unseal, which are
+    /// Completes every command except CreateSealed, Unseal and GetRandom, which are
     /// rejected here (state unchanged) and complete through [`Self::poll_raw`].
     pub fn poll(&mut self, ticket: Ticket, now: u64) -> Result<Poll, Failure> {
         let Some(length) = self.collect(ticket, now, false)? else {
@@ -517,8 +517,8 @@ impl<I: Io> Transport<I> {
             _ => unreachable!(),
         }
     }
-    /// Completes CreateSealed and Unseal only. The response gets every check
-    /// of `decode_create`/`decode_unsealed` (a malformed one quarantines);
+    /// Completes CreateSealed, Unseal and GetRandom only. The response gets every check
+    /// of `decode_create`/`decode_unsealed`/`decode_random` (a malformed one quarantines);
     /// the device buffer is wiped, then the response is copied into `out`,
     /// the rest of `out` is zeroed and the internal copy is wiped. `out` is
     /// untouched on any error. The caller decodes with the same `Command` and

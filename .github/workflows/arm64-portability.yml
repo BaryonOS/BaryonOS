@@ -27,11 +27,11 @@ jobs:
           persist-credentials: false
       - name: Pinned Python
         uses: ./.github/actions/setup-python
-      - name: Rust 1.100.0 and the AArch64 target
+      - name: Rust 1.101.0 and the AArch64 target
         shell: bash
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 aarch64-unknown-none
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 aarch64-unknown-none
       - name: Compile the portable libraries for AArch64 (no execution)
         shell: bash
         env:

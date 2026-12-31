@@ -1001,15 +1001,7 @@ fn run() -> ! {
                     _ => None,
                 };
                 if let Some(op) = power {
-                    if scene
-                        .prepare_session_stop(support::word(936))
-                        .unwrap_or_else(|_| fail(17))
-                    {
-                        send(
-                            boot.registry,
-                            &Outgoing::new(CONTROL, &[op]).unwrap_or_else(|_| fail(18)),
-                        );
-                    }
+                    scene.ask_stop(op, turn_now);
                 }
                 if effect.changed || power.is_some() {
                     scene.cancel_pointer();
@@ -1285,6 +1277,22 @@ fn run() -> ! {
                     clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
                 }
             }
+        }
+        if let Some(op) = scene
+            .stop_due(
+                support::word(936),
+                turn_now,
+                &mut damage,
+                [&mut app_pointer_capture, &mut app_pointer_hover],
+                queues,
+                &mut clipboard,
+            )
+            .unwrap_or_else(|_| fail(17))
+        {
+            send(
+                boot.registry,
+                &Outgoing::new(CONTROL, &[op]).unwrap_or_else(|_| fail(18)),
+            );
         }
         if scene.shell.repeat_backspace(turn_now) {
             if scene.shell.blocks_apps() {

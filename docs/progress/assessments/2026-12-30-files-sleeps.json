@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "b687c44264a1372c5800b926e9e17eb66fa68593",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/files-sleep",
+  "task": "Files sleeps until there is input or something to keep (#2195)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Files waits for a message, at most one second, instead of asking for input every tick. Host tests and the signed desktop in the emulator passed. No criterion gained formal acceptance."
+}

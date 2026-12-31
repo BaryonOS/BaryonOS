@@ -64,11 +64,11 @@ Use the repository's Rust pin and normal SSD admission. The standalone host
 checks do not start QEMU:
 
 ```sh
-cargo +1.100.0 test --locked --manifest-path drivers/hda/Cargo.toml
-cargo +1.100.0 clippy --locked --manifest-path drivers/hda/Cargo.toml --all-targets -- -D warnings
-cargo +1.100.0 fmt --manifest-path drivers/hda/Cargo.toml -- --check
-cargo +1.100.0 build --locked --manifest-path drivers/hda/Cargo.toml --release --target x86_64-unknown-none
-cargo +1.100.0 build --locked --manifest-path drivers/hda/Cargo.toml --release --target aarch64-unknown-none
+cargo +1.101.0 test --locked --manifest-path drivers/hda/Cargo.toml
+cargo +1.101.0 clippy --locked --manifest-path drivers/hda/Cargo.toml --all-targets -- -D warnings
+cargo +1.101.0 fmt --manifest-path drivers/hda/Cargo.toml -- --check
+cargo +1.101.0 build --locked --manifest-path drivers/hda/Cargo.toml --release --target x86_64-unknown-none
+cargo +1.101.0 build --locked --manifest-path drivers/hda/Cargo.toml --release --target aarch64-unknown-none
 ```
 
 The explicitly ignored qtest uses a synthetic ICH9 HDA function and codec, CPUs
@@ -77,7 +77,7 @@ no disk, network, host audio or passthrough. Run it serially only after shared
 test-window and SSD admission:
 
 ```sh
-cargo +1.100.0 test --locked --manifest-path drivers/hda/Cargo.toml --test qemu -- --ignored --nocapture --test-threads=1
+cargo +1.101.0 test --locked --manifest-path drivers/hda/Cargo.toml --test qemu -- --ignored --nocapture --test-threads=1
 ```
 
 Its contract is codec discovery, command/response wrapping, external memory

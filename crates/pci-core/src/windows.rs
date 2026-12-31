@@ -75,6 +75,22 @@ pub fn in_use<A: PciConfigAccess, const N: usize>(
     in_use_on_route(access, ranges, &[])
 }
 
+/// Whether no function claims memory in any of these pages, of which at least one must be there.
+/// Without a full answer this is false.
+pub fn pages_free<A: PciConfigAccess, const N: usize>(
+    access: &mut A,
+    pages: [Option<u64>; N],
+) -> bool {
+    let Some(first) = pages.iter().flatten().next().copied() else {
+        return false;
+    };
+    let ranges = pages.map(|page| {
+        let page = page.unwrap_or(first);
+        (true, page, page.saturating_add(4096))
+    });
+    in_use(access, ranges) == Ok(false)
+}
+
 pub(crate) fn in_use_on_route<A: PciConfigAccess, const N: usize>(
     access: &mut A,
     ranges: [(bool, u64, u64); N],

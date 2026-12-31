@@ -148,9 +148,10 @@ document and its earlier versions do not change.
   kept text never takes the room that one more save of a document needs.
 - **When.** While no input waits: once in ten seconds while the text changes,
   within a second when nothing was written in the last ten, and unchanged text
-  never. A power cut can therefore cost up to ten seconds of typing. After an
-  error Files waits ten seconds as well, and a minute after the volume refused
-  a request for lack of access.
+  never. A power cut can therefore cost up to eleven seconds of typing, because
+  Files looks at least once a second while it sleeps. After an error Files waits
+  ten seconds as well, and a minute after the volume refused a request for lack
+  of access.
 - **Pause.** One text is written in one go, and Files waits for it. In the
   software-emulated machine (30 December 2026) that took about 0.05 s for a
   small text and 0.25 s for 50 KB. Not measured on hardware.

@@ -11,7 +11,7 @@ pub mod block;
 mod message;
 pub mod process;
 pub use block::BlockDevice;
-pub use entropy::{EntropySource, ENTROPY_MAX};
+pub use entropy::{EntropyOrigin, EntropySource, EntropySources, ENTROPY_MAX, ENTROPY_TPM_MAX};
 pub use message::{Outgoing, Received, MAX_CAPS, MAX_PAYLOAD, MESSAGE_SIZE};
 pub use process::{ChildProcess, LaunchImage, ProcessStatus};
 pub mod clock;
@@ -250,6 +250,10 @@ impl Error {
     /// The current kernel guarantees that EAGAIN publishes/receives nothing.
     pub const fn is_again(self) -> bool {
         matches!(self, Self::Kernel(-8))
+    }
+    /// The kernel ended the request because its time was over.
+    pub const fn is_timeout(self) -> bool {
+        matches!(self, Self::Kernel(-13))
     }
 }
 

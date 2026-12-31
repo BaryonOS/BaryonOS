@@ -9,7 +9,7 @@ pub const DISK_OFFSET: u64 = SESSION_OFFSET + SESSION_SIZE as u64;
 const _: () = assert!(DISK_OFFSET.is_multiple_of(8));
 
 /// The whole update store; the loader checks that `update-core` agrees.
-pub const MIN_STORE_SECTORS: u64 = 196_652;
+pub const MIN_STORE_SECTORS: u64 = 196_680;
 pub const MIN_DATA_SECTORS: u64 = 4096;
 /// The virtio disk that the kernel drives, 00:05.0.
 pub const KERNEL_SLOT: u8 = 5 << 3;

@@ -24,7 +24,7 @@ set -e
 d=experiments/hardware/arm64-virtio-rng
 export CARGO_TARGET_DIR="$PWD/build/arm64-virtio-rng"
 flags=$(PYTHONPATH="$PWD/tools" python3 -B -c 'from build_users import path_remaps; import os; print(chr(31).join(path_remaps(os.environ)))')
-CARGO_ENCODED_RUSTFLAGS="$flags" cargo +1.100.0 rustc --locked --offline -p virtio-rng-driver --features arm64-guest --example arm64_rng --release --target aarch64-unknown-none -- -C link-arg=-T"$PWD/$d/start.ld" -C link-arg=--oformat=binary
+CARGO_ENCODED_RUSTFLAGS="$flags" cargo +1.101.0 rustc --locked --offline -p virtio-rng-driver --features arm64-guest --example arm64_rng --release --target aarch64-unknown-none -- -C link-arg=-T"$PWD/$d/start.ld" -C link-arg=--oformat=binary
 python3 -B -m unittest discover -s "$d" -p test_run.py
 python3 -B "$d/run.py" "$CARGO_TARGET_DIR/aarch64-unknown-none/release/examples/arm64_rng"
 ```

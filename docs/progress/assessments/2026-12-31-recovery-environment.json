@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "cd2ee3d0d03853eec5138c14076388698e071ae0",
+  "branch": "claude/project-thread-1stg5l",
+  "task": "The recovery environment for a forgotten password, step D2 (#1832)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The recovery slots get their own kernel profile without network, apps and sessions. Its kernel reads PCR 13 before the first command of the sign-in service and closes the TPM call in every start of the other kind. Virtual machine trials show the page, the refusal of a recovery key and the refusal of that image in an ordinary start. The new password itself, its pages and the way from the sign-in page follow in steps D3 and D4, so no criterion changes."
+}

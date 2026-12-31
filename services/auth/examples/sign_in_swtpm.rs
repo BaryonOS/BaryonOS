@@ -227,8 +227,7 @@ fn main() {
     let forged = Approval {
         bound: epoch(&mut tpm) + 2,
         approved_policy: [0xA5; 32],
-        r: [0xA5; 32],
-        s: [0xA5; 32],
+        mac: [0xA5; 32],
         ..genuine
     };
     let length = Approvals::new(&[genuine, forged])

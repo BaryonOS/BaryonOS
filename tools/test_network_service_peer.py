@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from unittest import mock
 from network_service_peer import (ACK, FIN, PSH, RST, SYN, CLIENT_IP, CLIENT_MAC, PROBES, PROBE_ISN,
-                                  PEER_IP, PEER_MAC, REQUESTS, RESPONSES, RESET_PROBE, UDP_PAYLOADS,
+                                  PEER_IP, PEER_MAC, REQUESTS, RESPONSES, RESET_PROBE, UDP_PAYLOADS, scattered,
                                   FrameDecoder, Machine, DiscardMachine, Peer, ProtocolError, checksum,
                                   framed, validate_transcript, SWEEP_PEERS, SWEEP_PORTS, UDP_PROBE_PORTS,
                                   MAX_SWEEP_FRAMES, SUBGRANT_REQUEST)
@@ -27,6 +27,11 @@ def client_ip(payload, protocol=6):
     header = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(payload), 1, 0x4000, 64, protocol, 0, CLIENT_IP, PEER_IP)
     header = header[:10] + struct.pack("!H", checksum(header)) + header[12:]
     return (PEER_MAC + CLIENT_MAC + b"\x08\x00" + header + payload).ljust(60, b"\0")
+
+
+def source_of(slot, turn):
+    """A local port as the service may choose it: of the slot, and not the next one up."""
+    return 40000 + slot + 2 * (turn * 5003 % 12_768)
 
 
 def client_tcp(port, source, seq, ack=0, flags=SYN, payload=b""):
@@ -98,7 +103,7 @@ def transcript(case="normal"):
         finish(8090)
         for offset in range(1, 5):
             for slot, base in enumerate((8080, 8090)):
-                port, source = base + offset, 40000 + slot + offset * 2
+                port, source = base + offset, source_of(slot, offset)
                 feed(client_tcp(port, source, 1000 + source))
                 finish(port)
         feed(client_udp(0))
@@ -123,7 +128,7 @@ def transcript(case="normal"):
             feed(client_tcp(8084, 40000, 101, flags=RST | ACK))
         finish(8090)
         for offset in range(1, 5):
-            port, source = 8090 + offset, 40001 + offset * 2
+            port, source = 8090 + offset, source_of(1, offset)
             feed(client_tcp(port, source, 1000 + source))
             finish(port)
     feed(client_udp(1))
@@ -211,7 +216,7 @@ def sweep_transcript(stop=None, primes=2, replies=2):
         feed(client_tcp(8090, 40001, 200))
         finish(8090)
         for offset in range(1, 5):
-            port, source = 8090 + offset, 40001 + offset * 2
+            port, source = 8090 + offset, source_of(1, offset)
             feed(client_tcp(port, source, 1000 + source))
             finish(port)
         feed(client_udp(1))
@@ -271,8 +276,8 @@ def native_serial(case="normal"):
                "NET_RESETS": 1, "NET_RESET_ACKS": 1}
     if case == "exhaustion":
         service = dict.fromkeys(OFFSETS, 0)
-        service.update({400: 1, 408: 30_000, 416: 3, 432: 25_544, 440: 4,
-                        464: 12_769, 488: 12_769, 496: 3, 528: 1})
+        service.update({400: 1, 408: 30_000, 416: 3, 432: 25_545, 440: 4,
+                        464: 12_770, 488: 12_770, 496: 3, 528: 1})
         app = dict.fromkeys(OFFSETS, 0)
         app.update({400: 1, 408: 1, 416: 1, 424: 1, 440: 1,
                     464: 1, 480: 1, 504: 12, 528: 1, 544: 1, 552: 11})
@@ -312,7 +317,7 @@ def native_serial(case="normal"):
         values = service if role == "SERVICE" else app
         if role == "APP_A" and case == "exhaustion":
             values = dict(app)
-            values.update({408: 12_768, 416: 0, 464: 12_768, 504: 0, 544: 1, 552: 9})
+            values.update({408: 12_769, 416: 0, 464: 12_769, 504: 0, 544: 1, 552: 9})
         if role == "APP_A" and case == "device-reset":
             values = dict(app)
             values.update({448: 2, 544: 1, 552: 49})
@@ -337,7 +342,7 @@ def native_serial(case="normal"):
         if role == "APP_A" and case == "baseline":
             lines.append("NETSVC:BASELINE:PASS")
     lines.extend(f"SYSTEM:{name}:{value:020d}" for name, value in network.items())
-    lines.extend(["NETSVC:ENTROPY_BYTES:00000000000000000008", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS"])
+    lines.extend(["NETSVC:ENTROPY_BYTES:00000000000000000032", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS"])
     return "\n".join(lines) + "\n"
 
 
@@ -362,7 +367,7 @@ def subgrant_serial():
     lines.extend(f"SYSTEM:{name}:{value:020d}" for name, value in (
         ("NET_TX_SUBMITTED", 9), ("NET_TX_COMPLETED", 9), ("NET_RX_COMPLETED", 5), ("NET_RX_DELIVERED", 5),
         ("NET_DENIED", 3), ("NET_TX_TIMEOUTS", 0), ("NET_RESETS", 1), ("NET_RESET_ACKS", 1)))
-    lines.extend(["NETSVC:ENTROPY_BYTES:00000000000000000008", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS"])
+    lines.extend(["NETSVC:ENTROPY_BYTES:00000000000000000032", "NETSVC:CLEANUP:PASS", "NETSVC:PASS", "M1:PASS"])
     return "\n".join(lines) + "\n"
 
 
@@ -492,17 +497,17 @@ else:
         with self.assertRaises(ProtocolError):
             machine.handle(client_tcp(8080, 40000, 1))
         with self.assertRaises(ProtocolError):
-            Machine().handle(client_tcp(8080, 65534, 1))
+            Machine().handle(client_tcp(8080, 39998, 1))
 
     def test_exhaustion_oracle_requires_full_quota_and_causal_survivor(self):
         serial = native_serial("exhaustion")
         observed = sequence(serial, "exhaustion")
-        self.assertEqual(observed["processes"]["SERVICE"]["464"], 12_769)
-        for role, offset, old, new in (("SERVICE", 432, 25_544, 25_543),
-                                      ("SERVICE", 464, 12_769, 12_768),
-                                      ("SERVICE", 488, 12_769, 12_768),
+        self.assertEqual(observed["processes"]["SERVICE"]["464"], 12_770)
+        for role, offset, old, new in (("SERVICE", 432, 25_545, 25_544),
+                                      ("SERVICE", 464, 12_770, 12_769),
+                                      ("SERVICE", 488, 12_770, 12_769),
                                       ("SERVICE", 496, 3, 1),
-                                      ("APP_A", 408, 12_768, 12_767),
+                                      ("APP_A", 408, 12_769, 12_768),
                                       ("APP_A", 544, 1, 0),
                                       ("APP_B", 416, 1, 0),
                                       ("APP_B", 504, 12, 10),
@@ -1113,9 +1118,28 @@ else:
             with self.subTest(kind=kind), self.assertRaises(ProtocolError):
                 validate_transcript(value)
 
+    def test_local_ports_that_count_up_or_repeat_are_refused(self):
+        self.assertTrue(scattered([source_of(0, turn) for turn in range(5)]))
+        for ports in ([40000, 40002, 40004], [40001, 40003, 40005, 40007, 40009], [40000, 40000], [40000, 50000, 50000]):
+            self.assertFalse(scattered(ports), ports)
+        for ports in ([], [40000], [40000, 40002], [40000, 50000, 40000]):  # Two in a row can be chance.
+            self.assertTrue(scattered(ports), ports)
+        real = source_of
+        for name, choice in (("counts up", lambda slot, turn: 40000 + slot + 2 * turn), ("repeats", lambda slot, turn: 40000 + slot)):
+            globals()["source_of"] = choice
+            try:
+                with self.subTest(name=name):
+                    if name == "repeats":
+                        with self.assertRaisesRegex(ProtocolError, "last connection reused"):
+                            transcript("client-exit")
+                    else:
+                        self.assertFalse(transcript("client-exit")["complete"])
+            finally:
+                globals()["source_of"] = real
+
     def test_malformed_tuple_checksum_lengths_and_order_are_rejected(self):
         for case in ("short", "mac", "checksum", "port", "local", "order"):
-            packet = client_tcp(8081 if case == "order" else 8080, 40010 if case == "local" else 40000, 10)
+            packet = client_tcp(8081 if case == "order" else 8080, 40001 if case == "local" else 40000, 10)
             if case == "short":
                 packet = packet[:20]
             elif case == "mac":
@@ -1282,7 +1306,7 @@ class BaselineLeakChecks(unittest.TestCase):
                 leak_sequence(bad)
 
     def test_evaluation_requires_the_kernel_stop_and_a_known_peer_state(self):
-        peer = {"connected": True, "error": "ProtocolError: unexpected local TCP port"}
+        peer = {"connected": True, "error": "ProtocolError: second connection to a port of the peer"}
         self.assertEqual(evaluate(self.report(self.serial()), peer, case="baseline-leak")["exit_tick"], 466)
         self.assertEqual(evaluate(self.report(self.serial()), dict(peer, error=None), case="baseline-leak")["exit_tick"], 466)
         for name, report, bad_peer in (("clean exit", self.report(self.serial(), raw=33), peer),

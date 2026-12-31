@@ -19,7 +19,7 @@ def path_remaps(env, *, cargo=True):
     flags = [f"--remap-path-prefix={ROOT}=/baryon-os",
              f"--remap-path-prefix={rustup_home}=/rustup-home"]
     if env.get("PATH"):
-        compiler = [env["RUSTC"]] if cargo and env.get("RUSTC") else ["rustc", "+1.100.0"]
+        compiler = [env["RUSTC"]] if cargo and env.get("RUSTC") else ["rustc", "+1.101.0"]
 
         def query(*args):
             return subprocess.check_output([*compiler, *args], cwd=ROOT, env=env, text=True, timeout=15).strip()
@@ -42,7 +42,7 @@ SDK_DEPENDENCY_ID = "registry+https://github.com/rust-lang/crates.io-index#zeroi
 
 def sdk_dependency_command(root, build):
     """Select the runtime's locked graph without features from other SDK apps."""
-    return ["cargo", "+1.100.0", "rustc", "--locked", "--release", "--no-default-features",
+    return ["cargo", "+1.101.0", "rustc", "--locked", "--release", "--no-default-features",
             "--manifest-path", str(root / "sdk/Cargo.toml"), "-p", "nieuw-os-sdk-runtime", "--lib",
             "--target", "x86_64-unknown-none", "--target-dir", str(build / "sdk-dependency-target"),
             "--message-format=json", "--", "-C", "panic=abort", "-C", "opt-level=2",
@@ -89,7 +89,7 @@ SHA2_HOST_ONLY = ("version_check@0.9.5",)
 
 def sha2_dependency_command(root, build):
     """The artifact verifier's SHA-256: the root lockfile's sha2 0.10.9, no network."""
-    return ["cargo", "+1.100.0", "rustc", "--locked", "--offline", "--release",
+    return ["cargo", "+1.101.0", "rustc", "--locked", "--offline", "--release",
             "--manifest-path", str(root / "Cargo.toml"), "-p", "sha2@0.10.9", "--lib",
             "--target", "x86_64-unknown-none", "--target-dir", str(build / "sha2-dependency-target"),
             "--message-format=json", "--", "-C", "panic=abort", "-C", "opt-level=2",
@@ -185,7 +185,7 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
     source = ROOT / f"userspace/{source_stem}.rs"
     linker = ROOT / f"userspace/{linker_name}"
     remaps = path_remaps(environment(), cargo=False)
-    args = ["rustc", "+1.100.0", "--edition=2021", "--crate-type=bin", f"--crate-name=os_user_{stem}",
+    args = ["rustc", "+1.101.0", "--edition=2021", "--crate-type=bin", f"--crate-name=os_user_{stem}",
             "--target=x86_64-unknown-none", "-C", "panic=abort", "-C", "opt-level=2",
             "-C", "code-model=small", "-C", "relocation-model=static", "-C", "no-redzone=yes",
             "-C", "linker=rust-lld", "-C", f"link-arg=-T{linker}", "-C", "link-arg=--no-pie",
@@ -203,7 +203,7 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
         if sha256(selected) != sha256(zeroize_library):
             raise ValueError("Zeroize artifact changed while copying")
         runtime = BUILD / "users/libnieuw_os_sdk_runtime.rlib"
-        run_logged(["rustc", "+1.100.0", "--edition=2021", "--crate-name=nieuw_os_sdk_runtime",
+        run_logged(["rustc", "+1.101.0", "--edition=2021", "--crate-name=nieuw_os_sdk_runtime",
                     "--crate-type=rlib", "--target=x86_64-unknown-none", "-C", "panic=abort",
                     "-C", "opt-level=2", "-C", "code-model=small", "-C", "relocation-model=static",
                     "-C", "no-redzone=yes", *remaps, "--extern", f"zeroize={zeroize_library}",
@@ -238,7 +238,7 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
             ("nieuw_os_document_session", "sdk/document-session/src/lib.rs"),
         ):
             library = BUILD / f"users/lib{crate}.rlib"
-            command = ["rustc", "+1.100.0", "--edition=2021", f"--crate-name={crate}",
+            command = ["rustc", "+1.101.0", "--edition=2021", f"--crate-name={crate}",
                        "--crate-type=rlib", "--target=x86_64-unknown-none", "-C", "panic=abort",
                        "-C", "opt-level=2", "-C", "code-model=small", "-C", "relocation-model=static",
                        "-C", "no-redzone=yes", *remaps, "-L", f"dependency={BUILD / 'users'}"]

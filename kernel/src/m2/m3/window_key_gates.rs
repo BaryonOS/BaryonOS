@@ -342,6 +342,19 @@ fn held(s: &State) -> [usize; 7] {
         e.available_process_objects(),
     ]
 }
+/// The counts of `held` in run 2 and now, in its order.
+#[cold]
+fn leaked(before: &[usize; 7], now: &[usize; 7]) -> ! {
+    let mut line = serial::Line::new();
+    line.push(b"GATES_LEAK");
+    for (was, is) in before.iter().zip(now) {
+        line.push(b":")
+            .decimal(*was as u64)
+            .push(b"/")
+            .decimal(*is as u64);
+    }
+    fail(line.as_bytes());
+}
 /// A process ends on its own: its saved registers name no code.
 fn end(s: &mut State, slot: usize) -> bool {
     let waits = s.processes[slot].status == Status::Waiting;
@@ -887,13 +900,21 @@ fn locked(s: &mut State, t: &mut Test) {
     if t.run == APP_RUN && !ended_app(s, t) {
         return;
     }
+    let counted = t.run == 2 || t.run == LAST_CYCLE + 1;
+    // Until a frame is complete, the display keeps a page for each four changed tiles.
+    if counted && display::drawing() {
+        t.locked_wait = b"FRAME";
+        return;
+    }
     t.epoch = signal(s, AUTH_SLOT, 0, 0) as u64;
-    if t.run == 2 || t.run == LAST_CYCLE + 1 {
+    if counted {
         let now = held(s);
         if t.run == 2 {
             t.held = now;
         }
-        require(now == t.held, b"GATES_LEAK");
+        if now != t.held {
+            leaked(&t.held, &now);
+        }
     }
     if t.run == 3 {
         // The sign-in service gets random bytes while the session is locked.

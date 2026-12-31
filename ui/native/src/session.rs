@@ -139,8 +139,12 @@ pub enum AuthFailure {
     StartChanged,
     /// The stored sign-in data does not match its account.
     RecordsDamaged,
+    /// A newer version wrote the sign-in data or its drive.
+    RecordsNewer,
     /// The drive with the sign-in data does not answer.
     DriveUnavailable,
+    /// The computer gives no safe random numbers, so no key can be made.
+    RandomUnavailable,
     ServiceFailure,
 }
 

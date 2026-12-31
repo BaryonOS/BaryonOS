@@ -605,13 +605,7 @@ impl<T: Transport> Session<T> {
             3 => State::Degraded,
             _ => return Err(()),
         };
-        let reason = match data[1] {
-            0 => HealthFailure::None,
-            1 => HealthFailure::Source,
-            2 => HealthFailure::Repetition,
-            3 => HealthFailure::Proportion,
-            _ => return Err(()),
-        };
+        let reason = HealthFailure::from_code(data[1]).ok_or(())?;
         let keys_created: [u16; DOMAINS] =
             core::array::from_fn(|i| u16::from_le_bytes([data[2 + i * 2], data[3 + i * 2]]));
         let entropy_bytes =
@@ -623,7 +617,7 @@ impl<T: Transport> Session<T> {
                 .iter()
                 .zip(self.minimum_created)
                 .any(|(n, min)| *n < min)
-            || entropy_bytes % keyring_core::RESEED_ENTROPY as u64 != 0
+            || entropy_bytes % keyring_core::SECOND_ENTROPY as u64 != 0
             || self
                 .last_status
                 .is_some_and(|old| entropy_bytes < old.entropy_bytes)

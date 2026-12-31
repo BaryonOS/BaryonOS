@@ -11,6 +11,7 @@ native = []
 [dependencies]
 nieuw-os-network-service = { path = "../../../services/network-service" }
 nieuw-os-net-stack = { path = "../../../services/net-stack" }
+keyring-core = { path = "../../../services/keyring" }
 nieuw-os-sdk-runtime = { path = "../../runtime" }
 nieuw-os-net-client = { path = "../../net-client" }
 nieuw-os-catalog-client = { path = "../../catalog-client" }

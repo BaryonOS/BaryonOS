@@ -1,6 +1,6 @@
 # Dependencies and provenance
 
-The active compiler pin is **Rust 1.100.0** in `rust-toolchain.toml` and CI. Current command guidance is in [DEVELOPMENT.md](DEVELOPMENT.md#active-compiler-pin--18-november-2026); historical profiles and dependency-investigation records retain their original measured versions. Compiler migration evidence is [source-bound](verification/phase0-rust100-ci-repair-20261118/README.md), with final combined-main and hosted acceptance tracked separately.
+The active compiler pin is **Rust 1.101.0** in `rust-toolchain.toml` and CI. Current command guidance is in [DEVELOPMENT.md](DEVELOPMENT.md#active-compiler-pin--18-november-2026); historical profiles and dependency-investigation records retain their original measured versions. The evidence of the earlier move to 1.100.0 is [source-bound](verification/phase0-rust100-ci-repair-20261118/README.md), with final combined-main and hosted acceptance tracked separately.
 
 ## Latest stable selection and exceptions
 
@@ -108,7 +108,7 @@ with the component.
 
 | Crate (exact pin) | Used by | Provenance/licence | no_std/transitive | Detailed source |
 |---|---|---|---|---|
-| `smoltcp =0.14.0` | `services/net-stack`, `services/net-broker` | smoltcp-rs/smoltcp; 0BSD | `default-features = false`, Ethernet/IPv4/TCP only; transitive `managed`, `heapless`, `hash32`, `byteorder`, `bitflags`, `cfg-if`, `stable_deref_trait` under the lockfile | ADR-046 in `DECISIONS.md`, `services/net-stack/THIRD-PARTY.md` |
+| `smoltcp =0.14.0` | `services/net-stack`, `services/net-broker` | smoltcp-rs/smoltcp; 0BSD | `default-features = false`, Ethernet/IPv4/TCP only; transitive `managed`, `heapless`, `hash32`, `byteorder`, `bitflags`, `cfg-if`, `stable_deref_trait` under the lockfile; since #2304 also `chacha20 =0.10.2` (`rng`, `zeroize`; MIT OR Apache-2.0) with `rand_core`, `cpufeatures` and `zeroize` | ADR-046 in `DECISIONS.md`, `services/net-stack/THIRD-PARTY.md` |
 | `rustls =0.23.49` | `services/net-tls` | rustls/rustls; Apache-2.0 OR ISC OR MIT | `custom-provider` only, no `std`/ring/AWS-LC; transitive `rustls-webpki`, `rustls-pki-types`, `once_cell`, `subtle`, `untrusted`, `zeroize` | `services/net-tls/README.md` (dependency review) |
 | `spin =0.12.3` | `services/net-tls` | zesterer/spin; MIT | `mutex,spin_mutex` only; no dependencies or build script | `services/net-tls/README.md` |
 | `sha2 =0.10.9` | `services/net-broker` (N04 anchor chain, `durable.rs`) | RustCrypto/hashes; MIT OR Apache-2.0 | `default-features = false`, `force-soft`; transitive `digest`, `block-buffer`, `crypto-common`, `generic-array` (build script via `version_check`), `typenum`, `cpufeatures` (its `libc` dependency only on non-x86 targets), all at the versions already locked in the root `Cargo.lock` | `ADR-NET-ISSUER-20261125` amendment; same pin as `crates/app-package-core` |
