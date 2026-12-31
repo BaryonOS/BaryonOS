@@ -21,7 +21,7 @@ This replaces the fixture conditions of ADR-VM-NVME-CAPACITY-20261228: the exact
 The hold goes in a change of its own. The project owner approves it for one named disk, and it counts first for a trial image of one computer. Required before that, each shown in a virtual machine where it can be:
 
 1. An IOMMU contains the disk. Without one the disk stays closed; today a virtual machine without one is accepted.
-2. Every port on bus 0 meets the access-control requirement of ADR-NVME-IOMMU-20261230.
+2. Every port on bus 0 that is not above the disk is closed, and the ports above it check numbers. The first part exists since 31 December 2026 ("The other ports" in ADR-NVME-IOMMU-20261230). When the ports above the disk do not check, only USB stays off today.
 3. Memory that the firmware reserved for another device behind the same unit has an agreed answer: see "Memory that the firmware reserved for USB" in ADR-NVME-IOMMU-20261230. It exists since 31 December 2026, for the built-in USB controller only.
 4. The picture does not need the unit of the disk, or the disk stays closed. This check exists since 31 December 2026.
 5. An orderly shutdown of the controller at power-off and restart, with a report when it fails.
