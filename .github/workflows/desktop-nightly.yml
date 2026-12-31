@@ -88,6 +88,7 @@ jobs:
           python3 -B -u tools/build.py --kernel-feature test-window-session-net-second-clock
           python3 -B -u tools/run_second_clock.py --seconds 60 --bios-rom "$BIOS_ROM" --vga-rom "$VGA_ROM"
       - name: Install from USB, sign back in on NVMe and check the recovery copy
+        id: account
         if: ${{ !cancelled() }}
         env:
           CARGO_NET_OFFLINE: 'true'
@@ -110,6 +111,12 @@ jobs:
           test -s "$scan/EFI/BOOT/BOOTX64.EFI"
           cp "$product/s2.elf" "$product/i2.elf" "$product/a2.elf" "$scan/"
           python3 -B tools/release_image_gate.py --esp "$scan" --enforce --account-evidence "$sbom" "$NOS_BUILD_DIR/run/installer-kernel/account.json"
+      - name: Use the installed system for a day and start it again
+        if: ${{ !cancelled() && steps.account.outcome == 'success' }}
+        timeout-minutes: 25
+        env:
+          NOS_BUILD_DIR: ${{ github.workspace }}/build/a
+        run: python3 -B -u tools/run_installed_day.py
       - name: Install on NVMe behind a root port, start the medium again and cut the power
         if: ${{ !cancelled() }}
         env:
@@ -130,9 +137,11 @@ jobs:
           full-evidence: 'false'
           required-paths: |
             build/a/run/installer-kernel/account.json
+            build/a/run/installer-kernel/day.json
             build/n/run/installer-kernel/service.json
           path: |
             build/a/run/installer-kernel/account.json
+            build/a/run/installer-kernel/day.json
             build/n/run/installer-kernel/service.json
             build/n/run/installer-kernel/*/*/*serial.txt
             build/desktop-nightly/manifest.json

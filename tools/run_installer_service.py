@@ -563,7 +563,7 @@ def check_account_inputs(path: Path, *, product: Path | None = None) -> None:
         if any(tail):
             raise ValueError("the account medium has nonzero firmware padding")
         digest.update(tail)
-        digest.update(install_disk._read(source, medium.STORE_START, 1))
+        digest.update(install_disk._read(source, medium.STORE_START, disk.HEADER_SECTORS))
         release_version = None
         # Installer role 3 is defined by update-core::TARGET_INSTALLER.
         for region, name, role in (("recovery-0", "s2", 3), ("inbox", "i2", disk.TARGET_RELEASE),
@@ -584,7 +584,7 @@ def check_account_inputs(path: Path, *, product: Path | None = None) -> None:
             if region in ("inbox", "recovery-inbox"):
                 digest.update(padded)
                 digest.update(actual)
-        digest.update(install_disk._read(source, medium.STORE_START + disk.HEADER_COPY, 1))
+        digest.update(install_disk._read(source, medium.STORE_START + disk.HEADER_COPY, disk.HEADER_SECTORS))
         # Role 4 signs the digest as a 32-byte image. Signature verification stays in the loader.
         proof = (product / "copy-account.bin").read_bytes()
         copy = disk.parse_manifest(proof, 4)
@@ -816,6 +816,10 @@ def cold_edits(one: Bench, layout: dict, *, account: bool = False) -> list[dict]
             if failures != number - 1:
                 raise ValueError("the virtual TPM did not count exactly the expected password failures")
             saves[-1]["failed_attempts"] = failures
+    if account:
+        # tools/run_installed_day.py continues from this disk, document and disposable TPM.
+        save_json(one.directory / "document.json", state)
+        shutil.copytree(one.tpm / "state", one.directory / "tpm-state")
     return saves
 
 

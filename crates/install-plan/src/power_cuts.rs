@@ -368,7 +368,7 @@ fn one_byte_that_is_not_ours_makes_the_disk_someone_elses() {
     for sector in 0..CAPACITY as usize {
         for at in [0, 17, 300, 511] {
             // A byte of the token, which is as random as a name.
-            if (sector, at) == (95, 17) {
+            if (sector, at) == (104, 17) {
                 continue;
             }
             let mut bytes = writes.clone();
@@ -648,20 +648,20 @@ fn names_that_are_not_random_are_refused() {
 fn the_store_has_the_release_recovery_and_token_and_nothing_of_the_installer() {
     let (mut disk, mut medium) = (Disk::blank(), usb());
     run(&mut disk, 1, &mut medium, |_| ()).unwrap();
-    // The store of the small layout: a header, six slots of 7 sectors, a header.
+    // The store of the small layout: a header, six slots and a header, of 8 sectors each.
     let store = 80 * SECTOR;
-    let mut source = vec![0; 44 * SECTOR];
+    let mut source = vec![0; 64 * SECTOR];
     for (i, sector) in source.chunks_mut(SECTOR).enumerate() {
         medium.read(Part::Store, i as u64, sector).unwrap();
     }
-    let mut want = vec![0; 44 * SECTOR];
-    want[..SECTOR].copy_from_slice(&source[..SECTOR]);
-    want[SECTOR..8 * SECTOR].copy_from_slice(&source[15 * SECTOR..22 * SECTOR]);
-    want[22 * SECTOR..29 * SECTOR].copy_from_slice(&source[22 * SECTOR..29 * SECTOR]);
-    want[15 * SECTOR..][..16].copy_from_slice(b"BARYON-INSTALL-1");
-    want[15 * SECTOR + 16..][..32].fill(1);
-    want[43 * SECTOR..].copy_from_slice(&source[43 * SECTOR..]);
-    assert!(disk.bytes[store..store + 44 * SECTOR] == want);
+    let mut want = vec![0; 64 * SECTOR];
+    want[..8 * SECTOR].copy_from_slice(&source[..8 * SECTOR]);
+    want[8 * SECTOR..16 * SECTOR].copy_from_slice(&source[24 * SECTOR..32 * SECTOR]);
+    want[32 * SECTOR..40 * SECTOR].copy_from_slice(&source[32 * SECTOR..40 * SECTOR]);
+    want[24 * SECTOR..][..16].copy_from_slice(b"BARYON-INSTALL-1");
+    want[24 * SECTOR + 16..][..32].fill(1);
+    want[56 * SECTOR..].copy_from_slice(&source[56 * SECTOR..]);
+    assert!(disk.bytes[store..store + 64 * SECTOR] == want);
     assert_eq!(
         Ids::from_random(core::array::from_fn(|i| i as u8), [0; 32]),
         None
@@ -740,7 +740,7 @@ fn recovery_inbox_is_copied_but_recovery_slots_are_loader_owned() {
         assert_eq!(bytes[at..at + SECTOR], expected);
     }
     let slots = (STORE_AT + RECOVERY_INBOX + count) as usize * SECTOR;
-    let end = (STORE_AT + STORE_SECTORS - 1) as usize * SECTOR;
+    let end = (STORE_AT + STORE_SECTORS - HEADER) as usize * SECTOR;
     assert!(bytes[slots..end].iter().all(|byte| *byte == 0));
 }
 
