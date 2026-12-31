@@ -165,11 +165,13 @@ kernel never read this sector.
 - The policy inbox of the medium goes to policy place 0. The policy inbox, policy place 1 and the
   confirmation of the installed disk are zero.
 - A medium has the same store. How the loader copies it into memory is no part of the format. Whole places
-  would take 393,328 sectors (192 MiB) instead of 96. It should read each image by the length in its manifest,
-  after checking that length against the place. The signature of the medium covers everything that it read,
+  would take 393,328 sectors, 192 MiB in one piece instead of 96. So the change that builds the new sizes also
+  reads each image by the length in its manifest, after checking that length against the place, with a test on
+  a computer with little memory. The signature of the medium covers everything that it read,
   the policy too.
 - The bytes behind an image are zero on the installed disk. On a disk that the complete reading just found
-  empty, the installer need not write those zeros. It reads them back like the rest.
+  empty in the same run, the installer need not write those zeros. After a stop, in a repeated installation or
+  when the identity of the disk changed, it writes them all. It reads them back like the rest.
 - Until #1344 is built, the policy inbox of a medium is zero and so is place 0. After that, a medium without
   a policy is refused.
 
