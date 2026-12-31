@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "663c921eb5125c191c9dabae37df0fde7eb14d04",
+  "branch": "claude/project-thread-fo2z1m",
+  "task": "Make the TPM driver follow the PC Client profile (#2384)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The driver was written against the TPM of QEMU and refused one that follows the TCG text: it read registers that are closed without the locality, wanted an older interface version, and sent a second command without going through Idle. It now follows PTP 1.06 for the CRB interface. A model with those rules in the host tests refuses the old driver at its first step and passes the new one. No physical TPM was used, and the stop outside a virtual machine stays."
+}

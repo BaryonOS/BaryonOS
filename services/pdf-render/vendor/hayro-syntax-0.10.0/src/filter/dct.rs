@@ -58,6 +58,10 @@ pub(crate) fn decode(
 
     // Fork (limits): the decoded size from the JPEG header, before the decoder allocates.
     let (width, height) = decoder.dimensions()?;
+    // The decoder accepts a frame header without a size; the limit below needs one.
+    if width == 0 || height == 0 {
+        return None;
+    }
     let channels = u32::try_from(out_colorspace.num_components()).ok()?;
     if !crate::filter::decode_fits(width as u32, height as u32, channels) {
         return None;

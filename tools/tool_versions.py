@@ -34,6 +34,7 @@ PINS = (
     ("libtpms", BARYON, EMULATORS, r"LIBTPMS=([\d.]+)", "tags:stefanberger/libtpms"),
     ("SeaBIOS", BARYON, FIRMWARE, r"seabios_([\d.]+)-", "tags:coreboot/seabios"),
     ("UEFI firmware (edk2)", BARYON, FIRMWARE, r"edk2-stable(\d+)", "tags:tianocore/edk2"),
+    ("Time zones (IANA)", BARYON, "tools/gen_time_zones.py", r'VERSION = "(\d{4}[a-z])"', "tz"),
     ("Rust", AUTOFERENCE, ".github/workflows/essential-checkout-trial.yml", r"RUSTUP_TOOLCHAIN: '([\d.]+)'", "rust"),
     ("OSV-Scanner", AUTOFERENCE, VERIFY, r"osv-scanner/releases/download/v([\d.]+)/", "tags:google/osv-scanner"),
     ("pip", AUTOFERENCE, VERIFY, r"'pip==([\d.]+) ", "tags:pypa/pip"),
@@ -43,8 +44,8 @@ HELD: dict[tuple[str, str], tuple[str, str]] = {}
 
 
 def number(version: str) -> tuple[int, ...]:
-    """1.90 and 1.90.0 are the same version."""
-    parts = [int(part) for part in version.split(".")]
+    """1.90 and 1.90.0 are the same version; the letter of 2026f counts as a number."""
+    parts = [int(part) if part.isdigit() else ord(part) for part in re.findall(r"\d+|[a-z]", version)]
     return tuple(parts + [0] * (4 - len(parts)))
 
 
@@ -77,6 +78,11 @@ def latest(source: str) -> str:
         return re.search(r'^\[pkg\.rust\]\nversion = "([\d.]+) ', text, re.M)[1]
     if source == "node":
         return newest([row["version"] for row in json.loads(fetch("https://nodejs.org/dist/index.json")) if row["lts"]])
+    if source == "tz":
+        version = fetch("https://data.iana.org/time-zones/tzdb/version").strip()
+        if not re.fullmatch(r"20\d\d[a-z]", version):
+            raise ValueError("no time zone version in the answer")
+        return version
     repository, _, prefix = source.removeprefix("tags:").partition("#")
     refs = json.loads(fetch(f"https://api.github.com/repos/{repository}/git/matching-refs/tags/{prefix}"))
     tag = f"refs/tags/{prefix}"

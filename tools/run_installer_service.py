@@ -502,7 +502,7 @@ class Bench:
                 "log.driver=file,log.filename=sata.log", "-device", "ide-hd,drive=sata,bus=ide.0"]
 
     def check_sata(self, name: str) -> None:
-        """No start writes to it or flushes it, from the firmware to the end. The log stays empty until the first request."""
+        """No start writes to it or flushes it, from the firmware to the end. The log stays empty until then; it has no reads."""
         if self.transport == "virtio":
             return
         log = self.directory / "sata.log"

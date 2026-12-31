@@ -3874,7 +3874,7 @@
  
 --- a/hayro-syntax-0.10.0/src/filter/dct.rs
 +++ b/hayro-syntax-0.10.0/src/filter/dct.rs
-@@ -54,6 +54,13 @@
+@@ -54,6 +54,17 @@
      // In case image had APP14 marker, we might have to override the colorspace.
      if input_color_space == CMYK && decoder.info().unwrap().components == 3 {
          out_colorspace = ColorSpace::RGB;
@@ -3882,6 +3882,10 @@
 +
 +    // Fork (limits): the decoded size from the JPEG header, before the decoder allocates.
 +    let (width, height) = decoder.dimensions()?;
++    // The decoder accepts a frame header without a size; the limit below needs one.
++    if width == 0 || height == 0 {
++        return None;
++    }
 +    let channels = u32::try_from(out_colorspace.num_components()).ok()?;
 +    if !crate::filter::decode_fits(width as u32, height as u32, channels) {
 +        return None;

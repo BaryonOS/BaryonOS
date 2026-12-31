@@ -27,16 +27,17 @@ The hold goes in a change of its own. The project owner approves it for one name
 5. An orderly shutdown of the controller at power-off and restart, with a report when it fails.
 6. Time limits that fit real controllers.
 7. The trials with a SATA disk beside the target, which exist since this change, also with a copy of an installed disk on SATA and for an update.
-8. A read-only inventory of that computer that gives the same answer as the rules above.
+8. A read-only inventory of that computer that gives the same answer as the rules above, and shows that its SATA controller hides no NVMe disk.
 
 ## Limits
 
 - Several candidates end the start with `M1:FAIL:NVME_ROUTE`; the installer has no page yet that explains it.
 - Other PCI segments are not seen. A second NVMe disk there, or behind a controller of an unknown kind, is not counted.
 - Sectors of 4,096 bytes are refused.
+- An Intel SATA controller can hide an NVMe disk behind itself ("remapping"), and only its own registers tell; the Linux driver looks there on every Intel controller that it takes, whatever its class ([`ahci_remap_check`](https://github.com/torvalds/linux/blob/v6.12/drivers/ata/ahci.c)). The kernel does not read those registers, so it does not count such a disk.
 
 ## Evidence
 
-Host tests cover the choice for every kind of neighbour, another root, a bridge of another kind and failed reads. `run_disk_layouts.py` starts the signed desktop from an NVMe disk in slot 9 and behind a port; `nvme-held` clears the hypervisor bit and finds in a trace of QEMU that nothing reached the controller after the loader accepted the kernel. `run_installer_service.py` installs on a controller with other identification numbers in slot 7, behind a port in slot 12, and on a disk of 300 MiB and 4 KiB. In every start of that run a SATA disk stands beside the target, larger and empty or with foreign bytes; the log of its requests stays empty from the firmware to the end of the start. All of it is emulated; no physical controller was used.
+Host tests cover the choice for every kind of neighbour, another root, a bridge of another kind and failed reads. `run_disk_layouts.py` starts the signed desktop from an NVMe disk in slot 9 and behind a port; `nvme-held` clears the hypervisor bit and finds in a trace of QEMU that nothing reached the controller after the loader accepted the kernel. `run_installer_service.py` installs on a controller with other identification numbers in slot 7, behind a port in slot 12, and on a disk of 300 MiB and 4 KiB. In every start of that run a SATA disk stands beside the target, larger and empty or with foreign bytes; the log of its writes and flushes stays empty from the firmware to the end of the start. That log does not record reads, so this does not show that the disk got no request at all. All of it is emulated; no physical controller was used.
 
 **Rollback:** Revert the change as a whole. Disks that were installed at another place then no longer start. No stored data changes form.
