@@ -50,3 +50,7 @@ A disk that was installed with the older store does not start with the new loade
 ## Amendment of 31 December 2026: size of the update store
 
 The update store has 196,680 sectors of 512 bytes, because layout version 4 adds one block of 4,096 bytes for the request for a recovery start (amendment of the same date in ADR-B03-RECOVERY-SLOTS-20261222). Rounded up to 1 MiB, the partition keeps its size, and the data volume keeps its place.
+
+## Amendment of 31 December 2026: the format of a disk that is kept
+
+[ADR-KEPT-DISK-FORMAT-20261231](ADR-KEPT-DISK-FORMAT-20261231.md) replaces the size of the store with 786,752 sectors (layout version 5, partition of 385 MiB), so that an image may have 64 MiB. The data partition starts at 450 MiB and the smallest disk grows to about 515 MiB. Sector 40 of the disk is for the accepted licence. Not built yet.

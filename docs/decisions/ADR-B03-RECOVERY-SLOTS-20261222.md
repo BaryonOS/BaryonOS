@@ -208,3 +208,9 @@ The bytes, the conditions and the messages are in B03-SIGNED-UPDATES.md, section
 **No conversion**, as in item 3. No release with an older store was published.
 
 **Rollback:** revert the change. A store of version 4 is then refused like every other version.
+
+## Amendment of 31 December 2026: store layout version 5
+
+[ADR-KEPT-DISK-FORMAT-20261231](ADR-KEPT-DISK-FORMAT-20261231.md) adds a policy inbox, a confirmation block and two
+policy places, gives each image 64 MiB and each manifest 16 sectors, and changes the magic. It replaces the
+numbers of version 4 once it is built. Those places come before their first reader, as an exception to item 7.
