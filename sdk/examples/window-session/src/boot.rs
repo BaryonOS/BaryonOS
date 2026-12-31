@@ -1,6 +1,7 @@
 use crate::apps::MAX_APPS;
 use nieuw_os_display_client::DisplaySource;
 use nieuw_os_sdk_runtime::{peer::Peer, Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
+use nieuw_os_settings_core::Language;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invalid;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +81,9 @@ const SIGN_IN: core::ops::Range<usize> =
 /// Length of the language file, or 0. `support::open_language_file` reads it, so it is the
 /// one word between the links and `Peer` that need not be zero.
 const LANGUAGE_FILE_AT: usize = 992;
+/// The language of the computer's firmware: two or three small letters in the low bytes, or
+/// 0. Not a choice of the user, only what the first start may propose.
+const FIRMWARE_LANGUAGE_AT: usize = 984;
 /// First word after the settings link that must be zero: without `assist-link`
 /// (every product compositor) that is also the first word of the assist link.
 /// A started app, bytes 752..816, zero at the start. The kernel fills it before init
@@ -112,11 +116,17 @@ pub struct Bootstrap {
     pub assist: Option<AssistLink>,
     pub projects: Option<ProjectsLink>,
     pub installer: Option<InstallerLink>,
+    /// None when the firmware names no language that the system has.
+    pub firmware_language: Option<Language>,
 }
 pub const READY: u64 = u64::from_le_bytes(*b"IPDREAD1");
 pub const CONTROL: u64 = 0x5359_5354_454d_0001;
 fn handle(n: u64) -> Result<Handle, Invalid> {
     Handle::from_raw(n).map_err(|_| Invalid)
+}
+fn firmware_language(word: u64) -> Option<Language> {
+    let bytes = word.to_le_bytes();
+    Language::from_code(core::str::from_utf8(&bytes).ok()?.trim_end_matches('\0'))
 }
 impl Bootstrap {
     pub fn active_apps(&self) -> &[App] {
@@ -155,8 +165,11 @@ impl Bootstrap {
                 .iter()
                 .any(|v| *v != 0)
             || words[TAIL..INSTALLER_AT / 8].iter().any(|v| *v != 0)
-            || (INSTALLS_AT / 8 + 1..PEER)
-                .any(|i| words[i] != 0 && i != LANGUAGE_FILE_AT / 8 && !SIGN_IN.contains(&i))
+            || (INSTALLS_AT / 8 + 1..PEER).any(|i| {
+                words[i] != 0
+                    && ![LANGUAGE_FILE_AT / 8, FIRMWARE_LANGUAGE_AT / 8].contains(&i)
+                    && !SIGN_IN.contains(&i)
+            })
             || (w(PROJECTS_AT) == 0 || w(INSTALLS_AT) != 0) && words[PEER..].iter().any(|v| *v != 0)
         {
             return Err(Invalid);
@@ -260,6 +273,7 @@ impl Bootstrap {
             assist,
             projects,
             installer,
+            firmware_language: firmware_language(w(FIRMWARE_LANGUAGE_AT)),
         };
         let mut pids = [0; 6 + MAX_APPS];
         pids[..3].copy_from_slice(&[b.policy_pid, b.init_pid, b.self_pid]);
