@@ -33,13 +33,13 @@ curves.
 | TLS key exchange (`services/net-tls`, `services/nas`) | X25519MLKEM768 only | No | Keep |
 | Approval of system states at sign-in (PAK, ADR-O2-RECOVERY-20261210) | ECDSA P-256 | Yes | HMAC-SHA-256 inside the TPM, with this ADR, before the first installable image |
 | Peer certificates (`services/net-tls`, `services/nas`) | Ed25519 | Yes | ML-DSA-65 before pairing or remote storage enters the product. No product image uses this code yet |
-| Proof of the enrolled TPM and the salted session (`crates/tpm-session`, ADR-B03-TPM-IDENTITY-20261222) | ECDH P-384 with the endorsement key, before 31 December 2026 P-256 | On a curve alone, of the accepted size | P-384 now, ML-KEM later. See item 5 |
+| Proof of the enrolled TPM and the salted session (`crates/tpm-session`, ADR-B03-TPM-IDENTITY-20261222) | ECDH P-384 with the endorsement key, before 31 December 2026 P-256; RSA-2048 on a TPM without P-384 | On a curve of the accepted size, or on RSA, alone | P-384 or RSA-2048 now, ML-KEM later. See item 5 |
 | Check of the loader by the firmware (UEFI Secure Boot) | Set by the firmware and its certificates; the test chain has RSA-2048 keys | Not on a curve, but classical | Remains. The dual signatures of a release start after this check and do not cover it |
 | Device licence key (ADR-DEVICE-LICENCE-20261216, not built) | ECC P-256 | Yes | Decide again before it is built |
 | Signatures on hardware test records (`docs/drivers/hw-allowed-signers`) | SSH keys | Yes | Development evidence, no product trust. Follows the signing tools |
 
    No own code uses DSA, finite-field Diffie-Hellman or pairing-based cryptography. RSA
-   occurs only in the Secure Boot chain.
+   occurs in the Secure Boot chain and in the endorsement key of an older TPM.
 5. **What remains.** Someone who breaks P-384 and can change or record the connection to a
    separate TPM chip can imitate that TPM or read a session. The account's root secret does
    not cross that connection unmasked (ADR-O2-RECOVERY-20261210, last amendment), so a
@@ -49,12 +49,28 @@ curves.
       because the registration of a computer holds its name. It is in place
       (ADR-B03-TPM-IDENTITY-20261222, amendment). The TPM profile for PCs requires P-384
       since version 1.04 ([T2]). NIST accepts it through 2028 and disallows it after 2032.
-      A TPM without P-384 is refused. RSA-2048 is in older chips too, but needs an RSA-OAEP
-      library; it is a choice only if such a chip must be supported.
+      A TPM without SHA-384 gets the same curve with SHA-256, and one without P-384 a key of
+      RSA-2048 (same ADR, second amendment). NIST gives P-384 and RSA-2048 the same dates.
    3. An endorsement key on ML-KEM. Version 185 of the TPM library defines it ([T3]). The
       profile for PCs of [T2] does not ask for it. No TPM with it has been tested here. Only
       this step also covers a quantum computer.
-6. Public HTTPS sites choose their own certificates. A later client for them accepts what
+6. **The floor is TPM 2.0 that passes the checks of the installer.** Every computer gets the
+   strongest of these that its TPM has. The registration fixes it, and nothing lowers it later.
+   Someone on the connection can make class A into A2 at the registration, which is no weaker
+   against a break of the curve, but not either of them into B.
+
+   | Class | Endorsement key | State |
+   |---|---|---|
+   | A | P-384 with SHA-384 | Supported |
+   | A2 | P-384 with SHA-256 | Supported |
+   | B | RSA-2048 | Supported, with the advice to choose a long password |
+   | None | TPM 1.2 or no TPM, a key that can be broken, unsafe limits on wrong attempts | Refused, with the reason |
+
+   Without a TPM 2.0 nothing limits guesses on a stolen disk, nothing notices that an older
+   system was put back, and the second source of random numbers is missing
+   (ADR-ENTROPY-SOURCES-20261230). A separate TPM 2.0 module that the board supports counts.
+   A date alone never locks anybody out of a computer that is in use.
+7. Public HTTPS sites choose their own certificates. A later client for them accepts what
    the public certificate system offers and must not present that as post-quantum
    authentication.
 

@@ -86,6 +86,8 @@ struct Desk<C> {
     recovery_copy: bool,
     /// A reply said that this is a recovery start.
     recovery_start: bool,
+    /// A reply said that the TPM is an older one.
+    older_chip: bool,
     accounts: [Option<Entry>; MAX_ACCOUNTS],
     listed: usize,
     /// `accounts` is the whole list, and no account was made since the service sent it.
@@ -126,6 +128,7 @@ impl<C: Channel> Broker<C> {
             update_trial: false,
             recovery_copy: false,
             recovery_start: false,
+            older_chip: false,
             accounts: [None; MAX_ACCOUNTS],
             listed: 0,
             complete: false,
@@ -272,6 +275,7 @@ impl<C: Channel> Desk<C> {
             self.update_trial = snapshot.flags & wire::UPDATE_TRIAL != 0;
             self.recovery_copy |= snapshot.flags & wire::RECOVERY_COPY != 0;
             self.recovery_start |= snapshot.flags & wire::RECOVERY_START != 0;
+            self.older_chip |= snapshot.flags & wire::OLDER_CHIP != 0;
             let retry = (snapshot.retry_after_ms != 0)
                 .then(|| RetryPolicy::new(now.saturating_add(snapshot.retry_after_ms)));
             let answer = self.answer(pending, status, retry, extra);
@@ -492,6 +496,9 @@ impl<C: Channel> AuthBroker for &Broker<C> {
     }
     fn recovery_copy(&self) -> bool {
         self.0.borrow().recovery_copy
+    }
+    fn older_chip(&self) -> bool {
+        self.0.borrow().older_chip
     }
     fn recovery_start(&self) -> bool {
         self.0.borrow().recovery_start
@@ -737,11 +744,12 @@ mod tests {
 
     #[test]
     fn the_last_answer_says_whether_this_start_tries_an_update() {
-        for (flags, told) in [(wire::KEYS_LIVE, false), (wire::UPDATE_TRIAL, true)] {
+        for (flags, told) in [(wire::OLDER_CHIP, false), (wire::UPDATE_TRIAL, true)] {
             let broker = asked();
-            assert!(!(&broker).update_trial());
+            assert!(!(&broker).update_trial() && !(&broker).older_chip());
             answered_with(&mut broker.0.borrow_mut(), wire::LOCKED, flags);
             assert_eq!((&broker).update_trial(), told);
+            assert_eq!((&broker).older_chip(), !told);
         }
     }
 

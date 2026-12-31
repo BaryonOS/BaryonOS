@@ -65,6 +65,8 @@ words! {
     STORE_PID: 1 = 136;
     /// The number of this link to the settings service.
     STORE_LINK: 1 = 144;
+    /// 1 when the TPM is one without P-384.
+    OLDER_CHIP: 1 = 152;
     REPLIES: 2 = 480;
     STORE_ANSWERS: 2 = 496;
     REQUESTS: 2 = 512;
@@ -262,6 +264,9 @@ impl Machine for Kernel {
     /// Such a start has no branch of the kernel, so it makes no account either.
     fn recovery_copy(&mut self) -> bool {
         support::word(BRANCH) == 3
+    }
+    fn older_chip(&mut self) -> bool {
+        support::word(OLDER_CHIP) == 1
     }
     fn recovery(&mut self) -> bool {
         support::word(BRANCH) == 4

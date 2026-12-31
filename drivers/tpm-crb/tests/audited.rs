@@ -46,6 +46,42 @@ fn reads_out_of_range_are_not_encoded() {
 }
 
 #[test]
+fn p384_is_absent_only_after_an_empty_and_whole_list() {
+    let session = HmacSession::new(SESSION).unwrap();
+    let mut out = [0; MAX_COMMAND];
+    let read = AuditedRead::P384;
+    let command = encode_audited(read, session, &[7; 32], |_, _, _| [9; 32], &mut out).unwrap();
+    let answer = |more: u8, capability: u8, curves: &[u16]| {
+        let mut body = vec![more, 0, 0, 0, capability, 0, 0, 0, curves.len() as u8];
+        body.extend(curves.iter().flat_map(|curve| curve.to_be_bytes()));
+        let mut r = vec![0x80, 2, 0, 0, 0, (14 + body.len() + 69) as u8, 0, 0, 0, 0];
+        r.extend([0, 0, 0, body.len() as u8]);
+        r.extend(body);
+        r.extend([0, 32]);
+        r.extend([3; 32]);
+        r.extend([0x81, 0, 32]);
+        r.extend([4; 32]);
+        command.decode(&r, |_| true)
+    };
+    assert_eq!(answer(0, 8, &[]), Ok(Response::Curve(false)));
+    assert_eq!(answer(1, 8, &[4]), Ok(Response::Curve(true)));
+    assert_eq!(answer(0, 8, &[4]), Ok(Response::Curve(true)));
+    // P-521 is the first one from P-384 on.
+    assert_eq!(answer(0, 8, &[5]), Ok(Response::Curve(false)));
+    for (more, capability, curves) in [
+        (1, 8, &[][..]),
+        (2, 8, &[]),
+        (0, 7, &[]),
+        // A TPM that starts its list at its first curve.
+        (1, 8, &[3]),
+        (0, 8, &[4, 5]),
+    ] {
+        let got = answer(more, capability, curves);
+        assert_eq!(got, Err(Error::Protocol), "{more} {capability} {curves:?}");
+    }
+}
+
+#[test]
 fn a_response_is_interpreted_only_after_its_hmac_is_accepted() {
     let session = HmacSession::new(SESSION).unwrap();
     let index = NvIndex::new(0x0100_B300).unwrap();

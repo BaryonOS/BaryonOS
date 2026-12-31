@@ -94,6 +94,8 @@ pub enum Cannot {
     ChipOld,
     /// The TPM is locked out, or does not limit wrong attempts enough.
     ChipLimits,
+    /// The TPM makes keys that can be broken (CVE-2017-15361).
+    ChipWeak,
 }
 impl Cannot {
     /// From the loader registration reason or a kernel refusal.
@@ -107,6 +109,7 @@ impl Cannot {
             9 | 10 => Self::Chip,
             11 => Self::ChipOld,
             12 => Self::ChipLimits,
+            13 => Self::ChipWeak,
             SECTOR_SIZE => Self::SectorSize,
             _ => Self::Unknown,
         }
@@ -122,6 +125,7 @@ impl Cannot {
             Self::Medium => "C6",
             Self::ChipOld => "C7",
             Self::ChipLimits => "C8",
+            Self::ChipWeak => "C9",
             Self::NoDrive => "D1",
             Self::SectorSize => "D2",
             Self::MatchingMedia => "D3",

@@ -1609,6 +1609,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Welcome => UI.create_here(),
             Page::Language => UI.change_language_later(),
             Page::ProfileName => UI.name_prompt(),
+            Page::Password if self.broker.older_chip() => UI.older_chip(),
             Page::Password => UI.choose_password(),
             Page::Storage => UI.no_vendor(),
             Page::Summary => UI.verify_choices(),

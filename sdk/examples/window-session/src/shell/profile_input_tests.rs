@@ -20,6 +20,7 @@ struct PendingBroker {
     update_trial: bool,
     recovery_copy: bool,
     recovery_start: bool,
+    older_chip: bool,
     offers_recovery: bool,
     /// How often the page asked for a recovery start, and whether the desk was busy.
     recovery_asks: usize,
@@ -36,6 +37,9 @@ impl AuthBroker for PendingBroker {
             true => Err(AuthFailure::Unavailable),
             false => Ok(()),
         }
+    }
+    fn older_chip(&self) -> bool {
+        self.older_chip
     }
     fn recovery_start(&self) -> bool {
         self.recovery_start
@@ -2265,6 +2269,20 @@ fn super_l_locks_every_session_page_and_nothing_before_sign_in() {
         assert_eq!(shell.flow.phase(), phase);
         // The chord neither types nor erases.
         assert_eq!(shell.held_secret_bytes() + shell.name.len, typed);
+    }
+}
+
+#[test]
+fn an_older_chip_asks_for_a_long_password() {
+    for older_chip in [false, true] {
+        let broker = PendingBroker {
+            older_chip,
+            ..PendingBroker::default()
+        };
+        let mut shell = Shell::with_services(false, broker, Enrolment::default(), &[]);
+        shell.open(Page::Password);
+        assert_eq!(shell.detail() == UI.older_chip(), older_chip);
+        assert_eq!(shell.detail() == UI.choose_password(), !older_chip);
     }
 }
 

@@ -481,7 +481,9 @@ def trial_name(loader_feature):
         name = path.read_bytes()
     except OSError:
         raise ValueError("The name of the trial computer cannot be read") from None
-    if len(name) != 50 or name[:2] != b"\0\x0c":
+    # P-384 with SHA-384, or a SHA-256 name of RSA-2048 (0) or P-384 (1), as crates/update-core reads them.
+    if len(name) != 50 or name[:2] != b"\0\x0c" and (
+            name[:2] != b"\0\x0b" or name[34] > 1 or any(name[35:])):
         raise ValueError("The name of the trial computer has another form")
     return path
 

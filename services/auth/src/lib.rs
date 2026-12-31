@@ -219,6 +219,7 @@ pub struct Service {
     keyless: bool,
     update_trial: bool,
     recovery_copy: bool,
+    older_chip: bool,
     /// See [`Self::locked_out`].
     lockout_minutes: u16,
 }
@@ -255,6 +256,7 @@ impl Service {
             keyless: false,
             update_trial: false,
             recovery_copy: false,
+            older_chip: false,
             lockout_minutes: 0,
         }
     }
@@ -282,6 +284,11 @@ impl Service {
             recovery_copy,
             ..self
         }
+    }
+
+    /// Every reply says that the TPM is an older one. Only for the advice at a new password.
+    pub fn on_older_chip(self, older_chip: bool) -> Self {
+        Self { older_chip, ..self }
     }
 
     /// For a recovery start. The service then accepts the recovery key and a new password,
@@ -338,7 +345,8 @@ impl Service {
                 }
                 | if self.update_trial { UPDATE_TRIAL } else { 0 }
                 | if self.recovery_copy { RECOVERY_COPY } else { 0 }
-                | if self.recovery { RECOVERY_START } else { 0 },
+                | if self.recovery { RECOVERY_START } else { 0 }
+                | if self.older_chip { OLDER_CHIP } else { 0 },
             failures: self.failures,
             retry_after_ms: self.retry_at.saturating_sub(now).saturating_mul(1000) / self.hz.max(1),
         }

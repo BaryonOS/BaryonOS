@@ -371,6 +371,9 @@ impl<B: AuthBroker, K: SessionCalls> AuthBroker for PrincipalBroker<B, K> {
     fn recovery_copy(&self) -> bool {
         self.auth.recovery_copy()
     }
+    fn older_chip(&self) -> bool {
+        self.auth.older_chip()
+    }
     fn recovery_start(&self) -> bool {
         self.auth.recovery_start()
     }
