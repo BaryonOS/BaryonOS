@@ -448,9 +448,9 @@ mod probe {
         serial,
     };
 
-    /// The first eight are bits that the AUTH test process sets in its startup
-    /// page when a case passed; the last one is the refusal of another process.
-    const CASES: [&[u8]; 9] = [
+    /// The first eight and the last are bits that the AUTH test process sets in its startup
+    /// page when a case passed; number 8 is the refusal of another process.
+    const CASES: [&[u8]; 11] = [
         b"WINDOW:AUTHTPM:ENROL:PASS\n",
         b"WINDOW:AUTHTPM:UNLOCK:PASS\n",
         b"WINDOW:AUTHTPM:WRONG_SECRET:PASS\n",
@@ -460,6 +460,8 @@ mod probe {
         b"WINDOW:AUTHTPM:BAD_POINTER:PASS\n",
         b"WINDOW:AUTHTPM:AFTER_LOCK:PASS\n",
         b"WINDOW:AUTHTPM:FOREIGN_CALLER:PASS\n",
+        b"", // LOCK_NOW
+        b"WINDOW:AUTHTPM:BLOCK:PASS\n",
     ];
     /// AUTH asks for a LOCK during the operation that it submitted.
     const LOCK_NOW: u64 = 1 << 9;
@@ -519,7 +521,7 @@ mod probe {
                     self.seen |= LOCK_NOW;
                     write_word(word(INIT), 1);
                 }
-                asked & 0xff
+                asked & (0xff | 1 << 10)
             } else {
                 u64::from(result == Denied::Access as i64) << 8
             };

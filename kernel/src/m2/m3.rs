@@ -330,6 +330,8 @@ compile_error!("the local NAS probe requires its own diagnostic process manifest
     feature = "native-system-materiaal-probe"
 ))]
 compile_error!("window session and legacy desktop manifests are separate profiles");
+#[cfg(feature = "native-auth-tpm")]
+pub(super) mod derivation;
 #[cfg(feature = "tpm-crb-core")]
 mod tpm_fixture;
 #[cfg(feature = "native-window-session-net")]
@@ -1615,6 +1617,8 @@ impl State {
         }
         #[cfg(feature = "native-window-session-net")]
         window_session::language::link(self.frames, slot, &mut p);
+        #[cfg(feature = "native-auth-tpm")]
+        derivation::link(slot, &mut p);
         let lower = 0x30000000 + slot as u64 * 0x6000;
         assert_eq!(self.kernel.leaf(lower), 0);
         assert_eq!(self.kernel.leaf(lower + 0x5000), 0);
@@ -1802,6 +1806,8 @@ impl State {
         ai_artifact::audit_window(p.pid, tables);
         #[cfg(feature = "native-window-session-net")]
         window_session::language::audit_process(i, tables);
+        #[cfg(feature = "native-auth-tpm")]
+        derivation::audit_process(i, tables);
     }
     fn audit(&self) {
         #[cfg(feature = "native-window-session-net")]
@@ -1925,6 +1931,8 @@ impl State {
             wait::refresh(self);
             #[cfg(feature = "native-auth-tpm")]
             tpm_fixture::auth::supervise(self.auth.holder(), self.ticks);
+            #[cfg(feature = "native-auth-tpm")]
+            derivation::poll(self);
             #[cfg(feature = "automatic-reset")]
             super::session::tick(self.ticks);
             #[cfg(feature = "tpm-crb-core")]

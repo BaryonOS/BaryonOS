@@ -420,6 +420,10 @@ pub(super) fn ready(s: &State) -> Result<(), i64> {
     if current(s, linked().opened) {
         return Err(-9);
     }
+    // The memory in which the last one worked with a password is not wiped yet.
+    if !super::derivation::clean() {
+        return Err(-8);
+    }
     Ok(())
 }
 

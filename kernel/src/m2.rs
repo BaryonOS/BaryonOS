@@ -299,6 +299,8 @@ extern "C" fn run() -> ! {
         let range = Range::pages(d.physical_start, d.number_of_pages).expect("descriptor range");
         frames.admit(range, d.memory_type, d.attributes, &retained);
     }
+    #[cfg(feature = "native-auth-tpm")]
+    m3::derivation::choose(&map, &retained);
     frames
         .retain_kernel(Range {
             start: info.kernel_reserved_start,
