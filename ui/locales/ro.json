@@ -3738,6 +3738,16 @@
    "source": "7724897a",
    "status": "ai-verified"
   },
+  "ins_c7_do": {
+   "text": "Căutați în setările calculatorului (firmware) un alt cip de securitate, de exemplu PTT sau fTPM. Dacă nu există niciunul, Baryon OS nu poate funcționa pe acest calculator.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "Cipul de securitate este prea vechi. Nu poate crea tipul de cheie de care are nevoie Baryon OS (P-384).",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
   "ins_d1_do": {
    "text": "Verificați dacă discul este conectat. Opriți calculatorul înainte de a-l deschide. Este posibil ca Baryon OS să nu accepte încă acest disc.",
    "source": "1e93da05",

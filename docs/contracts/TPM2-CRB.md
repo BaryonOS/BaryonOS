@@ -408,11 +408,17 @@ stops without a hypervisor (`WINDOW:FAIL:NOT_A_VIRTUAL_MACHINE`). Before it supp
   loader marked with `P_RECOVERY`. AUTH now has that right at every start, not only in
   the first setup of a device.
 - **Amendment of condition C6** for `NV_UndefineSpace` (above).
-- **Cancel limit.** The kernel gives a cancelled command 100 ms to end and then
-  gives the TPM up until a restart. No physical TPM was measured. One that needs
-  longer, for example while it creates a key, would lose its service after a
-  single timeout. When AUTH loses the TPM before an update trial has decided, a
-  healthy update ends as unconfirmed.
+- **Time limits.** The kernel gives every command outside AUTH, every cancel and every request or
+  release of the locality 2.1 s (`orderly::COMMAND`). The PC Client Platform TPM Profile
+  1.06 (TCG) lets a TPM take 750 ms for `PCR_Extend` and `GetCapability`, 2,000 ms for
+  `GetRandom` and `HierarchyChangeAuth` (table 22; `NV_Read` too, but only before the OS starts), and 2,000 ms to end a
+  cancelled command (table 23, `TIMEOUT_B`). It gives no time for `Create`, `Load`,
+  `Unseal`, `NV_Write` and `Shutdown`: 2.1 s is a choice there. An operation of AUTH has
+  10 s for all its commands together, which the profile does not cover either. A TPM that
+  does not end a cancelled command is given up until a restart; when AUTH loses the TPM
+  before an update trial has decided, a healthy update ends as unconfirmed. No physical
+  TPM was measured. `TPMCRB:TIMEOUT:` reports each limit that passed with the decimal
+  number of the command (`TPM_CC`), or 0 for the locality.
 - **Suspend** only while no operation is active, with the steps of "Orderly
   stop" below. No profile has both a TPM and suspend yet.
 
@@ -542,9 +548,7 @@ does not wait for that rest.
 
 **Refusal.** An error code or a timeout of this command does not cost AUTH the
 TPM: the kernel tries again after 1 s, three times in all, and then waits for the
-next use or the stop. `TPMCRB:CLEAR_REFUSED` reports it. The command has 2 s,
-because it writes non-volatile memory and the PC Client profile gives it no
-time. A TPM that does not cancel it either is given up, like for any other
+next use or the stop. `TPMCRB:CLEAR_REFUSED` reports it. A TPM that does not cancel it either is given up, like for any other
 command.
 
 **Power-off and restart.** After the apps have stopped the session waits for that
@@ -552,7 +556,8 @@ command.
 same tick, so nothing uses the TPM after it. It waits 3 s at most and then goes on. `TPMCRB:STOP:` reports
 `ORDERLY`, `LATE`, `WITHHELD`, `ABSENT` or `UNAVAILABLE`. The last two wait for
 nothing. `WITHHELD` (after a wrong secret) does not wait for a `CLEAR`, but does wait,
-within the same 3 s, for a running command or write and for the locality.
+within the same 3 s, for a running command or write and for the locality. A TPM that
+needs its full 2 s for a running command and then for `CLEAR` ends in `LATE`.
 
 **A fatal error, a panic and the automatic reset** never touch the TPM. They are
 orderly when the TPM was at rest, and otherwise count like a power cut.

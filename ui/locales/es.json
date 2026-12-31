@@ -3738,6 +3738,16 @@
    "source": "7724897a",
    "status": "ai-verified"
   },
+  "ins_c7_do": {
+   "text": "Busca en los ajustes del ordenador (firmware) otro chip de seguridad, como PTT o fTPM. Si no hay ninguno, este ordenador no puede ejecutar Baryon OS.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "El chip de seguridad es demasiado antiguo. No puede crear el tipo de clave que necesita Baryon OS (P-384).",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
   "ins_d1_do": {
    "text": "Comprueba que el disco esté conectado. Apaga el ordenador antes de abrirlo. Es posible que Baryon OS aún no admita este disco.",
    "source": "1e93da05",

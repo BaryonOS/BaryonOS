@@ -120,6 +120,9 @@ pub struct Transport<I: Io> {
     response: [u8; MAX_RESPONSE],
     /// The leading bytes of the device buffer that can differ from zero.
     used: usize,
+    /// The TPM_CC of the last command; 0 while the locality is requested or given back.
+    code: u32,
+    late: Option<u32>,
 }
 impl<I: Io> Transport<I> {
     pub fn new(io: I) -> Self {
@@ -137,7 +140,14 @@ impl<I: Io> Transport<I> {
             effect: Effect::NotStarted,
             response: [0; MAX_RESPONSE],
             used: 0,
+            code: 0,
+            late: None,
         }
+    }
+    /// Once for each time limit that passed: the TPM_CC that waited too long, or 0 for a
+    /// request or a release of the locality. A cancel that the caller asked for has none.
+    pub fn take_late(&mut self) -> Option<u32> {
+        self.late.take()
     }
     pub const fn phase(&self) -> Phase {
         self.phase
@@ -154,6 +164,10 @@ impl<I: Io> Transport<I> {
         let io = self.io.take().ok_or(self.failure(Fault::State))?;
         self.phase = Phase::Detached;
         Ok(io)
+    }
+    fn timeout(&mut self) -> Fault {
+        self.late = Some(self.code);
+        Fault::Timeout
     }
     fn failure(&self, fault: Fault) -> Failure {
         Failure {
@@ -357,6 +371,7 @@ impl<I: Io> Transport<I> {
         }
         let ticket = self.ticket()?;
         self.deadline = deadline;
+        self.code = 0;
         self.phase = Phase::Acquiring;
         self.write(Register::LocalityControl, 1)?;
         Ok(ticket)
@@ -371,7 +386,8 @@ impl<I: Io> Transport<I> {
         }
         self.clock(now)?;
         if now >= self.deadline {
-            return Err(self.quarantine(Fault::Timeout));
+            let fault = self.timeout();
+            return Err(self.quarantine(fault));
         }
         self.profile()?;
         let assigned = self.locality(false)?;
@@ -435,6 +451,7 @@ impl<I: Io> Transport<I> {
         }
         self.expect = Some((command.expect, command.sessions, command.raw));
         self.deadline = deadline;
+        self.code = command.code();
         self.cancel_ticks = cancel_ticks;
         self.phase = Phase::Executing;
         // A failing START write can already have reached hardware. Never replay it.
@@ -583,7 +600,8 @@ impl<I: Io> Transport<I> {
                 if self.phase == Phase::Cancelling {
                     return Err(self.quarantine(Fault::CancelTimeout));
                 }
-                self.begin_cancel(now, Fault::Timeout)?;
+                let fault = self.timeout();
+                self.begin_cancel(now, fault)?;
             }
             return Ok(None);
         }
@@ -591,7 +609,8 @@ impl<I: Io> Transport<I> {
             return self.finish_without_output(self.cancel_fault);
         }
         if now >= self.deadline {
-            return self.finish_without_output(Fault::Timeout);
+            let fault = self.timeout();
+            return self.finish_without_output(fault);
         }
         self.read_response(10)?;
         let mut header = [0; 10];
@@ -624,6 +643,7 @@ impl<I: Io> Transport<I> {
         let ticket = self.ticket()?;
         self.wipe()?;
         self.deadline = deadline;
+        self.code = 0;
         self.phase = Phase::Idling;
         self.write(Register::ControlRequest, 2)?;
         Ok(ticket)
@@ -638,7 +658,8 @@ impl<I: Io> Transport<I> {
         }
         self.clock(now)?;
         if now >= self.deadline {
-            return Err(self.quarantine(Fault::Timeout));
+            let fault = self.timeout();
+            return Err(self.quarantine(fault));
         }
         self.profile()?;
         if self.start()? {

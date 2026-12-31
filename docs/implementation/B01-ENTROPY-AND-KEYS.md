@@ -125,7 +125,7 @@ is not used and a seed needs both sources of a computer:
   bytes on a computer. The TPM gives at most 64 bytes for one request.
 - Processor: RDSEED, 64-bit form, at most 128 tries for one word. TPM: `TPM2_GetRandom`, at
   most 32 bytes for one command and eight commands for one request, after update
-  confirmation and sign-in, with a refusal after 128 ticks.
+  confirmation and sign-in, with a refusal after 448 ticks.
 - Zero, all ones or a repeated word of the processor, and a constant or repeated answer of
   the TPM, are a fault of that source. No bytes of it are delivered.
 - The service tests the first share as below and the 64 bytes of the TPM with the

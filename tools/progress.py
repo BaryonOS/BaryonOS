@@ -386,6 +386,17 @@ def replace_block(path: Path, markers: tuple[str, str], block: str) -> str:
     return text[:start] + block + text[stop + len(end):]
 
 
+def age_warning(data: dict, today: dt.date) -> str:
+    """Return an advisory line for open criteria not reviewed for over two weeks; never a gate."""
+    review = data["delivery_review"]
+    still_open = {gate["id"] for track in data["tracks"] for gate in track["gates"] if gate["status"] == "open"}
+    old = [row["id"] for row in review["criteria"] if row["id"] in still_open and (today - max(
+        dt.date.fromisoformat(day) for day in
+        [review["date"], *(mark[:10] for item in (row, *row["requirements"]) for mark in row_markers(item))])).days > 14]
+    return ("::warning title=Progress review (advisory)::Not reviewed for more than 14 days: "
+            + ", ".join(old) if old else "")
+
+
 def git(*args: str) -> subprocess.CompletedProcess:
     """Run a read-only git query in the repository root."""
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=False)
@@ -515,6 +526,8 @@ def main() -> int:
             return 1
         print(f"Baryon OS: {total_score(data)}/100 points ({total_score(data)}%); rubric v{data['rubric_version']}; "
               f"{len(data['task_assessments'])} task assessment file(s); {'updated' if args.write else 'consistent'}.")
+        if warning := age_warning(data, dt.date.today()):
+            print(warning)
         print("This checks calculation, references, and generated views; it does not run native tests or assess evidence content.")
         return 0
     except (ValueError, KeyError, TypeError, OSError) as exc:

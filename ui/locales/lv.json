@@ -3738,6 +3738,16 @@
    "source": "7724897a",
    "status": "ai-verified"
   },
+  "ins_c7_do": {
+   "text": "Datora iestatījumos (programmaparatūrā) sameklējiet citu drošības mikroshēmu, piemēram, PTT vai fTPM. Ja tādas nav, Baryon OS šajā datorā nevar darboties.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "Drošības mikroshēma ir pārāk veca. Tā nevar izveidot tāda veida atslēgu, kāda vajadzīga Baryon OS (P-384).",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
   "ins_d1_do": {
    "text": "Pārbaudiet, vai disks ir pievienots. Pirms datora atvēršanas izslēdziet to. Iespējams, Baryon OS šo disku vēl neatbalsta.",
    "source": "1e93da05",
