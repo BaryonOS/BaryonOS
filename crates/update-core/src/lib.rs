@@ -749,7 +749,10 @@ mod tests {
         assert_eq!(INBOX_IMAGE, 65_568);
         // The update service's grant ends exactly where the request starts.
         assert_eq!((RECOVERY_REQUEST, SERVICE_SECTORS), (131_112, 131_112));
-        assert_eq!(recovery_manifest_sector(0), SERVICE_SECTORS + REQUEST_SECTORS);
+        assert_eq!(
+            recovery_manifest_sector(0),
+            SERVICE_SECTORS + REQUEST_SECTORS
+        );
         assert_eq!(recovery_manifest_sector(1), 163_896);
         assert_eq!(
             recovery_image_sector(1) + IMAGE_CAPACITY_SECTORS,
