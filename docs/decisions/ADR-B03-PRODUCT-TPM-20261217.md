@@ -591,3 +591,22 @@ starts. In the row "Missing" with a floor, "full environment" does not include a
 sign-in: without a verified TPM an ordinary start asks for no password, PIN or recovery
 key and says why. The recovery environment keeps accepting the recovery key under
 ADR-O2-RECOVERY-20261210. The separate update route of owner decision 2 stays required.
+
+## Amendment of 31 December 2026 — the copy has the length of its images
+
+The places of the store become longer (ADR-KEPT-DISK-FORMAT-20261231, item 5), and copies of
+whole places would need too much memory. This replaces the "complete release inbox with
+padding" of the amendment of 26 December. The loader works in this order:
+
+1. It reads each inbox manifest of the medium once, into its own memory. A length counts only
+   after the signature, the role and the limit of an image that can start.
+2. Without two good manifests it copies no image, and no installation gets a token.
+3. It adds the lengths, each rounded up to 4096 bytes, and then allocates the copy.
+4. It puts those same manifest bytes in the copy and reads the rest of `install_plan::pieces`.
+5. It checks the copy against the signed record in slot A as before, then both manifests and
+   images in it, and requires the same lengths.
+
+The record for the kernel has a new mark, `BOSMEDI2`, and both lengths. The kernel checks them
+against the limit and the memory map, and gives them to the installer. The installed disk is
+zero behind an image, so it keeps every byte that it had. A medium with the older record, whose
+digest covers whole places, gets no token. Rebuild the installation medium.
