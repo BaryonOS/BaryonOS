@@ -1001,7 +1001,7 @@ catalog! {
     motion_normal: "Use normal motion", "Normale beweging gebruiken";
     show_desktop: "Show desktop", "Bureaublad tonen";
     restore_windows: "Restore windows", "Vensters herstellen";
-    sign_in_chip_locked: "The security chip is locked. Try again in 10 minutes. Do not restart.", "Beveiligingschip geblokkeerd. Probeer het over 10 minuten. Niet herstarten.";
+    sign_in_chip_locked: "The security chip is locked. Try again later. Do not restart.", "The security chip is locked. Try again later. Do not restart.";
     sign_in_start_changed: "This computer started in a way that is not approved.", "Deze computer is opgestart op een manier die niet is goedgekeurd.";
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
@@ -1053,6 +1053,9 @@ catalog! {
     ins_decline: "Decline and shut down", "Decline and shut down";
     ins_page_later: "Next page", "Next page";
     ins_page_earlier: "Previous page", "Previous page";
+    sign_in_chip_wait: "The security chip is locked. Do not restart. Minutes to wait: ", "The security chip is locked. Do not restart. Minutes to wait: ";
+    setup_restart_first: "Your profile was not saved. Restart, then create it again.", "Your profile was not saved. Restart, then create it again.";
+    recovery_key_private: "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.", "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.";
 }
 
 /// The words of the current language. Read them again for every frame.

@@ -294,6 +294,7 @@ impl Tpm for O2 {
                     let _ = native::ipc_wait(&[], now + 1);
                 }
                 Err(Error::Kernel(-5)) => return Err(Fault::OtherStart),
+                Err(Error::Kernel(-13)) => return Err(Fault::SignedIn),
                 Err(Error::Kernel(-12)) => return Err(Fault::Absent),
                 Err(_) => return Err(Fault::Unavailable),
             }

@@ -312,17 +312,18 @@ impl<C: Channel> Desk<C> {
                 AuthFailure::TemporarilyLocked(retry.unwrap_or(RetryPolicy::new(self.now)))
             }
             _ => match Cause::read(extra) {
-                Some(cause) => stopped_by(cause),
+                Some(cause) => stopped_by(cause, extra),
                 None if status == wire::UNAVAILABLE => AuthFailure::Unavailable,
                 None => AuthFailure::ServiceFailure,
             },
         };
         let not_made = match (Cause::read(extra), status) {
             (Some(Cause::TrialStart), _) => EnrolFailure::TrialStart,
+            (Some(Cause::SignedIn), _) => EnrolFailure::RestartFirst,
             (Some(Cause::NoTpm), _) => EnrolFailure::NoChip,
             (Some(Cause::TpmSilent), _) => EnrolFailure::ChipSilent,
             (Some(Cause::NotApproved), _) => EnrolFailure::StartChanged,
-            (Some(Cause::TpmLockout), _) => EnrolFailure::ChipLocked,
+            (Some(Cause::TpmLockout), _) => EnrolFailure::ChipLocked(Cause::minutes(extra)),
             (Some(Cause::Disk), _) => EnrolFailure::DriveUnavailable,
             (Some(Cause::NoRandom), _) => EnrolFailure::RandomUnavailable,
             (Some(Cause::Newer), _) => EnrolFailure::Newer,
@@ -463,14 +464,14 @@ impl<C: Channel> Desk<C> {
     }
 }
 
-fn stopped_by(cause: Cause) -> AuthFailure {
+fn stopped_by(cause: Cause, extra: &[u8]) -> AuthFailure {
     match cause {
-        // Only first use is refused for it.
-        Cause::TrialStart => AuthFailure::ServiceFailure,
+        // Only first use is refused for these.
+        Cause::TrialStart | Cause::SignedIn => AuthFailure::ServiceFailure,
         Cause::NoTpm => AuthFailure::HardwareRemoved,
         Cause::TpmSilent => AuthFailure::HardwareUnavailable,
         Cause::NotApproved => AuthFailure::StartChanged,
-        Cause::TpmLockout => AuthFailure::ChipLocked,
+        Cause::TpmLockout => AuthFailure::ChipLocked(Cause::minutes(extra)),
         Cause::Records => AuthFailure::RecordsDamaged,
         Cause::Disk => AuthFailure::DriveUnavailable,
         Cause::NoRandom => AuthFailure::RandomUnavailable,
@@ -678,6 +679,7 @@ pub mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::num::NonZeroU16;
 
     #[derive(Default)]
     struct Queue {
@@ -852,41 +854,46 @@ mod tests {
     #[test]
     fn a_sign_in_tells_why_it_cannot_be_done_now() {
         use AuthFailure::*;
-        let seen: [_; 10] = core::array::from_fn(|byte| {
-            Cause::read(&[byte as u8 + 1]).map(|cause| (cause as usize, stopped_by(cause)))
+        let seen: [_; 11] = core::array::from_fn(|byte| {
+            let byte = byte as u8 + 1;
+            let extra: &[u8] = if byte == 5 { &[5, 17, 1] } else { &[byte] };
+            Cause::read(extra).map(|cause| (cause as usize, stopped_by(cause, extra)))
         });
         let expected = [
             ServiceFailure,
             HardwareRemoved,
             HardwareUnavailable,
             StartChanged,
-            ChipLocked,
+            ChipLocked(NonZeroU16::new(273)),
             RecordsDamaged,
             DriveUnavailable,
             RandomUnavailable,
             RecordsNewer,
+            ServiceFailure,
         ];
         for (at, failure) in expected.into_iter().enumerate() {
             assert_eq!(seen[at], Some((at + 1, failure)));
         }
-        assert!(seen[9].is_none() && Cause::read(&[]).is_none() && Cause::read(&[1, 1]).is_none());
+        assert!(seen[10].is_none() && Cause::read(&[]).is_none() && Cause::read(&[1, 1]).is_none());
     }
 
     #[test]
     fn first_use_tells_why_nothing_was_made() {
         use EnrolFailure::*;
         for (cause, failure) in [
-            (1, TrialStart),
-            (2, NoChip),
-            (3, ChipSilent),
-            (4, StartChanged),
-            (5, ChipLocked),
-            (7, DriveUnavailable),
-            (8, RandomUnavailable),
-            (9, Newer),
+            (&[1][..], TrialStart),
+            (&[2], NoChip),
+            (&[3], ChipSilent),
+            (&[4], StartChanged),
+            (&[5, 0, 0], ChipLocked(None)),
+            (&[5, 1, 0], ChipLocked(NonZeroU16::new(1))),
+            (&[7], DriveUnavailable),
+            (&[8], RandomUnavailable),
+            (&[9], Newer),
+            (&[10], RestartFirst),
         ] {
             for ask in [Ask::Enrol, Ask::Confirm] {
-                let answer = told(ask, wire::UNAVAILABLE, &[cause]);
+                let answer = told(ask, wire::UNAVAILABLE, cause);
                 assert!(matches!(answer, Some(Answer::Failed(told)) if told == failure));
             }
         }

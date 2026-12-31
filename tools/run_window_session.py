@@ -1300,6 +1300,37 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 shell_key("ret"); shell_page("users-attention", 1)
                 shell_key("ret"); shell_page("guest-attention", 2)
                 shell_key("ret"); shell_page("desktop-attention", 4)
+                # An app as large as an app can get may draw a sign-in screen. The attention key still
+                # locks. Control and Alt can reach the app before Delete makes the chord; nothing after it does.
+                def typed(raw): return {r: numbers(raw, f"WINDOW:{r}:KEYS")[-1] for r in before}
+                def typed_more(count):
+                    return lambda raw: typed(raw) == covered | {"CALCULATOR": covered["CALCULATOR"] + count}
+                covered = typed(observed_serial())
+                window = captured["desktop-attention"]
+                shell_key("meta_l", "f11")
+                wait("largest-window", lambda raw, state: comp(raw).get("FOCUSED") == 1, image_check=lambda image: all(
+                    crop(image, edge) != crop(window, edge) for edge in ((8, 400, 16, 100), (1256, 400, 16, 100))))
+                # Two events for each key: first Super, which the app also gets, and then the digit.
+                observe("the app received Super", typed_more(2))
+                shell_key("7")
+                observe("the largest window has the keyboard", typed_more(4))
+                shell_key("ctrl", "alt", "delete")
+                observe("lock over the largest window", lambda raw: comp(raw).get("SHELL") == 0, timeout_s=60)
+                shell_page("attention-large", 0)
+                at_lock = typed(observed_serial())
+                if not any(typed_more(4 + chord)(observed_serial()) for chord in range(3)):
+                    raise ValueError("The largest window received more of the attention key than Control and Alt")
+                shell_key("ret"); shell_page("users-large", 1)
+                shell_key("tab"); shell_key("ret"); shell_page("personal-auth-large", 2)
+                for code in ("7", "slash", "2"): shell_key(code)
+                shell_page("personal-auth-typed", 2)
+                if typed(observed_serial()) != at_lock:
+                    raise ValueError("The largest window received keys of the sign-in page")
+                report["attention_over_largest_window"] = True
+                shell_key("esc"); shell_page("lock-large", 0)
+                shell_key("ret"); shell_page("users-guest-large", 1)
+                shell_key("ret"); shell_page("guest-large", 2)
+                shell_key("ret"); shell_page("desktop-large", 4)
                 shell_key("compose"); shell_page("shutdown-menu", 7)
                 # Its first row locks. The lock page stops the computer without a sign-in.
                 shell_key("ret"); shell_page("lock-shutdown", 0)

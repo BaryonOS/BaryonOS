@@ -63,6 +63,25 @@ fn number(exchange: &Exchange) -> u64 {
 fn answer(exchange: &mut Exchange, bytes: &[u8]) -> Result<(), Error> {
     exchange.answer(number(exchange), bytes)
 }
+#[test]
+fn the_lockout_interval_needs_no_question_and_only_its_own_property_counts() {
+    let told = |property: u8, value: u8| {
+        let mut bytes = vec![0x80, 1, 0, 0, 0, 27, 0, 0, 0, 0, 1, 0, 0, 0, 6, 0, 0, 0, 1];
+        bytes.extend([0, 0, 2, property, 0, 0, 0, value]);
+        bytes
+    };
+    let mut exchange = Exchange::keyed(Op::Interval);
+    assert!(!exchange.waiting());
+    exchange.accept(Answer::Raw(&told(0x10, 60))).unwrap();
+    assert_eq!(exchange.outcome(), Ok(&told(0x10, 60)[..]));
+    let mut exchange = Exchange::keyed(Op::Interval);
+    let wrong = exchange.accept(Answer::Raw(&told(0x11, 60)));
+    assert_eq!(
+        (wrong, exchange.outcome()),
+        (Err(Error::Protocol), Err(None))
+    );
+}
+
 /// Waits for the answer to its first question.
 fn first(op: Op) -> Exchange {
     let mut exchange = Exchange::keyed(op);
