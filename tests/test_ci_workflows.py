@@ -2696,6 +2696,7 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         "kernel": "test = false; each file with tests is compiled into a host test by its path",
         "sdk/examples/materiaal/tests/elf.rs": "needs the program that verify.py builds",
         "sdk/examples/window-session/tests/dock_launcher.rs": "ignored benchmark",
+        "sdk/settings-core/tests/zones.rs": "needs a release of the time zone database; see tools/gen_time_zones.py",
         "ui/graphics/tests/blur.rs": "ignored benchmark",
     }
 
@@ -2714,7 +2715,8 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
                   for workflow in catalogue["workflow"] for job in workflow.get("job", []) if job["id"] == "component-quality"
                   for variant in job["variant"] for manifest in variant["matrix"]["manifest"].split()]
         self.assertGreater(len(listed), 20)
-        self.assertEqual(self.forgotten_rust_tests(scripts, listed), sorted(self.UNRUN_RUST_TESTS))
+        self.assertEqual(self.forgotten_rust_tests(scripts, listed), sorted(self.UNRUN_RUST_TESTS),
+                         "run the test in a workflow, or give the reason in UNRUN_RUST_TESTS")
         # Each kind of omission is seen.
         for removed, expected in (("sdk/Cargo.toml", "sdk/settings-core"), ("text-scale", "ui/graphics/tests/text_size.rs"),
                                   ("test-policy-envelope-probe", "crates/update-core/tests/key_policy.rs"),
