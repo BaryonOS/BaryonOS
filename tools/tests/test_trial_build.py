@@ -1,5 +1,6 @@
 import os
 import tempfile
+import tomllib
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -71,6 +72,13 @@ class TrialName(unittest.TestCase):
         with unittest.mock.patch.dict(os.environ):
             os.environ.pop("BARYON_TRIAL_COMPUTER", None)
             self.assertIsNone(trial_computer(name))
+
+    def test_no_other_profile_brings_the_kernel_for_one_computer(self):
+        features = tomllib.loads((ROOT / "kernel/Cargo.toml").read_text())["features"]
+        self.assertEqual(features["trial-computer"], ["trial-installation"])
+        for name in ("trial-computer", "trial-installation"):
+            self.assertEqual([one for one, brings in features.items() if name in brings],
+                             ["trial-computer"] if name == "trial-installation" else [])
 
 
 if __name__ == "__main__":

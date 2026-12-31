@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -473,6 +474,41 @@ def case_two_disks(trial: Trial) -> None:
     trial.check("the reason stands on the screen, in white on black", set(page) == {0, 255})
     trial.check("and does not restart", b"SESSION:RESTART" not in raw.splitlines())
     trial.check("both disks are unchanged", medium.digest(computer.disk) == empty and medium.digest(disk) == content)
+
+
+def hide_store(disk: Path, store: int) -> None:
+    """Give the partition of the store another type, in both tables, so that the disk has none."""
+    with disk.open("r+b") as file:
+        last = file.seek(0, 2) // SECTOR - 1
+        for sector in (1, last):
+            file.seek(sector * SECTOR)
+            header = bytearray(file.read(92))
+            entries, count, size = struct.unpack_from("<QII", header, 72)
+            file.seek(entries * SECTOR)
+            table = bytearray(file.read(count * size))
+            place, = (at for at in range(0, len(table), size) if struct.unpack_from("<Q", table, at + 32)[0] == store)
+            table[place] ^= 1
+            file.seek(entries * SECTOR)
+            file.write(table)
+            header[88:92] = struct.pack("<I", zlib.crc32(table))
+            header[16:20] = bytes(4)
+            header[16:20] = struct.pack("<I", zlib.crc32(header))
+            file.seek(sector * SECTOR)
+            file.write(header)
+
+
+def case_own_disk_only(trial: Trial) -> None:
+    """The start disk lost its store and a SATA disk has a good one: the loader of a trial does not look there."""
+    computer = Computer(trial, "own-disk-only")
+    other = computer.directory / "sata.img"
+    service.clone_disk(computer.disk, other)
+    hide_store(computer.disk, trial.store)
+    before = medium.digest(computer.disk), medium.digest(other)
+    computer.extra = ("-drive", "if=none,id=sata,format=raw,cache=writeback,file=sata.img",
+                      "-device", "ide-hd,drive=sata,bus=ide.0", *PAUSE)
+    raw = computer.from_disk(b"BOOT:FAIL:NO_STORE", b"BOOT:EBS_OK")
+    trial.check("the loader finds no system", b"BOOT:FAIL:NO_STORE" in raw and b"BOOT:EBS_OK" not in raw)
+    trial.check("both disks are unchanged", (medium.digest(computer.disk), medium.digest(other)) == before)
 
 
 def case_usb_keyboard(trial: Trial) -> None:
