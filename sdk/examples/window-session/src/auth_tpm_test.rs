@@ -18,7 +18,7 @@ const PASSED: u64 = 704;
 const LOCK_NOW: u64 = 1 << 9;
 /// The memory for the derivation: the word with its address, or 0 in a small computer.
 const BLOCK_WORD: u64 = 160;
-const BLOCK: u64 = 0x6800_0000;
+const BLOCK: u64 = 1664 << 20;
 const BLOCK_WORDS: usize = 64 << 17;
 /// Ticks: long enough for the kernel's `TPM2_Shutdown` and a slow host after it.
 const REST: u64 = 300;
