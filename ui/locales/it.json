@@ -3198,6 +3198,11 @@
    "source": "339355b3",
    "status": "ai-verified"
   },
+  "usb_trial_why": {
+   "text": "L'USB resta disattivato in questa installazione di prova.",
+   "source": "9871f2bc",
+   "status": "ai-verified"
+  },
   "try_nothing_kept_short": {
    "text": "Non resta nulla",
    "source": "8204768d",
