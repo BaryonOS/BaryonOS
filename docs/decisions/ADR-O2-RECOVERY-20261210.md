@@ -841,6 +841,13 @@ password.
   that is neither an approval nor a mark. The signature is discarded. Only when it
   succeeds are the stored approval and mark verified, and only then is anything signed
   that can be stored.
+- **One operation (D3, 31 December 2026).** The kernel has these steps as one operation of
+  their own, `Renew`, instead of a second form of `Approve` and of `Mark`: one reading of
+  PCR 7, PCR 13, the index name and the counter, one proof of the PAK, both
+  verifications, and then the four signatures. The generation goes up by one there too, so the
+  caller names neither the next generation nor the next bound. Only the recovery profile
+  offers it. That profile offers no `Approve` and no `Mark`, because a `Mark` for the
+  counter of now would give the caller the very signature that `Renew` has to verify.
 - **Check before the write (D4).** A real unseal is impossible, because `P_RECOVERY` is
   never approved. The service checks that the new records decode and that the recovery key
   opens them, the TPM loads the new sealed object under the SRK and verifies the new

@@ -5,15 +5,17 @@
 //! the kernel drives, and `orderly::Orderly` decides here as in the kernel when
 //! `TPM2_Shutdown` follows. No secret is printed. Output: `CHECK` lines, then
 //! `SIGNIN:PASS`, or a panic and a non-zero exit status.
-use auth_core::protector::{enrol, unlock, Account, Error, Fault, Set, Tpm};
+use auth_core::protector::{
+    enrol, recover, renew, unlock, Account, Error, Fault, Secret, Set, Tpm,
+};
 use auth_core::Name;
 use keyring_core::o2::records::{Approval, Approvals, Blob, Seal, State, RECORD_MAX};
 use keyring_core::o2::rk::RecoveryKey;
 use keyring_core::o2::sets::{select, Pending, Side};
-use keyring_core::o2::{policy, recovery, O2Error};
+use keyring_core::o2::{self, policy, recovery, O2Error};
 use keyring_core::Drbg;
 use nieuw_os_tpm_crb::codec;
-use nieuw_os_tpm_crb::o2::Op;
+use nieuw_os_tpm_crb::o2::{Op, EPOCH_FIRST};
 use std::path::Path;
 use swtpm::Swtpm;
 
@@ -48,6 +50,189 @@ impl Tpm for Between<'_> {
         self.1 = self.1.wrapping_sub(1);
         self.0.run(op, request, reply)
     }
+}
+
+const NEW: &[u8] = b"a new public TEST passphrase";
+
+/// A forgotten password (ADR-O2-RECOVERY, D3). `set` belongs to `ACCOUNT`, and its
+/// password opened it last. `other` is a set of another account and its `U`. Leaves the
+/// account with `NEW` and the counter one further.
+fn forgotten(
+    tpm: &mut Swtpm,
+    drbg: &mut Drbg,
+    rk: &RecoveryKey,
+    set: &Set,
+    other: (&Set, &Secret),
+) {
+    let old = set.slots();
+    let u = recover(&old, rk).expect("the recovery key");
+    let start = |tpm: &mut Swtpm, recovery: bool| {
+        tpm.recovery = recovery;
+        tpm.rest_and_cut();
+    };
+    let kept = |tpm: &mut Swtpm| {
+        start(tpm, false);
+        assert!(*unlock(tpm, &old, SECRET).expect("the old password") == *u);
+    };
+    let not_approved = |out: Result<Set, Error>| assert_eq!(out.err(), Some(Error::NotApproved));
+
+    // Any other start than a recovery start.
+    for trial in [false, true] {
+        tpm.trial = trial;
+        start(tpm, false);
+        not_approved(renew(tpm, drbg, &old, &u, NEW));
+    }
+    tpm.trial = false;
+
+    // The requests that the service makes, and each with one thing changed. The kernel
+    // operation itself refuses: `renew` would not even send most of them.
+    let state = State::decode(old[0].unwrap()).unwrap();
+    let approval = Approvals::decode(old[2].unwrap()).unwrap().entries()[0];
+    let request = |state: &State, u: &Secret, generation: u32, approval: [u8; 32]| {
+        let private = state.pak_private.as_slice();
+        let mut padded = [0; codec::MAX_PRIVATE];
+        padded[..private.len()].copy_from_slice(private);
+        [
+            &o2::pak_auth(&state.enrol_salt, u, state.account)[..],
+            &generation.to_le_bytes(),
+            &state.account.to_le_bytes(),
+            &state.mark.tss_seq.to_le_bytes(),
+            &state.mark.tss_digest,
+            &approval,
+            &state.mark.mac,
+            state.pak_public.as_slice(),
+            &(private.len() as u16).to_le_bytes(),
+            &padded,
+            &[(state.epoch_index - EPOCH_FIRST) as u8],
+        ]
+        .concat()
+    };
+    let ask = |tpm: &mut Swtpm, request: &[u8]| {
+        let before = (tpm.signs, tpm.limits()[0]);
+        let mut reply = [0; Op::Renew.reply_len()];
+        let out = tpm.run(Op::Renew, request, &mut reply);
+        assert_eq!(tpm.limits()[0], before.1, "no attempt is counted");
+        (out.err(), tpm.signs - before.0)
+    };
+    let right = request(&state, &u, state.generation, approval.mac);
+    start(tpm, false);
+    assert_eq!(
+        ask(tpm, &right),
+        (Some(Fault::Unavailable), 0),
+        "an ordinary start"
+    );
+    start(tpm, true);
+    assert_eq!(ask(tpm, &right), (None, 5), "the proof and four signatures");
+
+    const SIGNATURE: Option<Fault> = Some(Fault::Refused(0x2DB));
+    let mut mark = state;
+    mark.mark.tss_seq += 1;
+    let mut elsewhere = state;
+    elsewhere.account += 1;
+    let trial = Approvals::decode(old[2].unwrap()).unwrap().entries()[1];
+    for (label, request) in [
+        ("made up", request(&state, &u, state.generation, [0xA5; 32])),
+        (
+            "an older generation",
+            request(&state, &u, state.generation - 1, approval.mac),
+        ),
+        (
+            "a later generation",
+            request(&state, &u, state.generation + 1, approval.mac),
+        ),
+        (
+            "the approval of a trial start",
+            request(&state, &u, state.generation, trial.mac),
+        ),
+        (
+            "another mark",
+            request(&mark, &u, state.generation, approval.mac),
+        ),
+    ] {
+        assert_eq!(
+            ask(tpm, &request),
+            (SIGNATURE, 1),
+            "{label}: only the proof"
+        );
+    }
+    // A PAK with a valid approval of its own, but not the one of this `U`.
+    let foreign = State::decode(other.0.slots()[0].unwrap()).unwrap();
+    let theirs = Approvals::decode(other.0.slots()[2].unwrap())
+        .unwrap()
+        .entries()[0];
+    let with = |u| request(&foreign, u, foreign.generation, theirs.mac);
+    assert_eq!(
+        ask(tpm, &with(other.1)),
+        (None, 5),
+        "control: with their own U"
+    );
+    assert_eq!(
+        ask(tpm, &with(&u)),
+        (Some(Fault::Refused(0x9A2)), 0),
+        "a foreign PAK"
+    );
+    let request = request(&elsewhere, &u, state.generation, approval.mac);
+    assert_eq!(
+        ask(tpm, &request),
+        (Some(Fault::Refused(0x9A2)), 0),
+        "another account"
+    );
+    tpm.change_pcr7();
+    assert_eq!(
+        ask(tpm, &right),
+        (SIGNATURE, 1),
+        "another PCR 7: only the proof"
+    );
+    not_approved(renew(tpm, drbg, &old, &u, NEW));
+    kept(tpm);
+    println!("CHECK nothing is renewed without the records, the PCR 7 and the start of now");
+
+    // A power cut at every command, and then the whole renewal twice: the first result
+    // never reached the disk.
+    start(tpm, true);
+    let first = tpm.commands;
+    renew(tpm, drbg, &old, &u, NEW).expect("a renewal");
+    let total = tpm.commands - first;
+    for cut in 0..total {
+        tpm.cut = Some(tpm.commands + cut);
+        let out = renew(tpm, drbg, &old, &u, NEW).err();
+        assert_eq!(out, Some(Error::Tpm(Fault::Unavailable)), "cut {cut}");
+        tpm.power_cut(codec::Startup::Clear);
+    }
+    kept(tpm);
+    println!("CHECK {total} power cuts in a renewal leave the old password as it was");
+    start(tpm, true);
+    let set = renew(tpm, drbg, &old, &u, NEW).expect("a renewal");
+    let new = set.slots();
+    assert!(*recover(&new, rk).expect("the recovery key") == *u);
+    assert_eq!(unlock(tpm, &new, NEW).err(), Some(Error::NotApproved));
+    let chosen = select(&old, &new, ACCOUNT, 0).expect("two complete sets");
+    assert_eq!(
+        (chosen.side, chosen.pending),
+        (Side::B, Pending::Resume(Side::A))
+    );
+
+    // Until the first sign-in the old set still opens. Then never again.
+    kept(tpm);
+    assert_eq!(unlock(tpm, &new, SECRET).err(), Some(Error::WrongSecret));
+    assert!(*unlock(tpm, &new, NEW).expect("the new password") == *u);
+    let bound = State::decode(new[0].unwrap()).unwrap().last_epoch;
+    assert_eq!(bound, state.last_epoch + 1);
+    for secret in [SECRET, NEW] {
+        assert_eq!(unlock(tpm, &old, secret).err(), Some(Error::NotApproved));
+    }
+    tpm.trial = true;
+    start(tpm, false);
+    assert!(*unlock(tpm, &new, NEW).expect("a trial start") == *u);
+    tpm.trial = false;
+    // The old signatures are of an older counter now.
+    start(tpm, true);
+    assert_eq!(ask(tpm, &right), (SIGNATURE, 1), "one below the counter");
+    not_approved(renew(tpm, drbg, &old, &u, NEW));
+    renew(tpm, drbg, &new, &u, SECRET).expect("forgotten again");
+    start(tpm, false);
+    tpm.forget_tries();
+    println!("CHECK after the first sign-in with the new password the old one is refused for good");
 }
 
 fn main() {
@@ -326,6 +511,17 @@ fn main() {
     );
     unlock(&mut tpm, &second.slots(), SECRET).expect("unlock of the second set");
     println!("CHECK a replaced enrolment no longer opens");
+
+    // D3 of issue 1832, with two accounts of their own on a TPM of their own.
+    {
+        let mut tpm = Swtpm::start(&binary, &Path::new(&dir).join("forgotten"));
+        let (set, _) = add(&mut tpm, ACCOUNT, SECRET, &[]).expect("enrolment");
+        let taken = [State::decode(set.slots()[0].unwrap()).unwrap().epoch_index];
+        let (other, u) = add(&mut tpm, 8, b"another TEST passphrase", &taken).expect("another");
+        unlock(&mut tpm, &set.slots(), SECRET).expect("unlock");
+        let mut drbg = Drbg::from_entropy(b"other public TEST entropy, never a product seed");
+        forgotten(&mut tpm, &mut drbg, &rk, &set, (&other, &u));
+    }
 
     // Issue 1741: every account has its own counter.
     let index = |set: &Set| State::decode(set.slots()[0].unwrap()).unwrap().epoch_index;

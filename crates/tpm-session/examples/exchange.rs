@@ -205,6 +205,7 @@ impl Principal<'_> {
             let shown = KeyedCommand::new(command.bytes()).map_err(|e| format!("{e:?}"))?;
             let (names, role): (Vec<&[u8]>, _) = match shown.code {
                 0x17e | 0x17a => (vec![], Role::Audit),
+                0x177 => (vec![&self.name], Role::Audit),
                 0x14e => (vec![&index, &index], Role::Value(&empty)),
                 0x122 => (vec![&OWNER, &index], Role::Value(&empty)),
                 0x12a | 0x131 => (vec![&OWNER], Role::Value(&empty)),
@@ -678,6 +679,149 @@ fn all(binary: &str, dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// `Op::Renew` (ADR-O2-RECOVERY, D3): an account, a restart into recovery, and what
+/// someone between the processor and the TPM can do there.
+fn renewal(binary: &str, dir: &Path) -> Result<(), String> {
+    const ON: usize = usize::MAX;
+    let mut tpm = Tpm::start(binary, dir)?;
+    let ek = {
+        let mut submit = |c: &[u8], r: &mut [u8; MAX_RESPONSE]| tpm.submit(c, r);
+        let (_, public) = tpm_session::create_ek(&mut submit).map_err(|e| format!("{e:?}"))?;
+        ek_name(&public)
+    };
+    flush_all(&mut tpm);
+    let plain = |op, request, auth, name| Principal {
+        ek,
+        op,
+        request,
+        auth,
+        data: &[],
+        name,
+    };
+    let (pak_auth, eao_auth, none) = ([0xb1; 32], [0xb2; 32], [0; 34]);
+    hand_over(&mut tpm, b"BARYON-TRIAL-CLOSED-V1")?;
+    let mut create = plain(Op::CreateEao, &[], eao_auth, none);
+    create.data = &[0];
+    let eao = wrap(&create.run(&mut tpm, ON, &mut direct)?, EAO_PUBLIC)?;
+    let eao_name = name(&eao[..EAO_PUBLIC]);
+    let create = plain(Op::CreatePak, &[], pak_auth, none);
+    let pak = wrap(&create.run(&mut tpm, ON, &mut direct)?, PAK_PUBLIC)?;
+    let pak_name = name(&pak[..PAK_PUBLIC]);
+    let secret = extend([0; 32], 0x151, &eao_name, Some(&[]));
+    let policy = extend(secret, 0x16c, &0x134u32.to_be_bytes(), None);
+    let request = [&policy[..], &[EPOCH]].concat();
+    plain(Op::DefineEpoch, &request, NO_AUTH, none).run(&mut tpm, ON, &mut direct)?;
+    let request = [&eao[..], &[EPOCH]].concat();
+    plain(Op::EpochAdvance, &request, eao_auth, eao_name).run(&mut tpm, ON, &mut direct)?;
+    let generation = 3u32.to_le_bytes();
+    let state = [&42u64.to_le_bytes()[..], &6u64.to_le_bytes(), &[0x5d; 32]].concat();
+    let request = [&generation[..], &pak, &[EPOCH]].concat();
+    let approvals =
+        plain(Op::Approve, &request, pak_auth, pak_name).run(&mut tpm, ON, &mut direct)?;
+    let request = [&state[..], &pak, &[EPOCH]].concat();
+    let mark = plain(Op::Mark, &request, pak_auth, pak_name).run(&mut tpm, ON, &mut direct)?;
+    drop(tpm);
+
+    let mut tpm = Tpm::start(binary, dir)?;
+    let tpm = &mut tpm;
+    hand_over(tpm, b"BARYON-RECOVERY-V1")?;
+    let ask = |approval: &[u8], mark: &[u8]| {
+        [&generation[..], &state, approval, mark, &pak, &[EPOCH]].concat()
+    };
+    let request = ask(&approvals[4..36], &mark[4..36]);
+    let renew = plain(Op::Renew, &request, pak_auth, pak_name);
+    let mut verified = Vec::new();
+    let right = renew.run(tpm, ON, &mut |tpm, at, command| {
+        let answer = direct(tpm, at, command);
+        if code(command) == 0x177 {
+            verified.push(answer.clone());
+        }
+        answer
+    })?;
+    // The proof, the approvals and the mark.
+    let good = right.len() == 5 * 36 && verified.len() == 2 && loaded(tpm).is_empty();
+    check("a renewal", good, &right.len())?;
+
+    // A made-up approval or mark. Then someone on the bus says that the TPM accepted it, with
+    // the answer to a right one and with one that has no session: nothing is signed.
+    let no_session = {
+        let mut answer = vec![0x80, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+        answer.extend(&verified[0][14..verified[0].len() - 69]);
+        let size = answer.len() as u32;
+        answer[2..6].copy_from_slice(&size.to_be_bytes());
+        answer
+    };
+    for wrong in [0, 1] {
+        let mut macs = [&approvals[4..36], &mark[4..36]];
+        macs[wrong] = &[0xa5; 32];
+        let request = ask(macs[0], macs[1]);
+        let forged = Principal {
+            request: &request,
+            ..renew
+        };
+        for (label, told, expected) in [
+            ("refused", None, "Some(2db)"),
+            ("an earlier answer", Some(&verified[wrong]), "Unauthentic"),
+            ("without a session", Some(&no_session), "Protocol"),
+        ] {
+            let mut signs = 0;
+            let got = forged.run(tpm, ON, &mut |tpm, at, command| {
+                let answer = direct(tpm, at, command);
+                signs += usize::from(code(command) == 0x15d);
+                match told {
+                    Some(told) if code(command) == 0x177 && code(&answer) != 0 => told.clone(),
+                    _ => answer,
+                }
+            });
+            let good = got == Err(expected.into()) && signs == 1;
+            check(
+                &format!("a made-up signature {wrong}, {label}"),
+                good,
+                &(signs, &got),
+            )?;
+            flush_all(tpm);
+        }
+    }
+    let mut foreign = plain(Op::Renew, &request, [0xb3; 32], pak_name);
+    let got = foreign.run(tpm, ON, &mut direct);
+    check(
+        "a PAK of someone else",
+        got == Err("Some(9a2)".into()),
+        &got,
+    )?;
+    foreign.auth = pak_auth;
+    stops(tpm, "Renew", &foreign, 10)?;
+
+    // Every byte of every answer, changed on its way.
+    let mut sizes = Vec::new();
+    renew.run(tpm, ON, &mut |tpm, at, command| {
+        let answer = direct(tpm, at, command);
+        sizes.push(answer.len());
+        answer
+    })?;
+    let mut total = 0;
+    for (target, size) in sizes.iter().enumerate() {
+        for byte in 0..*size {
+            let mut keyed = false;
+            let got = renew.run(tpm, ON, &mut |tpm, at, command| {
+                let mut answer = direct(tpm, at, command);
+                if at == target {
+                    keyed = KeyedCommand::new(command).is_ok();
+                    answer[byte] ^= 1;
+                }
+                answer
+            });
+            total += 1;
+            if got.as_ref().is_ok_and(|got| keyed || *got != right) {
+                return Err(format!("Renew: answer {target}, byte {byte}: {got:02x?}"));
+            }
+            flush_all(tpm);
+            reset_attempts(tpm)?;
+        }
+    }
+    check("Renew: changed answers", true, &total)
+}
+
 fn stops(
     tpm: &mut Tpm,
     label: &str,
@@ -699,7 +843,8 @@ fn main() -> ExitCode {
         eprintln!("usage: exchange <swtpm> <empty dir>");
         return ExitCode::from(2);
     };
-    match all(binary, Path::new(dir)) {
+    let dir = Path::new(dir);
+    match all(binary, dir).and_then(|()| renewal(binary, &dir.join("renewal"))) {
         Ok(()) => {
             println!("EXCHANGE:PASS");
             ExitCode::SUCCESS
