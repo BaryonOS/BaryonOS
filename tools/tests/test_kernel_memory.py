@@ -37,7 +37,7 @@ class KernelMemoryBoundaryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='baryon-user-copy-') as directory:
             binary = Path(directory) / 'user-copy'
             commands = [
-                [rustc, '+1.100.0', '--edition', '2021', '--test', '-C', 'opt-level=3',
+                [rustc, '+1.101.0', '--edition', '2021', '--test', '-C', 'opt-level=3',
                  str(ROOT / 'tools/tests/user_copy_boundaries.rs'), '-o', str(binary)],
                 [str(binary), '--test-threads=1'],
             ]
@@ -55,7 +55,7 @@ class KernelMemoryBoundaryTests(unittest.TestCase):
             self.skipTest('existing Rust toolchain unavailable')
         with tempfile.TemporaryDirectory(prefix='nieuw-os-memory-') as directory:
             binary = Path(directory) / 'boundaries'
-            built = subprocess.run([rustc, '+1.100.0', '--edition', '2021', '--test', *flags,
+            built = subprocess.run([rustc, '+1.101.0', '--edition', '2021', '--test', *flags,
                 '-C', 'opt-level=3', str(ROOT / 'tools/tests/native_memory_boundaries.rs'),
                 '-o', str(binary)], cwd=ROOT, text=True, capture_output=True, timeout=60)
             self.assertEqual(built.returncode, 0, built.stdout + built.stderr)

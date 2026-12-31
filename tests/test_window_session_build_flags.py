@@ -77,7 +77,7 @@ class WindowSessionBuildFlagsTests(unittest.TestCase):
             def run(command, **kwargs):
                 calls.append((list(command), dict(kwargs["env"])))
                 if command[0] == "rustc":
-                    text = ("rustc 1.100.0 (host stub)\nhost: host-test\n"
+                    text = ("rustc 1.101.0 (host stub)\nhost: host-test\n"
                             if "-vV" in command else str(directory) + "\n")
                     return subprocess.CompletedProcess(command, 0, stdout=text)
                 self.assertEqual(command[0], "cargo")
@@ -103,7 +103,7 @@ class WindowSessionBuildFlagsTests(unittest.TestCase):
                         contextlib.redirect_stdout(output):
                     status = module.main()
             cargo, env = calls[-1]
-            self.assertEqual(cargo[:6], ["cargo", "+1.100.0", "build", "--offline", "--locked", "--release"])
+            self.assertEqual(cargo[:6], ["cargo", "+1.101.0", "build", "--offline", "--locked", "--release"])
             self.assertEqual(cargo[-3:], ["--bins", "--target", "x86_64-unknown-none"])
             words = env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
             cfg = {words[i + 1] for i, word in enumerate(words) if word == "--cfg"}

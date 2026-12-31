@@ -474,7 +474,7 @@ fn word(s: &State, slot: usize, at: u64) -> u64 {
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "files.rs").write_text(harness)
-            compiled = subprocess.run([command, "run", "1.100.0", "rustc", "--edition=2021", "--test",
+            compiled = subprocess.run([command, "run", "1.101.0", "rustc", "--edition=2021", "--test",
                                        str(root / "files.rs"), "-o", str(root / "files-test")],
                                       text=True, capture_output=True)
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)

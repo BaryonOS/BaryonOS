@@ -45,7 +45,7 @@ def main() -> int:
         environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
         environment.setdefault("CARGO_TARGET_DIR", str(
             ROOT / ("build/sdk-table-editor-sample" if arguments.sample else "build/sdk-table-editor")))
-        command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
+        command = ["cargo", "+1.101.0", action, "--offline", "--locked", "--release",
                    "--manifest-path", str(root / EXAMPLE.relative_to(ROOT) / "Cargo.toml"), "--features", features,
                    "--bin", "table-editor-app", "--target", "x86_64-unknown-none"]
         command += ["--", *script]

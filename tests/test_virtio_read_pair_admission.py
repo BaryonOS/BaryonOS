@@ -210,8 +210,8 @@ fn read(length:u64)->Operation { Operation::Read { sector:4,offset:0,length } }
             harness = folder / "admission.rs"
             harness.write_text(program)
             commands = [
-                ["rustup", "run", "1.100.0", "rustc", "--edition=2021", "--crate-name", "virtio_core", "--crate-type=rlib", str(ROOT / "crates/virtio-core/src/lib.rs"), "-o", str(folder / "libvirtio_core.rlib")],
-                ["rustup", "run", "1.100.0", "rustc", "--edition=2021", "--test", str(harness), "--extern", "virtio_core=" + str(folder / "libvirtio_core.rlib"), "-o", str(folder / "test")],
+                ["rustup", "run", "1.101.0", "rustc", "--edition=2021", "--crate-name", "virtio_core", "--crate-type=rlib", str(ROOT / "crates/virtio-core/src/lib.rs"), "-o", str(folder / "libvirtio_core.rlib")],
+                ["rustup", "run", "1.101.0", "rustc", "--edition=2021", "--test", str(harness), "--extern", "virtio_core=" + str(folder / "libvirtio_core.rlib"), "-o", str(folder / "test")],
                 [str(folder / "test")],
             ]
             for i, command in enumerate(commands):

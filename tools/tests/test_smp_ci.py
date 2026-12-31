@@ -118,8 +118,8 @@ class SmpCiAggregationTests(unittest.TestCase):
         self.assertEqual(step["if"], "${{ !cancelled() }}")
         self.assertNotIn("continue-on-error", step)
         self.assertEqual(step["run"].splitlines(), [
-            "cargo +1.100.0 test --locked -p smp-lock",
-            "cargo +1.100.0 clippy --locked -p smp-lock --all-targets -- -D warnings",
+            "cargo +1.101.0 test --locked -p smp-lock",
+            "cargo +1.101.0 clippy --locked -p smp-lock --all-targets -- -D warnings",
         ])
 
     @unittest.skipUnless(HAS_YAML, "PyYAML unavailable")

@@ -21,7 +21,7 @@ separate target directory:
 
 ```sh
 export CARGO_TARGET_DIR="$PWD/build/e234/target"
-cargo +1.100.0 rustc --offline --locked -p virtio-net-driver --features arm64-guest --example arm64_net --release --target aarch64-unknown-none -- -C link-arg=-T"$PWD/experiments/hardware/arm64-virtio-net/start.ld" -C link-arg=--oformat=binary
+cargo +1.101.0 rustc --offline --locked -p virtio-net-driver --features arm64-guest --example arm64_net --release --target aarch64-unknown-none -- -C link-arg=-T"$PWD/experiments/hardware/arm64-virtio-net/start.ld" -C link-arg=--oformat=binary
 python3 -B -m unittest discover -s experiments/hardware/arm64-virtio-net -p test_run.py
 python3 -B experiments/hardware/arm64-virtio-net/run.py "$CARGO_TARGET_DIR/aarch64-unknown-none/release/examples/arm64_net"
 ```

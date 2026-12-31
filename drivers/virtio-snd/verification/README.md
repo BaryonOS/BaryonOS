@@ -109,13 +109,13 @@ human audit. H03 stays open; this closes no FR row and earns no points.
 `src/queue.rs` + `src/queue_tests.rs` (production, `no_std`,
 `forbid(unsafe_code)`, no heap, no dependency; `src/lib.rs` only gains
 `pub mod queue`) and the kernel fixture `kernel/src/m2/snd.rs`. Gates use the
-pinned Rust 1.100.0 toolchain of the root `rust-toolchain.toml`:
+pinned Rust 1.101.0 toolchain of the root `rust-toolchain.toml`:
 
 ```sh
-cargo +1.100.0 test --locked --manifest-path drivers/virtio-snd/Cargo.toml
-cargo +1.100.0 clippy --locked --manifest-path drivers/virtio-snd/Cargo.toml --all-targets -- -D warnings
-cargo +1.100.0 fmt --manifest-path drivers/virtio-snd/Cargo.toml -- --check
-cargo +1.100.0 build --locked --release --manifest-path drivers/virtio-snd/Cargo.toml --target x86_64-unknown-none
+cargo +1.101.0 test --locked --manifest-path drivers/virtio-snd/Cargo.toml
+cargo +1.101.0 clippy --locked --manifest-path drivers/virtio-snd/Cargo.toml --all-targets -- -D warnings
+cargo +1.101.0 fmt --manifest-path drivers/virtio-snd/Cargo.toml -- --check
+cargo +1.101.0 build --locked --release --manifest-path drivers/virtio-snd/Cargo.toml --target x86_64-unknown-none
 ```
 
 Commands, exit codes, native QEMU cases and their WAV hashes are recorded in

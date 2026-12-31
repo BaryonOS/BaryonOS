@@ -88,7 +88,7 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Pinned Rust toolchain
         run: >-
-          python3 -B tools/tokenguard.py run -- rustup toolchain install 1.100.0
+          python3 -B tools/tokenguard.py run -- rustup toolchain install 1.101.0
           --profile minimal --component rustfmt,clippy
           --target x86_64-unknown-none,x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
@@ -101,14 +101,14 @@ jobs:
           python3 -B tools/tokenguard.py run -- python3 -B -m unittest discover -s tools/tests -p test_usb_hid_probe.py -v
           python3 -B tools/tokenguard.py run -- python3 -B -m unittest discover -s tools/tests -p test_virtio_snd.py -v
           python3 -B tools/tokenguard.py run -- python3 -B -m unittest discover -s tools/tests -p test_run_nvme.py -v
-          python3 -B tools/tokenguard.py run -- cargo +1.100.0 test --locked -p boot-protocol -p kernel-core
-          python3 -B tools/tokenguard.py run -- cargo +1.100.0 test --locked --manifest-path drivers/xhci/Cargo.toml -- --include-ignored
-          python3 -B tools/tokenguard.py run -- cargo +1.100.0 clippy --locked --manifest-path drivers/xhci/Cargo.toml --all-targets -- -D warnings
-          python3 -B tools/tokenguard.py run -- cargo +1.100.0 test --locked --manifest-path drivers/usb/Cargo.toml
-          python3 -B tools/tokenguard.py run -- cargo +1.100.0 clippy --locked --manifest-path drivers/usb/Cargo.toml --all-targets -- -D warnings
-          python3 -B tools/tokenguard.py run -- cargo +1.100.0 fmt --manifest-path drivers/usb/Cargo.toml -- --check
-          python3 -B tools/tokenguard.py run -- cargo +1.100.0 test --locked --manifest-path drivers/virtio-snd/Cargo.toml
-          python3 -B tools/tokenguard.py run -- cargo +1.100.0 clippy --locked --manifest-path drivers/virtio-snd/Cargo.toml --all-targets -- -D warnings
+          python3 -B tools/tokenguard.py run -- cargo +1.101.0 test --locked -p boot-protocol -p kernel-core
+          python3 -B tools/tokenguard.py run -- cargo +1.101.0 test --locked --manifest-path drivers/xhci/Cargo.toml -- --include-ignored
+          python3 -B tools/tokenguard.py run -- cargo +1.101.0 clippy --locked --manifest-path drivers/xhci/Cargo.toml --all-targets -- -D warnings
+          python3 -B tools/tokenguard.py run -- cargo +1.101.0 test --locked --manifest-path drivers/usb/Cargo.toml
+          python3 -B tools/tokenguard.py run -- cargo +1.101.0 clippy --locked --manifest-path drivers/usb/Cargo.toml --all-targets -- -D warnings
+          python3 -B tools/tokenguard.py run -- cargo +1.101.0 fmt --manifest-path drivers/usb/Cargo.toml -- --check
+          python3 -B tools/tokenguard.py run -- cargo +1.101.0 test --locked --manifest-path drivers/virtio-snd/Cargo.toml
+          python3 -B tools/tokenguard.py run -- cargo +1.101.0 clippy --locked --manifest-path drivers/virtio-snd/Cargo.toml --all-targets -- -D warnings
       - name: DMA rejection, USB keyboards and mice, hubs and refusals
         run: |
           set -euo pipefail
@@ -146,7 +146,7 @@ jobs:
         run: |
           set -euo pipefail
           # Each H03 profile builds the catalog example from the SDK workspace offline.
-          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path sdk/Cargo.toml
           for name in bootstrap ipc full right pcm; do
             export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/xhci-native/audio-$name"
             python3 -B tools/tokenguard.py run -- python3 -B tools/build.py --kernel-feature "test-h03-audio-$name"

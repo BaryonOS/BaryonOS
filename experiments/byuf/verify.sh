@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 export CARGO_NET_OFFLINE=true
-test "$(rustc --version | cut -d' ' -f2)" = 1.100.0
+test "$(rustc --version | cut -d' ' -f2)" = 1.101.0
 root=$(cd ../.. && pwd)
 unset CARGO_TARGET_DIR
 test ! -e work || { echo 'Use a fresh extraction' >&2; exit 1; }

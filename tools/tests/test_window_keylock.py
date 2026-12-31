@@ -280,7 +280,7 @@ fn fixture()->(State,Test) {
             path = Path(temporary)
             (path / "test.rs").write_text(harness + function("end") + function("end_compositor") + function("ended_app") + function("stuck"))
             compile_result = subprocess.run(
-                ["rustup", "run", "1.100.0", "rustc", "--edition=2021",
+                ["rustup", "run", "1.101.0", "rustc", "--edition=2021",
                  "--test", str(path / "test.rs"), "-o", str(path / "test")],
                 capture_output=True, text=True)
             self.assertEqual(compile_result.returncode, 0, compile_result.stderr)

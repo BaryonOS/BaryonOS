@@ -86,9 +86,9 @@ checked result is therefore gen 2 = S2.
 ## Commands
 
 ```sh
-cargo +1.100.0 test --locked --manifest-path sdk/examples/settings-volume/Cargo.toml --target-dir "$PWD/target"
-cargo +1.100.0 clippy --locked --manifest-path sdk/examples/settings-volume/Cargo.toml --target-dir "$PWD/target" --all-targets -- -D warnings
-cargo +1.100.0 fmt --manifest-path sdk/examples/settings-volume/Cargo.toml --all -- --check
+cargo +1.101.0 test --locked --manifest-path sdk/examples/settings-volume/Cargo.toml --target-dir "$PWD/target"
+cargo +1.101.0 clippy --locked --manifest-path sdk/examples/settings-volume/Cargo.toml --target-dir "$PWD/target" --all-targets -- -D warnings
+cargo +1.101.0 fmt --manifest-path sdk/examples/settings-volume/Cargo.toml --all -- --check
 python3 -B sdk/examples/settings-volume/build.py            # x86_64-unknown-none ELF
 python3 -B sdk/examples/settings-volume/build.py clippy
 python3 -B sdk/examples/settings-volume/build.py --bin settings-service   # resident service ELF

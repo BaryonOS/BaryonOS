@@ -1,6 +1,6 @@
 # Dependencies and provenance
 
-The active compiler pin is **Rust 1.100.0** in `rust-toolchain.toml` and CI. Current command guidance is in [DEVELOPMENT.md](DEVELOPMENT.md#active-compiler-pin--18-november-2026); historical profiles and dependency-investigation records retain their original measured versions. Compiler migration evidence is [source-bound](verification/phase0-rust100-ci-repair-20261118/README.md), with final combined-main and hosted acceptance tracked separately.
+The active compiler pin is **Rust 1.101.0** in `rust-toolchain.toml` and CI. Current command guidance is in [DEVELOPMENT.md](DEVELOPMENT.md#active-compiler-pin--18-november-2026); historical profiles and dependency-investigation records retain their original measured versions. The evidence of the earlier move to 1.100.0 is [source-bound](verification/phase0-rust100-ci-repair-20261118/README.md), with final combined-main and hosted acceptance tracked separately.
 
 ## Latest stable selection and exceptions
 

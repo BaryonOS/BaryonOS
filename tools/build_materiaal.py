@@ -31,7 +31,7 @@ def sdk_packages(packages: list, environment: dict):
         if manifest not in known:
             manifest.relative_to(ROOT)
             private_path(manifest, regular=True)
-            command = ["cargo", "+1.100.0", "metadata", "--locked", "--offline", "--no-deps",
+            command = ["cargo", "+1.101.0", "metadata", "--locked", "--offline", "--no-deps",
                        "--format-version", "1", "--manifest-path", str(manifest)]
             workspace = json.loads(subprocess.check_output(command, cwd=ROOT, env=environment))
             known.update((Path(p["manifest_path"]), p) for p in workspace["packages"])
@@ -45,7 +45,7 @@ def sdk_packages(packages: list, environment: dict):
 
 def sources(example: Path, environment: dict, features: str) -> set[Path]:
     """Only copy the locked local packages, plus the shared source included by path."""
-    command = ["cargo", "+1.100.0", "metadata", "--locked", "--offline", "--format-version", "1",
+    command = ["cargo", "+1.101.0", "metadata", "--locked", "--offline", "--format-version", "1",
                "--manifest-path", str(example / "Cargo.toml"), "--features", features,
                "--filter-platform", "x86_64-unknown-none"]
     if example.name in SDK_MEMBERS:

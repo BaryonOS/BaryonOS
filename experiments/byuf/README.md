@@ -14,7 +14,7 @@ A host vault and an SDK broker cannot be substituted for each other.
 
 ## Offline verification
 
-Run from this directory in a fresh checkout. Use Rust 1.100.0 with fmt,
+Run from this directory in a fresh checkout. Use Rust 1.101.0 with fmt,
 clippy, the x86_64-unknown-none target and a populated locked Cargo cache.
 The comparison uses a C compiler for zstd. Host checks require Linux,
 tar, cmp, Python 3.14 with Construct (or the local baryon-formats
