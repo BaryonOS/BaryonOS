@@ -422,7 +422,12 @@ def case_ordinary_loader(trial: Trial) -> None:
         file.seek(start)
         file.write(image[start:end])
     before = computer.registration()
-    trial.check("ended: the right password opens nothing", not computer.signs_in())
+    if trial.args.computer:
+        computer.extra = PAUSE
+        raw = computer.from_disk(b"M1:FAIL:OTHER_TPM", DESKTOP)
+        trial.check("ended: the kernel does not start without the name from the loader", b"M1:FAIL:OTHER_TPM" in raw)
+    else:
+        trial.check("ended: the right password opens nothing", not computer.signs_in())
     trial.check("no index or variable came back", computer.registration() == before)
 
 
@@ -549,13 +554,17 @@ def case_other_tpm(trial: Trial) -> None:
     name.write_bytes(tpm_seed.ek_name(*run_tpm.swtpm(), computer.tpm))
     efi = loader("other-tpm", f"{SIGNED_DESKTOP_LOADER},trial-installation", os.environ | {SETTING: str(name)})
     esp = with_loader(efi, rpb.OUT / f"esp-trial-tpm-{trial.base.name}")
-    whole = trial.medium.with_name("medium-whole.img")
+    whole, proof = trial.medium.with_name("medium-whole.img"), rpb.OUT / "copy-account.bin"
+    own = proof.read_bytes()
     trial.medium.rename(whole)
     try:
+        # The installer copies only a loader that the release was signed with.
+        medium.prepare_proof(environment(), esp.name.removeprefix("esp-"), "account")
         medium.write_medium(trial.medium, "account", esp.name.removeprefix("esp-"))
         bench = new_installation(trial, "other-tpm-installed", computer)
     finally:
         whole.replace(trial.medium)
+        proof.write_bytes(own)
     shutil.copyfile(bench.directory / "OVMF_VARS.fd", computer.directory / "OVMF_VARS.fd")
     computer.use_tpm(bench.tpm)
     computer.replace_disk(bench.target)
