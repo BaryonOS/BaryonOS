@@ -137,9 +137,9 @@ dependencies = [
 
 [[package]]
 name = "zune-png"
-version = "0.5.2"
+version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a321146329f7617ba0a5b26982cba45b7ce78163135aba78be25850aefcea80"
+checksum = "3cc0598326592f6349f172a1c7a2acc04add286c12dc671dae1a01cab782ab8d"
 dependencies = [
  "zune-core",
  "zune-inflate",
