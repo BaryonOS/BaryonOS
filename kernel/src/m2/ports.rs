@@ -16,6 +16,7 @@ use core::ptr;
 use core::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use kernel_core::{Frames, PAGE};
 use pci_core::acs::{AcsError, Checked, ExtendedConfig};
+use pci_core::others::Others;
 use pci_core::route::Route;
 use pci_core::{ConfigError, Mechanism1, PciAddress, PciConfigAccess};
 
@@ -114,14 +115,84 @@ pub fn hold<A: PciConfigAccess>(disk: Option<&Route>, pci: &mut A) -> bool {
     !lost()
 }
 
+/// The bridges of bus 0 that are not above the disk. Set once, before `CLOSED` says so.
+static mut OTHERS: Option<Others> = None;
+static CLOSED: AtomicBool = AtomicBool::new(false);
+
+/// Closes the other bridges of bus 0, before anything gets an entry. When one does not close,
+/// the disk and USB stay off for this start.
+pub fn close_others(route: &Route, pci: &mut Mechanism1) {
+    let closed = route.close_others(pci);
+    // A trial of a bridge that stays open: QEMU has none.
+    #[cfg(feature = "native-nvme-probe")]
+    let closed = if super::nvme::marked(19) {
+        Err(pci_core::route::RouteError::Refused)
+    } else {
+        closed
+    };
+    match closed {
+        Ok(others) => {
+            if others.count() != 0 {
+                serial::hex(b"IOMMU:DISK:OTHER_PORTS:CLOSED:", others.count().into());
+            }
+            // SAFETY: One processor with IF=0, before M3. CLOSED hides the value until now, and
+            // `check_ports` is called once in a start.
+            unsafe { *ptr::addr_of_mut!(OTHERS) = Some(others) };
+            CLOSED.store(true, Ordering::Release);
+        }
+        Err(_) => refuse(),
+    }
+}
+
+/// The other bridges are not closed, so neither the disk nor USB gets an entry in this start.
+pub fn refuse() {
+    serial::write(b"IOMMU:DISK:OTHER_PORTS:NOT_CLOSED\n");
+    STATE.store(LOST, Ordering::Release);
+}
+
+/// Whether this start closed the other bridges. The disk needs that before its first entry.
+pub fn others_closed() -> bool {
+    CLOSED.load(Ordering::Acquire)
+}
+
+/// The bridges that this start closed.
+fn others() -> Option<&'static Others> {
+    if !others_closed() {
+        return None;
+    }
+    // SAFETY: `close_others` wrote it before CLOSED said so, and nothing writes it again.
+    unsafe { (*ptr::addr_of!(OTHERS)).as_ref() }
+}
+
 /// A check was lost while USB relied on it, or the firmware took the USB controller back while the
-/// disk relied on that. Both the disk and USB close, for good.
+/// disk relied on that, or another port of bus 0 is open again. Both the disk and USB close, for
+/// good.
 pub fn lost() -> bool {
     #[cfg(feature = "native-xhci-probe")]
     if super::xhci::taken_back() {
         return true;
     }
+    if STATE.load(Ordering::Acquire) != LOST
+        && others().is_some_and(|others| others.hold(&mut super::nvme::config()) != Ok(true))
+    {
+        serial::write(b"IOMMU:DISK:OTHER_PORTS:OPEN\n");
+        STATE.store(LOST, Ordering::Release);
+    }
     STATE.load(Ordering::Acquire) == LOST
+}
+
+/// Something opens one of the other bridges again.
+#[cfg(feature = "native-nvme-probe")]
+pub fn open_other() {
+    let pci = &mut super::nvme::config();
+    let other = PciAddress {
+        segment: 0,
+        bus: 0,
+        device: 8,
+        function: 0,
+    };
+    let command = pci.read_u32(other, 4).unwrap_or(0) as u16;
+    let _ = pci.write_u16(other, 4, command | 4);
 }
 
 /// Turns the check of the first port off, as a reset could.

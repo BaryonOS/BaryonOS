@@ -731,6 +731,11 @@ pub(super) fn tick(now: u64) {
                 serial::hex(b"USB:STOPPED:", error as u64);
                 #[cfg(feature = "usb-input")]
                 support(0);
+                if error == Error::Ports {
+                    // Another device can use its number now, so its pages close before it stops.
+                    // `close` does it again when this fails.
+                    let _ = live.domain.deny();
+                }
                 live.stop(now);
             }
         }
@@ -777,6 +782,11 @@ pub(super) fn starting() -> bool {
 #[cfg(feature = "usb-input")]
 pub(super) fn running() -> bool {
     live().is_some_and(|live| matches!(live.state, State::Run))
+}
+/// Whether the contained controller has yet to stop.
+#[cfg(feature = "native-nvme-probe")]
+pub(super) fn stopping() -> bool {
+    live().is_some_and(|live| live.state == State::Stop)
 }
 #[cfg(feature = "usb-input")]
 pub(super) fn input_ready() -> bool {
@@ -1124,7 +1134,9 @@ fn prepare(
     // SAFETY: STARTED admits this once, before M3; the slot is never written or moved again.
     let lease = unsafe { (*ptr::addr_of_mut!(LEASE)).write(lease) };
     #[cfg(feature = "nvme-disk")]
-    if disk.is_some_and(|disk| disk.bridged) && !super::ports::rely(&mut Pci) {
+    if disk
+        .is_some_and(|disk| super::ports::lost() || disk.bridged && !super::ports::rely(&mut Pci))
+    {
         return Err(Error::Disk);
     }
     let domain = iommu::establish(
