@@ -1,0 +1,19 @@
+[package]
+name = "baryon-os-aarch64"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Own workspace table: this crate is deliberately NOT a member of the root workspace,
+# so it builds standalone (different target, build-std) and leaves the root untouched.
+[workspace]
+
+[[bin]]
+name = "baryon_os_aarch64"
+path = "src/main.rs"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+codegen-units = 1
+lto = true
