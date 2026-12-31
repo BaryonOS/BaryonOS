@@ -51,7 +51,7 @@ def number(version: str) -> tuple[int, ...]:
 
 def newest(names: list[str]) -> str:
     """The highest stable version among tag names; release candidates and other tags do not count."""
-    stable = [match[1] or match[2] for name in names if (match := re.fullmatch(r"(?:v|rel-)?(\d+(?:\.\d+){1,3}|20\d\d[a-z])|edk2-stable(\d{6})", name))]
+    stable = [match[1] or match[2] for name in names if (match := re.fullmatch(r"(?:v|rel-)?(\d+(?:\.\d+){1,3})|edk2-stable(\d{6})", name))]
     if not stable:
         raise ValueError("no stable version in the release list")
     return max(stable, key=number)
@@ -79,7 +79,10 @@ def latest(source: str) -> str:
     if source == "node":
         return newest([row["version"] for row in json.loads(fetch("https://nodejs.org/dist/index.json")) if row["lts"]])
     if source == "tz":
-        return newest([fetch("https://data.iana.org/time-zones/tzdb/version").strip()])
+        version = fetch("https://data.iana.org/time-zones/tzdb/version").strip()
+        if not re.fullmatch(r"20\d\d[a-z]", version):
+            raise ValueError("no time zone version in the answer")
+        return version
     repository, _, prefix = source.removeprefix("tags:").partition("#")
     refs = json.loads(fetch(f"https://api.github.com/repos/{repository}/git/matching-refs/tags/{prefix}"))
     tag = f"refs/tags/{prefix}"

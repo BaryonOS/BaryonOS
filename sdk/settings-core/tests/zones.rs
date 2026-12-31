@@ -77,11 +77,11 @@ fn every_place_has_a_whole_quarter_and_no_time_overflows() {
 }
 
 /// `python3 -B tools/gen_time_zones.py <archive> --reference > <file>`, then this test with
-/// `NOS_ZONE_REFERENCE=<file>`: every change at every place until 2100.
+/// `BARYON_OS_ZONE_REFERENCE=<file>`: every change at every place until 2100.
 #[test]
 #[ignore = "needs the reference file"]
 fn the_table_equals_an_independent_reader() {
-    let path = std::env::var("NOS_ZONE_REFERENCE").expect("the reference file");
+    let path = std::env::var("BARYON_OS_ZONE_REFERENCE").expect("the reference file");
     let text = std::fs::read_to_string(path).unwrap();
     let mut count = 0;
     for line in text.lines() {

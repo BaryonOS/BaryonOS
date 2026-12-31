@@ -37,7 +37,14 @@ class ToolVersionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no stable version"):
             tv.newest(["v1.0.0-rc1"])
         self.assertEqual(tv.newest(["edk2-stable202608", "edk2-stable202611", "edk2-stable202702-rc1"]), "202611")
-        self.assertEqual(tv.newest(["2025c", "2026f", "2026b"]), "2026f")
+
+    def test_the_time_zone_version_is_a_year_and_a_letter(self):
+        self.assertLess(tv.number("2025c"), tv.number("2026b"))
+        self.assertLess(tv.number("2026b"), tv.number("2026f"))
+        with mock.patch.object(tv, "fetch", return_value="2026f\n"):
+            self.assertEqual(tv.latest("tz"), "2026f")
+        with mock.patch.object(tv, "fetch", return_value="<html>"), self.assertRaisesRegex(ValueError, "no time zone version"):
+            tv.latest("tz")
 
     def test_nextest_tracks_the_runner_instead_of_sibling_crates(self):
         refs = '[{"ref":"refs/tags/cargo-nextest-0.9.154"},{"ref":"refs/tags/nextest-runner-1.0.0"}]'
