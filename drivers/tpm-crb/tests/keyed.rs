@@ -1,7 +1,7 @@
 //! The exchange in which the principal authorizes each command, on answers that
 //! swtpm 0.10.1 gave. `crates/tpm-session/examples/exchange.rs` runs every
 //! operation against a TPM.
-use nieuw_os_tpm_crb::codec::{Error, Response, DIGEST, MAX_COMMAND};
+use nieuw_os_tpm_crb::codec::{Error, Response, DIGEST, EK_COORDINATE, MAX_COMMAND};
 use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op, PHASES};
 
 const OPS: [Op; 10] = [
@@ -17,6 +17,8 @@ const OPS: [Op; 10] = [
     Op::Mark,
 ];
 const RETRY: u32 = 0x922;
+/// The first answer: the point and the nonce.
+const FIRST: usize = 2 * EK_COORDINATE + DIGEST;
 
 /// These ask again right after the start of the session; the others first send
 /// commands that need no authorization.
@@ -68,7 +70,7 @@ fn first(op: Op) -> Exchange {
 /// Waits for the answer to its second question; only the session is loaded.
 fn second(op: Op) -> Exchange {
     let mut exchange = first(op);
-    answer(&mut exchange, &[0x33; 3 * DIGEST]).unwrap();
+    answer(&mut exchange, &[0x33; FIRST]).unwrap();
     exchange.accept(Answer::Raw(&recorded()[1])).unwrap();
     assert_eq!(code(&sent(&exchange)), 0x165);
     exchange.accept(Answer::Decoded(Response::Empty)).unwrap();
@@ -113,10 +115,10 @@ fn a_question_shows_what_the_tpm_said_and_the_answer_fills_the_command() {
     let mut exchange = first(Op::Pcrs);
     let (heard, question) = asked(&exchange);
     assert!(heard == key && code(&question) == 0x176);
-    answer(&mut exchange, &[0x33; 3 * DIGEST]).unwrap();
+    answer(&mut exchange, &[0x33; FIRST]).unwrap();
     let command = sent(&exchange);
     assert_eq!(command.len(), question.len());
-    assert_eq!(command.iter().filter(|b| **b == 0x33).count(), 3 * DIGEST);
+    assert_eq!(command.iter().filter(|b| **b == 0x33).count(), FIRST);
 
     let exchange_after = second(Op::Pcrs);
     let (heard, question) = asked(&exchange_after);
@@ -174,16 +176,13 @@ fn an_answer_to_another_question_changes_nothing() {
         answer(&mut exchange, &bytes).unwrap();
         // Again, while the command is under way.
         let command = sent(&exchange);
-        assert_eq!(
-            exchange.answer(used, &[0x66; 3 * DIGEST]),
-            Err(Error::Input)
-        );
+        assert_eq!(exchange.answer(used, &[0x66; FIRST]), Err(Error::Input));
         assert_eq!(sent(&exchange), command);
     }
     // The first answer does not fit the second question of the same exchange.
     let mut exchange = first(Op::Pcrs);
     let used = number(&exchange);
-    answer(&mut exchange, &[0x33; 3 * DIGEST]).unwrap();
+    answer(&mut exchange, &[0x33; FIRST]).unwrap();
     exchange.accept(Answer::Raw(&recorded()[1])).unwrap();
     exchange.accept(Answer::Decoded(Response::Empty)).unwrap();
     assert_ne!(number(&exchange), used);
@@ -200,7 +199,7 @@ fn a_stop_or_a_lock_at_a_question_leaves_only_the_flushes() {
         exchange.discard();
         assert!(!exchange.waiting());
         assert_eq!(exchange.answer(open, &[]), Err(Error::Input));
-        assert_eq!(exchange.answer(open, &[1; 3 * DIGEST]), Err(Error::Input));
+        assert_eq!(exchange.answer(open, &[1; FIRST]), Err(Error::Input));
         assert_eq!(flushes(&mut exchange), 1, "{op:?}");
         assert_eq!(exchange.outcome(), Err(None));
 
@@ -234,7 +233,7 @@ fn an_answer_that_is_no_answer_of_the_tpm_ends_the_exchange() {
             let mut exchange = Exchange::keyed(Op::Pcrs);
             if at == 1 {
                 exchange = first(Op::Pcrs);
-                answer(&mut exchange, &[1; 3 * DIGEST]).unwrap();
+                answer(&mut exchange, &[1; FIRST]).unwrap();
             }
             assert!(exchange.accept(Answer::Raw(&recorded[..size])).is_err());
             assert_eq!(flushes(&mut exchange), at);

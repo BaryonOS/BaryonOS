@@ -3,7 +3,7 @@
 //! command byte, and so KDFe, KDFa and the command HMACs, against an
 //! independent TPM implementation; changing it checks what is refused.
 use nieuw_os_tpm_crb::codec::{Error as Codec, NvIndex, MAX_RESPONSE};
-use tpm_session::{ek_name, identify, Error, Name, ENTROPY};
+use tpm_session::{create_ek, ek_name, identify, EkName, Error, ENTROPY};
 
 const EXCHANGES: usize = 9;
 /// Exchange numbers.
@@ -14,7 +14,7 @@ const WRITTEN: usize = 4;
 const UNWRITTEN: usize = 6;
 /// End of the EK public area in the `CreatePrimary` response. The creation
 /// data, ticket and Name after it are not used.
-const PUBLIC: std::ops::Range<usize> = 20..142;
+const PUBLIC: std::ops::Range<usize> = 20..190;
 /// nonceTPM, attributes and HMAC with their sizes.
 const TRAILER: usize = 69;
 
@@ -36,13 +36,13 @@ fn transcript() -> Vec<Exchange> {
     all
 }
 
-fn enrolled(all: &[Exchange]) -> Name {
+fn enrolled(all: &[Exchange]) -> EkName {
     ek_name(all[CREATE].1[PUBLIC].try_into().unwrap())
 }
 
 /// Run the recorded sequence. A command that differs from the recorded one
 /// gets TPM_RC_FAILURE. Returns the result and the commands sent.
-fn replay(all: &[Exchange], enrolled: &Name) -> (Result<(), Error<()>>, Vec<Vec<u8>>) {
+fn replay(all: &[Exchange], enrolled: &EkName) -> (Result<(), Error<()>>, Vec<Vec<u8>>) {
     let mut sent = Vec::new();
     let mut submit = |command: &[u8], out: &mut [u8; MAX_RESPONSE]| -> Result<usize, ()> {
         let known = all.iter().find(|(known, _)| known == command);
@@ -144,5 +144,36 @@ fn entropy_that_is_no_scalar_is_refused_without_a_session() {
         let result = identify(&mut submit, &mut entropy, &enrolled(&all), 13, |_| Ok(()));
         assert_eq!(result, Err(Error::Entropy));
         assert_eq!((entropy, sent), ([0; ENTROPY], 2)); // create, flush
+    }
+}
+
+/// What `create_ek` makes of one answer.
+fn created(answer: &[u8]) -> Error<()> {
+    let mut submit = |_: &[u8], out: &mut [u8; MAX_RESPONSE]| -> Result<usize, ()> {
+        out[..answer.len()].copy_from_slice(answer);
+        Ok(answer.len())
+    };
+    create_ek(&mut submit).unwrap_err()
+}
+
+/// `p256.txt` is what swtpm 0.10.1 answered to template L-2.
+#[test]
+fn a_p256_key_is_no_endorsement_key() {
+    let line = include_str!("p256.txt").trim_end().as_bytes();
+    let digit = |pair: &[u8]| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap();
+    let answer: Vec<u8> = line.chunks(2).map(digit).collect();
+    assert_eq!(created(&answer), Error::Tpm(Codec::Protocol));
+}
+
+#[test]
+fn a_tpm_without_the_curve_is_told_apart_from_a_failure() {
+    let refused = |rc: u32| created(&[&[0x80, 1, 0, 0, 0, 10][..], &rc.to_be_bytes()].concat());
+    // TPM_RC_CURVE, HASH, VALUE and SYMMETRIC for the second parameter, the template.
+    for rc in [0x2e6, 0x2c3, 0x2c4, 0x2d6] {
+        assert_eq!(refused(rc), Error::NoTemplate, "{rc:x}");
+    }
+    // A failure, a retry, a wrong endorsement password, and the other parameters.
+    for rc in [0x101, 0x922, 0x9a2, 0x1c4, 0x3c4, 0x284, 0xac4] {
+        assert_eq!(refused(rc), Error::Tpm(Codec::Tpm(rc)), "{rc:x}");
     }
 }

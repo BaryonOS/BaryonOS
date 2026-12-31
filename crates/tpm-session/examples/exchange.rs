@@ -12,7 +12,7 @@ use nieuw_os_tpm_crb::o2::{wrapped, Answer, Exchange, Op, EPOCH_FIRST, PHASES};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::process::ExitCode;
-use tpm_session::{cp_hash, ek_name, name, salt, AuthValue, Name, Role, Sent, SessionKey};
+use tpm_session::{cp_hash, ek_name, name, salt, AuthValue, EkName, Name, Role, Sent, SessionKey};
 
 mod common;
 use common::Tpm;
@@ -40,7 +40,7 @@ fn extend(old: D32, code: u32, a: &[u8], b: Option<&[u8]>) -> D32 {
 
 /// What the principal knows before an operation.
 struct Principal<'a> {
-    ek: Name,
+    ek: EkName,
     op: Op,
     /// The request without secrets, for the kernel.
     request: &'a [u8],
@@ -140,12 +140,12 @@ impl Principal<'_> {
             .map_err(|e| format!("{e:?}"))?;
         let public: &[u8; EK_PUBLIC] = sized(heard, 18)?.try_into().map_err(|_| "EK size")?;
         let (salt, (x, y)) =
-            salt::<()>([0x42; 32].into(), public, &self.ek).map_err(|e| format!("{e:?}"))?;
+            salt::<()>([0x42; 48].into(), public, &self.ek).map_err(|e| format!("{e:?}"))?;
         if stop == 0 {
             return Err("stopped".into());
         }
         exchange
-            .answer(number, &[x, y, first_nonce].concat())
+            .answer(number, &[&x[..], &y, &first_nonce].concat())
             .map_err(|e| format!("{e:?}"))?;
         turn(tpm, exchange)?;
 

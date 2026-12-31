@@ -449,7 +449,7 @@ gives an error and the caller shows `question` to the principal:
 `answer` takes that number and exactly `answer_len` bytes. An answer to any other
 question than the open one is refused and changes nothing, so a late answer cannot
 reach or stop a newer exchange. For `StartAuthSession` these are the
-ephemeral point x and y and the nonce, 96 bytes. For any other command they are
+ephemeral point x and y, 48 bytes each, and the nonce, 128 bytes together. For any other command they are
 the nonce, the HMAC and the parameter that the principal encrypted. Another
 length aborts the exchange; then only flushes are left. `discard` at a question
 aborts too, because no command is under way. A command that the TPM did not start (`TPM_RC_RETRY`) is sent again with
@@ -596,8 +596,8 @@ during lockout and the PolicyAuthorize chain with a host-hashed aHash (B:
 
 ### Salted session codecs (REL-05 step S3b)
 
-`CreateEk` recreates the ECC P-256 endorsement key and returns its public area,
-which must match the template. `StartSaltedSession` starts an unbound HMAC
+`CreateEk` recreates the ECC P-384 endorsement key (template H-3 of the TCG EK
+Credential Profile 2.6) and returns its public area, which must match the template. `StartSaltedSession` starts an unbound HMAC
 session salted to that key, SHA-256, without parameter encryption, and
 `FlushSalted` ends it. `encode_audited` encodes `PCR_Read` of one PCR,
 `NV_ReadPublic` or `NV_Read` of 1..=64 B at offset 0 with the attributes

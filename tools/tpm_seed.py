@@ -183,16 +183,22 @@ class Tpm:
         return r[16:16 + size]
 
     def ek_name(self):
-        """Name of the ECC P-256 endorsement key (TCG EK Credential Profile, template L-2),
-        computed here from the public area and the TPM 2.0 policy rules, apart from the Rust code."""
-        step = hashlib.sha256(bytes(32) + struct.pack(">II", CC["PolicySecret"], RH_ENDORSEMENT)).digest()
-        policy = hashlib.sha256(step).digest()  # PolicySecret(endorsement) with an empty policyRef
-        template = (struct.pack(">HHI", 0x0023, 0x000B, 0x000300B2) + b2(policy)
-                    + struct.pack(">6H", 0x0006, 128, 0x0043, 0x0010, 0x0003, 0x0010) + b2(bytes(32)) * 2)
+        """Name of the ECC P-384 endorsement key (TCG EK Credential Profile 2.6, template H-3),
+        computed here from the public area and the policy rules of B.6, apart from the Rust code."""
+        def sha(*parts):
+            return hashlib.sha384(b"".join(parts)).digest()
+        zero = bytes(48)
+        # PolicySecret(endorsement) with an empty policyRef, or the policy that index 0x01C07F02 holds.
+        policy_a = sha(sha(zero, struct.pack(">II", CC["PolicySecret"], RH_ENDORSEMENT)))
+        index = struct.pack(">IHI", 0x01C07F02, 0x000C, 0x220F1008) + b2(policy_a) + struct.pack(">H", 50)
+        policy_c = sha(zero, struct.pack(">IH", 0x192, 0x000C), sha(index))
+        policy = sha(zero, struct.pack(">I", 0x171), policy_a, policy_c)
+        template = (struct.pack(">HHI", 0x0023, 0x000C, 0x000300F2) + b2(policy)
+                    + struct.pack(">6H", 0x0006, 256, 0x0043, 0x0010, 0x0004, 0x0010) + b2(b"") * 2)
         r = self.ok("CreatePrimary", struct.pack(">I", RH_ENDORSEMENT), password(),
                     b2(bytes(4)) + b2(template) + b2(b"") + struct.pack(">I", 0))
         size, = struct.unpack(">H", r[18:20])
-        return struct.pack(">H", 0x000B) + hashlib.sha256(r[20:20 + size]).digest()
+        return struct.pack(">H", 0x000C) + sha(r[20:20 + size])
 
 
 def squat(tpm):

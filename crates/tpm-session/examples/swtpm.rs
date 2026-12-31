@@ -8,13 +8,13 @@
 //! `sessions` the one with authorized and encrypted commands that
 //! `tests/sessions.rs` checks. All entropy is a fixed public TEST value.
 use nieuw_os_tpm_crb::codec::{
-    encode, Auth, NvDefinition, NvIndex, Password, Request, Response, Trailer, MAX_COMMAND,
-    MAX_RESPONSE,
+    encode, Auth, NvDefinition, NvIndex, Password, Request, Response, Trailer, EK_PUBLIC,
+    MAX_COMMAND, MAX_RESPONSE,
 };
 use std::path::Path;
 use std::process::ExitCode;
 use tpm_session::{cp_hash, create_ek, ek_name, identify, name, salt};
-use tpm_session::{AuthValue, Error, Name, Role, SessionKey, ENTROPY};
+use tpm_session::{AuthValue, EkName, Error, Role, SessionKey, ENTROPY};
 
 const PCR: u8 = 13;
 /// AUTHWRITE | AUTHREAD | NO_DA, empty authValue; ordinary.
@@ -49,7 +49,7 @@ impl Tpm {
         })
         .map(drop)
     }
-    fn name(&mut self) -> Result<([u8; 122], Name), String> {
+    fn name(&mut self) -> Result<([u8; EK_PUBLIC], EkName), String> {
         let (handle, public) = create_ek(&mut |c: &[u8], r: &mut _| self.submit(c, r))
             .map_err(|e| format!("{e:?}"))?;
         self.ok(Request::FlushObject { handle })?;
@@ -61,7 +61,7 @@ impl Tpm {
 /// unwritten one. `change` sees and may alter every exchange.
 fn run(
     tpm: &mut Tpm,
-    enrolled: &Name,
+    enrolled: &EkName,
     mut change: impl FnMut(usize, &mut Vec<u8>, &mut Vec<u8>),
 ) -> Result<(), Error<String>> {
     let mut entropy = [0x42; ENTROPY];
@@ -137,7 +137,7 @@ impl Live {
             Ok(size)
         };
         let (ek, public) = create_ek(&mut exchange).map_err(|e| format!("{e:?}"))?;
-        let (salt, ephemeral) = salt::<()>([0x42; 32].into(), &public, &ek_name(&public))
+        let (salt, ephemeral) = salt::<()>([0x42; 48].into(), &public, &ek_name(&public))
             .map_err(|e| format!("{e:?}"))?;
         let nonce_caller = [0x10; 32];
         let request = Request::StartSaltedSession {
@@ -345,7 +345,7 @@ fn all(
     });
     check("changed command", matches!(got, Err(Error::Tpm(_))), &got)?;
     let mut other = enrolled;
-    other[33] ^= 1;
+    other[49] ^= 1;
     let got = run(&mut tpm, &other, |_, _, _| {});
     check("other enrolled Name", got == Err(Error::OtherKey), &got)?;
     let got = run(&mut tpm, &enrolled, |_, _, _| {});
@@ -362,7 +362,7 @@ fn all(
     check("replaced TPM", got == Err(Error::OtherKey), &got)?;
     let got = run(&mut replaced, &enrolled, |at, _, answer| {
         if at == 0 && !answer.is_empty() {
-            answer[20..142].copy_from_slice(&public);
+            answer[20..190].copy_from_slice(&public);
         }
     });
     check(

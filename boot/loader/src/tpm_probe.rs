@@ -191,6 +191,7 @@ pub(super) fn session_fail(error: tpm_session::Error<Fail>) -> Fail {
         Error::Transport(fail) => fail,
         Error::Tpm(error) => codec_fail(error),
         Error::Entropy => (b"ENTROPY", 0),
+        Error::NoTemplate => (b"NO_P384", 0),
         Error::Curve => (b"CURVE", 0),
         Error::OtherKey => (b"OTHER_KEY", 0),
         Error::Proof => (b"HMAC", 0),
@@ -519,13 +520,13 @@ impl Tpm {
     }
 
     /// Name of the endorsement key. It proves nothing before [`prove`].
-    pub(super) fn endorsement(&self) -> Result<tpm_session::Name, Fail> {
+    pub(super) fn endorsement(&self) -> Result<tpm_session::EkName, tpm_session::Error<Fail>> {
         let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
             exchange(self.protocol, self.submit, command, response)
         };
         let (handle, public) =
-            tpm_session::create_ek(&mut submit).map_err(session_fail)?;
-        self.command(Request::FlushObject { handle })?;
+            tpm_session::create_ek(&mut submit)?;
+        self.command(Request::FlushObject { handle }).map_err(tpm_session::Error::Transport)?;
         Ok(tpm_session::ek_name(&public))
     }
 
@@ -664,7 +665,7 @@ const fn unproven(identity: update_core::trial::Identity) -> update_core::trial:
 pub(super) fn prove(
     fw: &Firmware,
     protocol: *mut Tcg2,
-    ek_name: &tpm_session::Name,
+    ek_name: &tpm_session::EkName,
 ) -> Result<([u8; 32], update_core::trial::AnchorRead), tpm_session::Error<Fail>> {
     use tpm_session::{identify, Error, ENTROPY};
     use update_core::trial_tpm::PCR_PHASE;

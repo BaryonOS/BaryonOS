@@ -290,7 +290,7 @@ fn sign(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-/// Sign an `ENROLL` record for the TPM whose EK has this Name (34 bytes, hex).
+/// Sign an `ENROLL` record for the TPM whose EK has this Name (50 bytes, hex).
 fn enroll(options: &Options) -> Result<(), String> {
     let text = required(options, "ek-name")?;
     let mut ek_name = [0; EK_NAME_LEN];

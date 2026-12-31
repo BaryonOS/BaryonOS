@@ -16,19 +16,22 @@
 
 use hmac::{Hmac, KeyInit, Mac};
 use nieuw_os_tpm_crb::codec::{
-    self, ek_point, encode, encode_audited, AuditedRead, Error as Codec, HmacSession, NvIndex,
-    NvPublicArea, ObjectHandle, Request, Response, Trailer, AUDIT_EXCLUSIVE, AUDIT_SESSION,
-    DECRYPT, DIGEST, EK_PUBLIC, ENCRYPT, MAX_COMMAND, MAX_NV_DATA, MAX_RESPONSE,
+    self, ek_point, encode, encode_audited, AuditedRead, EkPoint, Error as Codec, HmacSession,
+    NvIndex, NvPublicArea, ObjectHandle, Request, Response, Trailer, AUDIT_EXCLUSIVE,
+    AUDIT_SESSION, DECRYPT, DIGEST, EK_COORDINATE, EK_PUBLIC, ENCRYPT, MAX_COMMAND, MAX_NV_DATA,
+    MAX_RESPONSE,
 };
-use p256::elliptic_curve::{point::AffineCoordinates, sec1::ToSec1Point};
-use p256::{PublicKey, SecretKey};
-use sha2::{Digest, Sha256};
+use p384::elliptic_curve::{point::AffineCoordinates, sec1::ToSec1Point};
+use p384::{PublicKey, SecretKey};
+use sha2::{Digest, Sha256, Sha384};
 use zeroize::{Zeroize, Zeroizing};
 
 /// `nameAlg` SHA-256 followed by the digest of a public area.
 pub type Name = [u8; 34];
+/// Name of the EK: `nameAlg` SHA-384 followed by the digest of its public area.
+pub type EkName = [u8; 2 + EK_COORDINATE];
 /// An ephemeral secret and the first caller nonce.
-pub const ENTROPY: usize = 2 * DIGEST;
+pub const ENTROPY: usize = EK_COORDINATE + DIGEST;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error<E> {
@@ -38,6 +41,8 @@ pub enum Error<E> {
     Tpm(Codec),
     /// The entropy bytes are not a valid ephemeral secret.
     Entropy,
+    /// This TPM cannot make an EK of the template, as one without P-384.
+    NoTemplate,
     /// The EK is not a point of the curve.
     Curve,
     /// The TPM has another EK than the enrolled one.
@@ -151,7 +156,11 @@ struct Key(Zeroizing<[u8; DIGEST]>);
 
 impl Key {
     /// Part 1, 19.6.8, with the nonces of `StartAuthSession`.
-    fn new(salt: &[u8; DIGEST], nonce_tpm: &[u8; DIGEST], nonce_caller: &[u8; DIGEST]) -> Self {
+    fn new(
+        salt: &[u8; EK_COORDINATE],
+        nonce_tpm: &[u8; DIGEST],
+        nonce_caller: &[u8; DIGEST],
+    ) -> Self {
         let mut key = Zeroizing::new([0; DIGEST]);
         kdfa(salt, b"ATH\0", [nonce_tpm, nonce_caller], &mut *key);
         Self(key)
@@ -245,13 +254,13 @@ impl SessionKey {
     /// session:
     ///
     /// ```compile_fail,E0382
-    /// fn twice(salt: zeroize::Zeroizing<[u8; 32]>) {
+    /// fn twice(salt: zeroize::Zeroizing<[u8; 48]>) {
     ///     tpm_session::SessionKey::new(salt, &[0; 32], &[0; 32]);
     ///     tpm_session::SessionKey::new(salt, &[0; 32], &[0; 32]);
     /// }
     /// ```
     pub fn new(
-        salt: Zeroizing<[u8; DIGEST]>,
+        salt: Zeroizing<[u8; EK_COORDINATE]>,
         nonce_tpm: &[u8; DIGEST],
         nonce_caller: &[u8; DIGEST],
     ) -> Self {
@@ -404,9 +413,12 @@ pub fn name(public: &[u8]) -> Name {
     name
 }
 
-/// Name of the EK with this public area, as `ENROLL` holds it.
-pub fn ek_name(public: &[u8; EK_PUBLIC]) -> Name {
-    name(public)
+/// Name of the EK with this public area, as `ENROLL` and `REGISTERED` hold it.
+pub fn ek_name(public: &[u8; EK_PUBLIC]) -> EkName {
+    let mut name = [0; 2 + EK_COORDINATE];
+    name[..2].copy_from_slice(&codec::ALG_SHA384.to_be_bytes());
+    name[2..].copy_from_slice(&Sha384::digest(public));
+    name
 }
 
 /// Name of an NV index with this public area (Part 1, "Names").
@@ -423,40 +435,39 @@ fn nv_name(area: &NvPublicArea) -> Name {
     name(&b[..end])
 }
 
-/// ECDH with the EK and KDFe (Part 1, "KDFe for ECDH"): the salt, and the
+/// ECDH with the EK and KDFe with SHA-384, the nameAlg of the EK (Part 1, "KDFe for ECDH"): the salt, and the
 /// ephemeral public point to send. `None`: `secret` is no scalar of the curve, or
 /// the EK is no point of it. Takes `secret`, which is for one session. The strength of the session is that of `secret`.
 #[allow(clippy::type_complexity)]
 pub fn salt<E>(
-    secret: Zeroizing<[u8; DIGEST]>,
+    secret: Zeroizing<[u8; EK_COORDINATE]>,
     ek: &[u8; EK_PUBLIC],
-    enrolled: &Name,
-) -> Result<(Zeroizing<[u8; DIGEST]>, ([u8; DIGEST], [u8; DIGEST])), Error<E>> {
+    enrolled: &EkName,
+) -> Result<(Zeroizing<[u8; EK_COORDINATE]>, EkPoint), Error<E>> {
     if ek_name(ek) != *enrolled {
         return Err(Error::OtherKey);
     }
     let (ek_x, ek_y) = ek_point(ek);
-    let mut point = [4u8; 1 + 2 * DIGEST];
-    point[1..=DIGEST].copy_from_slice(&ek_x);
-    point[1 + DIGEST..].copy_from_slice(&ek_y);
+    let mut point = [4u8; 1 + 2 * EK_COORDINATE];
+    point[1..=EK_COORDINATE].copy_from_slice(&ek_x);
+    point[1 + EK_COORDINATE..].copy_from_slice(&ek_y);
     // Refuses a point that is not on the curve.
     let ek = PublicKey::from_sec1_bytes(&point).map_err(|_| Error::Curve)?;
     let secret = SecretKey::from_slice(&secret[..]).map_err(|_| Error::Entropy)?;
     let public = secret.public_key().to_sec1_point(false);
-    let (mut x, mut y) = ([0; DIGEST], [0; DIGEST]);
-    x.copy_from_slice(&public.as_bytes()[1..=DIGEST]);
-    y.copy_from_slice(&public.as_bytes()[1 + DIGEST..]);
-    // The body of `p256::ecdh::diffie_hellman`; neither factor is zero.
+    let (mut x, mut y) = ([0; EK_COORDINATE], [0; EK_COORDINATE]);
+    x.copy_from_slice(&public.as_bytes()[1..=EK_COORDINATE]);
+    y.copy_from_slice(&public.as_bytes()[1 + EK_COORDINATE..]);
+    // The body of `p384::ecdh::diffie_hellman`; neither factor is zero.
     let shared = Zeroizing::new((ek.to_projective() * *secret.to_nonzero_scalar()).to_affine());
     let shared = Zeroizing::new(shared.x());
-    let salt = sha256(&[
-        &1u32.to_be_bytes(),
-        shared.as_slice(),
-        b"SECRET\0",
-        &x,
-        &ek_x,
-    ]);
-    Ok((Zeroizing::new(salt), (x, y)))
+    let mut hash = Sha384::new();
+    hash.update(1u32.to_be_bytes());
+    hash.update(shared.as_slice());
+    hash.update(b"SECRET\0");
+    hash.update(x);
+    hash.update(ek_x);
+    Ok((Zeroizing::new(hash.finalize().into()), (x, y)))
 }
 
 /// An open session salted to the verified EK.
@@ -542,13 +553,16 @@ where
 }
 
 /// Recreate the EK and return its handle and public area. The caller flushes
-/// the handle. Enrollment tools use this too.
+/// the handle. Enrollment tools use this too. The template is fixed, so a TPM
+/// that refuses it (a format-one code for parameter 2, Part 2, 6.6) cannot make this key.
 pub fn create_ek<F, E>(submit: &mut F) -> Result<(ObjectHandle, [u8; EK_PUBLIC]), Error<E>>
 where
     F: FnMut(&[u8], &mut [u8; MAX_RESPONSE]) -> Result<usize, E>,
 {
-    match plain(submit, Request::CreateEk)? {
-        Response::Endorsement { handle, public } => Ok((handle, public)),
+    match plain(submit, Request::CreateEk) {
+        Ok(Response::Endorsement { handle, public }) => Ok((handle, public)),
+        Err(Error::Tpm(Codec::Tpm(rc))) if rc & 0xfc0 == 0x2c0 => Err(Error::NoTemplate),
+        Err(error) => Err(error),
         _ => Err(Codec::Protocol.into()),
     }
 }
@@ -561,7 +575,7 @@ where
 pub fn identify<F, E, R>(
     submit: &mut F,
     entropy: &mut [u8; ENTROPY],
-    enrolled: &Name,
+    enrolled: &EkName,
     pcr: u8,
     reads: impl FnOnce(&mut Session<'_, F>) -> Result<R, Error<E>>,
 ) -> Result<([u8; DIGEST], R), Error<E>>
@@ -580,7 +594,7 @@ where
 fn prove<F, E, R>(
     submit: &mut F,
     entropy: &[u8; ENTROPY],
-    enrolled: &Name,
+    enrolled: &EkName,
     pcr: u8,
     ek: ObjectHandle,
     public: &[u8; EK_PUBLIC],

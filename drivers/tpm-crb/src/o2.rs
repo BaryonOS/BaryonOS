@@ -12,9 +12,10 @@
 //! ([`Exchange::question`], [`Exchange::answer`]): the principal sees each command
 //! and each answer, and fills only fixed fields of it.
 use crate::codec::{
-    self, Auth, Command, Error, HmacSession, Keyed, Name, NvIndex, ObjectHandle, Password,
+    self, Auth, Command, EkPoint, Error, HmacSession, Keyed, Name, NvIndex, ObjectHandle, Password,
     PolicySession, Request, Response, VerifiedTicket, AUDIT_SESSION, CONTINUE, DECRYPT, DIGEST,
-    EAO_PUBLIC, ENCRYPT, MAX_PRIVATE, MAX_RESPONSE, MAX_SEALED, PAK_PUBLIC, SEALED_PUBLIC,
+    EAO_PUBLIC, EK_COORDINATE, ENCRYPT, MAX_PRIVATE, MAX_RESPONSE, MAX_SEALED, PAK_PUBLIC,
+    SEALED_PUBLIC,
 };
 use core::ops::Range;
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -443,7 +444,7 @@ pub struct Exchange {
     /// again. All zero in a command that is only shown.
     given: Option<Zeroizing<[u8; ANSWER_MAX]>>,
     /// The principal's point, before its first nonce in the first answer.
-    point: ([u8; DIGEST], [u8; DIGEST]),
+    point: EkPoint,
     /// The TPM's answers since the last question that the principal must see.
     heard: Zeroizing<[u8; MAX_RESPONSE]>,
     heard_len: usize,
@@ -478,7 +479,7 @@ impl Exchange {
             keyed: false,
             number: 0,
             given: None,
-            point: ([0; DIGEST], [0; DIGEST]),
+            point: ([0; EK_COORDINATE], [0; EK_COORDINATE]),
             heard: Zeroizing::new([0; MAX_RESPONSE]),
             heard_len: 0,
             key: None,
@@ -552,7 +553,7 @@ impl Exchange {
     /// The only size that [`Self::answer`] takes now; 0 without a question.
     pub fn answer_len(&self) -> usize {
         match self.pending().filter(|_| self.waiting()) {
-            Some(Do::Start) => 3 * DIGEST,
+            Some(Do::Start) => 2 * EK_COORDINATE + DIGEST,
             Some(step) => 2 * DIGEST + step.secret(),
             None => 0,
         }
@@ -575,9 +576,11 @@ impl Exchange {
         }
         let mut rest = bytes;
         if matches!(self.pending(), Some(Do::Start)) {
-            self.point.0.copy_from_slice(&bytes[..DIGEST]);
-            self.point.1.copy_from_slice(&bytes[DIGEST..2 * DIGEST]);
-            rest = &bytes[2 * DIGEST..];
+            let (x, tail) = bytes.split_at(EK_COORDINATE);
+            let (y, nonce) = tail.split_at(EK_COORDINATE);
+            self.point.0.copy_from_slice(x);
+            self.point.1.copy_from_slice(y);
+            rest = nonce;
         }
         self.given.insert(Zeroizing::new([0; ANSWER_MAX]))[..rest.len()].copy_from_slice(rest);
         self.number = self::number();

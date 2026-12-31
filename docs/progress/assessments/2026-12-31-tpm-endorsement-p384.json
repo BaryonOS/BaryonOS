@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "SRC",
+  "branch": "claude/project-thread-fo2z1m",
+  "task": "Move the TPM endorsement key from P-256 to P-384 (#2351)",
+  "previous_score": 49,
+  "summary": "SUMMARY",
+  "assessment_basis": "tested_commit"
+}
