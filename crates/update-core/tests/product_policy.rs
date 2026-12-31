@@ -1,7 +1,7 @@
-use update_core::policy::{PolicyReject, Signer, MAX_SIGNERS, SIGNER_ENTRY_LEN};
+use update_core::policy::{PolicyReject, Signer, SIGNER_ENTRY_LEN};
 use update_core::product_policy::{
     choose, fixtures, newest, verify, Choice, Policy, Rank, Record, Repair, TpmRecord, HEADER_LEN,
-    PLACE_LEN, RECORD_LEN,
+    MAX_KEYS, PLACE_LEN, RECORD_LEN,
 };
 use update_core::{
     manifest_for, Reject, SigningKeys, TARGET_INSTALLER, TARGET_KERNEL, TARGET_RECOVERY,
@@ -143,7 +143,7 @@ fn a_signed_policy_with_a_wrong_field_is_refused() {
 #[test]
 fn the_number_of_keys_the_filling_and_both_signatures_count() {
     let good = usual();
-    for count in [0u16, 1, 3, 9, u16::MAX] {
+    for count in [0u16, 1, 3, 15, u16::MAX] {
         let mut wrong = good.clone();
         wrong[10..12].copy_from_slice(&count.to_le_bytes());
         assert_eq!(check(&wrong).err(), Some(PolicyReject::Format), "{count}");
@@ -176,12 +176,13 @@ fn the_number_of_keys_the_filling_and_both_signatures_count() {
 }
 
 #[test]
-fn eight_keys_fit_and_an_unsorted_table_is_refused() {
-    let keys: Vec<_> = (0..MAX_SIGNERS as u8)
-        .map(|at| signer(0x11 + 2 * at, 1, 9, at > 1))
+fn fourteen_keys_fit_and_an_unsorted_table_is_refused() {
+    assert_eq!(MAX_KEYS, 14);
+    let keys: Vec<_> = (0..14u8)
+        .map(|at| signer(0x11 + 2 * at, 1 + u64::from(at), 1 + u64::from(at), at > 5))
         .collect();
     let full = place(7, 3, &keys);
-    assert!(check(&full).unwrap().signer(7).is_some());
+    assert!(check(&full).unwrap().signer(13).is_some());
     let mut sorted = keys;
     sorted.sort_by_key(|signer| signer.anchors.ed25519);
     sorted.swap(0, 1);
@@ -192,6 +193,35 @@ fn eight_keys_fit_and_an_unsorted_table_is_refused() {
     };
     fixtures::encode(rank, 3, &sorted, &root(), &mut wrong);
     assert_eq!(check(&wrong).err(), Some(PolicyReject::SignerTable));
+}
+
+#[test]
+fn two_valid_keys_never_share_a_version() {
+    for (first, last, revoked, good) in [
+        (100, 199, false, true),
+        (99, 199, false, false),
+        (1, 1, false, false),
+        (20, 30, false, false),
+        (1, 999, false, false),
+        (99, 199, true, true),
+        (1, 999, true, true),
+    ] {
+        // Both orders in the table: the seed decides the place.
+        for (one, two) in [(0x11, 0x21), (0x21, 0x11)] {
+            let place = place(
+                7,
+                3,
+                &[
+                    signer(one, 1, 99, false),
+                    signer(two, first, last, revoked),
+                    signer(0x31, 200, 299, false),
+                ],
+            );
+            let refused = check(&place).err();
+            let wanted = (!good).then_some(PolicyReject::SignerTable);
+            assert_eq!(refused, wanted, "{first} {last} {revoked}");
+        }
+    }
 }
 
 #[test]

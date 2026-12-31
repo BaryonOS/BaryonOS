@@ -3,8 +3,7 @@
 //! ADR-KEPT-DISK-FORMAT-20261231, item 2. Nothing here touches a disk, a variable or a TPM:
 //! the loader does that, with the answers of this module. No loader uses it yet.
 use crate::policy::{
-    root_identifier, u64_at, PolicyReject, Signer, Table, HYBRID_SIGNATURE_LEN, MAX_SIGNERS,
-    SIGNER_ENTRY_LEN,
+    root_identifier, u64_at, PolicyReject, Signer, Table, HYBRID_SIGNATURE_LEN, SIGNER_ENTRY_LEN,
 };
 use crate::{sha256, verify_hybrid, Manifest, Reject, TrustAnchors, MANIFEST_LEN, SECTOR};
 
@@ -16,11 +15,12 @@ pub const HEADER_LEN: usize = 256;
 /// Bytes from here to the keys are for rules for each line of versions. A loader that does
 /// not know such rules must not ignore them.
 const RESERVED: usize = 88;
+/// A revoked key keeps its place in every later policy.
+pub const MAX_KEYS: usize = 14;
 /// A place on the disk: one envelope and then zeros.
 pub const PLACE_LEN: usize = 64 * SECTOR;
 pub const RECORD_LEN: usize = 64;
-const _: () =
-    assert!(HEADER_LEN + MAX_SIGNERS * SIGNER_ENTRY_LEN + HYBRID_SIGNATURE_LEN <= PLACE_LEN);
+const _: () = assert!(HEADER_LEN + MAX_KEYS * SIGNER_ENTRY_LEN + HYBRID_SIGNATURE_LEN <= PLACE_LEN);
 
 /// Which policy is newer: a higher root number first, then a higher version.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -79,7 +79,7 @@ pub fn verify<'a>(
     let count = u16::from_le_bytes([place[10], place[11]]) as usize;
     if place[..8] != MAGIC
         || u16::from_le_bytes([place[8], place[9]]) != FORMAT
-        || !(1..=MAX_SIGNERS).contains(&count)
+        || !(1..=MAX_KEYS).contains(&count)
     {
         return Err(PolicyReject::Format);
     }
@@ -101,11 +101,30 @@ pub fn verify<'a>(
     {
         return Err(PolicyReject::Root);
     }
-    Table(&body[HEADER_LEN..]).check(root)?;
+    let table = Table(&body[HEADER_LEN..]);
+    table.check(root)?;
+    if overlap(&table) {
+        return Err(PolicyReject::SignerTable);
+    }
     verify_hybrid(body, signatures, root)?;
     Ok(Policy {
         body,
         digest: sha256(body),
+    })
+}
+
+/// Whether one version belongs to two keys that are not revoked.
+fn overlap(table: &Table<'_>) -> bool {
+    let range = |index| {
+        let signer = table.signer(index).filter(|signer| !signer.revoked)?;
+        Some((signer.first_version, signer.last_version))
+    };
+    (1..table.count()).any(|index| {
+        range(index).is_some_and(|(first, last)| {
+            (0..index)
+                .filter_map(range)
+                .any(|(other_first, other_last)| first <= other_last && other_first <= last)
+        })
     })
 }
 
