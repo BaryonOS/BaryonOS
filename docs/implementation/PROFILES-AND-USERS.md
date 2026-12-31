@@ -273,9 +273,8 @@ This is a contract to be implemented, not an existing session service:
   session-bound input, surface, clipboard and key-operation handles
   unusable via revocation or generation checking. An error along the way keeps
   the transition locked; no partial B session is activated.
-- A's retained key material remains exclusively in A's isolated
-  key domain. Every key operation checks the immutable
-  user identity and current session generation. B receives no
+- The lock erases A's keys. While B works, no process holds a key of A.
+  Every key operation checks the user and the current session. B receives no
   key handle, memory mapping or object grant of A; there is no global
   'current user' key context that redirects old handles to B.
 - Pre-authorised background synchronisation may only continue with its own
