@@ -5,10 +5,12 @@ from pathlib import Path
 import tempfile
 import sys
 import unittest
+import uuid
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from run_vm_fr_install import ROOT, PLAN_HD, DRIVES_HD, inspect_drives, check_cancelled, check_frame, check_serial, copy_medium, panel_hash
+import install_disk
+from run_vm_fr_install import ROOT, PLAN_HD, DRIVES_HD, inspect_drives, check_cancelled, check_frame, check_serial, copy_medium, ends, fill, panel_hash
 
 STAGES = (
     b"BOOT:INSTALLER_PREVIEW:READY",
@@ -25,6 +27,18 @@ SERIAL = b"\n".join(STAGES) + b"\n"
 
 
 class DriveInspection(unittest.TestCase):
+    def test_the_disk_with_parts_has_two_whole_tables(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            disk = Path(tmp) / "disk.img"
+            with disk.open("xb") as file:
+                file.truncate(34_000_000_000)
+            written = fill(disk)
+            self.assertEqual(ends(disk), written)
+            with disk.open("rb") as file:
+                entries = install_disk._gpt(file, disk.stat().st_size // 512)[1]
+        self.assertEqual(entries[:16], uuid.UUID("c12a7328-f81f-11d2-ba4b-00a0c93ec93b").bytes_le)
+        self.assertEqual(entries[56:78].decode("utf-16-le"), "EFI system ")
+
     def test_changed_full_hd_plan_blocks_input(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
             machine = Mock()

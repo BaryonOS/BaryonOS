@@ -4,6 +4,8 @@
 Run after run_install.py --case empty in the same build. F8 prepares the
 installer on fresh virtual TPM and firmware state. --cancel sends only Esc
 at the firmware preview. Never select a disk.
+At 1280x720 the virtual disk has the partition table of another system, and the page with
+its parts is read as well. At 1920x1080 it is empty.
 This checks the target and display, not installation or release acceptance.
 """
 import argparse
@@ -12,9 +14,12 @@ import itertools
 import json
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import time
+import uuid
+import zlib
 from pathlib import Path
 
 from common import BUILD, ROOT, environment, firmware, save_json, source_hash
@@ -39,13 +44,55 @@ def check_frame(raw: bytes, *, full_hd: bool = False) -> None:
 
 # The plan with "Choose" and "Not now, shut down" (#2446), read from a signed installer.
 PLAN = "702c3e5e01ea5839b822049134041cedeb8f404dae2aa5262a0cdf21804c1f09"
-# The installer medium, empty 34 GB virtual disk, Look again and Back.
-DRIVES = "f6d6b9ea2cb3f6cf0b0f199ce0485a581133d7d245dbe92fae76d98a78ad448a"
+# The installer medium, a 34 GB virtual disk with parts, Look again and Back.
+DRIVES = "cabe67cf0fc2f78db22bf94903154256bad43f2f16a5177e93c89ed3b974c4ee"
+# What is on that disk: PARTS and the space behind them.
+INSIDE = "cf5f07305561fe09aadf8c020bb3e7db7d50a31c20b917ad7defe5b061c92281"
 
 # The large layout (H63, 974a74ce8c13) doubles the panel dimensions but renders
 # its own glyphs. Compare the full content width, excluding the wallpaper.
 PLAN_HD = "c68acdba1c93dc344c9e7996ba5b36ed168ef4bf0b0e159d62c77f558feeb4c4"
 DRIVES_HD = "11548532bfa7d7adb2938e40766d63f9fa08fbbbf68f8fe753a163f2af1c8ed2"
+
+
+# The types that a computer with another system has, their size in MiB and their name.
+PARTS = (("c12a7328-f81f-11d2-ba4b-00a0c93ec93b", 100, "EFI system partition"),
+         ("e3c9e316-0b5c-4db8-817d-f92df00215ae", 16, "Microsoft reserved partition"),
+         ("ebd0a0a2-b9e5-4433-87c0-68b6b72699c7", 20000, "Basic data partition"),
+         ("de94bba4-06d1-4d40-a16a-bfd50179d6ac", 1000, ""))
+
+
+def fill(path: Path) -> tuple[bytes, bytes]:
+    """Give the empty disk the table of PARTS. Returns its first and last sectors."""
+    total, first, entries = path.stat().st_size // 512, 2048, b""
+    for number, (kind, size, name) in enumerate(PARTS, 1):
+        end = first + size * 2048
+        entries += struct.pack("<16s16sQQQ72s", uuid.UUID(kind).bytes_le, bytes([number] * 16), first, end - 1, 0,
+                               name.encode("utf-16-le"))
+        first = end
+    entries = entries.ljust(128 * 128, b"\0")
+
+    def header(at: int, other: int, table: int) -> bytes:
+        def pack(checksum: int) -> bytes:
+            return struct.pack("<8sIIIIQQQQ16sQIII", b"EFI PART", 0x10000, 92, checksum, 0, at, other, 34,
+                               total - 34, bytes([9] * 16), table, 128, 128, zlib.crc32(entries))
+        return pack(zlib.crc32(pack(0))).ljust(512, b"\0")
+
+    record = struct.pack("<446s8sII48s2s", b"", bytes([0, 0, 2, 0, 0xee, 255, 255, 255]), 1,
+                         min(total - 1, 0xffffffff), b"", b"\x55\xaa")
+    front, back = record + header(1, total - 1, 2) + entries, entries + header(total - 1, 1, total - 33)
+    with path.open("r+b") as disk:
+        disk.write(front)
+        disk.seek(-len(back), 2)
+        disk.write(back)
+    return front, back
+
+
+def ends(path: Path) -> tuple[bytes, bytes]:
+    with path.open("rb") as disk:
+        front = disk.read(34 * 512)
+        disk.seek(-33 * 512, 2)
+        return front, disk.read()
 
 
 def panel_hash(raw: bytes, half_height: int, *, full_hd: bool = False) -> str:
@@ -95,9 +142,16 @@ def inspect_drives(machine: layouts.Machine, directory: Path, *, full_hd: bool) 
     install.press(machine, lambda: screen("licence.ppm"), "ret", "tab", "tab", "ret")
     listing = capture("drives.ppm", 190, drives)
     machine.pause(install.service.PAUSE_S)
+    found = dict(plan_sha256=initial, drives_sha256=listing)
+    if not full_hd:
+        # The disk is not empty, so the first button of the list shows what is on it.
+        install.press(machine, lambda: screen("focus.ppm"), "tab", "ret")
+        found["inside_sha256"] = capture("inside.ppm", 220, INSIDE)
+        install.press(machine, lambda: screen("focus.ppm"), "esc")
+        install.settle(machine, lambda: screen("focus.ppm"))
     machine.keys("esc")
     capture("back.ppm", 108, plan, frame=initial)
-    return dict(plan_sha256=initial, drives_sha256=listing)
+    return found
 
 
 def check_serial(raw: bytes, *, full_hd: bool = False) -> None:
@@ -194,6 +248,9 @@ def probe(directory: Path, report: dict, *, full_hd: bool = False, cancel: bool 
     report["medium_sha256"] = copy_medium(install.rpb.OUT, image, frozen)
     system = directory / "system.img"
     fr.create_system_disk(system)
+    filled = not (full_hd or cancel)
+    before_ends = fill(system) if filled else ends(system)
+    blocks = system.stat().st_blocks
     for source, name in zip(firmware(), ("OVMF_CODE.fd", "OVMF_VARS.fd")):
         shutil.copyfile(source, directory / name)
         report[name] = digest(directory / name)
@@ -238,8 +295,9 @@ def probe(directory: Path, report: dict, *, full_hd: bool = False, cancel: bool 
         check_frame(frame.read_bytes(), full_hd=full_hd)
         if report["frame_sha256"] != report["plan_sha256"]:
             raise ValueError("the stopped installer no longer shows the original plan")
-    if system.stat().st_size != fr.SYSTEM_DISK_BYTES or system.stat().st_blocks:
-        raise ValueError("system disk changed or not sparse")
+    after = system.stat()
+    if (after.st_size, after.st_blocks) != (fr.SYSTEM_DISK_BYTES, blocks) or ends(system) != before_ends:
+        raise ValueError("system disk changed")
     if digest(image) != report["medium_sha256"] or source_hash() != frozen:
         raise ValueError("medium or source changed")
     report["serial_sha256"] = digest(serial_log)

@@ -111,7 +111,7 @@ bench = false
 
 [[bin]]
 name = "window-entry"
-path = "src/entry_probe.rs"
+path = "src/entry.rs"
 required-features = ["console"]
 test = false
 bench = false

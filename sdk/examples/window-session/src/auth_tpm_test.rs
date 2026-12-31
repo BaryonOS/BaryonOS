@@ -16,6 +16,10 @@ const SECRET: &[u8] = b"public TEST passphrase";
 const PASSED: u64 = 704;
 /// In the same word: the kernel lets init lock while this operation runs.
 const LOCK_NOW: u64 = 1 << 9;
+/// The memory for the derivation: the word with its address, or 0 in a small computer.
+const BLOCK_WORD: u64 = 160;
+const BLOCK: u64 = 1664 << 20;
+const BLOCK_WORDS: usize = 64 << 17;
 /// Ticks: long enough for the kernel's `TPM2_Shutdown` and a slow host after it.
 const REST: u64 = 300;
 
@@ -124,9 +128,9 @@ fn question(op: Op) -> Result<Look, Call> {
 /// changes nothing, and an answer of another length ends the operation.
 fn bad_pointers() -> bool {
     // Not mapped, in the kernel half, and past the end of the address space.
-    let bad = [0, 0xffff_8000_0000_0000, u64::MAX - 7];
+    let bad = [0, 0xffff_8000_0000_0000, u64::MAX - 7, BLOCK];
     let request = Op::Unseal.keyed_request().len();
-    let refused = bad.map(|pointer| at(pointer, Op::Unseal, request, 0)) == [-3; 3];
+    let refused = bad.map(|pointer| at(pointer, Op::Unseal, request, 0)) == [-3; 4];
     let op = Op::Pcrs as u64;
     if !refused || native::auth_tpm_submit(op, &[]).is_err() {
         return false;
@@ -138,12 +142,34 @@ fn bad_pointers() -> bool {
         return false;
     };
     let number = look.number();
-    bad.map(|pointer| at(pointer, Op::Pcrs, LOOK, 1)) == [-3; 3]
-        && bad.map(|pointer| at(pointer, Op::Pcrs, 1, 2)) == [-3; 3]
+    bad.map(|pointer| at(pointer, Op::Pcrs, LOOK, 1)) == [-3; 4]
+        && bad.map(|pointer| at(pointer, Op::Pcrs, 1, 2)) == [-3; 4]
         && native::auth_tpm_answer(op, number + 1, &[0]) == Err(Call::Kernel(-1))
         && question(Op::Pcrs).is_ok_and(|again| again.number() == number)
         && native::auth_tpm_answer(op, number, &[0]) == Ok(())
         && question(Op::Pcrs).is_err()
+}
+
+/// The whole block starts empty and is ours to write. What this leaves in it, the kernel has
+/// to wipe. A computer without room for it has no block.
+fn block() -> bool {
+    let address = support::word(BLOCK_WORD);
+    if address != BLOCK {
+        return address == 0;
+    }
+    // SAFETY: The kernel gave this process exactly these 64 MiB and nobody else has them.
+    let block = unsafe { core::slice::from_raw_parts_mut(address as *mut u64, BLOCK_WORDS) };
+    if block.iter().any(|word| *word != 0) {
+        return false;
+    }
+    for (index, word) in block.iter_mut().enumerate() {
+        *word = !(index as u64);
+    }
+    // No two addresses are the same memory.
+    core::hint::black_box(&*block)
+        .iter()
+        .enumerate()
+        .all(|(index, word)| *word == !(index as u64))
 }
 
 fn rest() {
@@ -209,6 +235,7 @@ pub fn run() {
         first.is_ok() && busy(second) && open && busy(third) && ends,
     );
     case(6, bad_pointers());
+    case(10, block());
 
     // The kernel judges what it did with the operation. Here: no reply for
     // it, a new epoch, and a TPM with room for all keys of the next unlock.

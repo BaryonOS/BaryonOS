@@ -4,13 +4,18 @@
 //! value, a byte that should be zero, and a list that cannot be complete.
 //! No message gives a right. `Install` only names the disk; the kernel must
 //! compare that identity itself before anything may be written.
+use crate::parts::{Kind, Row, MAX_PARTS};
 use crate::{
     Classification, DiskEntry, DiskIdentity, Failure, Left, Progress, Stage, Stopped, MAX_IDENTITY,
 };
 
 pub const LEN: usize = 128;
 /// The largest list of disks. A service that finds more sends `TooMany`.
-pub const MAX_DISKS: u8 = 32;
+pub const MAX_DISKS: u8 = 16;
+/// The most rows that answer one [`Message::Inside`].
+pub const ROWS: usize = 8;
+/// Every partition, and the space before, between and behind them.
+const MAX_ROWS: u16 = 2 * MAX_PARTS as u16 + 1;
 
 /// What a disk is called on the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +70,17 @@ pub struct Place {
     pub list: u32,
     pub index: u8,
     pub total: u8,
+}
+
+/// Why there are no rows for a disk.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoRows {
+    /// The disk does not answer, or is no longer the one of the list.
+    Unreadable,
+    /// The other three are those of `parts::Table`.
+    None,
+    Other,
+    Damaged,
 }
 
 /// Kernel refusal, outside the range of loader registration reasons.
@@ -157,6 +173,25 @@ pub enum Message {
     Working(Progress),
     Stopped(Stopped),
     Complete,
+    /// Screen to service: what does the table of this disk say, from this row on? The
+    /// service answers with at most [`ROWS`] rows, or with [`Self::NoRows`].
+    Inside {
+        list: u32,
+        index: u8,
+        first: u16,
+    },
+    Row {
+        list: u32,
+        index: u8,
+        at: u16,
+        total: u16,
+        row: Row,
+    },
+    NoRows {
+        list: u32,
+        index: u8,
+        why: NoRows,
+    },
 }
 
 struct Out {
@@ -186,6 +221,9 @@ impl In<'_> {
     }
     fn byte(&mut self) -> Option<u8> {
         self.take().map(|[byte]| byte)
+    }
+    fn u16(&mut self) -> Option<u16> {
+        self.take().map(u16::from_le_bytes)
     }
     fn u32(&mut self) -> Option<u32> {
         self.take().map(u32::from_le_bytes)
@@ -275,6 +313,50 @@ impl Message {
                 out.put(&list.to_le_bytes());
             }
             Self::Cannot(reason) => out.put(&[11, *reason]),
+            Self::Inside { list, index, first } => {
+                out.put(&[12]);
+                out.put(&list.to_le_bytes());
+                out.put(&[*index]);
+                out.put(&first.to_le_bytes());
+            }
+            Self::Row {
+                list,
+                index,
+                at,
+                total,
+                row,
+            } => {
+                out.put(&[13]);
+                out.put(&list.to_le_bytes());
+                out.put(&[*index]);
+                out.put(&at.to_le_bytes());
+                out.put(&total.to_le_bytes());
+                out.put(&[match row.kind {
+                    None => 0,
+                    Some(Kind::Start) => 1,
+                    Some(Kind::Reserved) => 2,
+                    Some(Kind::Recovery) => 3,
+                    Some(Kind::Content) => 4,
+                    Some(Kind::Member) => 5,
+                    Some(Kind::Baryon) => 6,
+                    Some(Kind::Unknown) => 7,
+                }]);
+                out.put(&row.sectors.to_le_bytes());
+                for letter in row.name {
+                    out.put(&letter.to_le_bytes());
+                }
+            }
+            Self::NoRows { list, index, why } => {
+                out.put(&[14]);
+                out.put(&list.to_le_bytes());
+                let why = match why {
+                    NoRows::Unreadable => 1,
+                    NoRows::None => 2,
+                    NoRows::Other => 3,
+                    NoRows::Damaged => 4,
+                };
+                out.put(&[*index, why]);
+            }
         }
         out.bytes
     }
@@ -362,9 +444,55 @@ impl Message {
             9 => Self::Complete,
             10 => Self::TooMany(read.u32()?),
             11 => Self::Cannot(read.byte()?),
+            12 => Self::Inside {
+                list: read.u32()?,
+                index: read.byte()?,
+                first: read.u16()?,
+            },
+            13 => Self::Row {
+                list: read.u32()?,
+                index: read.byte()?,
+                at: read.u16()?,
+                total: read.u16()?,
+                row: Row {
+                    kind: match read.byte()? {
+                        0 => None,
+                        1 => Some(Kind::Start),
+                        2 => Some(Kind::Reserved),
+                        3 => Some(Kind::Recovery),
+                        4 => Some(Kind::Content),
+                        5 => Some(Kind::Member),
+                        6 => Some(Kind::Baryon),
+                        7 => Some(Kind::Unknown),
+                        _ => return None,
+                    },
+                    sectors: read.u64()?,
+                    name: {
+                        let mut name = [0; 36];
+                        for letter in &mut name {
+                            *letter = read.u16()?;
+                        }
+                        name
+                    },
+                },
+            },
+            14 => Self::NoRows {
+                list: read.u32()?,
+                index: read.byte()?,
+                why: match read.byte()? {
+                    1 => NoRows::Unreadable,
+                    2 => NoRows::None,
+                    3 => NoRows::Other,
+                    4 => NoRows::Damaged,
+                    _ => return None,
+                },
+            },
             _ => return None,
         };
         if matches!(message, Self::Working(p) if p.total == 0 || p.done > p.total) {
+            return None;
+        }
+        if matches!(message, Self::Row { at, total, .. } if at >= total || total > MAX_ROWS) {
             return None;
         }
         // One spelling: the length, the unused bytes and every flag.
@@ -427,6 +555,42 @@ mod tests {
                 total: u64::MAX,
             }));
         }
+        let (list, index) = (7, 2);
+        for kind in [
+            None,
+            Some(Kind::Start),
+            Some(Kind::Reserved),
+            Some(Kind::Recovery),
+            Some(Kind::Content),
+            Some(Kind::Member),
+            Some(Kind::Baryon),
+            Some(Kind::Unknown),
+        ] {
+            all.push(Message::Row {
+                list,
+                index,
+                at: MAX_ROWS - 1,
+                total: MAX_ROWS,
+                row: Row {
+                    kind,
+                    sectors: u64::MAX,
+                    name: [0xd800; 36],
+                },
+            });
+        }
+        for why in [
+            NoRows::Unreadable,
+            NoRows::None,
+            NoRows::Other,
+            NoRows::Damaged,
+        ] {
+            all.push(Message::NoRows { list, index, why });
+        }
+        all.push(Message::Inside {
+            list,
+            index,
+            first: u16::MAX,
+        });
         for why in [
             Failure::Changed,
             Failure::Medium,
@@ -490,12 +654,31 @@ mod tests {
             (0, 0, false),
             (3, 3, false),
             (2, 3, true),
-            (31, MAX_DISKS, true),
+            (15, MAX_DISKS, true),
             (0, MAX_DISKS + 1, false),
         ] {
             let mut bytes = good;
             (bytes[5], bytes[6]) = (index, total);
             assert_eq!(Message::decode(&bytes).is_some(), valid, "{index}/{total}");
+        }
+    }
+
+    #[test]
+    fn a_row_outside_its_table_is_refused() {
+        for (at, total, valid) in [(0, 0, false), (4, 4, false), (3, 4, true), (0, 258, false)] {
+            let row = Row {
+                kind: None,
+                sectors: 1,
+                name: [0; 36],
+            };
+            let message = Message::Row {
+                list: 1,
+                index: 1,
+                at,
+                total,
+                row,
+            };
+            assert_eq!(Message::decode(&message.encode()).is_some(), valid);
         }
     }
 
