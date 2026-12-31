@@ -71,10 +71,11 @@ Each slot has the following fixed little-endian encoding:
 | Bytes | Meaning |
 |---|---|
 | 0–7 | Magic `BOSSET01` |
-| 8–11 | Schema version 1–11 (`u32`) |
+| 8–11 | Schema version 1–12 (`u32`) |
 | 12 | Previous-value-present flag, bit 0 only |
 | 13 | Correction of the clock in quarter hours (`i8`, −56 to 56); zero before schema 11 |
-| 14–15 | Zero reserved bytes |
+| 14 | Number of the keyboard layout; zero before schema 12 |
+| 15 | Zero reserved byte |
 | 16–23 | Nonzero generation (`u64`) |
 | 24–31 | Current settings |
 | 32–39 | Previous settings, or all zero when absent |
@@ -95,13 +96,14 @@ bits 1–6. Bits 7 and 0 together select the motion profile. With the zone
 masked out, 0x00 means Normal, 0x01 means Reduced and 0x81 means None.
 A high bit without the reduced-motion bit is invalid. Schema 10 adds the places of the
 table in `zones` after the first five: byte 1 keeps the low six bits of the number, and
-bits 1–3 of byte 4 hold the rest. Schema 11 changes only byte 13 of the record. All bits undefined
+bits 1–3 of byte 4 hold the rest. Schema 11 changes only byte 13 of the record,
+and schema 12 only byte 14. All bits undefined
 by the selected schema must be zero.
 Absent fields decode to their defaults.
 Invalid values and zero generations are rejected even with a matching checksum.
 
 Each write uses the oldest schema that holds both the current and previous
-values. The writer selects 11 for a correction of the clock, else 10 for a place after the first five, else 9 for `Motion::None`, else 8 for a chosen time zone,
+values. The writer selects 12 for a keyboard layout other than 0, else 11 for a correction of the clock, else 10 for a place after the first five, else 9 for `Motion::None`, else 8 for a chosen time zone,
 else 7 for sticky keys, else 6 for a chosen language, else 5 for a changed
 timer, else 4 for right as primary, else 3. Restoring
 a default does not guarantee a safe downgrade. Older readers reject recovery
@@ -111,6 +113,19 @@ The correction is for a computer whose clock keeps local time. It describes the 
 and is no part of `Settings`: `set` and `revert` keep it, and only `set_correction`
 changes it. It is for display only, as the zone is. `Correction::between` gives none when
 the nearest quarter hour is over fourteen hours away, because that is a wrong date.
+
+The keyboard layout is the position in `LAYOUTS` of `ui-core`, where 0 is US English. It
+stays outside `Settings` for the same reason, and only `set_keyboard` changes it. This
+crate does not know the list: a number from a later system stays stored, and
+`Layout::numbered` gives US English for it. A damaged record would instead count as
+absent, and the next save would write over it.
+
+**Fixed for every later schema:** the magic, the schema version, the generation, the
+checksum and the keyboard layout keep their place and meaning. After a return to an older
+version of the system, that version refuses the newer record, but a person must still type
+the password on the same keys. `later_keyboard` therefore reads byte 14, and nothing else,
+from a whole record that `recover` refused for its version. The newer record stays as it is:
+the older system does not write over it.
 
 `Zone::offset` takes its rule from `zones`, a generated table of the IANA Time Zone
 Database. The numbers 1–5 are also the first five places of that table. To take a new

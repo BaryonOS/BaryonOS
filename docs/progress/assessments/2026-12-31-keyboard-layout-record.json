@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "120359d694267aa7cdc62498934a7ee7e43eca12",
+  "branch": "claude/project-thread-yxe4o1",
+  "task": "Store the number of the keyboard layout beside the settings",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The settings record and the settings service can hold the number of a keyboard layout, outside what Undo restores. An unknown number stays stored. No program asks for it or uses it yet. No physical hardware. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}
