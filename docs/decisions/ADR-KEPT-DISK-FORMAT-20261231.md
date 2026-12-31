@@ -225,10 +225,11 @@ stay where they are: documents are sealed (#2292), the cost of guessing a passwo
 
 Every installation before that is a trial, and says so.
 
-## 9. Later: beside another system on the same disk
+## 9. Later: dual boot
 
-[#2460](https://github.com/BaryonOS/BaryonOS/issues/2460) is to let a person keep the system that is on a disk. It is not
-built, and it comes after the first installation on a whole disk. This format must not stand in its way, so:
+The project owner requires dual boot: a person keeps the present system and chooses at the start
+([#2460](https://github.com/BaryonOS/BaryonOS/issues/2460)). It is not built, and it comes after the first installation on a
+whole disk: first with a disk for each system, then in free space on one disk. This format must not stand in its way, so:
 
 1. **The format is what is inside the three partitions**, and their types. The place of a partition on the disk, their
    order, the numbers in the table, and space or other partitions between them have no meaning. Loader, kernel
@@ -238,9 +239,12 @@ built, and it comes after the first installation on a whole disk. This format mu
 4. **It always has an EFI partition of its own**, also when the disk has one already. UEFI 2.11, section 13.3.3, sets no
    limit to their number. It never writes to that of another system.
 5. Beside another system the standard path does not have to lead to Baryon OS. That installation therefore needs a
-   boot entry from the start. This changes the firmware and no byte on the disk.
+   boot entry from the start. This changes the firmware and no byte on the disk. The same holds for two disks.
 6. A computer has one Baryon OS. The names in the firmware and the TPM are the same for each installation, and
    a second one is refused (#2403).
+7. **The choice at the start is a page of our loader.** For the other system it sets `BootNext` to the entry of that
+   system and restarts. It never starts the loader of another system itself, because the TPM has then already measured
+   ours. It keeps nothing on the disk, and it offers no other system while a loader is on trial.
 
 What another system on the computer can do, and what must be settled first, is in the issue.
 
