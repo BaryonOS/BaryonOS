@@ -245,7 +245,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let band = self.desktop_windows_band(width, height, scale);
         let top = self.desktop_row(width, scale);
         let running =
-            (0..self.app_count).filter(|&i| !self.closed[i] && self.run[i] == Run::Running);
+            (0..self.app_count).filter(|&i| self.is_window(i) && self.run[i] == Run::Running);
         let name = self.font(Size::Body, Weight::Semibold, scale);
         let status = self.font(Size::Small, Weight::Regular, scale);
         let mut minimum = 160 * scale;

@@ -634,7 +634,7 @@ impl Scene {
                     (start + step) % self.active_count
                 }
             })
-            .find(|index| !self.shell.closed[*index] && (!live_only || !self.retired[*index]))
+            .find(|index| self.shell.is_window(*index) && (!live_only || !self.retired[*index]))
     }
 
     /// Recomputes the dock Frost into `backing` only when what lies behind
@@ -1190,7 +1190,7 @@ impl Scene {
     fn open_windows(&mut self) {
         self.cancel_pointer();
         self.switcher = Some(Switcher {
-            selected: if self.shell.closed[self.focused] {
+            selected: if !self.shell.is_window(self.focused) {
                 self.next_window(self.focused, false, false)
             } else {
                 Some(self.focused)
@@ -1206,7 +1206,7 @@ impl Scene {
         (taller(Size::Small), taller(Size::Body))
     }
     fn switcher_windows(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.active_count).filter(|index| !self.shell.closed[*index])
+        (0..self.active_count).filter(|index| self.shell.is_window(*index))
     }
 
     fn switcher_row(&self, selected: usize, down: bool) -> Option<usize> {
@@ -1279,7 +1279,7 @@ impl Scene {
     }
 
     pub fn switcher_card(&self, index: usize) -> Rect {
-        if index >= self.active_count || self.shell.closed[index] {
+        if index >= self.active_count || !self.shell.is_window(index) {
             return Rect::default();
         }
         let r = self.switcher_bounds();
@@ -1288,7 +1288,7 @@ impl Scene {
         let columns = count.clamp(1, Switcher::COLUMNS) as u32;
         let rows = (count as u32).div_ceil(columns);
         let position = (0..index)
-            .filter(|other| !self.shell.closed[*other])
+            .filter(|other| self.shell.is_window(*other))
             .count() as u32;
         // Keep the approved two-card geometry byte-for-byte; additional
         // manifest windows use a bounded grid within the same overlay.
@@ -1310,7 +1310,7 @@ impl Scene {
 
     /// Fit a live app image inside its card without stretching its aspect ratio.
     pub fn switcher_preview(&self, index: usize) -> Result<Rect, Invalid> {
-        if index >= self.active_count || self.shell.closed[index] {
+        if index >= self.active_count || !self.shell.is_window(index) {
             return Err(Invalid);
         }
         self.preview_in_card(index, self.switcher_card(index))
@@ -4157,7 +4157,7 @@ impl Scene {
             self.paint_panel_close(c, close);
         }
         for index in 0..self.active_count {
-            if self.shell.closed[index] {
+            if !self.shell.is_window(index) {
                 continue;
             }
             let name = app_name(index);

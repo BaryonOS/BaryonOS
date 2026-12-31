@@ -4534,7 +4534,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.hidden[index] = false;
         self.unopened[index] = false;
     }
-    /// How many apps run without a window that a person opened or can see.
+    /// Whether app `index` has a window that a person opened or can see. An app that only
+    /// started with the session is reached from the menu, Search and Orbit.
+    pub(crate) fn is_window(&self, index: usize) -> bool {
+        !self.closed[index] && !self.unopened[index]
+    }
+    /// How many apps run without such a window.
     pub(crate) fn unopened(&self) -> usize {
         (0..self.app_count)
             .filter(|&i| self.unopened[i] && !self.closed[i])
@@ -8121,6 +8126,33 @@ mod profile_input_tests {
         // Showing the desktop closes nothing.
         assert!(shell.toggle_desktop());
         assert_eq!(count(&shell), "2");
+        assert!((0..5).all(|i| shell.is_window(i) == [0, 3].contains(&i)));
+    }
+
+    #[test]
+    fn the_overview_and_alt_tab_show_the_windows_that_are_counted() {
+        let mut scene = crate::scene::Scene::with_apps(1920, 1080, 1, &[1, 2, 3, 4, 5]).unwrap();
+        scene.shell.open(Page::Desktop);
+        let shown = |scene: &crate::scene::Scene| {
+            (0..5)
+                .filter(|&i| scene.switcher_card(i).width != 0)
+                .collect::<std::vec::Vec<_>>()
+        };
+        assert_eq!(shown(&scene), [0, 1, 2, 3, 4]);
+        for index in 1..5 {
+            scene.shell.hidden[index] = true;
+            scene.shell.unopened[index] = true;
+        }
+        assert_eq!(shown(&scene), [0]);
+        assert!(scene.switcher_preview(2).is_err());
+        // The button in Orbit still reaches the app, and then it is a window.
+        assert_ne!(scene.task_button(2).width, 0);
+        scene.shell.reveal(2);
+        assert_eq!(shown(&scene), [0, 2]);
+        scene.cycle().unwrap();
+        assert_eq!(scene.focused, 2);
+        scene.cycle().unwrap();
+        assert_eq!(scene.focused, 0);
     }
 
     #[test]
