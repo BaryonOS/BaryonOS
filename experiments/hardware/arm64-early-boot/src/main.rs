@@ -5,9 +5,9 @@
 //!   * installs exception vectors that cleanly PSCI-reset on any fault, trying both PSCI
 //!     conduits so a refused one cannot hang the reset,
 //!   * sets up a stack and runs from either EL1 or EL2,
-//!   * finds the PL011 UART from the device tree (`arm,pl011`), falling back to the QEMU
-//!     `virt` base when the tree is missing or unusable,
-//!   * writes exactly one boot marker line, and
+//!   * finds the PL011 UART from the device tree (`arm,pl011`); when the tree names no usable
+//!     one it stops silently, writing to no guessed address,
+//!   * writes exactly one boot marker line when a UART was found, and
 //!   * powers the machine off with PSCI SYSTEM_OFF so the emulator exits cleanly.
 //!
 //! The device-tree parsing, UART-address validation and the validated [`Uart`] handle live in
@@ -112,17 +112,26 @@ vectors:
 
     /// Turn the raw device-tree pointer into a bounded slice, or an empty one when the pointer
     /// or header is unusable. Also returns the blob's physical range to keep clear of the UART.
-    fn read_blob(tree_ptr: u64) -> (&'static [u8], (u64, u64)) {
+    ///
+    /// # Safety
+    /// `tree_ptr` must be the value the boot protocol left in `x0`: either null, or the address of
+    /// a device-tree blob readable for the length its header claims (at most `fdt::MAX_BLOB`). The
+    /// function dereferences `tree_ptr` to read that header and span, so a non-null pointer that
+    /// does not satisfy this is undefined behaviour. Null and misaligned pointers are rejected
+    /// here and need no guarantee from the caller.
+    unsafe fn read_blob(tree_ptr: u64) -> (&'static [u8], (u64, u64)) {
         if tree_ptr == 0 || tree_ptr % 8 != 0 {
             return (&[], (0, 0));
         }
-        // SAFETY: the boot protocol passes a readable device tree; its header is checked first.
+        // SAFETY: the caller's contract guarantees a readable device tree at `tree_ptr`; the first
+        // eight bytes are its header, which `claimed_size` validates before the span is trusted.
         let head = unsafe { &*(tree_ptr as *const [u8; 8]) };
         let len = match fdt::claimed_size(head) {
             Ok(len) => len as u64,
             Err(_) => return (&[], (0, 0)),
         };
-        // SAFETY: as above; the length is bounded by `claimed_size` (at most `fdt::MAX_BLOB`).
+        // SAFETY: as above; `claimed_size` bounded the length to at most `fdt::MAX_BLOB`, and the
+        // caller guarantees that whole span is readable.
         let blob = unsafe { core::slice::from_raw_parts(tree_ptr as *const u8, len as usize) };
         (blob, (tree_ptr, tree_ptr + len))
     }
@@ -149,7 +158,10 @@ vectors:
 
     #[no_mangle]
     unsafe extern "C" fn start(image: u64, image_end: u64, tree_ptr: u64) -> ! {
-        let (blob, tree) = read_blob(tree_ptr);
+        // SAFETY: `tree_ptr` is x0 exactly as the previous boot stage left it -- null or a readable
+        // DTB per the AArch64 Linux Image boot protocol -- which is `read_blob`'s precondition; it
+        // validates the header and bounds the span before returning any slice.
+        let (blob, tree) = unsafe { read_blob(tree_ptr) };
         let found = discover(blob, (image, image_end), tree);
         if let Some(uart) = found.uart {
             uart.init();

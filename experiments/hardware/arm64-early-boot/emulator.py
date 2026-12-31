@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build the AArch64 early-boot image through tools/build.py and run it in the QEMU `virt`
-emulator, checking the boot marker, a clean PSCI power-off, the fault/reset path and a
-device-tree-dependent case. This proves the program logic only; no real hardware is
-exercised, so a passing run is not hardware acceptance.
+"""Build the AArch64 early-boot image (the crate builds itself; tools/build.py is untouched)
+and run it in the QEMU `virt` emulator, checking the boot marker, a clean PSCI power-off, the
+fault/reset path and two device-tree-dependent cases. This proves the program logic only; no
+real hardware is exercised, so a passing run is not hardware acceptance.
 
 Self-checks (assert-based, exit non-zero on any failure):
   1. EL1 boot (default virt, PSCI conduit hvc): the marker prints exactly once and QEMU exits.
@@ -12,16 +12,21 @@ Self-checks (assert-based, exit non-zero on any failure):
      whereas a stray SYSTEM_RESET would reboot and print the marker again (or hang).
   4. Fault path (EL1 hvc and EL2 smc): corrupt an instruction after the vectors are installed;
      the exception vectors must PSCI-reset (QEMU exits under -no-reboot) and no marker is printed.
-  5. Device-tree case: a crafted -dtb whose first pl011 node is disabled at serial0's base
-     (0x09000000) and whose second, enabled node is serial1 (0x09040000). Booted with serial0
-     to a file and serial1 to stdout, the marker reaches stdout only if the reader parses the
-     tree and skips the disabled node. Both ignoring the tree (which would use the 0x09000000
-     fallback) and failing to skip the disabled node send the marker to serial0 (the file)
-     instead, so this catches either defect. Host `cargo test` covers address validation and
-     RAM rejection of a candidate base directly.
+  5. Device-tree skip-disabled case: a crafted -dtb whose first pl011 node is disabled at
+     serial0's base (0x09000000) and whose second, enabled node is serial1 (0x09040000). Booted
+     with serial0 to a file and serial1 to stdout, the marker reaches stdout only if the reader
+     parses the tree and skips the disabled node; failing to skip it sends the marker to serial0
+     (the file) instead. The second `virt` PL011 (serial1) exists only in QEMU >= 9.1.0, so on an
+     older QEMU this one case is skipped with an explicit message and the rest still run.
+  6. No-serial-node case: a crafted -dtb with RAM but no pl011 node at all. With no fallback the
+     reader finds no usable UART, so the program must write no marker and stop via SYSTEM_OFF.
+     Run without -no-reboot: a clean power-off exits with empty output, whereas a wrong write or
+     a crash-and-reset would print the marker or loop. Host `cargo test` covers address
+     validation and the None result of discovery directly.
 """
 import os
 import pathlib
+import re
 import shutil
 import struct
 import subprocess
@@ -33,14 +38,21 @@ ROOT = HERE.parents[2]
 TARGET = pathlib.Path(os.environ.get("NOS_TARGET_DIR", str(ROOT / "target"))).resolve()
 BIN = TARGET / "arm64-early-boot" / "arm64_early_boot.bin"
 QEMU = "qemu-system-aarch64"
+RUST = "1.101.0"
+TRIPLE = "aarch64-unknown-none-softfloat"
 MARKER = "Baryon OS AArch64 boot: OK"
 EXPECTED = MARKER + "\n"
 DSB_SY = 0xD5033F9F  # `dsb sy`, emitted in _start after the exception vectors are installed
 
-# The crafted device tree for check 5: the disabled decoy is serial0 (0x09000000, also the
-# fallback) and the enabled node is serial1 (0x09040000). The marker then lands on serial1 only
-# when the tree is read and the disabled node skipped; ignoring the tree or the disabled status
-# both send it to serial0 instead. `virt` exposes serial1 when QEMU is given two -serial options.
+# First QEMU release exposing a second NonSecure `virt` PL011 (serial1 at 0x09040000) under a
+# second -serial option: commit e7100972 "hw/arm/virt: allow creation of a second NonSecure
+# UART", which shipped in 9.1.0 (not in 9.0.x). Check 5 needs it; older QEMU has only serial0.
+SECOND_UART_QEMU = (9, 1, 0)
+
+# The crafted device tree for check 5: the disabled decoy is serial0 (0x09000000) and the enabled
+# node is serial1 (0x09040000). The marker lands on serial1 only when the tree is read and the
+# disabled node skipped; failing to skip it sends the marker to serial0 instead. `virt` exposes
+# serial1 when QEMU (>= 9.1.0) is given two -serial options.
 TREE_DTS = """/dts-v1/;
 / {
     #address-cells = <2>;
@@ -52,16 +64,51 @@ TREE_DTS = """/dts-v1/;
 };
 """
 
+# The crafted device tree for check 6: RAM but no pl011 node, so the reader finds no UART and,
+# with no fallback, must stop silently (no marker, clean SYSTEM_OFF).
+NO_UART_DTS = """/dts-v1/;
+/ {
+    #address-cells = <2>;
+    #size-cells = <2>;
+    psci { compatible = "arm,psci-0.2"; method = "hvc"; };
+    memory@40000000 { device_type = "memory"; reg = <0x0 0x40000000 0x0 0x10000000>; };
+};
+"""
+
 
 def build():
-    subprocess.run([sys.executable, "-B", "tools/build.py", "--aarch64"], cwd=ROOT, check=True)
+    """Build the standalone crate itself (tools/build.py is a shared, fingerprinted file and must
+    stay untouched). rustup's precompiled core for the extra target is fetched once over the
+    network, then the build runs offline; llvm-objcopy flattens the ELF to the flat .bin."""
+    if "RUSTFLAGS" in os.environ or "CARGO_ENCODED_RUSTFLAGS" in os.environ:
+        sys.exit("refusing to build: RUSTFLAGS/CARGO_ENCODED_RUSTFLAGS is set, which makes cargo "
+                 "ignore the crate's .cargo/config.toml link args; unset it and retry")
+    out = BIN.parent
+    installed = subprocess.run(["rustup", "target", "list", "--toolchain", RUST, "--installed"],
+                               stdout=subprocess.PIPE, text=True, check=True).stdout.split()
+    if TRIPLE not in installed:
+        subprocess.run(["rustup", "target", "add", "--toolchain", RUST, TRIPLE], check=True)
+    # Run from the crate dir so cargo reads its .cargo/config.toml (the -Tlink.ld link arg).
+    subprocess.run(["cargo", f"+{RUST}", "build", "--release", "--locked", "--offline",
+                    "--target", TRIPLE, "--target-dir", str(out)], cwd=HERE, check=True)
+    elf = out / TRIPLE / "release" / "arm64_early_boot"
+    subprocess.run(["llvm-objcopy", "-O", "binary", str(elf), str(BIN)], check=True)
 
 
-def qemu(kernel, machine="virt", no_reboot=True, timeout=20):
+def qemu_version():
+    """(major, minor, patch) of qemu-system-aarch64, or None when it cannot be parsed."""
+    out = subprocess.run([QEMU, "--version"], stdout=subprocess.PIPE, text=True, check=True).stdout
+    m = re.search(r"version (\d+)\.(\d+)\.(\d+)", out)
+    return tuple(int(g) for g in m.groups()) if m else None
+
+
+def qemu(kernel, machine="virt", no_reboot=True, timeout=20, dtb=None):
     # -nographic with -serial stdio also tries to mux the monitor onto stdio ("cannot use stdio
     # by multiple character devices"); -monitor none frees it without changing the serial path.
     cmd = [QEMU, "-M", machine, "-cpu", "cortex-a57", "-m", "256",
            "-nographic", "-kernel", str(kernel), "-serial", "stdio", "-monitor", "none"]
+    if dtb:
+        cmd += ["-dtb", str(dtb)]
     if no_reboot:
         cmd.append("-no-reboot")
     try:
@@ -102,13 +149,13 @@ def make_broken(tmp):
     return out
 
 
-def make_tree(tmp):
-    """Compile the crafted device tree with dtc, or None if dtc is unavailable."""
+def compile_dts(tmp, text, name):
+    """Compile a crafted device tree with dtc, or None if dtc is unavailable."""
     if shutil.which("dtc") is None:
         return None
-    dts = tmp / "tree.dts"
-    dtb = tmp / "tree.dtb"
-    dts.write_text(TREE_DTS)
+    dts = tmp / f"{name}.dts"
+    dtb = tmp / f"{name}.dtb"
+    dts.write_text(text)
     subprocess.run(["dtc", "-I", "dts", "-O", "dtb", "-o", str(dtb), str(dts)],
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return dtb
@@ -121,7 +168,7 @@ def report(name, ok, detail):
 
 def main():
     build()
-    assert BIN.exists(), f"missing {BIN}; tools/build.py --aarch64 should have produced it"
+    assert BIN.exists(), f"missing {BIN}; the crate build should have produced it"
     results = []
 
     # 1-2. Clean boot: stdout is exactly the marker line, QEMU exits via SYSTEM_OFF.
@@ -149,18 +196,42 @@ def main():
                 results.append(report(name, rc is not None and MARKER not in out,
                                       f"rc={rc} markers={out.count(MARKER)} (exited, no marker)"))
 
-        # 5. Device-tree case: the marker only appears if the disabled decoy node is skipped and
-        #    the enabled node is read from the tree.
-        tree = make_tree(tmp)
-        if tree is None:
-            results.append(report("device-tree skip-disabled", False,
+        # 5. Device-tree skip-disabled: the marker only appears if the disabled decoy node is
+        #    skipped and the enabled node is read from the tree. This needs the second `virt`
+        #    PL011 (serial1), which exists only in QEMU >= 9.1.0; on an older QEMU skip ONLY this
+        #    case with an explicit reason (a version limit, never a reader fault) and run the rest.
+        ver = qemu_version()
+        if ver is not None and ver < SECOND_UART_QEMU:
+            need = ".".join(map(str, SECOND_UART_QEMU))
+            found = ".".join(map(str, ver))
+            print(f"[SKIP] device-tree skip-disabled: needs QEMU >= {need} for the second virt "
+                  f"PL011 (serial1); found {found} -- skipping (version limitation, not a reader "
+                  "fault)", flush=True)
+        else:
+            tree = compile_dts(tmp, TREE_DTS, "tree")
+            if tree is None:
+                results.append(report("device-tree skip-disabled", False,
+                                      "dtc not found; required to build the crafted -dtb"))
+            else:
+                rc, out, s0 = qemu_tree(BIN, tree, tmp / "serial0.txt")
+                ok = rc == 0 and out == EXPECTED and MARKER not in s0
+                results.append(report("device-tree skip-disabled", ok,
+                                      f"rc={rc} stdout={out!r} serial0={s0!r} "
+                                      "(marker on serial1 needs tree-read + disabled-skip)"))
+
+        # 6. No-serial-node: a tree with RAM but no pl011. With no fallback the reader finds no
+        #    UART, so the program must write nothing and power off cleanly. Run WITHOUT -no-reboot
+        #    so a clean SYSTEM_OFF gives empty output, whereas a wrong write prints the marker and
+        #    a crash-and-reset would loop (timeout) -- "no marker" alone would not prove a stop.
+        no_uart = compile_dts(tmp, NO_UART_DTS, "no-uart")
+        if no_uart is None:
+            results.append(report("no-uart -> silent stop", False,
                                   "dtc not found; required to build the crafted -dtb"))
         else:
-            rc, out, s0 = qemu_tree(BIN, tree, tmp / "serial0.txt")
-            ok = rc == 0 and out == EXPECTED and MARKER not in s0
-            results.append(report("device-tree skip-disabled", ok,
-                                  f"rc={rc} stdout={out!r} serial0={s0!r} "
-                                  "(marker on serial1 needs tree-read + disabled-skip)"))
+            rc, out = qemu(BIN, machine="virt", no_reboot=False, dtb=no_uart)
+            ok = rc == 0 and out == ""
+            results.append(report("no-uart -> silent stop", ok,
+                                  f"rc={rc} out={out!r} (no marker, clean SYSTEM_OFF)"))
 
     ok = all(results)
     print(f"{sum(results)}/{len(results)} checks passed", flush=True)

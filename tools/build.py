@@ -459,28 +459,6 @@ def build_qsim_job_user():
     return {"NOS_QSIM_JOB_ELF": str((output / "qsim-job-native.elf").resolve())}, report
 
 
-AARCH64_EARLY_BOOT_DIR = ROOT / "experiments" / "hardware" / "arm64-early-boot"
-AARCH64_EARLY_BOOT_TARGET = "aarch64-unknown-none-softfloat"
-
-
-def build_aarch64_early_boot():
-    """Build the standalone AArch64 early-boot sign-of-life image (experiments/hardware).
-
-    Uses the repo-pinned 1.101.0 and rustup's precompiled core for the extra target declared in
-    rust-toolchain.toml -- no build-std and no nightly, so --offline works on a clean machine.
-    llvm-objcopy flattens the ELF to a .bin under target/ (git-ignored), never next to the
-    source. This image is outside kernel/, so it does not enter the x86 source fingerprint."""
-    out = TARGET / "arm64-early-boot"
-    run_logged(["cargo", "+1.101.0", "build", "--release", "--locked", "--offline",
-                "--target", AARCH64_EARLY_BOOT_TARGET, "--target-dir", str(out)],
-               "build-arm64-early-boot", cwd=AARCH64_EARLY_BOOT_DIR)
-    elf = out / AARCH64_EARLY_BOOT_TARGET / "release" / "arm64_early_boot"
-    image = out / "arm64_early_boot.bin"
-    run_logged(["llvm-objcopy", "-O", "binary", str(elf), str(image)], "objcopy-arm64-early-boot")
-    print(f"aarch64 early-boot image: {image}")
-    return image
-
-
 def build(loader_feature=None, kernel_feature=None, label="normal", image_version=None):
     # B04: either variable makes Cargo ignore the --config rustflags below, which drops the host-path remaps.
     ambient = [name for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS") if name in os.environ]
@@ -1039,11 +1017,6 @@ if __name__ == "__main__":
     parser.add_argument("--loader-feature", choices=["test-ebs-retry", "graphics-g0", "framebuffer", "signed-boot-test", "signed-policy-probe-test", "signed-boot", "smp-handoff", "hw-inventory", "tpm-loader-probe-test", "tpm-hauth-verify-test", "tpm-hauth-provision-test", SIGNED_DESKTOP_LOADER, *PRODUCT_LOADERS, *POLICY_LOADERS])
     parser.add_argument("--image-version", type=int, help="B03: NOS_IMAGE_VERSION of an update kernel")
     parser.add_argument("--kernel-feature", choices=KERNEL_FEATURES)
-    parser.add_argument("--aarch64", action="store_true",
-                        help="Build the standalone AArch64 early-boot image (experiments/hardware/arm64-early-boot) and exit")
     args = parser.parse_args()
-    if args.aarch64:
-        build_aarch64_early_boot()
-    else:
-        build(args.loader_feature, args.kernel_feature, args.loader_feature or args.kernel_feature or "normal",
-              args.image_version)
+    build(args.loader_feature, args.kernel_feature, args.loader_feature or args.kernel_feature or "normal",
+          args.image_version)

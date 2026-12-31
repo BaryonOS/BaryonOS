@@ -18,10 +18,11 @@ fingerprint computed by `tools/common.py`. The flat image is built out-of-tree i
    the PL011 UART (`arm,pl011`) and the PSCI call conduit (`smc` / `hvc`). It skips
    `status="disabled"` nodes, validates each candidate register base (aligned, its `0x1000`
    window inside no RAM range from the tree's `/memory` nodes and clear of the image and the
-   tree blob), and only a validated base can reach a `Uart`. Anything missing or malformed
-   falls back to the QEMU `virt` default base `0x0900_0000`, and the conduit chosen from
-   `CurrentEL` (EL2 -> `smc`, otherwise `hvc`).
-4. Writes exactly one line to the UART: `Baryon OS AArch64 boot: OK`.
+   tree blob), and only a validated base can reach a `Uart`. There is no hardcoded fallback: if
+   the tree names no usable PL011 the program stops silently, writing to no address, because a
+   guessed base only ever fits the emulator. The PSCI conduit is taken from `/psci` when present,
+   else from `CurrentEL` (EL2 -> `smc`, otherwise `hvc`).
+4. Writes exactly one line to the UART when one was found: `Baryon OS AArch64 boot: OK`.
 5. Performs PSCI `SYSTEM_OFF` so QEMU exits cleanly. On any fault or panic the vectors perform
    PSCI `SYSTEM_RESET` instead, advancing `hvc` -> `smc` -> stop so a refused conduit cannot
    loop forever.
@@ -32,14 +33,25 @@ registers; the linker script asserts there are no writable globals and no absolu
 
 ## Build
 
+The crate builds itself; it is not wired into `tools/build.py` (which fingerprints the x86
+source tree and must stay untouched by this out-of-tree experiment). `emulator.py` builds it
+before running, or build it directly:
+
 ```
-python3 -B tools/build.py --aarch64
+rustup target add --toolchain 1.101.0 aarch64-unknown-none-softfloat   # one-time, needs network
+cargo +1.101.0 build --release --locked --offline \
+    --target aarch64-unknown-none-softfloat --target-dir target/arm64-early-boot
+llvm-objcopy -O binary \
+    target/arm64-early-boot/aarch64-unknown-none-softfloat/release/arm64_early_boot \
+    target/arm64-early-boot/arm64_early_boot.bin
 ```
 
-Built with the repo-pinned toolchain `1.101.0` and the rustup-precompiled `core` for the
-extra target `aarch64-unknown-none-softfloat` in `rust-toolchain.toml` (no `-Zbuild-std`, no
-nightly, so `--offline` works on a clean machine). `llvm-objcopy` flattens the ELF to
-`target/arm64-early-boot/arm64_early_boot.bin`, never next to the source.
+Built with the repo-pinned toolchain `1.101.0` and rustup's precompiled `core` for the target
+`aarch64-unknown-none-softfloat` (no `-Zbuild-std`, no nightly). `cargo +1.101.0` does not read
+targets from `rust-toolchain.toml`, so the target must be added once with `rustup target add`
+(one network fetch); after that the build runs offline. The link args come from the crate's
+`.cargo/config.toml`, so run `cargo` from the crate directory. `llvm-objcopy` flattens the ELF
+to `target/arm64-early-boot/arm64_early_boot.bin`, never next to the source.
 
 ## Host tests
 
@@ -57,10 +69,13 @@ nodes are skipped, and bad or in-RAM addresses are rejected.
 python3 -B experiments/hardware/arm64-early-boot/emulator.py
 ```
 
-Builds the image through `tools/build.py` and boots it in `qemu-system-aarch64 -M virt`:
-it checks that the marker prints and that QEMU exits via `SYSTEM_OFF`, injects a fault to
-exercise the reset path, and runs a crafted `-dtb` whose first pl011 node is disabled so the
-marker appears only when the tree is read and the disabled node skipped.
+Builds the image (as above) and boots it in `qemu-system-aarch64 -M virt`: it checks that the
+marker prints and that QEMU exits via `SYSTEM_OFF`, injects a fault to exercise the reset path,
+runs a crafted `-dtb` whose first pl011 node is disabled so the marker appears only when the
+tree is read and the disabled node skipped, and runs a `-dtb` with no serial node at all to
+confirm the program then stops silently without a marker. The disabled-decoy case needs the
+second `virt` PL011 (serial1), which exists only in QEMU >= 9.1.0; on an older QEMU that one
+case is skipped with an explicit message and the others still run.
 
 Equivalent manual command (`-monitor none` lets `-nographic` and `-serial stdio` coexist,
 which QEMU otherwise refuses because it would mux the monitor onto stdio too):

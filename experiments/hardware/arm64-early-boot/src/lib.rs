@@ -10,9 +10,6 @@
 
 pub mod fdt;
 
-/// QEMU `virt` PL011 base, used when the device tree does not name a usable one.
-pub const UART_FALLBACK: u64 = 0x0900_0000;
-
 /// Size of the PL011 register window that must be free of RAM and of our own memory.
 const UART_WINDOW: u64 = 0x1000;
 
@@ -106,19 +103,22 @@ impl Uart {
     }
 }
 
-/// What the device tree yields: a validated UART (or `None` when neither a tree node nor the
-/// fallback can be validated, e.g. a tree that claims the fallback base is RAM) and the PSCI
-/// conduit named by `/psci` (`Some(true)` = `hvc`, `Some(false)` = `smc`, `None` = not stated).
+/// What the device tree yields: a validated UART (`None` when the tree names no enabled,
+/// identity-mapped PL011 whose register window validates against RAM, the image and the tree --
+/// then the caller must stop silently, writing nowhere) and the PSCI conduit named by `/psci`
+/// (`Some(true)` = `hvc`, `Some(false)` = `smc`, `None` = not stated).
 pub struct Discovery {
     pub uart: Option<Uart>,
     pub hypervisor_call: Option<bool>,
 }
 
-/// Read the UART base and PSCI conduit from the untrusted device-tree `blob`, keeping the
-/// QEMU `virt` fallback for anything missing or unusable. `image` and `tree` are the physical
-/// ranges this program and the blob occupy, kept clear of the chosen UART window.
+/// Read the UART base and PSCI conduit from the untrusted device-tree `blob`. There is no
+/// hardcoded fallback: a tree that names no usable PL011 yields `uart: None`, and the caller
+/// must then stop without writing to any MMIO address (a guessed base only ever fits the
+/// emulator; on real hardware it could be anything). `image` and `tree` are the physical ranges
+/// this program and the blob occupy, kept clear of the chosen UART window.
 ///
-/// Every access is bounds-checked by [`fdt`]; a malformed blob yields the fallback and never
+/// Every access is bounds-checked by [`fdt`]; a malformed blob yields `uart: None` and never
 /// panics. The walk is finite: the blob is at most `fdt::MAX_BLOB` (2 MiB) and every token is
 /// visited once, so it cannot loop. It is not linear, though -- each property re-scans the
 /// string block for its name -- so a maximal adversarial tree can take noticeably longer.
@@ -182,12 +182,12 @@ pub fn discover(blob: &[u8], image: (u64, u64), tree: (u64, u64)) -> Discovery {
         memory,
         memory_len: if overflow { usize::MAX } else { memory_len },
     };
-    // The first tree-named UART that validates, else the QEMU `virt` fallback (also validated,
-    // so a tree that claims the fallback base is RAM yields no UART rather than a bad write).
+    // The first tree-named UART that validates, or none at all: with no fallback, a tree that
+    // names no usable PL011 leaves `uart: None` so the caller stops silently rather than writing
+    // to a guessed address that only happens to fit the emulator.
     let uart = candidates[..candidate_len]
         .iter()
-        .find_map(|&base| Uart::new(base, &guard))
-        .or_else(|| Uart::new(UART_FALLBACK, &guard));
+        .find_map(|&base| Uart::new(base, &guard));
 
     Discovery {
         uart,
@@ -378,12 +378,20 @@ mod tests {
     }
 
     #[test]
-    fn rejects_base_inside_ram_and_falls_back() {
-        // A pl011 the tree places inside its own RAM must be refused, not dereferenced.
+    fn rejects_base_inside_ram_and_stops() {
+        // A pl011 the tree places inside its own RAM must be refused, not dereferenced. It is the
+        // only candidate and there is no fallback, so discovery yields no UART: the caller stops.
         let bad = RAM_BASE + 0x1000;
         let blob = with_ram().uart("pl011@bad", bad, false).build();
-        // No other candidate, so discovery validates the QEMU fallback instead.
-        assert_eq!(discover_base(&blob), Some(UART_FALLBACK));
+        assert_eq!(discover_base(&blob), None);
+    }
+
+    #[test]
+    fn no_uart_node_means_no_uart() {
+        // A well-formed tree with RAM but no serial node: discovery returns None (no fallback), so
+        // the boot path writes no marker and stops silently rather than guessing an MMIO address.
+        let blob = with_ram().build();
+        assert_eq!(discover_base(&blob), None);
     }
 
     #[test]
@@ -425,7 +433,8 @@ mod tests {
 
     #[test]
     fn malformed_trees_error_without_panicking() {
-        // Every one of these must yield the validated fallback (never a panic, never a hang).
+        // Every one of these must be refused as a whole and yield no UART (never a panic, never a
+        // hang): a malformed tree gives the caller nothing to write to, so it stops silently.
         let good = with_ram().uart("pl011", OTHER_UART, false).build();
         let cases: Vec<Vec<u8>> = vec![
             Vec::new(),                      // empty
@@ -444,14 +453,14 @@ mod tests {
             },
         ];
         for case in cases {
-            // Falls back to the QEMU `virt` UART; the point is only that it returns.
-            assert_eq!(discover_base(&case), Some(UART_FALLBACK));
+            // No fallback: a refused tree yields no UART; the point is only that it returns.
+            assert_eq!(discover_base(&case), None);
         }
     }
 
     #[test]
     fn partial_parse_before_failure_is_discarded() {
-        // A valid pl011 at a non-fallback base, then a corrupted end token so the walk fails
+        // A valid pl011 at a non-default base, then a corrupted end token so the walk fails
         // only after that node has been seen. The candidate must be discarded, not used.
         let mut blob = Dtb::default()
             .uart("pl011@9040000", OTHER_UART, false)
@@ -460,15 +469,16 @@ mod tests {
         let struct_size = u32::from_be_bytes([blob[36], blob[37], blob[38], blob[39]]) as usize;
         let end = struct_off + struct_size - 4; // the FDT_END token
         blob[end..end + 4].copy_from_slice(&be32(5)); // not a valid FDT token
-        assert_eq!(discover_base(&blob), Some(UART_FALLBACK));
+        assert_eq!(discover_base(&blob), None);
     }
 
     #[test]
-    fn rejects_fallback_when_tree_claims_it_is_ram() {
-        // A hostile tree marking the whole low range as RAM leaves no usable UART: fail closed.
+    fn rejects_candidate_when_tree_claims_it_is_ram() {
+        // A hostile tree marks the whole low range as RAM and names a pl011 inside it. The only
+        // candidate overlaps RAM, so it is refused and no UART remains: fail closed, write nowhere.
         let mut dtb = Dtb::default();
         dtb.memory.push((0, 0x1_0000_0000));
-        let blob = dtb.build();
+        let blob = dtb.uart("pl011@9000000", REAL_UART, false).build();
         assert_eq!(discover_base(&blob), None);
     }
 
