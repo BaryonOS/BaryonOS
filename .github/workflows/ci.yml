@@ -354,6 +354,8 @@ jobs:
               test_virtio_read_pair_admission.py test_window_session_build_flags.py; do
             coverage run --parallel-mode -m unittest discover -s tests -p "$pattern"
           done
+          # The unit tests of the kernel's framebuffer mapping, compiled for the host.
+          python3 -B tools/test_graphics_helpers.py
       - name: Combine Python coverage and emit cobertura
         run: |
           coverage combine

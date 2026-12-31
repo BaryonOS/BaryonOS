@@ -12,6 +12,7 @@ use crate::{
 };
 use auth_core::wire::{self, Cause, Method, Reason, ENTRY, MAX_ACCOUNTS, MAX_NAME, SIZE};
 use core::cell::RefCell;
+use keyring_core::o2::rk::RecoveryKey;
 use zeroize::{Zeroize, Zeroizing};
 
 /// Before a request that found the service busy goes again.
@@ -40,6 +41,11 @@ enum Ask {
     Enrol,
     Extend,
     Confirm,
+    /// The recovery key in a recovery start.
+    Key,
+    Renew,
+    /// One start of the recovery environment.
+    Recover,
     List,
     Lock,
 }
@@ -68,13 +74,18 @@ struct Desk<C> {
     message: [u8; SIZE],
     /// The person asked for the list while something else ran.
     list: bool,
-    /// The service has a password or a recovery key of a new account.
+    /// The service has a password or a recovery key of a new account, or what the key of
+    /// an existing one opened.
     enrolling: Option<u64>,
+    /// The right key gave it, for one new password.
+    ticket: Option<Zeroizing<[u8; wire::TICKET]>>,
     stopped: bool,
     /// The last reply said that this start tries an update.
     update_trial: bool,
     /// A reply said that the recovery copy runs.
     recovery_copy: bool,
+    /// A reply said that this is a recovery start.
+    recovery_start: bool,
     accounts: [Option<Entry>; MAX_ACCOUNTS],
     listed: usize,
     /// `accounts` is the whole list, and no account was made since the service sent it.
@@ -88,6 +99,12 @@ enum Answer {
     Extension(Option<(u8, u64)>),
     Created(AccountId),
     Failed(EnrolFailure),
+    KeyRight,
+    Renewed,
+    /// Whether the disk holds the request for a recovery start.
+    Recovery(bool),
+    /// No new password, and when the service listens again.
+    Refused(EnrolFailure, Option<RetryPolicy>),
     Accounts(Option<RetryPolicy>),
     Unread(Option<Cause>),
 }
@@ -104,9 +121,11 @@ impl<C: Channel> Broker<C> {
             message: [0; SIZE],
             list: false,
             enrolling: None,
+            ticket: None,
             stopped: false,
             update_trial: false,
             recovery_copy: false,
+            recovery_start: false,
             accounts: [None; MAX_ACCOUNTS],
             listed: 0,
             complete: false,
@@ -143,6 +162,12 @@ impl<C: Channel> Broker<C> {
                 Some(Answer::Extension(answer)) => shell.extension_reply(answer),
                 Some(Answer::Created(id)) => shell.enrolment_reply(EnrolReply::Created(id)),
                 Some(Answer::Failed(failure)) => shell.enrolment_reply(EnrolReply::Failed(failure)),
+                Some(Answer::KeyRight) => shell.enrolment_reply(EnrolReply::KeyRight),
+                Some(Answer::Recovery(asked)) => shell.recovery_reply(asked),
+                Some(Answer::Renewed) => shell.enrolment_reply(EnrolReply::Renewed),
+                Some(Answer::Refused(failure, retry)) => {
+                    shell.enrolment_reply(EnrolReply::Refused(failure, retry))
+                }
                 Some(Answer::Unread(cause)) => shell.accounts_unknown(match cause {
                     Some(Cause::Disk) => Unread::Drive,
                     Some(Cause::Records) => Unread::Damaged,
@@ -189,7 +214,7 @@ impl<C: Channel> Desk<C> {
     /// Whatever ran is over for the screen; the service must end it as well.
     fn withdraw(&mut self) {
         self.list |= matches!(&self.pending, Some(Pending { ask: Ask::List, .. }));
-        self.enrolling = None;
+        (self.enrolling, self.ticket) = (None, None);
         self.ask(Ask::Lock, |id| {
             wire::request(wire::LOCK, id, &(Reason::User as u64).to_le_bytes())
         });
@@ -217,6 +242,7 @@ impl<C: Channel> Desk<C> {
             // Init completed a lock before the kernel started the new process.
             (self.peer, self.stopped) = (peer, false);
             let enrolling = core::mem::take(&mut self.enrolling);
+            self.ticket = None;
             match self.pending.take().map(|pending| pending.ask) {
                 Some(Ask::Verify(request) | Ask::Activate(request)) => {
                     return Some(Answer::Broker(BrokerReply::denied(
@@ -225,6 +251,10 @@ impl<C: Channel> Desk<C> {
                     )))
                 }
                 Some(Ask::List) => self.list = true,
+                // It may have been stored before the service ended.
+                Some(Ask::Renew) => return Some(Answer::Refused(EnrolFailure::Unknown, None)),
+                // The disk may hold it. Asking again shows that without a second write.
+                Some(Ask::Recover) => return Some(Answer::Recovery(false)),
                 _ if enrolling.is_some() => return Some(Answer::Failed(EnrolFailure::Rejected)),
                 _ => {}
             }
@@ -241,6 +271,7 @@ impl<C: Channel> Desk<C> {
             self.stopped |= snapshot.state == STOPPED;
             self.update_trial = snapshot.flags & wire::UPDATE_TRIAL != 0;
             self.recovery_copy |= snapshot.flags & wire::RECOVERY_COPY != 0;
+            self.recovery_start |= snapshot.flags & wire::RECOVERY_START != 0;
             let retry = (snapshot.retry_after_ms != 0)
                 .then(|| RetryPolicy::new(now.saturating_add(snapshot.retry_after_ms)));
             let answer = self.answer(pending, status, retry, extra);
@@ -301,8 +332,36 @@ impl<C: Channel> Desk<C> {
             _ => EnrolFailure::Rejected,
         };
         match (pending.ask, status) {
-            (Ask::Verify(_) | Ask::Enrol | Ask::Extend | Ask::Confirm | Ask::List, wire::BUSY) => {
-                self.again(pending)
+            (
+                Ask::Verify(_)
+                | Ask::Enrol
+                | Ask::Extend
+                | Ask::Confirm
+                | Ask::Key
+                | Ask::Renew
+                | Ask::Recover
+                | Ask::List,
+                wire::BUSY,
+            ) => self.again(pending),
+            (Ask::Recover, _) => Some(Answer::Recovery(status == wire::GRANTED)),
+            (Ask::Key, wire::GRANTED) if extra.len() == wire::TICKET => {
+                let ticket = self.ticket.insert(Zeroizing::new([0; wire::TICKET]));
+                ticket.copy_from_slice(extra);
+                Some(Answer::KeyRight)
+            }
+            (Ask::Renew, wire::GRANTED) => {
+                self.enrolling = None;
+                Some(Answer::Renewed)
+            }
+            (Ask::Key | Ask::Renew, _) => {
+                self.enrolling = None;
+                let refused = match (status, Cause::read(extra)) {
+                    (wire::DENIED, _) if matches!(pending.ask, Ask::Key) => EnrolFailure::WrongKey,
+                    (wire::THROTTLED, _) => EnrolFailure::Throttled,
+                    (_, Some(Cause::Records)) => EnrolFailure::Damaged,
+                    _ => not_made,
+                };
+                Some(Answer::Refused(refused, retry))
             }
             (Ask::Verify(request), wire::GRANTED) => {
                 let ticket = extra.try_into().ok().map(Zeroizing::new);
@@ -433,6 +492,23 @@ impl<C: Channel> AuthBroker for &Broker<C> {
     fn recovery_copy(&self) -> bool {
         self.0.borrow().recovery_copy
     }
+    fn recovery_start(&self) -> bool {
+        self.0.borrow().recovery_start
+    }
+    fn offers_recovery(&self) -> bool {
+        let desk = self.0.borrow();
+        !(desk.peer == 0
+            || desk.stopped
+            || desk.update_trial
+            || desk.recovery_copy
+            || desk.recovery_start)
+    }
+    fn ask_recovery(&mut self) -> Result<(), AuthFailure> {
+        let mut desk = self.0.borrow_mut();
+        let sent =
+            desk.free() && desk.ask(Ask::Recover, |id| wire::request(wire::RECOVER, id, &[]));
+        asked(sent, AuthFailure::Unavailable)
+    }
     fn begin(&mut self, request: AuthRequest, password: &[u8]) -> Result<(), AuthFailure> {
         let mut desk = self.0.borrow_mut();
         if desk.stopped {
@@ -505,6 +581,29 @@ impl<C: Channel> ProfileEnrolment for &Broker<C> {
             // The account can be there whatever the answer is, so the list is read again.
             (desk.complete, desk.list) = (false, true);
         }
+        asked(sent, EnrolFailure::Rejected)
+    }
+    fn check_key(&mut self, account: Option<AccountId>, key: &[u8]) -> Result<(), EnrolFailure> {
+        // The key has its own check value, so a typing error costs no attempt.
+        if RecoveryKey::decode(key).is_err() {
+            return Err(EnrolFailure::Typo);
+        }
+        let mut desk = self.0.borrow_mut();
+        // Without an account the service gives the answer to a wrong key.
+        let account = account.unwrap_or(NOBODY).get();
+        let sent = desk.free()
+            && desk.ask(Ask::Key, |id| {
+                wire::verify(id, account, Method::Recovery, key)
+            });
+        if sent {
+            desk.enrolling = Some(desk.last);
+        }
+        asked(sent, EnrolFailure::Unavailable)
+    }
+    fn renew(&mut self, secret: &[u8]) -> Result<(), EnrolFailure> {
+        let mut desk = self.0.borrow_mut();
+        let ticket = desk.ticket.take().ok_or(EnrolFailure::Rejected)?;
+        let sent = desk.free() && desk.ask(Ask::Renew, |id| wire::renew(id, &ticket, secret));
         asked(sent, EnrolFailure::Rejected)
     }
     fn abandon(&mut self) {
@@ -795,6 +894,174 @@ mod tests {
         assert!(matches!(answer, Some(Answer::Failed(Unavailable))));
         let answer = told(Ask::Confirm, wire::UNAVAILABLE, &[]);
         assert!(matches!(answer, Some(Answer::Failed(Rejected))));
+    }
+
+    fn reset_reply(broker: &Broker<Queue>, op: u8, status: i32, extra: &[u8]) -> Option<Answer> {
+        let mut desk = broker.0.borrow_mut();
+        let snapshot = wire::Snapshot {
+            state: auth_core::State::Locked as u8,
+            flags: wire::RECOVERY_START,
+            failures: 1,
+            retry_after_ms: 2_000,
+        };
+        let reply = wire::reply(op, desk.last, status, snapshot, extra);
+        desk.channel.answer = Some(Zeroizing::new(reply));
+        desk.turn(2)
+    }
+    fn key_asked() -> Broker<Queue> {
+        let broker = Broker::new(Queue {
+            peer: 1,
+            ..Queue::default()
+        });
+        assert!(broker.0.borrow_mut().turn(0).is_none());
+        let key = RecoveryKey::from_bytes([7; 16]);
+        let text = key.encode();
+        let typed: std::vec::Vec<u8> = text.iter().copied().filter(|b| *b != b'-').collect();
+        let mut wrong = typed.clone();
+        wrong[0] = if wrong[0] == b'A' { b'B' } else { b'A' };
+        assert_eq!((&broker).check_key(None, &wrong), Err(EnrolFailure::Typo));
+        assert_eq!(broker.0.borrow().channel.sent, 0);
+        assert_eq!((&broker).check_key(None, &typed), Ok(()));
+        assert!(broker.0.borrow_mut().turn(1).is_none());
+        broker
+    }
+
+    #[test]
+    fn a_right_recovery_key_is_good_for_one_new_password() {
+        let broker = key_asked();
+        assert!(!(&broker).recovery_start());
+        assert_eq!(
+            (&broker).renew(b"a new password"),
+            Err(EnrolFailure::Rejected)
+        );
+        let answer = reset_reply(&broker, wire::VERIFY, wire::GRANTED, &[9; wire::TICKET]);
+        assert!(matches!(answer, Some(Answer::KeyRight)) && (&broker).recovery_start());
+        assert_eq!((&broker).renew(b"a new password"), Ok(()));
+        let sent = wire::renew(
+            broker.0.borrow().last,
+            &[9; wire::TICKET],
+            b"a new password",
+        );
+        assert!(broker.0.borrow().message == sent.unwrap());
+        assert!(broker.0.borrow_mut().turn(1).is_none());
+        // The service is still busy with the disk: the same request goes again.
+        assert!(reset_reply(&broker, wire::RENEW, wire::BUSY, &[]).is_none());
+        assert!(broker.0.borrow_mut().turn(2 + AGAIN_MS).is_none());
+        let answer = reset_reply(&broker, wire::RENEW, wire::GRANTED, &[]);
+        assert!(matches!(answer, Some(Answer::Renewed)));
+        assert!(broker.0.borrow().message == [0; SIZE]);
+        assert_eq!(
+            (&broker).renew(b"a new password"),
+            Err(EnrolFailure::Rejected)
+        );
+    }
+
+    #[test]
+    fn a_recovery_start_is_asked_until_the_disk_answers() {
+        let start = || {
+            let broker = Broker::new(Queue {
+                peer: 1,
+                ..Queue::default()
+            });
+            assert!(!(&broker).offers_recovery());
+            assert!(broker.0.borrow_mut().turn(0).is_none());
+            assert!((&broker).offers_recovery());
+            assert_eq!((&broker).ask_recovery(), Ok(()));
+            // One request at a time.
+            assert_eq!((&broker).ask_recovery(), Err(AuthFailure::Unavailable));
+            assert!(broker.0.borrow_mut().turn(1).is_none());
+            broker
+        };
+        let reply = |broker: &Broker<Queue>, status, flags, now| {
+            let mut desk = broker.0.borrow_mut();
+            let snapshot = wire::Snapshot {
+                state: auth_core::State::Locked as u8,
+                flags,
+                failures: 0,
+                retry_after_ms: 0,
+            };
+            let reply = wire::reply(wire::RECOVER, desk.last, status, snapshot, &[]);
+            desk.channel.answer = Some(Zeroizing::new(reply));
+            desk.turn(now)
+        };
+        for (status, asked) in [
+            (wire::GRANTED, true),
+            (wire::UNAVAILABLE, false),
+            (wire::INVALID, false),
+        ] {
+            let broker = start();
+            let sent = broker.0.borrow().channel.sent;
+            assert!(reply(&broker, wire::BUSY, 0, 2).is_none());
+            assert!(broker.0.borrow_mut().turn(2 + AGAIN_MS).is_none());
+            assert_eq!(broker.0.borrow().channel.sent, sent + 1);
+            let answer = reply(&broker, status, 0, 3 + AGAIN_MS);
+            assert!(matches!(answer, Some(Answer::Recovery(is)) if is == asked));
+        }
+        // The service ended: nobody knows, so the page does not say that it was asked.
+        let broker = start();
+        broker.0.borrow_mut().channel.peer = 2;
+        let answer = broker.0.borrow_mut().turn(3);
+        assert!(matches!(answer, Some(Answer::Recovery(false))));
+        // No offer in the trial of an update, in the recovery copy or in a recovery start.
+        for flag in [
+            wire::UPDATE_TRIAL,
+            wire::RECOVERY_COPY,
+            wire::RECOVERY_START,
+        ] {
+            let broker = start();
+            reply(&broker, wire::UNAVAILABLE, flag, 2);
+            assert!(!(&broker).offers_recovery());
+        }
+    }
+
+    #[test]
+    fn a_new_password_that_was_refused_says_why() {
+        for (status, extra, failure) in [
+            (wire::DENIED, &[][..], EnrolFailure::WrongKey),
+            (wire::THROTTLED, &[], EnrolFailure::Throttled),
+            (
+                wire::LOCKED,
+                &[Cause::Disk as u8],
+                EnrolFailure::DriveUnavailable,
+            ),
+            (wire::LOCKED, &[Cause::Newer as u8], EnrolFailure::Newer),
+            (wire::LOCKED, &[Cause::Records as u8], EnrolFailure::Damaged),
+            (wire::LOCKED, &[], EnrolFailure::Rejected),
+        ] {
+            let broker = key_asked();
+            let Some(Answer::Refused(why, retry)) =
+                reset_reply(&broker, wire::VERIFY, status, extra)
+            else {
+                panic!("{failure:?}");
+            };
+            assert_eq!((why, retry), (failure, Some(RetryPolicy::new(2_002))));
+        }
+        // A service that ends while it stores leaves the answer open, before that it does not.
+        for renews in [false, true] {
+            let broker = key_asked();
+            reset_reply(&broker, wire::VERIFY, wire::GRANTED, &[9; wire::TICKET]);
+            if renews {
+                assert_eq!((&broker).renew(b"a new password"), Ok(()));
+            }
+            let mut desk = broker.0.borrow_mut();
+            desk.channel.peer = 2;
+            let answer = desk.turn(3);
+            assert!(desk.ticket.is_none());
+            assert!(match answer {
+                Some(Answer::Refused(EnrolFailure::Unknown, None)) => renews,
+                Some(Answer::Failed(EnrolFailure::Rejected)) => !renews,
+                _ => false,
+            });
+        }
+    }
+
+    #[test]
+    fn leaving_erases_the_ticket_here_and_at_the_service() {
+        let broker = key_asked();
+        reset_reply(&broker, wire::VERIFY, wire::GRANTED, &[9; wire::TICKET]);
+        (&broker).abandon();
+        let desk = broker.0.borrow();
+        assert!(desk.ticket.is_none() && matches!(desk.pending.unwrap().ask, Ask::Lock));
     }
 
     /// Lets the service answer the list that the desk asks for, in pages of these sizes.

@@ -624,9 +624,10 @@ fn rows_start_below_the_whole_explanation_and_close_keeps_its_text() {
                     };
                     let [detail, note, ..] = state.text_bounds(area, scale, view);
                     let end = |b: Rect| b.y + b.height as i32;
-                    let display = category == 3 && query.is_empty();
-                    assert_eq!(note.height > 0, display, "{category}");
-                    assert!(!display || note.y > end(detail) - 1);
+                    // Devices and Display have more than one line.
+                    let noted = matches!(category, 1 | 3) && query.is_empty();
+                    assert_eq!(note.height > 0, noted, "{category}");
+                    assert!(!noted || note.y > end(detail) - 1);
                     let text = end(detail).max(end(note));
                     if category == 2 && network_detail.len() > 100 {
                         assert!(detail.height > 4 * 16 * scale, "{detail:?}");

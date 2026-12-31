@@ -44,6 +44,20 @@ fn desktop(stored: Record) -> Shell {
 }
 
 #[test]
+fn the_desktop_names_utc_until_another_zone_is_chosen() {
+    const WINTER: i64 = SUMMER - 181 * 86400;
+    let plain = Record::new(Theme::Dark, 100, false).unwrap();
+    assert_eq!(desktop(plain).named_clock(), "23:30 UTC");
+    // In winter the time in Lisbon is the same, and only the name goes.
+    let mut shell = desktop(plain.with_zone(Zone::Western));
+    assert!(shell.set_clock(Some(WINTER)));
+    assert_eq!((shell.clock(), shell.named_clock()), ("23:30", "23:30"));
+    let mut shell = desktop(plain);
+    shell.set_clock(None);
+    assert_eq!(shell.named_clock(), "--:--");
+}
+
+#[test]
 fn a_stored_zone_moves_the_clock_and_the_date() {
     let plain = Record::new(Theme::Dark, 100, false).unwrap();
     let mut shell = desktop(plain);

@@ -2273,7 +2273,8 @@ impl Scene {
     /// The clock is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
         if !self.shell.blocks_apps() || self.shell.shows_desktop() {
-            damage.mark(self.orbit().status);
+            // The name of the zone moves the buttons beside the clock.
+            damage.mark(self.dock());
         }
         damage.mark(Rect::new(0, 0, self.width, 44 * self.scale));
         if self.shell.page() == crate::shell::Page::Lock {
@@ -2474,7 +2475,7 @@ impl Scene {
 
     fn session_stop_visible(&self) -> bool {
         use crate::shell::Page;
-        (self.shell.entry_page()
+        (self.shell.stops_here()
             || matches!(
                 self.shell.page(),
                 Page::Desktop | Page::Session | Page::Settings
@@ -2531,7 +2532,7 @@ impl Scene {
         if matches!(
             self.shell.page(),
             crate::shell::Page::Lock | crate::shell::Page::Installer
-        ) || self.shell.ended()
+        ) || self.shell.lock_hides_nothing()
             || !self.idle_for(now, u64::from(timers.lock_minutes()) * 60)
         {
             return Ok(false);
@@ -2865,7 +2866,7 @@ impl Scene {
             return Ok(false);
         }
         let installer = self.shell.page() == crate::shell::Page::Installer;
-        if !installer && (!self.session_stop_visible() || declined && !self.shell.entry_page()) {
+        if !installer && (!self.session_stop_visible() || declined && !self.shell.stops_here()) {
             return Ok(false);
         }
         let was_blocked = self.shell.blocks_apps();
@@ -3036,7 +3037,7 @@ impl Scene {
             return Ok(false);
         }
         // Without a sign-in the desktop stays covered, also for this.
-        if !self.shell.entry_page() && !self.is_retired(0) && !self.shell.closed[0] {
+        if !self.shell.stops_here() && !self.is_retired(0) && !self.shell.closed[0] {
             self.select(0)?;
             if self.shell.blocks_apps() {
                 self.shell.open(Page::Desktop);
@@ -3470,12 +3471,13 @@ impl Scene {
     }
 
     fn orbit(&self) -> Orbit {
-        Orbit::with_apps(
+        Orbit::with_clock(
             self.width,
             self.height,
             self.scale,
             self.shell.text_percent(),
             &self.shell.closed[..self.active_count],
+            self.shell.clock_utc,
         )
     }
 

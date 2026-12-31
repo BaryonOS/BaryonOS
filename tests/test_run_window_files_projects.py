@@ -19,6 +19,10 @@ def screen(*lit) -> bytes:
     return b"P6\n1280 720\n255\n" + bytes(pixels)
 
 
+# The name " UTC" after the clock moves its digits to the left.
+CLOCKS = {"09": files.UTC_HOURS, "12": files.HOURS}
+
+
 def clock_screen(hour, *extra) -> bytes:
     # Native fixed-RTC captures, cropped to both Inter 100% hour digits.
     packed = {
@@ -26,7 +30,8 @@ def clock_screen(hour, *extra) -> bytes:
         "12": "000000000000000000000000183c16661042106010201010100810047e7e0000000000000000000000000000",
     }
     bits = int.from_bytes(bytes.fromhex(packed[hour]), "little")
-    ink = [(1190 + i % 16, 690 + i // 16) for i in range(16 * 22) if bits >> i & 1]
+    left, top, *_ = CLOCKS[hour]
+    ink = [(left + i % 16, top + i // 16) for i in range(16 * 22) if bits >> i & 1]
     return screen(*ink, *extra)
 
 
@@ -185,11 +190,12 @@ class WaitTests(unittest.TestCase):
     def test_clock_hour_excludes_colon_and_minute_repaints(self):
         for hour, expected in (("09", "6122ee12b769e78e"), ("12", "47c3cc74740cc841")):
             with self.subTest(hour=hour):
+                box = CLOCKS[hour]
                 original = clock_screen(hour)
                 repainted = clock_screen(hour, *[(x, y) for y in range(690, 712)
-                                                for x in range(1206, 1228)])
-                self.assertEqual(files.fingerprint(original, files.HOURS), expected)
-                self.assertEqual(files.fingerprint(repainted, files.HOURS), expected)
+                                                for x in range(box[2], box[2] + 22)])
+                self.assertEqual(files.fingerprint(original, box), expected)
+                self.assertEqual(files.fingerprint(repainted, box), expected)
 
     def test_clock_does_not_learn_a_bright_overlay_as_the_hour(self):
         first, second = mock.MagicMock(), mock.MagicMock()
@@ -198,7 +204,7 @@ class WaitTests(unittest.TestCase):
             desktop.until.side_effect = lambda name, check: next(
                 value for _ in range(20) if (value := check()))
         utc, local = clock_screen("09"), clock_screen("12")
-        covered = screen(*[(x, y) for y in range(690, 712) for x in range(1190, 1228)])
+        covered = screen(*[(x, y) for y in range(690, 712) for x in range(1159, 1228)])
         first.frame.side_effect = [utc, covered, covered, local, local]
         second.frame.side_effect = [local, local, utc, utc]
 

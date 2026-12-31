@@ -1341,6 +1341,10 @@ fn run() -> ! {
             changed |= SIGN_IN
                 .0
                 .pump(turn_now.saturating_mul(10), &mut scene.shell);
+            if scene.shell.take_recovery_restart() {
+                // As the button Restart, which stays on the page if this has to wait.
+                scene.ask_stop(10, turn_now);
+            }
             let binding = nieuw_os_sdk_runtime::preferences::Transport::binding(
                 &mut nieuw_os_sdk_runtime::preferences::Native {
                     word: support::word,

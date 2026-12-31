@@ -2924,14 +2924,14 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Apps in de huidige opstartimage.",
-   "source": "8a88b375",
-   "status": "ai-verified"
+   "text": "Deze apps horen bij Baryon OS.",
+   "source": "19863c76",
+   "status": "machine-translated"
   },
   "profile_scope": {
-   "text": "Een profiel wordt alleen via de accountdienst geopend.",
-   "source": "be881c81",
-   "status": "ai-verified"
+   "text": "Een profiel gaat pas open als de eigenaar zich aanmeldt.",
+   "source": "faa60251",
+   "status": "machine-translated"
   },
   "storage_scope": {
    "text": "Open je documenten in Bestanden.",
@@ -2954,9 +2954,9 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Toegangsgegevens zijn nu niet beschikbaar.",
-   "source": "70028601",
-   "status": "ai-verified"
+   "text": "Deze versie kan nog niet laten zien welke app wat mag gebruiken.",
+   "source": "f7b53a45",
+   "status": "machine-translated"
   },
   "identity": {
    "text": "Baryon OS · Orbital v2 · Native Rust",
@@ -2967,6 +2967,26 @@
    "text": "Deze instellingen zijn nu niet beschikbaar.",
    "source": "e79d3234",
    "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Deze versie kan nog niet naar updates zoeken.",
+   "source": "e54b29cd",
+   "status": "machine-translated"
+  },
+  "devices_input": {
+   "text": "Toetsenbord en aanwijzer: ze werken in het venster dat je gebruikt. Andere apps zien niet wat je typt.",
+   "source": "f59239b5",
+   "status": "machine-translated"
+  },
+  "devices_screen": {
+   "text": "Scherm: apps zien niet wat andere vensters laten zien.",
+   "source": "1e97be33",
+   "status": "machine-translated"
+  },
+  "devices_drive": {
+   "text": "Systeemschijf: hierop staan Baryon OS en je bestanden.",
+   "source": "a4024b8c",
+   "status": "machine-translated"
   },
   "no_results": {
    "text": "Geen instellingen gevonden.",

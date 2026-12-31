@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "89a4779446041e749cac47d7bb14b5b9d58ddd90",
+  "branch": "builder/desktop-documents",
+  "task": "Carry the names of the six documents that changed last from Files to the desktop, display-service side",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The display service can ask Files for six document names or to open one, takes an answer only for the present view, and clears the names at the lock, for a guest and unless the computer has exactly one account. Files does not answer yet and the desktop does not draw the names. Host suites of the display service, both protocols and the apps pass. The sign-in, window session and product boot runs pass in QEMU; the names themselves were shown on the host only. A reading by AI is no human audit. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}
