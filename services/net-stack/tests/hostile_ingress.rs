@@ -117,7 +117,7 @@ fn with_syn_sent(body: impl FnOnce(&mut Stack, nieuw_os_net_stack::Client, u32))
         mac: MAC,
         ipv4: IP,
         prefix_len: 24,
-        random_seed: 7,
+        random_seed: [7; 32],
     };
     let mut stack = Stack::new(config, &mut storage, &mut rx, &mut tx, 0).unwrap();
     let client = stack.add_client(&mut rxb, &mut txb).unwrap();
@@ -187,15 +187,16 @@ fn syn_ack_before_syn_transmission_is_ignored_without_panic() {
         mac: MAC,
         ipv4: IP,
         prefix_len: 24,
-        random_seed: 7,
+        random_seed: [7; 32],
     };
     let mut stack = Stack::new(config, &mut storage, &mut rx, &mut tx, 0).unwrap();
     let client = stack.add_client(&mut rxb, &mut txb).unwrap();
     stack.connect(client, PEER_IP, 8080, 40000, 300).unwrap();
     let _arp_request = drain(&mut stack, 0);
-    // No ARP reply: SYN and the later ACK stay unsent. ISN is the value
-    // smoltcp derives from random_seed 7 (asserted by the state check below).
-    let isn = 0x8824_eb91u32;
+    // No ARP reply: SYN and the later ACK stay unsent. The same seed gives the
+    // same ISN on a stack that does send it.
+    let mut isn = 0;
+    with_syn_sent(|_, _, sent| isn = sent);
     let peer_isn = 0x1000_0000u32;
     let syn_ack = tcp(peer_isn, isn.wrapping_add(1), SYN_ACK, &[]);
     stack.push_frame(&frame(MAC, IP, TCP, syn_ack)).unwrap();
@@ -259,7 +260,7 @@ fn syn_flood_case(extra_polls: usize, idle_first: bool, expected_after: usize) {
         mac: MAC,
         ipv4: IP,
         prefix_len: 24,
-        random_seed: 7,
+        random_seed: [7; 32],
     };
     let mut stack = Stack::new(config, &mut storage, &mut rx, &mut tx, 0).unwrap();
     stack.push_frame(&arp_request_from_peer()).unwrap();

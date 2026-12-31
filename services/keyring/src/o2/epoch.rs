@@ -1,11 +1,11 @@
-//! The epoch secret `E` in `O2SEAL02` (ADR item 1, EAO): XChaCha20-Poly1305
+//! The epoch secret `E` in `O2SEAL03` (ADR item 1, EAO): XChaCha20-Poly1305
 //! under `HKDF-SHA256(salt = enrolment salt, IKM = U, info =
 //! "baryon-o2-epoch-wrap-v1" ‖ account u64 LE)`. A rotation of `U` re-seals
 //! `E` under `U'` and keeps the EAO, so its name and the counter stay valid.
 //!
 //! Layout ([`SEALED_E_BYTES`]): nonce 24 ‖ ciphertext 32 ‖ tag 16. No AAD: the
 //! key is bound to the account by its HKDF info, and the set digest in
-//! `O2STATE02` covers the whole record.
+//! `O2STATE03` covers the whole record.
 
 use super::{hkdf, O2Error};
 use crate::{Drbg, KEY_BYTES, NONCE_BYTES, TAG_BYTES};

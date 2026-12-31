@@ -661,6 +661,8 @@ dependencies = [
  "boot-protocol",
  "elf-loader-core",
  "install-plan",
+ "kernel-core",
+ "keyring-core",
  "nieuw-os-tpm-crb",
  "r-efi",
  "tpm-session",

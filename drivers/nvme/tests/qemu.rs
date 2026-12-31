@@ -2,7 +2,7 @@
 //! ports, memory and registers through QEMU's qtest protocol. Only new, sparse disk
 //! images in the target directory are used.
 //!
-//! `cargo +1.100.0 test --locked -p nvme-driver --test qemu -- --ignored`; the program
+//! `cargo +1.101.0 test --locked -p nvme-driver --test qemu -- --ignored`; the program
 //! is `qemu-system-x86_64` or the value of `NVME_TEST_QEMU`.
 use nvme_driver::{
     Access, Completion, Device, Error, Operation, Page, WriteCache, DMA_PAGES, PAGE_BYTES,

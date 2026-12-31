@@ -56,7 +56,7 @@ fn aligned<T>(p: *const T) -> bool { !p.is_null() && p.is_aligned() }
                        CARGO_TARGET_DIR=str(work / "target"))
             for args in (["generate-lockfile"], ["test", "--locked", "--test", "pool"]):
                 result = subprocess.run(
-                    [cargo, "+1.100.0", *args, "--offline"], cwd=work, env=env,
+                    [cargo, "+1.101.0", *args, "--offline"], cwd=work, env=env,
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
                 self.assertEqual(result.returncode, 0, result.stdout)
             self.assertIn("test result: ok. 2 passed", result.stdout)

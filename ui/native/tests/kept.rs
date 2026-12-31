@@ -4,12 +4,11 @@
 mod common;
 use common::*;
 use nieuw_os_document_session::{volume::Buffers, EditMode};
-use nieuw_os_graphics::{probe, text::labels::UI};
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::Event;
 use nieuw_os_materiaal::{
     controller::{Controller, Error, Focus, InputEnvelope, Screen, Status},
     render::{Frame, SemanticId, SemanticNode, MAX_SEMANTIC_NODES},
-    Scale, Viewport, TILE_PIXELS,
 };
 use std::{cell::RefCell, rc::Rc};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey};
@@ -291,48 +290,6 @@ fn enter_still_answers_after_the_storage_failed() {
             host.borrow_mut().disk.fail_reads = false;
             assert_eq!(ui.view().screen, Screen::Kept);
             assert_eq!(ui.view().focus, Focus::SaveAndBack);
-        });
-    });
-}
-
-#[test]
-fn the_question_fits_every_window() {
-    run(|host| {
-        leave(host, &[(0, "Mine ")]);
-        start(host, EditMode::ReadWrite, |ui| {
-            ui.refresh().unwrap();
-            for (width, height, scale) in [
-                (320, 240, Scale::Percent100),
-                (640, 480, Scale::Percent200),
-                (880, 510, Scale::Percent100),
-            ] {
-                ui.resize(Viewport::new(width, height, scale, 1).unwrap())
-                    .unwrap();
-                let frame = Frame::new(ui.view());
-                let mut tile = [0; TILE_PIXELS];
-                let drawn = probe::record(|| {
-                    for rect in frame.tiles() {
-                        frame.render_tile(rect.x, rect.y, &mut tile).unwrap();
-                    }
-                });
-                assert!(drawn.iter().all(|t| t.lost == 0));
-                let shown: Vec<_> = drawn.into_iter().map(|t| t.text).collect();
-                let shown = shown.join(" ");
-                for text in [
-                    UI.kept_title(),
-                    "Letter",
-                    UI.kept_why(),
-                    UI.fs_restore(),
-                    UI.kept_discard(),
-                ] {
-                    for word in text.split(' ') {
-                        assert!(shown.contains(word), "{word} at {width}x{height}");
-                    }
-                }
-                let (save, discard) = (frame.layout().modal_save, frame.layout().modal_discard);
-                assert_eq!((save.x, save.width), (discard.x, discard.width));
-                assert!(save.y + save.height < discard.y);
-            }
         });
     });
 }

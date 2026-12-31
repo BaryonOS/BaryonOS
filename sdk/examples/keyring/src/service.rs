@@ -20,17 +20,18 @@ mod support;
 use keyring_core::{
     persistent::{KeyStateStore, StoreError, PERSISTENT_BLOB},
     wire::{self, Header, HeldSecret},
-    EntropySource, Service, State, Status,
+    EntropySource, Later, Service, State, Status, SECOND_ENTROPY,
 };
 use nieuw_os_sdk_runtime::{
-    native, supports_ipc_wait, EntropySource as EntropyHandle, Error, Handle, Outgoing,
-    ReceiveEndpoint, SendEndpoint, WaitCondition, IPC_WAIT_HORIZON_TICKS,
+    clock::MONOTONIC_HZ, native, supports_ipc_wait, EntropyOrigin, EntropySource as EntropyHandle,
+    EntropySources, Error, Handle, Outgoing, ReceiveEndpoint, SendEndpoint, WaitCondition,
+    IPC_WAIT_HORIZON_TICKS,
 };
 
 const POLL_LIMIT: usize = 200_000;
 /// Longer than one request of another holder may take, in 100 Hz ticks. Images
 /// without a clock count polls.
-const BUSY_TICKS: u64 = 256;
+const BUSY_TICKS: u64 = 400;
 
 // Evidence words read by the kernel (see kernel keyring.rs SERVICE_WORDS).
 const EV_STATE: u64 = 192;
@@ -289,8 +290,8 @@ fn tick() {
 struct Broker {
     source: EntropyHandle,
 }
-impl EntropySource for Broker {
-    fn read(&mut self, out: &mut [u8]) -> Result<(), Status> {
+impl Broker {
+    fn request(&mut self, origin: EntropyOrigin, out: &mut [u8]) -> Result<(), Status> {
         // The broker serializes requests across holders: EAGAIN means another
         // instance's request is in flight, not a failing source.
         let mut ticket = None;
@@ -302,7 +303,7 @@ impl EntropySource for Broker {
         {
             polls += 1;
             tick();
-            match native::entropy_request(self.source, out.len()) {
+            match native::entropy_request_from(self.source, origin, out.len()) {
                 Ok(value) => {
                     ticket = Some(value);
                     break;
@@ -310,12 +311,34 @@ impl EntropySource for Broker {
                 Err(error) if error.is_again() => {
                     let _ = native::yield_now();
                 }
-                Err(_) => return Err(Status::Entropy),
+                Err(error) => return Err(self.failed(error)),
             }
         }
-        let ticket = ticket.ok_or(Status::Entropy)?;
+        let ticket = ticket.ok_or_else(|| self.failed(Error::Kernel(-8)))?;
         // The kernel ends the request within its own time budget.
-        native::entropy_wait(self.source, ticket, out, usize::MAX).map_err(|_| Status::Entropy)
+        native::entropy_wait(self.source, ticket, out, usize::MAX)
+            .map_err(|error| self.failed(error))
+    }
+    fn failed(&self, error: Error) -> Status {
+        if native::seed_late(self.source, error) {
+            Status::NotReady
+        } else {
+            Status::Entropy
+        }
+    }
+    fn sources(&self) -> Result<EntropySources, Status> {
+        native::entropy_sources(self.source).map_err(|_| Status::Entropy)
+    }
+}
+impl EntropySource for Broker {
+    fn read(&mut self, out: &mut [u8]) -> Result<(), Status> {
+        self.request(self.sources()?.first(), out)
+    }
+    fn second(&mut self, out: &mut [u8; SECOND_ENTROPY]) -> Result<bool, Status> {
+        match self.sources()? {
+            EntropySources::Platform => Ok(false),
+            EntropySources::ProcessorAndTpm => self.request(EntropyOrigin::Tpm, out).map(|()| true),
+        }
     }
 }
 
@@ -777,13 +800,28 @@ pub extern "C" fn _start() -> ! {
 }
 
 /// Startup entropy and health tests decide READY or BLOCKED; a blocked service
-/// keeps answering STATUS and refuses every key operation.
+/// keeps answering STATUS and refuses every key operation. After a source that was late,
+/// `later` holds the next attempt.
 #[inline(never)]
-fn start(service: &mut Service, broker: &mut Broker) {
+fn start(service: &mut Service, broker: &mut Broker, later: &mut Later) {
     let _ = service.start(broker);
+    if service.is_late() {
+        let now = native::monotonic_ticks().ok();
+        if now.and_then(|now| later.plan(now, MONOTONIC_HZ)).is_none() {
+            service.give_up();
+        }
+    }
     evidence(service);
     if service.state() == State::Starting {
         startup_error(6);
+    }
+}
+
+/// The next attempt of a start that was late, when its time has come.
+fn start_again(service: &mut Service, broker: &mut Broker, later: &mut Later) {
+    if service.is_late() && native::monotonic_ticks().is_ok_and(|now| now >= later.at()) {
+        start(service, broker, later);
+        native::erase_stack();
     }
 }
 
@@ -816,20 +854,25 @@ fn main() -> ! {
     let mut admin = admin_ingress();
     let mut relay = relay(admin.as_ref(), support::word(120) != 0);
     let mut service = Service::new();
+    let mut later = Later::NEW;
     let opening = relay.as_ref().is_some_and(|relay| relay.opening.is_some());
     if let Some(ingress) = admin.as_mut().filter(|_| opening) {
-        start(&mut service, &mut broker);
+        start(&mut service, &mut broker, &mut later);
         native::erase_stack();
         // The kernel names the clients only after the opening, and word 160 last.
         while support::word(160) == 0 {
-            if poll_admin(&mut service, &mut broker, ingress, relay.as_mut()) {
+            start_again(&mut service, &mut broker, &mut later);
+            // The one opening waits in its queue for a start that is late.
+            let late = service.is_late();
+            if !late && poll_admin(&mut service, &mut broker, ingress, relay.as_mut()) {
                 native::erase_stack();
             }
             tick();
             let wake = native::monotonic_ticks().map(|now| now.saturating_add(OPENING_POLL_TICKS));
             let conditions = [WaitCondition::receive(ingress.receive)];
+            let conditions = &conditions[..usize::from(!late)];
             if wake
-                .and_then(|wake| native::ipc_wait(&conditions, wake))
+                .and_then(|wake| native::ipc_wait(conditions, wake))
                 .is_err()
             {
                 startup_error(7);
@@ -871,7 +914,7 @@ fn main() -> ! {
         startup_error(5);
     }
     if !opening {
-        start(&mut service, &mut broker);
+        start(&mut service, &mut broker, &mut later);
         native::erase_stack();
     }
     let (mut legacy_polls, mut legacy_poll_errors) = (0u64, 0u64);
@@ -883,6 +926,7 @@ fn main() -> ! {
         if support::word(960) == 1 {
             native::exit(0);
         }
+        start_again(&mut service, &mut broker, &mut later);
         // Relay: no domain receive without the secret.
         if relay.as_ref().is_some_and(|relay| relay.held.is_none()) {
             if let Some(ingress) = &mut admin {
@@ -954,6 +998,11 @@ fn main() -> ! {
                 .ok()
                 .and_then(|now| now.checked_add(IPC_WAIT_HORIZON_TICKS))
                 .unwrap_or_else(|| startup_error(7));
+            let deadline = if service.is_late() {
+                deadline.min(later.at())
+            } else {
+                deadline
+            };
             if native::ipc_wait(&conditions[..count], deadline).is_err() {
                 startup_error(7);
             }

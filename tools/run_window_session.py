@@ -341,7 +341,7 @@ def generate_switcher_fixture(directory: Path, image: bytes, scale: int) -> dict
     env = environment()
     env.update(CARGO_TARGET_DIR=str(private_path(TARGET / "window-switcher-fixture")),
                OS_SWITCHER_FIXTURE_DIRECTORY=str(directory), OS_SWITCHER_FIXTURE_SCALE=str(scale))
-    command = ["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+    command = ["cargo", "+1.101.0", "test", "--offline", "--locked", "--manifest-path",
                "sdk/examples/window-session/Cargo.toml", "--test", "switcher_native_fixture"]
     with (directory / "switcher-generator.log").open("xb") as log:
         result = subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
@@ -382,7 +382,7 @@ def generate_fixture(*, clipboard: bool = False, workspace: bool = False, scale:
     env["OS_WINDOW_SHELL_SCALE"] = str(scale)
     env["OS_WINDOW_SHELL_CLIPBOARD"] = "1" if clipboard else "0"
     width, height, body, calculator_body = profile_geometry(scale)
-    command = ["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+    command = ["cargo", "+1.101.0", "test", "--offline", "--locked", "--manifest-path",
                "ui/native/Cargo.toml", "--test",
                "library_native_fixture" if library or readonly else "window_native_fixture", "--",
                # One test per run: both library tests write into the same fixture directory.
@@ -392,11 +392,11 @@ def generate_fixture(*, clipboard: bool = False, workspace: bool = False, scale:
                "--nocapture"]
     commands = [command]
     if clipboard:
-        commands.append(["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+        commands.append(["cargo", "+1.101.0", "test", "--offline", "--locked", "--manifest-path",
                          "sdk/examples/calculator/Cargo.toml", "--test",
                          "clipboard_native_fixture", "--", "--nocapture"])
     if workspace:
-        commands.append(["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+        commands.append(["cargo", "+1.101.0", "test", "--offline", "--locked", "--manifest-path",
                          "sdk/examples/window-session/Cargo.toml", "--test",
                          "workspace_native_fixture", "--", "--nocapture"])
     with (directory / "generator.log").open("xb") as log:
@@ -1022,6 +1022,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     if xhci_session and (av or no_input):
         # Like many computers: every key and click must come through USB.
         command[command.index("-machine") + 1] += ",i8042=off"
+    if any("intremap=on" in item for item in command) and qemu_accel() == "kvm":
+        command[command.index("-machine") + 1] += ",kernel-irqchip=split"
     if tpm is not None:
         command += tpm_args(tpm, directory)
     if parent is not None and (parent["qemu_sha256"] != qemu_hash or parent["command"] != command):

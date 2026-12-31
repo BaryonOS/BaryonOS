@@ -1,3 +1,126 @@
+--- a/smoltcp-0.14.0/Cargo.toml
++++ b/smoltcp-0.14.0/Cargo.toml
+@@ -508,6 +508,14 @@
+ [dependencies.cfg-if]
+ version = "1.0.0"
+ 
++[dependencies.chacha20]
++version = "=0.10.2"
++features = [
++    "rng",
++    "zeroize",
++]
++default-features = false
++
+ [dependencies.defmt]
+ version = "1"
+ features = ["ip_in_core"]
+@@ -560,6 +568,7 @@
+ check-cfg = [
+     "cfg(fuzzing)",
+     "cfg(ci_forbid_unused)",
++    "cfg(chacha20_backend, values(\"soft\"))",
+ ]
+ 
+ [profile.release]
+--- a/smoltcp-0.14.0/src/iface/interface/mod.rs
++++ b/smoltcp-0.14.0/src/iface/interface/mod.rs
+@@ -162,11 +162,9 @@
+ pub struct Config {
+     /// Random seed.
+     ///
+-    /// It is strongly recommended that the random seed is different on each boot,
+-    /// to avoid problems with TCP port/sequence collisions.
+-    ///
+-    /// The seed doesn't have to be cryptographically secure.
+-    pub random_seed: u64,
++    /// Baryon OS: secret bytes from a cryptographic source, new for each interface.
++    /// TCP sequence numbers and source ports follow from it.
++    pub random_seed: [u8; 32],
+ 
+     /// Set the Hardware address the interface will use.
+     ///
+@@ -188,7 +186,7 @@
+ impl Config {
+     pub fn new(hardware_addr: HardwareAddress) -> Self {
+         Config {
+-            random_seed: 0,
++            random_seed: [0; 32],
+             hardware_addr,
+             #[cfg(feature = "medium-ieee802154")]
+             pan_id: None,
+@@ -224,7 +222,7 @@
+             )
+         }
+ 
+-        let mut rand = Rand::new(config.random_seed);
++        let mut rand = Rand::from_seed(config.random_seed);
+ 
+         #[cfg(feature = "medium-ieee802154")]
+         let mut sequence_no;
+@@ -859,6 +857,11 @@
+         self.caps.ip_mtu()
+     }
+ 
++    /// Baryon OS: the next number of the generator that also makes the sequence numbers.
++    pub fn random_u32(&mut self) -> u32 {
++        self.rand.rand_u32()
++    }
++
+     #[allow(unused)] // unused depending on which sockets are enabled, and in tests
+     pub(crate) fn rand(&mut self) -> &mut Rand {
+         &mut self.rand
+--- a/smoltcp-0.14.0/src/rand.rs
++++ b/smoltcp-0.14.0/src/rand.rs
+@@ -1,27 +1,35 @@
+ #![allow(unsafe_code)]
+ #![allow(unused)]
+ 
++use chacha20::ChaCha20Rng;
++use chacha20::rand_core::{Rng, SeedableRng};
++
++#[cfg(all(target_os = "none", not(chacha20_backend = "soft")))]
++compile_error!("Baryon OS processes require --cfg chacha20_backend=\"soft\"; no SIMD fallback");
++
++/// Baryon OS: a ChaCha20 stream in place of sPCG32, whose state follows from a
++/// few outputs. TCP sequence numbers are outputs that everyone on the path sees.
+ #[derive(Debug)]
+ pub(crate) struct Rand {
+-    state: u64,
++    stream: ChaCha20Rng,
+ }
+ 
+ impl Rand {
+-    pub(crate) const fn new(seed: u64) -> Self {
+-        Self { state: seed }
++    pub(crate) fn from_seed(seed: [u8; 32]) -> Self {
++        Self {
++            stream: ChaCha20Rng::from_seed(seed),
++        }
++    }
++
++    #[cfg(test)]
++    pub(crate) fn new(seed: u64) -> Self {
++        Self {
++            stream: ChaCha20Rng::seed_from_u64(seed),
++        }
+     }
+ 
+     pub(crate) fn rand_u32(&mut self) -> u32 {
+-        // sPCG32 from https://www.pcg-random.org/paper.html
+-        // see also https://nullprogram.com/blog/2017/09/21/
+-        const M: u64 = 0xbb2efcec3c39611d;
+-        const A: u64 = 0x7590ef39;
+-
+-        let s = self.state.wrapping_mul(M).wrapping_add(A);
+-        self.state = s;
+-
+-        let shift = 29 - (s >> 61);
+-        (s >> shift) as u32
++        self.stream.next_u32()
+     }
+ 
+     pub(crate) fn rand_u16(&mut self) -> u16 {
 --- a/smoltcp-0.14.0/src/socket/tcp.rs
 +++ b/smoltcp-0.14.0/src/socket/tcp.rs
 @@ -1602,6 +1602,11 @@

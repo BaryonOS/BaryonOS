@@ -21,7 +21,7 @@ fn configuration() -> Configuration {
             mac: [2, 0, 0, 0, 0, 7],
             ipv4: LOCAL,
             prefix_len: 24,
-            random_seed: 7,
+            random_seed: [7; 32],
         },
         destinations: [
             Destination {
@@ -318,7 +318,7 @@ fn two_ipc_owners_fill_real_tcp_buffers_recover_backpressure_and_close() {
         let mut config = IfaceConfig::new(HardwareAddress::Ethernet(EthernetAddress([
             2, 0, 0, 0, 0, 1,
         ])));
-        config.random_seed = 3;
+        config.random_seed = [3; 32];
         let mut peer = Interface::new(config, &mut dev, Instant::ZERO);
         peer.update_ip_addrs(|ips| {
             ips.push(IpCidr::new(Ipv4Address::new(192, 0, 2, 1).into(), 24))
@@ -518,7 +518,7 @@ fn two_ipc_owners_fill_real_tcp_buffers_recover_backpressure_and_close() {
 }
 
 #[test]
-fn one_owner_port_exhaustion_preserves_the_other_owners_budget() {
+fn more_connections_than_ports_leave_both_owners_a_port() {
     service!(s, configuration(), {
         for turn in 0..12768u64 {
             let opened = rpc(
@@ -555,7 +555,7 @@ fn one_owner_port_exhaustion_preserves_the_other_owners_budget() {
                 0
             )
             .status(),
-            Status::Exhausted
+            Status::Ok
         );
         let b = rpc(
             &mut s,
@@ -583,7 +583,7 @@ fn one_owner_port_exhaustion_preserves_the_other_owners_budget() {
             .argument,
             ConnectionState::Connecting as u32
         );
-        assert_eq!(s.counters().opened, 12769);
+        assert_eq!(s.counters().opened, 12770);
     });
 }
 
@@ -651,7 +651,7 @@ macro_rules! peer {
         let mut config = IfaceConfig::new(HardwareAddress::Ethernet(EthernetAddress([
             2, 0, 0, 0, 0, 1,
         ])));
-        config.random_seed = 3;
+        config.random_seed = [3; 32];
         let mut $peer = Interface::new(config, &mut $dev, Instant::ZERO);
         $peer.update_ip_addrs(|ips| {
             ips.push(IpCidr::new(Ipv4Address::new(192, 0, 2, 1).into(), 24))

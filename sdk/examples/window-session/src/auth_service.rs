@@ -74,6 +74,8 @@ pub enum StoreError {
     Pending,
     /// A load read nothing, or a save certainly stored nothing.
     Failed,
+    /// A newer version wrote the disk or a place. Only a load gives this.
+    Newer,
     /// The answer to a save was lost: only a load tells what is stored. Never while the
     /// disk can still carry the save out, because then there is no answer yet.
     Unknown,
@@ -119,18 +121,19 @@ pub trait Session {
     fn lock(&mut self, epoch: u64) -> bool;
 }
 
-pub trait Machine {
+/// The entropy source is that of the kernel. Without all the sources that it requires no
+/// account can be made and, without a random ticket, nobody signs in.
+pub trait Machine: keyring_core::EntropySource {
     /// Waits for a message, for at most one tick, and reads the clock and the epoch.
     fn wait(&mut self) -> Turn;
-    /// `false`: there is no random device. Then no account can be made and, without a
-    /// random ticket, nobody signs in.
-    fn entropy(&mut self, out: &mut [u8; 32]) -> bool;
     /// Of the running boot, so that first use can refuse before it shows a recovery key.
     /// The TPM decides: an enrolment reads PCR 13 itself.
     fn branch(&mut self) -> Option<Branch>;
     /// The recovery copy runs because no installed copy can start. Only for the page
     /// that says so: nothing is refused or permitted for it.
     fn recovery_copy(&mut self) -> bool;
+    /// The kernel is the recovery environment: only a recovery key and a new password.
+    fn recovery(&mut self) -> bool;
 }
 
 /// An unlock that init has not confirmed.
@@ -355,6 +358,8 @@ impl<T: Tpm, R, S: Screen, I: Session, M: Machine> Tpm for Watched<'_, T, R, S, 
 pub struct AuthService<R, S, I, M> {
     desk: Desk<R, S, I, M>,
     drbg: Option<Drbg>,
+    /// A source repeated itself. That is a fault, so it is not asked again before a restart.
+    stuck: bool,
     places: [Place; 2],
     /// A load that took too long can still be answered. That answer is too old.
     late: bool,
@@ -370,12 +375,17 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     pub fn new(hz: u64, records: R, screen: S, session: I, mut machine: M) -> Self {
         let trial = machine.branch() == Some(Branch::Open);
         let recovery_copy = machine.recovery_copy();
+        let service = Service::new(hz, 0, false)
+            .without_keys()
+            .in_update_trial(trial)
+            .in_recovery_copy(recovery_copy);
+        let service = match machine.recovery() {
+            true => service.for_recovery(),
+            false => service,
+        };
         Self {
             desk: Desk {
-                service: Service::new(hz, 0, false)
-                    .without_keys()
-                    .in_update_trial(trial)
-                    .in_recovery_copy(recovery_copy),
+                service,
                 records,
                 screen,
                 session,
@@ -390,6 +400,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 unsealed: false,
             },
             drbg: None,
+            stuck: false,
             places: [const { Place::EMPTY }; 2],
             late: false,
             unanswered: false,
@@ -406,11 +417,12 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         1 + u64::from(self.nothing())
     }
 
-    /// Resumes an initial pending read once a second. Only an open update trial
-    /// also asks the random device and TPM whether the release can sign in.
+    /// Resumes an initial pending read once a second. Only an open update trial and the
+    /// recovery environment also ask the random device and the TPM whether they can work.
     fn ask_ready(&mut self, tpm: &mut impl Tpm) {
         let now = self.desk.now();
-        let trial = self.desk.machine.branch() == Some(Branch::Open);
+        let recovery = self.desk.machine.recovery();
+        let trial = recovery || self.desk.machine.branch() == Some(Branch::Open);
         if (trial || self.desk.service.store() == Store::Reading)
             && self.ready.is_err_and(|again| now >= again)
         {
@@ -420,7 +432,11 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 self.load(false).is_ok()
             };
             let ready = trial && (self.drbg.is_some() || self.seed()) && read;
-            self.ready = match ready && protector::answers(tpm) {
+            let answers = match recovery {
+                true => protector::answers_in_recovery,
+                false => protector::answers,
+            };
+            self.ready = match ready && answers(tpm) {
                 true => Ok(()),
                 false => Err(self.desk.now().saturating_add(self.desk.hz)),
             };
@@ -444,15 +460,12 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             }) => {
                 self.desk.unsealed = false;
                 let missing = if !(self.drbg.is_some() || self.seed()) {
-                    Some(None)
-                } else if self
-                    .load_by(self.desk.now() + CHECK_SECS * self.desk.hz, true)
-                    .is_err()
-                {
-                    Some(Some(Cause::Disk))
+                    Some(Some(Cause::NoRandom))
                 } else {
-                    let damaged = current(&self.places).is_err();
-                    damaged.then_some(Some(Cause::Records))
+                    let until = self.desk.now() + CHECK_SECS * self.desk.hz;
+                    let read = self.load_by(until, true);
+                    let unread = read.is_err() || current(&self.places).is_err();
+                    unread.then(|| Some(self.fault(&read)))
                 };
                 if let Some(cause) = missing {
                     secret.wipe();
@@ -502,7 +515,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                                     .then_some(self.drbg.as_mut())
                                     .flatten()
                                     .map(RecoveryKey::generate)
-                                    .ok_or(None)
+                                    .ok_or(Some(Cause::NoRandom))
                             })
                     }
                 };
@@ -524,15 +537,13 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
 
     /// Mixes new entropy in. `false`: there is none.
     fn seed(&mut self) -> bool {
-        let mut raw = Zeroizing::new([0; 32]);
-        if !self.desk.machine.entropy(&mut raw) {
+        use keyring_core::HealthFailure::{Proportion, Repetition, SecondRepetition};
+        if self.stuck {
             return false;
         }
-        match &mut self.drbg {
-            Some(drbg) => drbg.reseed(&raw[..]),
-            empty => *empty = Some(Drbg::from_entropy(&raw[..])),
-        }
-        true
+        let seeded = keyring_core::seed(&mut self.desk.machine, &mut self.drbg);
+        self.stuck = matches!(seeded, Err(Repetition | Proportion | SecondRepetition));
+        seeded.is_ok()
     }
 
     /// Reads both places as they are now. With `withdraw` it ends as soon as nobody
@@ -648,11 +659,10 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         }
         if read.is_err() || !self.empty() {
             self.desk.service.set_store(self.unreadable(&read));
-            let damaged = read.is_ok();
-            return Err(Some(if damaged { Cause::Records } else { Cause::Disk }));
+            return Err(Some(self.fault(&read)));
         }
         if !self.seed() {
-            return Err(None);
+            return Err(Some(Cause::NoRandom));
         }
         let drbg = self.drbg.as_mut().ok_or(None)?;
         let mut random = || {
@@ -713,8 +723,22 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     /// Why the places just read are no list. Empty ones are: a save without an answer can
     /// still come, so the disk is to blame.
     fn unreadable(&self, read: &Result<(), StoreError>) -> Store {
-        let damaged = read.is_ok() && !self.empty();
-        Store::Unreadable(if damaged { Cause::Records } else { Cause::Disk })
+        Store::Unreadable(if read.is_ok() && self.empty() {
+            Cause::Disk
+        } else {
+            self.fault(read)
+        })
+    }
+
+    /// Why the places just read cannot be used. One place of a newer version is enough:
+    /// the other one can be old or damaged, and neither says what is stored now.
+    fn fault(&self, read: &Result<(), StoreError>) -> Cause {
+        match read {
+            Ok(()) if self.places.iter().any(newer) => Cause::Newer,
+            Ok(()) => Cause::Records,
+            Err(StoreError::Newer) => Cause::Newer,
+            Err(_) => Cause::Disk,
+        }
     }
 
     /// The disk just read has no account and gets none: an empty place proves nothing
@@ -722,6 +746,14 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
     fn nothing(&self) -> bool {
         self.empty() && !self.unanswered
     }
+}
+
+fn newer(place: &Place) -> bool {
+    let Presence::Present(length) = place.presence else {
+        return false;
+    };
+    let side = place.bytes.get(..length).map(side::unpack);
+    matches!(side, Some(Err(O2Error::Newer)))
 }
 
 /// What the screen can tell about a failure. The caller tells another one once the TPM has
@@ -732,6 +764,7 @@ fn cause(error: &Error) -> Option<Cause> {
         Error::Lockout => Some(Cause::TpmLockout),
         Error::NotApproved => Some(Cause::NotApproved),
         Error::TpmChanged | Error::Records(_) => Some(Cause::Records),
+        Error::Tpm(Fault::OtherStart) => Some(Cause::NotApproved),
         Error::Tpm(Fault::Absent) => Some(Cause::NoTpm),
         Error::Tpm(_) => Some(Cause::TpmSilent),
     }

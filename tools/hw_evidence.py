@@ -142,6 +142,11 @@ SIGNER_LINE = re.compile(r"(?P<principals>\S+)\s+(?:(?P<options>\S+)\s+)?"
 OPTION = re.compile(r'(cert-authority|namespaces="[^"]*"|valid-(?:after|before)="?[0-9]{8,14}Z?"?)(?:,|$)')
 HWINV_PCI = re.compile(r"HWINV:PCI:[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]:([0-9a-f]{4}):", re.IGNORECASE)
 HWINV_DMAR = re.compile(r"HWINV:ACPI:DMAR=(PRESENT|ABSENT):DRHD=(0|[1-9][0-9]?)")
+# What the firmware says about the TPM: its start method and the address of its control area. As short as a PCI line, so that it fits in a column of the screen.
+# The inventory JSON has no field for it, and sanitising drops the line.
+HWINV_TPM2 = re.compile(r"HWINV:ACPI:TPM2=(?:ABSENT|UNCLEAR|(?:0|[1-9][0-9]{0,9}):[0-9a-f]{16})")
+# Whether the kernel could refuse the interrupts of devices, or why not (#1857). Left out of the JSON in the same way.
+HWINV_INTERRUPTS = re.compile(r"HWINV:ACPI:INTERRUPTS=(?:CLOSABLE|NO_UNIT|FIRMWARE|HARDWARE|IN_USE|UNUSABLE)")
 # Lowercase hex exactly as in the inventory; any other line naming HWINV:PCI: is malformed.
 HWINV_PCI_LINE = re.compile(r"HWINV:PCI:([0-9a-f]{4}:[0-9a-f]{2}:[0-1][0-9a-f]\.[0-7]):([0-9a-f]{4}):([0-9a-f]{4}):"
                             r"([0-9a-f]{2}):([0-9a-f]{2}):([0-9a-f]{2}):([0-9a-f]{2})")

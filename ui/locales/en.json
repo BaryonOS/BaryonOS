@@ -221,6 +221,10 @@
    "text": "This disk already holds other data. Nothing changed.",
    "critical": true
   },
+  "fs_volume_newer": {
+   "text": "A newer version of Baryon OS wrote this disk. Nothing changed.",
+   "critical": true
+  },
   "fs_no_disk": {
    "text": "No disk found. Files cannot open or save documents.",
    "critical": true
@@ -362,6 +366,10 @@
   },
   "fs_foreign_device_compact": {
    "text": "Disk not empty. Nothing changed."
+  },
+  "fs_volume_newer_compact": {
+   "text": "Newer version. Nothing changed.",
+   "critical": true
   },
   "fs_no_disk_compact": {
    "text": "No disk found.",
@@ -1244,6 +1252,11 @@
    "context": "For this account; another account may still work",
    "critical": true
   },
+  "sign_in_newer": {
+   "text": "A newer version of Baryon OS wrote the sign-in data. Nothing changed.",
+   "context": "After the return to an older version; sign-in and first use are not possible",
+   "critical": true
+  },
   "setup_after_restart": {
    "text": "An update is being tried. Restart, then create your profile.",
    "context": "First use is refused for now",
@@ -1251,6 +1264,11 @@
   },
   "drive_silent": {
    "text": "The drive does not respond.",
+   "context": "Sign-in and first use are not possible",
+   "critical": true
+  },
+  "no_random": {
+   "text": "This computer gives no safe random numbers. Try again or restart.",
    "context": "Sign-in and first use are not possible",
    "critical": true
   },
@@ -1994,6 +2012,26 @@
   },
   "guest_warning": {
    "text": "VM preview · Screen controls do not secure an account",
+   "critical": true
+  },
+  "try_nothing_kept": {
+   "text": "Nothing is kept after you turn off",
+   "context": "Data loss: always in the bar at the top while the desktop runs from a USB drive to try it. Files are only in memory",
+   "critical": true
+  },
+  "try_saved": {
+   "text": "Kept until you turn off.",
+   "context": "After a save, in the desktop that runs from a USB drive to try it. The document is only in memory",
+   "critical": true
+  },
+  "try_place": {
+   "text": "Until you turn off",
+   "context": "Place of a document or of the storage in that desktop, where the installed system says On this device",
+   "critical": true
+  },
+  "try_nothing_kept_short": {
+   "text": "Nothing is kept",
+   "context": "As try_nothing_kept, on a narrow screen or with large text",
    "critical": true
   },
   "sign_in_warning": {

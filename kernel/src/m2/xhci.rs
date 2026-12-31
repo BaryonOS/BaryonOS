@@ -75,8 +75,12 @@ enum Error {
     Protected,
     /// Nothing tells how long a millisecond takes.
     Clock,
-    /// The kernel uses a disk that can be behind the same unit, which then stops the disk.
+    /// The kernel uses a disk that can be behind the same unit, and one of the two is behind
+    /// a bridge that is no reason to trust their numbers.
     Disk,
+    /// A port above the disk lost the check that USB relied on.
+    #[cfg_attr(not(feature = "nvme-disk"), allow(dead_code))]
+    Ports,
 }
 impl From<Refusal> for Error {
     fn from(refusal: Refusal) -> Self {
@@ -247,22 +251,15 @@ fn root_bridge(route: &Route) -> Option<[u8; 2]> {
         .map(|bridge| [bridge.device, bridge.function])
 }
 
-/// Whether an NVMe disk can be behind this unit. A disk behind a bridge counts as behind it.
-fn disk_needs(discovery: &Discovery, unit: &boot_protocol::acpi::DmarUnit) -> Result<bool, Error> {
-    let mut needs = false;
-    pci_core::inventory(&mut Pci, |found| {
-        let place = found.address;
-        needs |= (found.class, found.subclass) == (1, 8)
-            && (place.bus != 0 || discovery.may_share(unit, [place.device, place.function]));
-    })
-    .map_err(|_| Error::Pci)?;
-    Ok(needs)
-}
-
-/// Whether a unit can contain the controller at the end of this way. `disk`:
-/// the kernel uses an NVMe disk. The unit refuses every other device behind it, and the disk
-/// has no pages of its own there yet, so without this refusal the computer does not start.
-fn containment(discovery: &Discovery, disk: bool, route: &Route) -> Result<(), Error> {
+/// Whether a unit can contain the controller at the end of this way. `disk`: the NVMe disk that
+/// the kernel is about to use. The kernel uses one unit, and shares it on bus 0. A device behind
+/// a bridge can send the number of another one, so for such a disk more must
+/// hold: see `Discovery::shares_with_disk`. Otherwise the disk comes first and USB stays off.
+fn containment(
+    discovery: &Discovery,
+    disk: Option<iommu::Place>,
+    route: &Route,
+) -> Result<(), Error> {
     let address = route.function();
     let unit = match root_bridge(route) {
         // The kernel uses an AMD unit for bus 0 only.
@@ -274,22 +271,70 @@ fn containment(discovery: &Discovery, disk: bool, route: &Route) -> Result<(), E
                 .is_some()
             {
                 // The only unit, so the disk is behind it too.
-                if disk {
-                    return Err(Error::Disk);
-                }
-                return Ok(());
+                return match disk {
+                    Some(disk) if disk.bridged => Err(Error::Disk),
+                    _ => Ok(()),
+                };
             }
             discovery.intel_unit(address.device, address.function)?
         }
     };
-    if disk && disk_needs(discovery, unit)? {
-        return Err(Error::Disk);
+    if let Some(disk) = disk {
+        let behind = disk.bridged.then(|| behind_ports(route));
+        if root_bridge(route).is_some() || !discovery.shares_with_disk(unit, disk.root, behind) {
+            return Err(Error::Disk);
+        }
     }
     #[cfg(feature = "framebuffer")]
     if picture_needs(discovery, unit)? {
         return Err(Error::Picture);
     }
     Ok(())
+}
+
+/// What decides whether the controller can share the unit of a disk behind ports.
+#[cfg(feature = "nvme-disk")]
+fn behind_ports(route: &Route) -> boot_protocol::dmar::BehindPorts {
+    #[cfg(not(feature = "native-nvme-probe"))]
+    let pci = &mut Pci;
+    #[cfg(feature = "native-nvme-probe")]
+    let pci = &mut Emulated;
+    let processor = core::arch::x86_64::__cpuid(0);
+    boot_protocol::dmar::BehindPorts {
+        processor: [processor.ebx, processor.edx, processor.ecx],
+        ports_check: super::ports::checked(),
+        usb_built_in: route.built_in_usb(pci) == Ok(true),
+    }
+}
+/// Without an NVMe disk of the kernel nothing asks the ports.
+#[cfg(not(feature = "nvme-disk"))]
+fn behind_ports(_: &Route) -> boot_protocol::dmar::BehindPorts {
+    boot_protocol::dmar::BehindPorts {
+        processor: [0; 3],
+        ports_check: false,
+        usb_built_in: false,
+    }
+}
+
+/// The trial of the disk alone: QEMU has no USB controller of Intel, so the maker of this one
+/// counts as Intel. `main.rs` refuses to build the trial together with a product.
+#[cfg(feature = "native-nvme-probe")]
+struct Emulated;
+#[cfg(feature = "native-nvme-probe")]
+impl PciConfigAccess for Emulated {
+    fn read_u32(&mut self, address: PciAddress, offset: u8) -> Result<u32, ConfigError> {
+        let value = Pci.read_u32(address, offset)?;
+        Ok(match (offset, value) {
+            (0, 0x000d_1b36) => 0x000d_8086,
+            _ => value,
+        })
+    }
+    fn write_u32(&mut self, _: PciAddress, _: u8, _: u32) -> Result<(), ConfigError> {
+        Err(ConfigError::InvalidOffset)
+    }
+    fn write_u16(&mut self, _: PciAddress, _: u8, _: u16) -> Result<(), ConfigError> {
+        Err(ConfigError::InvalidOffset)
+    }
 }
 
 /// Whether the picture can come from memory through this unit, which then stops it. A card
@@ -478,17 +523,21 @@ impl Live {
     /// The last step, also when the controller does not answer. The pages stay reserved.
     fn close(&mut self) {
         let _ = self.route.set_bus_mastering(&mut Pci, false);
-        let _ = self.domain.deny_all();
+        let _ = self.domain.deny();
         self.state = State::Off;
         serial::write(b"USB:OFF\n");
     }
     fn step(&mut self, now: u64) -> Result<bool, Error> {
         if self.state == State::Reset && self.controller.prepared() {
-            if !self.domain.translation_enabled() {
-                return Err(Error::Isolation);
-            }
             if self.route.unchanged(&mut Pci) != Ok(true) {
                 return Err(Error::Bridge);
+            }
+            #[cfg(feature = "nvme-disk")]
+            if !super::ports::hold(None, &mut Pci) {
+                return Err(Error::Ports);
+            }
+            if self.domain.allow().is_err() || !self.domain.translation_enabled() {
+                return Err(Error::Isolation);
             }
             self.route
                 .set_bus_mastering(&mut Pci, true)
@@ -529,7 +578,12 @@ pub(super) fn tick(now: u64) {
     let Some(live) = live() else { return };
     match live.state {
         State::Reset | State::Run => {
+            #[cfg(feature = "nvme-disk")]
+            let lost = super::ports::lost();
+            #[cfg(not(feature = "nvme-disk"))]
+            let lost = false;
             let result = match live.domain.fault() {
+                _ if lost => Err(Error::Ports),
                 Ok(None) => {
                     (0..STEPS).try_fold(
                         true,
@@ -555,13 +609,20 @@ pub(super) fn tick(now: u64) {
         State::Off => {}
     }
 }
+/// For the trial of the disk: a page that only USB may read and write, by its number.
+#[cfg(feature = "native-nvme-probe")]
+pub(super) fn own_page() -> Option<u64> {
+    let live = live()?;
+    let pages = (0..).map_while(|page| live.domain.iova(1, page).ok());
+    pages.last()
+}
 /// The next change of input.
-#[cfg(feature = "usb-input")]
+#[cfg(all(feature = "usb-input", not(feature = "native-nvme-probe")))]
 pub(super) fn next() -> Option<[u8; 4]> {
     live()?.queue.pop()
 }
 /// Another program reads the input from now on: it gets nothing that was for the last one.
-#[cfg(feature = "usb-input")]
+#[cfg(all(feature = "usb-input", not(feature = "native-nvme-probe")))]
 pub(super) fn forget() {
     if let Some(live) = live() {
         live.queue.lose();
@@ -607,7 +668,7 @@ pub(super) fn off() -> Option<u8> {
     Some(SUPPORT.load(Ordering::Relaxed)).filter(|code| *code != NOT_SAID)
 }
 /// Before the computer turns off or restarts.
-#[cfg(feature = "usb-input")]
+#[cfg(all(feature = "usb-input", not(feature = "native-nvme-probe")))]
 pub(super) fn quiet() {
     if let Some(live) = live() {
         let _ = live.route.set_bus_mastering(&mut Pci, false);
@@ -620,7 +681,7 @@ pub(super) fn quiet() {
 fn start(
     discovery: &Discovery,
     last_bus: u8,
-    disk: bool,
+    disk: Option<iommu::Place>,
     map: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
@@ -650,7 +711,7 @@ fn start(
 fn prepare(
     discovery: &Discovery,
     last_bus: u8,
-    disk: bool,
+    disk: Option<iommu::Place>,
     map: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
@@ -763,6 +824,10 @@ fn prepare(
     ];
     // SAFETY: STARTED admits this once, before M3; the slot is never written or moved again.
     let lease = unsafe { (*ptr::addr_of_mut!(LEASE)).write(lease) };
+    #[cfg(feature = "nvme-disk")]
+    if disk.is_some_and(|disk| disk.bridged) && !super::ports::rely(&mut Pci) {
+        return Err(Error::Disk);
+    }
     let domain = iommu::establish(
         discovery,
         frames,
@@ -814,7 +879,7 @@ fn prepare(
 #[cfg(feature = "usb-input")]
 pub(super) fn start_session(
     discovery: &Discovery,
-    disk: bool,
+    disk: Option<iommu::Place>,
     map: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut paging::Paging,
@@ -830,13 +895,9 @@ pub(super) fn start_session(
     ) {
         Ok(()) => serial::write(b"USB:STARTED\n"),
         Err(error) => {
-            use boot_protocol::acpi::Availability;
             serial::hex(b"USB:UNAVAILABLE:", error as u64);
-            // A damaged IVRS still has an entry in the ACPI root.
-            let missing =
-                discovery.availability == Availability::MissingDmar && !discovery.has_ivrs;
             support(match error {
-                Error::Table if missing => 1,
+                Error::Table if iommu::absent(discovery) => 1,
                 Error::Table
                 | Error::Width
                 | Error::Structure
@@ -974,7 +1035,7 @@ mod probe {
                         .expect("BAR");
                 }
             }
-            let result = prepare(discovery, LAST_BUS, false, map, frames, paging, None);
+            let result = prepare(discovery, LAST_BUS, None, map, frames, paging, None);
             // A bridge that is not used comes first, and one that is used can stop the last.
             let bridge = controllers.iter().flatten().any(|address| address.bus != 0);
             assert!(
@@ -1029,7 +1090,7 @@ mod probe {
         assert_eq!(controllers, if neighbour.is_some() { 2 } else { 1 });
         #[cfg(not(feature = "test-xhci-no-dmar"))]
         registers_elsewhere(discovery, map, frames, paging);
-        let started = start(discovery, LAST_BUS, false, map, frames, paging, refused);
+        let started = start(discovery, LAST_BUS, None, map, frames, paging, refused);
         assert_eq!(controllers_on(false), 0, "bus mastering after the start");
         if cfg!(feature = "test-xhci-no-dmar") {
             assert_eq!(started, Err(Error::Table), "DMA without containment");

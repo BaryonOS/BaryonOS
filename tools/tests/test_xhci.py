@@ -47,7 +47,7 @@ class XhciOracleTests(unittest.TestCase):
                 evaluate("fault", transcript("fault").replace(missing + "\n", ""), 33, False)
 
     def test_each_case_shows_its_own_depth_of_the_tables(self):
-        for change in ({"0003": "0004"}, {LEVELS["fault"][0] + "\n": ""}):
+        for change in ({"0003": "0004"}, {LEVELS["fault"][0] + "\n": ""}, {LEVELS["fault"][1] + "\n": ""}, {"CLOSED": "OPEN"}):
             (old, new), = change.items()
             with self.assertRaises(ValueError):
                 evaluate("fault", transcript("fault").replace(old, new), 33, False)

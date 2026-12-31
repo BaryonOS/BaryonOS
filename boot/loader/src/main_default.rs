@@ -23,6 +23,8 @@ mod graphics;
 mod inventory_screen;
 mod memory;
 #[cfg(feature = "product-boot-test")]
+mod random;
+#[cfg(feature = "product-boot-test")]
 mod screen;
 mod serial;
 mod session;
@@ -727,7 +729,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
             use boot_protocol::boot_disk::VOLUME_ID_OFFSET;
             let mut id = [0; 16];
             // A failed firmware call may have filled only part of the buffer.
-            if tpm_probe::random(&fw, &mut id).is_ok() {
+            if random::identifier(&fw, &mut id).is_ok() {
                 // SAFETY: The protocol bounds these 16 bytes in our retained page,
                 // after the medium record. The kernel has not received it yet.
                 unsafe {

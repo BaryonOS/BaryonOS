@@ -615,14 +615,21 @@ pub const fn address(slot: u64, index: u64) -> u64 {
 /// At their older place both copies had sectors in one 4096-byte block of the disk, and a
 /// drive may rewrite such a block as a whole.
 const COPY_ONE: u64 = 512;
+/// Blocks, counted from `DATA_START`, that no v7 volume uses: reserved for the system
+/// records of accounts (#1765). They may hold anything, so write them before reading them.
+pub const RESERVED_BLOCKS: [core::ops::Range<u64>; 2] = [480..512, 517..META_FIRST];
 /// The volume begins at this sector of a partition, which begins on a whole MiB.
 const VOLUME_FIRST: u64 = 4;
 const _: () = {
     assert!((VOLUME_FIRST + address_v7(1, 0)).is_multiple_of(CHUNK_SECTORS));
     assert!((VOLUME_FIRST + address_v7(0, TABLE_SECTORS)).is_multiple_of(CHUNK_SECTORS));
     assert!(EXTENSION_SECTORS.is_multiple_of(CHUNK_SECTORS));
-    assert!(address_v7(1, 0) >= VOLUME_SECTORS_V5);
-    assert!(address_v7(1, TABLE_SECTORS - 1) < DATA_START + META_FIRST * CHUNK_SECTORS);
+    // The reserved blocks are exactly what the table and the first page leave.
+    let [before, after] = RESERVED_BLOCKS;
+    assert!(DATA_START + before.start * CHUNK_SECTORS == VOLUME_SECTORS_V5);
+    assert!(DATA_START + before.end * CHUNK_SECTORS == address_v7(1, 0));
+    assert!(after.start == before.end + TABLE_SECTORS.div_ceil(CHUNK_SECTORS));
+    assert!(after.end == 896);
 };
 
 /// `address` of a v7 table. Copy 0 stays where every version looks for it.

@@ -78,10 +78,10 @@ class ToolchainPaths(unittest.TestCase):
             self.assertEqual(build_users.path_remaps(env), defaults)
             query.reset_mock()
             source.mkdir(parents=True)
-            query.side_effect = [f"{sysroot}\n", f"rustc 1.100.0\ncommit-hash: {commit}\n"]
+            query.side_effect = [f"{sysroot}\n", f"rustc 1.101.0\ncommit-hash: {commit}\n"]
             flags = build_users.path_remaps(env)
             self.assertEqual([call.args[0] for call in query.call_args_list],
-                             [["rustc", "+1.100.0", "--print", "sysroot"], ["rustc", "+1.100.0", "-vV"]])
+                             [["rustc", "+1.101.0", "--print", "sysroot"], ["rustc", "+1.101.0", "-vV"]])
             for call in query.call_args_list:
                 self.assertIs(call.kwargs["text"], True)
             self.assertEqual(flags, [*defaults[:-1], f"--remap-path-prefix={source}=/rustc/{commit}", defaults[-1]])
@@ -98,7 +98,7 @@ class ToolchainPaths(unittest.TestCase):
             build_users.path_remaps(env)
             self.assertEqual(query.call_args.args[0], [env["RUSTC"], "--print", "sysroot"])
             build_users.path_remaps(env, cargo=False)
-            self.assertEqual(query.call_args.args[0], ["rustc", "+1.100.0", "--print", "sysroot"])
+            self.assertEqual(query.call_args.args[0], ["rustc", "+1.101.0", "--print", "sysroot"])
 
     def test_native_remaps_include_default_and_configured_toolchain_roots(self):
         import build_users

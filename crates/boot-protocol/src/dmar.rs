@@ -117,8 +117,10 @@ pub struct Structures {
     /// Devices with special demands on the translation: SATC and SIDP.
     special: Named,
     unknown: bool,
+    /// The firmware says that the kernel may use interrupt remapping (8.1).
+    pub interrupts: bool,
     /// `Discovery::place_units` found nothing else where the registers of the units are.
-    pub(crate) placed: bool,
+    pub placed: bool,
 }
 
 impl Structures {
@@ -126,6 +128,7 @@ impl Structures {
         reserved: Named::NONE,
         special: Named::NONE,
         unknown: false,
+        interrupts: false,
         placed: false,
     };
 }
@@ -142,6 +145,8 @@ pub struct Abilities {
     pub fault_count: u16,
     /// The firmware can have ranges of memory that no device reaches, whatever the tables say.
     pub protected_ranges: bool,
+    /// It has a table for interrupts, and the queue that such a table needs.
+    pub remaps_interrupts: bool,
 }
 
 /// Why the kernel does not use a unit.
@@ -161,6 +166,7 @@ impl Abilities {
         const POINTERS: u32 = 1 << 30 | 1 << 24;
         const DRAINS: u64 = 1 << 54 | 1 << 55;
         const WRITE_BUFFER: u64 = 1 << 4;
+        const REMAPS: u64 = 1 << 1 | 1 << 3;
         if version == u32::MAX || cap == u64::MAX || ecap == u64::MAX || status == u32::MAX {
             return Err(Unfit::Hardware);
         }
@@ -175,6 +181,7 @@ impl Abilities {
             faults: (cap >> 24 & 0x3ff) * 16,
             fault_count: (cap >> 40 & 0xff) as u16 + 1,
             protected_ranges: cap & (1 << 5 | 1 << 6) != 0,
+            remaps_interrupts: ecap & REMAPS == REMAPS,
         };
         let faults_end = found.faults + u64::from(found.fault_count) * 16;
         if !(1..=5).contains(&(version >> 4 & 15))
@@ -195,6 +202,19 @@ impl Abilities {
         }
         Ok(found)
     }
+}
+
+/// What the kernel found about a disk behind ports and the USB controller that wants to share
+/// its unit. The project owner accepts the word of a controller that is built into an Intel
+/// computer about its own number, and of no other (issue 667).
+#[derive(Clone, Copy, Debug)]
+pub struct BehindPorts {
+    /// The name that the processor gives itself, in the order EBX, EDX, ECX of CPUID leaf 0.
+    pub processor: [u32; 3],
+    /// Every port above the disk checks the numbers in requests.
+    pub ports_check: bool,
+    /// `pci_core::route::Route::built_in_usb` says yes.
+    pub usb_built_in: bool,
 }
 
 impl Discovery {
@@ -317,6 +337,25 @@ impl Discovery {
         Ok(unit)
     }
 
+    /// Whether the USB controller on bus 0 behind `unit` can share it with the disk at this
+    /// place of bus 0. `behind`: that place is a bridge, and the disk is behind it. Doubt is a no.
+    pub fn shares_with_disk(
+        &self,
+        unit: &DmarUnit,
+        root: [u8; 2],
+        behind: Option<BehindPorts>,
+    ) -> bool {
+        const INTEL: [u32; 3] = [0x756e_6547, 0x4965_6e69, 0x6c65_746e];
+        let other = match behind {
+            None => self.intel_unit(root[0], root[1]),
+            Some(found) if found.processor == INTEL && found.ports_check && found.usb_built_in => {
+                self.intel_unit_behind(root)
+            }
+            Some(_) => return false,
+        };
+        other.is_ok_and(|other| other.register_base == unit.register_base)
+    }
+
     /// Whether the requests of this function of bus 0 can go to `unit`. Doubt is a yes.
     pub fn may_share(&self, unit: &DmarUnit, function: [u8; 2]) -> bool {
         self.owner(function)
@@ -349,6 +388,7 @@ pub(crate) fn parse(table: &[u8], result: &mut Discovery) -> Result<(), Error> {
         return Err(Error::Dmar);
     }
     result.dmar_host_address_width = table[36] + 1;
+    result.dmar_structures.interrupts = table[37] & 1 != 0;
     let mut offset = 48;
     while offset < table.len() {
         let kind = read_u16(table, offset)?;
@@ -468,8 +508,13 @@ mod tests {
             faults: 0x220,
             fault_count: 1,
             protected_ranges: false,
+            remaps_interrupts: false,
         };
         assert_eq!(unit(cap, 0), Ok(expected));
+        for (more, remaps) in [(1 << 1, false), (1 << 3, false), (1 << 1 | 1 << 3, true)] {
+            let found = Abilities::new(0x10, cap, ecap | more, 0, 0x1000).unwrap();
+            assert_eq!(found.remaps_interrupts, remaps, "{more:x}");
+        }
         assert_eq!(unit(cap, 1 << 30 | 1 << 24), Ok(expected));
         let four = unit(cap ^ (1 << 9 | 1 << 10) | 1 << 5, 0).unwrap();
         assert_eq!((four.levels, four.protected_ranges), (4, true));
@@ -492,8 +537,8 @@ mod tests {
             Abilities::new(0, cap, ecap, 0, 0x1000),
             Err(Unfit::Hardware)
         );
-        // Translation, a log, queued invalidation or interrupt remapping is on.
-        for bit in [31, 28, 26, 25] {
+        // Translation, a log, queued invalidation, interrupt remapping or the old form is on.
+        for bit in [31, 28, 26, 25, 23] {
             assert_eq!(unit(cap, 1 << bit), Err(Unfit::InUse));
         }
     }
@@ -835,6 +880,68 @@ mod tests {
         found.mcfg_count = 1;
         place(&mut found, &[]);
         assert_eq!(usb(&found), Err(Refusal::Registers));
+    }
+
+    #[test]
+    fn a_controller_and_a_disk_on_bus_0_must_have_the_same_unit() {
+        assert!(shares(&[unit(SECOND, true, &[])], DISK, None));
+        for own in [USB, DISK] {
+            let two = [
+                unit(FIRST, false, &[scope(1, 0, &[own])]),
+                unit(SECOND, true, &[]),
+            ];
+            assert!(!shares(&two, DISK, None), "{own:x?}");
+        }
+    }
+
+    fn shares(structures: &[Vec<u8>], root: [u8; 2], behind: Option<BehindPorts>) -> bool {
+        let found = discovery(39, structures);
+        let unit = *found.intel_unit(USB[0], USB[1]).unwrap();
+        let mut amd = found;
+        amd.has_ivrs = true;
+        assert!(!amd.shares_with_disk(&unit, root, behind));
+        found.shares_with_disk(&unit, root, behind)
+    }
+
+    #[test]
+    fn beside_a_disk_behind_ports_each_condition_is_needed() {
+        let name = |name: &[u8; 12]| {
+            [0, 4, 8].map(|at| u32::from_le_bytes(name[at..at + 4].try_into().unwrap()))
+        };
+        let good = BehindPorts {
+            processor: name(b"GenuineIntel"),
+            ports_check: true,
+            usb_built_in: true,
+        };
+        let all = || unit(SECOND, true, &[]);
+        assert!(shares(&[all()], PORT, Some(good)));
+        for change in [
+            |found: &mut BehindPorts| found.ports_check = false,
+            |found: &mut BehindPorts| found.usb_built_in = false,
+            |found: &mut BehindPorts| found.processor.swap(1, 2),
+            |found: &mut BehindPorts| found.processor = [0; 3],
+        ] {
+            let mut bad = good;
+            change(&mut bad);
+            assert!(!shares(&[all()], PORT, Some(bad)), "{bad:x?}");
+        }
+        for other in [b"AuthenticAMD", b"GenuineIotel"] {
+            let processor = name(other);
+            assert!(!shares(
+                &[all()],
+                PORT,
+                Some(BehindPorts { processor, ..good })
+            ));
+        }
+        // USB or the port has a unit of its own, or a device behind the port wants more.
+        for more in [
+            unit(FIRST, false, &[scope(1, 0, &[USB])]),
+            unit(FIRST, false, &[scope(2, 0, &[PORT])]),
+        ] {
+            assert!(!shares(&[more, all()], PORT, Some(good)));
+        }
+        let wants = special(5, &[scope(2, 0, &[PORT])]);
+        assert!(!shares(&[all(), wants], PORT, Some(good)));
     }
 
     #[test]

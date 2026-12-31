@@ -263,6 +263,10 @@ pub enum EnrolFailure {
     ChipLocked,
     /// The drive with the sign-in data does not answer.
     DriveUnavailable,
+    /// The computer gives no safe random numbers.
+    RandomUnavailable,
+    /// A newer version wrote the sign-in data or its drive.
+    Newer,
 }
 /// Why the accounts could not be read, for [`Shell::accounts_unknown`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -272,6 +276,8 @@ pub enum Unread {
     Drive,
     /// The stored data is damaged, or not of this computer.
     Damaged,
+    /// A newer version wrote the data or its drive.
+    Newer,
 }
 /// What the enrolment service answers, for [`Shell::enrolment_reply`].
 pub enum EnrolReply<'a> {
@@ -1246,10 +1252,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn set_settings_notice(&mut self, text: &str) -> bool {
         // The lockout countdown owns the notice while it runs, and the user must be able
         // to read that a change may be lost before the session stops. Before a sign-in
-        // the notice is the only answer to a stop.
+        // the notice is the only answer to a stop. It also says why there is no list of
+        // accounts: the settings are on the same drive and fail for the same reason.
         if !self.countdown
             && self.notice.as_str() != UI.storage_unconfirmed()
             && !(self.entry_page() && self.stop_notice())
+            && !(self.page == Page::Users && self.listing == Listing::Unread)
             && self.notice.as_str() != text
         {
             self.notice.set(text);
@@ -1804,6 +1812,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(crate) fn ended(&self) -> bool {
         self.page == Page::Auth
             && (self.flow.phase() == Phase::Unavailable || self.broker.recovery_copy())
+    }
+    /// How much closer the buttons are to the long text of the recovery copy when it is
+    /// large: most languages need one line more than English, with a notice below.
+    fn recovery_copy_up(&self) -> u32 {
+        u32::from(self.broker.recovery_copy() && self.text_percent() > 100) * 44
     }
     /// In a start of the recovery copy one page takes the place of all others, so that
     /// nobody types a password that cannot work. Returns whether it came now.
@@ -2423,6 +2436,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     | AuthFailure::HardwareUnavailable
                     | AuthFailure::ChipLocked
                     | AuthFailure::DriveUnavailable
+                    | AuthFailure::RandomUnavailable
             )
         ) && self.page == Page::Auth
         {
@@ -2441,7 +2455,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             FlowError::Auth(AuthFailure::ChipLocked) => UI.sign_in_chip_locked(),
             FlowError::Auth(AuthFailure::StartChanged) => UI.sign_in_start_changed(),
             FlowError::Auth(AuthFailure::RecordsDamaged) => UI.sign_in_damaged(),
+            FlowError::Auth(AuthFailure::RecordsNewer) => UI.sign_in_newer(),
             FlowError::Auth(AuthFailure::DriveUnavailable) => UI.drive_silent(),
+            FlowError::Auth(AuthFailure::RandomUnavailable) => UI.no_random(),
             // A flow that ended accepts no new attempt, so it must not ask for one.
             FlowError::Auth(AuthFailure::ServiceFailure | AuthFailure::InvalidReply)
                 if self.flow.phase() != Phase::Unavailable =>
@@ -2729,6 +2745,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             // A save without an answer can still land: the list that is read now decides.
             _ if saving && self.listing != Listing::Read => UI.setup_unknown(),
             EnrolFailure::DriveUnavailable => UI.drive_silent(),
+            EnrolFailure::RandomUnavailable => UI.no_random(),
+            EnrolFailure::Newer => UI.sign_in_newer(),
             EnrolFailure::Rejected | EnrolFailure::Group(_) => UI.setup_failed(),
         });
         true
@@ -2788,6 +2806,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 Unread::Unknown => UI.accounts_unread(),
                 Unread::Drive => UI.drive_silent(),
                 Unread::Damaged => UI.sign_in_damaged(),
+                Unread::Newer => UI.sign_in_newer(),
             });
         }
         changed
@@ -2997,7 +3016,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let panel_height = match self.page {
                     Page::Users => self.users_back_y() as u32 + 72,
                     // The long text leaves less room for a notice below the buttons.
-                    Page::Auth if self.broker.recovery_copy() => 304,
+                    Page::Auth if self.broker.recovery_copy() => 304 - self.recovery_copy_up(),
                     Page::Auth if self.ended() => 376,
                     Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => 304,
                     Page::Auth if self.sign_in_form() => 376,
@@ -3366,8 +3385,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Auth => {
                 if self.ended() {
                     // Between the places of the field and of its button.
-                    add(0, 152, ui.restart(), Icon::Refresh, 13);
-                    add(1, 208, ui.shutdown(), Icon::Power, 12);
+                    let up = self.recovery_copy_up() as i32;
+                    add(0, 152 - up, ui.restart(), Icon::Refresh, 13);
+                    add(1, 208 - up, ui.shutdown(), Icon::Power, 12);
                 } else if self.flow.selected_account() == Some(Account::VmGuest) {
                     add(0, 168, ui.open_guest(), Icon::ChevronRight, 5);
                     add(1, 232, ui.switch_user(), Icon::User, 1);
@@ -3808,13 +3828,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 out[at] = Some((label, icon, action));
                 at += 1;
             }
-            // Search opens the matching page. Only Settings can apply a change.
+            // Search opens the page of a setting. Only Settings can apply a change.
+            let view = self.settings_view();
             for (row, target) in out[at..]
                 .iter_mut()
-                .zip(settings::navigation_targets(self.query()))
+                .zip(settings::search_targets(self.query()))
             {
                 *row = Some((
-                    target.label(self.settings.theme(), self.reduced_motion, self.pointer),
+                    self.settings.label(target, view),
                     target.icon(),
                     target.action(),
                 ));
@@ -4068,6 +4089,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ => None,
         };
         if self.page == Page::Search {
+            if let Some(page) = settings::page_of(target) {
+                self.open(Page::Settings);
+                self.settings.select(page);
+                self.settings.show_start();
+                self.clear_query();
+                self.focus = self
+                    .settings
+                    .control_focus(target, self.settings_view())
+                    .unwrap_or_else(|| settings::category_focus(page));
+                return Command::None;
+            }
             if !target.is_navigation() {
                 return Command::None;
             }
@@ -5190,6 +5222,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             && self.password_label_y(self.panel(width, height, scale), scale) < 44 * s
         {
             UI.password()
+        } else if TRY {
+            // The notices start at 300.
+            try_text(|text| bold.measure(text) <= 268 * scale)
         } else {
             UI.product()
         };
@@ -5672,7 +5707,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             if control.action == 34 {
                 continue;
             }
-            if self.page == Page::Users {
+            if self.page == Page::Users || self.page == Page::Search && i > 0 {
+                let available = if self.selected_result(i) {
+                    // Beside the hint for Enter.
+                    available.saturating_sub(small.measure(UI.enter_key()) + 34 * scale)
+                } else {
+                    available
+                };
                 entry_label(c, text_x, text_y, control.label, body, pal.text, available);
                 continue;
             }
@@ -6157,7 +6198,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Where a person really signs in, the line names what that does not do yet.
     fn footer_text(&self) -> &'static str {
-        if self.broker.guest_allowed() {
+        if TRY {
+            UI.try_nothing_kept()
+        } else if self.broker.guest_allowed() {
             UI.guest_warning()
         } else {
             UI.sign_in_warning()
@@ -6198,6 +6241,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             small,
             pal.muted,
         );
+    }
+}
+
+/// The desktop to try from a USB drive.
+pub(crate) const TRY: bool = cfg!(feature = "try-session");
+/// The longest text about that which fits. It is in the bar of every page, also beside open windows.
+fn try_text(fits: impl Fn(&str) -> bool) -> &'static str {
+    let whole = UI.try_nothing_kept();
+    if fits(whole) {
+        whole
+    } else {
+        UI.try_nothing_kept_short()
     }
 }
 
@@ -6870,8 +6925,10 @@ mod profile_input_tests {
             (AuthFailure::HardwareUnavailable, UI.sign_in_no_chip(), 0),
             (AuthFailure::ChipLocked, UI.sign_in_chip_locked(), 0),
             (AuthFailure::DriveUnavailable, UI.drive_silent(), 0),
+            (AuthFailure::RandomUnavailable, UI.no_random(), 0),
             // Another account may still be whole.
             (AuthFailure::RecordsDamaged, UI.sign_in_damaged(), SUBMIT),
+            (AuthFailure::RecordsNewer, UI.sign_in_newer(), SUBMIT),
             (
                 AuthFailure::HardwareRemoved,
                 UI.sign_in_chip_removed(),
@@ -7333,6 +7390,8 @@ mod profile_input_tests {
         assert_eq!(shell.broker.locks, 0);
     }
 
+    // The desktop to try has its own line there.
+    #[cfg(not(feature = "try-session"))]
     #[test]
     fn account_and_guest_lock_labels_follow_the_open_session() {
         use nieuw_os_graphics::probe;
@@ -7858,7 +7917,9 @@ mod profile_input_tests {
                         .join(" ")
                 };
                 assert!(words(&all).contains(UI.system_damaged_why()), "{all}");
-                assert!(!all.contains(shell.footer_text()), "{all}");
+                // The bar of the start that tries the desktop says the same, and only the bar.
+                let said = all.matches(shell.footer_text()).count();
+                assert!(said <= usize::from(TRY), "{all}");
                 // The text ends above the first button, and both are on the screen.
                 let rows = shell.wrapped(shell.detail(), p.width - 24 * s, s).count() as u32;
                 let font = shell.font(Size::Body, Weight::Regular, s);
@@ -7935,6 +7996,8 @@ mod profile_input_tests {
         }
     }
 
+    // The desktop to try has its own line there.
+    #[cfg(not(feature = "try-session"))]
     #[test]
     fn the_line_below_a_sign_in_promises_nothing_about_files() {
         let id = AccountId::new(1).unwrap();
@@ -8194,6 +8257,36 @@ mod profile_input_tests {
             press_key(&mut shell, Key::Text('?'), size);
             press_key(&mut shell, Key::Search, size);
             assert_eq!(shell.broker.attempts, 1);
+        }
+    }
+
+    #[cfg(feature = "try-session")]
+    #[test]
+    fn the_desktop_to_try_says_on_every_page_that_nothing_is_kept() {
+        use nieuw_os_graphics::probe;
+        for s in [1, 2] {
+            for percent in [100, 125, 150, 200] {
+                for page in [Page::Lock, Page::Session, Page::Search, Page::Desktop] {
+                    let mut shell = Shell::new(true);
+                    shell.settings.text_percent = percent;
+                    shell.open(page);
+                    let (w, h) = (800 * s, 500 * s);
+                    let mut pixels = std::vec![0; (w*h) as usize];
+                    let texts = probe::record(|| {
+                        let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+                        shell.render(&mut canvas, w, h, s, 0);
+                    });
+                    let said = texts.iter().find(|t| {
+                        [UI.try_nothing_kept(), UI.try_nothing_kept_short()]
+                            .contains(&t.text.as_str())
+                            && t.ink.y < 44 * s as i32
+                    });
+                    let said = said.unwrap_or_else(|| panic!("{s} {percent} {page:?}: {texts:?}"));
+                    assert_eq!(said.lost, 0);
+                    assert!(said.ink.x + said.ink.width as i32 <= 300 * s as i32);
+                    assert!(probe::overlaps(&texts).is_empty(), "{s} {percent} {page:?}");
+                }
+            }
         }
     }
 
@@ -8906,11 +8999,15 @@ mod profile_input_tests {
             (Unread::Unknown, UI.accounts_unread()),
             (Unread::Drive, UI.drive_silent()),
             (Unread::Damaged, UI.sign_in_damaged()),
+            (Unread::Newer, UI.sign_in_newer()),
         ] {
             let mut shell = list_shell();
             assert!(shell.accounts_unknown(why));
             assert_eq!((shell.notice(), rows(&shell)[0].0), (text, 35));
             assert!(!shell.accounts_unknown(why), "nobody asked");
+            for settings in [UI.no_settings(), UI.settings_defaulted(), ""] {
+                assert!(!shell.set_settings_notice(settings));
+            }
         }
         // A service that cannot even take the question.
         let mut shell = list_shell();
@@ -9434,6 +9531,8 @@ mod profile_input_tests {
             (EnrolFailure::StartChanged, UI.sign_in_start_changed()),
             (EnrolFailure::ChipLocked, UI.sign_in_chip_locked()),
             (EnrolFailure::DriveUnavailable, UI.drive_silent()),
+            (EnrolFailure::RandomUnavailable, UI.no_random()),
+            (EnrolFailure::Newer, UI.sign_in_newer()),
         ] {
             let mut shell = ask_for_profile(Enrolment {
                 refused: Some(failure),

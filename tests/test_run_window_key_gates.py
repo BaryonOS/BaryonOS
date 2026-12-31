@@ -33,8 +33,8 @@ class WindowKeyGates(unittest.TestCase):
         self.assertEqual(gate.boot_evidence(run)["qemu_exit"], 1)
 
     def test_a_failed_check_is_named(self):
-        self.assertEqual(gate.check(None, serial(last="WINDOW:FAIL:GATES_LEAK\n"), None),
-                         (False, "WINDOW:FAIL:GATES_LEAK"))
+        line = "WINDOW:FAIL:GATES_LEAK:45231/44967:13/13"
+        self.assertEqual(gate.check(None, serial(last=line + "\n"), None), (False, line))
 
 
 if __name__ == "__main__":

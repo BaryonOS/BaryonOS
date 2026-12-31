@@ -46,7 +46,7 @@ jobs:
         uses: ./.github/actions/setup-python
       - name: Install pinned Rust toolchain and VM firmware
         run: |
-          rustup toolchain install 1.100.0 --profile minimal --target x86_64-unknown-none,x86_64-unknown-uefi
+          rustup toolchain install 1.101.0 --profile minimal --target x86_64-unknown-none,x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
       - name: Ubuntu emulator package diagnostics
@@ -58,12 +58,12 @@ jobs:
         run: python3 -B tools/preflight.py --strict > "$NOS_BUILD_DIR/preflight.json"
       - name: Fetch locked native app dependencies
         run: |
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path sdk/examples/desktop-init/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path sdk/examples/materiaal/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path sdk/examples/compositor/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path sdk/examples/input-service/Cargo.toml
+          cargo +1.101.0 fetch --locked
+          cargo +1.101.0 fetch --locked --manifest-path sdk/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path sdk/examples/desktop-init/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path sdk/examples/materiaal/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path sdk/examples/compositor/Cargo.toml
+          cargo +1.101.0 fetch --locked --manifest-path sdk/examples/input-service/Cargo.toml
       - name: Packager and preview verifier host tests
         run: python3 -B -m unittest tools.tests.test_materiaal_preview tools.tests.test_package_windows_qemu tools.tests.test_crate_notices
       # The package ships licenses/THIRD-PARTY-CRATES.txt; fail before packaging when a linked
@@ -73,7 +73,7 @@ jobs:
           packages=$(python3 -B -c 'import sys; sys.path.insert(0, "tools"); import crate_notices; print(*crate_notices.sdk_packages())')
           test -n "$packages"
           for package in $packages; do
-            cargo +1.100.0 fetch --locked --manifest-path "sdk/examples/$package/Cargo.toml"
+            cargo +1.101.0 fetch --locked --manifest-path "sdk/examples/$package/Cargo.toml"
           done
           python3 -B tools/crate_notices.py
       - name: Build and boot the actual native Materiaal profile

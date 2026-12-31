@@ -833,7 +833,7 @@ class Controller:
 
     def refuse_live_manual(self, acknowledge: str | None = None) -> None:
         """A manual session is not a tagged process, so pgrep cannot see it. `manual-run` is a child
-        subreaper that holds its lock until os.wait() reports ECHILD and only then writes the completion
+        subreaper that holds its lock until no child is left (ECHILD) and only then writes the completion
         record: a held lock, or a launcher-required claim without its completion record, means a process
         of the session may live. No lock is never read as no process (the session may have started
         without the launcher). Limit: a process started through another service manager (systemd-run,
@@ -955,9 +955,11 @@ class Controller:
             # not forwarded: a caught handler would reset to SIG_DFL at exec and end the session's immunity.
             relayed = tuple(sig for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
                             if signal.getsignal(sig) is not signal.SIG_IGN)
-            # Held pending from before the start record until Popen returned, then forwarded to the
-            # session's group instead of dropped. SIGTTOU: the child may take the terminal before its exec.
-            unblocked = signal.pthread_sigmask(signal.SIG_BLOCK, (*relayed, signal.SIGTTOU))
+            # Held pending from before the start record until the wait loop takes them and forwards them to the
+            # session's group. A handler would miss a signal that arrives just before a blocking wait: it only
+            # runs once that call returns, and a stopped session never lets it return.
+            # SIGTTOU: the child may take the terminal before its exec.
+            unblocked = signal.pthread_sigmask(signal.SIG_BLOCK, (*relayed, signal.SIGCHLD, signal.SIGTTOU))
 
             def forward(signum, _frame):
                 if child is not None:
@@ -968,7 +970,7 @@ class Controller:
                         os.killpg(child.pid, signal.SIGCONT)
             # A closing terminal (SIGHUP) or SIGQUIT must not end the launcher before ECHILD either.
             previous = {sig: signal.signal(sig, forward) for sig in relayed}
-            # An inherited SIG_IGN makes the kernel reap every child itself: os.wait() would never see a status.
+            # An inherited SIG_IGN makes the kernel reap every child itself: no wait would ever see a status.
             previous[signal.SIGCHLD] = signal.signal(signal.SIGCHLD, signal.SIG_DFL)
             # The controlling terminal, not fd 0: the planned command reads its brief from stdin.
             try:
@@ -985,7 +987,7 @@ class Controller:
                     with contextlib.suppress(OSError):
                         os.tcsetpgrp(tty, os.getpgrp())
                 # No job control for the session: Ctrl-Z would stop its (foreground) group while the
-                # launcher waits in os.wait(), and no shell could resume it. SIG_IGN survives the exec.
+                # launcher waits for it, and no shell could resume it. SIG_IGN survives the exec.
                 # shortcut: a session that resets SIGTSTP or stops itself can still hang the terminal (kill its
                 # group from another terminal); waitpid(WUNTRACED) handling if a real session ever does that.
                 signal.signal(signal.SIGTSTP, signal.SIG_IGN)
@@ -999,15 +1001,17 @@ class Controller:
                     print(f"manual-run cannot start {argv[0]}: {error}; its start record stays, so the claim "
                           f"needs `resume --accept-orphans {claim}`", file=sys.stderr)
                     return 127  # no completion: a start failure is not proof that nothing ran
-                finally:
-                    signal.pthread_sigmask(signal.SIG_SETMASK, unblocked)  # a held signal is forwarded now
                 with contextlib.suppress(Stop, OSError):  # only a hint for the lead; the start record holds
                     atomic_write(record, json.dumps({**started, "child_pid": child.pid, "child_pgid": child.pid}))
                 while True:  # reparented descendants are children too: ECHILD means none is left
                     try:
-                        pid, status = os.wait()
+                        pid, status = os.waitpid(-1, os.WNOHANG)
                     except ChildProcessError:
                         break
+                    if not pid:  # every child still runs; a SIGCHLD since the check above is pending
+                        if (signum := signal.sigwait((*relayed, signal.SIGCHLD))) != signal.SIGCHLD:
+                            forward(signum, None)
+                        continue
                     if pid == child.pid and child.returncode is None:  # a reused pid is not the session
                         code = os.waitstatus_to_exitcode(status)
                         child.returncode = code

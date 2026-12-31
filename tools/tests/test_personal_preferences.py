@@ -28,7 +28,7 @@ class PersonalPreferencesKernel(unittest.TestCase):
             self.assertEqual(result.returncode, 0, f"exit {result.returncode}: {folder / name}")
             return result.stdout
 
-        raw = run("engine-build.log", ["cargo", "+1.100.0", "build", "--locked", "-p",
+        raw = run("engine-build.log", ["cargo", "+1.101.0", "build", "--locked", "-p",
                   "capability-core", "--target-dir", str(target), "--message-format=json"])
         library = None
         for line in raw.splitlines():
@@ -47,7 +47,7 @@ class PersonalPreferencesKernel(unittest.TestCase):
             "sha256": hashlib.sha256(source.encode()).hexdigest(),
         }, indent=2) + "\n")
         binary = folder / "personal_preferences"
-        run("rustc.log", ["rustc", "+1.100.0", "--edition=2021", "--test", str(generated),
+        run("rustc.log", ["rustc", "+1.101.0", "--edition=2021", "--test", str(generated),
                          "--extern", "capability_core=" + library,
                          "-L", "dependency=" + str(Path(library).parent), "-o", str(binary)])
         run("execution.log", [str(binary), "--test-threads=1"])

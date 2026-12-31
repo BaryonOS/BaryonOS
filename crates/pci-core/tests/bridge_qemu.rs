@@ -2,7 +2,7 @@
 //! test uses configuration space through the qtest protocol; no guest system is started
 //! and the disks have no image behind them.
 //!
-//! `cargo +1.100.0 test --locked -p pci-core --test bridge_qemu -- --ignored`; the program
+//! `cargo +1.101.0 test --locked -p pci-core --test bridge_qemu -- --ignored`; the program
 //! is `qemu-system-x86_64` or the value of `PCI_TEST_QEMU`.
 use pci_core::acs::{AcsError, ExtendedConfig};
 use pci_core::bridge::{find, resolve, PathError, PciPath};

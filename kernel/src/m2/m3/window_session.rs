@@ -80,7 +80,11 @@ pub(super) mod silence;
 #[path = "window_volume.rs"]
 mod volume;
 pub(super) use volume::select_volume;
+#[cfg(feature = "native-window-session-try")]
+pub(super) use volume::SECTORS as VOLUME_SECTORS;
 
+/// This kernel is the recovery environment (issue #1832).
+pub(super) const RECOVERY: bool = cfg!(feature = "native-window-session-recovery");
 const INIT: usize = 0;
 const KEY: usize = 1;
 const VOLUME: usize = 2;
@@ -451,7 +455,9 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         KEY => KEYRING_SERVICE_ELF,
         VOLUME if installer::installing() => installer::ELF,
         // Files needs the volume service.
-        MATERIAL if installer::installing() => include_bytes!(env!("NOS_CALCULATOR_ELF")),
+        MATERIAL if installer::installing() || RECOVERY => {
+            include_bytes!(env!("NOS_CALCULATOR_ELF"))
+        }
         VOLUME => VOLUME_SERVICE_ELF,
         #[cfg(all(
             feature = "test-window-session-projects",
@@ -471,21 +477,33 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         SOURCE => include_bytes!(env!("NOS_INPUT_SOURCE_ELF")),
         POLICY => include_bytes!(env!("NOS_INPUT_POLICY_ELF")),
         CALC => include_bytes!(env!("NOS_CALCULATOR_ELF")),
-        #[cfg(feature = "native-window-session-net")]
+        #[cfg(all(
+            feature = "native-window-session-net",
+            not(feature = "native-window-session-recovery")
+        ))]
         net::NET..=net::LAST => net::elf(slot),
         #[cfg(all(
             feature = "native-window-session-net",
-            not(feature = "test-window-session-net-resolve")
+            not(any(
+                feature = "test-window-session-net-resolve",
+                feature = "native-window-session-recovery"
+            ))
         ))]
         BASE => include_bytes!(env!("NOS_IMAGE_VIEWER_ELF")),
         #[cfg(all(
             feature = "native-window-session-net",
-            not(feature = "test-window-session-net-resolve")
+            not(any(
+                feature = "test-window-session-net-resolve",
+                feature = "native-window-session-recovery"
+            ))
         ))]
         n if n == BASE + 1 => include_bytes!(env!("NOS_TABLE_EDITOR_ELF")),
         #[cfg(all(
             feature = "native-window-session-net",
-            not(feature = "test-window-session-net-resolve")
+            not(any(
+                feature = "test-window-session-net-resolve",
+                feature = "native-window-session-recovery"
+            ))
         ))]
         n if n == BASE + 2 => include_bytes!(env!("NOS_DIAGNOSTICS_HELP_ELF")),
         #[cfg(feature = "native-window-session-qsim")]
@@ -541,6 +559,9 @@ fn storage(s: &State) {
         });
     }
     volume::link(s, data, 1);
+    if RECOVERY {
+        return; // No Key Service, and no app that reads files.
+    }
     let [key, volume, app] = [KEY, VOLUME, MATERIAL].map(|i| s.processes[i].pid);
     let e = m4::engine();
     let entropy = e.create_entropy(key).unwrap();
@@ -712,9 +733,10 @@ pub(super) fn initial_apps_ready(s: &State) -> bool {
 }
 #[cfg(not(feature = "native-smp-m3"))]
 pub(super) fn initial_app_admitted(slot: usize, selected: u64, go: bool) -> bool {
-    !APPS.contains(&slot) || selected != 0 || go
+    !APPS.contains(&slot) || !RECOVERY && (selected != 0 || go)
 }
 pub(super) fn manifest(s: &mut State) {
+    require(!RECOVERY || !installer::installing(), b"RECOVERY_MEDIUM");
     require(
         s.amount == MAX
             && s.processes[..SLOTS]
@@ -874,7 +896,9 @@ pub(super) fn manifest(s: &mut State) {
     construct_group(s);
     if !installer::installing() {
         #[cfg(feature = "native-window-session-net")]
-        net::start(s, net::EPOCH).unwrap();
+        if !RECOVERY {
+            net::start(s, net::EPOCH).unwrap();
+        }
         #[cfg(feature = "native-sign-in")]
         sign_in::manifest(s);
         services::manifest(s);
@@ -1400,6 +1424,27 @@ fn end_group(s: &mut State) {
         }
     }
 }
+/// The screen and init are made for at least two apps. A recovery environment gives them two
+/// that never ran an instruction, and ends those as soon as both know them.
+fn end_apps(s: &mut State) {
+    if !RECOVERY || s.processes[INIT].status == Status::Dead || word(s, INIT, 440) != 1 {
+        return;
+    }
+    for slot in [MATERIAL, CALC] {
+        if s.processes[slot].status != Status::Dead {
+            require(s.processes[slot].cpu_ticks == 0, b"RECOVERY_APP_RAN");
+            record_app_end(s, slot, 1);
+            let pid = s.processes[slot].pid;
+            require(
+                m4::engine().process_died(pid, PROCESS_EXITED, 0),
+                b"RECOVERY_APP_END",
+            );
+            s.processes[slot].status = Status::Dying;
+            s.cleanup(slot);
+            print_number(b"RECOVERY:APP_LEFT_OUT:", slot as u64);
+        }
+    }
+}
 fn survivable_fault(slot: usize) -> bool {
     // The sign-in service is replaced (window_services.rs), or ends between the gates (TEST).
     #[cfg(any(feature = "test-window-session-key-gates", feature = "native-sign-in"))]
@@ -1724,6 +1769,7 @@ pub(super) fn poll(s: &mut State) {
     settings::poll(s);
     #[cfg(feature = "native-sign-in")]
     preferences::poll(s);
+    end_apps(s);
     #[cfg(feature = "test-window-session-sign-in")]
     sign_in::poll(s);
     #[cfg(all(
@@ -1773,7 +1819,7 @@ pub(super) fn poll(s: &mut State) {
         // REL-05 section 9.1, HEALTH-LIST-2: every service has reported ready and
         // none is being recovered, the first frame is drawn, the volume serves.
         #[cfg(feature = "native-window-session-net")]
-        if !installer::installing() {
+        if !installer::installing() && !RECOVERY {
             let up =
                 |slot: usize| !matches!(s.processes[slot].status, Status::Dead | Status::Dying);
             let healthy = [INIT, COMP, VOLUME, net::NET].into_iter().all(up)
@@ -2036,7 +2082,7 @@ pub(super) fn poll(s: &mut State) {
         }
     }
     #[cfg(feature = "native-window-session-net")]
-    if !installer::installing() {
+    if !installer::installing() && !RECOVERY {
         net::finish(s);
     }
     #[cfg(feature = "native-window-session-qsim")]

@@ -39,6 +39,13 @@ impl Labels {
     /// Not inlined: that would repeat it at every text.
     #[inline(never)]
     pub fn text(&self, key: Key) -> &'static str {
+        // The desktop to try keeps its storage in memory, so no text may promise more.
+        #[cfg(feature = "try-session")]
+        let key = match key {
+            Key::fs_saved_device => Key::try_saved,
+            Key::editor_on_device | Key::fs_item | Key::device_storage => Key::try_place,
+            other => other,
+        };
         let own = LANGUAGES[OWN];
         match (self, own) {
             (Self::BuiltIn(texts), _) => texts[key as usize],
@@ -200,11 +207,11 @@ catalog! {
     editor_close_app: "Close app", "App sluiten";
     editor_save_or_discard: "Save or discard your changes.", "Sla je wijzigingen op of verwerp ze.";
     editor_save_or_return: "Save your changes or go back.", "Sla je wijzigingen op of ga terug.";
-    kept_title: "Unsaved text found", "Unsaved text found";
-    kept_why: "Files stopped before this was saved. Discarding cannot be undone.", "Files stopped before this was saved. Discarding cannot be undone.";
-    kept_changed: "The saved file was changed later. Discarding cannot be undone.", "The saved file was changed later. Discarding cannot be undone.";
-    kept_missing: "This text has no saved file. Discarding cannot be undone.", "This text has no saved file. Discarding cannot be undone.";
-    kept_discard: "Discard text", "Discard text";
+    kept_title: "Unsaved text found", "Niet-opgeslagen tekst gevonden";
+    kept_why: "Files stopped before this was saved. Discarding cannot be undone.", "De app stopte vóór het opslaan. Weggooien is definitief.";
+    kept_changed: "The saved file was changed later. Discarding cannot be undone.", "Het opgeslagen bestand is later gewijzigd. Weggooien is definitief.";
+    kept_missing: "This text has no saved file. Discarding cannot be undone.", "Deze tekst heeft geen opgeslagen bestand. Weggooien is definitief.";
+    kept_discard: "Discard text", "Tekst weggooien";
     fs_unreadable_name: "Unreadable name", "Naam niet leesbaar";
     fs_item: "Document · On this device", "Document · Op dit apparaat";
     fs_view_versions: "View versions", "Versies bekijken";
@@ -445,14 +452,14 @@ catalog! {
     usb_later: "There is nothing you can change now. A later version of Baryon OS may support this computer.", "Je kunt er nu niets aan veranderen. Een latere versie van Baryon OS ondersteunt deze computer misschien wel.";
     usb_off_compact: "USB is off. Settings tells you why.", "USB is uit. In Instellingen staat waarom.";
     usb_u0_why: "USB is off. The reason is not known.", "USB is uit. De reden is niet bekend.";
-    usb_u1_why: "This computer does not offer that protection. It may be turned off, or it may be missing.", "Deze computer biedt die bescherming niet aan. Ze kan uit staan of ontbreken.";
-    usb_u1_do: "Open the settings of the computer (firmware) and turn on VT-d for Intel, or IOMMU for AMD. If you cannot find it, ask the maker of the computer.", "Open de instellingen van de computer (firmware) en zet VT-d (Intel) of IOMMU (AMD) aan. Kun je dit niet vinden, vraag het dan aan de fabrikant van de computer.";
+    usb_u1_why: "This computer does not offer that protection. It may be turned off, or it may be missing.", "Deze computer biedt die bescherming niet aan. Misschien staat ze uit, misschien ontbreekt ze.";
+    usb_u1_do: "Open the settings of the computer (firmware) and turn on VT-d for Intel, or IOMMU for AMD. If you cannot find it, ask the maker of the computer.", "Open de instellingen van de computer (firmware) en zet VT-d (Intel) of IOMMU (AMD) aan. Kun je dit niet vinden, vraag het dan aan de maker van de computer.";
     usb_u2_why: "Baryon OS does not know the protection in this computer yet.", "Baryon OS kent de bescherming in deze computer nog niet.";
     usb_u3_why: "In this computer USB may share that protection with the screen. Baryon OS cannot separate them yet.", "In deze computer deelt USB die bescherming mogelijk met het scherm. Baryon OS kan ze nog niet scheiden.";
     usb_u4_why: "The firmware of this computer keeps a part of the memory for another device or for itself. Baryon OS cannot separate that safely.", "De firmware van deze computer houdt een deel van het geheugen vrij voor een ander apparaat of voor zichzelf. Baryon OS kan dat niet veilig scheiden.";
     usb_u5_why: "The protection in this computer does not do everything Baryon OS needs.", "De bescherming in deze computer doet niet alles wat Baryon OS nodig heeft.";
     usb_u6_why: "That protection is already in use, and Baryon OS does not take it over.", "Die bescherming is al in gebruik en Baryon OS neemt haar niet over.";
-    usb_u7_why: "USB is off, because the firmware did not hand over the USB ports.", "USB is uit, omdat de firmware de USB-poorten niet heeft vrijgegeven.";
+    usb_u7_why: "USB is off, because the firmware did not hand over the USB ports.", "USB is uit, omdat de firmware de USB-poorten niet heeft overgedragen.";
     usb_u8_why: "USB is off. The USB ports of this computer are connected in a way Baryon OS does not support yet.", "USB is uit. De USB-poorten van deze computer zijn aangesloten op een manier die Baryon OS nog niet ondersteunt.";
     usb_u9_why: "Baryon OS found no USB ports of a kind that it supports.", "Baryon OS heeft geen USB-poorten gevonden van een soort die het ondersteunt.";
     usb_u10_why: "The same protection would stop the drive that Baryon OS runs from.", "Dezelfde bescherming zou de schijf stoppen waarvan Baryon OS draait.";
@@ -978,12 +985,20 @@ catalog! {
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
     drive_silent: "The drive does not respond.", "De schijf reageert niet.";
+    no_random: "This computer gives no safe random numbers. Try again or restart.", "Geen veilige toevalsgetallen. Probeer het opnieuw of start opnieuw op.";
+    try_nothing_kept: "Nothing is kept after you turn off", "Na het uitzetten blijft niets bewaard";
+    try_nothing_kept_short: "Nothing is kept", "Bewaart niets";
+    try_saved: "Kept until you turn off.", "Bewaard tot het uitzetten.";
+    try_place: "Until you turn off", "Tot het uitzetten";
     after_update: "Started after an update", "Gestart na een update";
     after_update_group: "After the update", "Na de update";
     updated: "Baryon OS was updated.", "Baryon OS is bijgewerkt.";
     updated_keep: "Signing in keeps the update.", "Als je je aanmeldt, blijft de update behouden.";
-    system_damaged: "Baryon OS is damaged", "Baryon OS is damaged";
-    system_damaged_why: "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.", "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.";
+    system_damaged: "Baryon OS is damaged", "Baryon OS is beschadigd";
+    system_damaged_why: "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.", "Dit is de herstelkopie. Je kunt je hier niet aanmelden. Deze start heeft je bestanden niet gewijzigd. Start opnieuw op om het nog eens te proberen. Deze versie kan zichzelf nog niet herstellen.";
+    fs_volume_newer: "A newer version of Baryon OS wrote this disk. Nothing changed.", "Een nieuwere versie van Baryon OS heeft op deze schijf geschreven. Er is niets gewijzigd.";
+    fs_volume_newer_compact: "Newer version. Nothing changed.", "Nieuwere versie. Niets gewijzigd.";
+    sign_in_newer: "A newer version of Baryon OS wrote the sign-in data. Nothing changed.", "Aanmeldgegevens van een nieuwere versie van Baryon OS. Niets gewijzigd.";
 }
 
 /// The words of the current language. Read them again for every frame.

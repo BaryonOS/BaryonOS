@@ -30,6 +30,7 @@ const PLACE: (u64, &[u8]) = match stored_object(0) {
 };
 const OBJECT: u64 = PLACE.0;
 const NAME: &[u8] = PLACE.1;
+const _: () = assert!(OBJECT == volume_core::KEY_STATES.start);
 const REVISION: u64 = 1;
 const EXPECTED: SnapshotInfo = SnapshotInfo {
     generation: 3,
@@ -58,56 +59,68 @@ pub enum Next {
 fn exchange(
     keys: &mut impl Admin,
     request: Option<[u8; kw::SIZE]>,
-) -> Option<([u8; kw::SIZE], usize)> {
-    let mut request = request?;
-    let sent = kw::Header::decode(&request)?;
+) -> Result<([u8; kw::SIZE], usize), KeyStatus> {
+    let mut request = request.ok_or(KeyStatus::Invalid)?;
+    let sent = kw::Header::decode(&request);
     let reply = keys.call(&request);
     clear_bytes(&mut request);
-    let reply = reply?;
-    let header = kw::Header::decode(&reply)?;
-    (header.op == sent.op | kw::REPLY
-        && header.index == sent.index
-        && header.request == sent.request
-        && header.status == KeyStatus::Ok.code())
-    .then_some((reply, usize::from(header.length)))
+    let (sent, reply) = sent.zip(reply).ok_or(KeyStatus::Invalid)?;
+    let header = kw::Header::decode(&reply).ok_or(KeyStatus::Invalid)?;
+    if header.op != sent.op | kw::REPLY
+        || header.index != sent.index
+        || header.request != sent.request
+    {
+        return Err(KeyStatus::Invalid);
+    }
+    match KeyStatus::from_code(header.status) {
+        KeyStatus::Ok => Ok((reply, usize::from(header.length))),
+        error => Err(error),
+    }
 }
 
-fn load<T: Transport>(store: &mut Client<T>, keys: &mut impl Admin) -> Option<()> {
+fn load<T: Transport>(store: &mut Client<T>, keys: &mut impl Admin) -> Result<(), KeyStatus> {
     let mut blob = [0; PERSISTENT_BLOB];
     let read = store
         .read(OBJECT, REVISION, PERSISTENT_BLOB, |offset, data| {
             blob[offset..offset + data.len()].copy_from_slice(data)
         })
-        .ok()?;
+        .map_err(|_| KeyStatus::Invalid)?;
     if read != PERSISTENT_BLOB {
-        return None;
+        return Err(KeyStatus::Invalid);
     }
     let request = kw::restore_persistent_request(1, &OWNER, &SECRET, EXPECTED.generation, &blob);
     let (reply, length) = exchange(keys, request)?;
-    let info = kw::decode_snapshot_info(reply.get(kw::HEADER..kw::HEADER + length)?)?;
-    (info == EXPECTED).then_some(())
+    let info = reply.get(kw::HEADER..kw::HEADER + length);
+    match info.and_then(kw::decode_snapshot_info) {
+        Some(EXPECTED) => Ok(()),
+        _ => Err(KeyStatus::Invalid),
+    }
 }
 
-/// The first step of every start.
-pub fn restore<T: Transport>(store: &mut Client<T>, keys: &mut impl Admin) -> Next {
-    match store.stat(OBJECT) {
+/// The first step of every start. `None`: the Key Service has no random bytes yet, so ask
+/// again later. The stored state is right then, and nothing changed.
+pub fn restore<T: Transport>(store: &mut Client<T>, keys: &mut impl Admin) -> Option<Next> {
+    Some(match store.stat(OBJECT) {
         // Revision 0: the object never existed, so it was not deleted either.
         Err((Status::NotFound, 0)) => Next::Provision,
         Ok(stat)
             if stat.revision == REVISION
                 && stat.length == PERSISTENT_BLOB
-                && &stat.name[..stat.name_length] == NAME
-                && load(store, keys).is_some() =>
+                && &stat.name[..stat.name_length] == NAME =>
         {
-            Next::Serve
+            match load(store, keys) {
+                Ok(()) => Next::Serve,
+                Err(KeyStatus::NotReady) => return None,
+                Err(_) => Next::Unavailable,
+            }
         }
         _ => Next::Unavailable,
-    }
+    })
 }
 
 fn save<T: Transport>(store: &mut Client<T>, keys: &mut impl Admin) -> Option<()> {
     let request = kw::export_persistent_request(2, &OWNER, &SECRET);
-    let (reply, length) = exchange(keys, request)?;
+    let (reply, length) = exchange(keys, request).ok()?;
     if length != kw::EXPORT_PERSISTENT_REPLY {
         return None;
     }
@@ -205,16 +218,16 @@ mod tests {
     fn a_new_key_service_gets_the_stored_keys_back() {
         let mut store = store();
         let mut first = keys(3);
-        assert_eq!(restore(&mut store, &mut first), Next::Provision);
+        assert_eq!(restore(&mut store, &mut first), Some(Next::Provision));
         assert_eq!(commit(&mut store, &mut first), Next::Serve);
         for _ in 0..2 {
             let mut later = keys(0);
-            assert_eq!(restore(&mut store, &mut later), Next::Serve);
+            assert_eq!(restore(&mut store, &mut later), Some(Next::Serve));
             assert_eq!(later.0.snapshot_info(), EXPECTED);
         }
         // A second commit cannot replace the stored state.
         assert_eq!(commit(&mut store, &mut first), Next::Unavailable);
-        assert_eq!(restore(&mut store, &mut keys(0)), Next::Serve);
+        assert_eq!(restore(&mut store, &mut keys(0)), Some(Next::Serve));
     }
 
     #[test]
@@ -222,7 +235,7 @@ mod tests {
         for made in [0, 2, 4] {
             let mut store = store();
             assert_eq!(commit(&mut store, &mut keys(made)), Next::Unavailable);
-            assert_eq!(restore(&mut store, &mut keys(0)), Next::Provision);
+            assert_eq!(restore(&mut store, &mut keys(0)), Some(Next::Provision));
         }
     }
 
@@ -236,7 +249,7 @@ mod tests {
         for bytes in [&[7; PERSISTENT_BLOB][..], &[7; 16], early] {
             let mut store = store();
             put(&mut store, 0, bytes);
-            assert_eq!(restore(&mut store, &mut keys(0)), Next::Unavailable);
+            assert_eq!(restore(&mut store, &mut keys(0)), Some(Next::Unavailable));
         }
         // What a later release wrote stays as it is, whatever its length.
         let mut newer = [7; PERSISTENT_BLOB + 8];
@@ -247,19 +260,24 @@ mod tests {
             put(&mut store, 0, bytes);
             let before = store.stat(OBJECT).unwrap();
             assert!(keyring_core::persistent::is_newer(bytes));
-            assert_eq!(restore(&mut store, &mut keys(0)), Next::Unavailable);
+            assert_eq!(restore(&mut store, &mut keys(0)), Some(Next::Unavailable));
             assert_eq!(commit(&mut store, &mut keys(3)), Next::Unavailable);
             assert_eq!(store.stat(OBJECT).unwrap(), before);
         }
         // Rewritten, deleted, and a Key Service that does not answer.
         let mut store = store();
         assert_eq!(commit(&mut store, &mut keys(3)), Next::Serve);
+        // Without random bytes yet: ask again, and the same state is accepted then.
+        let mut late = Manager(Keys::new(), true);
+        assert_eq!(restore(&mut store, &mut late), None);
+        late.0.start(&mut Noise(3)).unwrap();
+        assert_eq!(restore(&mut store, &mut late), Some(Next::Serve));
         let mut silent = keys(0);
         silent.1 = false;
-        assert_eq!(restore(&mut store, &mut silent), Next::Unavailable);
+        assert_eq!(restore(&mut store, &mut silent), Some(Next::Unavailable));
         put(&mut store, 1, &[7; PERSISTENT_BLOB]);
-        assert_eq!(restore(&mut store, &mut keys(0)), Next::Unavailable);
+        assert_eq!(restore(&mut store, &mut keys(0)), Some(Next::Unavailable));
         store.delete(OBJECT, 2).unwrap();
-        assert_eq!(restore(&mut store, &mut keys(0)), Next::Unavailable);
+        assert_eq!(restore(&mut store, &mut keys(0)), Some(Next::Unavailable));
     }
 }
