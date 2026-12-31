@@ -912,6 +912,17 @@ password.
 - `O2SEAL03` replaces `O2SEAL02`, with the same layout. The earlier version was never
   released: it is refused and not converted. The stored side gets version 3.
 
+**Third amendment of 31 December 2026: C2, C6 and C7 before a physical TPM.** Source:
+[ADR-TRIAL-INSTALLATION-20261231](ADR-TRIAL-INSTALLATION-20261231.md), items 1 to 3.
+
+- **C2:** `MARK_VERIFY` is not a separate operation yet. `Renew` verifies the mark. The
+  separate operation comes with the full check after a changed PCR 7.
+- **C6:** `NV_UndefineSpace` is allowed inside `DefineEpoch` only, as described there.
+- **C7:** in an ordinary start the kernel takes the enrolment right back at the first
+  successful `Unseal`, for the rest of that start. Not built yet.
+- **Item 8** does not change. Item 5 of that file is an exception for one trial computer,
+  approved by the project owner on 31 December 2026. Every other device keeps item 8.
+
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
 decision (a fixed `PolicyOR` over PCR {7, 13} with `PolicyAuthValue`) without
 recovery. A PCR 7 change then means data loss for domain 1. The FR-S02 row

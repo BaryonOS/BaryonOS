@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "51b712c19ef9ef7889356d4687bf541401b0ac21",
+  "branch": "claude/files-small-window",
+  "task": "Enlarge the one-task pages of Files with the system text size, and offer one new project",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Rename, Save in project, Versions, the save conflict and Recently deleted now grow as a whole with the text size as far as the window allows. Versions shows the first changed line at once from 640 by 480 up to 200 percent. A document without a project starts at a new one, so a typed name no longer renames an existing project. Host tests, both native builds and the code limit pass. Not tried in the installed system. The list and the editor in small windows are unchanged. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}
