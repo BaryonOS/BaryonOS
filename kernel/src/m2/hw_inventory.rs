@@ -8,7 +8,7 @@
 //! ends in a CLI/HLT loop instead of QEMU's isa-debug-exit port, which is
 //! undefined on physical PCs. A DMAR table is never evidence of containment.
 use super::{
-    paging::{Paging, IOMMU_MMIO},
+    paging::{Paging, IOMMU_BYTES, IOMMU_MMIO},
     FRAME_COUNT,
 };
 use crate::serial::{self, Line};
@@ -198,7 +198,9 @@ fn interrupts(
                 ptr::read_volatile((window + 16) as *const u64),
             )
         };
-        match Abilities::new(version, cap, ecap, status, unit.register_bytes) {
+        // The product looks no further than this into the registers.
+        let bytes = unit.register_bytes.min(IOMMU_BYTES);
+        match Abilities::new(version, cap, ecap, status, bytes) {
             Ok(found) if found.remaps_interrupts => {}
             Ok(_) => return b"HARDWARE",
             Err(Unfit::InUse) => return b"IN_USE",
