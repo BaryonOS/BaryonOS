@@ -960,6 +960,17 @@ fn product(
                 retire(&store, recovery.get_or_insert([None; 2]), uefi_floor, scratch);
             }
         }
+        // These phases offer the sign-in, also when the TPM did not prove itself. A TPM that is
+        // only locked out starts: the page shows the wait. A recovery start guesses nothing.
+        if let (Outcome::Handover(Handover { extend: Some(Phase::Open | Phase::Closed), .. }), Some(_)) =
+            (plan.outcome, tcg2)
+        {
+            match super::tpm_probe::Tpm::present(fw).and_then(|tpm| tpm.map(|tpm| tpm.limits()).transpose()) {
+                Ok(Some((_, limits))) if limits.hold() => {}
+                Ok(Some(_)) => fail(b"TPM_LIMITS"),
+                _ => fail(b"TPM_LIMITS_UNREAD"),
+            }
+        }
         let mut expected = tpm;
         let mut written = true;
         let steps = plan.writes;

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "48ee7f686785c49a618a5f87007877ad91783629",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/crate-test-gate",
+  "task": "Give Rust tests that no workflow ran a place, and fail when a new one has none",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Fourteen existing host tests run per change: text sizes, the AHCI and sound controllers of QEMU, the sign-in service with a software TPM and two parts of the kernel. A host check names every crate, feature-gated test file or ignored test without a run. No product function was added and no criterion is accepted."
+}

@@ -419,7 +419,7 @@ test-window-session-assist = ["native-window-session-keylock"]
 test-window-session-auth-tpm = ["native-window-session-auth", "native-auth-tpm"]
 # The desktop behind a sign-in. AUTH has the enrolment right, so that it can make the first
 # account. No key opens with it, and no physical TPM is supported yet (TPM2-CRB.md).
-native-sign-in = ["native-window-session-auth", "native-auth-tpm"]
+native-sign-in = ["native-window-session-auth", "native-auth-tpm", "dep:update-core"]
 # The release that the installation medium puts on the disk; the installer itself runs from
 # `native-window-session-net`.
 native-window-session-product = ["native-window-session-net", "native-sign-in"]

@@ -938,9 +938,12 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     remaps = path_remaps(environment())
     for package, target, feature in (("os-loader", "x86_64-unknown-uefi", loader_feature), ("os-kernel", "x86_64-unknown-none", kernel_feature)):
         flags = remaps
-        if package == "os-kernel" and kernel_feature in S7_EXTEND_FEATURES:
+        if package == "os-kernel" and kernel_feature in (
+                *S7_EXTEND_FEATURES, WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE,
+                WINDOW_SIGN_IN_FEATURE, WINDOW_RECOVERY_TEST_FEATURE):
             # update-core brings the same pinned crypto dependencies as the UEFI
-            # loader. This TEST profile needs their portable backend on bare metal.
+            # loader. These profiles need their portable backend on bare metal; the sign-in
+            # profiles use only the layout of the update store and link no signature code.
             flags = remaps + ["--cfg", 'curve25519_dalek_backend="serial"',
                               "--cfg", 'sha2_backend="soft"']
         args = ["cargo", "+1.101.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={json.dumps(flags)}",

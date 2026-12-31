@@ -254,7 +254,11 @@ impl Scene {
             id: CLOCK,
             parent: ROOT,
             role: Role::Timer,
-            label: self.shell.clock(),
+            label: if self.shell.blocks_apps() {
+                self.shell.clock()
+            } else {
+                self.shell.named_clock()
+            },
             description: (!self.shell.blocks_apps() && self.shell.clock_valid())
                 .then(|| self.shell.orbit_date()),
             bounds: rect(self.clock_bounds())?,

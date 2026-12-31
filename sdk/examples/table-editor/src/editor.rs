@@ -793,6 +793,35 @@ impl Editor {
         self.history.next(redo).is_some()
     }
 
+    /// Whether every change since this table came can be undone.
+    pub(crate) fn is_whole(&self) -> bool {
+        !self.history.lost
+    }
+
+    /// The number of changes that were recorded, without undo and redo.
+    pub(crate) fn recorded(&self) -> u64 {
+        self.history.recorded
+    }
+
+    /// They are worked out again when the table is drawn.
+    pub(crate) fn forget_results(&mut self) {
+        self.results = RefCell::default();
+    }
+
+    pub(crate) fn forget_undone(&mut self) {
+        self.history.forget_undone();
+    }
+
+    /// Only for a table that nobody edits yet: this is no step to undo.
+    pub(crate) fn keep_value(
+        &mut self,
+        row: usize,
+        column: usize,
+        value: &str,
+    ) -> Result<(), Error> {
+        self.table.set_cell(row, column, value)
+    }
+
     /// The person did something else than type the next character.
     pub fn drop_accent(&mut self) {
         self.accent = None;

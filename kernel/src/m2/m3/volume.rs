@@ -4003,7 +4003,13 @@ fn submit(
         device_access();
         device.publish_prepared(suppress).unwrap();
     }
-    r.publications[operation_index(op)] += 1;
+    // These two counts are about the volume: what its service wrote, and whether the disk
+    // keeps it.
+    #[cfg(feature = "native-sign-in")]
+    let counts = binding != recovery_request::BINDING;
+    #[cfg(not(feature = "native-sign-in"))]
+    let counts = true;
+    r.publications[operation_index(op)] += u64::from(counts);
     r.device_ops[dev][operation_index(op)] += 1;
     #[cfg(feature = "test-volume-o13-kill")]
     kill_test::published(r, dev, op);
@@ -4420,7 +4426,11 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         Ok(Some(Completion::Success)) => {
             #[cfg(feature = "test-volume-k5")]
             k5_test::completed(r, index);
-            r.completions[operation_index(request.operation)] += 1;
+            #[cfg(feature = "native-sign-in")]
+            let counts = request.binding != recovery_request::BINDING;
+            #[cfg(not(feature = "native-sign-in"))]
+            let counts = true;
+            r.completions[operation_index(request.operation)] += u64::from(counts);
             #[cfg(feature = "native-system-power")]
             if request.operation == Operation::Flush {
                 power_track().dirty = false;
@@ -4431,6 +4441,9 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
                 .unwrap();
             // The counters below are about a volume.
             if installing() {
+                return;
+            }
+            if !counts {
                 return;
             }
             if let Operation::Write { sector, .. } = request.operation {
@@ -5087,6 +5100,9 @@ fn finish(s: &mut State) -> ! {
 
 #[path = "volume_install.rs"]
 pub(super) mod install;
+#[cfg(feature = "native-sign-in")]
+#[path = "volume_recovery_request.rs"]
+pub(super) mod recovery_request;
 #[cfg(feature = "native-window-session")]
 #[path = "volume_token.rs"]
 mod token;
@@ -5095,6 +5111,8 @@ mod token;
 #[cfg(feature = "native-system")]
 pub(super) fn broker_tick(s: &State) {
     advance(s);
+    #[cfg(feature = "native-sign-in")]
+    recovery_request::proceed(s);
 }
 /// The loader looks for partitions on this disk before it allows absolute sectors.
 #[cfg(feature = "native-system")]
@@ -5111,6 +5129,11 @@ pub(super) fn confirmed_drive() -> Option<boot_protocol::boot_disk::Drive> {
 /// A failed read changes nothing that is stored.
 #[cfg(feature = "native-system")]
 pub(super) fn storage_state() -> u64 {
+    // Also between two of its steps, or the computer could stop before the flush.
+    #[cfg(feature = "native-sign-in")]
+    if recovery_request::active() {
+        return 0;
+    }
     let r = runtime();
     let runs = |lane: &Lane| lane.resetting || lane.policy.phase() == Phase::Published;
     let failed =

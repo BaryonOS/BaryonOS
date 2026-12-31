@@ -19,6 +19,10 @@ pub(super) const TCG2_GUID: efi::Guid = efi::Guid::from_fields(
     &[0xe4, 0xd7, 0x6d, 0xb2, 0x72, 0x0f],
 );
 const TPM_PT_PERMANENT: u32 = 0x200;
+#[cfg(feature = "product-boot-test")]
+const TPM_PT_MAX_AUTH_FAIL: u32 = 0x20f;
+#[cfg(feature = "product-boot-test")]
+const TPM_PT_LOCKOUT_INTERVAL: u32 = 0x210;
 
 pub(super) type Submit =
     unsafe extern "efiapi" fn(*mut Tcg2, u32, *mut u8, u32, *mut u8) -> efi::Status;
@@ -266,6 +270,15 @@ impl Tpm {
         command.decode(&response.0[..size]).map_err(codec_fail)
     }
 
+    pub(super) fn property(&self, id: u32) -> Result<u32, Fail> {
+        match self.command(Request::Properties { first: id, count: 1 })? {
+            Response::Properties {
+                count: 1, values, ..
+            } if values[0].property == id => Ok(values[0].value),
+            _ => Err((b"PROPERTY", u64::from(id))),
+        }
+    }
+
     /// A policy-authorised command; a failure leaves the session loaded.
     pub(super) fn authorized(&self, session: nieuw_os_tpm_crb::codec::PolicySession, request: Request) -> Result<Response, Fail> {
         self.command(request).inspect_err(|_| self.flush(session))
@@ -464,6 +477,18 @@ impl Tpm {
             Response::Pcr { digest, .. } => Ok(digest),
             _ => Err((b"PCR_READ", 0)),
         }
+    }
+
+    /// If the TPM is locked out now, and what it does with wrong attempts.
+    pub(super) fn limits(&self) -> Result<(bool, update_core::registration::Limits), Fail> {
+        const IN_LOCKOUT: u32 = 1 << 9;
+        Ok((
+            self.property(TPM_PT_PERMANENT)? & IN_LOCKOUT != 0,
+            update_core::registration::Limits {
+                attempts: self.property(TPM_PT_MAX_AUTH_FAIL)?,
+                seconds: self.property(TPM_PT_LOCKOUT_INTERVAL)?,
+            },
+        ))
     }
 
     /// Nothing has extended PCR 13 since the computer started.
