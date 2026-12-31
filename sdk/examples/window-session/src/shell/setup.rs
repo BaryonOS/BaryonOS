@@ -101,7 +101,9 @@ fn name_place(out: &mut TextBuf<LABELS>, names: &Names, hit: Hit) {
     let country = names.country(hit.zone);
     let (open, close) = match hit.town {
         Some(town) => {
-            let _ = write!(out, "{town} ");
+            for letter in town.chars().map(places::drawn).chain([' ']) {
+                let _ = out.write_char(letter);
+            }
             ("(", ")")
         }
         None => ("", ""),
@@ -137,14 +139,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let choosing = onboarding(self.page) && self.reset == Reset::Off;
         if choosing && self.setup.stage == Stage::Off {
             self.setup.stage = Stage::Choosing;
-            self.setup.before = (self.settings.region, self.settings.correction);
-            let language = self.setup.firmware;
-            if self.settings.region.language == Language::NONE && language != Language::NONE {
-                self.show_region(Region {
-                    language,
-                    ..self.settings.region
-                });
-            }
+            self.show_stored(self.settings.region, self.settings.correction);
         } else if !choosing && self.setup.stage == Stage::Choosing {
             self.end_setup();
         }
@@ -162,6 +157,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.answer_setup();
     }
+    /// What is stored, with the language of the firmware when none is.
+    fn proposed(&self, mut region: Region) -> Region {
+        if region.language == Language::NONE {
+            region.language = self.setup.firmware;
+        }
+        region
+    }
+    /// What first use shows before the person chooses anything.
+    fn show_stored(&mut self, region: Region, correction: Correction) {
+        self.setup.before = (region, correction);
+        self.settings.correction = correction;
+        let proposed = self.proposed(region);
+        if proposed != self.settings.region {
+            self.show_region(proposed);
+        }
+    }
     /// Back to what is stored.
     fn end_setup(&mut self) {
         self.setup.stage = Stage::Off;
@@ -176,6 +187,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.setup.stage == Stage::Off {
             self.settings.correction = correction;
             self.show_region(region);
+        } else if self.setup.stage == Stage::Choosing
+            && matches!(self.page, Page::Welcome | Page::Language)
+            && self.settings.region == self.proposed(self.setup.before.0)
+            && self.settings.correction == self.setup.before.1
+        {
+            // A proposal is not a choice, so what was stored before comes first.
+            self.show_stored(region, correction);
+            self.enter_setup();
         } else {
             self.setup.before = (region, correction);
         }
@@ -190,7 +209,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.setup.stage = Stage::Off;
             return;
         };
-        if client.busy() {
+        if client.busy() || !client.has_record() && client.reads_again() {
             return;
         }
         if !client.has_record() {
@@ -252,7 +271,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
     /// The texts of the page, after a key, a choice or another minute.
     pub(super) fn answer_setup(&mut self) {
-        labels::draw_every_name(matches!(self.page, Page::Language | Page::Check));
+        labels::draw_every_name(matches!(
+            self.page,
+            Page::Language | Page::Place | Page::Check
+        ));
         match self.page {
             Page::Place => self.find_places(),
             Page::Time => self.find_times(),

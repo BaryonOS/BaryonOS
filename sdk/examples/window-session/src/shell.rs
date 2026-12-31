@@ -1201,7 +1201,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// The service endpoint refused the request.
     pub fn settings_send_failed(&mut self) -> bool {
         let outcome = self.service.as_mut().and_then(settings::Client::abort);
-        self.settings_outcome(outcome)
+        let changed = self.settings_outcome(outcome);
+        if self.service.as_ref().is_some_and(|c| !c.has_record()) {
+            // Nothing is read again, so the first choices cannot be saved.
+            self.lose_setup();
+        }
+        changed
     }
     /// Connection observations do not confer network or configuration rights.
     /// A refresh never changes the current page, its input or its notice.
@@ -1839,6 +1844,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if !recovery(page) {
             if self.recovery != Recovery::None {
                 self.enrolment.abandon();
+            }
+            if self.recovery == Recovery::Checking {
+                self.doubt_setup();
             }
             self.recovery = Recovery::None;
             self.recovery_key.clear();

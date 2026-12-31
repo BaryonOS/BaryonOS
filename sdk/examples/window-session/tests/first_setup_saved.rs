@@ -4,7 +4,7 @@ use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_settings_core::{zones, MediaError, SettingsMedia, SLOT_LEN};
 use nieuw_os_settings_volume_example::proto::{self, Service};
 use nieuw_os_window_session::{
-    session::{AccountId, UnavailableBroker},
+    session::{AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerTicket},
     settings::{Correction, Language},
     shell::{EnrolFailure, EnrolReply, Page, ProfileEnrolment, Shell},
 };
@@ -42,6 +42,23 @@ impl SettingsMedia for Disk {
         Ok(())
     }
 }
+/// Only the list of accounts is asked here.
+struct Broker;
+impl AuthBroker for Broker {
+    fn lock(&mut self) {}
+    fn list_accounts(&mut self) -> Result<(), AuthFailure> {
+        Ok(())
+    }
+    fn method_available(&self, _: AccountId, _: AuthMethod) -> bool {
+        false
+    }
+    fn begin(&mut self, _: AuthRequest, _: &[u8]) -> Result<(), AuthFailure> {
+        Err(AuthFailure::Unavailable)
+    }
+    fn activate(&mut self, _: AuthRequest, _: &BrokerTicket) -> Result<(), AuthFailure> {
+        Err(AuthFailure::Unavailable)
+    }
+}
 struct Accounts;
 impl ProfileEnrolment for Accounts {
     fn available(&self) -> bool {
@@ -55,7 +72,7 @@ impl ProfileEnrolment for Accounts {
     }
     fn abandon(&mut self) {}
 }
-type Desktop = Shell<UnavailableBroker, Accounts>;
+type Desktop = Shell<Broker, Accounts>;
 
 #[rustfmt::skip]
 const KEYS: [PhysicalKey; 37] = {
@@ -110,7 +127,7 @@ fn settle(shell: &mut Desktop, service: &mut Service<Disk>) -> usize {
     asked
 }
 fn start(disk: Disk) -> (Desktop, Service<Disk>) {
-    let mut shell = Shell::with_services(false, UnavailableBroker, Accounts, &[]);
+    let mut shell = Shell::with_services(false, Broker, Accounts, &[]);
     let mut service = Service::new(disk, DESKTOP);
     shell.connect_settings(PID, 1, 100, 0);
     shell.set_clock(Some(NOW));
@@ -139,6 +156,11 @@ fn choose(shell: &mut Desktop) {
     assert_eq!((shell.page(), shell.clock()), (Page::Check, "13:30"));
 }
 fn make_account(shell: &mut Desktop) {
+    ask_account(shell);
+    assert!(shell.enrolment_reply(EnrolReply::Created(AccountId::new(1).unwrap())));
+}
+/// Up to the save of the account, without its answer.
+fn ask_account(shell: &mut Desktop) {
     click(shell, UI.setup_next());
     assert_eq!(shell.page(), Page::ProfileName);
     type_text(shell, "Ann");
@@ -159,7 +181,6 @@ fn make_account(shell: &mut Desktop) {
         None,
         "nothing before the account"
     );
-    assert!(shell.enrolment_reply(EnrolReply::Created(AccountId::new(1).unwrap())));
 }
 
 #[test]
@@ -269,8 +290,83 @@ fn the_first_choices_are_stored_after_the_account() {
     let (mut shell, _) = start(EMPTY);
     choose(&mut shell);
     make_account(&mut shell);
-    shell.settings_tick(100_000);
-    shell.settings_tick(200_000);
+    for step in 1..=3 {
+        assert_eq!(shell.clock(), "13:30");
+        assert_eq!(UI.language_tag(), "nl", "three attempts");
+        shell.settings_tick(step * 100_000);
+    }
     assert_eq!(shell.notice(), UI.settings_not_saved());
     assert_eq!(shell.named_clock(), "13:30 UTC");
+
+    // One change is stored without its answer, and the first read after it is lost too.
+    let (mut shell, mut service) = start(EMPTY);
+    choose(&mut shell);
+    make_account(&mut shell);
+    let frame = shell.take_settings_request().expect("a change");
+    service.handle(DESKTOP, 0, proto::TAG, &frame).unwrap();
+    shell.settings_tick(100_000);
+    shell.settings_tick(200_000);
+    settle(&mut shell, &mut service);
+    assert_eq!((UI.language_tag(), shell.clock()), ("nl", "13:30"));
+    let (after, _) = start(service.media_mut().clone());
+    assert_eq!(after.settings().correction, shell.settings().correction);
+    assert_eq!(after.settings().correction.quarters(), -4);
+
+    // The settings cannot be read yet when the account is made: the next read saves them.
+    let (mut shell, mut service) = start(EMPTY);
+    shell.connect_settings(PID, 1, 100, 0);
+    choose(&mut shell);
+    let frame = shell.take_settings_request().expect("the first read");
+    let mut refusal = service.handle(DESKTOP, 0, proto::TAG, &frame).unwrap();
+    refusal[24] = proto::UNAVAILABLE as u8;
+    refusal[32..40].fill(0);
+    assert!(shell.settings_reply(PID, 0, proto::TAG, &refusal));
+    ask_account(&mut shell);
+    assert!(shell.enrolment_reply(EnrolReply::Created(AccountId::new(1).unwrap())));
+    assert_eq!((UI.language_tag(), shell.clock()), ("nl", "13:30"));
+    shell.settings_tick(100_000);
+    assert_eq!(
+        settle(&mut shell, &mut service),
+        3,
+        "a read and two changes"
+    );
+    assert_eq!((UI.language_tag(), shell.clock()), ("nl", "13:30"));
+    // A service that has gone cannot be asked again.
+    let (mut shell, _) = start(EMPTY);
+    shell.connect_settings(PID, 1, 100, 0);
+    choose(&mut shell);
+    assert!(shell.take_settings_request().is_some());
+    make_account(&mut shell);
+    assert!(shell.settings_send_failed());
+    assert_eq!(shell.named_clock(), "13:30 UTC");
+
+    // The settings on the disk are read after first use opened: they come before the
+    // proposal of the firmware, which nobody chose.
+    let (mut shell, mut service) = start(EMPTY);
+    choose(&mut shell);
+    make_account(&mut shell);
+    settle(&mut shell, &mut service);
+    for page in [Page::Welcome, Page::Language] {
+        let mut shell = Shell::with_services(false, Broker, Accounts, &[]);
+        shell.connect_settings(PID, 1, 100, 0);
+        shell.set_clock(Some(NOW));
+        shell.propose_language(Language::from_code("en"));
+        shell.open(Page::Welcome);
+        shell.open(page);
+        assert_eq!(UI.language_tag(), "en");
+        settle(&mut shell, &mut service);
+        assert_eq!((UI.language_tag(), shell.clock()), ("nl", "13:30"));
+    }
+
+    // Nobody knows whether the account was stored, and the list is read twice. Without an
+    // account its language goes, and so does the notice in that language.
+    let (mut shell, _) = start(EMPTY);
+    choose(&mut shell);
+    ask_account(&mut shell);
+    assert!(shell.enrolment_reply(EnrolReply::Failed(EnrolFailure::Rejected)));
+    assert!(shell.accounts_reply(None));
+    shell.open(Page::Users);
+    assert_eq!((UI.language_tag(), shell.notice()), ("nl", UI.checking()));
+    assert!(shell.accounts_reply(Some(&[])));
+    assert_eq!((UI.language_tag(), shell.notice()), ("en", ""));
 }

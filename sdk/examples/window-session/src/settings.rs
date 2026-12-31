@@ -2220,6 +2220,10 @@ impl Client {
             _ => UI.none_saved(),
         }
     }
+    /// The first read was refused and is asked again later.
+    pub(super) fn reads_again(&self) -> bool {
+        self.retry_get.is_some()
+    }
     pub(super) fn busy(&self) -> bool {
         self.pending.is_some()
     }

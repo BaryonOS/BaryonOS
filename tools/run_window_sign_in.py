@@ -157,6 +157,8 @@ class Person(net.RelinkFault):
 
 
 class First(Person):
+    zone = 321  # Europe/Brussels in sdk/settings-core/src/zone_table.rs
+
     def key(self):
         found = {match.group() for match in RECOVERY.finditer(guest_memory(self.pid))}
         if len(found) > 1:
@@ -224,8 +226,18 @@ class First(Person):
         else:
             self.note("desktop")
         yield lambda: self.waited(2)
+        self.place_stored()
         self.gone(key, key.replace("-", ""), SECRET)
         self.erased()
+
+    def place_stored(self):
+        """The settings service holds the place that first use chose; defaults would have another flag."""
+        shown = int(re.findall(rb"^WINDOW:SETTINGS:SHOWN:(\d{20})\r?$", self.serial, re.M)[-1])
+        raw = shown.to_bytes(8, "little")
+        zone = (raw[1] & 0x7f) >> 1 | raw[4] >> 1 << 6
+        if raw[7] != 1 or zone != self.zone:
+            raise RuntimeError(f"zone {zone} with flags {raw[7]} instead of the chosen place")
+        self.note("the chosen place is stored")
 
     def erased(self):
         """The kernel saw the stacks of the sign-in service and the screen after use, and nothing left on them."""
@@ -275,6 +287,7 @@ class Second(First):
         # No lock follows, so nothing else erases it.
         self.gone(WRONG)
         yield from self.enter()
+        self.place_stored()
         yield from self.again()
 
     def again(self):

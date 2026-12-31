@@ -759,9 +759,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub(super) fn enrolment_failed(&mut self, failure: EnrolFailure) -> bool {
         let saving = self.recovery == Recovery::Checking;
-        if saving {
-            self.doubt_setup();
-        }
         // This also erases the password that was not sent.
         if recovery(self.page) || self.page == Page::Summary {
             self.open(Page::Users);
@@ -878,9 +875,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return true;
         };
         self.listing = Listing::Read;
+        // First: the choices can bring back the language of the notice.
         let unknown = self.notice.as_str() == UI.setup_unknown();
+        let checking = self.notice.as_str() == UI.checking();
         self.settle_setup(!list.is_empty());
-        if self.page == Page::Users && self.notice.as_str() == UI.checking() {
+        if self.page == Page::Users && checking {
             self.notice.clear();
         } else if self.page == Page::Users && unknown {
             // The disk was read, so now it is known.

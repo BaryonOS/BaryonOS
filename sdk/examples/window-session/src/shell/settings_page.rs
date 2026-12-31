@@ -118,7 +118,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // outlast one deadline at boot: ask again until a record is confirmed.
         // A refused send (service gone) aborts instead and is not retried.
         // Also after a save without an answer, which may still have landed.
-        if lost_get {
+        if lost_get && !self.service.as_ref().is_some_and(settings::Client::busy) {
             // Discard the expired frame even if the first dispatch was delayed.
             self.service_out = self
                 .service
@@ -225,7 +225,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             Outcome::Failed(Kind::Get) => {
-                self.lose_setup();
+                self.retry_setup();
+                // Without a record `settings_tick` reads again, and that answer saves.
+                if self
+                    .service
+                    .as_ref()
+                    .is_some_and(settings::Client::has_record)
+                {
+                    self.save_setup();
+                }
                 // A lost read settles nothing: an unconfirmed choice stays unsaved.
                 let unsaved = self.declined || self.wanted.is_some();
                 let changed = self.unsaved != unsaved;

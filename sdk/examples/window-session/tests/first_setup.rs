@@ -2,7 +2,10 @@
 //! Language selection is process-wide. Keep this check in its own test binary.
 use nieuw_os_graphics::{
     probe,
-    text::labels::{languages, set_language, UI},
+    text::{
+        labels::{languages, set_language, UI},
+        Font, Size, Weight,
+    },
     Canvas, Rect,
 };
 use nieuw_os_window_session::{
@@ -52,6 +55,10 @@ fn check(shell: &Shell, (w, h): (u32, u32), at: &str) {
     // A button never loses the end of its text.
     let whole = |text: &str| drawn.iter().any(|d| d.text == text);
     let all = controls(shell, (w, h));
+    let font = Font::new(Size::Body, Weight::Regular, false);
+    for c in all.iter().flat_map(|c| c.0.chars()) {
+        assert!(c == '\n' || font.supports(c), "{at}: no letter {c}");
+    }
     for text in [
         UI.more_languages(),
         UI.setup_next(),
@@ -142,6 +149,17 @@ fn the_first_choices_fit_in_every_language_at_every_size() {
                 }
                 assert!(controls(&shell, size).len() >= 5, "{}", at("found"));
                 check(&shell, size, &at("place-found"));
+                for _ in 0..3 {
+                    press(&mut shell, PhysicalKey::Backspace);
+                }
+                // Polish letters that the image itself does not have.
+                for key in [PhysicalKey::W, PhysicalKey::R, PhysicalKey::O] {
+                    press(&mut shell, key);
+                }
+                let polish =
+                    |c: &(String, Rect)| c.0.starts_with("Wrocław") || c.0.starts_with("Wroclaw");
+                assert!(controls(&shell, size).iter().any(polish), "{}", at("wro"));
+                check(&shell, size, &at("place-wro"));
                 press(&mut shell, PhysicalKey::Q);
                 assert_eq!(shell.notice(), UI.place_unknown());
                 check(&shell, size, &at("place-nothing"));
