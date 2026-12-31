@@ -465,6 +465,8 @@ impl Scene {
 
     /// Construct only the app windows named by this boot manifest. Capacity
     /// does not make an inactive slot visible, focusable or addressable.
+    /// Inlined, so that the scene is on the stack once and not also in the frame of the caller.
+    #[inline(always)]
     pub fn with_apps(
         width: u32,
         height: u32,
