@@ -3,14 +3,18 @@
 //! One request or reply is exactly `SIZE` bytes in the INP1 layout:
 //! magic `SET1` [0..4], version u16 [4..6], op u16 [6..8] (reply = op | `REPLY`),
 //! id u64 [8..16], epoch u64 [16..24], status u64 [24..32] (0 in requests),
-//! value u64 [32..40]; all remaining bytes are zero, except byte 40 of a reply:
-//! 1 when the volume may miss the last saved change (`change_lost`). `value` is
-//! the `encode` report-word encoding of a full `Settings` record.
+//! value u64 [32..40]; all remaining bytes are zero, except two bytes of a reply.
+//! Byte 40 is 1 when the volume may miss the last saved change (`change_lost`), and
+//! byte 41 is the correction of the clock in quarter hours (`correction`). `value` is
+//! the `encode` report-word encoding of a full `Settings` record. In a CORRECT
+//! request it is the new correction in its low byte.
 //!
 //! Only the configured compositor PID is served. Anything malformed or from
 //! anyone else gets no reply and changes no state; the drop is only counted.
 
-use nieuw_os_settings_core::{Error, MediaError, Settings, SettingsMedia, SettingsStore, Theme};
+use nieuw_os_settings_core::{
+    Correction, Error, MediaError, Settings, SettingsMedia, SettingsStore, Theme,
+};
 
 use crate::encode;
 
@@ -21,6 +25,8 @@ pub const VERSION: u16 = 1;
 pub const REPLY: u16 = 0x8000;
 pub const OP_GET: u16 = 1;
 pub const OP_SET: u16 = 2;
+/// Another correction of the clock; the settings stay the same.
+pub const OP_CORRECT: u16 = 3;
 
 /// `value` is the committed record.
 pub const COMMITTED: u64 = 0;
@@ -28,9 +34,9 @@ pub const COMMITTED: u64 = 0;
 pub const DEFAULTED: u64 = 1;
 /// The medium could not be read; `value` is 0.
 pub const UNAVAILABLE: u64 = 2;
-/// SET value failed strict decoding; nothing was written.
+/// The value of a SET or CORRECT failed strict decoding; nothing was written.
 pub const REJECTED: u64 = 3;
-/// SET was not confirmed durable; `value` is what is still reported.
+/// The change was not confirmed durable; `value` is what is still reported.
 pub const FAILED: u64 = 4;
 
 /// Reduced motion is on by default everywhere (ADR-OWNER-BUILDER-20261216 item 2);
@@ -89,7 +95,7 @@ pub fn parse_request(bytes: &[u8]) -> Option<Request> {
     }
     let op = u16::from_le_bytes([bytes[6], bytes[7]]);
     let value = word(bytes, 32);
-    if !(op == OP_SET || op == OP_GET && value == 0) {
+    if !(matches!(op, OP_SET | OP_CORRECT) || op == OP_GET && value == 0) {
         return None;
     }
     Some(Request {
@@ -110,7 +116,8 @@ pub fn parse_reply(bytes: &[u8], request: Request) -> Option<(u64, u64)> {
         || word(bytes, 8) != request.id
         || word(bytes, 16) != request.epoch
         || bytes[40] > 1
-        || bytes[41..].iter().any(|byte| *byte != 0)
+        || Correction::from_quarters(bytes[41] as i8).is_none()
+        || bytes[42..].iter().any(|byte| *byte != 0)
     {
         return None;
     }
@@ -125,10 +132,18 @@ pub fn change_lost(reply: &[u8]) -> bool {
     reply.get(40) == Some(&1)
 }
 
+/// The correction of the clock in a reply that `parse_reply` accepted.
+pub fn correction(reply: &[u8]) -> Correction {
+    reply
+        .get(41)
+        .and_then(|byte| Correction::from_quarters(*byte as i8))
+        .unwrap_or_default()
+}
+
 /// What GET reports; kept in step with the medium by `refresh`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum View {
-    Committed(Settings),
+    Committed(Settings, Correction),
     Defaulted,
     Unavailable,
 }
@@ -207,7 +222,7 @@ impl<M: SettingsMedia> Service<M> {
 
     fn refresh(&mut self) {
         self.view = match self.store.recover(&mut self.media) {
-            Ok(_) => View::Committed(self.store.get().unwrap_or_else(|_| unreachable!())),
+            Ok(_) => self.committed(),
             // An uncertain medium is not the same as an invalid record.
             Err(Error::Media(MediaError::Io | MediaError::Full) | Error::ReadbackMismatch) => {
                 View::Unavailable
@@ -216,9 +231,17 @@ impl<M: SettingsMedia> Service<M> {
         };
     }
 
+    /// Only after a success of the store, which then has a current record.
+    fn committed(&self) -> View {
+        match (self.store.get(), self.store.correction()) {
+            (Ok(settings), Ok(correction)) => View::Committed(settings, correction),
+            _ => unreachable!(),
+        }
+    }
+
     fn report(&self) -> (u64, u64) {
         match self.view {
-            View::Committed(settings) => (COMMITTED, encode(settings)),
+            View::Committed(settings, _) => (COMMITTED, encode(settings)),
             View::Defaulted => (DEFAULTED, encode(defaults())),
             View::Unavailable => (UNAVAILABLE, 0),
         }
@@ -235,10 +258,29 @@ impl<M: SettingsMedia> Service<M> {
         } else {
             self.store.initialize(&mut self.media, settings)
         };
+        self.answer(result)
+    }
+
+    fn correct(&mut self, value: u64) -> (u64, u64) {
+        let Some(correction) = u8::try_from(value)
+            .ok()
+            .and_then(|byte| Correction::from_quarters(byte as i8))
+        else {
+            return (REJECTED, self.report().1);
+        };
+        let ready = match self.store.generation() {
+            Ok(_) => Ok(0),
+            Err(_) => self.store.initialize(&mut self.media, defaults()),
+        };
+        let result = ready.and_then(|_| self.store.set_correction(&mut self.media, correction));
+        self.answer(result)
+    }
+
+    fn answer(&mut self, result: Result<u64, Error>) -> (u64, u64) {
         match result {
             Ok(_) => {
-                self.view = View::Committed(settings);
-                (COMMITTED, encode(settings))
+                self.view = self.committed();
+                self.report()
             }
             Err(_) => {
                 // A poisoned or failing medium cannot be re-read reliably; keep
@@ -268,14 +310,17 @@ impl<M: SettingsMedia> Service<M> {
                 return None;
             }
         };
-        let (status, value) = if request.op == OP_GET {
-            self.report()
-        } else {
-            self.set(request.value)
+        let (status, value) = match request.op {
+            OP_GET => self.report(),
+            OP_CORRECT => self.correct(request.value),
+            _ => self.set(request.value),
         };
         self.served += 1;
         let mut reply = frame(request.op | REPLY, request.id, request.epoch, status, value);
         reply[40] = u8::from(self.change_lost);
+        if let View::Committed(_, correction) = self.view {
+            reply[41] = correction.quarters() as u8;
+        }
         Some(reply)
     }
 }

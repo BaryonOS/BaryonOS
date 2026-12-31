@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 pub mod zones;
 
 /// Newest supported schema. A record uses the oldest schema that can hold it.
-pub const SCHEMA_VERSION: u32 = SCHEMA_V10;
+pub const SCHEMA_VERSION: u32 = SCHEMA_V11;
 /// Schema 1 has no contrast byte; it decodes as `Contrast::Standard`.
 const SCHEMA_V1: u32 = 1;
 /// Schema 2 has no pointer bytes; they decode as the defaults.
@@ -30,6 +30,8 @@ const SCHEMA_V8: u32 = 8;
 const SCHEMA_V9: u32 = 9;
 /// Schema 10 adds places after the first five, with three more bits in the contrast byte.
 const SCHEMA_V10: u32 = 10;
+/// Schema 11 adds the correction of the clock, in byte 13 of the record.
+const SCHEMA_V11: u32 = 11;
 /// The last place that schema 10 may hold. A longer table needs a new schema with a limit of its
 /// own: an older system must see an unknown schema, not a damaged record that it writes over.
 const LAST_PLACE_V10: u16 = 419;
@@ -160,6 +162,39 @@ impl Zone {
     /// Seconds to add to `unix` for the time on the clock.
     pub fn offset(self, unix: i64) -> i64 {
         zones::offset(self.0, unix).unwrap_or(0)
+    }
+}
+
+/// What to add to the hardware clock for the time that is shown, in quarter hours. It is for a
+/// computer whose clock keeps local time. It describes the computer, so Undo leaves it alone.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Correction(i8);
+
+impl Correction {
+    pub const NONE: Self = Self(0);
+    /// Fourteen hours: no time zone is further from UTC.
+    pub const MAX: i8 = 14 * 4;
+
+    pub const fn from_quarters(quarters: i8) -> Option<Self> {
+        if quarters < -Self::MAX || quarters > Self::MAX {
+            return None;
+        }
+        Some(Self(quarters))
+    }
+
+    pub const fn quarters(self) -> i8 {
+        self.0
+    }
+
+    /// The nearest correction that turns `clock` into `right`. A larger difference is a wrong
+    /// date, which a correction must not hide.
+    pub fn between(clock: i64, right: i64) -> Option<Self> {
+        let quarters = right.checked_sub(clock)?.checked_add(450)?.div_euclid(900);
+        Self::from_quarters(i8::try_from(quarters).ok()?)
+    }
+
+    pub const fn seconds(self) -> i64 {
+        self.0 as i64 * 900
     }
 }
 
@@ -406,6 +441,7 @@ struct Record {
     generation: u64,
     current: Settings,
     previous: Option<Settings>,
+    correction: Correction,
 }
 
 #[derive(Clone, Copy)]
@@ -438,6 +474,10 @@ impl SettingsStore {
         Ok(self.state.ok_or(Error::RecoveryRequired)?.record.current)
     }
 
+    pub fn correction(&self) -> Result<Correction, Error> {
+        Ok(self.state.ok_or(Error::RecoveryRequired)?.record.correction)
+    }
+
     pub fn generation(&self) -> Result<u64, Error> {
         Ok(self.state.ok_or(Error::RecoveryRequired)?.record.generation)
     }
@@ -459,6 +499,7 @@ impl SettingsStore {
             generation: 1,
             current: value,
             previous: None,
+            correction: Correction::NONE,
         };
         persist(media, 0, record)?;
         self.state = Some(State { slot: 0, record });
@@ -506,6 +547,23 @@ impl SettingsStore {
         self.commit(media, state, value)
     }
 
+    /// Commits another correction; the settings and what `revert` restores stay the same.
+    pub fn set_correction<M: SettingsMedia>(
+        &mut self,
+        media: &mut M,
+        correction: Correction,
+    ) -> Result<u64, Error> {
+        let state = self.state.take().ok_or(Error::RecoveryRequired)?;
+        self.store(
+            media,
+            state,
+            Record {
+                correction,
+                ..state.record
+            },
+        )
+    }
+
     /// One-level revert persists the previous committed value at a NEW
     /// generation. Repeated revert toggles the last two committed values.
     pub fn revert<M: SettingsMedia>(&mut self, media: &mut M) -> Result<u64, Error> {
@@ -520,16 +578,29 @@ impl SettingsStore {
         state: State,
         value: Settings,
     ) -> Result<u64, Error> {
+        self.store(
+            media,
+            state,
+            Record {
+                current: value,
+                previous: Some(state.record.current),
+                ..state.record
+            },
+        )
+    }
+
+    fn store<M: SettingsMedia>(
+        &mut self,
+        media: &mut M,
+        state: State,
+        mut record: Record,
+    ) -> Result<u64, Error> {
         let generation = state
             .record
             .generation
             .checked_add(1)
             .ok_or(Error::GenerationExhausted)?;
-        let record = Record {
-            generation,
-            current: value,
-            previous: Some(state.record.current),
-        };
+        record.generation = generation;
         let slot = 1 - state.slot;
         persist(media, slot, record)?;
         self.state = Some(State { slot, record });
@@ -655,7 +726,9 @@ fn encode(record: Record) -> [u8; SLOT_LEN] {
     // Older readers reject either slot with an unknown schema, even the inactive one.
     let needs =
         |test: fn(Settings) -> bool| test(record.current) || record.previous.is_some_and(test);
-    let version = if needs(|settings| settings.zone.0 > Zone::Eastern.0) {
+    let version = if record.correction != Correction::NONE {
+        SCHEMA_V11
+    } else if needs(|settings| settings.zone.0 > Zone::Eastern.0) {
         SCHEMA_V10
     } else if needs(|settings| settings.motion == Motion::None) {
         SCHEMA_V9
@@ -674,6 +747,7 @@ fn encode(record: Record) -> [u8; SLOT_LEN] {
     };
     bytes[8..12].copy_from_slice(&version.to_le_bytes());
     bytes[12] = u8::from(record.previous.is_some());
+    bytes[13] = record.correction.0 as u8;
     bytes[16..24].copy_from_slice(&record.generation.to_le_bytes());
     bytes[24..32].copy_from_slice(&encode_settings(record.current));
     if let Some(previous) = record.previous {
@@ -698,13 +772,17 @@ fn probe(bytes: &[u8; SLOT_LEN]) -> Result<Probe, Error> {
     let generation = u64::from_le_bytes(bytes[16..24].try_into().map_err(|_| Error::Corrupt)?);
     if generation == 0
         || bytes[12] > 1
-        || bytes[13..16]
+        || version < SCHEMA_V11 && bytes[13] != 0
+        || bytes[14..16]
             .iter()
             .chain(bytes[40..BODY_LEN].iter())
             .any(|byte| *byte != 0)
     {
         return Ok(Probe::Bad);
     }
+    let Some(correction) = Correction::from_quarters(bytes[13] as i8) else {
+        return Ok(Probe::Bad);
+    };
     let Some(current) = decode_settings(&bytes[24..32], version) else {
         return Ok(Probe::Bad);
     };
@@ -723,5 +801,6 @@ fn probe(bytes: &[u8; SLOT_LEN]) -> Result<Probe, Error> {
         generation,
         current,
         previous,
+        correction,
     }))
 }
