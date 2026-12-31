@@ -132,8 +132,11 @@ needs an origin or an end. The migration to a next schema then adds both at once
 **Time zone.** The clock of the computer is read as universal time (UTC). The clock and
 the date on the screen show the time of the zone in Settings, Time and language.
 Until somebody chooses a zone, the language that was chosen decides: Dutch gives the time of
-Berlin and Paris, English gives universal time. Summer time follows from the
-date, by the rule of the European Union. There are five choices: universal time,
+Berlin and Paris, English gives universal time. The language says
+nothing certain about the place, so that zone is an assumption. Summer time follows
+from the date, by the rules in a table that the build has from the IANA Time Zone
+Database (`sdk/settings-core/src/zones.rs`). New rules arrive with a system update; the
+system reads no time zone file. There are five choices: universal time,
 the Azores, Lisbon and London, Berlin and Paris, and Athens and Helsinki; other
 places need a list on a page of its own. Schema 8 keeps the choice in seven bits
 that were zero. "Restore defaults" keeps the zone, as it keeps the language. The

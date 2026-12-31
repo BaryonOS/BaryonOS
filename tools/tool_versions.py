@@ -34,6 +34,7 @@ PINS = (
     ("libtpms", BARYON, EMULATORS, r"LIBTPMS=([\d.]+)", "tags:stefanberger/libtpms"),
     ("SeaBIOS", BARYON, FIRMWARE, r"seabios_([\d.]+)-", "tags:coreboot/seabios"),
     ("UEFI firmware (edk2)", BARYON, FIRMWARE, r"edk2-stable(\d+)", "tags:tianocore/edk2"),
+    ("Time zones (IANA)", BARYON, "tools/gen_time_zones.py", r'VERSION = "(\d{4}[a-z])"', "tz"),
     ("Rust", AUTOFERENCE, ".github/workflows/essential-checkout-trial.yml", r"RUSTUP_TOOLCHAIN: '([\d.]+)'", "rust"),
     ("OSV-Scanner", AUTOFERENCE, VERIFY, r"osv-scanner/releases/download/v([\d.]+)/", "tags:google/osv-scanner"),
     ("pip", AUTOFERENCE, VERIFY, r"'pip==([\d.]+) ", "tags:pypa/pip"),
@@ -43,14 +44,14 @@ HELD: dict[tuple[str, str], tuple[str, str]] = {}
 
 
 def number(version: str) -> tuple[int, ...]:
-    """1.90 and 1.90.0 are the same version."""
-    parts = [int(part) for part in version.split(".")]
+    """1.90 and 1.90.0 are the same version; the letter of 2026f counts as a number."""
+    parts = [int(part) if part.isdigit() else ord(part) for part in re.findall(r"\d+|[a-z]", version)]
     return tuple(parts + [0] * (4 - len(parts)))
 
 
 def newest(names: list[str]) -> str:
     """The highest stable version among tag names; release candidates and other tags do not count."""
-    stable = [match[1] or match[2] for name in names if (match := re.fullmatch(r"(?:v|rel-)?(\d+(?:\.\d+){1,3})|edk2-stable(\d{6})", name))]
+    stable = [match[1] or match[2] for name in names if (match := re.fullmatch(r"(?:v|rel-)?(\d+(?:\.\d+){1,3}|20\d\d[a-z])|edk2-stable(\d{6})", name))]
     if not stable:
         raise ValueError("no stable version in the release list")
     return max(stable, key=number)
@@ -77,6 +78,8 @@ def latest(source: str) -> str:
         return re.search(r'^\[pkg\.rust\]\nversion = "([\d.]+) ', text, re.M)[1]
     if source == "node":
         return newest([row["version"] for row in json.loads(fetch("https://nodejs.org/dist/index.json")) if row["lts"]])
+    if source == "tz":
+        return newest([fetch("https://data.iana.org/time-zones/tzdb/version").strip()])
     repository, _, prefix = source.removeprefix("tags:").partition("#")
     refs = json.loads(fetch(f"https://api.github.com/repos/{repository}/git/matching-refs/tags/{prefix}"))
     tag = f"refs/tags/{prefix}"
