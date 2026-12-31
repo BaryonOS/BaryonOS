@@ -179,12 +179,12 @@ on a warm CI run.
 
 ## Parallel Rust coverage
 
-The root coverage command uses [cargo-nextest 0.9.154](https://github.com/nextest-rs/nextest/releases/tag/cargo-nextest-0.9.154)
-(Nextest contributors, 14 December 2026, Apache-2.0 or MIT). The Linux
+The root coverage command uses [cargo-nextest 0.9.155](https://github.com/nextest-rs/nextest/releases/tag/cargo-nextest-0.9.155)
+(Nextest contributors, 29 December 2026, Apache-2.0 or MIT). The Linux
 x86-64 GNU archive has SHA-256
-`4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31`.
+`57a03a92e0777006803c182d1008645f63970ee1a6ccba205f06ae9971d3ded3`.
 The digest matches the upstream release asset. The binary reports commit
-`9849ad24192005e6bea8180681ceb80686fcd5ee`. CI checks the archive before
+`2c82cc5b37b681461af90d3a47d144d8873a3f35`. CI checks the archive before
 extracting the executable and verifies its release. The weekly version check
 tracks the runner's own tags.
 

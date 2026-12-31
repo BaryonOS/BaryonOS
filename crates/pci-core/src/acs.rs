@@ -154,13 +154,24 @@ impl Route {
         if !self.unchanged(access)? {
             return Err(AcsError::Changed);
         }
-        for register in [0, BUS_NUMBERS] {
-            if access.read_u32(port, register as u8)? != access.read_extended(port, register)? {
-                return Err(AcsError::Mismatch);
-            }
-        }
-        find(access, port)
+        place(access, port)
     }
+}
+
+/// What a port offers (low half) and has on (high half). It writes nothing.
+pub fn settings<A: ExtendedConfig>(access: &mut A, port: PciAddress) -> Result<u32, AcsError> {
+    let at = place(access, port)?;
+    Ok(access.read_extended(port, at + 4)?)
+}
+
+/// The place of ACS in a bridge that is the same one in both spaces.
+fn place<A: ExtendedConfig>(access: &mut A, port: PciAddress) -> Result<u16, AcsError> {
+    for register in [0, BUS_NUMBERS] {
+        if access.read_u32(port, register as u8)? != access.read_extended(port, register)? {
+            return Err(AcsError::Mismatch);
+        }
+    }
+    find(access, port)
 }
 
 fn wanted(missing: u16) -> u16 {

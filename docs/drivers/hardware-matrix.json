@@ -50,7 +50,7 @@
     },
     {
       "id": "OD-HW-CAPTURE",
-      "decision": "Output capture route: COM1 null-modem cable to a second computer, or the on-screen route of HW-INV, which is demonstrated in an emulator only.",
+      "decision": "Output capture route: COM1 null-modem cable to a second computer, or the on-screen route of HW-INV, which worked in an emulator and once on a physical computer.",
       "status": "decided",
       "blocks": [
         "HW-INV",
@@ -161,19 +161,21 @@
         },
         {
           "id": "nvme",
-          "driver_path": null,
+          "driver_path": "drivers/nvme/src/lib.rs",
           "dma_posture": "unsupported",
-          "status": "unsupported",
+          "status": "implemented",
           "evidence_level": "none",
-          "evidence": []
+          "evidence": [],
+          "note": "Installation and the product volume use it on the emulated controller only; physical disks are refused (issue #1755)."
         },
         {
           "id": "ahci",
-          "driver_path": null,
+          "driver_path": "drivers/ahci/src/lib.rs",
           "dma_posture": "unsupported",
-          "status": "unsupported",
+          "status": "pending",
           "evidence_level": "none",
-          "evidence": []
+          "evidence": [],
+          "note": "A library that is tested against a model and the emulated controller; no kernel uses it."
         },
         {
           "id": "e1000e",
@@ -275,23 +277,25 @@
           "status": "pending",
           "evidence_level": "none",
           "evidence": [],
-          "note": "USB keyboards and mice have QEMU evidence only. The kernel uses the first controller on PCI bus 0, and only behind an IOMMU with simple firmware tables; otherwise USB stays off (docs/implementation/NATIVE-USB-HID.md)."
+          "note": "USB keyboards and mice have QEMU evidence only. The kernel uses a controller on PCI bus 0 or behind PCI Express ports, and only behind an IOMMU whose firmware tables it understands; otherwise USB stays off (docs/implementation/NATIVE-USB-HID.md)."
         },
         {
           "id": "nvme",
-          "driver_path": null,
+          "driver_path": "drivers/nvme/src/lib.rs",
           "dma_posture": "unsupported",
-          "status": "unsupported",
+          "status": "pending",
           "evidence_level": "none",
-          "evidence": []
+          "evidence": [],
+          "note": "Installation and the product volume use it on the emulated controller only; physical disks are refused (issue #1755)."
         },
         {
           "id": "ahci",
-          "driver_path": null,
+          "driver_path": "drivers/ahci/src/lib.rs",
           "dma_posture": "unsupported",
-          "status": "unsupported",
+          "status": "pending",
           "evidence_level": "none",
-          "evidence": []
+          "evidence": [],
+          "note": "A library that is tested against a model and the emulated controller; no kernel uses it."
         },
         {
           "id": "e1000e",
@@ -363,23 +367,25 @@
           "status": "pending",
           "evidence_level": "none",
           "evidence": [],
-          "note": "USB keyboards and mice have QEMU evidence only. The kernel uses the first controller on PCI bus 0, and only behind an IOMMU with simple firmware tables; otherwise USB stays off (docs/implementation/NATIVE-USB-HID.md); no physical controller has been tried."
+          "note": "USB keyboards and mice have QEMU evidence only. The kernel uses a controller on PCI bus 0 or behind PCI Express ports, and only behind an IOMMU whose firmware tables it understands; otherwise USB stays off (docs/implementation/NATIVE-USB-HID.md); no physical controller has been tried."
         },
         {
           "id": "nvme",
-          "driver_path": null,
+          "driver_path": "drivers/nvme/src/lib.rs",
           "dma_posture": "unsupported",
-          "status": "unsupported",
+          "status": "pending",
           "evidence_level": "none",
-          "evidence": []
+          "evidence": [],
+          "note": "Installation and the product volume use it on the emulated controller only; physical disks are refused (issue #1755)."
         },
         {
           "id": "ahci",
-          "driver_path": null,
+          "driver_path": "drivers/ahci/src/lib.rs",
           "dma_posture": "unsupported",
-          "status": "unsupported",
+          "status": "pending",
           "evidence_level": "none",
-          "evidence": []
+          "evidence": [],
+          "note": "A library that is tested against a model and the emulated controller; no kernel uses it."
         },
         {
           "id": "e1000e",
