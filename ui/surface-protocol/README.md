@@ -17,6 +17,11 @@ Rust struct casts or loose padding material. Op1=INFO,2=BEGIN,3=CHUNK,4=COMMIT.
 | BEGIN | local x/y | width u16, height u16, pixelbytes u32; total56B |
 | CHUNK | exact next offset / data length | at most208 bytes; total≤256B |
 | COMMIT | args zero | empty; total48B |
+| DOCUMENTS (8) | list number in frame, count up to 6 in arg0, body length in arg1 | per name one length byte and 1 to 32 bytes of UTF-8 |
+| DOCUMENT_OPENED (9) | list number in frame, line 1 to 6 in tile, arg0: 0 opened, 1 refused, 2 gone | none |
+
+Operations 8 and 9 are refused unless the receiver enables them; the window session
+does so for Files only. A name has no control or text-direction character.
 
 One request ID applies to the whole ordered tile transaction; at most five chunks
 for1024 bytes. Each chunk uses exactly min(208, remaining), without overlap,

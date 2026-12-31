@@ -106,7 +106,10 @@ impl Documents {
     }
 }
 fn valid_name(name: &str) -> bool {
-    (1..=MAX_DOCUMENT_NAME).contains(&name.len()) && !name.chars().any(char::is_control)
+    // No line breaks, and nothing that turns the direction of the text around it.
+    let changes =
+        |c: char| c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    (1..=MAX_DOCUMENT_NAME).contains(&name.len()) && !name.contains(changes)
 }
 
 /// What Files did with the line that the person chose.

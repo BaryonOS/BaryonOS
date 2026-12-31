@@ -85,7 +85,7 @@ pub struct Queue {
     items: [Option<Item>; CAPACITY],
     head: usize,
     length: usize,
-    /// An end of the input took an `ask_documents` with it.
+    /// See [`Queue::lost_documents`].
     lost_documents: bool,
 }
 impl Queue {
@@ -341,6 +341,11 @@ impl Queue {
     }
     /// Only for the queue of Files (`recent_documents.rs`).
     pub fn ask_documents(&mut self, list: u64, line: u8) -> Result<(), Error> {
+        if self.length == CAPACITY {
+            // It is no reason to drop what the person typed.
+            self.lost_documents = true;
+            return Ok(());
+        }
         self.push(Event::Documents { list, line })
     }
     /// What the app has not seen yet of `ask_documents` becomes an event without a meaning,
@@ -353,7 +358,8 @@ impl Queue {
             }
         }
     }
-    /// Whether an end of the input took an `ask_documents` with it since the last call.
+    /// Whether an `ask_documents` got lost since the last call: an end of the input took it,
+    /// or there was no room.
     pub fn lost_documents(&mut self) -> bool {
         core::mem::take(&mut self.lost_documents)
     }

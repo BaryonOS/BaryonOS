@@ -1461,6 +1461,7 @@ fn run() -> ! {
                 .unwrap_or_else(|_| fail(43));
             appearance = Some(shown);
         }
+        follow_documents!();
         let before_paint = tick();
         for (index, surface) in surfaces.iter().enumerate() {
             scene.follow_restyle(index, surface.completed_frame(), before_paint, &mut damage);
@@ -1843,7 +1844,7 @@ fn run() -> ! {
                             follow_documents!();
                             if scene
                                 .documents
-                                .opened(list, line, opened, &mut queues[FILES])
+                                .opened(list, line, opened, scene.focused, &mut queues[FILES])
                                 .unwrap_or_else(|_| fail(23))
                             {
                                 scene
@@ -1973,7 +1974,6 @@ fn run() -> ! {
                 );
             }
         }
-        follow_documents!();
         scene.settle_board(app_pointer_capture.is_some(), &mut damage);
         scene.compact(backing);
         if let Some(request) = scene.take_open_request(&mut damage) {

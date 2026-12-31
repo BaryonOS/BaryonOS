@@ -30,8 +30,8 @@ pub struct RecentDocuments {
     /// The only list that is taken. It goes up at every start and every end.
     list: u64,
     names: Option<Documents>,
-    /// The line that the person chose, from 1.
-    chosen: Option<usize>,
+    /// The line that the person chose, from 1, and the window that was in front then.
+    chosen: Option<(usize, usize)>,
 }
 impl Default for RecentDocuments {
     fn default() -> Self {
@@ -94,32 +94,37 @@ impl RecentDocuments {
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.names.iter().flat_map(Documents::names)
     }
-    /// The person chose line `line`, from 1. A later choice takes the place of an earlier one.
-    pub fn open(&mut self, line: usize, files: &mut Queue) -> Result<(), Error> {
+    /// The person chose line `line`, from 1, with window `front` in front (`Scene::focused`).
+    /// A later choice takes the place of an earlier one.
+    pub fn open(&mut self, line: usize, front: usize, files: &mut Queue) -> Result<(), Error> {
         if (1..=self.names().count()).contains(&line) {
             files.forget_documents();
             files.ask_documents(self.list, line as u8)?;
-            self.chosen = Some(line);
+            self.chosen = Some((line, front));
         }
         Ok(())
     }
     /// What Files did. Returns whether Files comes to the front, which only an answer to the
-    /// last choice since the desktop came into view can do.
+    /// last choice since the desktop came into view can do. A person who went on in another
+    /// window keeps that one in front.
     pub fn opened(
         &mut self,
         list: u64,
         line: usize,
         opened: Opened,
+        front: usize,
         files: &mut Queue,
     ) -> Result<bool, Error> {
-        if list != self.list || self.chosen != Some(line) {
+        let Some((_, then)) = self
+            .chosen
+            .take_if(|(chosen, _)| list == self.list && *chosen == line)
+        else {
             return Ok(false);
-        }
-        self.chosen = None;
+        };
         if opened == Opened::Gone {
             self.renew(files)?;
         }
-        Ok(opened != Opened::Gone)
+        Ok(opened != Opened::Gone && front == then)
     }
 }
 
@@ -187,19 +192,19 @@ mod tests {
     fn a_choice_from_before_the_lock_never_brings_files_to_the_front() {
         let (mut recent, mut files) = (RecentDocuments::new(), queue());
         recent.turn(Some(FILES), &mut files).unwrap();
-        recent.open(1, &mut files).unwrap();
+        recent.open(1, 1, &mut files).unwrap();
         assert_eq!(asked(&files), [(1, 0)]);
         assert!(recent.take(1, list(&["a", "b"])));
         for line in [0, 3, usize::MAX] {
-            recent.open(line, &mut files).unwrap();
+            recent.open(line, 1, &mut files).unwrap();
         }
         assert_eq!(asked(&files), [(1, 0)]);
-        recent.open(2, &mut files).unwrap();
+        recent.open(2, 1, &mut files).unwrap();
         assert_eq!(asked(&files), [(1, 2)]);
         recent.turn(None, &mut files).unwrap();
         assert!(asked(&files).is_empty());
         let answer = |recent: &mut RecentDocuments, files: &mut Queue, list, line| {
-            recent.opened(list, line, Opened::Opened, files).unwrap()
+            recent.opened(list, line, Opened::Opened, 1, files).unwrap()
         };
         assert!(!answer(&mut recent, &mut files, 1, 2));
         recent.turn(Some(FILES), &mut files).unwrap();
@@ -207,7 +212,7 @@ mod tests {
         // Nor does an answer that nobody asked for.
         assert!(recent.take(3, list(&["a", "b"])));
         assert!(!answer(&mut recent, &mut files, 3, 2));
-        recent.open(2, &mut files).unwrap();
+        recent.open(2, 1, &mut files).unwrap();
         assert!(!answer(&mut recent, &mut files, 3, 1));
         assert!(answer(&mut recent, &mut files, 3, 2));
         assert!(!answer(&mut recent, &mut files, 3, 2));
@@ -226,11 +231,14 @@ mod tests {
         }
         assert!(recent.take(2, list(&["a"])));
         // A lost click stays lost, and the names stay.
-        recent.open(1, &mut files).unwrap();
+        recent.open(1, 1, &mut files).unwrap();
         files.cancel(Resync).unwrap();
         assert_eq!(recent.turn(Some(FILES), &mut files), Ok(false));
         assert!(asked(&files).is_empty());
-        assert_eq!(recent.opened(2, 1, Opened::Opened, &mut files), Ok(false));
+        assert_eq!(
+            recent.opened(2, 1, Opened::Opened, 1, &mut files),
+            Ok(false)
+        );
         assert_eq!(shown(&recent), ["a"]);
         // Nor does anything come again after the lock.
         recent.turn(None, &mut files).unwrap();
@@ -240,18 +248,64 @@ mod tests {
     }
 
     #[test]
+    fn a_full_queue_keeps_what_was_typed_and_the_question_waits() {
+        use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
+        let (mut recent, mut files) = (RecentDocuments::new(), queue());
+        let mut typed = 0;
+        loop {
+            let action = [KeyAction::Press, KeyAction::Release][typed % 2];
+            let key = Event::Key(KeyboardEvent {
+                key: PhysicalKey::A,
+                action,
+                modifiers: Default::default(),
+            });
+            if files.waiting().count() == crate::input::CAPACITY {
+                break;
+            }
+            files.push(key).unwrap();
+            typed += 1;
+        }
+        for _ in 0..3 {
+            recent.turn(Some(FILES), &mut files).unwrap();
+            assert_eq!(files.waiting().count(), typed);
+            assert!(asked(&files).is_empty());
+        }
+        // Room again.
+        files
+            .cancel(nieuw_os_input_core::CancelReason::Resync)
+            .unwrap();
+        recent.turn(Some(FILES), &mut files).unwrap();
+        assert_eq!(asked(&files).len(), 1);
+    }
+
+    #[test]
+    fn a_person_who_went_on_in_another_window_stays_there() {
+        for (front, shown) in [(1, true), (2, false)] {
+            let (mut recent, mut files) = (RecentDocuments::new(), queue());
+            recent.turn(Some(FILES), &mut files).unwrap();
+            assert!(recent.take(1, list(&["a"])));
+            recent.open(1, 1, &mut files).unwrap();
+            let answer = recent.opened(1, 1, Opened::Opened, front, &mut files);
+            assert_eq!(answer, Ok(shown));
+        }
+    }
+
+    #[test]
     fn a_document_that_is_gone_asks_for_a_new_list() {
         let (mut recent, mut files) = (RecentDocuments::new(), queue());
         recent.turn(Some(FILES), &mut files).unwrap();
         assert!(recent.take(1, list(&["a"])));
-        recent.open(1, &mut files).unwrap();
-        assert_eq!(recent.opened(1, 1, Opened::Gone, &mut files), Ok(false));
+        recent.open(1, 1, &mut files).unwrap();
+        assert_eq!(recent.opened(1, 1, Opened::Gone, 1, &mut files), Ok(false));
         assert!(shown(&recent).is_empty());
         assert_eq!(asked(&files), [(2, 0)]);
         // Files says why it did not open this one.
         assert!(recent.take(2, list(&["b"])));
-        recent.open(1, &mut files).unwrap();
-        assert_eq!(recent.opened(2, 1, Opened::Refused, &mut files), Ok(true));
+        recent.open(1, 1, &mut files).unwrap();
+        assert_eq!(
+            recent.opened(2, 1, Opened::Refused, 1, &mut files),
+            Ok(true)
+        );
         assert_eq!(shown(&recent), ["b"]);
     }
 }
