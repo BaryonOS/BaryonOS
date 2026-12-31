@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "f09a90765ab233e7caa6b66d40a40a460c210824",
+  "branch": "claude/project-thread-d6eqxx",
+  "task": "Translate the texts of Sheets for a newer version and keep the warning visible in the lowest window",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Seventeen texts of Sheets exist in the 23 other languages. A second language model assessed them, with blind back-translations; no person has reviewed them. The longer words made the panel drop the warning in the lowest window; its buttons are lower there now. The app was drawn in every language on the host. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

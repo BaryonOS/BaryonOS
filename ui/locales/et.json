@@ -3383,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Hoia minu tekst avatuna",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Failil on uuem versioon",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Jäta välja see, mis peab jääma nii, nagu on.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Sinu teised lahtrid jäävad nii, nagu on. „Võta tagasi“ toob sinu väärtused tagasi.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Kasuta uuemaid väärtusi",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Kasuta {chosen}/{all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Vali vähemalt üks muudatus.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Salvesta minu oma uusimana",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Kui salvestad enda oma, jääb teine versioon rakendusse Failid, jaotisse Versiooniajalugu. Failid säilitab kaks viimast.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "See muutus lugemise ajal. Midagi ei asendatud. Vaata uuesti, mis nüüd erineb.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "See muutus lugemise ajal. Midagi ei salvestatud. Vaata uuesti, mis nüüd erineb.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "Need kaks versiooni on eri suurusega, seega ei saa nende lahtreid ükshaaval võrrelda. Uuema kasutamine asendab kogu sinu tabeli. „Võta tagasi“ toob sinu oma tagasi.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Read: sinul {own}, uuemas {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Veerud: sinul {own}, uuemas {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Kasuta uuemat versiooni",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Mitte praegu",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3541,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Kustuta veerg",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Hülga ja loe uus versioon",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -4821,6 +4886,16 @@
   "quota_left": {
    "text": "Kvooti alles",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "See asendab kogu sinu tabeli.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Uuem versioon ei ole CSV-tabel. Sinu oma jääb avatuks.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }
