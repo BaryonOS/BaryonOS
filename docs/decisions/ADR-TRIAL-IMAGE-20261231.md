@@ -26,8 +26,9 @@ still installed first, because only this medium removes its registration.
    installed trial disk also stops there; an ordinary disk would still start, without sign-in.
 4. **Own registration, one release.** The variables keep their names and have another type (magic). An
    ordinary loader reads a trial registration as damaged and gives no sign-in, and the reverse. A trial
-   starts no release or recovery image of another version than the one it installed. So it takes no
-   update, and nothing signed with the public TEST keys replaces it with a system without the notice.
+   starts no release or recovery image with another version number than the one it installed, so it
+   takes no update. This compares only the number: an ordinary TEST release with the same number,
+   signed with the public TEST keys and written to the disk by hand, would start and show no notice.
 5. **No network and no second disk.** The kernel does not look for a network card, so the system
    behaves like a computer without one. The build checks that the kernel holds no SATA driver, so a
    SATA disk is not written; the loader does read the partition table of every disk that the firmware
@@ -48,7 +49,9 @@ still installed first, because only this medium removes its registration.
    first gets the state "ending". With that state the disk does not start, and the medium only offers
    to finish. The disk is not erased.
 9. **An installation that never started** has only the pending record. The medium offers to end it, or
-   to go on with the installation.
+   to go on with the installation. When the first start of the disk was cut after its registration
+   began, and the medium then prepared a second installation, the TPM already has indices without a
+   finished registration. The end is refused then; completing that installation makes it possible again.
 
 ## Consequences
 
