@@ -32,6 +32,7 @@ import subprocess
 import time
 import uuid
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 from run import intel_iommu
 from common import BUILD, ROOT, environment, firmware, save_json, sha256, source_hash
@@ -402,5 +403,7 @@ if __name__ == "__main__":
     parser.add_argument("--case", choices=CASES, action="append", help="default: every case")
     parser.add_argument("--timeout", type=int, default=120)
     arguments = parser.parse_args()
-    results = [run_case(case, arguments.timeout) for case in arguments.case or CASES]
+    # Each case has its own directory and a guest with one processor. Three leave one of a hosted runner's four free.
+    with ThreadPoolExecutor(3) as pool:
+        results = list(pool.map(lambda case: run_case(case, arguments.timeout), dict.fromkeys(arguments.case or CASES)))
     raise SystemExit(0 if all(result["passed"] for result in results) else 1)
