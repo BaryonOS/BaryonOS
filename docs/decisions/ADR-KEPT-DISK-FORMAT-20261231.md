@@ -227,7 +227,8 @@ Every installation before that is a trial, and says so.
 
 ## 9. Later: dual boot
 
-The project owner requires dual boot: a person keeps the present system and chooses at the start
+The standard is Baryon OS alone on the disk. The project owner also requires dual boot for a person who asks for it:
+that person keeps the present system and chooses at the start
 ([#2460](https://github.com/BaryonOS/BaryonOS/issues/2460)). It is not built, and it comes after the first installation on a
 whole disk: first with a disk for each system, then in free space on one disk. This format must not stand in its way, so:
 
@@ -242,7 +243,8 @@ whole disk: first with a disk for each system, then in free space on one disk. T
    boot entry from the start. This changes the firmware and no byte on the disk. The same holds for two disks.
 6. A computer has one Baryon OS. The names in the firmware and the TPM are the same for each installation, and
    a second one is refused (#2403).
-7. **The choice at the start is a page of our loader.** For the other system it sets `BootNext` to the entry of that
+7. **The choice at the start is a page of our loader, only for a person who chose dual boot.** A variable in the firmware says
+   so; an ordinary installation has none and shows no page. For the other system it sets `BootNext` to the entry of that
    system and restarts. It never starts the loader of another system itself, because the TPM has then already measured
    ours. It keeps nothing on the disk, and it offers no other system while a loader is on trial.
 
