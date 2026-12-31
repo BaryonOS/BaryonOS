@@ -131,7 +131,26 @@ CASES = {
                                         "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2", "BOOT:FAIL:TPM_EXTEND"), boots=False),
     # REL-05 section 10.5: an ENROLL record on the ESP, and the proof that this TPM is the enrolled one.
     "enrolled": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-provisioned",
+<<<<<<< HEAD
                      enroll="own", rng=True, lines=(EMPTY_B, COPIED_B, *FLOOR_1), boots=True),
+=======
+                     enroll="own", rng=True, lines=(EMPTY_B, *FLOOR_1), boots=True),
+    # Another system took the limit on wrong attempts away, or made it too wide.
+    **{name: dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="provisioned-" + name, enroll="own", rng=True,
+                  lines=(EMPTY_B, "BOOT:FAIL:TPM_LIMITS"), boots=False)
+       for name in ("limits-off", "limits-wide", "limits-short")},
+    # A TPM that cannot prove itself, here without entropy, still offers the sign-in: so its limits count too.
+    "limits-unproven": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="provisioned-limits-off",
+                            enroll="own", lines=(EMPTY_B, "BOOT:RNG_PROCESSOR:FAILED", "BOOT:FAIL:TPM_LIMITS"), boots=False),
+    # A recovery start asks for no password, so it goes on.
+    "limits-recovery": dict(loader="product", slots=("a",), active="A", mutate=[("flip_image", "A", 1000)], floor=1,
+                            tpm="provisioned-limits-off", enroll="own", rng=True, recovery=("r2",),
+                            lines=(LOST_A, EMPTY_B, EMPTY_R1, *FLOOR_1[:2], "BOOT:FAIL:NO_VALID_SLOT",
+                                   "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
+    # Locked out by attempts at good limits: it starts, and the sign-in shows the wait.
+    "locked-out": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="provisioned-locked-out",
+                       enroll="own", rng=True, lines=(EMPTY_B, *FLOOR_1), boots=True),
+>>>>>>> origin/main
     # Only a verified identity may start a trial, and not without an installed recovery image.
     "enrolled-trial-held": dict(loader="product", slots=("a", "b"), active="B", mutate=[], floor=1,
                                 tpm="update-provisioned", enroll="own", rng=True,
@@ -319,7 +338,7 @@ def evaluate(lines, boots: bool, stdout: str, rc, timed_out: bool, halt=35) -> l
 # The codes of issue 1854 that a person can read out.
 CODES = dict(TPM_UNENROLLED="L5", TPM_IDENTITY="L5", TPM_ANCHOR="L5", UEFI_FLOOR_MISSING="L5", TPM_EXTEND="L6",
              NO_STORE="L7", NO_VALID_SLOT="L7", REGISTRATION="L8", COPY="L9", OTHER_UNREAD="L9",
-             SECTOR_SIZE="L10")
+             SECTOR_SIZE="L10", TPM_LIMITS="L11", TPM_LIMITS_UNREAD="L6")
 
 
 def screen(lines, boots: bool, stdout: str) -> None:

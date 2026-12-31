@@ -102,7 +102,7 @@ Refusals (not a number, number too large, row/column/cell/text limit,
 last column) change nothing and are shown with a warning sign and `Refused: ...`
 (`Geweigerd: ...` in Dutch).
 `editor::NATIVE_LIMITS` (256 rows, 16 columns, 256-byte cells, 64 KiB text)
-bounds the table inside the app's private 1 MiB arena. A file holds at most
+bounds the table inside the app's private 1.25 MiB arena. A file holds at most
 64 KiB with its separators, so a table that is full of text can be too large
 to save; the title then says so and the cells stay.
 
@@ -253,9 +253,14 @@ could take a key as the choice that loses the cells.
   `NATIVE_LIMITS` is not opened. The title says why, the right ends and nothing
   stays loaded, so nothing can be saved over it.
 - **Conflict.** If Files saved a newer version, nothing is written. The cells
-  stay, and saving asks to keep them open or to read the new version. A new version
-  that Sheets cannot open replaces nothing: the title says why, the cells stay,
-  and saving them stays a conflict.
+  stay, and saving asks first, with every cell that differs and both its values.
+  The newer values are used for the cells that stay ticked, or the own table is
+  saved as the newest version, or nothing happens yet. Just before either, the
+  stored file is read again: if it changed since the list was shown, nothing is
+  replaced or saved and the list is shown again. Undo brings the own table back.
+  Tables of another size are replaced whole, and both sizes are named. If the
+  cells are the same, nothing is asked. A new version that Sheets cannot open
+  replaces nothing: the question says why, and saving stays a conflict.
 - **Ended right.** This can happen between two parts of a save. The cells stay,
   the stored file is the old version, and the title says to open it again from
   Files. Reopening the same file keeps the cells and their old revision, so a
