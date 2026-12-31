@@ -696,6 +696,42 @@ timeout_minutes = 30
 evidence = []
 
 [[workflow]]
+# The endurance series, started by hand; never a gate, never selected.
+path = ".github/workflows/endurance.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_dispatch"]
+obligation = [{ cite = "docs/CI.md", anchor = "`endurance.yml`" }]
+
+[[workflow.job]]
+id = "image"
+class = "manual"
+activation = "dispatch"
+timeout_minutes = 60
+evidence = []
+
+[[workflow.job]]
+id = "run"
+class = "manual"
+activation = "dispatch"
+needs = ["image"]
+timeout_minutes = 260
+max_parallel = 1
+evidence = []
+variant = [
+  { id = "1", check_name = "run (1)", matrix = { number = "1" }, evidence = ["endurance-1"] },
+  { id = "2", check_name = "run (2)", matrix = { number = "2" }, evidence = ["endurance-2"] },
+  { id = "3", check_name = "run (3)", matrix = { number = "3" }, evidence = ["endurance-3"] },
+  { id = "4", check_name = "run (4)", matrix = { number = "4" }, evidence = ["endurance-4"] },
+  { id = "5", check_name = "run (5)", matrix = { number = "5" }, evidence = ["endurance-5"] },
+  { id = "6", check_name = "run (6)", matrix = { number = "6" }, evidence = ["endurance-6"] },
+  { id = "7", check_name = "run (7)", matrix = { number = "7" }, evidence = ["endurance-7"] },
+  { id = "8", check_name = "run (8)", matrix = { number = "8" }, evidence = ["endurance-8"] },
+  { id = "9", check_name = "run (9)", matrix = { number = "9" }, evidence = ["endurance-9"] },
+  { id = "10", check_name = "run (10)", matrix = { number = "10" }, evidence = ["endurance-10"] },
+]
+
+[[workflow]]
 path = ".github/workflows/entropy-keys.yml"
 owner = "ci-owner"
 granularity = "workflow"
