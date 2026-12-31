@@ -380,6 +380,17 @@ the pull request was queued. Therefore:
    ended after 45 minutes, or the service is down, the pull request may be queued
    without it. An outside service never stops all work.
 
+New pushes to an open pull request cost the most time. Of the 78 pull requests
+opened and merged on 31 December 2026, the 34 without a later push took a median
+of 36 minutes to reach `main`, the other 44 took 80. Therefore:
+
+1. Open a pull request when the work is finished and tested locally, not to see
+   what the checks say. A draft may be pushed earlier as a backup, with `[skip ci]`.
+2. Read all remarks of Graphify together, about six minutes after ready, and
+   repair them in one push. Do not wait for the other checks first.
+3. Merge `main` into the branch only for a conflict or a needed repair. Being
+   behind is no reason: the queue tests the combination.
+
 `.coderabbit.yaml` keeps automatic incremental reviews active and selects
 `quiet`: important comments remain inline; other suggestions appear in the
 summary. `auto_approvals.enabled: false` prevents new automatic rejections
