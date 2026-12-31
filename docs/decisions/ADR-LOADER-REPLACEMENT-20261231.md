@@ -104,7 +104,7 @@ loader, the page says so.
 
 **12. Order.** The new loader arrives in the ordinary inbox. The running loader:
 
-1. checks it, asks the person, writes it to the second place, flushes and reads back;
+1. checks it, also by item 12a, asks the person, writes it to the second place, flushes and reads back;
 2. counts an attempt and asks the firmware to start the second place once (`BootNext`). When that fails,
    the next start uses the old loader;
 3. after the confirmation, puts the second place first in the boot order;
@@ -116,6 +116,19 @@ loader, the page says so.
 When the start of step 4 does not come, the standard path stays as it is and the lowest loader number is
 not raised. The Updates page says that this computer keeps its old loader and needs a new installation for
 a newer one. At every cut one complete, proven loader remains.
+
+**12a. The new loader must accept what is on the computer.** The signed manifest names its lowest policy version
+with the root number, and its lowest image version. Before the question to the person the running loader
+checks that:
+
+- the policy in force is at or above that policy version, or is one of the old policies that a loader with a
+  new root still accepts (item 10);
+- the confirmed release at the floor and a recovery image are at or above that image version.
+
+When one fails, nothing is written. The running loader first takes a newer policy or release in the ordinary
+way and offers the loader again at a later start. The page says what is missing. Without this check a policy
+that is too old would count as not found under the new loader, and no image would start. On trial the new
+loader repeats the check and gives up without a write when it fails, because the manifest could be wrong.
 
 **13. A loader on trial writes nothing lasting.** Until it is confirmed it raises no floor, accepts no
 policy, starts no other trial and brings nothing up to date in the TPM. It writes only its own trial
@@ -192,6 +205,9 @@ the firmware of each computer.
   loader stays.
 - Firmware that follows `BootNext` and ignores the boot order, with a cut at each write: the standard path is
   never written.
+- A new loader with a lowest policy version or a lowest image version above what is on the computer: not
+  offered, nothing written. The same with a manifest that names a lower number than the loader has: the trial
+  ends without a write and the old loader starts the system.
 - A loader on trial with a newer policy and a newer release in the inbox: it writes neither.
 - A new root through a new loader: before and after its first policy, and against a policy of the old root
   with the highest version. A policy of the old root with the new root number is refused.
@@ -203,7 +219,9 @@ the firmware of each computer.
 
 ## Order
 
-The layout change with #1344, then part A, then part B. All after the first installable image.
+The layout change with #1344, then part B, then part A (changed on 31 December 2026): once a loader can replace
+itself, a fault in a later part can be repaired. All after the first installable image, and all before the first
+installation that is kept.
 
 **Rollback:** Before a first public release: revert the change. After it, the layout and the loader role
 stay; the two routes can be switched off by a release that no longer offers them.

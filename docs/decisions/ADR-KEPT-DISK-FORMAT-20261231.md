@@ -101,7 +101,9 @@ signature (64 bytes) and the ML-DSA-65 signature (3,309 bytes).
 | from 256 | the keys, 2,008 bytes each |
 
 An entry of a key keeps the bytes and the checks of the present TEST format in
-`crates/update-core/src/policy_envelope.rs`. The digest of its predecessor is gone: the product accepts any
+`crates/update-core/src/policy_envelope.rs`, with one check more: **the version ranges of two keys that are not
+revoked do not overlap**. The loader and the signing tool both refuse such a policy. The policy in force then
+stays. A revoked key may keep any range, because it signs nothing. The digest of its predecessor is gone: the product accepts any
 newer policy (item 5 of ADR-B03-PRODUCT-POLICY-20261231). A loader compares revoked keys with the policy in
 force only, and a computer may miss policies in between. So whoever signs has a duty: **no later policy drops
 a revocation**, and the signing tool refuses it. The TEST format keeps its own magic, and each
@@ -218,7 +220,7 @@ Every installation before that is a trial, and says so.
    reader.
 2. The licence in sector 40: a change of its own, by the thread for the issues. It may come before or after
    the first.
-3. The policy (#1344), then parts A and B of #2418. They fill the places and change none.
+3. The policy (#1344), then parts B and A of #2418, in that order. They fill the places and change none.
 
 After the first installation that is kept, none of these places or bytes changes.
 
@@ -234,7 +236,8 @@ After the first installation that is kept, none of these places or bytes changes
   and the TPM.
 - A medium whose loader files differ in content or length, lie in pieces or start elsewhere: refused.
 - The start of both loader files, each by itself, with Secure Boot on.
-- With the code of #1344: each field of the policy and the record with a wrong value, a reserved byte that is
+- With the code of #1344: two keys whose ranges share one version, both valid and with one of them revoked;
+  each field of the policy and the record with a wrong value, a reserved byte that is
   not zero, and bytes behind the envelope.
 
 ## Limits
