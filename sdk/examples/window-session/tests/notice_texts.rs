@@ -58,10 +58,10 @@ fn notice_texts_fit_their_line_in_every_language() {
             );
         }
         // The desktop to try: the bar at double text size, where the network state starts at
-        // 256, and the line below the sign-in page.
+        // 254, and the line below the sign-in page.
         let bar = Font::new(Size::Body, Weight::Semibold, true);
         assert!(
-            bar.measure(UI.try_nothing_kept_short()) <= 256 - 24,
+            bar.measure(UI.try_nothing_kept_short()) <= 254 - 24 - 6,
             "{tag}"
         );
         assert!(small.measure(UI.try_nothing_kept()) <= 348, "{tag}");
