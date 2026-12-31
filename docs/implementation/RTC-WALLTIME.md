@@ -66,6 +66,16 @@ native QEMU trial will explicitly use 0x32. A missing century or unknown
 time basis returns an error before I/O; there is no pivot based on build
 year, host time, current date, local timezone or a prepopulated timestamp.
 
+`UnixUtc::EARLIEST` is 1 January 2026, 00:00:00 UTC. Baryon OS did not exist
+before, so syscall `0x73` refuses an earlier date with the same `-5` as an
+unusable RTC. This is for firmware that fills in a default date after an empty
+battery and then reports a valid clock. No other date is filled in, the RTC is
+not changed and the start goes on. The limit is a constant, not the build date,
+and no release raises it. An accepted time stays `UnauthenticatedRtc`. The
+limit does not catch a default date after it, such as the build date of newer
+firmware, or a clock that is off by months. The diagnostic `native-rtc` profile
+has no limit.
+
 `read_utc()` returns `Reading { utc, date, source, quality, rollback }` or an
 error. `UnixUtc` contains signed i64 Unix seconds for year 1–9999; `date`
 retains the actually decoded fields. `source=CmosRtc` and

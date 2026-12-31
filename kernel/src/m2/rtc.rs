@@ -3,10 +3,10 @@
 use crate::serial;
 use core::{arch::asm, convert::Infallible};
 use nieuw_os_rtc::{
-    CenturyRegister, CmosIo, Configuration, IndexSelection, NmiState, Rtc, TimeBasis,
+    CenturyRegister, CmosIo, Configuration, IndexSelection, NmiState, Rtc, TimeBasis, UnixUtc,
 };
 #[cfg(feature = "native-rtc")]
-use nieuw_os_rtc::{Failure, Fault, FloorSource, Quality, RollbackCheck, Source, UnixUtc};
+use nieuw_os_rtc::{Failure, Fault, FloorSource, Quality, RollbackCheck, Source};
 
 struct Ports {
     selected: IndexSelection,
@@ -99,7 +99,12 @@ pub(super) fn read_current_utc() -> Result<i64, ()> {
     };
     ports.select(initial).map_err(|_| ())?;
     ports.settle().map_err(|_| ())?;
-    let mut clock = Rtc::new(ports, initial, configuration()).map_err(|_| ())?;
+    // An earlier date is refused like a clock that gives no time.
+    let configuration = Configuration {
+        minimum: Some(UnixUtc::EARLIEST),
+        ..configuration()
+    };
+    let mut clock = Rtc::new(ports, initial, configuration).map_err(|_| ())?;
     let reading = clock.read_utc();
     let restored = restored(clock.into_io(), initial);
     match (reading, restored) {
