@@ -36,6 +36,8 @@ pub enum Denied {
     Length = -11,
     /// This computer started without a TPM. Nothing was sent.
     Absent = -12,
+    /// Someone signed in, so the enrolment right is over until the next start.
+    SignedIn = -13,
 }
 
 /// The fixed lengths of one operation.
@@ -83,6 +85,11 @@ pub const fn enrols(number: u64) -> bool {
     matches!(number, 2 | 3 | 4 | 7)
 }
 
+/// The TPM accepts this operation only with the right password of an account.
+pub const fn signs_in(number: u64) -> bool {
+    number == 9
+}
+
 /// All that a recovery environment has: reading the PCRs and an epoch counter, sealing the
 /// same `U` under a new password, and renewing the approvals and the mark. An ordinary
 /// `Mark` would sign there what no start has proved.
@@ -100,6 +107,8 @@ pub struct AuthTpm {
     /// The TPM said that this start is of the kind that this kernel is for.
     fits: Option<bool>,
     enroller: Option<u64>,
+    /// Someone signed in: the enrolment right is worth nothing until the next start.
+    signed_in: bool,
     operation: Option<Operation>,
     polled: Option<u64>,
 }
@@ -110,6 +119,7 @@ impl AuthTpm {
             recovery,
             fits: None,
             enroller: None,
+            signed_in: false,
             operation: None,
             polled: None,
         }
@@ -175,6 +185,9 @@ impl AuthTpm {
         };
         if !offered || enrols(number) && self.enroller != Some(holder.pid) {
             return Err(Denied::Access);
+        }
+        if enrols(number) && self.signed_in {
+            return Err(Denied::SignedIn);
         }
         let runs = matches!(self.stage(), Some(Stage::Queued | Stage::Running));
         if self.fits == Some(false) && !runs {
@@ -266,6 +279,10 @@ impl AuthTpm {
 
     /// Nothing of the operation is left in the TPM, or the TPM is lost.
     pub fn finish(&mut self, outcome: Outcome) {
+        // Also when it was discarded or too late: the TPM accepted the password.
+        if outcome == Outcome::Reply && self.operation.is_some_and(|o| signs_in(o.number)) {
+            self.signed_in = true;
+        }
         self.operation = self.operation.filter(|o| o.holder.is_some());
         if let Some(operation) = &mut self.operation {
             operation.stage = Stage::Done(if operation.stop {
@@ -553,6 +570,58 @@ mod tests {
             (1..=13).filter(|n| enrols(*n)).collect::<Vec<_>>(),
             [2, 3, 4, 7]
         );
+    }
+
+    #[test]
+    fn the_first_sign_in_ends_the_enrolment_right_until_the_next_start() {
+        let seal = [SEAL, 4096, 96, 0, 0, 0];
+        let sealed = |m: &mut Machine| {
+            let result = m.call(AUTH, seal, 0);
+            m.tpm.operation = None;
+            result
+        };
+        // A wrong password, a lost TPM and another operation leave it.
+        for (number, outcome) in [
+            (UNSEAL, Outcome::Refused(0x98e)),
+            (UNSEAL, Outcome::Unavailable),
+            (UNSEAL, Outcome::Absent),
+            (PCRS, Outcome::Reply),
+            (SEAL, Outcome::Reply),
+        ] {
+            let mut m = Machine::new(true);
+            m.tpm.operation = Some(Operation {
+                number,
+                holder: m.signal.held_by(AUTH),
+                deadline: 9,
+                stop: false,
+                stage: Stage::Running,
+            });
+            m.tpm.finish(outcome);
+            m.tpm.operation = None;
+            assert_eq!(sealed(&mut m), 0, "{number} {outcome:?}");
+        }
+        // Also a sign-in that nobody waits for any more, or that was too late.
+        for (gone, stop) in [(false, false), (true, true), (false, true)] {
+            let mut m = Machine::new(true);
+            m.tpm.operation = Some(Operation {
+                number: UNSEAL,
+                holder: m.signal.held_by(AUTH).filter(|_| !gone),
+                deadline: 9,
+                stop,
+                stage: Stage::Running,
+            });
+            m.tpm.finish(Outcome::Reply);
+            m.tpm.operation = None;
+            assert_eq!(sealed(&mut m), Denied::SignedIn as i64);
+            // Nor does an AUTH that starts again get it, and one that never had it learns nothing.
+            m.tpm.launched(AUTH.pid, true);
+            assert_eq!(sealed(&mut m), Denied::SignedIn as i64);
+            assert!(m.copies.is_empty());
+            m.tpm.launched(AUTH.pid, false);
+            assert_eq!(sealed(&mut m), Denied::Access as i64);
+            // Signing in goes on.
+            assert_eq!(m.submit(0), 0);
+        }
     }
 
     #[test]

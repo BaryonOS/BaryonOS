@@ -399,7 +399,7 @@ the caller may not use, -4 nothing
 to collect, -5 not AUTH or no enrolment right, -7 busy, -8 not finished, -9 TPM
 unavailable, 10 s over (the operation can have taken effect) or an update trial
 that goes first, -11 length, -12 this computer started without a TPM (nothing was
-sent). The end of the AUTH process
+sent), -13 the enrolment right ended with a sign-in in this start (nothing was sent). The end of the AUTH process
 or a LOCK discards the operation. The kernel wipes its own copy of the request and
 the reply at once. The bytes of a command that is under way stay in the shared
 buffer until the TPM has answered or the command is cancelled. After a hang they
@@ -409,7 +409,9 @@ buffer before its first command after the next start. That command can still tak
 effect in the TPM; its reply opens nothing. The kernel looks at the TPM once per
 tick until its objects are flushed. The kernel grants the enrolment right
 (`CreatePak`, `CreateEao`, `DefineEpoch`, `Seal`) at launch, and does so only in
-the profiles with `native-sign-in` and in the TEST profile `test-window-session-auth-tpm`. The 11 cases
+the profiles with `native-sign-in` and in the TEST profile `test-window-session-auth-tpm`. The
+right ends for the rest of the start at the first `Unseal` that the TPM accepts, also when nobody
+waits for that answer any more; an AUTH that starts again does not get it back. The 11 cases
 of the latter run on GitHub in
 `b03-product-boot`, against a disposable swtpm.
 
@@ -432,8 +434,8 @@ stops without a hypervisor (`WINDOW:FAIL:NOT_A_VIRTUAL_MACHINE`). Before it supp
 - **Condition C2.** The operations have no `MARK_VERIFY`.
 - **Condition C7.** The kernel pins the AUTH slot only. There is no recovery
   principal that is the one holder, with the enrolment right, in a boot that the
-  loader marked with `P_RECOVERY`. AUTH now has that right at every start, not only in
-  the first setup of a device.
+  loader marked with `P_RECOVERY`. AUTH now has that right at every start until
+  the first sign-in, not only in the first setup of a device.
 - **Amendment of condition C6** for `NV_UndefineSpace` (above).
 - **Time limits.** The kernel gives every command outside AUTH, every cancel and every request or
   release of the locality 2.1 s (`orderly::COMMAND`). The PC Client Platform TPM Profile

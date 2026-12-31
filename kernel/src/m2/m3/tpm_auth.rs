@@ -10,7 +10,7 @@ use crate::{
 use core::ptr;
 use kernel_core::{
     auth_signal::{Caller, Holder},
-    auth_tpm::{enrols, in_recovery, AuthTpm, Copy, Denied, Lengths, Outcome},
+    auth_tpm::{enrols, in_recovery, signs_in, AuthTpm, Copy, Denied, Lengths, Outcome},
     user::CopyPlan,
 };
 use nieuw_os_tpm_crb::{
@@ -43,6 +43,7 @@ const _: () = assert!(
         && !in_recovery(Op::Mark as u64)
         && !in_recovery(Op::Unseal as u64)
         && !in_recovery(Op::Interval as u64)
+        && signs_in(Op::Unseal as u64)
 );
 /// Only a profile that makes accounts launches AUTH with the enrolment right.
 const ENROL: bool = cfg!(any(
