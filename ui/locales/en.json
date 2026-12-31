@@ -2179,6 +2179,16 @@
    "context": "Place of a document or of the storage in that desktop, where the installed system says On this device",
    "critical": true
   },
+  "trial_notice": {
+   "text": "Trial: unprotected, no own files",
+   "context": "In the bar of every page of a trial installation, always visible: this is a trial, it does not protect data, and own documents do not belong on it",
+   "critical": true
+  },
+  "trial_notice_short": {
+   "text": "Trial: not safe",
+   "context": "As trial_notice, on a narrow screen or with large text; no longer than try_nothing_kept_short",
+   "critical": true
+  },
   "try_nothing_kept_short": {
    "text": "Nothing is kept",
    "context": "As try_nothing_kept, on a narrow screen or with large text",
@@ -2563,6 +2573,30 @@
    "text": "Nothing is written before you agree.",
    "context": "Installer",
    "critical": true
+  },
+  "ins_licence": {
+   "text": "Licence",
+   "context": "Title in the installer; the number of the page follows"
+  },
+  "ins_licence_draft": {
+   "text": "This is a draft in English. The final text is not ready yet.",
+   "context": "Installer, above the text of the licence"
+  },
+  "ins_accept": {
+   "text": "Accept",
+   "context": "Button: agree to the licence"
+  },
+  "ins_decline": {
+   "text": "Decline and shut down",
+   "context": "Button: do not agree to the licence; nothing is installed"
+  },
+  "ins_page_later": {
+   "text": "Next page",
+   "context": "Button: the next page of the licence"
+  },
+  "ins_page_earlier": {
+   "text": "Previous page",
+   "context": "Button: the page of the licence before this one"
   },
   "ins_place": {
    "text": "Where",

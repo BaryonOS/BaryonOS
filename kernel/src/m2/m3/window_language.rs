@@ -23,6 +23,9 @@ const _: () = assert!(PAGES <= TABLES * TABLE_PAGES);
 /// sdk/examples/system/src/support.rs reads both.
 const ADDRESS: u64 = 0x5000_0000;
 const LENGTH_WORD: u64 = 992;
+/// On the page of the screen only: the language of the firmware (boot_protocol::language).
+/// sdk/examples/window-session/src/boot.rs reads it.
+const FIRMWARE_WORD: u64 = 984;
 
 /// The page tables that all readers share. The first process that starts makes them, and
 /// they are never freed: no process owns them.
@@ -62,6 +65,11 @@ pub(in super::super) fn link(frames: &mut Frames<FRAME_COUNT>, slot: usize, p: &
         paging.link_shared_table(address, table.load(Relaxed));
     }
     write_word(p.physical(DATA + LENGTH_WORD), LENGTH as u64);
+    if slot == COMP {
+        let language = crate::m2::language().word();
+        write_word(p.physical(DATA + FIRMWARE_WORD), language);
+        print_number(b"LANGUAGE:FIRMWARE:", language);
+    }
     READERS[slot].store(p.pid, Relaxed);
 }
 pub(in super::super) fn audit(frames: &Frames<FRAME_COUNT>) {

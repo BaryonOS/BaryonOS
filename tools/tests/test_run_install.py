@@ -409,22 +409,27 @@ class MarkTests(unittest.TestCase):
                 machine.pause.assert_called_once()
                 machine.keys.assert_not_called()
 
-    def test_confirmation_waits_for_a_changed_screen_or_a_fresh_list(self):
-        machine = unittest.mock.Mock()
+    def test_each_key_waits_for_a_changed_screen_or_a_fresh_list(self):
         target = b"INSTALLER:TARGET:00000000000000524288\n"
-        machine.kernel.return_value = b"INSTALLER:START\n" + target * 2
+        keys = ["ret", "tab", "tab", "ret", "tab", "ret", "tab", "ret"]
 
         def wait(ready):
             if not ready():
                 raise TimeoutError("no new reply")
 
-        machine.until.side_effect = wait
-        for offered in (True, False):
-            machine.keys.reset_mock()
-            with self.subTest(offered=offered), unittest.mock.patch.object(ri, "digest", return_value="unchanged"):
-                with self.assertRaisesRegex(TimeoutError, "no new reply"):
+        for offered, drawn, pressed in ((True, True, 8), (True, False, 1), (False, True, 6)):
+            machine = unittest.mock.Mock()
+            machine.kernel.return_value = b"INSTALLER:START\n" + target * 2
+            machine.until.side_effect = wait
+            # A key changes the picture, or this machine does not draw at all.
+            picture = lambda _path: str(machine.keys.call_count if drawn else 0)
+            with self.subTest(offered=offered, drawn=drawn), unittest.mock.patch.object(ri, "digest", picture):
+                if pressed == len(keys):
                     ri.choose_target(machine, offered)
-                self.assertEqual([call.args[0] for call in machine.keys.call_args_list], ["tab", "ret"] * 2)
+                else:
+                    with self.assertRaisesRegex(TimeoutError, "no new reply"):
+                        ri.choose_target(machine, offered)
+                self.assertEqual([call.args[0] for call in machine.keys.call_args_list], keys[:pressed])
 
     def test_each_outcome_has_its_own_end(self):
         for case, lines in {"empty": [*self.RIGHT, "INSTALLER:DONE"], "foreign-byte": [*self.RIGHT, f"INSTALLER:STOPPED:{5:020d}"],

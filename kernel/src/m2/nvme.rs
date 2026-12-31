@@ -200,7 +200,8 @@ pub fn place(steps: &[u8]) -> Option<iommu::Place> {
 
 /// Takes a USB controller with reserved memory from the firmware, when it can share the IOMMU of
 /// the disk. Then stops the DMA of the disk and lets the ports above it check the numbers in requests, before
-/// USB or the disk gets its first entry. Without a clear answer they count as not checking.
+/// USB or the disk gets its first entry. Without a clear answer they count as not checking. The
+/// other ports of bus 0 are closed: see `pci_core::others`.
 pub fn check_ports(
     discovery: &Discovery,
     disk: &iommu::Place,
@@ -213,18 +214,17 @@ pub fn check_ports(
     }
     #[cfg(feature = "native-xhci-probe")]
     super::xhci::release(discovery, disk, memory, frames, paging);
-    if !disk.bridged {
-        return;
-    }
     let mut pci = config();
     let Ok(route) = Route::new(&mut pci, super::pci_root().last_bus, &disk.path, CLASS) else {
-        return;
+        return ports::refuse();
     };
     if route.set_bus_mastering(&mut pci, false).is_ok()
+        && disk.bridged
         && route.keeps_requester(&mut pci) == Ok(true)
     {
         ports::check(&route, &mut pci, discovery, memory, frames, paging);
     }
+    ports::close_others(&route, &mut pci);
 }
 
 /// The target of an installation, before it has a partition table. A reset closes it for the rest
@@ -328,7 +328,10 @@ fn memory_for(
         serial::write(b"IOMMU:DISK:ABSENT\n");
         return Ok((pages, None));
     }
-    if route.keeps_requester(pci) != Ok(true) || !ports::hold(Some(route), pci) {
+    if route.keeps_requester(pci) != Ok(true)
+        || !ports::hold(Some(route), pci)
+        || !ports::others_closed()
+    {
         return Err(Refused::Isolation);
     }
     let bridge = route.root_bridge();
