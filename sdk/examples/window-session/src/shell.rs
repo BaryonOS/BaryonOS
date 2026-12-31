@@ -5959,9 +5959,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 (self.focus == 0).then_some(self.caret),
             );
             if !self.notice().is_empty() {
+                let at = self.notice_bounds(p, scale);
                 c.text(
-                    p.x + 28 * s,
-                    p.y + p.height as i32 - 22 * s,
+                    at.x,
+                    at.y,
                     self.notice(),
                     small,
                     settings::colors(self.settings.theme()).text,
@@ -9670,6 +9671,34 @@ mod profile_input_tests {
                         c.bounds,
                         power.bounds
                     );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_notice_of_settings_is_whole_and_clear_of_every_row() {
+        let backing = std::vec![0; crate::scene::MAX_PIXELS];
+        for (w, h, scale) in [(800, 500, 1), (1280, 720, 1), (1920, 1080, 2)] {
+            for percent in [100, 125, 150, 200] {
+                let mut scene = crate::scene::Scene::new(w, h, scale, [1, 2]).unwrap();
+                scene.shell.settings.text_percent = percent;
+                scene.shell.open(Page::Settings);
+                for category in 0..7 {
+                    scene.shell.settings.select(category);
+                    scene.shell.notice.set(UI.settings_restored());
+                    let mut frame = std::vec![0; (w * h) as usize];
+                    let texts = nieuw_os_graphics::probe::record(|| {
+                        let all = Rect::new(0, 0, w, h);
+                        scene.render(all, &mut frame, &backing).unwrap();
+                    });
+                    let what = std::format!("{w}x{h}@{scale} {percent}% {category}");
+                    let notice = texts.iter().find(|t| t.text == UI.settings_restored());
+                    let notice = notice.expect(&what);
+                    assert_eq!(notice.lost, 0, "{what}");
+                    for c in scene.shell.controls(w, h, scale).iter().flatten() {
+                        assert!(!c.bounds.intersects(notice.ink), "{what}: {}", c.label);
+                    }
                 }
             }
         }

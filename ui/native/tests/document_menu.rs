@@ -2174,3 +2174,43 @@ fn unsaved_text_and_an_open_question_come_before_a_name_on_the_desktop() {
         assert_eq!(ui.view().screen, Screen::ConfirmClose);
     });
 }
+
+#[test]
+fn both_lines_below_a_text_follow_the_text_size() {
+    use nieuw_os_graphics::{probe, Font, Size, Weight};
+    scenario(EditMode::ReadWrite, |host, ui| {
+        host.borrow_mut().seed(0, b"ab\ncd");
+        for (width, height, scale) in [
+            (890, 510, Scale::Percent100),
+            (1280, 676, Scale::Percent100),
+            (1920, 1032, Scale::Percent200),
+        ] {
+            ui.resize(Viewport::new(width, height, scale, 2).unwrap())
+                .unwrap();
+            for percent in [100, 125, 150, 200] {
+                ui.system_look(false, false, percent).unwrap();
+                ui.open(0).unwrap();
+                let at = format!("{width}x{height} {percent}%");
+                let frame = Frame::for_files(ui.view());
+                let mut tile = [0; TILE_PIXELS];
+                let texts = probe::record(|| {
+                    for rect in frame.tiles() {
+                        frame.render_tile(rect.x, rect.y, &mut tile).unwrap();
+                    }
+                });
+                let find = |part: &str| texts.iter().find(|t| t.text.contains(part)).unwrap();
+                let message = find(frame.displayed_status_text());
+                // Without room for both, the message alone is large.
+                let place = texts.iter().find(|t| t.text.contains(UI.editor_column()));
+                assert_eq!(place.is_some(), percent < 200 || width == 1280, "{at}");
+                assert!(place.is_none_or(|place| !message.ink.intersects(place.ink)));
+                for (text, size) in [(Some(message), Size::Body), (place, Size::Small)] {
+                    let Some(text) = text else { continue };
+                    assert_eq!(text.lost, 0, "{at}");
+                    let font = Font::new(size, Weight::Regular, scale.factor() == 2);
+                    assert_eq!(text.font.em(), font.percent(percent).em(), "{at}");
+                }
+            }
+        }
+    });
+}
