@@ -1,6 +1,6 @@
 {
   "date": "2026-12-31",
-  "source_commit": "f5432e5d93c7b4f9ebcb5e97445a40d78704b617",
+  "source_commit": "91c7b7c8db6f0b114cfe8ee1497a4a131ffa3fde",
   "assessment_basis": "branch_commit",
   "branch": "claude/trial-one-computer",
   "task": "A trial image that opens the disk and the TPM of one named computer (#2398)",
