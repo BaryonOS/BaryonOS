@@ -4,7 +4,7 @@ use nieuw_os_tpm_crb::codec::{
     self, Error, Name, NvIndex, ObjectHandle, Password, PolicySession, Request, Response,
     EAO_PUBLIC, EPOCH_ATTRIBUTES, MAX_COMMAND, MAX_PRIVATE, PAK_PUBLIC,
 };
-use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op, EPOCHS, EPOCH_FIRST, PHASES};
+use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op, EPOCHS, EPOCH_FIRST, PHASES, RECOVERY};
 
 const PAK: u32 = 0x8000_0001;
 const SRK: u32 = 0x8000_0000;
@@ -698,13 +698,22 @@ fn the_kernel_computes_what_the_pak_signs() {
     assert_eq!(exchange.outcome(), Ok(&reply[..32]));
 }
 
+/// As the loader extends it: once, from zero.
+#[test]
+fn the_value_of_a_recovery_start_is_that_of_the_loader() {
+    use sha2::{Digest, Sha256};
+    let event = Sha256::digest(b"BARYON-RECOVERY-V1");
+    let value = Sha256::new().chain_update([0; 32]).chain_update(event);
+    assert_eq!(value.finalize()[..], RECOVERY);
+}
+
 /// A trial start, before and after its end, one without an extend and any other: the
 /// PAK is not even loaded.
 #[test]
 fn nothing_is_approved_outside_an_ordinary_start() {
     let mut nearly = PHASES[0];
     nearly[31] ^= 1;
-    for pcr13 in [PHASES[1], PHASES[2], [0; 32], [0x5a; 32], nearly] {
+    for pcr13 in [PHASES[1], PHASES[2], RECOVERY, [0; 32], [0x5a; 32], nearly] {
         let (codes, digests, exchange) = signed(Op::Approve, &[3, 0, 0, 0], pcr13);
         assert_eq!((codes, digests), (vec![0x17e, 0x17e], vec![]));
         assert_eq!(exchange.outcome(), Err(None));

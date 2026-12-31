@@ -17,6 +17,9 @@ variables and the TPM of that start:
 - `both-damaged`: neither slot holds a release that matches its signature, so the recovery copy starts. The right
   password opens nothing, and Restart and Shut down end it. Each start leaves every byte of the update store and of
   the volume as it was. With the release back in its slot the password opens again.
+- `recovery`: somebody asked for a recovery start and the recovery image is the recovery environment. It ends its two
+  stand-ins for apps before they ran, leaves the network card alone, and the right password is no request that it knows. Shut down ends it. Only the request is gone from the update store; the next start is ordinary.
+  The same kernel, signed and started as a release, refuses its sign-in service the TPM.
 - `unsigned`: another loader starts the same kernel without the signed start. The right password opens nothing. The
   signed start afterwards opens with it.
 - `ended`, `settings-ended`, `unreadable` and `silent`: the desktop of release 3 is healthy, but its sign-in service
@@ -27,7 +30,8 @@ variables and the TPM of that start:
   machine alone counts. The start after it makes the account.
 
 Releases 1 and 3 hold the same program: this shows the states of the TPM and the loader, not a change of format. No
-step waits for a time where the desktop or the kernel can say that something happened. TEST profile, TEST keys and disposable images only; no network device.
+step waits for a time where the desktop or the kernel can say that something happened. TEST profile, TEST keys and disposable images only; only `recovery` has a
+network card, in a network without a way out.
 Nothing here shows encrypted files."""
 from __future__ import annotations
 import argparse
@@ -51,12 +55,16 @@ import tpm_seed
 ATTEMPT, CONFIRMED = b"UPDATE:TRIAL:ATTEMPT:", b"UPDATE:TRIAL:CONFIRMED"
 WAITS = "WAITS_FOR_SIGN_IN"
 WAITING = b"UPDATE:TRIAL:" + WAITS.encode()
+OTHER_START = b"TPMCRB:SIGN_IN:OTHER_START"
+RECOVERY_START = b"TPMCRB:SIGN_IN:RECOVERY_START"
+INVALID = 5  # services/auth/src/wire.rs, without its sign
 DESKTOP = b"WINDOW:SIGN_IN:PAGE:%020d" % rsi.DESKTOP
 RECORDS = b"O2STATE03"  # services/keyring/src/o2/records.rs
 READ = 3  # `OP_READ` in sdk/examples/settings-volume/src/records.rs
 RELEASE = [rpb.EMPTY_B, *rpb.FLOOR_1]
 EXHAUSTED = "BOOT:TRIAL:EXHAUSTED:3"
 REFUSED = ["BOOT:TRIAL:REFUSED:3", *rpb.FLOOR_1]
+ENVIRONMENT = [rpb.EMPTY_B, rpb.EMPTY_R1, "BOOT:RECOVERY:REQUESTED", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"]
 RECOVERS = [rpb.LOST_A, rpb.LOST_B, rpb.EMPTY_R1, *rpb.FLOOR_1[:2], "BOOT:FAIL:NO_VALID_SLOT",
             "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"]
 DAMAGED = ["BOOT:SLOT:B:REJECTED:DIGEST", *rpb.FLOOR_1]
@@ -76,6 +84,16 @@ class SignIn(rsi.Second):
         yield from self.enter()
         yield lambda: self.waited(2)
         self.gone(rsi.SECRET)
+
+
+class SignInWithCard(SignIn):
+    """An ordinary start of the same computer works with the card that the recovery environment left alone."""
+    card = True
+
+    def steps(self):
+        yield from super().steps()
+        if b"1" not in cards(self.serial):
+            raise RuntimeError("the kernel does not use the network card")
 
 
 class Confirms(rsi.Second):
@@ -178,6 +196,12 @@ class Refused(rsi.Second):
 class Restarts(rsi.Look):
     """Tries the right password in a start of the recovery copy, then presses Restart."""
     power, ends = "restart", b"POWER:RESET:WRITE"
+    answer, tabs = (rsi.LOCKED, rsi.NOT_APPROVED), 1
+
+    def right_kernel(self):
+        """The kernel of a release read from the TPM that this is a recovery start, so it lets nobody use the TPM."""
+        if OTHER_START not in self.serial:
+            raise RuntimeError("the kernel did not refuse the TPM in a recovery start")
 
     def steps(self):
         yield from self.form()
@@ -186,10 +210,11 @@ class Restarts(rsi.Look):
         yield from self.look("a password in the recovery copy", 60)
         if self.page != rsi.AUTH:
             raise RuntimeError(f"page {self.page} after a password in the recovery copy")
-        self.told(rsi.VERIFY, rsi.LOCKED, rsi.NOT_APPROVED)
+        self.told(rsi.VERIFY, *self.answer)
+        self.right_kernel()
         self.gone(rsi.SECRET)
-        # Nothing has the focus at first: Restart is the first control and Shut down the second.
-        for _ in range(1 if self.power == "restart" else 2):
+        # After a refusal of the TPM nothing has the focus: Restart is the first control and Shut down the second.
+        for _ in range(self.tabs):
             self.press("tab")
         self.note(f"asks to {self.power}")
         self.press("ret")
@@ -197,7 +222,38 @@ class Restarts(rsi.Look):
 
 
 class ShutsDown(Restarts):
-    power, ends = "shut down", b"POWER:S5:WRITE"
+    power, ends, tabs = "shut down", b"POWER:S5:WRITE", 2
+
+
+def cards(serial: bytes) -> set[bytes]:
+    """What the kernel said about the network card: 1 when it works with it."""
+    return set(re.findall(rb"NET:STATUS:NIC:0*(\d)\r?\n", serial))
+
+
+class Environment(ShutsDown):
+    """The same in the recovery environment."""
+    # The form stays and its password field has the focus.
+    answer, card, tabs = (INVALID,), True, 6
+
+    def right_kernel(self):
+        left_out = re.findall(rb"RECOVERY:APP_LEFT_OUT:0*(\d+)\r?\n", self.serial)
+        if left_out != [b"3", b"7"] or OTHER_START in self.serial:
+            raise RuntimeError(f"another recovery environment: apps {left_out}")
+        # `P_RECOVERY`, read by the kernel, and an answer of the TPM to the sign-in service.
+        if RECOVERY_START not in self.serial:
+            raise RuntimeError("the recovery environment has no TPM")
+        if cards(self.serial) != {b"0"}:
+            raise RuntimeError("the kernel uses the network card")
+
+
+class Misplaced(PowerCut):
+    """The recovery environment started as an ordinary release: its kernel refuses the TPM."""
+
+    def steps(self):
+        yield lambda: OTHER_START in self.serial
+        if RECOVERY_START in self.serial:
+            raise RuntimeError("the recovery environment has the TPM in an ordinary start")
+        self.cut()
 
 
 class NoAccount(rsi.Look):
@@ -342,6 +398,10 @@ class Computer:
                 (rsi.relay if person in (Silent, TpmLost) else contextlib.nullcontext)(tpm) as control:
             command = rsd.machine(directory, self.state, self.volume, qemu, roms, control)
             command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
+            if getattr(person, "card", False):
+                # `restrict`: nothing leaves this machine.
+                command += ["-netdev", "user,id=net0,restrict=on", "-device",
+                            "virtio-net-pci,netdev=net0,addr=0x7,disable-legacy=on,mac=02:00:00:00:00:07,romfile="]
             if not signed:
                 shutil.rmtree(directory / "esp")
                 shutil.copytree(rpb.OUT / "esp-unsigned", directory / "esp")
@@ -462,6 +522,26 @@ def both_damaged(computer: Computer) -> None:
     expect("failed attempts in the TPM", result["tpm_failed_attempts"], 0)
 
 
+def recovery(computer: Computer) -> None:
+    disk = rpb.disk
+    store = bytearray(computer.state[0])
+    rpb.place(store, "recovery-0", "d5")
+    settled, at = bytes(store), disk.RECOVERY_REQUEST * disk.SECTOR
+    store[at:at + disk.SECTOR] = disk.recovery_request(disk.parse_header(settled[:disk.SECTOR])["generation"])
+    volume = computer.volume
+    computer.state = bytes(store), computer.state[1]
+    result = computer.boot(Environment, ENVIRONMENT, runs=False)
+    expect("the end of the start", result["power"], [Environment.ends.decode()])
+    expect("changed sectors of the update store", changes(settled, computer.state[0]), [])
+    expect("changed sectors of the volume", changes(volume, computer.volume), [])
+    result = computer.boot(SignInWithCard, RELEASE)
+    expect("failed attempts in the TPM", result["tpm_failed_attempts"], 0)
+    store = bytearray(computer.state[0])
+    rpb.place(store, "A", "d6")
+    computer.state = bytes(store), computer.state[1]
+    computer.boot(Misplaced, RELEASE)
+
+
 def changes(old: bytes, new: bytes, most: int = 8) -> list[int]:
     """The first sectors that differ; a changed length counts as its first extra or missing sector."""
     if old == new:
@@ -506,7 +586,7 @@ def without_accounts(volume: bytes) -> bytes:
     return bytes(changed)
 
 
-CASES = {"update": update, "fallback": fallback, "damaged": damaged, "both-damaged": both_damaged, "unsigned": unsigned, "no-account": no_account,
+CASES = {"update": update, "fallback": fallback, "damaged": damaged, "both-damaged": both_damaged, "recovery": recovery, "unsigned": unsigned, "no-account": no_account,
          "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent),
          "no-page": refused(NoPage), "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost)}
 
@@ -516,6 +596,11 @@ def prepare(env) -> None:
     rpb.prepare(env)
     build(None, rsi.FEATURE, "unsigned-sign-in")
     shutil.copytree(BUILD / "esp", rpb.OUT / "esp-unsigned")
+    build(SIGNED_DESKTOP_LOADER, "test-window-session-recovery", "signed-recovery")
+    shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / "d5.elf")
+    shutil.copy2(rpb.OUT / "d5.elf", rpb.OUT / "d6.elf")
+    rpb.sign(env, "d5", 2, "recovery")
+    rpb.sign(env, "d6", 1, "release")
     build(SIGNED_DESKTOP_LOADER, rsi.FEATURE, "signed-sign-in")
     shutil.copytree(BUILD / "esp", rpb.OUT / "esp-desktop")
     if (rpb.OUT / "esp-desktop/kernel.elf").exists():

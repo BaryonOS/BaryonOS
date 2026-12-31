@@ -22,7 +22,9 @@ use nieuw_os_tpm_crb::codec::{
     refusal, Refusal, EAO_PUBLIC, MAX_PRIVATE, PAK_PUBLIC, SEALED_PUBLIC,
 };
 pub use nieuw_os_tpm_crb::o2::Op;
-use nieuw_os_tpm_crb::o2::{wrapped, EPOCHS, EPOCH_FIRST, PHASES, REPLY_MAX, REQUEST_MAX};
+use nieuw_os_tpm_crb::o2::{
+    wrapped, EPOCHS, EPOCH_FIRST, PHASES, RECOVERY, REPLY_MAX, REQUEST_MAX,
+};
 use zeroize::Zeroizing;
 
 const _: () = assert!(
@@ -51,6 +53,9 @@ pub enum Fault {
     Unavailable,
     /// This computer has no TPM. Nothing was sent.
     Absent,
+    /// The kernel refuses the call: it is the recovery environment in another start, or
+    /// another kernel in a recovery start.
+    OtherStart,
 }
 
 /// The kernel's O2 capability. `reply` has exactly [`Op::reply_len`] bytes.
@@ -208,6 +213,11 @@ pub fn admits(tpm: &mut impl Tpm) -> Result<(), Error> {
 /// Whether the TPM answers, and with a start for which an account can have an approval.
 pub fn answers(tpm: &mut impl Tpm) -> bool {
     pcrs(tpm).is_ok_and(|(_, phase)| PHASES.contains(&phase))
+}
+
+/// The same for the recovery environment.
+pub fn answers_in_recovery(tpm: &mut impl Tpm) -> bool {
+    pcrs(tpm).is_ok_and(|(_, phase)| phase == RECOVERY)
 }
 
 /// A new account.

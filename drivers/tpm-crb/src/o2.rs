@@ -47,6 +47,12 @@ const SENSITIVE: usize = 2 + DIGEST + 2;
 /// `TPM_PT_NV_COUNTERS_AVAIL` (Part 2, 6.13).
 const COUNTERS_LEFT: u32 = 0x20b;
 
+/// PCR 13 in a recovery start: `SHA-256(0³² ‖ SHA-256(EVENT_RECOVERY))`, the value of
+/// `P_RECOVERY` in `update-core`. Never one of [`PHASES`].
+pub const RECOVERY: [u8; DIGEST] = [
+    0xcb, 0xaa, 0xe2, 0x2f, 0xe0, 0x88, 0x23, 0x17, 0xab, 0xaf, 0x46, 0x17, 0xc3, 0x7b, 0xc3, 0x16,
+    0x26, 0x74, 0x49, 0xf9, 0x06, 0x00, 0x37, 0x2b, 0x3e, 0x2c, 0xcf, 0xa5, 0xed, 0x6a, 0xdc, 0x49,
+];
 /// The values of PCR 13 for which [`Op::Approve`] signs, always all of them: an
 /// ordinary start, a trial start, and the rest of that start after the kernel ended
 /// the window of the trial. `services/auth` compares them with `Branch::pcr13`.

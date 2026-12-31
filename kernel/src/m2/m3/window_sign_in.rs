@@ -12,7 +12,7 @@ use super::*;
 /// AUTH words (`auth.rs`). The place words are number, process and send handle.
 const ENTROPY: u64 = 48;
 /// The start as the loader handed it over: 1 is ordinary, 2 is the trial of an update,
-/// also after its confirmation. AUTH only uses it to refuse first use before it shows a
+/// also after its confirmation, and 4 the recovery environment. AUTH only uses it to refuse first use before it shows a
 /// recovery key; the TPM decides.
 const BRANCH: u64 = 56;
 const FROM_SCREEN: u64 = 64;
@@ -362,7 +362,8 @@ pub(in crate::m2::m3) fn current(s: &State, epoch: u64) -> bool {
 /// [`current`] for the call that opens a session, with a line for the runner. The desktop
 /// alone does not show this refusal: AUTH also drops a sign-in from before a lock.
 pub(in crate::m2::m3) fn may_open(s: &State, epoch: u64) -> bool {
-    let current = current(s, epoch);
+    // A new password is the only thing that a recovery environment gives.
+    let current = current(s, epoch) && !super::RECOVERY;
     if !current && cfg!(feature = "test-window-session-sign-in") {
         serial::write(b"WINDOW:SIGN_IN:LATE_SESSION_REFUSED\n");
     }
@@ -448,7 +449,10 @@ fn connect(s: &State, number: u64) -> Result<(), Error> {
         (ENTROPY, entropy),
         (
             BRANCH,
-            1 + u64::from(super::super::tpm_fixture::trial::is_trial()),
+            match super::RECOVERY {
+                true => 4,
+                false => 1 + u64::from(super::super::tpm_fixture::trial::is_trial()),
+            },
         ),
         (FROM_SCREEN, from_screen),
         (FROM_INIT, from_init),
