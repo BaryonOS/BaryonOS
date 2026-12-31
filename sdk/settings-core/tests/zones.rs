@@ -1,5 +1,6 @@
 //! Clock times at places. Reference values: `TZ=<name> date -d @<unix>` with tzdata 2026f.
 use nieuw_os_settings_core::{zones, Zone};
+use sha2::{Digest, Sha256};
 
 fn place(name: &str) -> u16 {
     (1..=zones::COUNT as u16)
@@ -30,6 +31,16 @@ fn the_numbers_in_stored_settings_keep_their_place() {
         assert_eq!(u16::from(zone.number()), number);
         assert_eq!(zones::name(number), Some(name));
     }
+    // The first 419 names in order. New places go after them: leave this as it is.
+    let mut names = Sha256::new();
+    for place in 1..=419 {
+        names.update(zones::name(place).unwrap());
+        names.update("\n");
+    }
+    assert_eq!(
+        format!("{:x}", names.finalize()),
+        "78fca2410ae62f25f6762a2bb8cede09d9704760c4fb7ecd2c30b3002bde212d"
+    );
     for unknown in [0, zones::COUNT as u16 + 1, u16::MAX] {
         assert_eq!(zones::name(unknown), None);
         assert_eq!(zones::offset(unknown, 0), None);
