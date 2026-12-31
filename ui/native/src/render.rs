@@ -429,7 +429,12 @@ impl Layout {
             layout.modal_save.width = layout.modal_discard.width;
         }
         let (width, height) = (layout.width, layout.height);
-        let compact = height < 360;
+        let compact = height
+            < if is_workspace(screen) {
+                d::COMPACT
+            } else {
+                360
+            };
         if width >= 700 {
             let grow = if layout.detail_x.is_some() {
                 layout.documents.height - files::TARGET
@@ -555,17 +560,17 @@ impl Layout {
         let width = (self.workspace_panel.width - 2 * d::PANEL_INSET - 3 * d::GAP) / 4;
         Rect {
             x: self.workspace_panel.x + d::PANEL_INSET + index as u32 * (width + d::GAP),
-            y: self.form_input.y + if self.height < 360 { 48 } else { 52 },
+            y: self.form_input.y + if self.height < d::COMPACT { 48 } else { 52 },
             width,
             height: d::ROW_HEIGHT,
         }
     }
     pub fn filter_slot(&self, index: usize) -> Rect {
-        if self.height < 360 && index == crate::workspace::PROTECTED_SLOT {
+        if self.height < d::COMPACT && index == crate::workspace::PROTECTED_SLOT {
             // Two rows of three are full. This screen has no confirm button.
             return self.form_confirm;
         }
-        let columns = if self.height < 360 { 3 } else { 2 };
+        let columns = if self.height < d::COMPACT { 3 } else { 2 };
         let width =
             (self.workspace_panel.width - 2 * d::PANEL_INSET - (columns - 1) * d::GAP) / columns;
         Rect {
@@ -573,7 +578,7 @@ impl Layout {
                 + d::PANEL_INSET
                 + (index as u32 % columns) * (width + d::GAP),
             y: self.workspace_panel.y
-                + if self.height < 360 { 52 } else { 84 }
+                + if self.height < d::COMPACT { 52 } else { 84 }
                 + (index as u32 / columns) * d::ROW_PITCH,
             width,
             height: d::ROW_HEIGHT,
@@ -608,7 +613,7 @@ impl Layout {
             x: self.workspace_panel.x
                 + d::PANEL_INSET
                 + (selector.saturating_sub(1) as u32) * (width + d::GAP),
-            y: self.workspace_panel.y + if self.height < 360 { 40 } else { 100 },
+            y: self.workspace_panel.y + if self.height < d::COMPACT { 40 } else { 100 },
             width,
             height: d::ROW_HEIGHT,
         }
@@ -621,7 +626,7 @@ impl Layout {
         let edge = |i: usize| width * i as u32 / count as u32;
         r.x += edge(at);
         r.width = edge(at + 1) - edge(at);
-        if self.height >= 360 && count > 1 {
+        if self.height >= d::COMPACT && count > 1 {
             r.height = self.preview.y - r.y;
         }
         r
@@ -653,7 +658,7 @@ impl Layout {
         Rect {
             x: self.workspace_panel.x + d::PANEL_INSET,
             y: self.workspace_panel.y
-                + if self.height < 360 { 40 } else { 100 }
+                + if self.height < d::COMPACT { 40 } else { 100 }
                 + row as u32 * d::ROW_PITCH,
             width: self.workspace_panel.width - 2 * d::PANEL_INSET,
             height: d::ROW_HEIGHT,
@@ -3639,7 +3644,7 @@ impl Paint<'_> {
         let Some((heading, explanation)) = workspace_heading(view) else {
             return;
         };
-        let compact = view.viewport.logical_height() < 360;
+        let compact = view.viewport.logical_height() < d::COMPACT;
         let heading_width = if matches!(view.screen, Screen::History | Screen::Conflict) {
             l.list_previous.x - panel.x - 24
         } else if view.screen == Screen::Deleted {
@@ -5595,12 +5600,15 @@ mod tests {
         }
         for scale in [1, 2].map(crate::Zoom::from) {
             // The smallest screen, and the smallest that shows the whole sentence.
-            for (height, key, top) in [(240, "conflict_compact", 2), (360, "conflict_help", 46)] {
+            for (height, key, top) in [
+                (240, "conflict_compact", 2),
+                (crate::design::COMPACT, "conflict_help", 46),
+            ] {
                 let f = scale.display();
                 let viewport = Viewport::new(320 * f, height * f, scale, 1).unwrap();
                 let l = Layout::for_screen(viewport, Screen::Conflict);
                 let panel = l.workspace_panel;
-                let width = if height < 360 {
+                let width = if height < crate::design::COMPACT {
                     l.list_previous.x - panel.x - 24
                 } else {
                     panel.width - 32
@@ -5609,7 +5617,7 @@ mod tests {
                 let long = [
                     "'Bestand gebruiken' wist je tekst",
                     "Η επιλογή «Από αρχείο» απορρίπτει οριστικά το μη αποθηκευμένο κείμενό σας.",
-                ][usize::from(height >= 360)];
+                ][usize::from(height >= crate::design::COMPACT)];
                 let texts = files
                     .iter()
                     .filter_map(|path| translated(&std::fs::read_to_string(path).unwrap(), key));

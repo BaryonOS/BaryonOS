@@ -96,8 +96,12 @@ impl Viewport {
     pub(crate) fn for_screen(mut self, screen: controller::Screen) -> Self {
         if render::is_workspace(screen) {
             let size = (self.width, self.height);
-            if let Some(scale) =
-                Zoom::fitting(self.scale.display(), self.text_percent, size, (320, 240))
+            // Two texts and three choices need more room than one field.
+            let least = match screen {
+                controller::Screen::History | controller::Screen::Conflict => (480, 336),
+                _ => (320, 240),
+            };
+            if let Some(scale) = Zoom::fitting(self.scale.display(), self.text_percent, size, least)
             {
                 (self.scale, self.text_percent) = (scale, 100);
             }

@@ -2485,7 +2485,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         let index = index.min(count - 1);
         self.workspace.selected_deleted = index;
-        let rows = Layout::for_screen(self.viewport, Screen::Deleted).deleted_rows();
+        let rows = Layout::for_screen(self.viewport.for_screen(Screen::Deleted), Screen::Deleted)
+            .deleted_rows();
         let scroll = &mut self.workspace.deleted_scroll;
         // A partial final page starts at the requested row. Backfilling it
         // would make Previous skip the page the user just left.
@@ -2651,7 +2652,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     #[inline(never)]
     fn visit_workspace_controls(&self, visit: &mut dyn FnMut(&crate::render::Control<'_>)) {
-        let l = Layout::for_workspace(self.viewport, self.screen, self.workspace.deleted_count);
+        let l = Layout::for_workspace(self.page(), self.screen, self.workspace.deleted_count);
         crate::render::workspace_controls(&self.view(), &l, visit);
     }
     // Inspect the same tree once without copying every node onto the input stack.
@@ -4407,7 +4408,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     #[inline(never)]
     fn screen_layout(&self) -> Layout {
-        Layout::for_screen(self.viewport, self.screen)
+        Layout::for_screen(self.page(), self.screen)
     }
     fn hit(&self, x: u32, y: u32) -> Option<Focus> {
         let layout = self.screen_layout();

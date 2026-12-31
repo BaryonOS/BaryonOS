@@ -1880,3 +1880,73 @@ fn releasing_a_table_leaves_the_next_table_reachable_from_the_list_start() {
         assert!(!ui.view().document_dirty);
     });
 }
+
+fn node(ui: &Controller<'_, Port>, id: SemanticId) -> Option<Rect> {
+    let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+    let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+    nodes[..count]
+        .iter()
+        .find(|node| node.id == id)
+        .map(|node| node.bounds)
+}
+
+#[test]
+fn a_click_hits_the_enlarged_controls_where_they_are_drawn() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        host.borrow_mut().seed(0, b"Een ander document");
+        let mut sequence = 0;
+        /// The stop for the current version, after the two the storage keeps.
+        const CURRENT: usize = 3;
+        for (width, height) in [(640, 480), (890, 510), (1280, 676)] {
+            ui.resize(Viewport::new(width, height, Scale::Percent100, 2).unwrap())
+                .unwrap();
+            for percent in [100, 125, 150, 200] {
+                ui.system_look(false, false, percent).unwrap();
+                ui.open(0).unwrap();
+                ui.begin_history().unwrap();
+                let at = format!("{width}x{height} {percent}%");
+                assert_eq!(ui.view().workspace.selected_history(), 1, "{at}");
+                let current = node(ui, SemanticId::HistoryVersion(CURRENT)).unwrap();
+                click(ui, &mut sequence, current);
+                assert_eq!(ui.view().workspace.selected_history(), CURRENT, "{at}");
+                let back = node(ui, SemanticId::FormCancel).unwrap();
+                click(ui, &mut sequence, back);
+                assert_eq!(ui.view().screen, Screen::Editor, "{at}");
+            }
+        }
+    });
+}
+
+#[test]
+fn a_document_without_a_project_never_renames_one_that_exists() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        host.borrow_mut().seed(1, b"Tweede document");
+        ui.begin_organize().unwrap();
+        assert!(node(ui, SemanticId::CollectionSlot(0)).is_some());
+        assert_eq!(node(ui, SemanticId::CollectionSlot(1)), None);
+        assert_eq!(ui.select_collection(1), Err(Error::InvalidInput));
+        ui.set_form_value("Reis").unwrap();
+        ui.confirm_form().unwrap();
+
+        ui.open(1).unwrap();
+        ui.begin_organize().unwrap();
+        assert_eq!(ui.view().workspace.selected_collection(), 1);
+        assert_eq!(node(ui, SemanticId::CollectionSlot(2)), None);
+        let mut sequence = 0;
+        // Up and Down pass over the places that are not offered.
+        for expected in [0, 1, 0] {
+            send(ui, &mut sequence, key(PhysicalKey::Down, false, false));
+            assert_eq!(ui.view().workspace.selected_collection(), expected);
+        }
+        ui.select_collection(1).unwrap();
+        ui.set_form_value("Werk").unwrap();
+        ui.confirm_form().unwrap();
+        let table = host.borrow_mut().recover();
+        assert_eq!(table.collections.iter().filter(|c| c.present).count(), 2);
+        assert_eq!(table.collections[0].name(), b"Reis");
+        assert_eq!(
+            (table.entries[0].collection, table.entries[1].collection),
+            (1, 2)
+        );
+    });
+}
