@@ -1,6 +1,6 @@
 use nieuw_os_settings_core::{
-    zones, Contrast, Error, Language, MediaError, Motion, PointerSize, Settings, SettingsMedia,
-    SettingsStore, Theme, Timers, Zone, BLANK_MINUTES, LANGUAGES, LOCK_MINUTES,
+    zones, Contrast, Correction, Error, Language, MediaError, Motion, PointerSize, Settings,
+    SettingsMedia, SettingsStore, Theme, Timers, Zone, BLANK_MINUTES, LANGUAGES, LOCK_MINUTES,
     MAX_TEXT_SCALE_PERCENT, MIN_TEXT_SCALE_PERCENT, SCHEMA_VERSION, SLOT_LEN,
 };
 use sha2::{Digest, Sha256};
@@ -391,6 +391,99 @@ fn both_corrupt_and_equal_generation_copies_are_rejected() {
 }
 
 #[test]
+fn a_correction_stays_outside_undo_and_uses_schema_11_only_when_set() {
+    let (mut media, mut store) = updated();
+    assert_eq!(store.correction(), Ok(Correction::NONE));
+    for quarters in [4, -4, Correction::MAX, -Correction::MAX] {
+        let correction = Correction::from_quarters(quarters).unwrap();
+        store.set_correction(&mut media, correction).unwrap();
+        let generation = store.generation().unwrap();
+        assert_eq!(store.get(), Ok(changed()));
+        let newest = usize::from(media.slots[1][16] > media.slots[0][16]);
+        assert_eq!(media.slots[newest][8], 11);
+        assert_eq!(media.slots[newest][13], quarters as u8);
+        // Undo and a new setting change the settings only.
+        store.revert(&mut media).unwrap();
+        assert_eq!(store.get(), Ok(original()));
+        store.set(&mut media, changed()).unwrap();
+        let mut again = SettingsStore::new();
+        assert_eq!(again.recover(&mut media), Ok(generation + 2));
+        assert_eq!(again.correction(), Ok(correction));
+        assert_eq!(again.get(), Ok(changed()));
+    }
+    // Back to zero: the record is one that an older system reads.
+    store.set_correction(&mut media, Correction::NONE).unwrap();
+    store.revert(&mut media).unwrap();
+    assert!(media.slots.iter().all(|slot| slot[8] == 3 && slot[13] == 0));
+
+    let events = media.events.len();
+    let mut fresh = SettingsStore::new();
+    assert_eq!(fresh.correction(), Err(Error::RecoveryRequired));
+    assert_eq!(
+        fresh.set_correction(&mut media, Correction::NONE),
+        Err(Error::RecoveryRequired)
+    );
+    assert_eq!(media.events.len(), events);
+}
+
+#[test]
+fn a_failed_correction_retires_the_store_and_keeps_the_old_record() {
+    let (mut media, mut store) = updated();
+    media.write_error = Some((40, MediaError::Io));
+    let hour = Correction::from_quarters(4).unwrap();
+    assert_eq!(
+        store.set_correction(&mut media, hour),
+        Err(Error::Media(MediaError::Io))
+    );
+    unknown(&mut store, &mut media);
+    media.write_error = None;
+    assert_eq!(store.recover(&mut media), Ok(2));
+    assert_eq!(store.correction(), Ok(Correction::NONE));
+}
+
+#[test]
+fn a_correction_out_of_range_or_in_an_older_schema_is_refused() {
+    for (version, byte, good) in [
+        (11u8, 56u8, true),
+        (11, 200, true), // -56
+        (11, 57, false),
+        (11, 199, false),
+        (11, 128, false),
+        (10, 4, false),
+        (3, 252, false),
+    ] {
+        let (mut media, mut store) = initialized();
+        media.slots[0][8] = version;
+        media.slots[0][13] = byte;
+        rechecksum(&mut media.slots[0]);
+        assert_eq!(store.recover(&mut media).is_ok(), good, "{version} {byte}");
+    }
+}
+
+#[test]
+fn a_correction_is_the_nearest_quarter_hour_and_never_hides_a_wrong_date() {
+    let quarters = |clock, right| Correction::between(clock, right).map(Correction::quarters);
+    let now = 1_798_720_000;
+    // A clock on the winter time of Berlin is one hour ahead of UTC.
+    assert_eq!(quarters(now + 3600, now), Some(-4));
+    assert_eq!(quarters(now + 3600 + 449, now), Some(-4));
+    assert_eq!(quarters(now + 3600 - 449, now), Some(-4));
+    assert_eq!(quarters(now, now + 449), Some(0));
+    assert_eq!(quarters(now, now + 450), Some(1));
+    assert_eq!(quarters(now, now - 451), Some(-1));
+    assert_eq!(quarters(now, now + 14 * 3600), Some(56));
+    assert_eq!(quarters(now, now - 14 * 3600), Some(-56));
+    assert_eq!(quarters(now, now + 14 * 3600 + 450), None);
+    assert_eq!(quarters(now, now - 86_400), None);
+    // The difference of 64 hours is 256 quarters; it must not wrap to zero.
+    assert_eq!(quarters(now, now + 256 * 900), None);
+    assert_eq!(quarters(i64::MIN, i64::MAX), None);
+    assert_eq!(quarters(0, i64::MAX), None);
+    let hour = Correction::from_quarters(-4).unwrap();
+    assert_eq!(now + 3600 + hour.seconds(), now);
+}
+
+#[test]
 fn checksum_valid_unknown_versions_abort_even_with_another_good_slot() {
     for slot in 0..2 {
         for version in [0u32, SCHEMA_VERSION + 1, u32::MAX] {
@@ -413,6 +506,8 @@ fn rejects_checksum_valid_invalid_settings_flags_padding_and_generation() {
         (0, b'X'),
         (12, 2),
         (13, 1),
+        (14, 1),
+        (15, 1),
         (24, 3),
         (25, 2),
         (26, 74),
