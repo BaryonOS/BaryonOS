@@ -337,8 +337,8 @@ catalog! {
     guest_no_keys: "Public VM guest · no personal keys", "Openbare VM-gast · geen persoonlijke sleutels";
     local_profile: "Local profile on this device", "Lokaal profiel op dit apparaat";
     no_account_service: "No account service yet. Do not enter a password.", "Nog geen accountdienst. Voer geen wachtwoord in.";
-    public_session: "Public VM test session", "Openbare VM-testsessie";
-    guest_entry: "VM guest · public test session", "VM-gast · openbare testsessie";
+    public_session: "Session without an account", "Sessie zonder account";
+    guest_entry: "Guest · session without an account", "Gast · sessie zonder account";
     no_linked_user: "Local user · not linked yet", "Lokale gebruiker · nog niet gekoppeld";
     new_profile: "New profile", "Nieuw profiel";
     back_to_lock: "Back to lock screen", "Terug naar vergrendelscherm";
@@ -428,7 +428,7 @@ catalog! {
     launcher_hint: "Choose an app or type to search.", "Kies een app of typ om te zoeken.";
     search_empty: "No matches. Try a different name.", "Geen resultaat. Probeer een andere naam.";
     cover_screen: "Cover screen", "Scherm afschermen";
-    cover_preview: "Cover screen · VM preview", "Scherm afschermen · VM-preview";
+    cover_preview: "Cover screen · no lock", "Scherm afschermen · geen slot";
     back_desktop: "Back to Desktop", "Terug naar bureaublad";
     open_desktop: "Opening Desktop", "Bureaublad openen";
     desktop_ready: "Your local desktop will appear.", "Je lokale bureaublad wordt geopend.";

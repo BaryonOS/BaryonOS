@@ -1110,10 +1110,10 @@
    "critical": true
   },
   "public_session": {
-   "text": "Public VM test session"
+   "text": "Session without an account"
   },
   "guest_entry": {
-   "text": "VM guest · public test session"
+   "text": "Guest · session without an account"
   },
   "no_linked_user": {
    "text": "Local user · not linked yet"
@@ -1680,7 +1680,7 @@
    "text": "Cover screen"
   },
   "cover_preview": {
-   "text": "Cover screen · VM preview"
+   "text": "Cover screen · no lock"
   },
   "back_desktop": {
    "text": "Back to Desktop"
