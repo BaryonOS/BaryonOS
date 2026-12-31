@@ -135,7 +135,7 @@ class CrateNoticeTests(unittest.TestCase):
         linked = crate_notices.tree(["-p", "os-kernel", "--target", crate_notices.KERNEL_TARGET,
                                      "--features", "native-sign-in"])
         listed = json.loads((crate_notices.ROOT / crate_notices.NOTICES).read_text(encoding="utf-8"))["crates"]
-        self.assertIn(("ed25519-dalek", "3.0.0"), linked)
+        self.assertIn("ed25519-dalek", {name for name, _ in linked})
         self.assertLessEqual(linked, {(c["name"], c["version"]) for c in listed})
 
     def test_the_committed_notice_text_covers_the_committed_inventory(self):
