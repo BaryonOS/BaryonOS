@@ -105,7 +105,9 @@ def qemu_version():
 def qemu(kernel, machine="virt", no_reboot=True, timeout=20, dtb=None):
     # -nographic with -serial stdio also tries to mux the monitor onto stdio ("cannot use stdio
     # by multiple character devices"); -monitor none frees it without changing the serial path.
-    cmd = [QEMU, "-M", machine, "-cpu", "cortex-a57", "-m", "256",
+    # -nic none: the virt machine otherwise adds a default virtio-net whose option ROM
+    # (efi-virtio.rom) is absent on minimal QEMU installs (e.g. the CI runner's); no network is used.
+    cmd = [QEMU, "-M", machine, "-cpu", "cortex-a57", "-m", "256", "-nic", "none",
            "-nographic", "-kernel", str(kernel), "-serial", "stdio", "-monitor", "none"]
     if dtb:
         cmd += ["-dtb", str(dtb)]
@@ -122,7 +124,7 @@ def qemu(kernel, machine="virt", no_reboot=True, timeout=20, dtb=None):
 
 def qemu_tree(kernel, dtb, s0_path, timeout=20):
     """Boot with the crafted tree: serial0 -> file, serial1 -> stdout. Returns (rc, stdout, s0)."""
-    cmd = [QEMU, "-M", "virt", "-cpu", "cortex-a57", "-m", "256", "-display", "none",
+    cmd = [QEMU, "-M", "virt", "-cpu", "cortex-a57", "-m", "256", "-nic", "none", "-display", "none",
            "-monitor", "none", "-kernel", str(kernel), "-dtb", str(dtb),
            "-serial", f"file:{s0_path}", "-serial", "stdio", "-no-reboot"]
     try:
