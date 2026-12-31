@@ -112,7 +112,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             && (self.service.as_ref()).is_some_and(|c| c.slow_save(self.service_now))
         {
             self.set_settings_notice(UI.fs_saving());
-            changed = !self.notice.as_str().is_empty();
+            changed |= !self.notice.as_str().is_empty();
         }
         // The service answers only once the volume has mounted, which can
         // outlast one deadline at boot: ask again until a record is confirmed.
