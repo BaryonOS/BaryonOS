@@ -498,7 +498,7 @@ name = "bench"
 path = "benches/bench.rs"
 
 [dependencies.bitflags]
-version = "1.0"
+version = "2.13"
 default-features = false
 
 [dependencies.byteorder]
