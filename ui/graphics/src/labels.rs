@@ -1024,6 +1024,8 @@ catalog! {
     devices_drive: "System drive: it holds Baryon OS and your files.", "Systeemschijf: hierop staan Baryon OS en je bestanden.";
     ins_c7_do: "Look in the settings of the computer (firmware) for another security chip, such as PTT or fTPM. If there is none, this computer cannot run Baryon OS.", "Zoek in de instellingen van de computer (firmware) naar een andere beveiligingschip, zoals PTT of fTPM. Is er geen andere, dan kan Baryon OS niet op deze computer werken.";
     ins_c7_why: "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).", "De beveiligingschip is te oud. Hij kan niet het soort sleutel maken dat Baryon OS nodig heeft (P-384).";
+    ins_c8_do: "Another system may have changed the limits of the chip: restore them there. If you tried wrong passwords, leave the computer on for some hours first.", "Another system may have changed the limits of the chip: restore them there. If you tried wrong passwords, leave the computer on for some hours first.";
+    ins_c8_why: "The security chip (TPM) is locked after wrong attempts, or it does not limit wrong attempts enough.", "The security chip (TPM) is locked after wrong attempts, or it does not limit wrong attempts enough.";
 }
 
 /// The words of the current language. Read them again for every frame.
