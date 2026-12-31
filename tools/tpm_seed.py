@@ -183,7 +183,7 @@ class Tpm:
         return r[16:16 + size]
 
     def ek_name(self):
-        """Name of the ECC P-384 endorsement key (TCG EK Credential Profile 2.6, template H-3),
+        """Name of the ECC P-384 endorsement key (TCG EK Credential Profile 2.5, template H-3),
         computed here from the public area and the policy rules of B.6, apart from the Rust code."""
         def sha(*parts):
             return hashlib.sha384(b"".join(parts)).digest()

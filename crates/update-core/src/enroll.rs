@@ -202,7 +202,7 @@ mod tests {
         for (format, name) in [(1u32, 34), (2, 34), (1, 50), (3, 50)] {
             let mut message = new[..24].to_vec();
             message[8..12].copy_from_slice(&format.to_le_bytes());
-            message.extend_from_slice(&[0, 0x0b]);
+            message.extend_from_slice(&[0, if name == 50 { 0x0c } else { 0x0b }]);
             message.resize(24 + name + 2, 0x5a);
             message[24 + name..].fill(0);
             message.extend_from_slice(&new[76..SIGNED]);

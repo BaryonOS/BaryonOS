@@ -61,7 +61,7 @@ const SRK_HEAD: [u8; 22] = [
     0x00, 0x10, 0x00, 0x03, 0x00, 0x10,
 ];
 const SRK_PUBLIC: usize = 90;
-/// TCG EK Credential Profile 2.6, B.4.4.3, template H-3 (ECC NIST P-384):
+/// TCG EK Credential Profile 2.5, B.4.6, template H-3 (ECC NIST P-384):
 /// SHA-384, fixedTPM | fixedParent | sensitiveDataOrigin | userWithAuth |
 /// adminWithPolicy | restricted | decrypt, authPolicy PolicyB (B.6.5),
 /// AES-256-CFB, NULL scheme and KDF. The unique field follows as two empty

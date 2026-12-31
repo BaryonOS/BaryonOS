@@ -597,7 +597,7 @@ during lockout and the PolicyAuthorize chain with a host-hashed aHash (B:
 ### Salted session codecs (REL-05 step S3b)
 
 `CreateEk` recreates the ECC P-384 endorsement key (template H-3 of the TCG EK
-Credential Profile 2.6) and returns its public area, which must match the template. `StartSaltedSession` starts an unbound HMAC
+Credential Profile 2.5) and returns its public area, which must match the template. `StartSaltedSession` starts an unbound HMAC
 session salted to that key, SHA-256, without parameter encryption, and
 `FlushSalted` ends it. `encode_audited` encodes `PCR_Read` of one PCR,
 `NV_ReadPublic` or `NV_Read` of 1..=64 B at offset 0 with the attributes

@@ -122,7 +122,7 @@ floors of C25 and C26, and C27 to C30 are not executed.
 [ADR-ECC-TRANSITION-20261231](ADR-ECC-TRANSITION-20261231.md), item 5, and #2351. Where
 the text above says otherwise, this amendment applies.
 
-- **Item 1, template.** H-3 of the TCG EK Credential Profile 2.6 (B.4.4.3): ECC NIST P-384,
+- **Item 1, template.** H-3 of the TCG EK Credential Profile 2.5 (B.4.6): ECC NIST P-384,
   name algorithm SHA-384, AES-256-CFB, the policy PolicyB (B.6.5) and an empty unique
   field. `tools/tpm_seed.py` computes that policy from the rules in B.6, apart from the
   Rust code, and a TPM gives both the same Name. The Name has 50 bytes and is a type of its own;
@@ -160,6 +160,8 @@ the text above says otherwise, this amendment applies.
   TPM refuses the fixed template itself, the installer shows support code C7: the security
   chip is too old. A TPM that fails in another way keeps code C4, and one that is absent
   keeps C1. At a later start such a TPM is another TPM than the registered one.
+  This was tried once against a software TPM that was built without the curve; the
+  packaged software TPM of the hosted checks cannot leave it out.
 - **Limit.** The refusal carries no HMAC. Whoever controls the connection to a separate TPM
   chip can cause it, and gains only that the installation stops.
 

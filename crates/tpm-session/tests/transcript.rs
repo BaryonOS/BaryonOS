@@ -177,3 +177,30 @@ fn a_tpm_without_the_curve_is_told_apart_from_a_failure() {
         assert_eq!(refused(rc), Error::Tpm(Codec::Tpm(rc)), "{rc:x}");
     }
 }
+
+/// Only the last 32 bytes of the entropy, the nonce, leave in the clear.
+#[test]
+fn no_byte_run_of_the_ephemeral_secret_is_sent() {
+    let all = transcript();
+    let mut sent = Vec::new();
+    let mut submit = |command: &[u8], out: &mut [u8; MAX_RESPONSE]| -> Result<usize, ()> {
+        sent.push(command.to_vec());
+        if sent.len() > 1 {
+            return Err(());
+        }
+        out[..all[CREATE].1.len()].copy_from_slice(&all[CREATE].1);
+        Ok(all[CREATE].1.len())
+    };
+    let entropy: [u8; ENTROPY] = std::array::from_fn(|at| at as u8 + 1);
+    let result = identify(
+        &mut submit,
+        &mut entropy.clone(),
+        &enrolled(&all),
+        13,
+        |_| Ok(()),
+    );
+    assert!(result.is_err());
+    let has = |part: &[u8]| sent[1].windows(part.len()).any(|run| run == part);
+    assert!(has(&entropy[48..]));
+    assert!(!entropy[..48].windows(8).any(has));
+}

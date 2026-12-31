@@ -69,9 +69,10 @@ separately. No physical TPM was used.
 
 **Sources of the Trusted Computing Group:**
 
-- [T1] *TCG EK Credential Profile for TPM Family 2.0; Level 0*, version 2.6, revision 25,
-  10 July 2024, B.4.4.3 (template H-3) and B.6.5 (its policy).
-  <https://trustedcomputinggroup.org/wp-content/uploads/TCG-EK-Credential-Profile-for-TPM-Family-2.0-Level-0-Version-2.6_pub.pdf>
+- [T1] *TCG EK Credential Profile for TPM Family 2.0; Level 0*, version 2.5, revision 2,
+  26 January 2022, B.4.6 (template H-3) and B.6.5 (its policy). The public review of version
+  2.6 has the same template and policy.
+  <https://trustedcomputinggroup.org/wp-content/uploads/TCG-EK-Credential-Profile-V-2.5-R2_published.pdf>
 - [T2] *TCG PC Client Platform TPM Profile Specification for TPM 2.0*, version 1.06,
   30 April 2025, 4.3, table 4 ("Mandatory as of Platform TPM Profile 1.04").
   <https://trustedcomputinggroup.org/wp-content/uploads/PC-Client-Specific-Platform-TPM-Profile-for-TPM-2p0-Version-1p06_pub.pdf>
