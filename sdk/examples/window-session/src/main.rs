@@ -1526,6 +1526,14 @@ fn run() -> ! {
         if let Some(link) = boot.installer {
             let (to, message) = match scene.shell.wish() {
                 Some(Wish::Look) => (link.send, Some(Message::Look)),
+                Some(Wish::Inside(list, index, first)) => (
+                    link.send,
+                    Some(Message::Inside {
+                        list: *list,
+                        index: *index,
+                        first: *first,
+                    }),
+                ),
                 Some(Wish::Stop) => (link.send, Some(Message::Stop)),
                 // Init asks the kernel for the right to write; the service only gets it.
                 Some(Wish::Install(consent)) => (

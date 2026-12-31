@@ -411,13 +411,14 @@ class MarkTests(unittest.TestCase):
 
     def test_each_key_waits_for_a_changed_screen_or_a_fresh_list(self):
         target = b"INSTALLER:TARGET:00000000000000524288\n"
-        keys = ["ret", "tab", "tab", "ret", "tab", "ret", "tab", "ret"]
-
         def wait(ready):
             if not ready():
                 raise TimeoutError("no new reply")
 
-        for offered, drawn, pressed in ((True, True, 8), (True, False, 1), (False, True, 6)):
+        for offered, drawn, filled, pressed in (
+                (True, True, False, 8), (True, False, False, 1), (False, True, False, 6), (False, True, True, 7)):
+            # A disk that is not empty has a button of its own before "Look again".
+            keys = ["ret", "tab", "tab", "ret", "tab", *["tab"] * filled, "ret", "tab", "ret"]
             machine = unittest.mock.Mock()
             machine.kernel.return_value = b"INSTALLER:START\n" + target * 2
             machine.until.side_effect = wait
@@ -425,10 +426,10 @@ class MarkTests(unittest.TestCase):
             picture = lambda _path: str(machine.keys.call_count if drawn else 0)
             with self.subTest(offered=offered, drawn=drawn), unittest.mock.patch.object(ri, "digest", picture):
                 if pressed == len(keys):
-                    ri.choose_target(machine, offered)
+                    ri.choose_target(machine, offered, filled)
                 else:
                     with self.assertRaisesRegex(TimeoutError, "no new reply"):
-                        ri.choose_target(machine, offered)
+                        ri.choose_target(machine, offered, filled)
                 self.assertEqual([call.args[0] for call in machine.keys.call_args_list], keys[:pressed])
 
     def test_each_outcome_has_its_own_end(self):

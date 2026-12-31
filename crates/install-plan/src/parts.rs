@@ -91,13 +91,31 @@ impl Entry {
     /// for the direction of text comes through. Letters of Hebrew and Arabic have a
     /// direction of their own, so give the name its own line.
     pub fn name(&self) -> impl Iterator<Item = char> + '_ {
-        let letters = self.name.iter().copied().take_while(|letter| *letter != 0);
-        char::decode_utf16(letters).map(|letter| match letter {
-            // Letters that show nothing, or join the letter before them.
-            Ok('\u{345}' | '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}') => '?',
-            Ok(c) if c.is_alphanumeric() || c.is_ascii_graphic() || c == ' ' => c,
-            _ => '?',
-        })
+        characters(&self.name)
+    }
+}
+fn characters(name: &[u16; 36]) -> impl Iterator<Item = char> + '_ {
+    let letters = name.iter().copied().take_while(|letter| *letter != 0);
+    char::decode_utf16(letters).map(|letter| match letter {
+        // Letters that show nothing, or join the letter before them.
+        Ok('\u{345}' | '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}') => '?',
+        Ok(c) if c.is_alphanumeric() || c.is_ascii_graphic() || c == ' ' => c,
+        _ => '?',
+    })
+}
+
+/// One line of what stands on a disk: a partition, or space in none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Row {
+    /// `None`: space that the table gives to nobody.
+    pub kind: Option<Kind>,
+    pub sectors: u64,
+    pub(crate) name: [u16; 36],
+}
+impl Row {
+    /// As [`Entry::name`].
+    pub fn name(&self) -> impl Iterator<Item = char> + '_ {
+        characters(&self.name)
     }
 }
 
@@ -139,16 +157,34 @@ impl Parts {
     }
     /// Space in no partition, in whole MiB. The table does not say that nothing stands there.
     pub fn free(&self) -> impl Iterator<Item = Range<u64>> + '_ {
-        let ends = self.entries().iter().map(|entry| entry.end);
-        let firsts = self.entries().iter().map(|entry| entry.first);
-        core::iter::once(self.usable.start)
-            .chain(ends)
-            .zip(firsts.chain([self.usable.end]))
-            .filter_map(|(from, to)| {
-                let from = from.checked_next_multiple_of(ALIGN)?;
-                let to = to / ALIGN * ALIGN;
-                (from < to).then_some(from..to)
-            })
+        (0..=self.count).filter_map(|at| self.before(at))
+    }
+    /// The space between the entry at `at` and the one before it.
+    fn before(&self, at: usize) -> Option<Range<u64>> {
+        let entries = self.entries();
+        let from = at
+            .checked_sub(1)
+            .map_or(self.usable.start, |at| entries[at].end);
+        let to = entries.get(at).map_or(self.usable.end, |entry| entry.first);
+        let from = from.checked_next_multiple_of(ALIGN)?;
+        let to = to / ALIGN * ALIGN;
+        (from < to).then_some(from..to)
+    }
+    /// The partitions and the space between them, in the order of their place.
+    pub fn rows(&self) -> impl Iterator<Item = Row> + '_ {
+        (0..=self.count).flat_map(|at| {
+            let space = self.before(at).map(|space| Row {
+                kind: None,
+                sectors: space.end - space.start,
+                name: [0; 36],
+            });
+            let entry = self.entries().get(at).map(|entry| Row {
+                kind: Some(entry.kind),
+                sectors: entry.end - entry.first,
+                name: entry.name,
+            });
+            [space, entry].into_iter().flatten()
+        })
     }
 
     /// Read the table of this disk. `None`: the disk does not read, or it is another one
