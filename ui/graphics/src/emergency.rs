@@ -1,5 +1,6 @@
 //! The letters that a program draws with while it has no letter set, and always for a secret:
-//! basic Latin and the replacement sign at 15, 30 and 48 pixels. They belong to this program
+//! basic Latin, the other signs of the English texts and the replacement sign at 15, 30 and
+//! 48 pixels. They belong to this program
 //! alone. Never put them in the language file or on another shared page.
 //!
 //! They are taken from the letter set `latin` when the program is compiled, so they cannot
@@ -7,7 +8,10 @@
 use super::{Face, Font, Rows};
 use crate::Glyph;
 
-pub const CHARACTERS: usize = 96;
+/// The signs outside basic Latin that the English texts use.
+pub const SIGNS: [char; 2] = ['\u{b7}', '\u{2026}'];
+/// Basic Latin in order, the signs and the replacement sign.
+pub const CHARACTERS: usize = 95 + SIGNS.len() + 1;
 /// The records of `Font::inter` that are kept: 15r 30r 48r.
 const KEPT: [usize; 3] = [1, 6, 4];
 const COUNT: usize = CHARACTERS * KEPT.len();
@@ -34,16 +38,21 @@ const METRICS: [(u16, u16); crate::letters::SIZES] = {
     all
 };
 
-/// Where the record of a glyph is in the file. The set starts with basic Latin in order and
-/// ends with the replacement sign.
+/// Where the record of a glyph is in the file. The set there is in order; it starts with
+/// basic Latin and ends with the replacement sign.
 const fn record(index: usize) -> usize {
     let letter = index % CHARACTERS;
-    let at = if letter == CHARACTERS - 1 {
-        LETTERS - 1
+    let (mut at, character) = if letter == CHARACTERS - 1 {
+        (LETTERS - 1, 0xfffd)
+    } else if letter >= 95 {
+        (95, SIGNS[letter - 95] as usize)
     } else {
-        assert!(u32_at(36 + 4 * letter) == 0x20 + letter);
-        letter
+        (letter, 0x20 + letter)
     };
+    while u32_at(36 + 4 * at) < character {
+        at += 1;
+    }
+    assert!(u32_at(36 + 4 * at) == character);
     GLYPHS + 12 * (KEPT[index / CHARACTERS] * LETTERS + at)
 }
 /// Each glyph starts with one bit per row. A set bit reuses the preceding row.
@@ -196,7 +205,8 @@ mod tests {
                     font.private().measure("p\u{e9}\u{3b1}");
                     font.private().supports('\u{e9}');
                     font.private().advance('x');
-                    (font.private().em(), font.private().height());
+                    font.private().em();
+                    font.private().height();
                 });
                 assert_eq!(reads, []);
             }
@@ -227,5 +237,19 @@ mod tests {
         let font = Font::new(Size::Body, Weight::Regular, false).private();
         assert_eq!(picture(font, "\u{e9}"), picture(font, "\u{fffd}"));
         assert!(!font.supports('\u{e9}') && font.supports('e'));
+    }
+    #[test]
+    fn every_english_text_is_whole_in_the_emergency_set() {
+        let font = Font::new(Size::Body, Weight::Regular, false).private();
+        let texts = include_str!("../../locales/en.json");
+        for ch in texts.chars().filter(|ch| !ch.is_control()) {
+            assert!(font.supports(ch), "{ch:?} is in no emergency letter");
+        }
+        for ch in SIGNS {
+            assert_ne!(
+                picture(font, ch.encode_utf8(&mut [0; 4])),
+                picture(font, "\u{fffd}")
+            );
+        }
     }
 }

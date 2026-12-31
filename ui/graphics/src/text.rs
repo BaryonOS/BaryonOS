@@ -255,7 +255,10 @@ fn index(ch: char) -> usize {
     #[cfg(not(feature = "compact-atlas"))]
     return atlas::CHARS.binary_search(&(ch as u32)).unwrap_or(LAST);
     #[cfg(feature = "compact-atlas")]
-    LAST
+    match emergency::SIGNS.iter().position(|&sign| sign == ch) {
+        Some(sign) => 95 + sign,
+        None => LAST,
+    }
 }
 /// The letter sets that have been used, and which one draws now: 0 is the built-in atlas.
 static SETS: [FillOnce<LetterSet<'static>>; 4] = [const { FillOnce::new() }; 4];

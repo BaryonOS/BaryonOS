@@ -150,13 +150,13 @@ pub fn free_artifact_tables(frames: &mut Frames<FRAME_COUNT>, tables: &[u64], pa
     }
 }
 /// The owner of a page table that several processes share; no process has this ASID.
-#[cfg(feature = "native-window-session-net")]
+#[cfg(feature = "native-window-session")]
 const SHARED_ASID: u16 = u16::MAX;
 
 /// One page table over `count` pages of the kernel image from `first` on, for the user,
 /// read-only and never executable. Like the artifact windows these leaves are not in the
 /// alias record of `Frames`; `audit_shared_table` checks them instead.
-#[cfg(feature = "native-window-session-net")]
+#[cfg(feature = "native-window-session")]
 pub fn build_shared_table(frames: &mut Frames<FRAME_COUNT>, first: u64, count: usize) -> u64 {
     assert!(first.is_multiple_of(PAGE) && count <= 512);
     let table = frames
@@ -170,7 +170,7 @@ pub fn build_shared_table(frames: &mut Frames<FRAME_COUNT>, first: u64, count: u
     table
 }
 /// Exactly these pages, all of the kernel, without a writable or executable alias.
-#[cfg(feature = "native-window-session-net")]
+#[cfg(feature = "native-window-session")]
 pub fn audit_shared_table(frames: &Frames<FRAME_COUNT>, table: u64, first: u64, count: usize) {
     assert_eq!(frames.owner(table), Ok(Owner::PageTable(SHARED_ASID)));
     for index in 0..512 {
@@ -1154,7 +1154,7 @@ impl Paging {
         true
     }
     /// The page directory entry that covers `va` in the user half.
-    #[cfg(any(feature = "native-window-session-net", feature = "native-auth-tpm"))]
+    #[cfg(any(feature = "native-window-session", feature = "native-auth-tpm"))]
     fn directory_entry(&self, va: u64) -> (u64, usize) {
         assert!((0x40000000..0x80000000).contains(&va) && va.is_multiple_of(512 * PAGE));
         let mut table = self.root;
@@ -1167,7 +1167,7 @@ impl Paging {
     }
     /// Puts a shared table at `va`, read-only for everything below it. This space does not
     /// own it, so `destroy` does not free it.
-    #[cfg(feature = "native-window-session-net")]
+    #[cfg(feature = "native-window-session")]
     pub fn link_shared_table(&mut self, va: u64, shared: u64) {
         assert!(shared != 0 && shared & !ADDRESS == 0);
         let (table, index) = self.directory_entry(va);
@@ -1175,7 +1175,7 @@ impl Paging {
         write(table, index, shared | PRESENT | USER | NX);
     }
     /// Whether `va` has exactly this shared table, or nothing at all for 0.
-    #[cfg(feature = "native-window-session-net")]
+    #[cfg(feature = "native-window-session")]
     pub fn has_shared_table(&self, va: u64, shared: u64) -> bool {
         let (table, index) = self.directory_entry(va);
         let expected = if shared == 0 {

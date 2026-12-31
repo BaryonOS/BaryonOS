@@ -40,7 +40,7 @@ The names have the protection of a language. The bounds are checked when an app 
 
 Technical decision of the Builder role of 31 December 2026. The desktop program held its own copy of the Latin letters. The part `latin` of the file has the same letters, glyph for glyph, and the desktop could take only a few more pages. The desktop now draws English and Dutch from `latin` too and keeps an emergency set. The file, its address and its readers stay the same. The apps keep their own copy for now.
 
-**The emergency set** holds the 95 characters of basic Latin and the replacement sign at 15, 30 and 48 pixels. It is taken from `latin` when the desktop is compiled, so the two cannot differ. Other sizes are scaled from it.
+**The emergency set** holds the 95 characters of basic Latin, the two other signs of the English texts (the middle dot and the ellipsis) and the replacement sign at 15, 30 and 48 pixels. It is taken from `latin` when the desktop is compiled, so the two cannot differ. Other sizes are scaled from it.
 
 **Rule 4 (readers)** also covers the images of the window session without a network, which are test images: they now have the file.
 
