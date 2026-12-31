@@ -59,10 +59,11 @@ impl<E: Copy, const N: usize> Faults<E, N> {
     }
 
     /// Keeps the first fault of a device that is followed. Others can have faults too: some
-    /// graphics units are known to record them although the IOMMU was told not to.
+    /// graphics units are known to record them although the IOMMU was told not to. A known fault
+    /// says more than a lost one, so it takes that place and `forgive_lost` cannot remove it.
     pub fn record(&mut self, fault: Fault) {
         for device in self.devices.iter_mut().flatten() {
-            if device.requester == fault.requester && matches!(device.found, Ok(None)) {
+            if device.requester == fault.requester && !matches!(device.found, Ok(Some(_))) {
                 device.found = Ok(Some(fault));
             }
         }
@@ -148,7 +149,6 @@ mod tests {
         faults.record(fault(1, 7));
         faults.unclear(9);
         faults.unclear(8);
-        faults.record(fault(2, 7));
         assert_eq!(faults.of(1), Some(Ok(Some(fault(1, 7)))));
         assert_eq!(faults.of(2), Some(Err(9)));
         // One that comes later did not lose anything.
@@ -160,6 +160,11 @@ mod tests {
         }
         assert_eq!(faults.of(1), Some(Ok(Some(fault(1, 7)))));
         assert_eq!(faults.of(2), Some(Ok(None)));
+        // Its own fault also stays when it comes after the lost one.
+        faults.unclear(5);
+        faults.record(fault(3, 8));
+        faults.forgive_lost(3);
+        assert_eq!(faults.of(3), Some(Ok(Some(fault(3, 8)))));
         faults.fail(6);
         faults.forgive_lost(2);
         assert_eq!(faults.of(2), Some(Err(6)));
