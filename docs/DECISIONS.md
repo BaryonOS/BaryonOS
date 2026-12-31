@@ -5599,7 +5599,7 @@ rejected because the native gate runs release builds.
 with M3, framebuffer, SMP and RTC. `boot-protocol` records the address of the
 sole FADT root entry. A duplicate FADT clears that address without changing the
 other inventory. During one-time discovery, the kernel copies the FADT
-(≤ 4 KiB) and DSDT (≤ 64 KiB) through `FirmwareReader`, which permits only
+(≤ 4 KiB) and DSDT (≤ 1 MiB; 64 KiB until 31 December 2026) through `FirmwareReader`, which permits only
 ACPI reclaim/NVS memory. `drivers/acpi-power::parse_s5` validates the copy.
 Only a valid plan permits PM1a and, when present, PM1b port I/O: first
 `SLP_TYP` with `SLP_EN` cleared, then `SLP_EN` set in ACPICA order.

@@ -1,4 +1,5 @@
-//! QEMU-profile ACPI S5 poweroff from the bounded FADT/DSDT snapshot.
+//! ACPI S5 poweroff from the bounded FADT/DSDT snapshot, for QEMU and physical PCs. Only QEMU has
+//! been tried. `drivers/acpi-power/README.md` names what the parser does not see.
 //!
 //! The BSP snapshots both tables once during ACPI discovery (IF=0, one CPU),
 //! `nieuw-os-acpi-power` validates them, and only then does the kernel write
@@ -30,8 +31,9 @@ use nieuw_os_acpi_power::{fadt_facs_address, parse_s3, S3Plan};
 
 const HEADER: usize = 36;
 const FADT_MAX: usize = 4096;
-// shortcut: the QEMU q35 DSDT is ~8 KiB; raise when a profile ships a larger one.
-const DSDT_MAX: usize = 64 * 1024;
+// The limit of `parse_s5`. The DSDT of QEMU has about 8 KiB, that of a physical PC often hundreds.
+// shortcut: 1 MiB of the 16 MiB kernel window; read it in parts when that window gets tight.
+const DSDT_MAX: usize = 1024 * 1024;
 /// The QEMU/OVMF FACS is 64 bytes; one page bounds any FACS this profile reads.
 #[cfg(feature = "acpi-s3-core")]
 const FACS_MAX: usize = 4096;

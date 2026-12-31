@@ -33,6 +33,8 @@ variables and the TPM of that start:
   with a word in a register, in an open session or in a recovery start; with a damaged header, or on a disk that
   refuses the write or the flush, the page says that it could not ask and an ordinary start follows. The power goes
   during the write: the start after it is a whole one.
+- `locked-out`: a TPM that takes two wrong passwords and then none for two hours. The third one, the right password,
+  is refused with the reason, and the page names 120 minutes (`locked-out.ppm`, for a person to look at).
 - `unsigned`: another loader starts the same kernel without the signed start. The right password opens nothing. The
   signed start afterwards opens with it.
 - `ended`, `settings-ended`, `unreadable` and `silent`: the desktop of release 3 is healthy, but its sign-in service
@@ -95,6 +97,8 @@ REFUSED = ["BOOT:TRIAL:REFUSED:3", *rpb.FLOOR_1]
 ENVIRONMENT = [rpb.EMPTY_R1, "BOOT:RECOVERY:REQUESTED", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"]
 RECOVERS = [rpb.LOST_A, rpb.LOST_B, rpb.EMPTY_R1, *rpb.FLOOR_1[:2], "BOOT:FAIL:NO_VALID_SLOT",
             "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"]
+# `LOCKED` and `Cause::TpmLockout` in services/auth/src/wire.rs.
+LOCKED, TPM_LOCKOUT = 3, 5
 # `rsi.ANSWERS` holds for every TPM of this process, so one machine at a time may silence its own.
 SILENCE = threading.Lock()
 DAMAGED = [rpb.LOST_B, rpb.COPIED_B, *rpb.FLOOR_1]
@@ -546,6 +550,24 @@ class Misplaced(PowerCut):
         if RECOVERY_START in self.serial:
             raise RuntimeError("the recovery environment has the TPM in an ordinary start")
         self.cut()
+
+
+class LockedOut(rsi.Second):
+    def steps(self):
+        yield from self.form()
+        for number, (password, status) in enumerate((
+                (rsi.WRONG, 1), (rsi.WRONG, 1), (rsi.SECRET, LOCKED + 65536 * TPM_LOCKOUT)), 1):
+            self.type(password)
+            self.press("ret")
+            reply = b"SIGN_IN:REPLY_STATUS:%020d" % (status + 256 * rsi.VERIFY)
+            yield lambda: self.serial.count(reply) == (number if status == 1 else 1)
+            # The service lets a person wait after a wrong password.
+            yield lambda: self.waited(8)
+        if self.page != rsi.AUTH:
+            raise RuntimeError(f"page {self.page} while the TPM is locked out")
+        self.qmp.command("screendump", {"filename": str(self.run_dir.resolve() / "locked-out.ppm")})
+        self.note("locked out")
+        self.gone(rsi.SECRET, rsi.WRONG)
 
 
 class NoAccount(rsi.Look):
@@ -1016,6 +1038,11 @@ def unsigned(computer: Computer) -> None:
     expect("failed attempts in the TPM", result["tpm_failed_attempts"], 0)
 
 
+def locked_out(computer: Computer) -> None:
+    tpm_seed.seed(*run_tpm.swtpm(), computer.tpm, "few-attempts")
+    expect("failed attempts in the TPM", computer.boot(LockedOut, RELEASE)["tpm_failed_attempts"], 2)
+
+
 def no_account(computer: Computer) -> None:
     computer.volume = "empty"
     computer.update()
@@ -1046,6 +1073,7 @@ def without_accounts(volume: bytes) -> bytes:
 
 CASES = {"update": update, "fallback": fallback, "damaged": damaged, "second-copy": second_copy,
          "both-damaged": both_damaged, "asked": asked, "recovery": recovery, "forgotten": forgotten,
+         "locked-out": locked_out,
          "unsigned": unsigned, "no-account": no_account,
          "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent),
          "no-page": no_page, "late-page": late_page, "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost),

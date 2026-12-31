@@ -166,6 +166,10 @@ pub(super) fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6
     #[cfg(feature = "native-sign-in")]
     if matches!(number, SESSION_OPEN | SESSION_SET_STATE | SESSION_RETIRE) {
         super::window_session::preferences::poll(state);
+        // Only init moves a session, and a reader never ends inside a call of its own.
+        if issuer_slot(state, slot) {
+            super::window_session::reader::follow(state);
+        }
     }
     count(slot, number, rax);
     #[cfg(feature = "test-window-session-assist")]
@@ -240,6 +244,10 @@ fn call(
     // one step.
     #[cfg(feature = "native-sign-in")]
     if used == 3 && number == SESSION_OPEN || used == 4 {
+        // Nobody else may learn here whether it knows the epoch.
+        if !issuer_slot(state, slot) {
+            return Err(Error::BadHandle);
+        }
         #[cfg(feature = "test-window-session-sign-in")]
         super::window_session::sign_in::lock_in_call(state);
         if !super::window_session::sign_in::may_open(state, args[used - 1]) {

@@ -345,6 +345,8 @@ struct Model {
     confirms: Option<(usize, bool)>,
     /// What arrives instead of the answer to `Unseal`.
     lost: Option<Fault>,
+    /// The seconds of a lockout, when the TPM tells them.
+    interval: Option<u32>,
     /// The same for `Pcrs`.
     unread: Option<Fault>,
     /// Value and write policy.
@@ -482,6 +484,7 @@ impl Tpm for Model {
                     }
                 }
             }
+            Op::Interval => reply.copy_from_slice(&self.interval.ok_or(REFUSED)?.to_le_bytes()),
             Op::Mark => {
                 let (counter, _) = self.epoch(number)?;
                 reply.copy_from_slice(&mark(auth, &request[32..80], counter));
@@ -1619,11 +1622,34 @@ fn a_check_without_a_verdict_counts_nothing_and_slows_the_next_one() {
             computer.world.borrow_mut().now += 2 * HZ;
             let answer = computer.verify(account, Method::Password, secret);
             assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
-            assert_eq!(answer.extra, [cause as u8]);
+            let told = match cause {
+                Cause::TpmLockout => vec![5, 0, 0],
+                _ => vec![cause as u8],
+            };
+            assert_eq!(answer.extra, told);
             let next = computer.verify(account, Method::Password, secret);
             assert_eq!(next.status, wire::THROTTLED);
         }
     }
+    // A TPM that is locked out says when it takes one attempt again. The minutes are only
+    // for the screen: the wait of the service stays the same.
+    computer.tpm.lost = Some(Fault::Refused(0x921));
+    for (interval, minutes) in [
+        (Some(0), 0),
+        (Some(1), 1),
+        (Some(600), 10),
+        (Some(7201), 121),
+        (Some(u32::MAX), u16::MAX),
+        (None, 0),
+    ] {
+        computer.tpm.interval = interval;
+        computer.world.borrow_mut().now += 2 * HZ;
+        let answer = computer.verify(account, Method::Password, PASSWORD);
+        assert_eq!(answer.extra[0], Cause::TpmLockout as u8);
+        assert_eq!(answer.extra[1..], minutes.to_le_bytes());
+        assert_eq!(answer.seen.failures, 0);
+    }
+    computer.tpm.lost = Some(Fault::Absent);
     // Withdrawn during the first operation of the TPM.
     computer.world.borrow_mut().now += 2 * HZ;
     let operation = computer.world.borrow().operations + 1;
@@ -2502,6 +2528,7 @@ fn a_tpm_that_cannot_make_the_account_shows_no_recovery_key() {
         (Fault::Refused(0x922), Cause::TpmSilent),
         (Fault::Unavailable, Cause::TpmSilent),
         (Fault::Absent, Cause::NoTpm),
+        (Fault::SignedIn, Cause::SignedIn),
     ] {
         computer.tpm.unread = Some(fault);
         let answer = computer.enrol();

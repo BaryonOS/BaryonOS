@@ -571,7 +571,9 @@ fn main() {
 
     // D3 of issue 1832, with two accounts of their own on a TPM of their own.
     {
-        let mut tpm = Swtpm::start(&binary, &Path::new(&dir).join("forgotten"));
+        let dir = Path::new(&dir).join("forgotten");
+        std::fs::create_dir(&dir).expect("an empty directory");
+        let mut tpm = Swtpm::start(&binary, &dir);
         let (set, _) = add(&mut tpm, ACCOUNT, SECRET, &[]).expect("enrolment");
         let taken = [State::decode(set.slots()[0].unwrap()).unwrap().epoch_index];
         let (other, u) = add(&mut tpm, 8, b"another TEST passphrase", &taken).expect("another");
@@ -704,5 +706,11 @@ fn main() {
         Error::Lockout
     );
     println!("CHECK the TPM locks out after {tries} wrong secrets, also for the right one");
+    let mut seconds = [0; Op::Interval.reply_len()];
+    let told = tpm.run(Op::Interval, &[], &mut seconds);
+    let seconds = u32::from_le_bytes(seconds);
+    assert_eq!((told, seconds), (Ok(()), tpm.limits()[2]));
+    assert_ne!(seconds, 0);
+    println!("CHECK a TPM that is locked out tells the {seconds} seconds of one attempt");
     println!("SIGNIN:PASS");
 }

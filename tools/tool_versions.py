@@ -35,6 +35,7 @@ PINS = (
     ("SeaBIOS", BARYON, FIRMWARE, r"seabios_([\d.]+)-", "tags:coreboot/seabios"),
     ("UEFI firmware (edk2)", BARYON, FIRMWARE, r"edk2-stable(\d+)", "tags:tianocore/edk2"),
     ("Time zones (IANA)", BARYON, "tools/gen_time_zones.py", r'VERSION = "(\d{4}[a-z])"', "tz"),
+    ("Keyboard layouts (xkeyboard-config)", BARYON, "tools/gen_keyboard_layouts.py", r'VERSION = "([\d.]+)"', "xkb"),
     ("Rust", AUTOFERENCE, ".github/workflows/essential-checkout-trial.yml", r"RUSTUP_TOOLCHAIN: '([\d.]+)'", "rust"),
     ("OSV-Scanner", AUTOFERENCE, VERIFY, r"osv-scanner/releases/download/v([\d.]+)/", "tags:google/osv-scanner"),
     ("pip", AUTOFERENCE, VERIFY, r"'pip==([\d.]+) ", "tags:pypa/pip"),
@@ -83,6 +84,9 @@ def latest(source: str) -> str:
         if not re.fullmatch(r"20\d\d[a-z]", version):
             raise ValueError("no time zone version in the answer")
         return version
+    if source == "xkb":  # the archives with a signature, not the tags
+        page = fetch("https://www.x.org/releases/individual/data/xkeyboard-config/")
+        return newest(re.findall(r'"xkeyboard-config-([\d.]+)\.tar\.xz"', page))
     repository, _, prefix = source.removeprefix("tags:").partition("#")
     refs = json.loads(fetch(f"https://api.github.com/repos/{repository}/git/matching-refs/tags/{prefix}"))
     tag = f"refs/tags/{prefix}"
