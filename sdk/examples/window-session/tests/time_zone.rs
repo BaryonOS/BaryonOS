@@ -1,6 +1,6 @@
 //! The clock shows the time of the chosen zone. Host evidence only.
 use nieuw_os_graphics::{text::labels::UI, Canvas, Rect};
-use nieuw_os_settings_core::{Settings as Record, Theme, Zone};
+use nieuw_os_settings_core::{zones, Settings as Record, Theme, Zone};
 use nieuw_os_settings_volume_example::{
     encode,
     proto::{self, COMMITTED, FAILED},
@@ -91,6 +91,29 @@ fn a_stored_zone_moves_the_clock_and_the_date() {
     click(&mut shell, UI.zone_eastern());
     assert_eq!(answer(&mut shell, COMMITTED, None).zone(), Zone::Utc);
     assert_eq!((shell.clock(), shell.date()), ("23:30", "2026-12-31"));
+}
+
+/// The row steps through five zones; a place of first use is not one of them.
+#[test]
+fn a_press_in_settings_never_takes_a_chosen_place_away() {
+    let brussels = (1..=zones::COUNT as u16)
+        .find(|number| zones::name(*number) == Some("Europe/Brussels"))
+        .and_then(Zone::from_number)
+        .unwrap();
+    let record = Record::new(Theme::Dark, 100, false).unwrap();
+    let mut shell = desktop(record.with_zone(brussels));
+    shell.open(Page::Settings);
+    click(&mut shell, UI.time_language());
+    let row = |shell: &Shell| {
+        let all = shell.controls(D.0, D.1, D.2);
+        let at = all.iter().flatten().position(|c| c.label == "Brussels");
+        at.expect("the row names the place")
+    };
+    assert!(!shell.enabled(row(&shell)));
+    click(&mut shell, "Brussels");
+    assert_eq!(shell.take_settings_request(), None);
+    assert!(!shell.enabled(row(&shell)));
+    assert_eq!(shell.clock(), "01:30");
 }
 
 #[test]

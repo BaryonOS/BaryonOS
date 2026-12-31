@@ -1,7 +1,7 @@
 //! The exchange in which the principal authorizes each command, on answers that
 //! swtpm 0.10.1 gave. `crates/tpm-session/examples/exchange.rs` runs every
 //! operation against a TPM.
-use nieuw_os_tpm_crb::codec::{Error, Response, DIGEST, EK_COORDINATE, MAX_COMMAND};
+use nieuw_os_tpm_crb::codec::{Error, Response, DIGEST, EK_POINT, MAX_COMMAND};
 use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op, PHASES};
 
 const OPS: [Op; 12] = [
@@ -20,7 +20,7 @@ const OPS: [Op; 12] = [
 ];
 const RETRY: u32 = 0x922;
 /// The first answer: the point and the nonce.
-const FIRST: usize = 2 * EK_COORDINATE + DIGEST;
+const FIRST: usize = EK_POINT + DIGEST;
 
 /// These ask again right after the start of the session; the others first send
 /// commands that need no authorization.
@@ -70,11 +70,11 @@ fn the_lockout_interval_needs_no_question_and_only_its_own_property_counts() {
         bytes.extend([0, 0, 2, property, 0, 0, 0, value]);
         bytes
     };
-    let mut exchange = Exchange::keyed(Op::Interval);
+    let mut exchange = Exchange::keyed(Op::Interval, &[]);
     assert!(!exchange.waiting());
     exchange.accept(Answer::Raw(&told(0x10, 60))).unwrap();
     assert_eq!(exchange.outcome(), Ok(&told(0x10, 60)[..]));
-    let mut exchange = Exchange::keyed(Op::Interval);
+    let mut exchange = Exchange::keyed(Op::Interval, &[]);
     let wrong = exchange.accept(Answer::Raw(&told(0x11, 60)));
     assert_eq!(
         (wrong, exchange.outcome()),
@@ -84,7 +84,7 @@ fn the_lockout_interval_needs_no_question_and_only_its_own_property_counts() {
 
 /// Waits for the answer to its first question.
 fn first(op: Op) -> Exchange {
-    let mut exchange = Exchange::keyed(op);
+    let mut exchange = Exchange::keyed(op, &[]);
     assert!(!exchange.waiting());
     exchange.accept(Answer::Raw(&recorded()[0])).unwrap();
     assert!(exchange.waiting());
@@ -170,7 +170,7 @@ fn a_wrong_length_ends_the_exchange_and_an_answer_to_nothing_does_not() {
         }
     }
     for op in OPS {
-        let mut exchange = Exchange::keyed(op);
+        let mut exchange = Exchange::keyed(op, &[]);
         assert_eq!(exchange.answer_len(), 0);
         assert_eq!(exchange.answer(0, &[]), Err(Error::Input));
         exchange.accept(Answer::Raw(&recorded()[0])).unwrap();
@@ -253,7 +253,7 @@ fn a_retry_sends_the_same_bytes_without_another_question() {
 fn an_answer_that_is_no_answer_of_the_tpm_ends_the_exchange() {
     for (at, recorded) in recorded().iter().enumerate() {
         for size in 0..recorded.len() {
-            let mut exchange = Exchange::keyed(Op::Pcrs);
+            let mut exchange = Exchange::keyed(Op::Pcrs, &[]);
             if at == 1 {
                 exchange = first(Op::Pcrs);
                 answer(&mut exchange, &[1; FIRST]).unwrap();

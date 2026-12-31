@@ -2,8 +2,8 @@
 //! `examples/swtpm.rs` with fixed TEST entropy. Replaying it checks every
 //! command byte, and so KDFe, KDFa and the command HMACs, against an
 //! independent TPM implementation; changing it checks what is refused.
-use nieuw_os_tpm_crb::codec::{Error as Codec, NvIndex, MAX_RESPONSE};
-use tpm_session::{create_ek, ek_name, identify, EkName, Error, ENTROPY};
+use nieuw_os_tpm_crb::codec::{EkKind, EkPublic, Error as Codec, NvIndex, MAX_RESPONSE};
+use tpm_session::{create_ek, ek_name, identify, EkName, Error, ENTROPY, SECRET};
 
 const EXCHANGES: usize = 9;
 /// Exchange numbers.
@@ -37,7 +37,7 @@ fn transcript() -> Vec<Exchange> {
 }
 
 fn enrolled(all: &[Exchange]) -> EkName {
-    ek_name(all[CREATE].1[PUBLIC].try_into().unwrap())
+    ek_name(&EkPublic::new(&all[CREATE].1[PUBLIC]).unwrap())
 }
 
 /// Run the recorded sequence. A command that differs from the recorded one
@@ -153,7 +153,7 @@ fn created(answer: &[u8]) -> Error<()> {
         out[..answer.len()].copy_from_slice(answer);
         Ok(answer.len())
     };
-    create_ek(&mut submit).unwrap_err()
+    create_ek(&mut submit, EkKind::P384).unwrap_err()
 }
 
 /// `p256.txt` is what swtpm 0.10.1 answered to template L-2.
@@ -201,6 +201,6 @@ fn no_byte_run_of_the_ephemeral_secret_is_sent() {
     );
     assert!(result.is_err());
     let has = |part: &[u8]| sent[1].windows(part.len()).any(|run| run == part);
-    assert!(has(&entropy[48..]));
-    assert!(!entropy[..48].windows(8).any(has));
+    assert!(has(&entropy[SECRET..]));
+    assert!(!entropy[..SECRET].windows(8).any(has));
 }

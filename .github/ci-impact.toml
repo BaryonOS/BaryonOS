@@ -674,6 +674,13 @@ timeout_minutes = 90
 evidence = ["installer-nightly-evidence"]
 
 [[workflow.job]]
+id = "trial-installation"
+class = "operational"
+activation = "schedule"
+timeout_minutes = 90
+evidence = ["trial-installation-nightly-evidence"]
+
+[[workflow.job]]
 id = "signed-desktop"
 class = "operational"
 activation = "schedule"
@@ -691,7 +698,7 @@ evidence = []
 id = "report"
 class = "operational"
 activation = "schedule"
-needs = ["desktop", "apps", "installer", "signed-desktop", "storage-faults"]
+needs = ["desktop", "apps", "installer", "trial-installation", "signed-desktop", "storage-faults"]
 condition = "${{ !cancelled() && github.ref == 'refs/heads/main' }}"
 timeout_minutes = 5
 evidence = []
@@ -2001,14 +2008,18 @@ evidence = ["b03-update-reports"]
 
 [[workflow.job]]
 id = "b03-product-boot"
-name = "b03-product-boot"
+name = "${{ matrix.check }}"
 class = "rwa"
 activation = "automatic"
 needs = ["merge-group-gate"]
 condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
 timeout_minutes = 45
 input_sets = ["native"]
-evidence = ["b03-product-boot-reports"]
+evidence = []
+variant = [
+  { id = "modes", check_name = "b03-product-boot", matrix = { part = "modes", check = "b03-product-boot" }, evidence = ["b03-product-boot-modes-reports"] },
+  { id = "start", check_name = "b03-product-boot-start", matrix = { part = "start", check = "b03-product-boot-start" }, evidence = ["b03-product-boot-start-reports"] },
+]
 
 [[workflow.job]]
 id = "b03-signed-desktop"

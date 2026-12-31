@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "4ccae94018aecbde9f5ae8ea82f3e4122555be9b",
+  "branch": "claude/hold-sibling-order",
+  "task": "Re-run a cancelled merge-hold check also when its run id is the lower one of the pair",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A finished pull request could stay out of the queue until somebody re-ran an empty check by hand. The re-run decides again and passes nothing by itself. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

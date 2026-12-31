@@ -63,14 +63,15 @@ pub const COMPLETION_BYTES: usize = 16;
 /// One command (Base figure 93). Reserved and unused fields stay 0.
 #[derive(Clone, Copy)]
 pub struct Command {
-    pub opcode: u8,
-    pub namespace: u32,
+    // Private: only the functions below make a command, and `look-only` leaves two of them.
+    opcode: u8,
+    namespace: u32,
     /// PRP entry 1.
-    pub data: u64,
+    data: u64,
     /// PRP entry 2 is a direct page address only for a two-page read.
-    pub second: u64,
+    second: u64,
     /// Command dwords 10 to 12.
-    pub words: [u32; 3],
+    words: [u32; 3],
 }
 impl Command {
     const fn new(opcode: u8, namespace: u32, data: u64, words: [u32; 3]) -> Self {
@@ -91,34 +92,47 @@ impl Command {
         Self::new(0x0a, 0, 0, [0x06, 0, 0])
     }
     /// Base 5.2.30.1.5: Set Features for one queue pair; both numbers are 0's based.
+    #[cfg(not(feature = "look-only"))]
     pub const fn one_queue_pair() -> Self {
         Self::new(0x09, 0, 0, [0x07, 0, 0])
     }
     /// Base 5.3.1: contiguous, without interrupts.
+    #[cfg(not(feature = "look-only"))]
     pub const fn create_completion(entries: u32, data: u64) -> Self {
         Self::new(0x05, 0, data, [(entries - 1) << 16 | 1, 1, 0])
     }
     /// Base 5.3.2: contiguous, with completion queue 1.
+    #[cfg(not(feature = "look-only"))]
     pub const fn create_submission(entries: u32, data: u64) -> Self {
         Self::new(0x01, 0, data, [(entries - 1) << 16 | 1, 1 << 16 | 1, 0])
     }
     /// Base 5.3.4.
+    #[cfg(not(feature = "look-only"))]
     pub const fn delete_submission() -> Self {
         Self::new(0x00, 0, 0, [1, 0, 0])
     }
     /// Base 5.3.3.
+    #[cfg(not(feature = "look-only"))]
     pub const fn delete_completion() -> Self {
         Self::new(0x04, 0, 0, [1, 0, 0])
     }
     /// Base 7.2.
+    #[cfg(not(feature = "look-only"))]
     pub const fn flush(namespace: u32) -> Self {
         Self::new(0x00, namespace, 0, [0; 3])
     }
     /// NVM 3.3.4 (read) and 3.3.6 (write). `blocks` is at least 1.
+    #[cfg(not(feature = "look-only"))]
     pub const fn transfer(write: bool, namespace: u32, block: u64, blocks: u32, data: u64) -> Self {
         let opcode = if write { 0x01 } else { 0x02 };
         let words = [block as u32, (block >> 32) as u32, blocks - 1];
         Self::new(opcode, namespace, data, words)
+    }
+    /// The second page of a two-page read.
+    #[cfg(not(feature = "look-only"))]
+    pub const fn with_second(mut self, page: u64) -> Self {
+        self.second = page;
+        self
     }
     pub fn encode(self, identifier: u16) -> [u8; COMMAND_BYTES] {
         let mut bytes = [0; COMMAND_BYTES];
@@ -142,6 +156,9 @@ pub const ACTIVE_NAMESPACES: u32 = 0x02;
 
 /// Offsets in the Identify Controller structure (Base figure 338).
 pub mod controller {
+    /// Largest transfer, as a power of two of the smallest page. 0: no limit.
+    #[cfg(feature = "look-only")]
+    pub const LARGEST_TRANSFER: usize = 77;
     pub const SERIAL: usize = 4;
     pub const MODEL: usize = 24;
     pub const SHUTDOWN_LATENCY: usize = 88;

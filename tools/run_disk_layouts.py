@@ -35,6 +35,7 @@ from capture_graphics import encode_png
 from common import environment, firmware, source_hash
 from evidence_paths import report_error
 from run import intel_iommu_args
+from inventory_screen import stop_page
 from install_disk import COUNTERS, DATA_TYPE, SECTOR, SIZE, TABLE, digest
 from soak_check import check_commits, soak_check
 from update_disk import HEADER_COPY
@@ -203,7 +204,8 @@ CAPTURED, REJECTED, MISMATCH = "DISK:CAPTURED", "DISK:REJECTED", "DISK:REJECTED:
 # USB behind a PCI Express switch, and no PS/2 controller: every key of the case comes this way.
 USB_SWITCH = [*intel_iommu_args(), "-device", "pcie-root-port,id=above,chassis=2,addr=0xa",
               "-device", "x3130-upstream,id=up,bus=above", "-device", "xio3130-downstream,id=down,bus=up,chassis=3",
-              "-device", "qemu-xhci,id=xhci,bus=down", "-device", "usb-kbd,bus=xhci.0"]
+              "-device", "qemu-xhci,id=xhci,bus=down", "-device", "usb-kbd,bus=xhci.0",
+              "-D", "trace.txt", "-trace", "usb_xhci_run", "-trace", "usb_xhci_stop"]
 
 
 HELD = "nvme-held"
@@ -296,6 +298,9 @@ def verdict(case: str, boot: dict, text: bytes) -> list[str]:
     _, reason, marks, target = CASES[case]
     stopped = reason in STOPS
     ends = [] if stopped or case in (HELD, SILENT) else ["WINDOW:CASE:PASS", "POWER:S5:WRITE"]
+    # An NVMe disk hears that the power goes off, after the last process and before that happens.
+    if ends and "NVME:INSTALLED" in marks:
+        ends.insert(1, "NVME:STOPPED")
     writes = [target] if target else []
     expected = dict(
         refusals=[f"BOOT:DISK:REJECTED:{reason}"] if reason and not stopped else [], kernel=marks + ends,
@@ -658,12 +663,14 @@ def silence(machine: Machine) -> None:
     machine.control.command("human-monitor-command", {"command-line": 'qemu-io disk "read -q 0 1M"'})
 
 
-def reason_shown(machine: Machine) -> None:
-    """The kernel asks for a restart, where QEMU stops. The screen then holds nothing but white text."""
+def reason_shown(machine: Machine, code: str) -> None:
+    """The kernel asks for a restart, where QEMU stops. The screen then holds nothing but
+    the page with this code."""
     machine.until(lambda: b"POWER:RESET:WRITE" in machine.lines())
     machine.control.command("screendump", {"filename": "reason.ppm"})
-    pixels = (machine.serial.parent / "reason.ppm").read_bytes().split(b"\n", 3)[3]
-    if set(pixels) != {0, 255}:
+    _, size, _, pixels = (machine.serial.parent / "reason.ppm").read_bytes().split(b"\n", 3)
+    text = stop_page(int(size.split()[0]), pixels)
+    if set(pixels) != {0, 255} or (text[0], text[4]) != ("BARYON OS DID NOT START.", code) or not text[1]:
         raise ValueError("the screen does not show why the disk did not start")
 
 
@@ -706,7 +713,7 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
         elif case == SILENT:
             machine.phase = "a disk that does not answer"
             silence(machine)
-            reason_shown(machine)
+            reason_shown(machine, "NVME_START_TIME")
         else:
             machine.until(lambda: cold.product_ready(machine.kernel(), viewer=True))
         machine.pause(5)  # Time for a write that must not come.
@@ -717,6 +724,8 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
         quit_now(machine)
     if case == HELD:
         untouched((directory / "trace.txt").read_text(encoding="ascii"))
+    if usb and "usb_xhci_stop" not in (directory / "trace.txt").read_text(encoding="ascii").splitlines()[-1]:
+        raise ValueError("the USB controller still ran when the computer turned off")
     raw = (directory / f"serial-{number}.txt").read_bytes()
     result["loader"] = desktop.split(raw)[0]
     if reason in STOPS:

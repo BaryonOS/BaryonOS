@@ -19,9 +19,13 @@ mod install_token;
 mod iommu;
 #[cfg(any(feature = "native-smp", feature = "milestone-m3"))]
 pub(crate) mod lock;
+#[cfg(feature = "native-nvme-look")]
+mod look;
 #[cfg(feature = "milestone-m3")]
 mod m3;
 #[cfg(feature = "nvme-disk")]
+// The first look has no record of a disk.
+#[cfg_attr(feature = "native-nvme-look", allow(dead_code))]
 mod nvme;
 #[cfg(feature = "native-nvme-probe")]
 mod nvme_probe;
@@ -48,6 +52,8 @@ pub(crate) mod smp;
 #[cfg(feature = "virtio-snd-transport")]
 mod snd;
 #[cfg(feature = "native-xhci-probe")]
+// The first look only takes USB from the firmware and never starts it.
+#[cfg_attr(feature = "native-nvme-look", allow(dead_code))]
 mod xhci;
 use crate::serial;
 #[cfg(feature = "native-auth-tpm")]
@@ -354,7 +360,7 @@ extern "C" fn run() -> ! {
     paging.map(frames, paging::SCRATCH, nx_probe(), true, false);
     #[cfg(feature = "framebuffer")]
     crate::framebuffer::map(&mut paging, frames, &map);
-    #[cfg(feature = "native-hw-inventory")]
+    #[cfg(feature = "firmware-screen")]
     crate::screen::map(&mut paging, frames);
     // Needs the firmware identity map: may zero a new PT and writes the SIPI page.
     #[cfg(feature = "native-smp")]
@@ -390,7 +396,7 @@ extern "C" fn run() -> ! {
     arch::activate(paging.root);
     #[cfg(feature = "framebuffer")]
     crate::framebuffer::activated();
-    #[cfg(feature = "native-hw-inventory")]
+    #[cfg(feature = "firmware-screen")]
     {
         crate::screen::moved();
         serial::require();
@@ -406,7 +412,7 @@ extern "C" fn run() -> ! {
         // Single BSP, IF=0. Activate the existing bounded RAM scratch mapping
         // before allocating native IOMMU tables under the new CR3.
         paging.begin_scratch(frames);
-        #[cfg(not(feature = "usb-input"))]
+        #[cfg(not(any(feature = "usb-input", feature = "native-nvme-look")))]
         xhci::run(_discovery, &map, frames, &mut paging);
         // The trial of the disk chooses which of the two starts first.
         #[cfg(all(feature = "usb-input", not(feature = "native-nvme-probe")))]
@@ -517,7 +523,9 @@ extern "C" fn run() -> ! {
         // Halts instead of using the isa-debug-exit port (undefined on physical PCs).
         #[cfg(feature = "native-hw-inventory")]
         hw_inventory::run(info, _discovery, &map, frames, &mut paging);
-        #[cfg(not(feature = "native-hw-inventory"))]
+        #[cfg(feature = "native-nvme-look")]
+        look::run(_discovery, &map, frames, &mut paging);
+        #[cfg(not(feature = "firmware-screen"))]
         serial::exit(0x10)
     }
 }

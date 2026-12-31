@@ -54,16 +54,44 @@ pub fn stopped(code: &[u8]) {
     ]);
 }
 
+/// Whether the last pictures may be drawn: not over the text of a failure.
+#[cfg(feature = "acpi-s5-core")]
+fn last() -> bool {
+    static MINE: AtomicBool = AtomicBool::new(false);
+    if SHOWN.swap(true, Relaxed) && !MINE.load(Relaxed) {
+        return false;
+    }
+    MINE.store(true, Relaxed);
+    true
+}
+
+/// The computer waits for its disk, up to a minute. Someone who turns it off earlier disturbs
+/// what the disk is saving, so this page says to wait.
+#[cfg(all(feature = "acpi-s5-core", feature = "native-window-session-net"))]
+pub fn stopping_disk(restart: bool) {
+    if last() {
+        draw(&[
+            if restart {
+                b"Baryon OS is restarting the computer."
+            } else {
+                b"Baryon OS is turning the computer off."
+            },
+            b"The disk is saving its data. Wait one minute.",
+            b"If this screen is still here then, write down this code:",
+            b"P0 STOPPING THE DISK",
+            b"After that, hold the power button until the computer is off.",
+        ]);
+    }
+}
+
 /// The last picture. It stays when the computer does not turn itself off, which not every
 /// computer does. `works`: the caller turns it off next. Each step replaces the code of the
 /// step before, but not the text of a failure.
 #[cfg(feature = "acpi-s5-core")]
 pub fn power_off(works: bool, code: core::fmt::Arguments<'_>) {
-    static MINE: AtomicBool = AtomicBool::new(false);
-    if SHOWN.swap(true, Relaxed) && !MINE.load(Relaxed) {
+    if !last() {
         return;
     }
-    MINE.store(true, Relaxed);
     struct Line([u8; 48], usize);
     impl core::fmt::Write for Line {
         fn write_str(&mut self, text: &str) -> core::fmt::Result {

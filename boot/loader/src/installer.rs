@@ -13,12 +13,12 @@ use boot_protocol::{
     boot_disk::BootDisk,
     endorsement::Endorsement,
     install::Install,
-    medium::{Medium, MEDIUM_SECTORS},
+    medium::{Medium, MEDIUM_BASE, MEDIUM_IMAGE},
     session::image_name,
     ALLOCATION_LIMIT, PAGE_SIZE,
 };
 use core::slice;
-use install_plan::{packed, Part, FIRMWARE_SECTORS, PIECES, PIECES_SECTORS};
+use install_plan::{packed, pieces, Part, FIRMWARE_SECTORS, INBOX, RECOVERY_INBOX};
 use r_efi::{efi, protocols::block_io};
 use update_core::{
     recovery_image_sector, recovery_manifest_sector,
@@ -26,11 +26,18 @@ use update_core::{
     sha256,
     test_policy::{verify_installer, verify_manifest, verify_medium, verify_recovery},
     trial_tpm::{EVENT_INSTALL, P_INSTALL},
-    verify_image, Manifest, Reject, IMAGE_CAPACITY_SECTORS, INBOX_IMAGE, INBOX_MANIFEST,
-    MANIFEST_SECTORS, RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST, SECTOR, SLOT_A_MANIFEST,
+    verify_image, Manifest, Reject, HEADER_SECTORS, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_SECTORS,
+    MAX_IMAGE_LEN, RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST, SECTOR, SLOT_A_MANIFEST,
 };
 
-const _: () = assert!(PIECES_SECTORS == MEDIUM_SECTORS);
+const _: () = assert!(
+    MEDIUM_BASE == FIRMWARE_SECTORS + 2 * MANIFEST_SECTORS as u64 + 2 * HEADER_SECTORS as u64
+        && MEDIUM_IMAGE == copied_sectors(MAX_IMAGE_LEN)
+        && INBOX == INBOX_MANIFEST as u64
+        && RECOVERY_INBOX == RECOVERY_INBOX_MANIFEST as u64
+);
+/// Bytes of one manifest in the scratch pages.
+const MANIFEST_ROOM: u64 = MANIFEST_SECTORS as u64 * SECTOR as u64;
 /// Sectors of one read, so that the progress moves and no request is too long for a
 /// slow drive.
 const STEP: u64 = 2048;
@@ -74,11 +81,15 @@ pub fn start(
     // Before anything is written to this computer.
     // Slot A on installation media is outside the copy and cannot boot as a release.
     let proof = manifest(store, SLOT_A_MANIFEST, scratch, verify_medium).ok();
-    let medium = copy(fw, store, boot)?;
+    let medium = copy(fw, store, boot, scratch)?;
     let release = proof.and_then(|proof| release(&medium, &proof));
     // Even the test of available TPM space temporarily creates indices.
     match preview(fw, storage) {
-        Some(true) => serial::write(b"BOOT:INSTALLER_PREVIEW:CONTINUE\n"),
+        Some(true) => {
+            // An older TPM needs up to some minutes for its key.
+            screen::note(&[b"Checking this computer. This can take a few minutes.\r\n"]);
+            serial::write(b"BOOT:INSTALLER_PREVIEW:CONTINUE\n")
+        }
         choice => {
             if choice.is_none() {
                 screen::note(&[
@@ -151,9 +162,35 @@ pub fn start(
     })
 }
 
+/// The part of an image that is copied, with the padding of its last block.
+const fn copied_sectors(length: u32) -> u32 {
+    length.div_ceil(4096) * 8
+}
+
+/// Reads each inbox manifest once, into the scratch pages, and takes the lengths of the
+/// images from it. A length counts only after the signature, the role and the limit of an
+/// image that can start. Without two good manifests no image is copied, and then
+/// `release` finds nothing to install.
+fn images(store: &Store, scratch: u64) -> [u32; 2] {
+    let system = manifest(store, INBOX_MANIFEST, scratch, verify_manifest);
+    let recovery = manifest(
+        store,
+        RECOVERY_INBOX_MANIFEST,
+        scratch + MANIFEST_ROOM,
+        verify_recovery,
+    );
+    match (system, recovery) {
+        (Err(Reject::Read), _) | (_, Err(Reject::Read)) => fail(b"MEDIUM_READ"),
+        (Ok(system), Ok(recovery)) => {
+            [system.image_length, recovery.image_length].map(copied_sectors)
+        }
+        _ => [0; 2],
+    }
+}
+
 /// Everything that an installation reads of the medium, in memory that the record
 /// for the kernel reserves. The medium itself is not read again after this.
-fn copy(fw: &Firmware, store: &Store, boot: efi::Handle) -> Result<Medium> {
+fn copy(fw: &Firmware, store: &Store, boot: efi::Handle, scratch: u64) -> Result<Medium> {
     let description = media(fw, boot)?;
     if description
         .last_block
@@ -168,6 +205,10 @@ fn copy(fw: &Firmware, store: &Store, boot: efi::Handle) -> Result<Medium> {
         handle: boot,
         writable: false,
     };
+    let images = images(store, scratch);
+    let Some(pages) = Medium::page_count(images) else {
+        fail(b"MEDIUM_LAYOUT");
+    };
     let mut start = 0;
     // SAFETY: Live boot services and a valid output. The pages stay ours until the kernel
     // takes over, and it reads the memory map, which names the loader as their owner.
@@ -175,24 +216,45 @@ fn copy(fw: &Firmware, store: &Store, boot: efi::Handle) -> Result<Medium> {
         (fw.services().allocate_pages)(
             efi::ALLOCATE_ANY_PAGES,
             efi::LOADER_DATA,
-            Medium::PAGES as usize,
+            pages as usize,
             &mut start,
         )
     };
     // Above everything that the kernel uses today, so that the copy takes nothing from it.
     let usable = status == efi::Status::SUCCESS && start >= ALLOCATION_LIMIT;
-    let Some(medium) = Medium::new(start).filter(|_| usable) else {
+    let Some(medium) = Medium::new(start, images).filter(|_| usable) else {
         fail(b"MEDIUM_MEMORY");
     };
     let (mut done, mut shown) = (0, None);
-    for (part, first, count) in PIECES {
+    for (part, mut first, mut count) in pieces(images) {
         let source = match part {
             Part::Firmware => &firmware,
             Part::Store => store,
         };
+        // These very bytes gave the length, so the medium is not asked for them again.
+        let inbox = [INBOX, RECOVERY_INBOX]
+            .iter()
+            .position(|sector| part == Part::Store && *sector == first);
+        if let Some(inbox) = inbox {
+            let Some((_, destination)) = medium.transfer(done, MANIFEST_SECTORS.into()) else {
+                fail(b"MEDIUM_LAYOUT");
+            };
+            // SAFETY: `images` filled both manifests in the scratch pages, and `transfer`
+            // checked the target, which is in our own allocation beside them.
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    (scratch + inbox as u64 * MANIFEST_ROOM) as *const u8,
+                    destination as *mut u8,
+                    MANIFEST_ROOM as usize,
+                );
+            }
+            first += u64::from(MANIFEST_SECTORS);
+            count -= u64::from(MANIFEST_SECTORS);
+            done += u64::from(MANIFEST_SECTORS);
+        }
         for at in (first..first + count).step_by(STEP as usize) {
             let step = STEP.min(first + count - at);
-            let percent = done * 100 / PIECES_SECTORS / 10 * 10;
+            let percent = done * 100 / medium.sectors() / 10 * 10;
             if shown.replace(percent) != Some(percent) {
                 screen::reading(percent);
             }
@@ -218,7 +280,7 @@ fn copy(fw: &Firmware, store: &Store, boot: efi::Handle) -> Result<Medium> {
     }
     screen::reading(100);
     serial::write(b"BOOT:MEDIUM:");
-    serial::decimal(Medium::PAGES * PAGE_SIZE);
+    serial::decimal(pages * PAGE_SIZE);
     serial::write(b"\n");
     Ok(medium)
 }
@@ -226,18 +288,20 @@ fn copy(fw: &Firmware, store: &Store, boot: efi::Handle) -> Result<Medium> {
 /// The version of the release that will be installed, checked in the copy that the
 /// installer reads.
 fn release(medium: &Medium, proof: &Manifest) -> Option<u64> {
-    let (_, start) = medium.transfer(0, MEDIUM_SECTORS)?;
+    let images = medium.images();
+    let (_, start) = medium.transfer(0, medium.sectors())?;
     // SAFETY: transfer checked the whole contiguous range. The loader owns it,
     // copy filled it, and there are no further writes to the reserved pages.
     let copy =
-        unsafe { slice::from_raw_parts(start as *const u8, MEDIUM_SECTORS as usize * SECTOR) };
+        unsafe { slice::from_raw_parts(start as *const u8, medium.sectors() as usize * SECTOR) };
     verify_image(proof, &sha256(copy)).ok()?;
     let bytes = |sector: u32, sectors: u32| {
-        let at = packed(Part::Store, u64::from(sector), u64::from(sectors))? as usize * SECTOR;
+        let at =
+            packed(images, Part::Store, u64::from(sector), u64::from(sectors))? as usize * SECTOR;
         copy.get(at..at + sectors as usize * SECTOR)
     };
     let manifest = bytes(INBOX_MANIFEST, MANIFEST_SECTORS)?;
-    let image = bytes(INBOX_IMAGE, IMAGE_CAPACITY_SECTORS)?;
+    let image = bytes(INBOX_IMAGE, images[0])?;
     let check = || -> core::result::Result<u64, Reject> {
         let manifest = verify_manifest(manifest.first_chunk().ok_or(Reject::Format)?)?;
         let image = image
@@ -249,11 +313,12 @@ fn release(medium: &Medium, proof: &Manifest) -> Option<u64> {
                 .and_then(|bytes| bytes.first_chunk())
                 .ok_or(Reject::Format)?,
         )?;
-        let recovery_image = bytes(RECOVERY_INBOX_IMAGE, IMAGE_CAPACITY_SECTORS)
+        let recovery_image = bytes(RECOVERY_INBOX_IMAGE, images[1])
             .and_then(|image| image.get(..recovery.image_length as usize))
             .ok_or(Reject::Format)?;
         loadable(&recovery, recovery_image)?;
-        if recovery.version < manifest.version {
+        let lengths = [manifest.image_length, recovery.image_length];
+        if recovery.version < manifest.version || lengths.map(copied_sectors) != images {
             return Err(Reject::Format);
         }
         Ok(manifest.version)
@@ -381,10 +446,12 @@ fn prepare(
     tpm_probe::random(fw, b"baryon-os loader install token v1", &mut token).map_err(|_| Refusal::NoRandom)?;
     // The first start of the new disk needs both, and by then the disk is erased.
     tpm.endorsement()
-        .and_then(|name| tpm_probe::prove(fw, tpm.protocol, &name))
+        .and_then(|name| tpm_probe::prove(fw, tpm.protocol, &name, true))
         .map_err(|error| {
             let refusal = match error {
-                tpm_session::Error::NoTemplate => Refusal::TpmOld,
+                tpm_session::Error::NoTemplate | tpm_session::Error::Hidden => Refusal::TpmOld,
+                tpm_session::Error::Weak => Refusal::TpmWeak,
+                tpm_session::Error::Full => Refusal::TpmRefuses,
                 _ => Refusal::TpmKey,
             };
             tpm_step(tpm_probe::session_fail(error));

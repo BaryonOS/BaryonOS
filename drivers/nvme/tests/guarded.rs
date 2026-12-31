@@ -1,4 +1,5 @@
 //! A disk opens only when it is the expected one, against the model of a controller.
+#![cfg(not(feature = "look-only"))]
 mod model;
 
 use model::{Controller, Fault, Host as Bus};
@@ -271,6 +272,23 @@ fn a_disk_that_shut_down_is_closed_without_a_reset() {
     disk.close(10);
     assert_eq!(bus.0.borrow().writes, writes);
     is_closed(&bus, &seen, &mut disk);
+
+    // One that does not answer, also not about its queues, can still be saving its own tables.
+    for silent in [false, true] {
+        let mut controller = Controller::new(9, 1000);
+        controller.shuts_down = false;
+        let (bus, seen, mut disk) = guarded(controller);
+        assert_eq!(finish(&mut disk, 0), Ok(()));
+        bus.0.borrow_mut().silent_admin = silent;
+        let device = disk.device().unwrap();
+        device.begin_shutdown(10).unwrap();
+        let error = (10..).find_map(|now| device.poll_shutdown(now).err());
+        assert_eq!(error, Some(Error::Timeout));
+        let writes = bus.0.borrow().writes;
+        disk.close(10);
+        assert_eq!(bus.0.borrow().writes, writes);
+        is_closed(&bus, &seen, &mut disk);
+    }
 }
 
 #[test]

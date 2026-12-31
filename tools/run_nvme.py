@@ -43,6 +43,8 @@ from run_virtio_snd import (BOOT, END, FAILURES, QEMU_SERIES, bounded, check_fir
                             check_output_bound, fixture_machine, qemu_path, run_bounded, stage_firmware)
 
 FEATURE = "native-nvme-probe"
+# The same trial with USB kept off, as in a trial installation. It has a build of its own and one case.
+USB_OFF = f"{FEATURE}-usb-off"
 NO_INTEL, INTEL = "ACPI:UNAVAILABLE:NO_DMAR", "ACPI:DISCOVERY:MCFG_DMAR"
 DISK_BYTES = 64 << 20
 GUID = b"synthetic-disk-1"
@@ -94,6 +96,9 @@ ENDS |= {"intel-port-512-write": (2, "w"), "intel-port-4096-no-page": (3, "n"),
          "intel-bus-512-others": (0, "q"), "amd-bus-4096-others": (1, "c"),
          "amd-bus-512-withheld": (0, "a"), "amd-bus-4096-withheld": (1, "a"),
          "amd-bus-512-interrupt": (0, "I"), "amd-bus-4096-interrupt": (1, "I")}
+# USB is never started, and nothing reserves memory for it. When its controller may reach memory again, the disk closes.
+KEPT_OFF = "intel-bus-512-kept-off"
+ENDS[KEPT_OFF] = (0, "m")
 KINDS = ("data 0x0", "data 0x400", "data 0x500", "data 0x700")  # ordinary, NMI, INIT, old controller
 # Here the IOMMU has no table for interrupts. The disk and USB still work, and the start reports it.
 OPEN_INTERRUPTS = "intel-bus-4096-stop"
@@ -210,7 +215,7 @@ def expected_lines(case: str) -> list[str]:
             lines += ["NVME:WITHHELD:NO_ANSWER", "NVME:IDENTITY:OK", "NVME:RESTART:SAME_DISK"]
         lines += ["NVME:IDENTITY:OK"] * (ENDS[case][1] == "t")
         if ENDS[case][1] == "m":
-            return [*lines, *taken_back(), "NVME:FIRMWARE:BOTH_CLOSED", "NVME:CLOSED"]
+            return [*lines, *taken_back(register=case != KEPT_OFF), "NVME:FIRMWARE:BOTH_CLOSED", "NVME:CLOSED"]
         if ENDS[case][1] in "bi":
             back = taken_back(owner=ENDS[case][1] == "b", interrupts=ENDS[case][1] == "i")
             return [*lines, "NVME:USB_BESIDE:OK", *back, "USB:STOPPED:0000000000000017",
@@ -241,9 +246,9 @@ def expected_lines(case: str) -> list[str]:
     return [*lines, "NVME:CLOSED"]
 
 
-def taken_back(owner: bool = False, interrupts: bool = False) -> list[str]:
+def taken_back(owner: bool = False, interrupts: bool = False, register: bool = True) -> list[str]:
     """The report on a controller that the firmware owns again, that interrupts it, or that only reaches memory."""
-    return ["USB:TAKEN_BACK", f"USB:FIRMWARE:OWNER:{0x1000401 | owner << 16:016x}",
+    return ["USB:TAKEN_BACK", f"USB:FIRMWARE:OWNER:{(0x1000401 | owner << 16) * register:016x}",
             f"USB:FIRMWARE:INTERRUPTS:{interrupts:016x}"]
 
 
@@ -253,7 +258,7 @@ def works(case: str) -> bool:
 
 def keyboard(case: str) -> bool:
     """USB works beside a disk on bus 0, and on Intel beside one behind a port that checks the numbers."""
-    return (case in IOMMU and case not in (*NO_ANSWER, *KEPT, *STAYS_OPEN, *NO_CHECK, *NOT_TRUSTED)
+    return (case in IOMMU and case not in (*NO_ANSWER, *KEPT, *STAYS_OPEN, *NO_CHECK, *NOT_TRUSTED, KEPT_OFF)
             and not case.startswith("amd-port"))
 
 
@@ -274,6 +279,7 @@ def start(case: str) -> list[str]:
         disk = ["IOMMU:DISK:ABSENT"]
     else:
         usb = ["USB:STARTED"] if keyboard(case) else ["USB:UNAVAILABLE:0000000000000016", "USB:SUPPORT:U10"]
+        usb = ["USB:KEPT_OFF"] * (case == KEPT_OFF) + usb
         disk = ["IOMMU:DISK:CONTAINED"]
         ports = ["IOMMU:DISK:PORTS:UNCHECKED:0000000000000005" if case in NO_CHECK else "IOMMU:DISK:PORTS:CHECKED"]
         if PLACES[place(case)][1]:
@@ -405,9 +411,10 @@ def run_case(case: str, timeout: int) -> dict:
     manifest_path = BUILD / "manifest.json"
     manifest_hash = sha256(manifest_path)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if (manifest.get("kernel_feature") != FEATURE or manifest.get("loader_feature") is not None
+    feature = USB_OFF if case == KEPT_OFF else FEATURE
+    if (manifest.get("kernel_feature") != feature or manifest.get("loader_feature") is not None
             or manifest.get("source_fingerprint_version") != 3 or manifest.get("source_sha256") != frozen):
-        raise ValueError(f"build {FEATURE} from the current source first")
+        raise ValueError(f"build {feature} from the current source first")
     env = environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
@@ -439,7 +446,7 @@ def run_case(case: str, timeout: int) -> dict:
     stdout, stderr = bounded(out), bounded(err)
     (run_dir / "serial.txt").write_text(stdout, encoding="utf-8")
     (run_dir / "stderr.txt").write_text(stderr, encoding="utf-8")
-    report = dict(schema_version=1, task="issue-1755", case=case, kernel_feature=FEATURE, started_utc=started,
+    report = dict(schema_version=1, task="issue-1755", case=case, kernel_feature=feature, started_utc=started,
                   duration_s=round(duration, 3), timeout_s=timeout, timed_out=timed_out, raw_qemu_exit=rc,
                   command=qemu_report_command(args), qemu_version=version, qemu_machine=machine,
                   source_fingerprint_version=3, source_sha256=frozen, manifest_sha256=manifest_hash,
@@ -480,10 +487,15 @@ def run_case(case: str, timeout: int) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", choices=CASES, action="append", help="default: every case")
+    parser.add_argument("--case", choices=CASES, action="append", help=f"default: every case but {KEPT_OFF}, which needs the build {USB_OFF}")
     parser.add_argument("--timeout", type=int, default=120)
     arguments = parser.parse_args()
+    cases = dict.fromkeys(arguments.case or (case for case in CASES if case != KEPT_OFF))
     # Each case has its own directory and a guest with one processor. Three leave one of a hosted runner's four free.
     with ThreadPoolExecutor(3) as pool:
-        results = list(pool.map(lambda case: run_case(case, arguments.timeout), dict.fromkeys(arguments.case or CASES)))
+        results = list(pool.map(lambda case: run_case(case, arguments.timeout), cases))
+    # At the end once more: the output filter of CI keeps the last lines and left the failed case out.
+    for result in results:
+        if not result["passed"]:
+            print(f"NVMe {result['case']} failed: {result['error']}")
     raise SystemExit(0 if all(result["passed"] for result in results) else 1)

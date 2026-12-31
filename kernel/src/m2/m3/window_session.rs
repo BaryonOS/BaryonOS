@@ -12,6 +12,9 @@ use system_journal::ServiceIdentity;
 #[cfg(feature = "test-window-session-assist")]
 #[path = "window_assist.rs"]
 mod assist;
+#[cfg(feature = "test-window-session-console")]
+#[path = "window_console.rs"]
+pub(super) mod console;
 #[cfg(all(
     feature = "native-window-session-net",
     not(feature = "test-window-session-net-resolve")
@@ -139,7 +142,12 @@ pub(super) const SLOTS: usize = BASE
     + 2 * cfg!(feature = "native-window-session-qsim") as usize
     + cfg!(feature = "test-window-session-projects") as usize
     + cfg!(feature = "native-window-session-settings") as usize
-    + cfg!(feature = "test-window-session-assist") as usize;
+    + cfg!(feature = "test-window-session-assist") as usize
+    + CONSOLE as usize;
+/// The last slot: the process that asks for secrets (window_console.rs).
+const CONSOLE: bool = cfg!(feature = "test-window-session-console");
+#[cfg(feature = "test-window-session-console")]
+const ENTRY: usize = SLOTS - 1;
 /// U04 S3 TEST leaf (#1309): the resident ASSIST broker is the last slot, so
 /// its PID is the highest in the boot manifest. Behind a sign-in it starts with
 /// the session, in the first slot after that manifest (window_reader.rs).
@@ -181,7 +189,13 @@ const APPS: [usize; APP_COUNT] = {
     }
     apps
 };
-const GROUP: [usize; 3] = [COMP, SOURCE, POLICY];
+const GROUP: [usize; 3 + CONSOLE as usize] = [
+    COMP,
+    SOURCE,
+    POLICY,
+    #[cfg(feature = "test-window-session-console")]
+    ENTRY,
+];
 const GROUP_IMAGE: u32 = 0x5749_4e31;
 /// INIT report word: 1 = restart after cleanup, any other value = power off.
 #[cfg(not(any(
@@ -238,8 +252,9 @@ const GROUP_NODES: usize = 48
     + 8 * EXTRA_APPS
     + 6 * SETTINGS_LINK
     + cfg!(feature = "test-window-session-assist") as usize
+    + 8 * CONSOLE as usize
     + 4 * cfg!(feature = "test-window-session-projects") as usize;
-const GROUP_ENDPOINTS: usize = 12 + 2 * EXTRA_APPS + 2 * SETTINGS_LINK;
+const GROUP_ENDPOINTS: usize = 12 + 2 * EXTRA_APPS + 2 * SETTINGS_LINK + CONSOLE as usize;
 /// Init's startup words 192 + 8 * i: one OBSERVE-only Process handle for app
 /// `APPS[i]`, so init polls an app's status as it polls the compositor (#614,
 /// app self-exit path). 256 + 8 * j and 304 + 8 * j: extra app j's control
@@ -268,7 +283,7 @@ struct Runtime {
     group_cause: usize,
     // Actual kernel-issued identities. Startup pages are writable user data
     // and cannot choose what the kernel closes or whom it terminates.
-    pids: [u64; 3],
+    pids: [u64; GROUP.len()],
     /// Cleanup clears a dead process slot, so keep app identities separately.
     app_pids: [u64; APP_COUNT],
     app_graphics: [[u64; 4]; APP_COUNT],
@@ -350,7 +365,7 @@ static mut RUNTIME: Runtime = Runtime {
     presentation_retired: false,
     group_end: None,
     group_cause: COMP,
-    pids: [0; 3],
+    pids: [0; GROUP.len()],
     app_pids: [0; APP_COUNT],
     app_graphics: [[0; 4]; APP_COUNT],
     app_process: [0; APP_COUNT],
@@ -486,6 +501,8 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         ))]
         MATERIAL => include_bytes!(env!("NOS_MATERIAAL_ELF")),
         COMP => include_bytes!(env!("NOS_WINDOW_COMPOSITOR_ELF")),
+        #[cfg(feature = "test-window-session-console")]
+        ENTRY => console::ELF,
         SOURCE => include_bytes!(env!("NOS_INPUT_SOURCE_ELF")),
         POLICY => include_bytes!(env!("NOS_INPUT_POLICY_ELF")),
         CALC => include_bytes!(env!("NOS_CALCULATOR_ELF")),
@@ -960,7 +977,7 @@ pub(super) fn manifest(s: &mut State) {
 fn construct_group(s: &State) {
     let r = *runtime();
     let init = s.processes[INIT].pid;
-    let [comp, source, policy] = GROUP.map(|slot| s.processes[slot].pid);
+    let [comp, source, policy] = [COMP, SOURCE, POLICY].map(|slot| s.processes[slot].pid);
     let apps = r.app_pids;
     let e = m4::engine();
     let registry = [comp, source, policy].map(|pid| {
@@ -1000,14 +1017,18 @@ fn construct_group(s: &State) {
     // The role contract reserves this RX; init has no lifecycle RPC. Avoid
     // leaking an invalidated SEND leaf in init on every replacement.
     e.close(init, unused_lifecycle_tx).unwrap();
+    #[cfg(not(feature = "test-window-session-console"))]
     let (lowlevel_rx, lowlevel_tx) = channel(e, policy, comp);
+    #[cfg(feature = "test-window-session-console")]
+    let (lowlevel_rx, [lowlevel_tx, entry_tx]) =
+        console::shared(e, policy, [comp, s.processes[ENTRY].pid]);
     let (lowlevel_reply_rx, lowlevel_reply_tx) = channel(e, comp, policy);
     let display = e.create_display(comp).unwrap();
     let input = e.create_input(source).unwrap();
     let geometry = crate::framebuffer::descriptor();
     let scale = display_scale();
     print_number(b"WINDOW:SCALE:", scale);
-    runtime().pids = [comp, source, policy];
+    runtime().pids = GROUP.map(|slot| s.processes[slot].pid);
     runtime().compositor_control = control;
     for index in 0..installer::app_count() {
         runtime().app_graphics[index] = [
@@ -1113,6 +1134,12 @@ fn construct_group(s: &State) {
     ] {
         put(s, POLICY, at, value);
     }
+    #[cfg(feature = "test-window-session-console")]
+    console::start(
+        s,
+        [focus_rx, focus_reply_rx, lowlevel_rx, lowlevel_reply_rx],
+        entry_tx,
+    );
     for (at, value) in [
         (40, r.generation),
         (72, control),
@@ -1170,7 +1197,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
         } else {
             status != Status::Dead
         }
-    }) || [SOURCE, POLICY].iter().enumerate().any(|(i, slot)| {
+    }) || GROUP[1..].iter().enumerate().any(|(i, slot)| {
         // Their own end may be the reason for the replacement.
         s.processes[*slot].status != Status::Dead && s.processes[*slot].pid != r.pids[i + 1]
     }) {
@@ -1205,8 +1232,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
             .checked_add(parsed.pages + SPAWN_FRAME_MARGIN)
             .ok_or(-7)?;
     }
-    // These two end below, before their successors start.
-    let leaving = [SOURCE, POLICY]
+    // These end below, before their successors start.
+    let leaving = GROUP[1..]
         .iter()
         .filter(|role| s.processes[**role].status != Status::Dead)
         .count();
@@ -1219,6 +1246,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
         || !e.can_create_display_after_exit(r.pids[0])
         || !display::can_bind_fresh()
         || !e.can_create_input_after_exit(r.pids[1])
+        || CONSOLE && !e.can_create_display_after_exit(r.pids[GROUP.len() - 1])
         || APPS.iter().enumerate().any(|(i, slot)| {
             if r.app_ends[i] != 0 {
                 return false;
@@ -1236,7 +1264,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     // are kernel bugs and stop the VM; no partial success escapes to init.
     let fault = services::fault(s, a[1]);
     let outcome = services::record_group(s.ticks);
-    for role in [SOURCE, POLICY] {
+    for role in GROUP.into_iter().skip(1) {
         if s.processes[role].status == Status::Dead {
             continue;
         }
@@ -1408,7 +1436,7 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
         }
         VOLUME if installer::installing() => record_app_end(s, slot, 0),
         COMP => {} // Only init may decide whether/when to replace this group.
-        SOURCE | POLICY if APP_ENDS_SURVIVABLE => {
+        slot if GROUP[1..].contains(&slot) && APP_ENDS_SURVIVABLE => {
             runtime().group_end = Some((slot, PROCESS_EXITED, s.last_event.code));
         }
         // Owner rule: a settings end degrades to local defaults, never a stop.
@@ -1443,7 +1471,7 @@ const APP_ENDS_SURVIVABLE: bool = !cfg!(any(
     feature = "native-session-route"
 ));
 fn record_group_end(slot: usize, vector: u64) {
-    if matches!(slot, SOURCE | POLICY) {
+    if GROUP[1..].contains(&slot) {
         runtime().group_end = Some((slot, PROCESS_FAULTED, vector));
     }
 }
@@ -1502,7 +1530,7 @@ fn survivable_fault(slot: usize) -> bool {
     }
     slot == COMP
         || services::survives(slot)
-        || APP_ENDS_SURVIVABLE && (APPS.contains(&slot) || matches!(slot, SOURCE | POLICY))
+        || APP_ENDS_SURVIVABLE && (APPS.contains(&slot) || GROUP[1..].contains(&slot))
 }
 #[inline(always)]
 fn relink_ready(_s: &State, _exiting: &[u64]) -> bool {
@@ -1791,6 +1819,8 @@ pub(super) fn poll(s: &mut State) {
     #[cfg(feature = "test-window-session-net-recovery")]
     faults::poll(s);
     end_group(s);
+    #[cfg(feature = "test-window-session-console")]
+    console::poll(s);
     keyring::broker_tick(s);
     m5::broker_tick(s);
     installer::poll(s);
@@ -2144,6 +2174,8 @@ pub(super) fn poll(s: &mut State) {
         VOLUME,
         #[cfg(feature = "native-auth-signal")]
         AUTH_SLOT,
+        #[cfg(feature = "test-window-session-console")]
+        ENTRY,
     ] {
         if s.processes[role].status != Status::Dead {
             let pid = s.processes[role].pid;
@@ -2187,6 +2219,8 @@ pub(super) fn poll(s: &mut State) {
         unsafe { core::arch::asm!("cli", options(nomem, nostack)) };
         #[cfg(feature = "automatic-reset")]
         crate::m2::session::end(boot_protocol::session::State::Ordered, b"");
+        #[cfg(feature = "native-window-session-net")]
+        super::m5::stop_nvme(r.restart_intent);
         if r.restart_intent {
             crate::m2::power::reset();
         }

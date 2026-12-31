@@ -1629,8 +1629,8 @@
    "status": "ai-verified"
   },
   "guest_no_keys": {
-   "text": "Javni gost VM · brez osebnih ključev",
-   "source": "23a5584e",
+   "text": "Gost · brez osebnih ključev",
+   "source": "9792829a",
    "status": "ai-verified"
   },
   "local_profile": {
@@ -1644,13 +1644,13 @@
    "status": "ai-verified"
   },
   "public_session": {
-   "text": "Javna preskusna seja VM",
-   "source": "0d7836bd",
+   "text": "Seja brez računa",
+   "source": "24d6a857",
    "status": "ai-verified"
   },
   "guest_entry": {
-   "text": "Gost VM · javna preskusna seja",
-   "source": "227f33c9",
+   "text": "Gost · seja brez računa",
+   "source": "6cbc3554",
    "status": "ai-verified"
   },
   "no_linked_user": {
@@ -2404,8 +2404,8 @@
    "status": "ai-verified"
   },
   "cover_preview": {
-   "text": "Zakrij zaslon · predogled VM",
-   "source": "e4a25ef5",
+   "text": "Zakrij zaslon · brez zaklepa",
+   "source": "90cdd0b9",
    "status": "ai-verified"
   },
   "back_desktop": {
@@ -3188,6 +3188,21 @@
    "source": "cf15ce4a",
    "status": "ai-verified"
   },
+  "trial_notice": {
+   "text": "Test: nezaščiteno, brez lastnih datotek",
+   "source": "b4633f0d",
+   "status": "ai-verified"
+  },
+  "trial_notice_short": {
+   "text": "Test: ni varno",
+   "source": "339355b3",
+   "status": "ai-verified"
+  },
+  "usb_trial_why": {
+   "text": "USB ostane v tej testni namestitvi izklopljen.",
+   "source": "9871f2bc",
+   "status": "ai-verified"
+  },
   "try_nothing_kept_short": {
    "text": "Nič ne ostane",
    "source": "8204768d",
@@ -3688,6 +3703,36 @@
    "source": "e185e7f4",
    "status": "ai-verified"
   },
+  "ins_licence": {
+   "text": "Licenca",
+   "source": "f3ec8e88",
+   "status": "ai-verified"
+  },
+  "ins_licence_draft": {
+   "text": "To je osnutek v angleščini. Končno besedilo še ni pripravljeno.",
+   "source": "2a66f469",
+   "status": "ai-verified"
+  },
+  "ins_accept": {
+   "text": "Sprejmi",
+   "source": "89713b9c",
+   "status": "ai-verified"
+  },
+  "ins_decline": {
+   "text": "Zavrni in zaustavi",
+   "source": "4adf1612",
+   "status": "ai-verified"
+  },
+  "ins_page_later": {
+   "text": "Naslednja stran",
+   "source": "c08ac736",
+   "status": "ai-verified"
+  },
+  "ins_page_earlier": {
+   "text": "Prejšnja stran",
+   "source": "1208ec01",
+   "status": "ai-verified"
+  },
   "ins_place": {
    "text": "Kam",
    "source": "1daaa38f",
@@ -3979,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Varnostni čip je prestar. Ne more ustvariti vrste ključa, ki jo potrebuje Baryon OS (P-384).",
-   "source": "cd9faad3",
+   "text": "Varnostni čip ne ustvarja nobene vrste ključa, ki bi jo Baryon OS lahko uporabil (P-384 ali RSA-2048), ali pa se njegovi odgovori ne ujemajo.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -3991,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Varnostni čip (TPM) je po napačnih poskusih zaklenjen ali pa napačnih poskusov ne omejuje dovolj.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Namestite najnovejšo vdelano programsko opremo za varnostni čip (TPM) proizvajalca tega računalnika, in sicer s sistemom, ki je zdaj na njem. Nato računalnik znova zaženite s tega diska.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Varnostni čip (TPM) ustvarja ključe, ki jih je mogoče zlomiti. To je znana napaka, ki jo odpravi novejša vdelana programska oprema (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Ta računalnik ima starejši varnostni čip. Izberite dolgo geslo.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {
@@ -4901,6 +4961,71 @@
   "help_report_file": {
    "text": "Izvoza še ni mogoče shraniti v datoteko.",
    "source": "1c4f7035",
+   "status": "ai-verified"
+  },
+  "place_ask": {
+   "text": "Kje uporabljate ta računalnik?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "Da bo ura kazala pravi čas.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "Mesto ali država",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Izberi pozneje",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Kraja še ni: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Ni zadetkov. Poskusite z večjim mestom.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "Ali je to pravilno?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Ta ura ni nastavljena. Nastavite jo v nastavitvah samega računalnika.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "Koliko je zdaj ura?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Poglejte na drugo uro.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Čas, na primer 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "To ni čas. Vnesite ga takole: 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Več",
+   "source": "d47d7cb0",
    "status": "ai-verified"
   },
   "language_name": {

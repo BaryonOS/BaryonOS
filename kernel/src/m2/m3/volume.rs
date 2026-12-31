@@ -15,7 +15,7 @@ use virtio_blk_driver::{Device, Discovery, DmaPool, ReadPairPages};
 #[path = "volume_nvme.rs"]
 mod nvme;
 #[cfg(feature = "native-window-session-net")]
-pub(in crate::m2) use nvme::open_nvme;
+pub(in crate::m2) use nvme::{open_nvme, stop_nvme};
 #[cfg(feature = "native-window-session-try")]
 #[path = "volume_memory.rs"]
 mod memory;

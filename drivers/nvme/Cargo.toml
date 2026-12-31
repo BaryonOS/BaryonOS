@@ -4,5 +4,10 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+# For a first look at a physical disk: only Identify and Get Features exist, no I/O queue is ever
+# made and no request can be given. A product must refuse to build with this.
+look-only = []
+
 [dependencies]
 virtio-core = { path = "../../crates/virtio-core" }

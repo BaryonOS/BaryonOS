@@ -57,12 +57,14 @@ enum Start {
     Capability,
     Welcome,
     Language,
+    Place,
+    Check,
     ProfileName,
     Password,
     Storage,
     Summary,
 }
-const STARTS: [Start; 14] = [
+const STARTS: [Start; 16] = [
     Start::Lock,
     Start::Users,
     Start::AuthGuest,
@@ -73,14 +75,18 @@ const STARTS: [Start; 14] = [
     Start::Capability,
     Start::Welcome,
     Start::Language,
+    Start::Place,
+    Start::Check,
     Start::ProfileName,
     Start::Password,
     Start::Storage,
     Start::Summary,
 ];
-const ONBOARDING: [Start; 6] = [
+const ONBOARDING: [Start; 8] = [
     Start::Welcome,
     Start::Language,
+    Start::Place,
+    Start::Check,
     Start::ProfileName,
     Start::Password,
     Start::Storage,
@@ -126,6 +132,33 @@ fn keys(s: &mut Shell, d: Display, sequence: &[PhysicalKey]) {
     }
 }
 
+/// First use up to the question about the place.
+fn first_use(d: Display) -> Shell {
+    use PhysicalKey::*;
+    let mut s = Shell::new(true);
+    s.set_clock(Some(1_798_723_800));
+    keys(&mut s, d, &[Enter, Tab, Tab, Enter, Enter, Enter]);
+    s
+}
+/// The first place that is found, and on to the check.
+fn checked(d: Display) -> Shell {
+    let mut s = first_use(d);
+    keys(
+        &mut s,
+        d,
+        &[PhysicalKey::B, PhysicalKey::Enter, PhysicalKey::Enter],
+    );
+    s
+}
+fn named(d: Display) -> Shell {
+    let mut s = checked(d);
+    // The last three controls are Next, Back and Cancel.
+    let next = controls(&s, d).len() - 3;
+    tabs(&mut s, d, next, false);
+    keys(&mut s, d, &[PhysicalKey::Enter]);
+    s
+}
+
 /// Reach `start` with keys only, except the preview page without a route.
 fn reach(start: Start, d: Display) -> Shell {
     use PhysicalKey::*;
@@ -141,23 +174,20 @@ fn reach(start: Start, d: Display) -> Shell {
         // Users row 2 is "Nieuw profiel" while no local profile is listed.
         Start::Welcome => (Shell::new(true), &[Enter, Tab, Tab, Enter]),
         Start::Language => (Shell::new(true), &[Enter, Tab, Tab, Enter, Enter]),
-        Start::ProfileName => (Shell::new(true), &[Enter, Tab, Tab, Enter, Enter, Enter]),
-        Start::Password => (
-            Shell::new(true),
-            &[Enter, Tab, Tab, Enter, Enter, Enter, A, Enter],
-        ),
+        Start::Place => (first_use(d), &[]),
+        Start::Check => (checked(d), &[]),
+        Start::ProfileName => (named(d), &[]),
+        Start::Password => (named(d), &[A, Enter]),
         Start::Storage => (
-            Shell::new(true),
+            named(d),
             &[
-                Enter, Tab, Tab, Enter, Enter, Enter, A, Enter, B, B, B, B, B, B, B, B, Tab, B, B,
-                B, B, B, B, B, B, Enter,
+                A, Enter, B, B, B, B, B, B, B, B, Tab, B, B, B, B, B, B, B, B, Enter,
             ],
         ),
         Start::Summary => (
-            Shell::new(true),
+            named(d),
             &[
-                Enter, Tab, Tab, Enter, Enter, Enter, A, Enter, B, B, B, B, B, B, B, B, Tab, B, B,
-                B, B, B, B, B, B, Enter, Enter,
+                A, Enter, B, B, B, B, B, B, B, B, Tab, B, B, B, B, B, B, B, B, Enter, Enter,
             ],
         ),
     };
@@ -175,6 +205,8 @@ fn reach(start: Start, d: Display) -> Shell {
         Start::Capability => Page::Capability,
         Start::Welcome => Page::Welcome,
         Start::Language => Page::Language,
+        Start::Place => Page::Place,
+        Start::Check => Page::Check,
         Start::ProfileName => Page::ProfileName,
         Start::Password => Page::Password,
         Start::Storage => Page::Storage,
@@ -280,6 +312,25 @@ fn is_search_field(start: Start, k: usize) -> bool {
     matches!(start, Start::Search | Start::Settings) && k == 0
 }
 
+/// The language is one for the whole process, so the other tests here would see it.
+/// `first_setup.rs` presses these buttons in a process of its own.
+fn changes_language(start: Start, d: Display, k: usize) -> bool {
+    use nieuw_os_graphics::text::labels::UI;
+    // The first two controls of the check are the time and the place.
+    let first = match start {
+        Start::Language => 0,
+        Start::Check => 2,
+        _ => return false,
+    };
+    let s = reach(start, d);
+    let all = s.controls(d.0, d.1, d.2);
+    let labels: Vec<_> = all.iter().flatten().map(|c| c.label).collect();
+    let present = UI.language_name().to_lowercase();
+    (first..labels.len() - 3).contains(&k)
+        && labels[k].to_lowercase() != present
+        && labels[k] != UI.more_languages()
+}
+
 fn is_text_field(start: Start, k: usize) -> bool {
     matches!(
         (start, k),
@@ -287,6 +338,7 @@ fn is_text_field(start: Start, k: usize) -> bool {
             Start::Search
                 | Start::Settings
                 | Start::AuthLocal
+                | Start::Place
                 | Start::ProfileName
                 | Start::Password,
             0
@@ -376,7 +428,7 @@ fn enter_and_space_activate_each_control_like_a_pointer_click() {
             let n = controls(&reach(start, d), d).len();
             for k in 0..n {
                 // Text fields type Space; their contract is tested below.
-                if is_text_field(start, k) {
+                if is_text_field(start, k) || changes_language(start, d, k) {
                     continue;
                 }
                 let click = by_pointer(start, d, k);
@@ -522,6 +574,9 @@ fn held_enter_or_space_activates_exactly_once() {
         for start in STARTS {
             let n = controls(&reach(start, d), d).len();
             for k in 0..n {
+                if changes_language(start, d, k) {
+                    continue;
+                }
                 for key in [PhysicalKey::Enter, PhysicalKey::Space] {
                     let held = by_key(start, d, k, key, 3);
                     if is_search_field(start, k) && key == PhysicalKey::Space {

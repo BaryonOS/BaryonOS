@@ -1365,6 +1365,19 @@ tar() { echo extracted; exit 99; }
                  if step.get("run") == "python3 -B -u tools/test_volume.py"]
         self.assertEqual(names, [f"M6e/S06 native volume gate ({stages} QEMU runs)"])
 
+    def test_two_parts_run_every_product_boot_step(self):
+        """A step whose part does not exist, or a part without its step, would not run."""
+        job = self.workflows[".github/workflows/signed-updates.yml"]["jobs"]["b03-product-boot"]
+        self.assertEqual({part["part"]: part["check"] for part in job["strategy"]["matrix"]["include"]},
+                         {"modes": "b03-product-boot", "start": "b03-product-boot-start"})
+        self.assertEqual(job["name"], "${{ matrix.check }}")
+        runs = [(step["run"], step["if"]) for step in job["steps"] if "| tee" in step.get("run", "")]
+        for (run, condition), (tool, part) in zip(runs, (
+                ("run_product_boot", "modes"), ("run_first_start", "start"), ("run_window_session", "start")), strict=True):
+            self.assertIn(f"tools/{tool}.py", run)
+            self.assertIn("pipefail", run)
+            self.assertEqual(condition, f"${{{{ matrix.part == '{part}' }}}}")
+
     def test_two_parts_run_every_signed_desktop_case(self):
         """A new case that no part names would not run. The disk tests use what the case `release` leaves."""
         job = self.workflows[".github/workflows/signed-updates.yml"]["jobs"]["b03-signed-desktop"]
@@ -4716,7 +4729,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         }
         """
         for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link",
-                        "--features sign-in", "--features try-session", "--features inter-atlas,", "ui/native/"):
+                        "--features sign-in", "--features try-session", "--features trial-installation", "--features inter-atlas,", "ui/native/"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
@@ -4749,6 +4762,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             ("scene-host-assist.txt", scene, ["--features", "assist-link"]),
             ("scene-host-sign-in.txt", scene, ["--lib", "--features", "sign-in,project-keys"]),
             ("scene-host-try.txt", scene, ["--lib", "--features", "try-session"]),
+            ("scene-host-trial.txt", scene, ["--lib", "--features", "trial-installation"]),
             ("graphics-host-atlas.txt", "ui/graphics/Cargo.toml", ["--lib", "--test", "text_size", "--features", "inter-atlas,text-scale,compact-atlas"]),
             ("ui-host-atlas.txt", "ui/native/Cargo.toml", ["--test", "library_contract", "--features", "inter-atlas"]),
             ("graphics-host.txt", "ui/graphics/Cargo.toml", []),
@@ -4769,7 +4783,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 11 * len(CHECKED_HOST_PROFILE) + len(cold))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 12 * len(CHECKED_HOST_PROFILE) + len(cold))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]

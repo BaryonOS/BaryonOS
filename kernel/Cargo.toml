@@ -40,12 +40,21 @@ nvme-disk = ["if0-device-window", "dep:pci-core", "dep:nvme-driver"]
 # (IF0, polling), on bus 0 and behind a root port. No syscall, ring-3 path or capability.
 # With an IOMMU also USB beside it, and a disk that reaches for other memory.
 native-nvme-probe = ["dep:install-plan", "milestone-m2", "nvme-disk", "usb-input"]
+native-nvme-probe-usb-off = ["native-nvme-probe", "usb-kept-off"]
 test-xhci-dma-fault = ["native-xhci-probe"]
 test-xhci-no-dmar = ["native-xhci-probe"]
 native-rtc = ["milestone-m2", "dep:nieuw-os-rtc"]
 # H06-T3: read-only HW-INV inventory (CPUID, SecureBoot, DMAR, PCI identity);
 # no device writes except the text on the picture of the firmware, ends in a halt loop instead of the isa-debug-exit port.
-native-hw-inventory = ["milestone-m2", "if0-device-window", "dep:pci-core", "dep:ui-core", "dep:nieuw-os-xhci"]
+native-hw-inventory = ["milestone-m2", "if0-device-window", "dep:pci-core", "firmware-screen", "dep:nieuw-os-xhci"]
+# Internal: the serial lines also as text on the picture of the firmware, and every end only halts.
+firmware-screen = ["dep:ui-core"]
+# A first look at the disk of ONE computer, which the build setting BARYON_LOOK_TARGET names. It has no hold for
+# physical disks, so its driver can only ask the disk what it is: there is no command that writes.
+native-nvme-look = ["milestone-m2", "nvme-disk", "native-xhci-probe", "firmware-screen", "nvme-driver/look-only"]
+# The disk gets no access to memory, so it never answers; and its stop counts as not confirmed.
+test-look-no-answer = ["native-nvme-look"]
+test-look-no-stop = ["native-nvme-look"]
 # H06-T5: HW-INV terminal fixtures, one boot each; every one must halt without port 0xF4.
 test-hwinv-panic = ["native-hw-inventory", "test-panic"]
 test-hwinv-m2-fault = ["native-hw-inventory", "test-m2-kernel-fault"]
@@ -422,6 +431,9 @@ native-window-session-keylock = ["native-window-session", "keyring-lock-core"]
 # `window-assist` broker with a manifest ASSIST_READ; the compositor is the
 # single SESSION_OBSERVE holder and checks the broker with 0xD5 assist_of.
 test-window-session-assist = ["native-window-session-keylock"]
+# TEST only until the sign-in page is a process of its own (#1717, ADR-SECRET-ENTRY-20261231):
+# the kernel decides whether `window-entry` or the compositor has the screen and the keyboard.
+test-window-session-console = ["native-window-session-keylock", "usb-input", "capability-core/entry-display"]
 # TEST only: AUTH is launched with the enrolment right of syscall 0x94.
 test-window-session-auth-tpm = ["native-window-session-auth", "native-auth-tpm"]
 # The desktop behind a sign-in. AUTH has the enrolment right, so that it can make the first
@@ -436,9 +448,13 @@ native-window-session-recovery = ["native-window-session-product"]
 # The desktop to try, from a USB drive (#667, row 6): the volume lies in memory. The kernel
 # looks for no disk and sends the TPM nothing. It is no installer and has no sign-in.
 native-window-session-try = ["native-window-session-net"]
+# The same without USB: it shows whether the keyboard that is built into a computer works then.
+native-window-session-try-keyboard = ["native-window-session-try", "usb-kept-off"]
 # The trial installation on one computer (issue #2398), beside the net, product or recovery
 # profile. It opens no network card. `tools/build.py` adds it with the name of that computer.
-trial-installation = []
+trial-installation = ["usb-kept-off"]
+# The kernel takes the USB controller from the firmware, stops it and never starts it.
+usb-kept-off = []
 # TEST only: that release with the orders of the runner and the reports to it.
 test-window-session-sign-in = ["native-window-session-product"]
 # TEST only: the recovery image with the same orders and reports.

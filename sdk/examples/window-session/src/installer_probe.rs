@@ -29,8 +29,8 @@ const WRITES: usize = 24;
 const LONG_ENOUGH: u64 = 1600;
 const MARK: &[u8; 16] = b"INSTALLER-PROBE1";
 const SECTOR: u64 = 2048;
-/// Sectors of the medium that the loader put in memory.
-const COPY: u64 = install_plan::PIECES_SECTORS;
+/// The sectors of the image of the system, and from bit 32 on those of the recovery.
+const IMAGES: u64 = 472;
 /// In 100 Hz ticks, longer than init waits.
 const LIMIT: u64 = 1500;
 
@@ -97,12 +97,15 @@ pub extern "C" fn _start() -> ! {
     read(medium, 0, &mut sectors[..512], 11);
     check(sectors[510..512] == [0x55, 0xaa], 13);
     // Its last sector is there, and nothing behind it.
-    read(medium, COPY - 1, &mut sectors[..512], 14);
-    refused(native::block_read(medium, COPY, 0, 512), 16);
-    refused(native::block_read(medium, COPY - 1, 0, 1024), 16);
+    let images = support::word(IMAGES);
+    let pieces = install_plan::pieces([images as u32, (images >> 32) as u32]);
+    let copy: u64 = pieces.iter().map(|piece| piece.2).sum();
+    read(medium, copy - 1, &mut sectors[..512], 14);
+    refused(native::block_read(medium, copy, 0, 512), 16);
+    refused(native::block_read(medium, copy - 1, 0, 1024), 16);
     refused(native::block_read(medium, u64::MAX, 0, 512), 16);
     // The size of the whole medium, and the GUID of its partition table.
-    check(support::word(96) > COPY && support::word(288) != 0, 17);
+    check(support::word(96) > copy && support::word(288) != 0, 17);
     refused(native::block_describe(medium, &mut [0; DRIVE_SIZE]), 18);
     // The token or one of the ten reasons, and never both. The token goes only to
     // the target, where the runner compares it with the hash in the firmware.
@@ -113,7 +116,7 @@ pub extern "C" fn _start() -> ! {
     }
     let reason = support::word(248);
     check(
-        matches!(reason, 0..=7 | 9..=12) && (reason == 0) == mark[16..48].iter().any(|b| *b != 0),
+        matches!(reason, 0..=7 | 9..=13) && (reason == 0) == mark[16..48].iter().any(|b| *b != 0),
         12,
     );
     refused(native::block_write(medium, 0, &sectors[..512]), 20);

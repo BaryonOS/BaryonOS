@@ -1150,9 +1150,11 @@ fn only_a_finished_hand_over_shows_that_the_firmware_left() {
     };
     let (model, takeover) = finished(|_| {});
     assert!(takeover.given_away(&model) && takeover.stands_still(&model));
+    assert!(!takeover.back_at_firmware(&model));
     let after = |register: usize, value: u32| {
         let old = model.set(|w| std::mem::replace(&mut w.registers[register / 4], value));
         let answers = (takeover.given_away(&model), takeover.stands_still(&model));
+        assert_eq!(takeover.back_at_firmware(&model), !answers.0);
         model.set(|w| w.registers[register / 4] = old);
         answers
     };
@@ -1174,9 +1176,10 @@ fn only_a_finished_hand_over_shows_that_the_firmware_left() {
         assert_eq!(after(STATUS, status), (true, false), "{status:#x}");
     }
 
-    // Without the ownership register nothing shows it.
+    // Without the ownership register nothing shows it, and nothing shows that it came back.
     let (model, takeover) = finished(|world| world.registers[LEGACY / 4] = 8 << 8 | 9);
     assert!(!takeover.given_away(&model) && takeover.stands_still(&model));
+    assert!(!takeover.back_at_firmware(&model));
 }
 
 #[test]

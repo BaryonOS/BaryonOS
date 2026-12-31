@@ -1629,8 +1629,8 @@
    "status": "ai-verified"
   },
   "guest_no_keys": {
-   "text": "Verejný hosť VM · žiadne osobné kľúče",
-   "source": "23a5584e",
+   "text": "Hosť · žiadne osobné kľúče",
+   "source": "9792829a",
    "status": "ai-verified"
   },
   "local_profile": {
@@ -1644,13 +1644,13 @@
    "status": "ai-verified"
   },
   "public_session": {
-   "text": "Verejná testovacia relácia VM",
-   "source": "0d7836bd",
+   "text": "Relácia bez účtu",
+   "source": "24d6a857",
    "status": "ai-verified"
   },
   "guest_entry": {
-   "text": "Hosť VM · verejná testovacia relácia",
-   "source": "227f33c9",
+   "text": "Hosť · relácia bez účtu",
+   "source": "6cbc3554",
    "status": "ai-verified"
   },
   "no_linked_user": {
@@ -2404,8 +2404,8 @@
    "status": "ai-verified"
   },
   "cover_preview": {
-   "text": "Zakryť obrazovku · ukážka VM",
-   "source": "e4a25ef5",
+   "text": "Zakryť obrazovku · bez zámky",
+   "source": "90cdd0b9",
    "status": "ai-verified"
   },
   "back_desktop": {
@@ -3188,6 +3188,21 @@
    "source": "cf15ce4a",
    "status": "ai-verified"
   },
+  "trial_notice": {
+   "text": "Test: nechránené, žiadne vlastné súbory",
+   "source": "b4633f0d",
+   "status": "ai-verified"
+  },
+  "trial_notice_short": {
+   "text": "Test: nechráni",
+   "source": "339355b3",
+   "status": "ai-verified"
+  },
+  "usb_trial_why": {
+   "text": "USB zostáva v tejto testovacej inštalácii vypnuté.",
+   "source": "9871f2bc",
+   "status": "ai-verified"
+  },
   "try_nothing_kept_short": {
    "text": "Nič nezostane",
    "source": "8204768d",
@@ -3688,6 +3703,36 @@
    "source": "e185e7f4",
    "status": "ai-verified"
   },
+  "ins_licence": {
+   "text": "Licencia",
+   "source": "f3ec8e88",
+   "status": "ai-verified"
+  },
+  "ins_licence_draft": {
+   "text": "Toto je návrh v angličtine. Konečné znenie ešte nie je hotové.",
+   "source": "2a66f469",
+   "status": "ai-verified"
+  },
+  "ins_accept": {
+   "text": "Prijať",
+   "source": "89713b9c",
+   "status": "ai-verified"
+  },
+  "ins_decline": {
+   "text": "Odmietnuť a vypnúť",
+   "source": "4adf1612",
+   "status": "ai-verified"
+  },
+  "ins_page_later": {
+   "text": "Ďalšia stránka",
+   "source": "c08ac736",
+   "status": "ai-verified"
+  },
+  "ins_page_earlier": {
+   "text": "Predchádzajúca stránka",
+   "source": "1208ec01",
+   "status": "ai-verified"
+  },
   "ins_place": {
    "text": "Kam",
    "source": "1daaa38f",
@@ -3979,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Bezpečnostný čip je príliš starý. Nevie vytvoriť druh kľúča, ktorý Baryon OS potrebuje (P-384).",
-   "source": "cd9faad3",
+   "text": "Bezpečnostný čip nevytvára žiadny druh kľúča, ktorý Baryon OS môže použiť (P-384 alebo RSA-2048), alebo si jeho odpovede odporujú.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -3991,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Bezpečnostný čip (TPM) je po chybných pokusoch zablokovaný alebo chybné pokusy dostatočne neobmedzuje.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Nainštalujte najnovší firmvér bezpečnostného čipu (TPM) od výrobcu tohto počítača, a to v systéme, ktorý na ňom teraz je. Potom počítač znova spustite z tohto disku.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Bezpečnostný čip (TPM) vytvára kľúče, ktoré sa dajú prelomiť. Je to známa chyba, ktorú novší firmvér opravuje (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Tento počítač má starší bezpečnostný čip. Zvoľte dlhé heslo.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {
@@ -4901,6 +4961,71 @@
   "help_report_file": {
    "text": "Export zatiaľ nemožno uložiť do súboru.",
    "source": "1c4f7035",
+   "status": "ai-verified"
+  },
+  "place_ask": {
+   "text": "Kde používate tento počítač?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "Aby hodiny ukazovali správny čas.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "Mesto alebo krajina",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Vybrať neskôr",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Zatiaľ bez miesta: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Nič sa nenašlo. Skúste väčšie mesto.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "Je to správne?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Tieto hodiny nie sú nastavené. Nastavte ich vo vlastných nastaveniach počítača.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "Koľko je teraz hodín?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Pozrite sa na iné hodiny.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Čas, napríklad 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "To nie je čas. Zadajte ho takto: 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Viac",
+   "source": "d47d7cb0",
    "status": "ai-verified"
   },
   "language_name": {

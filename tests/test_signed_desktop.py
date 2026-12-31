@@ -39,7 +39,7 @@ class SignedDesktop(TestCase):
         lines, sessions, _ = rsd.FAILURE_CASES["failure-tpm"]
         said = [b"SESSION:%s\n" % line for line in rsd.FAILURES + sessions]
         # Only the first start makes the second copy.
-        decisions = [rsd.rpb.CASES["enrolled"]["lines"], *[rsd.rpb.FLOOR_1] * 3, lines]
+        decisions = [[rsd.rpb.EMPTY_B, rsd.rpb.COPIED_B, *rsd.rpb.FLOOR_1], *[rsd.rpb.FLOOR_1] * 3, lines]
         ends = [said[0] + said[1], said[2] + said[3], said[4] + said[5], said[6], said[7]]
 
         def serial(classed=None, refused=b"WATCHDOG:TABLE_REJECTED\n"):

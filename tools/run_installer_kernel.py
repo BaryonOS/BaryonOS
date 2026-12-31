@@ -26,6 +26,7 @@ from evidence_paths import build_reference, qemu_report_command, report_error
 import hw_inventory_image as esp_image
 import install_disk
 import install_order
+from release_image_gate import TRIAL_MARK
 import run_product_boot as rpb
 import run_tpm
 from run_signed_desktop import TABLE_USED, table_machine
@@ -73,19 +74,22 @@ def sized(expected: list[str], size: int) -> list[str]:
     return [line.replace(SEEN, f"INSTALLER:TARGET:{size // 512:020d}") for line in expected]
 
 
-SUPPORT = {1: "C1", 2: "C5", 3: "C5", 4: "C2", 5: "C3", 6: "C6", 7: "C6", 9: "C4", 10: "C4", 11: "C7", 12: "C8", 128: "D2"}
+SUPPORT = {1: "C1", 2: "C5", 3: "C5", 4: "C2", 5: "C3", 6: "C6", 7: "C6", 9: "C4", 10: "C4", 11: "C7", 12: "C8", 13: "C9", 128: "D2"}
 # Changes in the copied bytes, or in the separate manifest that covers them.
 STORE_START = esp_image.PART_START + install_disk.FIRMWARE
 CHANGES = {"changed-firmware": STORE_START - 1, "changed-header": STORE_START,
            "changed-header-copy": STORE_START + rpb.disk.HEADER_COPY}
-SIGNED_CASES = ("no-release", "damaged-release", "wrong-proof-version")
+SIGNED_CASES = ("no-release", "damaged-release", "wrong-proof-version", "swapped-manifests", "short-image",
+                "whole-places")
 LIMITS = ("limits-off", "limits-none", "locked-out")
 REASONS = {**dict.fromkeys((*CHANGES, *SIGNED_CASES, "missing-proof", "release-as-proof"), 6),
            "no-tpm": 1, "bad-pending": 3, "bad-registered": 3, "registered": 4, "other-pending": 4, "tpm-records": 5,
            "old-release": 7,
            "older-release": 7, "owned-tpm": 9, "full-tpm": 9, "no-account": 9, "taken-probe": 9,
            "endorsement-password": 10,
-           **dict.fromkeys(LIMITS, 12)}
+           **dict.fromkeys(LIMITS, 12), "hidden-p384": 11, "weak-key": 13}
+# What someone between the computer and its TPM changes.
+CHANGED_TPM = {"hidden-p384": "hidden", "weak-key": "weak"}
 HALTS = {"release-only": b"BOOT:FAIL:NO_INSTALLER", "old-installer": b"BOOT:FAIL:NO_INSTALLER",
          "installer-on-disk": b"BOOT:RECOVERY:REQUIRED", "medium-read-error": b"BOOT:FAIL:MEDIUM_READ",
          "little-memory": b"BOOT:FAIL:MEDIUM_MEMORY"}
@@ -314,7 +318,8 @@ def pending(token: bytes = HASH, unfinished: int = 0) -> bytes:
 
 
 def registered(token: bytes = HASH, minimum: int = 2, name: bytes = b"\0\x0c" + bytes(range(48))) -> bytes:
-    return struct.pack("<8s32sQ50s6x", b"BOSREG02", token, minimum, name)
+    kind = b"BOSREG02" if name[1] == 0x0C else b"BOSREG04" if name[34] else b"BOSREG03"
+    return struct.pack("<8s32sQ50s6x", kind, token, minimum, name)
 
 
 def firmware_records(name: str) -> bytes:
@@ -362,11 +367,31 @@ def inbox_store(name: str) -> bytearray:
         rpb.place(store, "inbox", "i2")
     if name == "damaged-release":
         store[(rpb.disk.REGIONS["inbox"][1] + 9) * 512] ^= 1
+    first, second = (slice(at := rpb.disk.REGIONS[region][0] * 512, at + rpb.disk.MANIFEST_LEN)
+                     for region in ("inbox", "recovery-inbox"))
+    if name == "swapped-manifests":
+        store[first], store[second] = store[second], store[first]
+    if name == "short-image":
+        # Rightly signed, for the front part of the image that is there.
+        store[first] = (rpb.OUT / "i2-short.bin").read_bytes()
     return store
 
 
-def sign_copy(env: dict, store: bytearray, image: bytes, version: int) -> None:
-    """Sign the digest of install_plan::PIECES, in order, including all partition padding."""
+def copied(disk, inbox: bytes, recovery: bytes) -> list[int]:
+    """`copied_sectors` of the loader: the sectors of each image that it copies, with the
+    padding of the last block. Without two good manifests it copies no image."""
+    try:
+        found = [disk.parse_manifest(inbox), disk.parse_manifest(recovery, disk.TARGET_RECOVERY)]
+    except ValueError:
+        return [0, 0]
+    if not all(found):
+        return [0, 0]
+    return [-(-manifest["image_length"] // 4096) * 8 for manifest in found]
+
+
+def sign_copy(env: dict, store: bytearray, image: bytes, version: int, whole: bool = False) -> None:
+    """Sign the digest of install_plan::pieces, in order, including all padding in them. With `whole`: the places of
+    both images to their end, as before the copy had the length of the images."""
     disk = rpb.disk
     start = disk.SLOT_A_MANIFEST * disk.SECTOR
     if len(store) != disk.STORE_SIZE or len(image) != esp_image.IMAGE_BYTES:
@@ -379,8 +404,12 @@ def sign_copy(env: dict, store: bytearray, image: bytes, version: int) -> None:
     digest.update(bytes(install_disk.FIRMWARE * disk.SECTOR - len(volume)))
     with memoryview(store) as data:
         digest.update(data[:disk.HEADER_SECTORS * disk.SECTOR])
-        digest.update(data[disk.INBOX_MANIFEST * disk.SECTOR:disk.RECOVERY_INBOX_MANIFEST * disk.SECTOR])
-        digest.update(data[disk.RECOVERY_INBOX_MANIFEST * disk.SECTOR:disk.RECOVERY_REQUEST * disk.SECTOR])
+        places = [at * disk.SECTOR for at in (disk.INBOX_MANIFEST, disk.RECOVERY_INBOX_MANIFEST)]
+        lengths = copied(disk, *(bytes(data[at:at + disk.MANIFEST_LEN]) for at in places))
+        if whole:
+            lengths = [disk.IMAGE_CAPACITY_SECTORS] * 2
+        for at, length in zip(places, lengths):
+            digest.update(data[at:at + (disk.MANIFEST_SECTORS + length) * disk.SECTOR])
         digest.update(data[disk.HEADER_COPY * disk.SECTOR:(disk.HEADER_COPY + disk.HEADER_SECTORS) * disk.SECTOR])
     # Reuse the TEST signer without overwriting any of the desktop release files.
     with TemporaryDirectory(dir=rpb.OUT) as directory:
@@ -396,9 +425,17 @@ def sign_copy(env: dict, store: bytearray, image: bytes, version: int) -> None:
 def prepare_proof(env: dict, esp: str, case: str = "") -> None:
     store = inbox_store(case)
     version = 3 if case == "wrong-proof-version" else 2
-    sign_copy(env, store, esp_image.build_image(rpb.OUT / f"esp-{esp}"), version)
+    sign_copy(env, store, esp_image.build_image(rpb.OUT / f"esp-{esp}"), version, whole=case == "whole-places")
     start = rpb.disk.SLOT_A_MANIFEST * rpb.disk.SECTOR
     (rpb.OUT / f"copy-{case or esp}.bin").write_bytes(store[start:start + rpb.disk.MANIFEST_LEN])
+
+
+def check_one_kind(esp: bytes, store: bytes) -> None:
+    """A loader or a kernel of a trial installation never shares a medium with an ordinary one (issue #2398)."""
+    images = (store[image * rpb.disk.SECTOR:][:rpb.disk.IMAGE_CAPACITY_SECTORS * rpb.disk.SECTOR]
+              for _, image in rpb.disk.REGIONS.values())
+    if len({TRIAL_MARK in part.lower() for part in (esp, *filter(any, images))}) != 1:
+        raise ValueError("the medium mixes parts of a trial installation with ordinary parts")
 
 
 def write_medium(path: Path, name: str, esp: str = "installer") -> None:
@@ -416,8 +453,10 @@ def write_medium(path: Path, name: str, esp: str = "installer") -> None:
         start = rpb.disk.SLOT_A_MANIFEST * rpb.disk.SECTOR
         proof = name if name in (*SIGNED_CASES, "account") else esp
         store[start:start + rpb.disk.MANIFEST_LEN] = (rpb.OUT / f"copy-{proof}.bin").read_bytes()
+    firmware_part = esp_image.build_image(rpb.OUT / f"esp-{esp}")
+    check_one_kind(firmware_part, bytes(store))
     path.unlink(missing_ok=True)
-    install_disk.write(path, bytes(store), esp_image.build_image(rpb.OUT / f"esp-{esp}"), SIZE if normal else MEDIUM,
+    install_disk.write(path, bytes(store), firmware_part, SIZE if normal else MEDIUM,
                        medium=not normal)
 
 
@@ -436,6 +475,8 @@ def prepare(env: dict, qemu: str, *, account: bool = False) -> None:
     for image, version in (("i1", 1), ("i2", 2)):
         shutil.copy2(kernel, rpb.OUT / f"{image}.elf")
         rpb.sign(env, image, version, "release")
+    (rpb.OUT / "i2-short.elf").write_bytes((rpb.OUT / "i2.elf").read_bytes()[:1 << 20])
+    rpb.sign(env, "i2-short", 2, "release")
     if account:
         # Keep the sign-in profile under a separately signed recovery role.
         shutil.copy2(rpb.OUT / "i2.elf", rpb.OUT / "a2.elf")
@@ -529,6 +570,7 @@ def loader_ends(command: list, directory: Path, env: dict, report: dict, tpm: Pa
 
 
 def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int) -> None:
+    from run_window_sign_in import relay  # That module imports one that imports this one.
     identity, options, serial_number, expected = CASES[name]
     directory = OUT / f"{name}-{uuid.uuid4().hex[:8]}"
     directory.mkdir()
@@ -623,7 +665,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     if name == "long-step":
         command += table_machine(directory)
     if tpm:
-        command += tpm_args(tpm / "ctrl.sock", directory)
+        command += tpm_args(tpm / ("relay.sock" if name in CHANGED_TPM else "ctrl.sock"), directory)
     if name == "changed":
         # The probe reads its refusals; the kernel must not follow the new size.
         report["fault"] = "block_resize over QMP between the first look and the request for the right"
@@ -693,7 +735,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         good = found == expected and answers >= (expected is ENDED)
         reason = REASONS.get(name)
         # Only a refused trial index or endorsement key names its step and the answer of the TPM.
-        if (reason in (9, 10, 11, 12)) != (b"BOOT:INSTALLER_TPM:" in serial):
+        if (reason in (9, 10, 11, 12, 13)) != (b"BOOT:INSTALLER_TPM:" in serial):
             return False, "the step of the TPM"
         good = good and (f"NO_TOKEN:{reason}" if reason else "TOKEN") in re.findall(
             r"^BOOT:INSTALLER:(.*?)\r?$", serial.decode("ascii", "replace"), re.M)
@@ -702,10 +744,14 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         if name == "long-step":
             good = good and TABLE_USED == [line for line in serial.splitlines() if line.startswith(b"WATCHDOG:")]
         return good, f"lines {found}, {answers} answers"
-    with run_tpm.backend(report, tpm, base_env=env) if tpm else nullcontext():
+    older = run_tpm.OlderTpm(CHANGED_TPM[name]) if name in CHANGED_TPM else None
+    with (run_tpm.backend(report, tpm, base_env=env) if tpm else nullcontext() as control,
+          relay(control, older) if older else nullcontext()):
         result = net.stopped_boot("no-nic", command, directory, env, timeout, check,
                                   (lambda _: False) if name in SERVICES else FAILURE.search,
                                   hook=preparing(HOOKS.get(name)))
+    if older and not older.spoiled:
+        raise ValueError("nothing was changed on the way to the TPM")
     passed, error = check(name, result["serial"], None)
     report.update(lines=lines(result["serial"]), duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
     if not passed or result["control_error"]:

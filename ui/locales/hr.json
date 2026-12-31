@@ -1629,8 +1629,8 @@
    "status": "ai-verified"
   },
   "guest_no_keys": {
-   "text": "Javni VM gost · bez osobnih ključeva",
-   "source": "23a5584e",
+   "text": "Gost · bez osobnih ključeva",
+   "source": "9792829a",
    "status": "ai-verified"
   },
   "local_profile": {
@@ -1644,13 +1644,13 @@
    "status": "ai-verified"
   },
   "public_session": {
-   "text": "Javna testna VM sesija",
-   "source": "0d7836bd",
+   "text": "Sesija bez računa",
+   "source": "24d6a857",
    "status": "ai-verified"
   },
   "guest_entry": {
-   "text": "VM gost · javna testna sesija",
-   "source": "227f33c9",
+   "text": "Gost · sesija bez računa",
+   "source": "6cbc3554",
    "status": "ai-verified"
   },
   "no_linked_user": {
@@ -2404,8 +2404,8 @@
    "status": "ai-verified"
   },
   "cover_preview": {
-   "text": "Zakloni zaslon · VM pretpregled",
-   "source": "e4a25ef5",
+   "text": "Zakloni zaslon · bez zaključavanja",
+   "source": "90cdd0b9",
    "status": "ai-verified"
   },
   "back_desktop": {
@@ -3188,6 +3188,21 @@
    "source": "cf15ce4a",
    "status": "ai-verified"
   },
+  "trial_notice": {
+   "text": "Test: nezaštićeno, bez vlastitih datoteka",
+   "source": "b4633f0d",
+   "status": "ai-verified"
+  },
+  "trial_notice_short": {
+   "text": "Test: nesigurno",
+   "source": "339355b3",
+   "status": "ai-verified"
+  },
+  "usb_trial_why": {
+   "text": "USB ostaje isključen u ovoj testnoj instalaciji.",
+   "source": "9871f2bc",
+   "status": "ai-verified"
+  },
   "try_nothing_kept_short": {
    "text": "Ništa ne ostaje",
    "source": "8204768d",
@@ -3688,6 +3703,36 @@
    "source": "e185e7f4",
    "status": "ai-verified"
   },
+  "ins_licence": {
+   "text": "Licencija",
+   "source": "f3ec8e88",
+   "status": "ai-verified"
+  },
+  "ins_licence_draft": {
+   "text": "Ovo je nacrt na engleskom. Konačni tekst još nije gotov.",
+   "source": "2a66f469",
+   "status": "ai-verified"
+  },
+  "ins_accept": {
+   "text": "Prihvati",
+   "source": "89713b9c",
+   "status": "ai-verified"
+  },
+  "ins_decline": {
+   "text": "Odbij i isključi",
+   "source": "4adf1612",
+   "status": "ai-verified"
+  },
+  "ins_page_later": {
+   "text": "Sljedeća stranica",
+   "source": "c08ac736",
+   "status": "ai-verified"
+  },
+  "ins_page_earlier": {
+   "text": "Prethodna stranica",
+   "source": "1208ec01",
+   "status": "ai-verified"
+  },
   "ins_place": {
    "text": "Kamo",
    "source": "1daaa38f",
@@ -3979,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Sigurnosni čip je prestar. Ne može izraditi vrstu ključa koja je potrebna sustavu Baryon OS (P-384).",
-   "source": "cd9faad3",
+   "text": "Sigurnosni čip ne izrađuje nijednu vrstu ključa koju Baryon OS može koristiti (P-384 ili RSA-2048) ili se njegovi odgovori ne podudaraju.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -3991,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Sigurnosni čip (TPM) zaključan je nakon pogrešnih pokušaja ili ih ne ograničava dovoljno.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Instalirajte najnoviji firmver za sigurnosni čip (TPM) od proizvođača ovog računala, pomoću sustava koji je sada na njemu. Zatim ponovno pokrenite računalo s ovog diska.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Sigurnosni čip (TPM) izrađuje ključeve koji se mogu probiti. To je poznata pogreška koju noviji firmver ispravlja (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Ovo računalo ima stariji sigurnosni čip. Odaberite dugu lozinku.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {
@@ -4901,6 +4961,71 @@
   "help_report_file": {
    "text": "Izvoz se još ne može spremiti u datoteku.",
    "source": "1c4f7035",
+   "status": "ai-verified"
+  },
+  "place_ask": {
+   "text": "Gdje koristite ovo računalo?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "Kako bi sat pokazivao točno vrijeme.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "Grad ili država",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Odaberi kasnije",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Mjesto još nije odabrano: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Ništa nije pronađeno. Pokušajte s većim gradom.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "Je li ovo točno?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Ovaj sat nije namješten. Namjestite ga u postavkama samog računala.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "Koliko je sada sati?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Pogledajte na drugi sat.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Vrijeme, na primjer 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "To nije vrijeme. Upišite ga ovako: 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Više",
+   "source": "d47d7cb0",
    "status": "ai-verified"
   },
   "language_name": {

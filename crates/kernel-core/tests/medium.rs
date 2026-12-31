@@ -11,11 +11,12 @@ static POOL: Mutex<Frames<FRAMES>> = Mutex::new(Frames::new());
 
 #[test]
 fn no_page_of_the_copy_is_handed_out_when_the_limit_is_above_it() {
-    let copy = Medium::new(START).unwrap();
+    let copy = Medium::new(START, [16, 8]).unwrap();
     let mut entry = [0; 48];
     entry[0] = 2;
     entry[8..16].copy_from_slice(&START.to_le_bytes());
-    entry[24..32].copy_from_slice(&Medium::PAGES.to_le_bytes());
+    let count = Medium::page_count(copy.images()).unwrap();
+    entry[24..32].copy_from_slice(&count.to_le_bytes());
     let map = MemoryMap::new(&entry, 48, 1).unwrap();
     let pages = Medium::decode(&copy.to_bytes(), &map, &[]).unwrap().pages();
     let reserved = Range {
@@ -39,5 +40,5 @@ fn no_page_of_the_copy_is_handed_out_when_the_limit_is_above_it() {
         }
     }
     // Page zero is never given.
-    assert_eq!(given, FRAMES as u64 - Medium::PAGES - 1);
+    assert_eq!(given, FRAMES as u64 - count - 1);
 }
