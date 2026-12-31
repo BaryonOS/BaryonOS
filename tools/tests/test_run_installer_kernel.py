@@ -12,13 +12,18 @@ import run_installer_kernel as runner
 
 
 class MediumProof(unittest.TestCase):
-    def test_digest_covers_only_the_five_pieces_in_order(self):
-        disk = SimpleNamespace(HEADER_SECTORS=2, SECTOR=512, STORE_SIZE=4608, SLOT_A_MANIFEST=2,
-                               MANIFEST_SECTORS=1, MANIFEST_LEN=8, INBOX_MANIFEST=3,
-                               RECOVERY_INBOX_MANIFEST=4, RECOVERY_REQUEST=5, RECOVERY_0_MANIFEST=6,
-                               HEADER_COPY=7)
-        store = bytearray(b"h" * 1024 + bytes(512) + b"i" * 512 + b"r" * 512 + b"q" * 512 + b"x" * 512
-                          + b"c" * 1024)
+    def test_digest_covers_only_the_copied_pieces_in_order(self):
+        """Each place has room for more than the image: what is behind that is not signed."""
+        def parse(data, role=1):
+            return {"image_length": 4000 * role} if data == b"m" * 8 else None
+
+        disk = SimpleNamespace(HEADER_SECTORS=2, SECTOR=512, STORE_SIZE=43 * 512, SLOT_A_MANIFEST=2,
+                               MANIFEST_SECTORS=1, MANIFEST_LEN=8, INBOX_MANIFEST=3, RECOVERY_INBOX_MANIFEST=21,
+                               HEADER_COPY=41, TARGET_RECOVERY=2, parse_manifest=parse)
+        store = bytearray(b"x" * disk.STORE_SIZE)
+        store[1024:1536] = bytes(512)
+        for at in (3, 21):
+            store[at * 512:at * 512 + 8] = b"m" * 8
         image = bytes(512) + b"e" * 512
         signed = []
         with tempfile.TemporaryDirectory() as folder, \
@@ -33,20 +38,29 @@ class MediumProof(unittest.TestCase):
                 signed.append((Path(folder) / f"{name}.elf").read_bytes())
                 (Path(folder) / f"{name}.bin").write_bytes(b"proof123")
 
+            def digest(data, system, recovery):
+                return hashlib.sha256(image[512:] + bytes(512) + data[:1024] + data[3 * 512:(4 + system) * 512]
+                                      + data[21 * 512:(22 + recovery) * 512] + data[41 * 512:]).digest()
+
             with patch.object(runner.rpb, "sign", side_effect=sign):
-                # The request block and the installer's own slot are not copied.
-                uncopied = (2560, 3072)
-                for position in (None, 0, 1023, 1536, 2048, 2559, 3584, 4607, *uncopied):
+                # Behind an image of 8 and one of 16 sectors: not copied.
+                uncopied = (12 * 512, 38 * 512)
+                for position in (None, 0, 1023, 3 * 512 + 8, 12 * 512 - 1, 22 * 512, 38 * 512 - 1, 41 * 512,
+                                 43 * 512 - 1, *uncopied):
                     changed = bytearray(store)
                     if position is not None:
                         changed[position] ^= 1
-                    wanted = hashlib.sha256(image[512:] + bytes(512) + changed[:1024]
-                                            + changed[1536:2560] + changed[3584:4608]).digest()
                     runner.sign_copy({}, changed, image, 3)
-                    self.assertEqual(signed[-1], wanted)
+                    self.assertEqual(signed[-1], digest(changed, 8, 16))
                     self.assertEqual(changed[1024:1032], b"proof123")
-            self.assertEqual(signed[-2:], [signed[0]] * 2)
-            self.assertEqual(len(set(signed[:-2])), len(signed) - 2)
+                self.assertEqual(signed[-2:], [signed[0]] * 2)
+                self.assertEqual(len(set(signed[:-2])), len(signed) - 2)
+                # Without two manifests no image is copied.
+                for at in (3, 21):
+                    changed = bytearray(store)
+                    changed[at * 512] ^= 1
+                    runner.sign_copy({}, changed, image, 3)
+                    self.assertEqual(signed[-1], digest(changed, 0, 0))
 
     def test_standalone_medium_places_the_matching_recovery_before_signing(self):
         with tempfile.TemporaryDirectory() as folder, \

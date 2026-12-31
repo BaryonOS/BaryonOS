@@ -78,7 +78,8 @@ SUPPORT = {1: "C1", 2: "C5", 3: "C5", 4: "C2", 5: "C3", 6: "C6", 7: "C6", 9: "C4
 STORE_START = esp_image.PART_START + install_disk.FIRMWARE
 CHANGES = {"changed-firmware": STORE_START - 1, "changed-header": STORE_START,
            "changed-header-copy": STORE_START + rpb.disk.HEADER_COPY}
-SIGNED_CASES = ("no-release", "damaged-release", "wrong-proof-version")
+SIGNED_CASES = ("no-release", "damaged-release", "wrong-proof-version", "swapped-manifests", "short-image",
+                "whole-places")
 LIMITS = ("limits-off", "limits-none", "locked-out")
 REASONS = {**dict.fromkeys((*CHANGES, *SIGNED_CASES, "missing-proof", "release-as-proof"), 6),
            "no-tpm": 1, "bad-pending": 3, "bad-registered": 3, "registered": 4, "other-pending": 4, "tpm-records": 5,
@@ -362,11 +363,31 @@ def inbox_store(name: str) -> bytearray:
         rpb.place(store, "inbox", "i2")
     if name == "damaged-release":
         store[(rpb.disk.REGIONS["inbox"][1] + 9) * 512] ^= 1
+    first, second = (slice(at := rpb.disk.REGIONS[region][0] * 512, at + rpb.disk.MANIFEST_LEN)
+                     for region in ("inbox", "recovery-inbox"))
+    if name == "swapped-manifests":
+        store[first], store[second] = store[second], store[first]
+    if name == "short-image":
+        # Rightly signed, for the front part of the image that is there.
+        store[first] = (rpb.OUT / "i2-short.bin").read_bytes()
     return store
 
 
-def sign_copy(env: dict, store: bytearray, image: bytes, version: int) -> None:
-    """Sign the digest of install_plan::PIECES, in order, including all partition padding."""
+def copied(disk, inbox: bytes, recovery: bytes) -> list[int]:
+    """`copied_sectors` of the loader: the sectors of each image that it copies, with the
+    padding of the last block. Without two good manifests it copies no image."""
+    try:
+        found = [disk.parse_manifest(inbox), disk.parse_manifest(recovery, disk.TARGET_RECOVERY)]
+    except ValueError:
+        return [0, 0]
+    if not all(found):
+        return [0, 0]
+    return [-(-manifest["image_length"] // 4096) * 8 for manifest in found]
+
+
+def sign_copy(env: dict, store: bytearray, image: bytes, version: int, whole: bool = False) -> None:
+    """Sign the digest of install_plan::pieces, in order, including all padding in them. With `whole`: the places of
+    both images to their end, as before the copy had the length of the images."""
     disk = rpb.disk
     start = disk.SLOT_A_MANIFEST * disk.SECTOR
     if len(store) != disk.STORE_SIZE or len(image) != esp_image.IMAGE_BYTES:
@@ -379,8 +400,12 @@ def sign_copy(env: dict, store: bytearray, image: bytes, version: int) -> None:
     digest.update(bytes(install_disk.FIRMWARE * disk.SECTOR - len(volume)))
     with memoryview(store) as data:
         digest.update(data[:disk.HEADER_SECTORS * disk.SECTOR])
-        digest.update(data[disk.INBOX_MANIFEST * disk.SECTOR:disk.RECOVERY_INBOX_MANIFEST * disk.SECTOR])
-        digest.update(data[disk.RECOVERY_INBOX_MANIFEST * disk.SECTOR:disk.RECOVERY_REQUEST * disk.SECTOR])
+        places = [at * disk.SECTOR for at in (disk.INBOX_MANIFEST, disk.RECOVERY_INBOX_MANIFEST)]
+        lengths = copied(disk, *(bytes(data[at:at + disk.MANIFEST_LEN]) for at in places))
+        if whole:
+            lengths = [disk.IMAGE_CAPACITY_SECTORS] * 2
+        for at, length in zip(places, lengths):
+            digest.update(data[at:at + (disk.MANIFEST_SECTORS + length) * disk.SECTOR])
         digest.update(data[disk.HEADER_COPY * disk.SECTOR:(disk.HEADER_COPY + disk.HEADER_SECTORS) * disk.SECTOR])
     # Reuse the TEST signer without overwriting any of the desktop release files.
     with TemporaryDirectory(dir=rpb.OUT) as directory:
@@ -396,7 +421,7 @@ def sign_copy(env: dict, store: bytearray, image: bytes, version: int) -> None:
 def prepare_proof(env: dict, esp: str, case: str = "") -> None:
     store = inbox_store(case)
     version = 3 if case == "wrong-proof-version" else 2
-    sign_copy(env, store, esp_image.build_image(rpb.OUT / f"esp-{esp}"), version)
+    sign_copy(env, store, esp_image.build_image(rpb.OUT / f"esp-{esp}"), version, whole=case == "whole-places")
     start = rpb.disk.SLOT_A_MANIFEST * rpb.disk.SECTOR
     (rpb.OUT / f"copy-{case or esp}.bin").write_bytes(store[start:start + rpb.disk.MANIFEST_LEN])
 
@@ -436,6 +461,8 @@ def prepare(env: dict, qemu: str, *, account: bool = False) -> None:
     for image, version in (("i1", 1), ("i2", 2)):
         shutil.copy2(kernel, rpb.OUT / f"{image}.elf")
         rpb.sign(env, image, version, "release")
+    (rpb.OUT / "i2-short.elf").write_bytes((rpb.OUT / "i2.elf").read_bytes()[:1 << 20])
+    rpb.sign(env, "i2-short", 2, "release")
     if account:
         # Keep the sign-in profile under a separately signed recovery role.
         shutil.copy2(rpb.OUT / "i2.elf", rpb.OUT / "a2.elf")

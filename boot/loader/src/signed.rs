@@ -420,6 +420,10 @@ fn header(store: &Store, scratch: u64) -> Header {
     })
 }
 
+/// Two manifests with their padding, for the inboxes of an installation medium. Everything
+/// else uses the first part.
+const SCRATCH_PAGES: usize = (2 * MANIFEST_SECTORS as usize * SECTOR).div_ceil(4096);
+
 fn manifest(
     store: &Store,
     sector: u32,
@@ -427,7 +431,8 @@ fn manifest(
     verify: impl Fn(&[u8; MANIFEST_LEN]) -> SlotResult,
 ) -> SlotResult {
     store.read(sector, MANIFEST_SECTORS, scratch)?;
-    // SAFETY: Eight sectors (4096 bytes) were written into our 4 KiB scratch page.
+    // SAFETY: `SCRATCH_PAGES` has room for two manifests with their padding, and the firmware
+    // wrote one of them here.
     let bytes = unsafe { &*(scratch as *const [u8; MANIFEST_LEN]) };
     verify(bytes)
 }
@@ -592,7 +597,7 @@ pub fn load(
     if super::capture_secure_boot(fw) != boot_protocol::firmware::SecureBoot::Enabled {
         fail(b"SECURE_BOOT");
     }
-    let scratch = fw.pages(1, efi::LOADER_DATA, None)?;
+    let scratch = fw.pages(SCRATCH_PAGES, efi::LOADER_DATA, None)?;
     let stack = fw.pages(STACK_PAGES, efi::LOADER_DATA, None)?;
     let mut context = Context {
         fw,
