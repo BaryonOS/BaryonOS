@@ -206,7 +206,7 @@ class Starts(unittest.TestCase):
     def test_every_device_has_a_slot_of_its_own(self):
         self.cuts(1, 1)
         slots = re.findall(r"addr=(0x[0-9a-f]+)", " ".join(self.devices))
-        self.assertIn("0x8", slots)
+        self.assertIn("0x7", slots)  # The kernel looks for the network card only here.
         slots += ["0x2", "0x6"]  # The screen and the random numbers of `layouts.started`.
         self.assertEqual(len(slots), len(set(slots)), slots)
 

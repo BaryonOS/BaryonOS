@@ -47,8 +47,6 @@ FILES = ("OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom", "target.img
 SHORT, LONG = b"baryonx", b"baryonxa"  # The document has one of these two texts.
 RUNS = 10
 VERSIONS = 3  # The newest and HISTORY of services/volume.
-# The installed disk has the slot that the other trials give the network card.
-NETWORK = [word.replace("addr=0x7", "addr=0x8") for word in net.NETWORK]
 # An app that ended by itself without an error. Any other end stays in the log.
 # The compositor (slot 4) keeps a handle where the others keep the failing step, so its step says nothing.
 CLOSED = re.compile(rb"^WINDOW:EXIT_SLOT:(?:0*(4)|\d+)\r?\nWINDOW:EXIT_PID:\d+\r?\nWINDOW:EXIT_CODE:0+\r?\n"
@@ -286,7 +284,7 @@ def run(directory: Path, state: dict, number: int, minutes: float, starts: int, 
     disk, tpm = directory / "target.img", installer.run_tpm.fresh_state()
     shutil.copytree(directory / "tpm-state", tpm / "state", dirs_exist_ok=True)
     devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img",
-               *installer.target_device("nvme", False), *installer.tpm_args(tpm / "ctrl.sock", directory), *NETWORK]
+               *installer.target_device("nvme", False), *installer.tpm_args(tpm / "ctrl.sock", directory), *net.NETWORK]
     chance = random.Random(number)
     unsaved = False
 
