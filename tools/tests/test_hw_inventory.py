@@ -40,6 +40,21 @@ HWINV:PCI:0000:00:1f.2:8086:2922:01:06:01:02
 HWINV:PCI:0000:00:1f.3:8086:2930:0c:05:00:02
 HWINV:PCI:0000:01:00.0:1b36:000d:0c:03:30:01
 HWINV:PCI:COUNT=7
+HWINV:UNIT:0:CAP=80d2008c22260286
+HWINV:UNIT:0:ECAP=0000000000f00f4a
+HWINV:DMAR:024:260100000000000000000000
+HWINV:DMAR:030:00005000
+HWINV:CFG:00:06.0:01:00100007
+HWINV:PORT:00:06.0:010100:14:1
+HWINV:ACS:00:06.0:005f:0000
+HWINV:CFG:00:07.0:01:00100007
+HWINV:PORT:00:07.0:020200:14:1
+HWINV:ACS:00:07.0:005f:0000
+HWINV:IOMMU:01:00.0:OK
+HWINV:CFG:02:00.0:00:00100007
+HWINV:IOMMU:02:00.0:OK
+HWINV:MSIX:02:00.0:0040:00002000:00003000
+HWINV:BAR:02:00.0:0:80000004
 HWINV:PASS
 """
 QMP = {
@@ -126,6 +141,9 @@ class ConvertTest(unittest.TestCase):
             "uppercase hex": edit("8086:29c0", "8086:29C0"),
             "missing pass": edit("HWINV:PASS\n", ""),
             "second begin": LOG + "HWINV:BEGIN\n",
+            "malformed detail": edit("ACS:00:07.0:005f:0000", "ACS:00:07.0:5f:0"),
+            "detail before the count": edit("HWINV:PCI:COUNT=7\n", "HWINV:MORE\nHWINV:PCI:COUNT=7\n"),
+            "function after the count": edit("HWINV:PCI:COUNT=7\n", "HWINV:PCI:COUNT=7\nHWINV:PCI:0000:03:00.0:8086:1234:02:00:00:00\n"),
             "foreign line": edit("HWINV:PCI:COUNT=7", "HWINV:EXTRA\nHWINV:PCI:COUNT=7"),
         }
         for name, text in cases.items():
@@ -280,7 +298,10 @@ class EvaluateTest(unittest.TestCase):
         self.assertEqual(failed(alive=False), {"halted_without_exit_port"})
         self.assertEqual(failed(case="plain"),
                          {"cpuid_matches_configuration", "dmar_matches_configuration", "kernel_acpi_marker",
-                          "tpm_matches_configuration", "interrupts_match_configuration"})
+                          "tpm_matches_configuration", "interrupts_match_configuration",
+                          "details_match_configuration"})
+        for line in ("ACS:00:07.0:005f:0000", "IOMMU:02:00.0:OK"):
+            self.assertEqual(failed(text=edit(f"HWINV:{line}\n", "")), {"details_match_configuration"})
         self.assertEqual(failed(text=edit("SECUREBOOT=ABSENT", "SECUREBOOT=1")), {"secure_boot_not_claimed"})
         self.assertIn("no_failure_marker", failed(text=LOG.replace("M1:PASS", "M1:FAIL:X")))
         self.assertIn("no_failure_marker", failed(text=LOG + "fw KERNEL_PANIC\n"))
@@ -330,8 +351,10 @@ class ScreenTest(unittest.TestCase):
         log = [line.upper() for line in LOG.splitlines()[1:]]
         for size in ((640, 480, 1), (1280, 800, 2), (1920, 1080, 3)):
             with self.subTest(size=size):
-                shown = inventory_screen.screen_text(*self.picture(*size, self.HEADER, log * 2))
-                self.assertEqual(shown, (self.HEADER, log * 2))
+                # As many rows as the largest letters leave room for.
+                text = (log * 2)[:70]
+                shown = inventory_screen.screen_text(*self.picture(*size, self.HEADER, text))
+                self.assertEqual(shown, (self.HEADER, text))
         long = "A" * 60
         shown = inventory_screen.screen_text(*self.picture(640, 480, 1, self.HEADER, [long[:48], "  " + long[48:], "B"]))
         self.assertEqual(shown[1], [long, "B"])
