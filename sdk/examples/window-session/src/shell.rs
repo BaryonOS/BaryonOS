@@ -1813,6 +1813,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.page == Page::Auth
             && (self.flow.phase() == Phase::Unavailable || self.broker.recovery_copy())
     }
+    /// How much closer the buttons are to the long text of the recovery copy when it is
+    /// large: most languages need one line more than English, with a notice below.
+    fn recovery_copy_up(&self) -> u32 {
+        u32::from(self.broker.recovery_copy() && self.text_percent() > 100) * 44
+    }
     /// In a start of the recovery copy one page takes the place of all others, so that
     /// nobody types a password that cannot work. Returns whether it came now.
     pub fn show_recovery_copy(&mut self) -> bool {
@@ -3011,7 +3016,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let panel_height = match self.page {
                     Page::Users => self.users_back_y() as u32 + 72,
                     // The long text leaves less room for a notice below the buttons.
-                    Page::Auth if self.broker.recovery_copy() => 304,
+                    Page::Auth if self.broker.recovery_copy() => 304 - self.recovery_copy_up(),
                     Page::Auth if self.ended() => 376,
                     Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => 304,
                     Page::Auth if self.sign_in_form() => 376,
@@ -3380,8 +3385,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Auth => {
                 if self.ended() {
                     // Between the places of the field and of its button.
-                    add(0, 152, ui.restart(), Icon::Refresh, 13);
-                    add(1, 208, ui.shutdown(), Icon::Power, 12);
+                    let up = self.recovery_copy_up() as i32;
+                    add(0, 152 - up, ui.restart(), Icon::Refresh, 13);
+                    add(1, 208 - up, ui.shutdown(), Icon::Power, 12);
                 } else if self.flow.selected_account() == Some(Account::VmGuest) {
                     add(0, 168, ui.open_guest(), Icon::ChevronRight, 5);
                     add(1, 232, ui.switch_user(), Icon::User, 1);
