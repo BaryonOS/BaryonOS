@@ -188,6 +188,14 @@ class ScannerTests(unittest.TestCase):
         self.assertIn("lan.log: private-ip (report-only)", result.stdout)
         self.assertNotIn(failing_text.split()[-1], result.stdout + result.stderr)
 
+    def test_the_allowed_networks_are_the_documentation_ranges(self):
+        with mock.patch.object(sys, "path", [str(SCANNER.parent), *sys.path]):
+            import privacy_artifact_scan
+        # The address rule matches no 198.x or 203.x yet, so a scan would not notice a wrong range here.
+        for address, allowed in (("192.0.2.5", True), ("198.51.100.7", True), ("203.0.113.9", True),
+                                 ("198.51.101.7", False)):
+            self.assertEqual(privacy_artifact_scan._ignored("private-ip", address), allowed, address)
+
     def test_size_cap_and_unreadable_fail_closed(self):
         (self.root / "big.img").write_bytes(b"\x00" * 2048)
         result = scan(self.root, "--max-file-bytes", "1024")
