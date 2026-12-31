@@ -25,7 +25,7 @@ PINS = (
     ("Node.js LTS", BARYON, CI, r"node-version: ([\d.]+)", "node"),
     ("Python", BARYON, ".github/actions/setup-python/action.yml", r"download/([\d.]+)-", "tags:python/cpython"),
     ("cargo-llvm-cov", BARYON, CI, r"CARGO_LLVM_COV_VERSION: '([\d.]+)'", "tags:taiki-e/cargo-llvm-cov"),
-    ("cargo-nextest", BARYON, CI, r"CARGO_NEXTEST_VERSION: '([\d.]+)'", "tags:nextest-rs/nextest#cargo-nextest-"),
+    ("cargo-nextest", BARYON, ".github/actions/setup-nextest/action.yml", r"CARGO_NEXTEST_VERSION: '([\d.]+)'", "tags:nextest-rs/nextest#cargo-nextest-"),
     ("cargo-deny", BARYON, CI, r"CARGO_DENY_VERSION: ([\d.]+)", "tags:EmbarkStudios/cargo-deny"),
     ("actionlint", BARYON, CI, r"ACTIONLINT_VERSION: '([\d.]+)'", "tags:rhysd/actionlint"),
     ("gitleaks", BARYON, ".github/workflows/private-publication-audit.yml", r"download/v([\d.]+)/", "tags:gitleaks/gitleaks"),

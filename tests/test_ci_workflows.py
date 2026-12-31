@@ -1365,6 +1365,23 @@ tar() { echo extracted; exit 99; }
                  if step.get("run") == "python3 -B -u tools/test_volume.py"]
         self.assertEqual(names, [f"M6e/S06 native volume gate ({stages} QEMU runs)"])
 
+    def test_two_parts_run_every_signed_desktop_case(self):
+        """A new case that no part names would not run. The disk tests use what the case `release` leaves."""
+        job = self.workflows[".github/workflows/signed-updates.yml"]["jobs"]["b03-signed-desktop"]
+        parts = {part["part"]: part["cases"].split() for part in job["strategy"]["matrix"]["include"]}
+        source = (ROOT / "tools/run_signed_desktop.py").read_text(encoding="utf-8")
+        self.assertEqual(sorted(sum(parts.values(), [])), sorted(re.findall(r'"([\w-]+)": lambda report:', source)))
+        self.assertIn("ThreadPoolExecutor(2)", source)
+        self.assertEqual(parts["disks"], ["release"])
+        runs = [(step["run"], step.get("if")) for step in job["steps"] if "--bios-rom" in step.get("run", "")]
+        for (run, condition), (tool, expected) in zip(runs, (
+                ("run_signed_desktop", None), ("run_install", "${{ matrix.part == 'disks' }}"),
+                ("run_disk_layouts", "${{ matrix.part == 'disks' }}")), strict=True):
+            self.assertIn(f"tools/{tool}.py", run)
+            self.assertIn("set -o pipefail", run)
+            self.assertEqual(condition, expected)
+        self.assertIn("$(printf -- '--case %s ' $CASES)", runs[0][0])
+
     def test_nightly_installs_the_signed_desktop_before_detached_restarts(self):
         job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["signed-desktop"]
         steps = job["steps"]
@@ -2433,9 +2450,12 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         self.assertEqual(json.dumps(ci).count("CARGO_PROFILE_TEST_"), 2 * len(CHECKED_HOST_PROFILE))
 
     def test_pinned_nextest_installer(self):
+        use = {"name": "Pinned cargo-nextest", "uses": "./.github/actions/setup-nextest"}
         steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
-        step, = [s for s in steps if s.get("name") == "Install pinned cargo-nextest"]
-        self.assertLess(steps.index(step), steps.index(self.host_python_step()))
+        self.assertLess(steps.index(use), steps.index(self.host_python_step()))
+        steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["host-checks"]["steps"]
+        self.assertLess(steps.index(use), next(i for i, s in enumerate(steps) if "nextest run" in s.get("run", "")))
+        step, = self.actions[".github/actions/setup-nextest/action.yml"]["runs"]["steps"]
         self.assertEqual(step["env"], {"CARGO_NEXTEST_VERSION": CARGO_NEXTEST_VERSION,
                                        "CARGO_NEXTEST_SHA256": CARGO_NEXTEST_SHA256})
         self.assertIn("https://github.com/nextest-rs/nextest/releases/download/", step["run"])
@@ -2633,7 +2653,7 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         for text in scripts:
             text = re.sub(r"(?m)^\s*#.*$", "", text).replace("\\\n", " ")
             for line in text.splitlines():
-                command = re.search(r"\bcargo \S+ (?:test|llvm-cov nextest) .*", line)
+                command = re.search(r"\bcargo \S+ (?:test|(?:llvm-cov )?nextest) .*", line)
                 if not command:
                     continue
                 line = command[0]
@@ -4585,6 +4605,9 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertIn("set -eo pipefail", run)
         self.assertIn("tools/build.py --kernel-feature test-window-session-projects-files", run)
         self.assertIn("tools/run_window_files_projects.py", run)
+        sign_in = steps["Sign-in service with a software TPM (host)"]["run"]
+        self.assertIn("set -eo pipefail", sign_in)
+        self.assertIn('| tee "$CI_EVIDENCE_DIR/sign-in-tpm.txt"', sign_in)
         seconds = int(re.search(r"--timeout (\d+)", run).group(1))
         self.assertGreaterEqual(int(job["timeout-minutes"]), 2 * seconds // 60 + WINDOW_SETUP_MINUTES)
         report = "projects-files/test-window-session-projects-files-report.json"
@@ -4691,8 +4714,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         # The U04 assist link decode is tested with its feature on, under the same profile.
         scene = "sdk/examples/window-session/Cargo.toml"
         for evidence, manifest, features in (
-            ("scene-host.txt", scene, []),
-            ("scene-host-assist.txt", scene, ["--features", "assist-link"]),
+            ("scene-host-doc.txt", scene, []),
+            ("scene-host-assist-doc.txt", scene, ["--features", "assist-link"]),
             ("scene-host-sign-in.txt", scene, ["--lib", "--features", "sign-in,project-keys"]),
             ("graphics-host-atlas.txt", "ui/graphics/Cargo.toml", ["--lib", "--test", "text_size", "--features", "inter-atlas,text-scale,compact-atlas"]),
             ("ui-host-atlas.txt", "ui/native/Cargo.toml", ["--test", "library_contract", "--features", "inter-atlas"]),
@@ -4703,10 +4726,18 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             cargo = command.index("cargo")
             settings = dict(arg.split("=", 1) for arg in command[:cargo])
             self.assertEqual(settings, {**CHECKED_HOST_PROFILE, "CARGO_PROFILE_TEST_OPT_LEVEL": "3"})
+            doc = ["--doc"] if evidence.endswith("-doc.txt") else []
             self.assertEqual(command[cargo:], [
-                "cargo", "+1.101.0", "test", "--offline", "--locked", "--manifest-path",
+                "cargo", "+1.101.0", "test", *doc, "--offline", "--locked", "--manifest-path",
                 manifest, *features, "2>&1",
             ])
+            if doc:  # nextest runs every other test of the same build, once and to the end
+                command, = (shlex.split(line.split("|")[0]) for line in lines if evidence.replace("-doc", "") in line)
+                self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]), settings)
+                self.assertEqual(command[cargo:], [
+                    "cargo", "+1.101.0", "nextest", "run", "--offline", "--locked", "--retries", "0", "--no-fail-fast",
+                    "--manifest-path", manifest, *features, "2>&1",
+                ])
         tcg = self.step("native-window-session", "gate_timeout=1800")
         kvm = self.step(KVM_TWIN_JOB, "tools/run_window_session.py")
         leaf = self.step("native-window-session", "--leaf-loss")
@@ -4714,7 +4745,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 10 * len(CHECKED_HOST_PROFILE) + len(cold))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 12 * len(CHECKED_HOST_PROFILE) + len(cold))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]

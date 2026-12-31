@@ -188,6 +188,10 @@ The digest matches the upstream release asset. The binary reports commit
 extracting the executable and verifies its release. The weekly version check
 tracks the runner's own tags.
 
+`.github/actions/setup-nextest` holds this installation. The window session host
+tests use the same release: Cargo starts their test programs one after another,
+and most of the time only one processor worked. Cargo still runs the doc tests.
+
 Four isolated test processes share the compiled binaries. Separate LLVM
 profiles avoid contention on instrumented counters during storage fault
 tests. [The coverage integration](https://nexte.st/docs/integrations/test-coverage/)

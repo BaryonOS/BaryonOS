@@ -143,6 +143,8 @@ jobs:
         run: python3 -B tools/preflight.py --strict | tee "$CI_EVIDENCE_DIR/preflight.json"
       - name: Fetch every locked app dependency before offline builders
         uses: ./.github/actions/fetch-locked-deps
+      - name: Pinned cargo-nextest
+        uses: ./.github/actions/setup-nextest
       - name: Runner and Windows packager counterexamples
         run: |
           python3 -B tools/test_window_session.py 2>&1 | tee "$CI_EVIDENCE_DIR/runner-host.txt"
@@ -157,6 +159,8 @@ jobs:
         run: |
           # Run independent app and scene tests on this runner. Separate Cargo
           # outputs avoid build locks. Join all three before collecting evidence.
+          # Cargo starts one test program after another; nextest fills the processors with
+          # the tests of all programs. It has no doc tests, so Cargo runs those.
           (
             set -eo pipefail
             export CARGO_TARGET_DIR="${CARGO_TARGET_DIR}-apps"
@@ -172,7 +176,9 @@ jobs:
             set -eo pipefail
             export CARGO_TARGET_DIR="${CARGO_TARGET_DIR}-assist"
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-              cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --features assist-link 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-assist.txt"
+              cargo +1.101.0 nextest run --offline --locked --retries 0 --no-fail-fast --manifest-path sdk/examples/window-session/Cargo.toml --features assist-link 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-assist.txt"
+            CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+              cargo +1.101.0 test --doc --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --features assist-link 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-assist-doc.txt"
             # Tests behind features that no other host run enables. Only the targets with such tests; the programs need the native target.
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
               cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --lib --features sign-in,project-keys 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-sign-in.txt"
@@ -187,7 +193,9 @@ jobs:
             set -eo pipefail
             # Pixel-heavy host tests dominate this job. Keep test assertions and overflow checks.
             CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-              cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host.txt"
+              cargo +1.101.0 nextest run --offline --locked --retries 0 --no-fail-fast --manifest-path sdk/examples/window-session/Cargo.toml 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host.txt"
+            CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+              cargo +1.101.0 test --doc --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-doc.txt"
             cargo +1.101.0 clippy --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --all-targets -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/scene-clippy.txt"
             cargo +1.101.0 fmt --manifest-path sdk/examples/window-session/Cargo.toml -- --check
             cargo +1.101.0 test --offline --locked --manifest-path ui/surface-protocol/Cargo.toml --features client 2>&1 | tee "$CI_EVIDENCE_DIR/surface-host.txt"
@@ -1037,7 +1045,10 @@ jobs:
         uses: ./.github/actions/fetch-locked-deps
       - name: Sign-in service with a software TPM (host)
         run: |
-          SWTPM=$(command -v swtpm) cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --test auth_service -- --ignored
+          set -eo pipefail
+          mkdir -p "$CI_EVIDENCE_DIR"
+          SWTPM=$(command -v swtpm) cargo +1.101.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --test auth_service -- --ignored \
+            2>&1 | tee "$CI_EVIDENCE_DIR/sign-in-tpm.txt"
       - name: Protected files in Files (TEST profile)
         env:
           CARGO_NET_OFFLINE: 'true'
