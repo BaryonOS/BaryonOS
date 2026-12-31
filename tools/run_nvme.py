@@ -298,6 +298,9 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
     where = f"addr={device:#x}"
     if port:
         kind = "ioh3420" if case == NO_CHECK else "pcie-root-port"
+        # This port has no registers in memory. With firmware that turns the other devices off, the kernel then
+        # cannot tell where those of the disk end, and does not ask the port. A second port shows the end.
+        args += ["-device", "pcie-root-port,id=end,chassis=4,addr=0xa"] * (case == NO_CHECK)
         args += ["-device", f"{kind},id=above,chassis=1,addr={device:#x}"]
         where = "bus=above"
     if case == "two-disks":
