@@ -21,7 +21,7 @@ Rust struct casts or loose padding material. Op1=INFO,2=BEGIN,3=CHUNK,4=COMMIT.
 | DOCUMENT_OPENED (9) | list number in frame, line 1 to 6 in tile, arg0: 0 opened, 1 refused, 2 gone | none |
 
 Operations 8 and 9 are refused unless the receiver enables them; the window session
-does so for Files only. A name has no control or text-direction character.
+does so for Files only. A name has no control, line-separator or text-direction character.
 
 One request ID applies to the whole ordered tile transaction; at most five chunks
 for1024 bytes. Each chunk uses exactly min(208, remaining), without overlap,

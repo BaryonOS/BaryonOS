@@ -24,6 +24,16 @@ pub fn source<B: AuthBroker, E: ProfileEnrolment>(
     files.filter(|_| in_view && theirs && only.is_some())
 }
 
+/// What an answer to a click asks of the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answered {
+    Nothing,
+    /// The document is gone, and so are the names that are still on the screen.
+    Repaint,
+    /// Files comes to the front.
+    Front,
+}
+
 pub struct RecentDocuments {
     /// The process of Files while the desktop may show names.
     source: Option<u64>,
@@ -104,8 +114,8 @@ impl RecentDocuments {
         }
         Ok(())
     }
-    /// What Files did. Returns whether Files comes to the front, which only an answer to the
-    /// last choice since the desktop came into view can do. A person who went on in another
+    /// What Files did. Only an answer to the last choice since the desktop came into view does
+    /// anything. A person who went on in another
     /// window keeps that one in front.
     pub fn opened(
         &mut self,
@@ -114,17 +124,22 @@ impl RecentDocuments {
         opened: Opened,
         front: usize,
         files: &mut Queue,
-    ) -> Result<bool, Error> {
+    ) -> Result<Answered, Error> {
         let Some((_, then)) = self
             .chosen
             .take_if(|(chosen, _)| list == self.list && *chosen == line)
         else {
-            return Ok(false);
+            return Ok(Answered::Nothing);
         };
         if opened == Opened::Gone {
             self.renew(files)?;
+            return Ok(Answered::Repaint);
         }
-        Ok(opened != Opened::Gone && front == then)
+        Ok(if front == then {
+            Answered::Front
+        } else {
+            Answered::Nothing
+        })
     }
 }
 
@@ -204,7 +219,7 @@ mod tests {
         recent.turn(None, &mut files).unwrap();
         assert!(asked(&files).is_empty());
         let answer = |recent: &mut RecentDocuments, files: &mut Queue, list, line| {
-            recent.opened(list, line, Opened::Opened, 1, files).unwrap()
+            recent.opened(list, line, Opened::Opened, 1, files) == Ok(Answered::Front)
         };
         assert!(!answer(&mut recent, &mut files, 1, 2));
         recent.turn(Some(FILES), &mut files).unwrap();
@@ -237,7 +252,7 @@ mod tests {
         assert!(asked(&files).is_empty());
         assert_eq!(
             recent.opened(2, 1, Opened::Opened, 1, &mut files),
-            Ok(false)
+            Ok(Answered::Nothing)
         );
         assert_eq!(shown(&recent), ["a"]);
         // Nor does anything come again after the lock.
@@ -280,7 +295,7 @@ mod tests {
 
     #[test]
     fn a_person_who_went_on_in_another_window_stays_there() {
-        for (front, shown) in [(1, true), (2, false)] {
+        for (front, shown) in [(1, Answered::Front), (2, Answered::Nothing)] {
             let (mut recent, mut files) = (RecentDocuments::new(), queue());
             recent.turn(Some(FILES), &mut files).unwrap();
             assert!(recent.take(1, list(&["a"])));
@@ -296,7 +311,11 @@ mod tests {
         recent.turn(Some(FILES), &mut files).unwrap();
         assert!(recent.take(1, list(&["a"])));
         recent.open(1, 1, &mut files).unwrap();
-        assert_eq!(recent.opened(1, 1, Opened::Gone, 1, &mut files), Ok(false));
+        // The new list can be empty, so this answer itself takes the name off the screen.
+        assert_eq!(
+            recent.opened(1, 1, Opened::Gone, 1, &mut files),
+            Ok(Answered::Repaint)
+        );
         assert!(shown(&recent).is_empty());
         assert_eq!(asked(&files), [(2, 0)]);
         // Files says why it did not open this one.
@@ -304,7 +323,7 @@ mod tests {
         recent.open(1, 1, &mut files).unwrap();
         assert_eq!(
             recent.opened(2, 1, Opened::Refused, 1, &mut files),
-            Ok(true)
+            Ok(Answered::Front)
         );
         assert_eq!(shown(&recent), ["b"]);
     }

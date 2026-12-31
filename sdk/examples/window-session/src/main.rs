@@ -40,7 +40,7 @@ use nieuw_os_window_session::{
     input::{PrimaryButton, Queue, Shown},
     install::{self, Message, Request as Wish},
     network, no_input, quantum,
-    recent_documents::{self, FILES},
+    recent_documents::{self, Answered, FILES},
     retirement,
     scene::{AckDecision, Damage, Invalid, Scene, MAX_PIXELS},
     settings,
@@ -1846,19 +1846,23 @@ fn run() -> ! {
                         }
                         Ok(Action::DocumentOpened(list, line, opened, reply)) => {
                             follow_documents!();
-                            if scene
+                            let answered = scene
                                 .documents
                                 .opened(list, line, opened, scene.focused, &mut queues[FILES])
-                                .unwrap_or_else(|_| fail(23))
-                            {
-                                scene
+                                .unwrap_or_else(|_| fail(23));
+                            match answered {
+                                Answered::Nothing => {}
+                                Answered::Repaint => {
+                                    damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                                }
+                                Answered::Front => scene
                                     .show_files(
                                         &mut damage,
                                         [&mut app_pointer_capture, &mut app_pointer_hover],
                                         queues,
                                         &mut clipboard,
                                     )
-                                    .unwrap_or_else(|_| fail(23));
+                                    .unwrap_or_else(|_| fail(23)),
                             }
                             reply
                         }

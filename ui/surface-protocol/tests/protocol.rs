@@ -1561,7 +1561,12 @@ fn a_list_of_documents_is_whole_and_plain_or_refused() {
         (1, b"\x01\xff"),
         (1, b"\x02a\n"),
         (1, b"\x02\xc2\x85"),
-        // Text direction: U+202E and U+2066.
+        // Text direction and lines: U+061C, U+200E, U+200F, U+2028, U+2029, U+202E, U+2066.
+        (1, b"\x03a\xd8\x9c"),
+        (1, b"\x04a\xe2\x80\x8e"),
+        (1, b"\x04a\xe2\x80\x8f"),
+        (1, b"\x04a\xe2\x80\xa8"),
+        (1, b"\x04a\xe2\x80\xa9"),
         (1, b"\x04a\xe2\x80\xae"),
         (1, b"\x04a\xe2\x81\xa6"),
         (1, &long),

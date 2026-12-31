@@ -107,8 +107,10 @@ impl Documents {
 }
 fn valid_name(name: &str) -> bool {
     // No line breaks, and nothing that turns the direction of the text around it.
-    let changes =
-        |c: char| c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    let changes = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    };
     (1..=MAX_DOCUMENT_NAME).contains(&name.len()) && !name.contains(changes)
 }
 
