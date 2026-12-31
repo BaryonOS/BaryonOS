@@ -2,12 +2,12 @@
 //! Only the sign-in service uses it, to tell this TPM from another one (#2380). It is no
 //! secret, but it identifies the computer, so nothing writes it to a log.
 use crate::{
-    pci_root::{PCI_ROOT_OFFSET, PCI_ROOT_SIZE},
+    recovery::{RECOVERY_OFFSET, RECOVERY_SIZE},
     PAGE_SIZE,
 };
 
-/// Byte offset within the BootInfo page, after the record of the bridges.
-pub const ENDORSEMENT_OFFSET: u64 = PCI_ROOT_OFFSET + PCI_ROOT_SIZE as u64;
+/// Byte offset within the BootInfo page, after the record of the recovery start.
+pub const ENDORSEMENT_OFFSET: u64 = RECOVERY_OFFSET + RECOVERY_SIZE as u64;
 /// Bytes of the record.
 pub const ENDORSEMENT_SIZE: usize = 88;
 /// The algorithm and the largest digest of a Name, rounded up.
