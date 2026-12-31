@@ -34,7 +34,6 @@ HEADER = "<8sIIIIQQQQ16sQIII"
 NIL = bytes(16)
 TOKEN_MAGIC = b"BARYON-INSTALL-1"  # `install_plan::TOKEN_MAGIC`
 LICENCE = Path(__file__).resolve().parents[1] / "crates/install-plan/licence/public-preview.txt"
-LICENCE_AT = 40  # The sector that names the accepted licence.
 
 
 # A test disk. Holds the update store, which needs 96 MiB. The files are sparse.
@@ -137,10 +136,8 @@ def check(path: Path, store: bytes) -> dict:
             if first <= end or first % MIB or not first <= last <= last_usable:
                 raise ValueError("the partitions overlap, are out of order or lie outside the disk")
             end = last
-        gap = _read(file, 2 + TABLE, esp.PART_START - 2 - TABLE)
-        at = (LICENCE_AT - 2 - TABLE) * SECTOR
-        if gap != bytes(at) + licence_record().ljust(len(gap) - at, b"\0"):
-            raise ValueError("the space before the firmware volume does not hold the accepted licence alone")
+        if any(_read(file, 2 + TABLE, esp.PART_START - 2 - TABLE)):
+            raise ValueError("the space before the firmware volume is in use")
         firmware, held, data = ((first, last - first + 1) for _, _, first, last, _ in parts[:3])
         if (firmware[1], held[1]) != (FIRMWARE, STORE) or last_usable - end >= MIB:
             raise ValueError("a partition has the wrong size")
@@ -156,6 +153,9 @@ def check(path: Path, store: bytes) -> dict:
             found[at:at + SECTOR] = bytes(SECTOR)
         if found != store:
             raise ValueError("the store is not the one of the medium")
+        rest = _read(file, held[0] + STORE_SECTORS, STORE - STORE_SECTORS)
+        if rest != licence_record().ljust(len(rest), b"\0"):
+            raise ValueError("the space behind the store does not hold the accepted licence alone")
         # The first four sectors stay zero in a used volume, so they prove nothing. The volume service
         # opens what it finds behind them: without a cleared area an old volume returns.
         if any(_read(file, data[0], 4 + volume_disk.VOLUME_SECTORS_V5)):
@@ -197,7 +197,7 @@ def write(path: Path, store: bytes, image: bytes, size: int, medium: bool = Fals
             file.seek(at * SECTOR)
             file.write(data)
         if not medium:
-            file.seek(LICENCE_AT * SECTOR)
+            file.seek((starts[1] + STORE_SECTORS) * SECTOR)
             file.write(licence_record())
     if medium:
         check_medium(path, size)

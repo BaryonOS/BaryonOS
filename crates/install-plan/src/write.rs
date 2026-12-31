@@ -5,7 +5,7 @@
 //! partition table comes after its content was read back, and the first header,
 //! which makes the table valid, comes last.
 use crate::layout::{
-    content, exactly, DATA_AT, FIRMWARE_AT, FLUSH_SECTORS, FRONT, INBOX, LICENCE_AT, STORE_AT,
+    content, exactly, DATA_AT, FIRMWARE_AT, FLUSH_SECTORS, FRONT, INBOX, STORE_AT,
 };
 use crate::{
     Approved, Classification, DiskIdentity, Ids, Medium, Part, ReadOnlyTarget, CHUNK,
@@ -139,13 +139,12 @@ impl<T: WritableTarget, M: Medium, F: FnMut(Progress) -> bool> Writer<'_, T, M, 
         }
         let table = 2 * FRONT - 1;
         let token = STORE_AT + INBOX;
-        let licence = LICENCE_AT..LICENCE_AT + 1;
-        let old = [licence.clone(), FIRMWARE_AT..token, token + 1..DATA_AT];
+        let old = [FIRMWARE_AT..token, token + 1..DATA_AT];
         // An installation of another version that never ran is recognised by its table and
         // token only. So its copy goes first, and what is left then suits every version.
         let again = self.first_write == Left::Unclear;
-        let clear = if again { DATA_AT - FIRMWARE_AT } else { 0 };
-        self.start(Stage::Write, clear + table + 2 + DATA_AT - FIRMWARE_AT);
+        let clear = if again { DATA_AT - FIRMWARE_AT - 1 } else { 0 };
+        self.start(Stage::Write, clear + table + 1 + DATA_AT - FIRMWARE_AT);
         if again {
             for range in &old {
                 self.write(from_ref(range), false)?;
@@ -156,12 +155,9 @@ impl<T: WritableTarget, M: Medium, F: FnMut(Progress) -> bool> Writer<'_, T, M, 
         self.left = Left::Incomplete;
         self.write(&[2..FRONT, back..last], false)?;
         self.write(from_ref(&(token..token + 1)), false)?;
-        // The new table never stands without the new record of the licence.
-        self.write(from_ref(&licence), true)?;
         self.write(from_ref(&(FIRMWARE_AT..DATA_AT)), true)?;
         let all = FIRMWARE_AT..DATA_AT + MIN_DATA_SECTORS;
-        self.start(Stage::Check, 1 + all.end - all.start);
-        self.check(licence)?;
+        self.start(Stage::Check, all.end - all.start);
         self.check(all)?;
         self.start(Stage::Finish, 2 * table);
         // Firmware may already start from the second header, so the first one adds

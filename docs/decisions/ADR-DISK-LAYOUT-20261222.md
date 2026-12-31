@@ -53,9 +53,11 @@ The update store has 196,680 sectors of 512 bytes, because layout version 4 adds
 
 ## Amendment of 31 December 2026: record of the accepted licence
 
-Source: Builder's six conditions on [issue #1255](https://github.com/BaryonOS/BaryonOS/issues/1255#issuecomment-8254023486).
+Source: Builder's six conditions on [issue #1255](https://github.com/BaryonOS/BaryonOS/issues/1255#issuecomment-8254023486), and the [other place](https://github.com/BaryonOS/BaryonOS/issues/1255#issuecomment-8256759524) that a later installation beside another system asks for (#2460).
 
-The installer shows the whole licence before it shows a disk, and the person accepts or declines. Sector 40 of the installed disk, between the partition table and the firmware volume, names the text that was accepted:
+The installer shows the whole licence before it shows a disk, and the person accepts or declines. The first sector behind the store, in the same partition, names the text that was accepted. Its place follows from the size of the store, so it moves when the store grows. The other sectors up to the end of the partition stay zero, and so do sectors 34 to 2047 of the disk: that space belongs to no partition, and on a disk with another system it is not ours. On the installation medium the record is absent.
+
+The sector holds:
 
 | Bytes | Content |
 |---|---|
@@ -65,8 +67,8 @@ The installer shows the whole licence before it shows a disk, and the person acc
 | 64–511 | zero |
 
 1. **It names a text, not a person.** The record has no date, name, account or number of the computer. The version and the hash come from the same constant as the text on the screen, and the installer has no way to the write right that does not pass Accept.
-2. **Before the table.** The installer clears an older record together with the older copy, writes the new one, flushes it, and compares it with the disk before it writes the table. The new table therefore never stands without the new record, also after a power cut. During a repeated installation the older record is gone before the older table is.
-3. **A repeated installation.** A disk that this installer completed and that never started may hold any version and hash behind the right mark, or no record when an older installer made it. Another mark, or anything else in the space before the firmware volume, makes the disk not empty, and it is refused.
+2. **Before the table.** The record is part of the copy: the installer clears an older one together with the older copy, writes the new one behind the store, flushes it, and compares it with the disk before it writes the table. The new table therefore never stands without the new record, also after a power cut. During a repeated installation the older record is gone before the older table is.
+3. **A repeated installation.** On a disk that this installer completed and that never started, the older copy may be of any version, and the older record with it, or absent. The installer does not read either; it recognises such a disk by its table and token. Anything in the space before the firmware volume makes the disk not empty, and it is refused.
 4. **No start reads it.** The loader and the kernel do not look at the sector, and the system does not refuse to start without it. It is no proof of who accepted, and whoever can write to the disk can change it.
 
 The text itself is the draft of the public preview licence. The final text is a decision of the project owner; it gets a new version and hash, and the layout stays.

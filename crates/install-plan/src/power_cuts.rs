@@ -231,14 +231,18 @@ fn an_installed_disk_holds_the_medium_and_an_empty_data_partition() {
         content(CAPACITY, &ids(1), &mut usb(), first as u64, out).unwrap();
     }
     assert!(bytes == want);
-    let record = &bytes[40 * SECTOR..41 * SECTOR];
+    let data = DATA_AT as usize * SECTOR..(CAPACITY as usize - 33) * SECTOR;
+    assert!(bytes[data].iter().all(|byte| *byte == 0));
+    // The licence is behind the 72 sectors of the store, and alone in the rest of its partition.
+    let record = &bytes[152 * SECTOR..160 * SECTOR];
     assert_eq!(record[..32], *b"BARYON-LICENCE-10.1-draft\0\0\0\0\0\0\0");
     assert_eq!(record[32..64], sha2::Sha256::digest(LICENCE)[..]);
     assert!(record[64..].iter().all(|byte| *byte == 0));
+    assert!(bytes[34 * SECTOR..40 * SECTOR]
+        .iter()
+        .all(|byte| *byte == 0));
     let version = format!("Version [{LICENCE_VERSION}]");
     assert!(LICENCE.contains(&version));
-    let data = DATA_AT as usize * SECTOR..(CAPACITY as usize - 33) * SECTOR;
-    assert!(bytes[data].iter().all(|byte| *byte == 0));
 }
 
 #[test]
@@ -261,11 +265,26 @@ fn a_complete_disk_is_offered_again_only_while_it_never_ran() {
     refused("started", &|bytes| bytes[token..token + SECTOR].fill(0));
     refused("no token", &|bytes| bytes[token + 16..token + 48].fill(0));
     refused("no marker", &|bytes| bytes[token] = 0);
+    let data = DATA_AT as usize * SECTOR;
+    let end = (CAPACITY as usize - 33) * SECTOR;
+    for at in [
+        data,
+        data + SECTOR * 4,
+        end - 1,
+        0,
+        SECTOR * 40,
+        end,
+        end + 32 * SECTOR,
+    ] {
+        if !(FIRMWARE_AT as usize * SECTOR..data).contains(&at) {
+            refused("changed", &|bytes| bytes[at] ^= 1);
+        }
+    }
     // The licence that was accepted for the old copy may be another one, or none at all.
     let licence = LICENCE_AT as usize * SECTOR;
-    let offered = |change: &dyn Fn(&mut [u8])| {
+    for (from, fill) in [(16, 0x39), (0, 0)] {
         let mut bytes = complete.clone();
-        change(&mut bytes[licence..licence + SECTOR]);
+        bytes[licence + from..licence + 64].fill(fill);
         assert_eq!(kind(&bytes, &mut newer()), Classification::Interrupted);
         let mut disk = Disk::new(bytes);
         run(&mut disk, 9, &mut usb(), |disk| disk.cuts = Some(vec![])).unwrap();
@@ -278,25 +297,6 @@ fn a_complete_disk_is_offered_again_only_while_it_never_ran() {
             // The new table never stands on a disk without the new record.
             let new = table && cut[SECTOR + 56..][..16] == disk.bytes[SECTOR + 56..][..16];
             assert!(!new || cut[licence..][..SECTOR] == disk.bytes[licence..][..SECTOR]);
-        }
-    };
-    offered(&|record| record[16..64].fill(0x39));
-    offered(&|record| record.fill(0));
-    refused("other mark", &|bytes| bytes[licence] ^= 1);
-    refused("behind the licence", &|bytes| bytes[licence + 64] = 1);
-    let data = DATA_AT as usize * SECTOR;
-    let end = (CAPACITY as usize - 33) * SECTOR;
-    for at in [
-        data,
-        data + SECTOR * 4,
-        end - 1,
-        0,
-        SECTOR * 41,
-        end,
-        end + 32 * SECTOR,
-    ] {
-        if !(FIRMWARE_AT as usize * SECTOR..data).contains(&at) {
-            refused("changed", &|bytes| bytes[at] ^= 1);
         }
     }
 
@@ -398,7 +398,7 @@ fn one_byte_that_is_not_ours_makes_the_disk_someone_elses() {
     for sector in 0..CAPACITY as usize {
         for at in [0, 17, 300, 511] {
             // A byte of the token, which is as random as a name.
-            if (sector, at) == (120, 17) {
+            if (sector, at) == (104, 17) {
                 continue;
             }
             let mut bytes = writes.clone();
@@ -505,8 +505,8 @@ fn content_between_the_ends_is_found_after_the_consent() {
         let at = sector as usize * SECTOR + 511;
         disk.bytes[at] = 1;
         let entry = scan(&mut disk, &mut usb()).unwrap();
-        // 48 sectors stand for the MiB.
-        if !(48..CAPACITY - 48).contains(&sector) {
+        // 40 sectors stand for the MiB.
+        if !(40..CAPACITY - 40).contains(&sector) {
             assert_eq!(entry.classification, Classification::Unknown, "{sector}");
         } else {
             assert_eq!(entry.classification, Classification::Blank, "{sector}");
@@ -570,9 +570,9 @@ fn a_stop_tells_what_is_on_the_disk() {
         let mut whole = Disk::new(start.clone());
         run(&mut whole, 2, &mut usb(), |_| ()).unwrap();
         let requests = whole.log.len();
-        // The headers are gone after the first flush, or after the five of the licence and the old copy.
+        // The headers are gone after the first flush, or after the three of the old copy.
         let mut flushes = (0..requests).filter(|i| whole.log[*i] == Request::Flush);
-        let cleared = flushes.nth(if used { 5 } else { 0 }).unwrap();
+        let cleared = flushes.nth(if used { 3 } else { 0 }).unwrap();
         for at in 0..=2 * requests {
             let mut disk = Disk::new(start.clone());
             let approved = approve(&mut disk, &mut usb());
@@ -680,7 +680,7 @@ fn the_store_has_the_release_recovery_and_token_and_nothing_of_the_installer() {
     run(&mut disk, 1, &mut medium, |_| ()).unwrap();
     // The store of the small layout: a header, four slots, the request for a recovery start,
     // two slots and a header, of 8 sectors each. A request on the medium is not copied.
-    let store = 96 * SECTOR;
+    let store = 80 * SECTOR;
     let mut source = vec![0; 72 * SECTOR];
     for (i, sector) in source.chunks_mut(SECTOR).enumerate() {
         medium.read(Part::Store, i as u64, sector).unwrap();
