@@ -364,7 +364,8 @@ def case_left_key(trial: Trial) -> None:
     stored = hex(OWN_KEY) in names
     trial.check("a power cut before the record leaves no variable", not any(variables))
     if not stored:
-        return trial.check("nor a key on a TPM with P-384", not any(name.startswith("0x81") for name in names))
+        trial.check("nor a key on a TPM with P-384", not any(name.startswith("0x81") for name in names))
+        return
     blocked = owner(Computer(trial, "left-owner", like=left))
     before = blocked.facts()
     raw = blocked.from_medium(KEPT, b"INSTALLER:START")
