@@ -408,10 +408,8 @@ fn resident() -> ! {
     let mut drbg = None;
     let _ = keyring_core::seed(&mut Seed(entropy), &mut drbg);
     let drbg = drbg.as_mut().unwrap_or_else(|| fail(6));
-    let mut seed = [0; 8];
-    drbg.fill(&mut seed);
-    let random_seed = u64::from_le_bytes(seed);
-    seed.fill(0);
+    let mut random_seed = [0; 32];
+    drbg.fill(&mut random_seed);
     let (mut rx, mut tx) = ([0; 1514], [0; 1514]);
     let mut storage = [SocketStorage::EMPTY, SocketStorage::EMPTY];
     let (mut ra, mut rb, mut ta, mut tb) = ([0; 4096], [0; 4096], [0; 4096], [0; 4096]);
@@ -615,11 +613,9 @@ fn clients() -> ! {
         2 => (true, true),
         _ => fail(37),
     };
-    let ticket = entropy_request(entropy, 8).unwrap_or_else(|_| fail(6));
-    let mut seed = [0; 8];
-    native::entropy_wait(entropy, ticket, &mut seed, 100_000).unwrap_or_else(|_| fail(7));
-    let random_seed = u64::from_le_bytes(seed);
-    seed.fill(0);
+    let ticket = entropy_request(entropy, 32).unwrap_or_else(|_| fail(6));
+    let mut random_seed = [0; 32];
+    native::entropy_wait(entropy, ticket, &mut random_seed, 100_000).unwrap_or_else(|_| fail(7));
     let (mut rx, mut tx) = ([0; 1514], [0; 1514]);
     let mut storage = [SocketStorage::EMPTY, SocketStorage::EMPTY];
     let (mut ra, mut rb, mut ta, mut tb) = ([0; 4096], [0; 4096], [0; 4096], [0; 4096]);

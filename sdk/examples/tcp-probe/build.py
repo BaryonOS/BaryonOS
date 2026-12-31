@@ -39,7 +39,9 @@ def main() -> int:
              "-C", "no-redzone=yes", "-C", f"linker={linker}",
              "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
-             *path_remaps(env)]
+             *path_remaps(env),
+             # The stack draws its numbers from ChaCha20; no SIMD in this kernel's processes.
+             "--cfg", 'chacha20_backend="soft"']
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-tcp-probe-rust1911"))
     target = Path(env["CARGO_TARGET_DIR"])

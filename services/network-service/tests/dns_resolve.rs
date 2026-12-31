@@ -45,7 +45,7 @@ fn with_cache(
             pids: [11, 12],
             link: LinkConfig {
                 mac: MAC,
-                random_seed: 7,
+                random_seed: [7; 32],
             },
             destinations,
         },
@@ -633,7 +633,7 @@ fn static_configuration_has_no_resolver() {
                 mac: MAC,
                 ipv4: ADDRESS,
                 prefix_len: 24,
-                random_seed: 7,
+                random_seed: [7; 32],
             },
             destinations: [grant(DNS, 53), grant(DNS, 53)],
         },

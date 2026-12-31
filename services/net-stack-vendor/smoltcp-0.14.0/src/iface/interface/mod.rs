@@ -162,11 +162,9 @@ pub struct InterfaceInner {
 pub struct Config {
     /// Random seed.
     ///
-    /// It is strongly recommended that the random seed is different on each boot,
-    /// to avoid problems with TCP port/sequence collisions.
-    ///
-    /// The seed doesn't have to be cryptographically secure.
-    pub random_seed: u64,
+    /// Baryon OS: secret bytes from a cryptographic source, new for each interface.
+    /// TCP sequence numbers and source ports follow from it.
+    pub random_seed: [u8; 32],
 
     /// Set the Hardware address the interface will use.
     ///
@@ -188,7 +186,7 @@ pub struct Config {
 impl Config {
     pub fn new(hardware_addr: HardwareAddress) -> Self {
         Config {
-            random_seed: 0,
+            random_seed: [0; 32],
             hardware_addr,
             #[cfg(feature = "medium-ieee802154")]
             pan_id: None,
@@ -224,7 +222,7 @@ impl Interface {
             )
         }
 
-        let mut rand = Rand::new(config.random_seed);
+        let mut rand = Rand::from_seed(config.random_seed);
 
         #[cfg(feature = "medium-ieee802154")]
         let mut sequence_no;
@@ -857,6 +855,11 @@ impl InterfaceInner {
     #[allow(unused)] // unused depending on which sockets are enabled
     pub(crate) fn ip_mtu(&self) -> usize {
         self.caps.ip_mtu()
+    }
+
+    /// Baryon OS: the next number of the generator that also makes the sequence numbers.
+    pub fn random_u32(&mut self) -> u32 {
+        self.rand.rand_u32()
     }
 
     #[allow(unused)] // unused depending on which sockets are enabled, and in tests

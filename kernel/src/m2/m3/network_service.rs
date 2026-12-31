@@ -586,9 +586,9 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         evidence().baseline_released = true;
         put(s, 2, 112, 1);
     }
-    // The second owner may allocate only after the first owner has received
-    // the real Exhausted reply. Neither this signal nor the observer alters
-    // the service allocator, endpoint authority or production port budget.
+    // The second owner may allocate only after the first owner has opened
+    // and closed one connection more than it has local ports. Neither this signal nor the observer alters
+    // the service allocator, endpoint authority or production port choice.
     if EXHAUSTION
         && evidence().exhaustion_released == 0
         && s.processes[1].status != Status::Dead
@@ -596,7 +596,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
         && word(s, 1, 544) == 1
     {
         require(
-            word(s, 1, 408) == 12_768 && word(s, 1, 464) == 12_768,
+            word(s, 1, 408) == 12_769 && word(s, 1, 464) == 12_769,
             b"EXHAUSTION_PAIR_COUNT",
         );
         evidence().exhaustion_released = s.ticks.max(1);
@@ -610,7 +610,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
             s.processes[2].status != Status::Dead && word(s, 2, 544) == 1
         };
         if survivor_closed {
-            // Keep the exhausted owner registered until the other owner has
+            // Keep the first owner registered until the other owner has
             // actually allocated, observed Connecting and closed its socket.
             put(s, 1, 120, 2);
         }
@@ -703,7 +703,7 @@ pub(super) fn poll(s: &mut State) -> Option<*const u64> {
     }
     network::print_and_check(service[3], service[4]);
     let (bytes, denied, healthy) = keyring::broker_summary();
-    require(bytes == 8 && denied == 0 && healthy, b"ENTROPY_EVIDENCE");
+    require(bytes == 32 && denied == 0 && healthy, b"ENTROPY_EVIDENCE");
     let stats = m4::engine().stats();
     require(
         stats.processes == 0
@@ -973,10 +973,10 @@ fn check_exhaustion(service: &[u64; 21]) {
     require(
         service[2] > 0
             && service[4] == 0
-            && service[5] == 25_544
+            && service[5] == 25_545
             && service[6] == 4
-            && service[9] == 12_769
-            && service[12] == 12_769
+            && service[9] == 12_770
+            && service[12] == 12_770
             && service[13] == 3
             && [7, 8, 10, 11, 14, 15, 16, 18, 19, 20]
                 .iter()
@@ -985,7 +985,7 @@ fn check_exhaustion(service: &[u64; 21]) {
     );
     for slot in 1..3 {
         let app = evidence().snapshots[slot].unwrap();
-        let pairs = if slot == 1 { 12_768 } else { 1 };
+        let pairs = if slot == 1 { 12_769 } else { 1 };
         require(
             app[2] == pairs
                 && app[3] == u64::from(slot == 2)

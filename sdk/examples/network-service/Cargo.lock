@@ -311,6 +311,7 @@ dependencies = [
  "bitflags",
  "byteorder",
  "cfg-if",
+ "chacha20",
  "heapless",
  "managed",
 ]

@@ -7,9 +7,12 @@
   "archive_sha256": "b6f8b28ad56c6e35524a37dd492af5d1a47e31e1a4d175cd12f89c075f01980f",
   "file_count": 134,
   "upstream_tree_sha256": "1afb93daf934889df3d762b53de3edcf33763f41f845d5f6b5d76c59e8dad1c8",
-  "local_tree_sha256": "8aa806c4145102dad19805d12fdf4813c5ec298ac5a22aa6bb6210bb776e0d6c",
+  "local_tree_sha256": "49f0c56c0630dbafac996659b7df0039890d11f83cba4b3b3fdb9e8642ed4994",
   "changed_files": [
+    "Cargo.toml",
+    "src/iface/interface/mod.rs",
+    "src/rand.rs",
     "src/socket/tcp.rs"
   ],
-  "fork_patch_sha256": "6eb873d33d9f4979f37988a1f8cdb24f2b9722cc3fbee91d3c1ec2dd2d5117df"
+  "fork_patch_sha256": "8f799716d383e6624c58f54190263f8b11e7e6f09e66dfad44e9f81efc9d641e"
 }
