@@ -75,6 +75,7 @@
     "HWINV:SECUREBOOT=<0|1|ABSENT>",
     "HWINV:ACPI:DMAR=<PRESENT|ABSENT>:DRHD=<n>",
     "HWINV:ACPI:TPM2=<ABSENT|UNCLEAR|<start method>:<control area, 16 digits>>",
+    "HWINV:ACPI:INTERRUPTS=<CLOSABLE|NO_UNIT|FIRMWARE|HARDWARE|IN_USE|UNUSABLE>",
     "HWINV:PCI:<ssss>:<bb>:<dd>.<f>:<vendor>:<device>:<class>:<subclass>:<prog_if>:<revision>",
     "HWINV:PCI:COUNT=<n>",
     "HWINV:PASS"

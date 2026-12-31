@@ -783,7 +783,7 @@ tar() { echo extracted; exit 99; }
                           runs)
 
     def test_python_coverage_report_survives_the_actual_collection_step(self):
-        self.assert_coverage_report_retained("Python", 1057659, 2 * 1024 * 1024)
+        self.assert_coverage_report_retained("Python", 2 * 1024 * 1024 + 1, 4 * 1024 * 1024)
 
     def test_the_release_registry_runs_the_base_copy_on_the_tested_commit(self):
         """#1269 option A: append-only against the trusted base, on PR and merge-queue commits."""

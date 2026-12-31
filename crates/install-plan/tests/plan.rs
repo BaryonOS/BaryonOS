@@ -146,7 +146,7 @@ fn identity_is_compared_exactly() {
 #[test]
 fn the_layout_has_the_sizes_of_the_medium_and_room_for_the_volume() {
     assert_eq!(FIRMWARE_SECTORS, 64 * 2048);
-    assert_eq!(STORE_SECTORS, 196_672);
+    assert_eq!(STORE_SECTORS, 196_680);
     assert_eq!(MIN_DATA_SECTORS, 64 * 2048);
     // Four reserved sectors before the volume.
     const { assert!(4 + volume_core::VOLUME_SECTORS_V5 <= MIN_DATA_SECTORS) };

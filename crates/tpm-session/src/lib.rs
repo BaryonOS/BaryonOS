@@ -436,8 +436,8 @@ fn nv_name(area: &NvPublicArea) -> Name {
 }
 
 /// ECDH with the EK and KDFe with SHA-384, the nameAlg of the EK (Part 1, "KDFe for ECDH"): the salt, and the
-/// ephemeral public point to send. `None`: `secret` is no scalar of the curve, or
-/// the EK is no point of it. Takes `secret`, which is for one session. The strength of the session is that of `secret`.
+/// ephemeral public point to send. [`Error::Curve`]: `secret` is no scalar of the curve, or
+/// the EK is no point of it. [`Error::OtherKey`]: the EK is not the enrolled one. Takes `secret`, which is for one session. The strength of the session is that of `secret`.
 #[allow(clippy::type_complexity)]
 pub fn salt<E>(
     secret: Zeroizing<[u8; EK_COORDINATE]>,

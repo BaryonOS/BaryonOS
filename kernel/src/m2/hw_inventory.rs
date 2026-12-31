@@ -3,17 +3,23 @@
 //! Reports CPUID, the loader's `SecureBoot` observation, the ACPI DMAR
 //! discovery result, what the firmware says about the TPM, and the identity dwords of every segment-0 PCI function
 //! as `HWINV:` markers. Nothing is written to any device, except pixels to the
-//! picture that the firmware already shows (`crate::screen`): no other BAR is mapped,
-//! no command register or bus master is enabled and no driver starts. The profile
+//! picture that the firmware already shows (`crate::screen`). Of the Intel IOMMUs it reads
+//! four registers that say what they can do. No BAR beside the picture is mapped, no command register or bus master is enabled and no driver starts. The profile
 //! ends in a CLI/HLT loop instead of QEMU's isa-debug-exit port, which is
 //! undefined on physical PCs. A DMAR table is never evidence of containment.
+use super::{
+    paging::{Paging, IOMMU_MMIO},
+    FRAME_COUNT,
+};
 use crate::serial::{self, Line};
 use boot_protocol::{
     acpi::{Availability, Discovery, TpmTable},
+    dmar::{Abilities, Unfit},
     firmware::{self, SecureBoot, FACTS_OFFSET, FACTS_SIZE},
     BootInfo,
 };
 use core::{arch::asm, ptr};
+use kernel_core::{Frames, PAGE};
 use pci_core::{inventory, InventoryFunction, Mechanism1};
 
 // Every profile that runs a process, so every product kernel, has milestone-m3.
@@ -23,7 +29,12 @@ compile_error!("native-hw-inventory is a kernel of its own, never part of a prod
 /// Upper bound shared with `tools/hw_evidence.py` (inventory.pci <= 1024).
 const MAX_FUNCTIONS: u32 = 1024;
 
-pub(super) fn run(info: &BootInfo, discovery: &Discovery) -> ! {
+pub(super) fn run(
+    info: &BootInfo,
+    discovery: &Discovery,
+    frames: &mut Frames<FRAME_COUNT>,
+    paging: &mut Paging,
+) -> ! {
     serial::write(b"HWINV:BEGIN\n");
     if cfg!(feature = "test-hwinv-fail") {
         halt(b"HWINV:FAIL:FIXTURE\n");
@@ -81,6 +92,12 @@ pub(super) fn run(info: &BootInfo, discovery: &Discovery) -> ! {
         }
     }
     .push(b"\n");
+    serial::write(line.as_bytes());
+
+    let mut line = Line::new();
+    line.push(b"HWINV:ACPI:INTERRUPTS=")
+        .push(interrupts(discovery, frames, paging))
+        .push(b"\n");
     serial::write(line.as_bytes());
 
     // SAFETY: CPL0 on the single BSP with IF clear; this profile starts no AP,
@@ -145,6 +162,54 @@ fn dmar(discovery: &Discovery) -> Option<(bool, u8)> {
             Some((true, discovery.dmar_count))
         }
         _ => None,
+    }
+}
+
+/// Whether the kernel could refuse the interrupts of every device, or the first reason why not
+/// (#1857). The product asks the same of the one unit that it uses. Nothing is turned on.
+fn interrupts(
+    discovery: &Discovery,
+    frames: &mut Frames<FRAME_COUNT>,
+    paging: &mut Paging,
+) -> &'static [u8] {
+    let units = &discovery.dmar[..usize::from(discovery.dmar_count)];
+    if units.is_empty() {
+        return b"NO_UNIT";
+    }
+    if !discovery.dmar_structures.placed {
+        return b"UNUSABLE";
+    }
+    for (index, unit) in units.iter().enumerate() {
+        let window = IOMMU_MMIO + index as u64 * PAGE;
+        if paging
+            .map_native_device(frames, window, unit.register_base)
+            .is_err()
+        {
+            return b"UNUSABLE";
+        }
+        // SAFETY: `place_units` found nothing else at these registers. The page is mapped
+        // UC/NX for the supervisor, the aligned offsets lie in it, and reading them changes
+        // nothing in the unit.
+        let (version, status, cap, ecap) = unsafe {
+            (
+                ptr::read_volatile(window as *const u32),
+                ptr::read_volatile((window + 0x1c) as *const u32),
+                ptr::read_volatile((window + 8) as *const u64),
+                ptr::read_volatile((window + 16) as *const u64),
+            )
+        };
+        match Abilities::new(version, cap, ecap, status, unit.register_bytes) {
+            Ok(found) if found.remaps_interrupts => {}
+            Ok(_) => return b"HARDWARE",
+            Err(Unfit::InUse) => return b"IN_USE",
+            Err(Unfit::Hardware) => return b"UNUSABLE",
+        }
+    }
+    // As in the product, only a unit that could do it makes the word of the firmware matter.
+    if discovery.dmar_structures.interrupts {
+        b"CLOSABLE"
+    } else {
+        b"FIRMWARE"
     }
 }
 
