@@ -1320,6 +1320,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     fn unload(&mut self) {
         self.loaded = None;
         self.copied = None;
+        self.conflict = false;
         self.buffers.draft.fill(0);
         self.buffers.original.fill(0);
     }
@@ -1470,8 +1471,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         // Only an explicit discard gives up a draft restored to its old contents.
         self.sent = None;
         if loaded.created {
-            self.loaded = None;
-            self.copied = None;
+            self.unload();
             return Ok(());
         }
         self.buffers.draft.copy_from_slice(self.buffers.original);
