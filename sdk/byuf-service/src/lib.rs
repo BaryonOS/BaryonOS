@@ -223,7 +223,11 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     /// The key or volume session ended. Every request fails until the process
     /// builds a new instance on new sessions.
     pub fn is_spent(&self) -> bool {
-        self.locked || self.doc.is_closed() || self.doc.is_uncertain()
+        self.keys_ended() || self.doc.is_closed() || self.doc.is_uncertain()
+    }
+
+    fn keys_ended(&self) -> bool {
+        self.locked || self.broker.is_closed()
     }
 
     /// Answer one message. `None` drops a message from any other sender, and an
@@ -278,7 +282,8 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         if h.op == op::LOCK {
             return self.lock().map(|()| (Header::default(), 0));
         }
-        if self.locked {
+        if self.keys_ended() {
+            self.end();
             return Err(Status::Locked);
         }
         let mut reply = Header::default();
