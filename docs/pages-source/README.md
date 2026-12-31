@@ -67,6 +67,7 @@ The rules are:
 - `assets/language.js` offers a visitor one suggestion when the browser prefers another language in which the page exists. It never redirects. It stores only `language-suggestion` in the browser. Without scripts the menu keeps working.
 - No page or language carries a machine translation label. The text `translation.method` in the language menu explains the method (project owner decision of 22 December 2026).
 - The generator stops on an invalid file, status, placeholder or length. Stale, missing and obsolete translations only produce a line that starts with `notice:`.
+- Write `{score}` for the roadmap score in a page fragment; it is not filled in elsewhere. The generator takes the number from `docs/progress.json`, and the site test refuses a typed score out of 100. A change of the score needs `python3 -B docs/pages-source/build_docs.py` in the same pull request.
 
 Search runs in the browser. Each search page loads only its own language index. The generator includes the route when all page bodies and required search messages are available. If a translation is withdrawn, remove any obsolete generated search page and index reported by `--check` together. The former address `/docs/contribute/` links to the local `/contribute/` page and names it as canonical when the destination and its navigation label and description are available.
 

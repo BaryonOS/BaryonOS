@@ -485,6 +485,8 @@ class DependabotContractTests(unittest.TestCase):
                 directory = Path(manifest).parent.as_posix()
                 expected.add("/" if directory == "." else "/" + directory)
         self.assertTrue(expected)
+        # Its README: this host helper keeps one old decoder version to reproduce a counterexample.
+        expected.remove("/services/image-codec/diagnostics")
         configured = []
         for update in self.config["updates"]:
             if update["package-ecosystem"] == "cargo":
@@ -738,6 +740,11 @@ tar() { echo extracted; exit 99; }
         self.assert_coverage_report_retained("Rust", 4 * 1024 * 1024 + 1, 6 * 1024 * 1024)
         # The report leaves the step without indentation and without the methods, whose lines are
         # also in their class. Every line of a class stays (#1837).
+        python, = (step["run"] for step in self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
+                   if "coverage xml" in step.get("run", ""))
+        self.assertEqual([line for line in python.splitlines() if not line.startswith("#")], [
+            "coverage combine", "coverage xml",
+            "sed -i 's/^[[:space:]]*//' build/coverage-raw/python/cobertura.xml"])
         report = "build/coverage-raw/rust-cobertura.xml"
         run, = (step["run"] for step in self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
                 if f"--output-path {report}" in step.get("run", ""))
@@ -2613,6 +2620,110 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         forgotten = [path.name for path in sorted((ROOT / "tests").glob("test*.py"))
                      if not any(fnmatch.fnmatchcase(path.stem, pattern) for pattern in patterns)]
         self.assertEqual(forgotten, [])
+
+    @staticmethod
+    def forgotten_rust_tests(scripts, listed):
+        """Rust tests under ROOT that no command in scripts (path, step text) or listed manifest runs."""
+        crates = {path.parent: tomllib.loads(path.read_text(encoding="utf-8"))
+                  for top in ("boot", "crates", "drivers", "experiments", "kernel", "sdk", "services", "ui", "userspace")
+                  for path in (ROOT / top).rglob("Cargo.toml") if not re.search(r"vendor|/target/|/archive/", path.as_posix())}
+        crates[ROOT] = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
+        names = {data["package"]["name"]: crate for crate, data in crates.items() if "package" in data}
+        runs = [(ROOT / path, "", features) for path, features in listed]
+        for text in scripts:
+            text = re.sub(r"(?m)^\s*#.*$", "", text).replace("\\\n", " ")
+            for line in text.splitlines():
+                command = re.search(r"\bcargo \S+ (?:test|llvm-cov nextest) .*", line)
+                if not command:
+                    continue
+                line = command[0]
+                features = set(re.split(r"[ ,]", " ".join(re.findall(r"--features[ =](\S+)", line))))
+                packages = re.findall(r"-p (\S+)", line)
+                manifest = re.search(r'--manifest-path "?([^\s"]+)', line)
+                if packages:
+                    crate_dirs = [names[name] for name in packages if name in names]
+                else:
+                    # A manifest in a variable: the words of its loop, or its assignment.
+                    paths = [manifest[1]] if manifest else ["Cargo.toml"]
+                    values = {}
+                    for variable, words in re.findall(r"for (\w+) in (.*?)(?:;|\n)\s*do\b", text) + re.findall(r'(\w+)="([^"\s]+)"', text):
+                        values.setdefault(variable, []).extend(words.split())
+                    for variable, words in values.items():
+                        paths = [path.replace(f"${variable}", word) for path in paths for word in words]
+                    crate_dirs = [(ROOT / path).parent for path in dict.fromkeys(paths) if "$" not in path]
+                for crate in crate_dirs:
+                    data = crates.get(crate, {})
+                    members = [crate] if "package" in data else [crate / name for name in data.get("workspace", {}).get("members", [])]
+                    runs += [(member, line, features) for member in members]
+        ran = {crate for crate, _, _ in runs}
+        forgotten = []
+        for crate, data in crates.items():
+            if "package" not in data:
+                continue
+            sources = [path for path in crate.rglob("*.rs") if "vendor" not in path.as_posix()
+                       and next(parent for parent in path.parents if parent in crates) == crate]
+            texts = {path: path.read_text(encoding="utf-8") for path in sources}
+            if crate not in ran and any(re.search(r"(?m)^\s*#\[test\]", text) for text in texts.values()):
+                forgotten.append(crate.relative_to(ROOT).as_posix())
+                continue
+            table = data.get("features", {})
+            # Cargo skips a target without its required features, and says nothing.
+            required = {crate / target.get("path", f"tests/{target['name']}.rs"): target.get("required-features", [])
+                        for target in data.get("test", [])}
+
+            def enabled(features):
+                found, queue = set(), ["default", *(name.split("/")[-1] for name in features)]
+                while queue:
+                    if (name := queue.pop()) not in found:
+                        found.add(name)
+                        queue += table.get(name, [])
+                return found
+            for path, text in texts.items():
+                gate = re.search(r"(?m)^#!\[cfg\((.*)\)\]$", text)
+                needed = {*required.get(path, []), *(re.findall(r'feature = "([^"]+)"', gate[1]) if gate else [])}
+                if needed and not any(needed <= enabled(features) for owner, _, features in runs if owner == crate):
+                    forgotten.append(path.relative_to(ROOT).as_posix())
+                if re.search(r"(?m)^\s*#\[ignore", text) and not any(
+                        owner == crate and re.search(r"--(?:include-)?ignored", line)
+                        and (f"--test {path.stem} " in line or "--test " not in line) for owner, line, _ in runs):
+                    forgotten.append(path.relative_to(ROOT).as_posix())
+        return sorted(forgotten)
+
+    # What no workflow runs, with the reason. Remove a line when its test gets a place.
+    UNRUN_RUST_TESTS = {
+        "crates/capability-core/src/lib.rs": "ignored cost measurement",
+        "drivers/acpi-power/src/lib.rs": "needs firmware snapshots that are made by hand",
+        "kernel": "test = false; each file with tests is compiled into a host test by its path",
+        "sdk/examples/materiaal/tests/elf.rs": "needs the program that verify.py builds",
+        "sdk/examples/window-session/tests/dock_launcher.rs": "ignored benchmark",
+        "sdk/settings-core/tests/zones.rs": "needs a release of the time zone database; see tools/gen_time_zones.py",
+        "ui/graphics/tests/blur.rs": "ignored benchmark",
+    }
+
+    def test_every_rust_test_runs(self):
+        """A crate, a test file behind a feature or an ignored test that no workflow runs goes stale unseen."""
+        scripts = []
+        for path in (ROOT / ".github/workflows").glob("*.yml"):
+            for job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].values():
+                matrix = job.get("strategy", {}).get("matrix", {})
+                crates = matrix.get("crate", []) if isinstance(matrix, dict) else []
+                for step in job.get("steps", []):
+                    text = step.get("run", "")
+                    scripts += [text.replace("${{ matrix.crate }}", crate) for crate in crates] or [text]
+        catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
+        listed = [(Path(manifest).parent, set(re.split(r"[ ,]", variant["matrix"].get("features", ""))))
+                  for workflow in catalogue["workflow"] for job in workflow.get("job", []) if job["id"] == "component-quality"
+                  for variant in job["variant"] for manifest in variant["matrix"]["manifest"].split()]
+        self.assertGreater(len(listed), 20)
+        self.assertEqual(self.forgotten_rust_tests(scripts, listed), sorted(self.UNRUN_RUST_TESTS),
+                         "run the test in a workflow, or give the reason in UNRUN_RUST_TESTS")
+        # Each kind of omission is seen.
+        for removed, expected in (("sdk/Cargo.toml", "sdk/settings-core"), ("text-scale", "ui/graphics/tests/text_size.rs"),
+                                  ("test-policy-envelope-probe", "crates/update-core/tests/key_policy.rs"),
+                                  ("baryon-os-ahci --test qemu", "drivers/ahci/tests/qemu.rs")):
+            with self.subTest(removed=removed):
+                self.assertIn(expected, self.forgotten_rust_tests(
+                    [text.replace(removed, "removed") for text in scripts], listed))
 
     def test_host_python_lane_contract_rejects_weakened_steps(self):
         """The lane pin fails for a dropped command, a backgrounded tools/tests run, a bare wait, a
@@ -4583,7 +4694,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             ("scene-host.txt", scene, []),
             ("scene-host-assist.txt", scene, ["--features", "assist-link"]),
             ("scene-host-sign-in.txt", scene, ["--lib", "--features", "sign-in,project-keys"]),
-            ("graphics-host-atlas.txt", "ui/graphics/Cargo.toml", ["--lib", "--features", "inter-atlas,compact-atlas"]),
+            ("graphics-host-atlas.txt", "ui/graphics/Cargo.toml", ["--lib", "--test", "text_size", "--features", "inter-atlas,text-scale,compact-atlas"]),
             ("ui-host-atlas.txt", "ui/native/Cargo.toml", ["--test", "library_contract", "--features", "inter-atlas"]),
             ("graphics-host.txt", "ui/graphics/Cargo.toml", []),
             ("$crate-host.txt", "sdk/examples/$crate/Cargo.toml", []),

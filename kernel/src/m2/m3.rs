@@ -2868,6 +2868,8 @@ fn event(source: *const u64) -> *const u64 {
         let supervisor_call = supervisor_call || number == 0x93;
         #[cfg(feature = "native-auth-tpm")]
         let supervisor_call = supervisor_call || number == 0x94;
+        #[cfg(feature = "native-sign-in")]
+        let supervisor_call = supervisor_call || number == 0x95;
         #[cfg(not(any(feature = "native-supervisor", feature = "native-keyring")))]
         #[allow(unused_variables)]
         let supervisor_call = false;
@@ -2983,6 +2985,12 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(feature = "native-auth-tpm")]
         if number == 0x94 {
             let code = tpm_fixture::auth::call(state, current, args);
+            state.processes[current].context[14] = code as u64;
+            state.processes[current].context[12] = 0;
+        }
+        #[cfg(feature = "native-sign-in")]
+        if number == 0x95 {
+            let code = m5::recovery_request::call(state, current, args);
             state.processes[current].context[14] = code as u64;
             state.processes[current].context[12] = 0;
         }

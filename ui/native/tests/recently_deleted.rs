@@ -689,6 +689,25 @@ fn a_compact_resize_keeps_the_selected_deleted_row_visible() {
 }
 
 #[test]
+fn larger_text_keeps_the_selected_deleted_row_visible() {
+    run(|| {
+        use nieuw_os_materiaal::{Scale, Viewport};
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        ui.resize(Viewport::new(640, 480, Scale::Percent100, 1).unwrap())
+            .unwrap();
+        select_second_deleted_row_by_click(&mut ui, &mut input);
+        assert_eq!(ui.view().workspace.deleted_scroll(), 0);
+        // The row is the target of the button, also when the button has the focus.
+        input.press(&mut ui, PhysicalKey::Tab);
+        assert_ne!(ui.view().focus, Focus::DeletedItem(1));
+        ui.system_look(false, false, 200).unwrap();
+        assert_eq!(ui.view().workspace.deleted_scroll(), 1);
+    });
+}
+
+#[test]
 fn closing_during_purge_forgets_the_target_and_cancels_confirmation() {
     run(|| {
         let host = seeded();

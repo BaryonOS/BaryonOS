@@ -618,7 +618,7 @@
     },
     "src/filter/dct.rs": {
      "upstream_sha256": "ee73af617169ca2ca22b5a07f63fcd17642b97c140c0fb89f8857f4acaa08002",
-     "local_sha256": "ebe34318bd0a1d173df7ed4a13a7113af655a49e5174052915e71b83dbf7e388"
+     "local_sha256": "964982b29161631af0596e86a3e34c80dd5789ad175f406c45d2214c9174c322"
     },
     "src/filter/jbig2.rs": {
      "upstream_sha256": "15af2eebd1b174d14058d11d620b01f1d6c51bef195c1340702b603f835b41cd",
@@ -751,5 +751,5 @@
    }
   }
  },
- "fork_patch_sha256": "05549c9c25b8d5bd68c70289b1a3877e608a8a3f229a453e646e657748990a3f"
+ "fork_patch_sha256": "050838d74d650214024a1c235c87b2959e9509a60d83b31b02b76207ceb31d5b"
 }

@@ -3,7 +3,7 @@
 //!
 //! The startup words are those of `kernel/src/m2/m3/window_sign_in.rs`.
 use crate::support;
-use auth_core::protector::{Fault, Op, Tpm};
+use auth_core::protector::{self, Fault, Op, Tpm};
 use auth_core::wire::{self, Cause};
 use keyring_core::o2::records::Branch;
 use keyring_core::{Status, SECOND_ENTROPY};
@@ -81,7 +81,7 @@ words! {
 const HZ: u64 = 100;
 /// How long another program may keep the source of random bytes busy, in ticks: two
 /// requests of the longest kind. The kernel bounds the request itself.
-const ENTROPY_BUSY: u64 = 400;
+const ENTROPY_BUSY: u64 = 1_024;
 
 fn handle(at: u64) -> Option<Handle> {
     Handle::from_raw(support::word(at)).ok()
@@ -211,7 +211,11 @@ impl Queue for StoreLink {
     }
 }
 
-pub struct Kernel;
+#[derive(Default)]
+pub struct Kernel {
+    /// The TPM gave the kernel the kind of this start.
+    start_read: bool,
+}
 impl Kernel {
     fn source() -> Result<EntropySource, Status> {
         let source = handle(ENTROPY).map(EntropySource::from_handle);
@@ -260,6 +264,16 @@ impl Machine for Kernel {
     fn recovery(&mut self) -> bool {
         support::word(BRANCH) == 4
     }
+    fn ask_recovery(&mut self) -> Option<bool> {
+        // Before a first password nothing else asks the TPM, and the kernel refuses while it
+        // does not know from the TPM that this start is an ordinary one.
+        self.start_read = self.start_read || protector::answers(&mut O2);
+        match native::ask_recovery() {
+            Ok(()) => Some(true),
+            Err(error) if error.is_again() => None,
+            Err(_) => Some(false),
+        }
+    }
 }
 
 pub struct O2;
@@ -306,7 +320,7 @@ fn service() -> &'static mut Service {
         Store::new(StoreLink, support::word(STORE_LINK)),
         ScreenLink,
         InitLink,
-        Kernel,
+        Kernel::default(),
     ))
 }
 

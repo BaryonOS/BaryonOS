@@ -2440,7 +2440,7 @@ fn files_preview_belongs_only_to_the_opened_revision() {
             view: nieuw_os_materiaal::controller::View<'_>,
             line: u32,
         ) -> [u32; TILE_PIXELS] {
-            let scale = view.viewport.scale().factor();
+            let scale = view.viewport.scale().display();
             let frame = Frame::new(view);
             let layout = frame.layout();
             let mut pixels = [0; TILE_PIXELS];
@@ -2458,7 +2458,7 @@ fn files_preview_belongs_only_to_the_opened_revision() {
             view: nieuw_os_materiaal::controller::View<'_>,
             row: usize,
         ) -> [u32; TILE_PIXELS] {
-            let scale = view.viewport.scale().factor();
+            let scale = view.viewport.scale().display();
             let frame = Frame::new(view);
             let bounds = frame.layout().object(row);
             let mut pixels = [0; TILE_PIXELS];

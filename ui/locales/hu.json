@@ -3738,6 +3738,16 @@
    "source": "7724897a",
    "status": "ai-verified"
   },
+  "ins_c7_do": {
+   "text": "Keressen a számítógép beállításaiban (firmware) másik biztonsági chipet, például PTT-t vagy fTPM-et. Ha nincs ilyen, a Baryon OS nem tud működni ezen a számítógépen.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "A biztonsági chip túl régi. Nem tudja létrehozni azt a kulcstípust, amelyre a Baryon OS-nek szüksége van (P-384).",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
   "ins_d1_do": {
    "text": "Ellenőrizze, hogy a lemez csatlakoztatva van-e. Kapcsolja ki a számítógépet, mielőtt felnyitja. Lehet, hogy a Baryon OS még nem támogatja ezt a lemezt.",
    "source": "1e93da05",

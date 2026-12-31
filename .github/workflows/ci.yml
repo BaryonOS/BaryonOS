@@ -354,10 +354,14 @@ jobs:
               test_virtio_read_pair_admission.py test_window_session_build_flags.py; do
             coverage run --parallel-mode -m unittest discover -s tests -p "$pattern"
           done
+          # The unit tests of the kernel's framebuffer mapping, compiled for the host.
+          python3 -B tools/test_graphics_helpers.py
       - name: Combine Python coverage and emit cobertura
         run: |
           coverage combine
           coverage xml
+          # Indentation is a sixth of the report; every line and count stays, as in the Rust report.
+          sed -i 's/^[[:space:]]*//' build/coverage-raw/python/cobertura.xml
       - name: S09 R3 destination oracle cross-check (fail closed)
         # Both directions of the Rust core / Python oracle differential (S09-DESTINATION-SERVICE.md 8.2 R5).
         # Without these variables the cross-check tests are skipped, so every direction asserts a corpus floor and no skip.

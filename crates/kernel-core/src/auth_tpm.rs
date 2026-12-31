@@ -8,7 +8,7 @@
 //! belongs to one AUTH instance in one lock epoch. From its deadline on its
 //! result is `Unavailable`, which AUTH still has to collect before it can
 //! submit again. If it still runs then, it first removes its objects from the
-//! TPM, which takes a few ticks more.
+//! TPM: some ticks, or up to about 2 s for each command of a slow TPM.
 use crate::auth_signal::Holder;
 
 /// 10 s at 100 Hz, from the submit to the collected reply.
@@ -83,10 +83,15 @@ pub const fn enrols(number: u64) -> bool {
     matches!(number, 2 | 3 | 4 | 7)
 }
 
-/// The one of them that a recovery start has too: it seals the same `U` under a new
-/// password. The others make or remove a key or an index.
+/// All that a recovery environment has: reading the PCRs and an epoch counter, sealing the
+/// same `U` under a new password, and renewing the approvals and the mark. An ordinary
+/// `Mark` would sign there what no start has proved.
+pub const fn in_recovery(number: u64) -> bool {
+    matches!(number, 1 | 6 | 7) || renews(number)
+}
+/// Only a recovery environment has these: renewing, and checking the result.
 const fn renews(number: u64) -> bool {
-    number == 7
+    matches!(number, 11 | 12)
 }
 
 pub struct AuthTpm {
@@ -120,6 +125,11 @@ impl AuthTpm {
     /// AUTH goes out before the kernel has read it.
     pub fn start_unknown(&self) -> bool {
         self.fits.is_none()
+    }
+
+    /// The TPM said that this start is of the kind that this kernel is for.
+    pub fn start_fits(&self) -> bool {
+        self.fits == Some(true)
     }
 
     /// What PCR 13 says of this start, read by the kernel. Only a recovery environment in a
@@ -158,8 +168,12 @@ impl AuthTpm {
             return Err(Denied::Invalid);
         };
         let lengths = lengths.ok_or(Denied::Invalid)?;
-        let refused = self.recovery && !renews(number);
-        if enrols(number) && (self.enroller != Some(holder.pid) || refused) {
+        let offered = if self.recovery {
+            in_recovery(number)
+        } else {
+            !renews(number)
+        };
+        if !offered || enrols(number) && self.enroller != Some(holder.pid) {
             return Err(Denied::Access);
         }
         let runs = matches!(self.stage(), Some(Stage::Queued | Stage::Running));
@@ -536,27 +550,32 @@ mod tests {
         assert_eq!(m.call(NEXT, seal, 0), Denied::Access as i64);
 
         assert_eq!(
-            (1..=10).filter(|n| enrols(*n)).collect::<Vec<_>>(),
+            (1..=12).filter(|n| enrols(*n)).collect::<Vec<_>>(),
             [2, 3, 4, 7]
         );
     }
 
     #[test]
-    fn a_recovery_environment_makes_no_account() {
+    fn a_recovery_environment_makes_no_account_and_only_it_renews() {
         let mut m = Machine::new(true);
-        m.tpm = AuthTpm::new(true);
-        m.tpm.launched(AUTH.pid, true);
         let lengths = Some(Lengths {
             request: 0,
             reply: 0,
         });
         let holder = m.signal.held_by(AUTH);
-        for number in 1..=10 {
-            let args = [number, 4096, 0, 0, 0, 0];
-            let made = matches!(number, 2..=4);
-            let expected = if made { Denied::Access as i64 } else { 0 };
-            assert_eq!(m.tpm.call(holder, args, lengths, 0, |_| Ok(())), expected);
-            m.tpm.operation = None;
+        for recovery in [true, false] {
+            m.tpm = AuthTpm::new(recovery);
+            m.tpm.launched(AUTH.pid, true);
+            for number in 1..=12 {
+                let args = [number, 4096, 0, 0, 0, 0];
+                let offered = match recovery {
+                    true => [1, 6, 7, 11, 12].contains(&number),
+                    false => number < 11,
+                };
+                let expected = if offered { 0 } else { Denied::Access as i64 };
+                assert_eq!(m.tpm.call(holder, args, lengths, 0, |_| Ok(())), expected);
+                m.tpm.operation = None;
+            }
         }
     }
 
@@ -567,15 +586,21 @@ mod tests {
             let mut m = Machine::new(false);
             m.tpm = AuthTpm::new(kernel);
             assert!(m.tpm.start_unknown());
-            assert_eq!(m.submit(0), 0, "asked before the first command goes out");
+            let read = |m: &mut Machine, now| m.call(AUTH, [PCRS, 4096, 0, 0, 0, 0], now);
+            assert_eq!(
+                read(&mut m, 0),
+                0,
+                "asked before the first command goes out"
+            );
             m.tpm.begin();
             assert_eq!(m.tpm.start_known(start), kernel == start);
             assert!(!m.tpm.start_unknown());
             if kernel != start {
                 m.tpm.finish(Outcome::Unavailable);
-                assert_eq!(m.collect(AUTH, 1), Denied::Access as i64);
+                let collect = [PCRS, 4096, 64, 0, 1, 0];
+                assert_eq!(m.call(AUTH, collect, 1), Denied::Access as i64);
                 let copies = m.copies.len();
-                assert_eq!(m.submit(2), Denied::Access as i64);
+                assert_eq!(read(&mut m, 2), Denied::Access as i64);
                 assert_eq!(m.copies.len(), copies, "nothing of the request is read");
             }
             // A later reading does not change it.

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "f470f966a576085cf37dc1a70b9a7d01067a85d0",
+  "branch": "claude/project-thread-6nsf4t",
+  "task": "Keep a known device fault after a lost one, and judge the registers of an IOMMU in the inventory as the product does",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Two small corrections to the refusal of device interrupts on Intel (#2360). A fault that the IOMMU names after a lost record now stays with its device, so a device that is new on an Intel unit is not admitted over it. The hardware inventory looks no further into the registers than the product, so it no longer calls a unit usable that the product refuses. Host tests and QEMU only. No criterion is accepted.",
+  "assessment_basis": "parent_commit"
+}

@@ -704,6 +704,12 @@ pub struct Command<'a> {
     pub(crate) raw: bool,
 }
 impl Command<'_> {
+    /// The TPM_CC in the header.
+    pub(crate) fn code(&self) -> u32 {
+        self.bytes[6..10]
+            .iter()
+            .fold(0, |code, byte| code << 8 | u32::from(*byte))
+    }
     /// Hand the answer over unchanged, for a holder of a session key.
     pub(crate) fn keep_raw(self) -> Self {
         Self { raw: true, ..self }
@@ -2438,8 +2444,8 @@ const fn keyed_handles(code: u32) -> Option<usize> {
     match code {
         // GetCapability, PCR_Read.
         0x17a | 0x17e => Some(0),
-        // CreatePrimary, Create, Sign, Unseal, NV_DefineSpace.
-        0x131 | 0x153 | 0x15d | 0x15e | 0x12a => Some(1),
+        // CreatePrimary, Create, Sign, Unseal, NV_DefineSpace, VerifySignature.
+        0x131 | 0x153 | 0x15d | 0x15e | 0x12a | 0x177 => Some(1),
         // PolicySecret, NV_Read, NV_UndefineSpace.
         0x151 | 0x14e | 0x122 => Some(2),
         _ => None,

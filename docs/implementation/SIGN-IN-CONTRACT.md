@@ -80,7 +80,8 @@ request, not as a commit.
    the other kernels do. The refused one gets `Access` from then on. Without an answer
    of the TPM nothing is sent for the service, and the next request reads again.
    The recovery environment has the screen, the input, the volume, the record store and
-   this service. It starts no network service and leaves the network card alone, it has
+   this service. Of the TPM operations it has five: reading the PCRs and an epoch counter,
+   sealing, `Renew` and `Check` ([TPM2-CRB](../contracts/TPM2-CRB.md), O2 operations). It starts no network service and leaves the network card alone, it has
    no Key Service, and its kernel opens no session. It makes no key and no epoch index
    and removes none, so it makes no account. The screen and init are made for at least
    two apps: the kernel gives them two that never run an instruction, and ends those
@@ -112,8 +113,9 @@ request, not as a commit.
    nobody can sign in here, that this start did not change files, and Restart and Shut
    down. The value is for that page only. With another value, or none, the ordinary
    pages stay and the TPM refuses the password all the same: PCR 13 holds `P_RECOVERY`.
-   A recovery start for another reason, such as a cleared TPM, does not mean damage and
-   keeps the ordinary pages.
+   A recovery start for another reason, such as a cleared TPM, does not mean damage. The
+   recovery environment then shows the pages for a new password (below), and any other
+   recovery copy keeps the ordinary pages.
    The kernel does not give the value 3 yet, because the loader does not tell it this
    start. Until then such a start shows the accounts and refuses the password.
    The kernel can confirm a trial during a later sign-in: it ends the running operation of
@@ -510,9 +512,19 @@ The service opens a recovery record in one case: at first use it checks the reco
 it just made.
 
 **A new password in a recovery start.** The state machine of the service has this part
-(`Service::for_recovery`), and the recovery environment starts it. Nothing checks the
-recovery key there yet, so every key gets `DENIED`, and nothing carries out its `Renew`
-step yet (issue #1832). In that start:
+(`Service::for_recovery`), and the recovery environment starts it. The service checks the
+key and stores the new records (`auth_service.rs`). Every reply in such a start has the flag
+`RECOVERY_START` (16), and with it the screen asks for the recovery key by itself, then for the new
+password, and then for a restart; no other page opens and nobody signs in.
+`protector::renew` makes the records in which the
+new password opens the same account. The TPM loads the new sealed object and verifies the new
+approvals, and then one commit writes them on the other side. From then on the new records
+are the ones that count. The older side stays until the first sign-in with the new password
+in an ordinary start: that sign-in moves the epoch counter, so the TPM refuses the old password from then
+on, also with a restored copy of the old records, and the service deletes the older side.
+Before that sign-in a restored copy of the old records still opens with the old password. A
+person who forgets the new password before that uses the recovery key again: the new records
+are made from the older side then and replace the unused ones. In that start:
 
 1. `VERIFY` takes the recovery key only. A password, `ACTIVATE`, first use, `CONFIRM` and
    `EXTEND` are answered `INVALID`, so no session opens.
@@ -522,9 +534,10 @@ step yet (issue #1832). In that start:
    A check that the screen withdrew waits as long as a wrong key; it counts as a failure
    only when the key was wrong.
 3. A wrong key, an account that does not exist and a computer without an account get the
-   same answer: `DENIED` without a reason. The part that will check the key must keep this
-   true: it does the same work in each case, also without records, and reports each as a
-   wrong secret and not as a fault of the records.
+   same answer: `DENIED` without a reason. `protector::check_key` does the same work with the
+   key in each case, also without records, and reports each as a wrong secret and not as a
+   fault of the records. A disk that does not answer and records of a newer version are
+   reported as such, before the key is examined. So are records that are damaged.
 4. The right key gives a ticket for 600 seconds, the time to choose a password. `RENEW`
    uses it once: `ticket[32] | secret_len u16 | secret (8..=128)`. A wrong ticket ends the
    attempt and counts as a failure.
@@ -532,9 +545,35 @@ step yet (issue #1832). In that start:
    request except the first lock or cancel gets `BUSY`. `UNAVAILABLE`, with a reason where there
    is one, means that the old password still counts. So does `LOCKED`: a lock came first.
 6. A lock, a cancel, another screen or 600 seconds without a `RENEW` erases the opened
-   secret at once. A renewal that runs has no deadline here: the part that stores the
-   password must end it within a time of its own. A write that was already sent completes; the lock is answered after it,
+   secret at once. A renewal that runs has no deadline. When the disk does not answer
+   after the write, nobody knows which password counts, so the service says nothing until
+   the disk does; every request gets `BUSY`, and the page has to say that the computer waits
+   for its disk. A write that was already sent completes; the lock is answered after it,
    and that answer does not tell which password counts.
+
+**The request for a recovery start.** `RECOVER`, without a body, is only for an ordinary
+start in which nobody is signed in; otherwise the service answers `INVALID` without asking the
+kernel. It needs no secret, so it counts as no attempt and waits for none. The kernel refuses
+while it does not know from the TPM that the start is an ordinary one, so the service first reads
+the PCRs once. Then it calls `0x95 ASK_RECOVERY` once for each message:
+
+| Kernel | Reply | Meaning |
+| --- | --- | --- |
+| 0 | `GRANTED` | the disk holds the request, and said so after a flush and a new read |
+| -8 | `BUSY` | not known yet: the screen sends the same request again; a lock comes first |
+| other | `UNAVAILABLE` | nobody knows that the disk holds it; the request can be there all the same |
+
+The computer does not stop during a question. So the kernel takes no new one once init ended for a
+stop or a restart, and at most eight in one start of the computer; a question that runs may end.
+Computed from the time limits, not measured: on a very slow disk one question takes up to 100 seconds
+and all eight about 12 minutes. Meanwhile the desktop drops a stop after 5 seconds and says that the
+storage is busy.
+
+The screen offers it below the password of a chosen account, but not in the trial of an update,
+in the recovery copy or in a recovery start. It explains first, asks only after a second action
+of the person, and then restarts. It never says that the next start is a recovery start: the
+loader decides that. A recovery start that nobody wants, also after a lock while the request was on its way, ends with Restart, and the start after it
+is an ordinary one.
 
 **Rules for later changes of the records.** They keep room for several users,
 administrators and companies without a change of the format now.
