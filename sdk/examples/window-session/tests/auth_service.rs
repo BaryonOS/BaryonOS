@@ -410,18 +410,17 @@ impl Tpm for Model {
                     return Err(Fault::Unavailable);
                 }
                 let generation = u32::from_le_bytes(request[32..36].try_into().unwrap());
-                for (signature, pcr13) in reply.chunks_mut(64).zip(PHASES) {
+                for (signature, pcr13) in reply.chunks_mut(32).zip(PHASES) {
                     let policy = policy::approved(&[0; 32], &pcr13, &name, counter);
                     let signed = o2::a_hash(&policy, generation);
-                    signature[..32].copy_from_slice(&digest(&[auth, &signed]));
-                    signature[32..].fill(1);
+                    signature.copy_from_slice(&digest(&[auth, &signed]));
                 }
             }
             Op::Unseal => {
                 let sealed = request.len() - 1 - wrapped(SEALED_PUBLIC);
                 let private = &request[sealed + SEALED_PUBLIC + 2..][..MAX_PRIVATE];
                 let pak = &request[sealed - MAX_PRIVATE..][..32];
-                let bound = u64::from_le_bytes(request[160..168].try_into().unwrap());
+                let bound = u64::from_le_bytes(request[128..136].try_into().unwrap());
                 let (value, name) = self.epoch(number)?;
                 if let Some(fault) = self.lost {
                     return Err(fault);
@@ -1403,8 +1402,10 @@ fn only_an_empty_disk_leads_to_first_use() {
         Some((1, record))
     };
     let unusable = [
-        // A side of a newer release, a damaged header, no records, and half a set.
-        with(&|record| record[6] = 2),
+        // A side of a newer and of an older release, a damaged header, no records, and
+        // half a set.
+        with(&|record| record[6] = 3),
+        with(&|record| record[6] = 1),
         with(&|record| record[0] ^= 1),
         with(&|record| record.clear()),
         with(&|record| record.truncate(record.len() / 2)),
@@ -2145,7 +2146,7 @@ fn no_order_of_events_opens_without_the_right_secret_or_loses_the_account() {
             assert!(world.writes <= 1 && world.opened.len() <= right);
             if world.writes == 1 && account == 0 {
                 let record = &world.disk[0].as_ref().unwrap().1;
-                // `O2SIDE`, then `O2STATE02` and the account number.
+                // `O2SIDE`, then `O2STATE03` and the account number.
                 account = u64::from_le_bytes(record[25..33].try_into().unwrap());
             }
             assert!(world.opened.iter().all(|(opened, _)| *opened == account));

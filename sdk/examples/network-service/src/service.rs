@@ -6,14 +6,15 @@
 #[path = "../../system/src/support.rs"]
 mod support;
 use core::ptr;
-use keyring_core::{Drbg, Status, SECOND_ENTROPY};
+use keyring_core::{Drbg, HealthFailure, Later, Status, SECOND_ENTROPY};
 use nieuw_os_net_stack::{Config, LinkConfig, SocketStorage};
 use nieuw_os_network_service::{
     wire, Buffers, Configuration, Destination, DhcpConfiguration, DnsCache, DnsDriveError, Fault,
     ProbeTiming, RandomSource, Service,
 };
 use nieuw_os_sdk_runtime::{
-    native, EntropySource, Handle, NetworkSource, Outgoing, ReceiveEndpoint, SendEndpoint,
+    clock::MONOTONIC_HZ, native, EntropySource, Handle, NetworkSource, Outgoing, ReceiveEndpoint,
+    SendEndpoint,
 };
 const MAGIC: u64 = u64::from_le_bytes(*b"NETSVC01");
 const CONTROL: u64 = u64::from_le_bytes(*b"NETCTL01");
@@ -81,13 +82,33 @@ enum Numbers<'a> {
     Seeded(&'a mut Drbg),
 }
 struct Seed(EntropySource);
+impl Seed {
+    fn failed(&self, error: nieuw_os_sdk_runtime::Error) -> Status {
+        if native::seed_late(self.0, error) {
+            Status::NotReady
+        } else {
+            Status::Entropy
+        }
+    }
+}
 impl keyring_core::EntropySource for Seed {
     fn read(&mut self, out: &mut [u8]) -> Result<(), Status> {
-        native::seed_first(self.0, out, BUSY_TICKS).map_err(|_| Status::Entropy)
+        native::seed_first(self.0, out, BUSY_TICKS).map_err(|error| self.failed(error))
     }
     fn second(&mut self, out: &mut [u8; SECOND_ENTROPY]) -> Result<bool, Status> {
-        native::seed_second(self.0, out, BUSY_TICKS).map_err(|_| Status::Entropy)
+        native::seed_second(self.0, out, BUSY_TICKS).map_err(|error| self.failed(error))
     }
+}
+/// The generator of the product. A TPM that is slow after the start only delays the network;
+/// the kernel counts each end of this process, so the new attempts are made here.
+fn generator(entropy: EntropySource, drbg: &mut Option<Drbg>) -> &mut Drbg {
+    let mut later = Later::NEW;
+    while let Err(reason) = keyring_core::seed(&mut Seed(entropy), drbg) {
+        let next = (reason == HealthFailure::Late).then(|| later.plan(now(), MONOTONIC_HZ));
+        let at = next.flatten().unwrap_or_else(|| fail(6));
+        native::ipc_wait_until(&[], at).unwrap_or_else(|_| fail(6));
+    }
+    drbg.as_mut().unwrap_or_else(|| fail(6))
 }
 /// The broker serves one request at a time. Another holder keeps it busy
 /// (EAGAIN) for at most its 128-tick TPM deadline plus the 64-tick completed
@@ -406,8 +427,7 @@ fn resident() -> ! {
         fail(4)
     }
     let mut drbg = None;
-    let _ = keyring_core::seed(&mut Seed(entropy), &mut drbg);
-    let drbg = drbg.as_mut().unwrap_or_else(|| fail(6));
+    let drbg = generator(entropy, &mut drbg);
     let mut random_seed = [0; 32];
     drbg.fill(&mut random_seed);
     let (mut rx, mut tx) = ([0; 1514], [0; 1514]);

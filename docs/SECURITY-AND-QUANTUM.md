@@ -99,7 +99,7 @@ These standards were published on 13 August 2024. NIST phrases the resistance as
 Recommended design policy:
 
 1. **No own cryptographic algorithms or self-devised hybrid combinations.** Reuse maintained, independently reviewed implementations that support the chosen standard version. An own OS does not need to use its own mathematics.
-2. **Create a crypto inventory.** Register algorithms, keys, certificates, protocols, trust anchors, retention periods and dependencies on firmware/TPM/cloud. Start before the first encrypted network protocol.
+2. **Create a crypto inventory.** [ADR-ECC-TRANSITION-20261231](decisions/ADR-ECC-TRANSITION-20261231.md) lists the public-key uses of 31 December 2026. Register algorithms, keys, certificates, protocols, trust anchors, retention periods and dependencies on firmware/TPM/cloud. Start before the first encrypted network protocol.
 3. **Design for crypto agility.** Give keys and metadata explicit algorithm and format versions, with a restricted list of permitted options. Never negotiate down insecurely to a weaker algorithm. Test revocation and migration.
 4. **Use PQC in a suitable, specified protocol.** “ML-KEM added” is not proof that authentication, channel binding, downgrade protection and key derivation are correct. Hybrid deployment can be useful, but requires an established protocol and independent review; do not glue algorithms together yourself.
 5. **Protect long-term confidential data early.** Recorded network traffic can be attacked later. Disk encryption therefore does not replace a future-proof transport protocol, and vice versa.

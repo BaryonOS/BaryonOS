@@ -741,6 +741,85 @@ fn a_computer_needs_both_sources_and_names_the_one_that_fails() {
     }
 }
 
+/// A computer whose TPM is slow or in use for the first `slow` requests.
+struct Slow {
+    slow: usize,
+    asked: usize,
+    good: Computer,
+}
+impl EntropySource for Slow {
+    fn read(&mut self, out: &mut [u8]) -> Result<(), Status> {
+        self.good.read(out)
+    }
+    fn second(&mut self, out: &mut [u8; keyring_core::SECOND_ENTROPY]) -> Result<bool, Status> {
+        self.asked += 1;
+        if self.asked <= self.slow {
+            // What it wrote so far must not count.
+            out.fill(0x5a);
+            return Err(Status::NotReady);
+        }
+        self.good.second(out)
+    }
+}
+
+#[test]
+fn a_late_source_gets_a_new_attempt_from_the_beginning_and_a_fault_does_not() {
+    use HealthFailure::{Late, Source};
+    let mut slow = Slow {
+        slow: 2,
+        asked: 0,
+        good: computer(mixed, other),
+    };
+    let mut service = Service::new();
+    for asked in 1..=2 {
+        assert_eq!(service.start(&mut slow), Err(Status::Entropy));
+        assert_eq!(
+            (service.state(), service.reason(), slow.asked),
+            (State::Blocked, Late, asked)
+        );
+        assert_eq!(service.generate(0, &mut slow), Err(Status::NotReady));
+    }
+    service.start(&mut slow).unwrap();
+    assert_eq!(
+        (service.state(), service.reason()),
+        (State::Ready, HealthFailure::None)
+    );
+    assert!(!service.is_late() && service.generate(0, &mut slow).is_ok());
+    // Only a late start can be repeated, and not after the last attempt.
+    assert_eq!(service.start(&mut slow), Err(Status::Invalid));
+    let mut service = Service::new();
+    slow.slow = usize::MAX;
+    assert_eq!(service.start(&mut slow), Err(Status::Entropy));
+    service.give_up();
+    assert_eq!(service.reason(), Source);
+    slow.slow = 0;
+    assert_eq!(service.start(&mut slow), Err(Status::Invalid));
+    let mut service = Service::new();
+    let mut stuck = computer(mixed, |_| Some(0));
+    assert_eq!(service.start(&mut stuck), Err(Status::Entropy));
+    assert_eq!(service.start(&mut slow), Err(Status::Invalid));
+    // The generator of a service without a pool: none, and then one like any other.
+    slow.slow = slow.asked + 1;
+    let mut drbg = None;
+    assert_eq!(keyring_core::seed(&mut slow, &mut drbg), Err(Late));
+    assert!(drbg.is_none());
+    keyring_core::seed(&mut slow, &mut drbg).unwrap();
+    assert!(drbg.is_some());
+}
+
+#[test]
+fn new_attempts_grow_apart_and_end() {
+    let mut later = keyring_core::Later::NEW;
+    let waits: Vec<u64> = core::iter::from_fn(|| later.plan(1000, 100))
+        .map(|at| at - 1000)
+        .collect();
+    assert_eq!(
+        waits,
+        [200, 400, 800, 1600, 3200, 6000, 6000, 6000, 6000, 6000]
+    );
+    assert_eq!((later.plan(9000, 100), later.at()), (None, 7000));
+}
+
 #[test]
 fn each_source_changes_the_seed_and_so_does_what_was_there() {
     let made = |first, second, times| {

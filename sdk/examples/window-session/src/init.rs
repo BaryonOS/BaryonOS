@@ -632,6 +632,8 @@ fn run() -> ! {
             if ready {
                 projects = Some(projects::Projects::start());
             }
+        } else if let Some(projects) = projects.as_mut().filter(|_| !stopping && !recovering) {
+            projects.poll(tick());
         }
         if !stopping && recovery.as_ref().map_or(running, Recovery::awaiting_ready) {
             match native::status(boot.process).unwrap_or_else(|_| fail(9)) {
