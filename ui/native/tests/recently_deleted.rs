@@ -727,12 +727,12 @@ fn up_and_down_move_the_choice_and_stop_at_the_ends() {
         ] {
             input.press(&mut ui, key);
             assert_eq!(ui.view().focus, Focus::DeletedItem(at));
-            // Letting the key go is not a second step.
+            // A key that is held goes on, and letting it go is no step.
             let none = KeyboardModifiers::default();
-            input
-                .key_with(&mut ui, key, KeyAction::Release, none)
-                .unwrap();
-            assert_eq!(ui.view().focus, Focus::DeletedItem(at));
+            for action in [KeyAction::Repeat, KeyAction::Release] {
+                input.key_with(&mut ui, key, action, none).unwrap();
+                assert_eq!(ui.view().focus, Focus::DeletedItem(at));
+            }
         }
     });
 }

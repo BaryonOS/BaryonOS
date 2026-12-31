@@ -3721,7 +3721,7 @@ impl Paint<'_> {
         let mut chosen = None;
         let mut style = ButtonStyle::Secondary;
         match c.focus {
-            Focus::FormInput => {
+            Focus::FormInput if c.enabled => {
                 return self.field(
                     r,
                     c.value.unwrap_or_default(),
@@ -5215,6 +5215,7 @@ impl Paint<'_> {
             y = y.saturating_add(pitch);
         }
     }
+    #[cfg(not(target_os = "none"))]
     fn title_color(&mut self, x: u32, y: u32, title: &str, color: u32) {
         self.ui_text(x, y, title, Size::Title, Weight::Semibold, color);
     }
