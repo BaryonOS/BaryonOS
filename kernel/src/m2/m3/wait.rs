@@ -201,7 +201,7 @@ fn register(
     let waiting = WaitSet::decode(pid, state.ticks, args[2], count, &wire)?;
     let result = waiting.evaluate(engine, pid, state.ticks)?;
     #[cfg(feature = "test-window-session-console")]
-    let result = open(state, slot, &waiting, result);
+    let result = open(engine, pid, slot, state.ticks, &waiting, result);
     if result.is_none() {
         state.processes[slot].wait = Some(waiting);
     }
@@ -212,14 +212,21 @@ fn register(
 /// something waits.
 #[cfg(not(test))]
 #[cfg(feature = "test-window-session-console")]
-fn open(state: &super::State, slot: usize, waiting: &WaitSet, mask: Option<u64>) -> Option<u64> {
+fn open(
+    engine: &Engine,
+    pid: u64,
+    slot: usize,
+    now: u64,
+    waiting: &WaitSet,
+    mask: Option<u64>,
+) -> Option<u64> {
     let mut mask = mask?;
     for (index, condition) in waiting.conditions[..waiting.count].iter().enumerate() {
-        if super::window_session::console::withheld(state, slot, condition.handle) {
+        if super::window_session::console::withheld(engine, pid, slot, condition.handle) {
             mask &= !(1 << index);
         }
     }
-    (mask != 0 || state.ticks >= waiting.deadline).then_some(mask)
+    (mask != 0 || now >= waiting.deadline).then_some(mask)
 }
 /// The console changed: what this process waits for may be over.
 #[cfg(not(test))]
@@ -247,7 +254,7 @@ pub(super) fn refresh(state: &mut super::State) {
         let pid = state.processes[slot].pid;
         let result = waiting.evaluate(engine, pid, state.ticks);
         #[cfg(feature = "test-window-session-console")]
-        let result = result.map(|mask| open(state, slot, &waiting, mask));
+        let result = result.map(|mask| open(engine, pid, slot, state.ticks, &waiting, mask));
         let (primary, secondary) = match result {
             Ok(None) => continue,
             Ok(Some(mask)) => {

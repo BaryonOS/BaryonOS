@@ -171,9 +171,9 @@ pub(in crate::m2::m3) fn may_draw(slot: usize) -> bool {
     side(slot).is_some_and(|side| place().console.may_draw(side))
 }
 /// A message through this handle belongs to a side that does not have the console now. An
-/// invalid handle is not withheld: the call itself refuses it.
-pub(in crate::m2::m3) fn withheld(s: &State, slot: usize, handle: u64) -> bool {
-    let Ok(object) = m4::engine().endpoint_key(s.processes[slot].pid, handle) else {
+/// invalid handle is not withheld: the call itself refuses it. Only reads.
+pub(in crate::m2::m3) fn withheld(engine: &Engine, pid: u64, slot: usize, handle: u64) -> bool {
+    let Ok(object) = engine.endpoint_key(pid, handle) else {
         return false;
     };
     let p = place();

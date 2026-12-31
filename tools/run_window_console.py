@@ -11,10 +11,11 @@ import subprocess
 import sys
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 
-from common import BUILD, ROOT, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
+from common import BUILD, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
 from run_fpu import load_json, private_path, publish_json
 from run_graphics import QmpPipe, ppm
 from run import SESSION_XHCI_SLOT, intel_iommu_args
@@ -376,8 +377,10 @@ def main() -> int:
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--jobs", type=int, default=1, help="cases at the same time")
     args = parser.parse_args()
-    reports = [run(case, args.bios_rom, args.vga_rom, args.timeout) for case in args.case or CASES]
+    with ThreadPoolExecutor(args.jobs) as pool:
+        reports = list(pool.map(lambda case: run(case, args.bios_rom, args.vga_rom, args.timeout), args.case or CASES))
     for report in reports:
         print(json.dumps({key: value for key, value in report.items() if key not in ("manifest", "command")}))
     return 0 if all(report["passed"] for report in reports) else 1

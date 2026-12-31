@@ -426,7 +426,12 @@ pub fn syscall(state: &mut State, slot: usize, number: u64, args: [u64; 6]) -> (
     // Before anything that depends on the queue, which would tell the rhythm of typing.
     #[cfg(feature = "test-window-session-console")]
     if matches!(number, 0x20 | 0x21)
-        && super::window_session::console::withheld(state, slot, args[0])
+        && super::window_session::console::withheld(
+            engine(),
+            state.processes[slot].pid,
+            slot,
+            args[0],
+        )
     {
         return (Error::Again.code(), 0);
     }
