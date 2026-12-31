@@ -41,6 +41,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.wanted = None;
         self.declined = false;
         self.unsaved = false;
+        // Not read yet: the page says what the desktop does until then.
+        self.settings.region.hide_documents = true;
         let layout = self.key_layout(true);
         let mut client = settings::Client::new(pid, epoch, timeout);
         self.service_now = now;
@@ -704,6 +706,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.timers,
                 settings::Region {
                     zone: self.settings.region.zone.next(),
+                    ..self.settings.region
+                },
+                "",
+            ),
+            SettingTarget::Documents => self.change_setting(
+                None,
+                self.settings.theme(),
+                self.motion(),
+                self.pointer,
+                self.settings.input,
+                self.settings.timers,
+                settings::Region {
+                    hide_documents: !self.settings.region.hide_documents,
                     ..self.settings.region
                 },
                 "",

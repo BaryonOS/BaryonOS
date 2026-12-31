@@ -238,9 +238,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.open(Page::Lock);
             return false;
         }
+        self.leave_behind();
         self.last_open = self.local_account().or(self.last_open);
         self.open(Page::Desktop);
         true
+    }
+    /// At the first desktop, the other apps lie behind Files, where nobody sees them or
+    /// opened them.
+    pub(super) fn leave_behind(&mut self) {
+        let first = !core::mem::replace(&mut self.started, true) && !self.hidden[0];
+        if first && (self.local_account().is_some() || TRY) {
+            for index in 1..self.app_count {
+                let behind = index >= 2 && self.run[index] == Run::Running;
+                self.hidden[index] |= behind;
+                self.unopened[index] = self.hidden[index] && !self.closed[index];
+            }
+        }
     }
     /// Delivers the trusted adapter's reply to the pending sign-in. Returns
     /// whether the shell changed; a stale reply is ignored.

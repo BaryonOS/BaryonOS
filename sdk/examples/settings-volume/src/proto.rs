@@ -3,10 +3,11 @@
 //! One request or reply is exactly `SIZE` bytes in the INP1 layout:
 //! magic `SET1` [0..4], version u16 [4..6], op u16 [6..8] (reply = op | `REPLY`),
 //! id u64 [8..16], epoch u64 [16..24], status u64 [24..32] (0 in requests),
-//! value u64 [32..40]; all remaining bytes are zero, except three bytes of a reply.
+//! value u64 [32..40]; all remaining bytes are zero, except four bytes of a reply.
 //! Byte 40 is 1 when the volume may miss the last saved change (`change_lost`),
-//! byte 41 is the correction of the clock in quarter hours (`correction`), and byte 42
-//! is the number of the keyboard layout (`keyboard`). `value` is
+//! byte 41 is the correction of the clock in quarter hours (`correction`), byte 42
+//! is the number of the keyboard layout (`keyboard`), and byte 43 of a `DEFAULTED` reply
+//! is 1 when the store is not empty and cannot be read (`damaged`). `value` is
 //! the `encode` report-word encoding of a full `Settings` record. In a CORRECT or
 //! KEYBOARD request it is the new correction or number in its low byte.
 //!
@@ -120,12 +121,15 @@ pub fn parse_reply(bytes: &[u8], request: Request) -> Option<(u64, u64)> {
         || word(bytes, 16) != request.epoch
         || bytes[40] > 1
         || Correction::from_quarters(bytes[41] as i8).is_none()
-        || bytes[43..].iter().any(|byte| *byte != 0)
+        || bytes[44..].iter().any(|byte| *byte != 0)
     {
         return None;
     }
     let status = word(bytes, 24);
     let value = word(bytes, 32);
+    if bytes[43] > u8::from(status == DEFAULTED) {
+        return None;
+    }
     (status <= FAILED && (status != UNAVAILABLE || value == 0)).then_some((status, value))
 }
 
@@ -133,6 +137,11 @@ pub fn parse_reply(bytes: &[u8], request: Request) -> Option<(u64, u64)> {
 /// older state than the last saved one.
 pub fn change_lost(reply: &[u8]) -> bool {
     reply.get(40) == Some(&1)
+}
+
+/// Whether a `DEFAULTED` reply hides choices that a person did make but that cannot be read.
+pub fn damaged(reply: &[u8]) -> bool {
+    reply.get(43) == Some(&1)
 }
 
 /// The correction of the clock in a reply that `parse_reply` accepted.
@@ -155,7 +164,10 @@ pub fn keyboard(reply: &[u8]) -> u8 {
 enum View {
     Committed(Settings, Correction, u8),
     /// With the keyboard layout that a record of a later system still tells.
-    Defaulted(u8),
+    Defaulted {
+        damaged: bool,
+        keyboard: u8,
+    },
     Unavailable,
 }
 
@@ -238,8 +250,14 @@ impl<M: SettingsMedia> Service<M> {
             Err(Error::Media(MediaError::Io | MediaError::Full) | Error::ReadbackMismatch) => {
                 View::Unavailable
             }
-            Err(Error::UnsupportedVersion) => View::Defaulted(later_keyboard(&mut self.media)),
-            Err(_) => View::Defaulted(0),
+            Err(error) => View::Defaulted {
+                damaged: error != Error::NotInitialized,
+                keyboard: if error == Error::UnsupportedVersion {
+                    later_keyboard(&mut self.media)
+                } else {
+                    0
+                },
+            },
         };
     }
 
@@ -260,7 +278,7 @@ impl<M: SettingsMedia> Service<M> {
     fn report(&self) -> (u64, u64) {
         match self.view {
             View::Committed(settings, ..) => (COMMITTED, encode(settings)),
-            View::Defaulted(_) => (DEFAULTED, encode(defaults())),
+            View::Defaulted { .. } => (DEFAULTED, encode(defaults())),
             View::Unavailable => (UNAVAILABLE, 0),
         }
     }
@@ -356,7 +374,10 @@ impl<M: SettingsMedia> Service<M> {
                 reply[41] = correction.quarters() as u8;
                 reply[42] = keyboard;
             }
-            View::Defaulted(keyboard) => reply[42] = keyboard,
+            View::Defaulted { damaged, keyboard } => {
+                reply[42] = keyboard;
+                reply[43] = u8::from(status == DEFAULTED && damaged);
+            }
             View::Unavailable => {}
         }
         Some(reply)

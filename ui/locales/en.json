@@ -1953,6 +1953,14 @@
   "keep_pointer": {
    "text": "Keep pointer visible · Off"
   },
+  "desktop_documents_on": {
+   "text": "Document names on the desktop · On",
+   "context": "A setting on the Privacy page: whether the desktop shows the names of the documents that changed last; keep the same words before the dot in both"
+  },
+  "desktop_documents": {
+   "text": "Document names on the desktop · Off",
+   "context": "A setting on the Privacy page: whether the desktop shows the names of the documents that changed last; keep the same words before the dot in both"
+  },
   "primary_left": {
    "text": "Primary mouse button · Left"
   },
