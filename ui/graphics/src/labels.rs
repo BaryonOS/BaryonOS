@@ -1003,7 +1003,7 @@ catalog! {
     date_long: "{weekday}, {day} {month}", "{weekday} {day} {month}";
     updates_none: "This version cannot look for updates yet.", "Deze versie kan nog niet naar updates zoeken.";
     devices_input: "Keyboard and pointer: they work in the window you use. Other apps do not see what you type.", "Toetsenbord en aanwijzer: ze werken in het venster dat je gebruikt. Andere apps zien niet wat je typt.";
-    devices_screen: "Screen: it shows only what is on it now.", "Scherm: het toont alleen wat er nu op staat.";
+    devices_screen: "Screen: apps do not see what other windows show.", "Scherm: apps zien niet wat andere vensters laten zien.";
     devices_drive: "System drive: it holds Baryon OS and your files.", "Systeemschijf: hierop staan Baryon OS en je bestanden.";
 }
 

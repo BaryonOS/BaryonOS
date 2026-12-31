@@ -1996,7 +1996,7 @@
    "text": "Keyboard and pointer: they work in the window you use. Other apps do not see what you type."
   },
   "devices_screen": {
-   "text": "Screen: it shows only what is on it now."
+   "text": "Screen: apps do not see what other windows show."
   },
   "devices_drive": {
    "text": "System drive: it holds Baryon OS and your files."

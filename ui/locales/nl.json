@@ -2979,8 +2979,8 @@
    "status": "machine-translated"
   },
   "devices_screen": {
-   "text": "Scherm: het toont alleen wat er nu op staat.",
-   "source": "ff03b374",
+   "text": "Scherm: apps zien niet wat andere vensters laten zien.",
+   "source": "1e97be33",
    "status": "machine-translated"
   },
   "devices_drive": {
