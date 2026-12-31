@@ -6,7 +6,8 @@
 //! the PM1 control register(s). In `native-acpi-s5` nothing can request it;
 //! in `native-system-power` only init's non-delegable POWER capability can,
 //! and only behind the storage gate in m3/system.rs (ADR-076). The plan never
-//! leaves the kernel. SCI_EN/ACPI-mode switching via SMI_CMD is not performed.
+//! leaves the kernel. Only here, and only while SCI_EN is clear,
+//! the firmware is asked once through SMI_CMD for ACPI mode.
 #[cfg(any(
     feature = "native-acpi-s5",
     feature = "native-system-power",
@@ -24,7 +25,7 @@ use core::{arch::asm, ptr};
 #[cfg(feature = "acpi-s5-core")]
 use nieuw_os_acpi_power::parse_reset;
 use nieuw_os_acpi_power::{
-    fadt_dsdt_address, parse_s5, AcpiTableSnapshot, Error, S5Plan, TableSnapshot,
+    fadt_dsdt_address, parse_acpi_enable, parse_s5, AcpiTableSnapshot, Error, S5Plan, TableSnapshot,
 };
 #[cfg(feature = "acpi-s3-core")]
 use nieuw_os_acpi_power::{fadt_facs_address, parse_s3, S3Plan};
@@ -194,7 +195,12 @@ pub(crate) fn facs_bytes() -> &'static [u8] {
 
 /// The copy of the FADT; empty when it could not be read. The checksum is not
 /// checked here.
-#[cfg(feature = "automatic-reset")]
+#[cfg(any(
+    feature = "automatic-reset",
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
 pub(super) fn fadt() -> &'static [u8] {
     // SAFETY: Written only by `snapshot`, which runs once before every caller.
     let copy = unsafe { &*ptr::addr_of!(FADT) };
@@ -284,6 +290,19 @@ pub(super) fn out16(port: u16, value: u16) {
     }
 }
 
+#[cfg(any(
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
+fn out8(port: u16, value: u8) {
+    // SAFETY: Only the SMI command port or the reset register of the checked FADT; terminal
+    // path, IF=0, single CPU.
+    unsafe {
+        asm!("out dx, al", in("dx") port, in("al") value, options(nomem, nostack, preserves_flags));
+    }
+}
+
 /// True when `off` would write PM1 (a validated plan exists).
 #[cfg(feature = "native-system-power")]
 pub(crate) fn ready() -> bool {
@@ -311,16 +330,30 @@ pub(crate) fn off() {
     // SAFETY: Written once during discovery on this CPU; read-only from here.
     let state = unsafe { *ptr::addr_of!(STATE) };
     let plan = match state {
-        State::Unavailable => return serial::write(b"POWER:S5:UNAVAILABLE\n"),
-        State::Unreadable => return serial::write(b"POWER:S5:UNREADABLE\n"),
-        State::Rejected(error) => {
-            let _ = writeln!(Serial, "POWER:S5:REJECTED:{error:?}");
-            return;
-        }
+        State::Unavailable => return cannot(1, format_args!("UNAVAILABLE")),
+        State::Unreadable => return cannot(2, format_args!("UNREADABLE")),
+        State::Rejected(error) => return cannot(3, format_args!("REJECTED:{error:?}")),
         State::Ready(plan) => plan,
     };
     let pm1a = plan.pm1a();
-    let current = in16(pm1a.address());
+    // Each code is on the screen before the step that the firmware can hang in.
+    let page = |step: &str| last_page(true, format_args!("{step}"));
+    let mut current = in16(pm1a.address());
+    if cfg!(feature = "test-acpi-s5-legacy-mode") {
+        // Fixture: the firmware of QEMU starts with ACPI mode on. This is ACPI_DISABLE.
+        if let Ok(Some((port, _))) = parse_acpi_enable(fadt(), plan) {
+            out8(port, fadt()[53]);
+        }
+        current = in16(pm1a.address());
+    }
+    if current & SCI_EN != 0 {
+        page("P5 MODE ON");
+    } else {
+        page("P4 ASKING");
+        page(acpi_on(plan));
+        // The value from before would switch the mode off again.
+        current = in16(pm1a.address());
+    }
     let _ = writeln!(
         Serial,
         "POWER:S5:PM1A={:#06x}:SLP_TYP={}:SCI_EN={}",
@@ -356,6 +389,68 @@ pub(crate) fn off() {
         // SAFETY: Terminal CPL0 halt with interrupts disabled.
         unsafe { asm!("cli", "hlt", options(nomem, nostack)) };
     }
+}
+
+/// The sleep register is under ACPI, not under the firmware.
+#[cfg(any(
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
+const SCI_EN: u16 = 1;
+
+/// Without ACPI mode the firmware owns the sleep register. Ask for it once. Returns the code
+/// for the last page. The caller writes the sleep register whatever came of this.
+#[cfg(any(
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
+fn acpi_on(plan: S5Plan) -> &'static str {
+    const LIMIT_MS: u64 = 3000;
+    let (Ok(Some((port, value))), Some(clock)) = (
+        parse_acpi_enable(fadt(), plan),
+        super::clock::Clock::calibrate(),
+    ) else {
+        serial::write(b"POWER:ACPI:NO_COMMAND\n");
+        return "P8 NO COMMAND";
+    };
+    let deaf = cfg!(feature = "test-acpi-s5-enable-deaf");
+    out8(port, if deaf { !value } else { value });
+    let start = super::clock::rdtsc();
+    loop {
+        if in16(plan.pm1a().address()) & SCI_EN != 0 {
+            serial::write(b"POWER:ACPI:ON\n");
+            return "P6 SWITCHED ON";
+        }
+        if super::clock::rdtsc().wrapping_sub(start) / clock.per_ms >= LIMIT_MS {
+            serial::write(b"POWER:ACPI:NO_EFFECT\n");
+            return "P7 NOT SWITCHED ON";
+        }
+        core::hint::spin_loop();
+    }
+}
+
+/// No plan: nothing was written, and the computer stays on.
+#[cfg(any(
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
+fn cannot(step: u8, reason: core::fmt::Arguments<'_>) {
+    let _ = writeln!(Serial, "POWER:S5:{reason}");
+    last_page(false, format_args!("P{step} {reason}"));
+}
+
+/// Only the desktop has a screen to replace.
+#[cfg(any(
+    feature = "native-acpi-s5",
+    feature = "native-system-power",
+    feature = "acpi-s5-core"
+))]
+fn last_page(_works: bool, _code: core::fmt::Arguments<'_>) {
+    #[cfg(feature = "native-window-session")]
+    crate::stop_screen::power_off(_works, _code);
 }
 
 /// Restarts through the FADT RESET_REG of the discovery snapshot. A missing,
@@ -396,11 +491,7 @@ pub(crate) fn reset() {
         register.value()
     );
     serial::write(b"POWER:RESET:WRITE\n");
-    // SAFETY: Port and value are the checksum-validated FADT RESET_REG, a
-    // System-I/O byte register; terminal path, IF=0, single CPU.
-    unsafe {
-        asm!("out dx, al", in("dx") register.port(), in("al") register.value(), options(nomem, nostack, preserves_flags));
-    }
+    out8(register.port(), register.value());
     // shortcut: a fixed spin, not a calibrated delay; QEMU resets at the write.
     for _ in 0..1u32 << 24 {
         core::hint::spin_loop();

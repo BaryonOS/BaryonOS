@@ -32,6 +32,8 @@ class SessionStopTest(unittest.TestCase):
         absent, refusing = (stop.command_for(case, Path("qemu")) for case in ("no-disk", "write-fail"))
         self.assertTrue(any("drive=volume" in item for item in normal))
         self.assertFalse(any("volume" in item for item in absent))
+        self.assertIn("-no-shutdown", absent)
+        self.assertNotIn("-no-shutdown", refusing)
         without = stop.command_for("no-random", Path("qemu"))
         self.assertTrue(any("rng" in item for item in normal))
         self.assertFalse(any("rng" in item for item in without))

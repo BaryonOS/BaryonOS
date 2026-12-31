@@ -36,6 +36,8 @@ CASES = {"no-disk": (1, []), "no-random": (1, []), "write-fail": (2, [b"WINDOW:F
          "no-clock": (0, [b"M1:FAIL:NO_CLOCK_TICK"])}
 # The picture of `require_tick` in kernel/src/m2/m3.rs. After a change of its text: look at screen.ppm first.
 NO_CLOCK_TEXT = "8c978ebff6517b5a92bfce9e8689c8b3efb6d9275ac48e8452595224da4d4833"
+# The picture of `stop_screen::power_off` before the write. After a change of its text: look at screen.ppm first.
+LAST_PAGE = "5f3061c335f4b8930dd3ff130107ff08765be22e84107b795648a7cbff402666"
 READY = b"WINDOW:INITMASK:00000000000000000255\n"
 STOPS = b"WINDOW:EXIT_SLOT:"
 SHOWN = re.compile(rb"^WINDOW:SETTINGS:SHOWN:", re.MULTILINE)
@@ -53,6 +55,9 @@ def command_for(case: str, qemu: Path) -> list[str]:
         del command[at - 1:at + 1]
         return [*command, "-no-shutdown", "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off"]
     at = command.index(RANDOM if case == "no-random" else DRIVE)
+    if case == "no-disk":
+        # The machine pauses instead of turning off, so the last picture is still there.
+        command.append("-no-shutdown")
     if case != "write-fail":
         del command[at - 1:at + 3]
     else:
@@ -139,6 +144,10 @@ def drive(case: str, directory: Path, process, deadline: float) -> int:
             request += 1
             if wait(lambda: STOPS in serial(), deadline if once else time.monotonic() + READ_S):
                 break
+        if case == "no-disk" and wait(
+                lambda: qmp.command("query-status")["status"] == "shutdown", deadline):
+            qmp.command("screendump", {"filename": "screen.ppm"})
+            qmp.command("quit")
         wait(lambda: False, deadline)
         return request
     finally:
@@ -176,6 +185,9 @@ def run(case: str, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
         error = error or evaluate_no_clock(serial, (directory / "screen.ppm").read_bytes())
     else:
         error = error or evaluate(case, serial, process.returncode, requests)
+        if case == "no-disk" and not error:
+            text = hashlib.sha256(ppm((directory / "screen.ppm").read_bytes())[2]).hexdigest()
+            error = None if text == LAST_PAGE else f"another last picture on the screen: {text}"
     report = dict(schema_version=1, passed=error is None, error=error, case=case, feature=feature, requests=requests,
                   scope="product image, disposable data disk, keyboard input over QMP; no hardware",
                   source_sha256=frozen, qemu_sha256=sha256(qemu), command=[qemu.name, *command[1:]],

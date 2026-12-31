@@ -58,7 +58,7 @@ definitions or method effects. A table can therefore still change the value
 unseen, through a text that it puts together or a shorter form of the name in
 one (`DerefOf ("\\_S5")`). Only the DSDT is read: a method or a condition in an
 SSDT can change the object too, and nothing here sees that. The kernel also
-does not run `_PTS`. Name objects
+does not run `_PTS`; it does switch ACPI mode on when the firmware left it off. Name objects
 outside `_S5_` support only literal data objects, bounded package/buffer/string
 data or a NameString. Top-level Alias, External, Noop, Mutex, Event and
 OperationRegion are skipped with limited structural parsing. A root `If` or

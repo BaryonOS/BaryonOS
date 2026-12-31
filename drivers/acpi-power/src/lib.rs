@@ -13,6 +13,8 @@ const MAX_AML_TERMS: usize = 65_536;
 const MAX_ROOT_SCOPE_DEPTH: usize = 8;
 const PM1_CNT_LEN_OFFSET: usize = 89;
 const FADT_FLAGS_OFFSET: usize = 112;
+const FADT_SMI_CMD_OFFSET: usize = 48;
+const FADT_ACPI_ENABLE_OFFSET: usize = 52;
 const FADT_DSDT_OFFSET: usize = 40;
 const FADT_X_DSDT_OFFSET: usize = 140;
 const FADT_PM1A_CNT_OFFSET: usize = 64;
@@ -640,6 +642,57 @@ pub fn parse_reset(fadt: &[u8]) -> Result<ResetRegister, Error> {
     })
 }
 
+/// The port and the byte that ask the firmware for ACPI mode. `None` when the FADT names no
+/// port or no byte: ACPI mode is then always on. A port in a PM1 block of the FADT or of
+/// `plan` is refused, so this byte can never reach a power register.
+pub fn parse_acpi_enable(fadt: &[u8], plan: S5Plan) -> Result<Option<(u16, u8)>, Error> {
+    validate_sdt(fadt, *b"FACP")?;
+    let port = read_u32(fadt, FADT_SMI_CMD_OFFSET).ok_or(Error::InvalidFadtLength)?;
+    let value = *fadt
+        .get(FADT_ACPI_ENABLE_OFFSET)
+        .ok_or(Error::InvalidFadtLength)?;
+    if port == 0 || value == 0 {
+        return Ok(None);
+    }
+    let port = u16::try_from(port).map_err(|_| Error::InvalidRegisterAddress)?;
+    let inside = |start: u64, length: u8| {
+        start != 0 && (start..start.saturating_add(length.into())).contains(&port.into())
+    };
+    let planned = [Some(plan.pm1a), plan.pm1b];
+    let mut hit = (planned.iter().flatten()).any(|pm1| inside(pm1.address.into(), 2));
+    for (legacy, extended, length) in [
+        (
+            FADT_PM1A_EVT_OFFSET,
+            FADT_X_PM1A_EVT_OFFSET,
+            PM1_EVT_LEN_OFFSET,
+        ),
+        (
+            FADT_PM1B_EVT_OFFSET,
+            FADT_X_PM1B_EVT_OFFSET,
+            PM1_EVT_LEN_OFFSET,
+        ),
+        (
+            FADT_PM1A_CNT_OFFSET,
+            FADT_X_PM1A_CNT_OFFSET,
+            PM1_CNT_LEN_OFFSET,
+        ),
+        (
+            FADT_PM1B_CNT_OFFSET,
+            FADT_X_PM1B_CNT_OFFSET,
+            PM1_CNT_LEN_OFFSET,
+        ),
+    ] {
+        let length = *fadt.get(length).ok_or(Error::InvalidFadtLength)?;
+        let legacy = read_u32(fadt, legacy).ok_or(Error::InvalidFadtLength)?;
+        hit |= inside(legacy.into(), length);
+        hit |= read_u64(fadt, extended + 4).is_some_and(|start| inside(start, length));
+    }
+    if hit {
+        return Err(Error::AliasedRegisters);
+    }
+    Ok(Some((port, value)))
+}
+
 /// The DSDT address a FADT declares (X_DSDT before DSDT). The kernel uses it
 /// only to choose which bytes to snapshot; `parse_s5` re-checks the binding.
 pub fn fadt_dsdt_address(fadt: &[u8]) -> Result<u64, Error> {
@@ -1198,8 +1251,8 @@ extern crate std;
 #[cfg(test)]
 mod tests {
     use super::{
-        fadt_facs_address, parse_reset, parse_s3, parse_s5, AcpiTableSnapshot, Error, S5Plan,
-        TableSnapshot,
+        fadt_facs_address, parse_acpi_enable, parse_reset, parse_s3, parse_s5, AcpiTableSnapshot,
+        Error, Pm1Setting, S5Plan, TableSnapshot,
     };
     use std::vec;
     use std::vec::Vec;
@@ -1394,6 +1447,61 @@ mod tests {
         bytes[120..128].copy_from_slice(&address.to_le_bytes());
         bytes[128] = value;
         finish_table(bytes, b"FACP")
+    }
+
+    #[test]
+    fn finds_the_command_that_asks_for_acpi_mode() {
+        let tables = extended_fadt();
+        let plan = S5Plan {
+            pm1a: Pm1Setting {
+                address: 0x404,
+                sleep_type: 0,
+            },
+            pm1b: Some(Pm1Setting {
+                address: 0x504,
+                sleep_type: 0,
+            }),
+        };
+        let ask = |port: u32, value, change: &dyn Fn(&mut [u8])| {
+            let mut bytes = tables.clone();
+            bytes[48..52].copy_from_slice(&port.to_le_bytes());
+            bytes[52] = value;
+            change(&mut bytes);
+            parse_acpi_enable(&finish_table(bytes, b"FACP"), plan)
+        };
+        let same = |_: &mut [u8]| {};
+        assert_eq!(ask(0xb2, 0xf0, &same), Ok(Some((0xb2, 0xf0))));
+        assert_eq!(ask(0, 0xf0, &same), Ok(None));
+        assert_eq!(ask(0xb2, 0, &same), Ok(None));
+        assert_eq!(
+            ask(0x1_00b2, 0xf0, &same),
+            Err(Error::InvalidRegisterAddress)
+        );
+        for port in [0x404, 0x405, 0x504, 0x505] {
+            assert_eq!(ask(port, 0xf0, &same), Err(Error::AliasedRegisters));
+        }
+        for (at, length) in [(56, 88), (60, 88), (64, 89), (68, 89)] {
+            let block = |bytes: &mut [u8]| {
+                bytes[at..at + 4].copy_from_slice(&0xb0u32.to_le_bytes());
+                bytes[length] = 4;
+            };
+            assert_eq!(ask(0xb3, 0xf0, &block), Err(Error::AliasedRegisters));
+            assert_eq!(ask(0xb4, 0xf0, &block), Ok(Some((0xb4, 0xf0))));
+        }
+        for (at, length) in [(148, 88), (160, 88), (172, 89), (184, 89)] {
+            let block = |bytes: &mut [u8]| {
+                bytes[at + 4..at + 12].copy_from_slice(&0xb0u64.to_le_bytes());
+                bytes[length] = 4;
+            };
+            assert_eq!(ask(0xb3, 0xf0, &block), Err(Error::AliasedRegisters));
+        }
+        let mut bad = tables.clone();
+        bad[52] ^= 1;
+        assert_eq!(parse_acpi_enable(&bad, plan), Err(Error::InvalidChecksum));
+        assert_eq!(
+            parse_acpi_enable(&finish_table(vec![0; 50], b"FACP"), plan),
+            Err(Error::InvalidFadtLength)
+        );
     }
 
     #[test]
