@@ -62,6 +62,18 @@ impl Orbit {
         percent: u16,
         closed: &[bool],
     ) -> Self {
+        Self::with_clock(width, height, scale, percent, closed, false)
+    }
+
+    /// A clock that names UTC takes the room it needs beside the longest date.
+    pub(crate) fn with_clock(
+        width: u32,
+        height: u32,
+        scale: u32,
+        percent: u16,
+        closed: &[bool],
+        utc: bool,
+    ) -> Self {
         let bar = Self::bounds(width, height, scale);
         if bar.width == 0 || closed.len() > APP_SLOTS.len() {
             return Self::default();
@@ -80,7 +92,8 @@ impl Orbit {
         let mut menu_width = MENU_WIDTH.max(label_x + font.measure(UI.menu()) + PAD);
         let mut search_width = label_x + font.measure(UI.search()) + PAD - 1;
         let mut settings_width = label_x + font.measure(UI.settings()) + PAD;
-        let status_width = ((width / scale).saturating_mul(12) / 100).clamp(148, 190);
+        let status_width =
+            ((width / scale).saturating_mul(12) / 100).clamp(if utc { 178 } else { 148 }, 190);
         // Words go before signs: Settings, then Search, then Menu.
         let shut = closed.iter().filter(|&&closed| closed).count();
         let icons = (1 + closed.len() - shut) as u32 * (TARGET + GAP);
