@@ -154,8 +154,9 @@ impl Parts {
     /// Read the table of this disk. `None`: the disk does not read, or it is another one
     /// after the look. Only after [`Table::Read`] there are partitions here.
     pub fn read<T: ReadOnlyTarget>(&mut self, target: &mut T) -> Option<Table> {
-        let binding = target.binding()?;
+        // First, so that nothing of an earlier disk stays when this one does not answer.
         (self.count, self.usable) = (0, 0..0);
+        let binding = target.binding()?;
         let table = (self.table(target, binding.1)).filter(|_| target.binding() == Some(binding));
         if table != Some(Table::Read) {
             (self.count, self.usable) = (0, 0..0);

@@ -462,3 +462,21 @@ fn a_disk_that_does_not_read_or_is_replaced_gives_nothing() {
     replaced.replaced = Some(1);
     assert_eq!(read(&mut replaced).0, None);
 }
+
+/// A disk that does not say which one it is.
+struct Gone;
+impl ReadOnlyTarget for Gone {
+    fn binding(&self) -> Option<(DiskIdentity, u64)> {
+        None
+    }
+    fn read(&mut self, _: u64, _: &mut [u8]) -> Option<usize> {
+        None
+    }
+}
+#[test]
+fn a_disk_that_is_gone_takes_the_answer_before_it_along() {
+    let (table, mut parts) = read(&mut usual());
+    assert_eq!(table, Some(Table::Read));
+    assert_eq!(parts.read(&mut Gone), None);
+    assert!(parts.entries().is_empty() && parts.free().next().is_none());
+}
