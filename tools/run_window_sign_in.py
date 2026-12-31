@@ -871,7 +871,7 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
 
 class Physical:
     """A processor that names no hypervisor: the kernel stops before it makes any process."""
-    tpm = True
+    tpm, volume = True, "empty"
 
 
 class ComputerFirst(First):
