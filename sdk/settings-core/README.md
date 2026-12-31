@@ -122,11 +122,25 @@ crate does not know the list: a number from a later system stays stored, and
 absent, and the next save would write over it.
 
 **Fixed for every later schema:** the magic, the schema version, the generation, the
-checksum and the keyboard layout keep their place and meaning. After a return to an older
-version of the system, that version refuses the newer record, but a person must still type
-the password on the same keys. `later_keyboard` therefore reads byte 14, and nothing else,
-from a whole record that `recover` refused for its version. The newer record stays as it is:
-the older system does not write over it.
+checksum, bytes 13 and 14 and the eight bytes of the current value keep their place and
+meaning. After a return to an older version of the system, that version refuses the newer
+record, but a person must still type the password on the same keys, read text of the same
+size and find the computer locked after the same time. `later` therefore reads those
+bytes, and nothing else, from a whole record that `recover` refused for its version. The
+newer record stays as it is: the older system does not write over it, so no change is kept
+until the newer version is back.
+
+- Each value counts by itself, with the limits of this version. A value that this version
+  does not know becomes the default that the caller gives. An unknown place becomes UTC,
+  and an unknown language counts as no choice.
+- A later schema that needs a new value for one of these choices stores it in another byte
+  and puts the nearest value that schema 13 knows in the old place. For the time to the
+  lock, the nearest is never a longer one.
+- The lists behind stored positions only grow at the end: `LANGUAGES`, `LOCK_MINUTES`,
+  `BLANK_MINUTES`, the places in `zones` and `LAYOUTS` of `ui-core`. A test holds the order
+  of each.
+- `later` takes the newest whole record. It gives nothing when neither slot holds one, or when
+  both claim the same generation. Only then does the settings service call the store damaged.
 
 `Zone::offset` takes its rule from `zones`, a generated table of the IANA Time Zone
 Database. The numbers 1–5 are also the first five places of that table. To take a new

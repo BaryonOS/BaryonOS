@@ -1363,6 +1363,42 @@ fn the_restart_label_follows_the_settings_service() {
 }
 
 #[test]
+fn the_choices_of_a_newer_version_count_and_take_no_change() {
+    use nieuw_os_settings_core::Motion;
+    let stored = Record::new(RecordTheme::Light, 125, true).unwrap();
+    let stored = encode(stored.with_motion(Motion::None));
+    let mut shell = enter();
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let answer = |shell: &mut Shell, status, value| {
+        let (asked, frame) = request(shell);
+        let mut out = reply(&frame, status, value);
+        out[43] = if status == DEFAULTED { 2 } else { 0 };
+        assert!(shell.settings_reply(PID, 0, proto::TAG, &out));
+        asked
+    };
+    answer(&mut shell, DEFAULTED, stored);
+    let seen = |shell: &Shell| {
+        (
+            shell.settings().theme(),
+            shell.settings().text_percent,
+            shell.motion(),
+        )
+    };
+    let chosen = seen(&connected(COMMITTED, stored));
+    assert_eq!(chosen, (Theme::Light, 125, Motion::None));
+    assert_eq!(seen(&shell), chosen);
+    assert_eq!(shell.notice(), UI.settings_newer());
+    assert_eq!(shell.detail(), UI.settings_newer());
+    // A change is refused and the choice that counts comes back.
+    click_theme(&mut shell);
+    assert_eq!(answer(&mut shell, FAILED, stored).op, proto::OP_SET);
+    assert_eq!(answer(&mut shell, DEFAULTED, stored).op, proto::OP_GET);
+    assert_eq!(seen(&shell), chosen);
+    assert_eq!(shell.notice(), UI.settings_not_saved());
+    assert_eq!(shell.detail(), UI.settings_newer());
+}
+
+#[test]
 fn apps_receive_only_a_confirmed_system_contrast() {
     // Before the service answers, the default is not delivered: it would
     // replace a local override that a stored Contrast keeps.

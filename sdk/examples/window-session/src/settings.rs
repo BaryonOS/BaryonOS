@@ -2245,6 +2245,8 @@ pub struct Client {
     correction: Correction,
     /// The number of the keyboard layout, once a reply with settings gave it.
     keyboard: Option<u8>,
+    /// The choices come from the record of a newer version, which takes no change.
+    newer: bool,
 }
 
 impl Client {
@@ -2263,6 +2265,7 @@ impl Client {
             damaged: false,
             correction: Correction::NONE,
             keyboard: None,
+            newer: false,
         }
     }
     fn start(&mut self, now: u64, op: u16, kind: Kind, value: u64) -> Option<[u8; proto::SIZE]> {
@@ -2299,6 +2302,9 @@ impl Client {
     /// What happens to the choices at a restart. Defaults come from an empty store,
     /// which takes the next choice, or a damaged one, which refuses it.
     pub fn kept(&self) -> &'static str {
+        if self.newer {
+            return UI.settings_newer();
+        }
         match self.shown & (SHOWN | SHOWN_DEFAULTED) {
             0 | SHOWN_DEFAULTED => UI.temporary(),
             SHOWN => UI.saved(),
@@ -2308,6 +2314,14 @@ impl Client {
     /// The first read was refused and is asked again later.
     pub(super) fn reads_again(&self) -> bool {
         self.retry_get.is_some()
+    }
+    /// Also from the record of a newer version, which is not `stored`.
+    pub(super) fn motion_stopped(&self) -> bool {
+        self.committed
+            .is_some_and(|settings| settings.motion() == record::Motion::None)
+    }
+    pub(super) const fn newer(&self) -> bool {
+        self.newer
     }
     pub(super) fn busy(&self) -> bool {
         self.pending.is_some()
@@ -2477,6 +2491,7 @@ impl Client {
         self.damaged = proto::damaged(payload);
         self.correction = proto::correction(payload);
         self.keyboard = Some(proto::keyboard(payload));
+        self.newer = proto::later(payload);
         let defaulted = if status == proto::DEFAULTED {
             SHOWN_DEFAULTED
         } else {
