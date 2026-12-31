@@ -42,6 +42,11 @@ pub(super) fn can_bind_fresh() -> bool {
     let r = runtime();
     r.prepared && r.next_epoch < u64::MAX
 }
+/// A frame is under way, so the display may hold pages for it.
+#[cfg(feature = "test-window-session-key-gates")]
+pub(super) fn drawing() -> bool {
+    runtime().batch.active()
+}
 /// PID death/full principal retirement only; not a late single-grant close.
 pub fn detach(pid: u64, frames: &mut Frames<FRAME_COUNT>) {
     let r = runtime();
