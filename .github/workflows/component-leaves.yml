@@ -156,8 +156,8 @@ jobs:
           done
 
   nvme-qemu:
-    # The ignored tests of drivers/nvme against the NVMe controller of QEMU, and of pci-core
-    # against its PCI bridges. At most the firmware of the machine runs, so no loader or
+    # The ignored tests of drivers/nvme, drivers/ahci and drivers/hda against the controllers of
+    # QEMU, and of pci-core against its PCI bridges. At most the firmware of the machine runs, so no loader or
     # kernel is built.
     name: nvme-qemu
     needs: select
@@ -179,7 +179,15 @@ jobs:
       - name: Driver tests on emulated disks (no kernel)
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/component-leaves/nvme-qemu
-        run: cargo +1.101.0 test --locked -p nvme-driver --test qemu -- --ignored
+        run: |
+          cargo +1.101.0 test --locked -p nvme-driver --test qemu -- --ignored
+          cargo +1.101.0 test --locked -p baryon-os-ahci --test qemu -- --ignored
+      - name: Sound controller on an emulated bus (no kernel)
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/component-leaves/nvme-qemu
+          # Its socket path must stay below the 108 bytes of a Unix socket address.
+          NOS_BUILD_DIR: ${{ runner.temp }}
+        run: cargo +1.101.0 test --locked --manifest-path drivers/hda/Cargo.toml --test qemu -- --ignored
       - name: Disks behind emulated PCI bridges (no kernel)
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/component-leaves/nvme-qemu
