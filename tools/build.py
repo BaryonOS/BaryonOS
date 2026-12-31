@@ -124,6 +124,8 @@ WINDOW_INSTALLER_FEATURE = "test-window-session-installer"
 WINDOW_NET_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE, *WINDOW_TRY_FEATURES, "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, WINDOW_SIGN_IN_FEATURE, WINDOW_RECOVERY_TEST_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE, WINDOW_CLOCK_FEATURE,
                        WINDOW_RECOVERY_FEATURE, WINDOW_INSTALLER_FEATURE, *WINDOW_PROJECTS_FEATURES)
+# The range that `KERNEL_LEN` of boot-protocol reserves; a test compares the three places.
+KERNEL_START, KERNEL_END = 0x2000000, 0x3FFF000
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE)
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "session-xhci-hid", "test-window-session-ps2-late", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
@@ -340,6 +342,15 @@ def check_product_inputs(loader: Path, kernel: Path, users: list[str]) -> None:
     refuse_public_files((path.name, path) for path in (loader, kernel, *map(Path, users)))
 
 
+def kernel_room(kernel_feature: str | None, segments: list[dict]) -> int:
+    """Print what is left of the range. A product stops while there is still time to widen it (#1717)."""
+    room = KERNEL_END - max(segment["page_end"] for segment in segments)
+    print(f"Kernel range: {room >> 10} KiB left of {(KERNEL_END - KERNEL_START) >> 10} KiB")
+    if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, *WINDOW_TRY_FEATURES) and room < 1 << 20:
+        raise ValueError("less than 1 MiB is left of the memory range of the kernel")
+    return room
+
+
 def inspect_elf(path):
     data = path.read_bytes()
     if len(data) < 64 or data[:7] != b"\x7fELF\x02\x01\x01":
@@ -356,7 +367,7 @@ def inspect_elf(path):
             raise ValueError("unsupported or executable metadata segment")
         if typ != 1 or memsz == 0:
             continue
-        if not (filesz <= memsz and off + filesz <= len(data) and phys == virt and 0x2000000 <= virt < virt + memsz <= 0x3000000 and fl in (4, 5, 6) and align >= 4096 and align & (align-1) == 0 and off % align == virt % align):
+        if not (filesz <= memsz and off + filesz <= len(data) and phys == virt and KERNEL_START <= virt < virt + memsz <= KERNEL_END and fl in (4, 5, 6) and align >= 4096 and align & (align-1) == 0 and off % align == virt % align):
             raise ValueError("invalid load segment")
         low, high = virt // 4096 * 4096, (virt + memsz + 4095) // 4096 * 4096
         if any(low < old["page_end"] and old["page_start"] < high for old in segments):
@@ -1024,6 +1035,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                 "loader_feature": loader_feature, "source_fingerprint_version": 3,
                 "source_sha256": source_at_start, "loader": {"sha256": sha256(loader), **inspect_pe(loader)},
                 "kernel": {"sha256": sha256(kernel), **inspect_elf(kernel)}}
+    kernel_room(kernel_feature, manifest["kernel"]["segments"])
     manifest["sdk_runtime"] = use_sdk
     manifest["document_session"] = use_document_session
     if format_app:  # A-FMT-1 format-app shell
