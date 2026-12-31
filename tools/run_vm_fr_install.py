@@ -64,13 +64,18 @@ def panel_hash(raw: bytes, half_height: int, *, full_hd: bool = False) -> str:
 
 
 def inspect_drives(machine: layouts.Machine, directory: Path, *, full_hd: bool) -> dict:
+    def screen(name: str) -> str:
+        path = directory / name
+        machine.control.command("screendump", {"filename": path.relative_to(ROOT).as_posix()})
+        return digest(path)
+
     def capture(name: str, half_height: int, expected: str, *, frame: str | None = None) -> str:
         path = directory / name
 
         def visible():
             if b":FAIL" in machine.lines():
                 raise ValueError("guest failed during drive inspection")
-            machine.control.command("screendump", {"filename": path.relative_to(ROOT).as_posix()})
+            screen(name)
             if panel_hash(path.read_bytes(), half_height, full_hd=full_hd) != expected:
                 return False
             # The taller drive list can still be visible below the restored plan.
@@ -86,12 +91,8 @@ def inspect_drives(machine: layouts.Machine, directory: Path, *, full_hd: bool) 
     machine.pause(install.service.PAUSE_S * (3 if full_hd else 1))
     if full_hd and capture("settled.ppm", 108, plan) != initial:
         raise ValueError("installer plan changed before drive inspection")
-    machine.keys("ret")  # Choose is focused.
-    machine.pause(install.service.PAUSE_S * (3 if full_hd else 1))
-    for key in ("tab", "tab"):  # Past "Next page" to "Accept".
-        machine.keys(key)
-    machine.pause(install.service.PAUSE_S)
-    machine.keys("ret")  # Never press Enter in the drive list.
+    # Choose is focused; past "Next page" to "Accept". Never press Enter in the drive list.
+    install.press(machine, lambda: screen("licence.ppm"), "ret", "tab", "tab", "ret")
     listing = capture("drives.ppm", 190, drives)
     machine.pause(install.service.PAUSE_S)
     machine.keys("esc")

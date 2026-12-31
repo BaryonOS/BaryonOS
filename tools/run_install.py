@@ -246,36 +246,42 @@ def prepare_medium(machine: layouts.Machine) -> None:
     machine.until(lambda: observed([medium.READY, medium.CONTINUE]))
 
 
+def settle(machine: layouts.Machine, screen) -> str:
+    """Wait until the picture stands still: a page that is still being drawn ignores keys."""
+    before = None
+    while (now := screen()) != before:
+        before = now
+        machine.pause(service.PAUSE_S)
+    return now
+
+
+def press(machine: layouts.Machine, screen, *keys: str) -> None:
+    """Each key once, and wait until it changed the picture: the next focus or another page."""
+    for key in keys:
+        before = settle(machine, screen)
+        machine.keys(key)
+        machine.until(lambda: screen() != before)
+
+
 def choose_target(machine: layouts.Machine, offered: bool) -> None:
     """Accept the licence, select the first drive in the list and confirm the plan."""
-    def screen(name: str) -> str:
-        machine.control.command("screendump", {"filename": name})
-        return digest(machine.serial.with_name(name))
+    def screen() -> str:
+        machine.control.command("screendump", {"filename": "now.ppm"})
+        return digest(machine.serial.with_name("now.ppm"))
 
     target = b"INSTALLER:TARGET:"
-    for step in range(3):
-        machine.pause(service.PAUSE_S)
-        if step:  # The first page starts on Choose; one further is "Not now, shut down".
-            machine.keys("tab")
-        if step == 1:
-            # Let the focus change settle before comparing the list with the plan.
-            machine.pause(service.PAUSE_S)
-            before = screen("list.ppm") if offered else machine.kernel().count(target)
+    machine.until(lambda: target in machine.kernel())
+    # Choose is focused; one further is "Not now, shut down". Past "Next page" to "Accept".
+    press(machine, screen, "ret", "tab", "tab", "ret", "tab")
+    if offered:
+        press(machine, screen, "ret")
+    else:
+        # The same keys ask for a fresh list, which can look like the one before it.
+        settle(machine, screen)
+        before = machine.kernel().count(target)
         machine.keys("ret")
-        if step == 0:
-            machine.until(lambda: target in machine.kernel())
-            machine.pause(service.PAUSE_S)
-            for key in ("tab", "tab"):  # Past "Next page" to "Accept".
-                machine.keys(key)
-            machine.pause(service.PAUSE_S)
-            machine.keys("ret")
-        elif step == 1:
-            # Selecting a drive changes pages without another disk query. When
-            # no drive is offered, the same keys instead ask for a fresh list.
-            if offered:
-                machine.until(lambda: screen("plan.ppm") != before)
-            else:
-                machine.until(lambda: machine.kernel().count(target) > before)
+        machine.until(lambda: machine.kernel().count(target) > before)
+    press(machine, screen, "tab", "ret")
 
 
 def install(case: str, good: Path | None, one: service.Bench, stores: tuple[bytes, bytes],
