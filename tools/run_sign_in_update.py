@@ -10,6 +10,9 @@ variables and the TPM of that start:
   password is refused and the right one opens.
 - `fallback`: the power goes three times, once at the first page and twice while the release waits for somebody, the
   last time after 150 seconds in which the kernel neither confirms nor restarts. The loader then starts release 1, where the password still opens, and does not try the update again.
+- `no-keyboard`: release 3 has no PS/2 keyboard, while its USB controller runs without one. A key does nothing, so
+  nobody signs in. After three starts release 1 is back, and its keyboard signs in.
+- `usb-keyboard`: a computer with only a USB keyboard keeps the update after a sign-in.
 - `cut`: the power goes between the sign-in and the confirmation. The next start confirms after a new sign-in.
 - `tpm-lost` and `store-lost`: the TPM gives no answer to the password, or the settings service ends during the check
   of it. The kernel does not confirm the release and restarts; in the next start the password opens and it does.
@@ -26,7 +29,8 @@ variables and the TPM of that start:
 - `no-account`: a trial start without an account makes none and shows no recovery key. Nobody can sign in, so the
   machine alone counts. The start after it makes the account.
 
-Releases 1 and 3 hold the same program: this shows the states of the TPM and the loader, not a change of format. No
+Releases 1 and 3 hold the same program. In `no-keyboard` the machine leaves the PS/2 controller out while release 3
+runs, as if only its driver were broken. This shows the states of the TPM and the loader, not a change of format. No
 step waits for a time where the desktop or the kernel can say that something happened. TEST profile, TEST keys and disposable images only; no network device.
 Nothing here shows encrypted files."""
 from __future__ import annotations
@@ -41,6 +45,7 @@ from pathlib import Path
 
 from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import report_error
+from run import intel_iommu_args
 import run_product_boot as rpb
 import run_signed_desktop as rsd
 import run_tpm
@@ -144,6 +149,20 @@ class Absent(Nobody):
         yield lambda: WAITING in self.serial
         yield lambda: self.waited(150)
         self.note("nobody came")
+        self.cut()
+
+
+class NoKeyboard(Nobody):
+    """Types while the release waits for somebody. The page stays, and the release is not confirmed."""
+
+    def steps(self):
+        yield lambda: WAITING in self.serial
+        for _ in range(3):
+            self.press("ret")
+        yield lambda: self.waited(20)
+        if self.page != rsi.LOCK or CONFIRMED in self.serial:
+            raise RuntimeError("a key arrived or the release was confirmed without a keyboard")
+        self.note("no key arrives")
         self.cut()
 
 
@@ -327,8 +346,9 @@ class Computer:
             rpb.ru.mutate(store, [("flip_image", "B", 1000)])
         self.state = bytes(store), self.state[1]
 
-    def boot(self, person, lines, trial=(), signed=True, runs=True) -> dict:
-        """`runs`: the desktop goes on; otherwise the kernel resets the machine."""
+    def boot(self, person, lines, trial=(), signed=True, runs=True, usb: list[str] | None = None) -> dict:
+        """`runs`: the desktop goes on; otherwise the kernel resets the machine.
+        With `usb`, these USB devices replace the PS/2 keyboard."""
         env, qemu, roms, timeout = self.options
         directory = rpb.OUT / f"update-{self.name}-{len(self.report['boots']) + 1}"
         result = dict(person=person.__name__)
@@ -342,6 +362,9 @@ class Computer:
                 (rsi.relay if person in (Silent, TpmLost) else contextlib.nullcontext)(tpm) as control:
             command = rsd.machine(directory, self.state, self.volume, qemu, roms, control)
             command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
+            if usb is not None:
+                command[command.index("-machine") + 1] += ",i8042=off"
+                command += [*intel_iommu_args(), "-device", "qemu-xhci,id=xhci,addr=0xa", *usb]
             if not signed:
                 shutil.rmtree(directory / "esp")
                 shutil.copytree(rpb.OUT / "esp-unsigned", directory / "esp")
@@ -353,6 +376,7 @@ class Computer:
         judge(result, boot, desktop, lines, trial, "cut" if cut else "runs" if runs else "resets")
         self.state = (directory / "store.img").read_bytes(), (directory / "OVMF_VARS.fd").read_bytes()
         self.volume = (directory / "volume.img").read_bytes()
+        result["usb"] = [line.decode() for line in re.findall(rb"^USB:(STARTED|OFF|UNAVAILABLE.*?)\r?$", desktop, re.M)]
         result["power"] = [line.decode() for line in re.findall(rb"^(POWER:(?:RESET|S5):WRITE)\r?$", desktop, re.M)]
         facts = self.facts()
         result["tpm_failed_attempts"] = facts["lockout_counter"]
@@ -411,6 +435,26 @@ def fallback(computer: Computer) -> None:
     again = computer.boot(SignIn, REFUSED)
     expect("failed attempts in the TPM", [result["tpm_failed_attempts"], again["tpm_failed_attempts"]], [0, 0])
     expect("the version floor", rpb.live_floor(computer.state[1]), 1)
+
+
+def no_keyboard(computer: Computer) -> None:
+    computer.update()
+    for number in (1, 2, 3):
+        lines = [*(rpb.INSTALLED if number == 1 else ()), *rpb.trial(number + 1, number)]
+        result = computer.boot(NoKeyboard, lines, attempt(number, WAITS), usb=[])
+        expect("the USB controller", result["usb"], ["STARTED"])
+        expect("the confirmation in the TPM", result["confirmed"], False)
+    computer.boot(SignIn, [EXHAUSTED, *REFUSED])
+    expect("the version floor", rpb.live_floor(computer.state[1]), 1)
+
+
+def usb_keyboard(computer: Computer) -> None:
+    keyboard = ["-device", "usb-kbd,bus=xhci.0"]
+    computer.update()
+    result = computer.boot(Confirms, [*rpb.INSTALLED, *rpb.trial(2, 1)], attempt(1, WAITS, "CONFIRMED"), usb=keyboard)
+    expect("the confirmation in the TPM", result["confirmed"], True)
+    computer.boot(SignIn, [rpb.RETIRED, *rpb.final(2)], usb=keyboard)
+    expect("the version floor", rpb.live_floor(computer.state[1]), 3)
 
 
 def confirms(computer: Computer) -> None:
@@ -508,7 +552,8 @@ def without_accounts(volume: bytes) -> bytes:
 
 CASES = {"update": update, "fallback": fallback, "damaged": damaged, "both-damaged": both_damaged, "unsigned": unsigned, "no-account": no_account,
          "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent),
-         "no-page": refused(NoPage), "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost)}
+         "no-page": refused(NoPage), "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost),
+         "no-keyboard": no_keyboard, "usb-keyboard": usb_keyboard}
 
 
 def prepare(env) -> None:
