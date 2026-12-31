@@ -2386,7 +2386,8 @@ class RunnerResiduals(unittest.TestCase):
             script = ("import os,signal,time;from pathlib import Path;"
                       "signal.signal(signal.SIGQUIT,lambda *_: os._exit(7));"
                       f"Path({str(run / 'child.pid')!r}).write_text(str(os.getpid()));"
-                      "time.sleep(10)")
+                      # Short sleeps: a signal just before one long sleep would wait for its end.
+                      "[time.sleep(.05) for _ in range(200)]")
             argv = [sys.executable, "-c", script]
             claim = self.launcher_marker(controller, argv)
             # Inherited SIG_IGN is covered separately; here QUIT must be relayed.
