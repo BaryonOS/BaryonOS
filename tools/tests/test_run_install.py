@@ -68,7 +68,7 @@ class FinalWriteTests(unittest.TestCase):
 
 class RecoveryTests(unittest.TestCase):
     def trace(self, slot):
-        return (b"BOOT:SLOT:A:REJECTED:DIGEST\nBOOT:SLOT:B:REJECTED:FORMAT\n"
+        return (b"BOOT:SLOT:A:REJECTED:DIGEST\nBOOT:SLOT:B:REJECTED:DIGEST\n"
                 + f"BOOT:RECOVERY:{1-slot}:REJECTED:FORMAT\n".encode()
                 + b"BOOT:FLOOR:3\nBOOT:MODE:KNOWN_GOOD\nBOOT:FAIL:NO_VALID_SLOT\n"
                 + f"BOOT:MODE:RECOVERY:SLOT:{slot}:VERSION:3\n".encode()

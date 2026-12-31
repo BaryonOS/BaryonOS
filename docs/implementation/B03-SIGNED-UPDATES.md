@@ -40,8 +40,19 @@ In the inequalities below, `huidige` denotes the current version and `vloer` the
    not an authority. If the designated slot fails (signature, digest, floor,
    length, read), the loader tries the other slot. Only if both
    fail does the boot end in a controlled way with `BOOT:FAIL:NO_VALID_SLOT`.
+   In the product loader the other slot holds a **second copy** of the running
+   release (#1845). The loader makes it at the first start in which the release
+   is confirmed, the TPM has proven its identity, the version equals the floor
+   of the TPM and of UEFI, nothing else has to be written, and no recovery
+   start is requested. It writes only over a slot without a valid release or
+   with an older one: manifest erased, image, manifest, each confirmed by the
+   disk, then read back. A slot that cannot be read stays as it is. The same
+   step repairs a copy that is damaged later. A failure or a power cut leaves
+   the slot that starts untouched. The older release is gone after the copy; the
+   floor already refused it.
 5. **Interruption leaves the active slot intact.** The update service writes
-   exclusively to the inactive slot: first image, FLUSH, then manifest,
+   exclusively to the inactive slot (with two copies of the running release,
+   only where the image of the other copy has just been checked): first image, FLUSH, then manifest,
    FLUSH, then the header with the new pointer, FLUSH. An interruption before
    the last FLUSH leaves the old pointer and the old slot unchanged; the
    installation is idempotent and is repeated on the next boot.
