@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "848e48cae7c2108995d41f84ef91bc6dc927a4d5",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/trial-codeql-without-rust",
+  "task": "Trial: does the CodeQL rule accept a pull request without a Rust result",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A trial that is never merged."
+}
