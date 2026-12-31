@@ -3,6 +3,7 @@
 use baryon_os_security_key_session::{
     differ, recognised, registered, Error, Exchange, Registered, Salts, Secrets, Token,
 };
+use ctap_core::cbor::Writer;
 use ctap_core::hid::{self, Channel, Progress, Receiver};
 use ctap_core::message::{self, status, Info, Permission, PinProtocol, Point};
 use p256::ecdsa::{signature::Signer, Signature, SigningKey};
@@ -164,6 +165,9 @@ fn a_good_key_registers_is_recognised_and_opens() {
             assert_eq!(again.iter().count(), 1);
             assert_eq!(again.iter().next(), first.iter().next());
             assert_eq!(differ(&again, None), Err(Error::Secrets), "one is too few");
+            let single = key.secrets(&made, Salts::One(one), false);
+            let too_few = differ(&first, Some(&single));
+            assert_eq!(too_few, Err(Error::Secrets), "also without the PIN");
         }
     }
 }
@@ -216,6 +220,8 @@ struct Forger {
 const TOUCHED: u8 = 1;
 const VERIFIED: u8 = 4;
 const COPYABLE: u8 = 8;
+const CREDENTIAL: u8 = 64;
+const EXTENSIONS: u8 = 128;
 
 impl Forger {
     fn new() -> Self {
@@ -259,6 +265,14 @@ impl Forger {
     }
 }
 
+fn signed_secret(flags: u8, secret: &[u8]) -> Vec<u8> {
+    let mut map = [0; 128];
+    let mut writer = Writer::new(&mut map);
+    writer.map(1).text("hmac-secret").bytes(secret);
+    let length = writer.finish().unwrap();
+    Forger::data(NAME, flags | EXTENSIONS, &map[..length])
+}
+
 #[test]
 fn a_signed_answer_is_refused_for_each_wrong_point() {
     let forger = Forger::new();
@@ -270,6 +284,9 @@ fn a_signed_answer_is_refused_for_each_wrong_point() {
         (Forger::data("example.com", 0, &[]), Error::Name),
         (Forger::data(NAME, COPYABLE, &[]), Error::Copyable),
         (good[..36].to_vec(), Error::Answer),
+        // A new credential, and bytes that no flag announces.
+        (Forger::data(NAME, CREDENTIAL, &[]), Error::Answer),
+        (Forger::data(NAME, 0, &[0xa0]), Error::Answer),
     ] {
         assert_eq!(forger.recognised(&data, &forger.sign(&data)), Err(error));
     }
@@ -298,7 +315,7 @@ fn a_signed_answer_is_refused_for_each_wrong_point() {
 }
 
 #[test]
-fn a_secret_needs_the_touch_the_pin_and_its_place_in_the_signed_data() {
+fn a_secret_needs_the_touch_the_pin_and_the_field_of_the_signed_data() {
     let forger = Forger::new();
     let peer = Forger::new();
     for protocol in [PinProtocol::One, PinProtocol::Two] {
@@ -308,7 +325,7 @@ fn a_secret_needs_the_touch_the_pin_and_its_place_in_the_signed_data() {
         // Any bytes of the right length decrypt to something.
         let sealed = exchange.salts(salts, &random()).0;
         let check = |flags, inside: &[u8], beside: &[u8], pin| {
-            let data = Forger::data(NAME, flags, inside);
+            let data = signed_secret(flags, inside);
             let answer = Answer::Asserted {
                 data: &data,
                 signature: &forger.sign(&data),
@@ -329,11 +346,44 @@ fn a_secret_needs_the_touch_the_pin_and_its_place_in_the_signed_data() {
         other[0] ^= 1;
         assert_eq!(check(both, &sealed, &other, true), Err(Error::Signature));
         assert_eq!(check(both, &sealed, &[], true), Err(Error::Signature));
+        // A part of the field, also when it has the right form.
         let short = &sealed[..sealed.len() - 32];
-        assert_eq!(check(both, &sealed, short, true), Err(Error::Answer));
+        assert_eq!(check(both, &sealed, short, true), Err(Error::Signature));
+        assert_eq!(check(both, short, short, true), Err(Error::Answer));
         let part = &sealed[..sealed.len() - 1];
-        assert_eq!(check(both, &sealed, part, true), Err(Error::Answer));
+        assert_eq!(check(both, part, part, true), Err(Error::Answer));
+        // The bytes are signed, but not as the secret. The first case starts one byte early.
+        let early = [&[sealed.len() as u8], part].concat();
+        assert_eq!(check(both, &sealed, &early, true), Err(Error::Signature));
+        let longer = [&[0; 16], &sealed[..]].concat();
+        assert_eq!(check(both, &longer, &sealed, true), Err(Error::Signature));
     }
+}
+
+#[test]
+fn secrets_of_zeros_are_refused() {
+    let forger = Forger::new();
+    let exchange = Exchange::agree(PinProtocol::Two, &forger.public, &mut random()).unwrap();
+    // What a key gives when its answer decrypts to `plain`.
+    let given = |plain: &[u8; 64]| {
+        let salts = Salts::Two(plain);
+        let sealed = exchange.salts(salts, &random()).0;
+        let data = signed_secret(TOUCHED | VERIFIED, &sealed);
+        let answer = Answer::Asserted {
+            data: &data,
+            signature: &forger.sign(&data),
+            secret: &sealed,
+        };
+        let secrets = exchange.secrets(&forger.public, &forger.hash, salts, true, &answer);
+        secrets.unwrap()
+    };
+    let good: [u8; 64] = random();
+    let mut half = good;
+    half[32..].fill(0);
+    assert_eq!(differ(&given(&good), None), Ok(()));
+    assert_eq!(differ(&given(&half), None), Err(Error::Secrets));
+    let without = differ(&given(&good), Some(&given(&half)));
+    assert_eq!(without, Err(Error::Secrets));
 }
 
 #[test]

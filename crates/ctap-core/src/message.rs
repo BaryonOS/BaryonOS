@@ -479,9 +479,25 @@ pub struct Data<'a> {
 }
 
 impl<'a> Data<'a> {
-    /// For sign-in, which gets these bytes with the signature.
-    pub fn read(raw: &'a [u8]) -> Result<Self, Error> {
-        read_data(raw).map(|(data, _, _)| data)
+    /// For sign-in, which gets these bytes with the signature. Also gives the answer of `hmac-secret` in them.
+    pub fn signed(raw: &'a [u8]) -> Result<(Self, Option<&'a [u8]>), Error> {
+        let (data, flags, rest) = read_data(raw)?;
+        if flags & CREDENTIAL != 0 {
+            return Err(Error::Value);
+        }
+        let mut secret = None;
+        if flags & EXTENSIONS != 0 {
+            let mut extensions = cbor::single(rest)?;
+            for _ in 0..extensions.map()? {
+                match extensions.item()? {
+                    Item::Text("hmac-secret") => secret = Some(extensions.bytes()?),
+                    _ => extensions.skip()?,
+                }
+            }
+        } else if !rest.is_empty() {
+            return Err(Error::Value);
+        }
+        Ok((data, secret))
     }
 }
 
@@ -610,21 +626,9 @@ impl<'a> Asserted<'a> {
             }
             Ok(true)
         })?;
-        let (data, flags, rest) = read_data(raw.ok_or(Error::Missing)?)?;
+        let (data, secret) = Data::signed(raw.ok_or(Error::Missing)?)?;
         let signature = signature.ok_or(Error::Missing)?;
-        if signature.is_empty() || signature.len() > MAX_SIGNATURE || flags & CREDENTIAL != 0 {
-            return Err(Error::Value);
-        }
-        let mut secret = None;
-        if flags & EXTENSIONS != 0 {
-            let mut extensions = cbor::single(rest)?;
-            for _ in 0..extensions.map()? {
-                match extensions.item()? {
-                    Item::Text("hmac-secret") => secret = Some(extensions.bytes()?),
-                    _ => extensions.skip()?,
-                }
-            }
-        } else if !rest.is_empty() {
+        if signature.is_empty() || signature.len() > MAX_SIGNATURE {
             return Err(Error::Value);
         }
         if secret.map(<[u8]>::len) != salts {

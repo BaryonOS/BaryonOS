@@ -140,8 +140,10 @@ with AES-256-CBC and HMAC-SHA-256, and the key signs with ECDSA on P-256.
 
 The lockfile has no package or version that the root lockfile and that of the simulated key do not have. `ecdsa` also
 brings `hmac` 0.13.0 from the registry, for making signatures, which this crate never does; no secret reaches that copy.
-The image SBOM needs one source for each crate, so that must be solved before an image links this crate. A `[patch]`
-would do it, but the CI selector does not read one and then runs everything. On 31 December 2026 the OSV database had no entry for any package in the
+The image SBOM needs one source for each crate, so the change that links this crate into an image first gives that
+workspace a `[patch.crates-io]` to the vendored copy, and teaches the CI selector to read it: now the selector runs
+everything when it finds one. The same change adds the licence notices of these crates to
+`docs/legal/j20-crate-notices.json`. On 31 December 2026 the OSV database had no entry for any package in the
 lockfile. The library builds for `x86_64-unknown-none` with the `soft` backends of `sha2` and `aes`.
 Both forms of the PIN protocol were compared once with `python-fido2`, with random values: the same bytes.
 Limits: the curve arithmetic was never independently audited. Keys, tokens and secrets are wiped on drop; copies of the

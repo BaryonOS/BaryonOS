@@ -14,14 +14,17 @@ What it refuses, each with a test:
 | Touch | A credential or secret that nobody touched the key for |
 | PIN | A credential or secret without the check of the PIN, and an answer that claims it when none was given |
 | Point | A public key or an exchange that is not on the curve |
-| Signature | Another key, another challenge, or changed data; also a secret that is not in the signed data |
+| Signature | Another key, another challenge, or changed data; also a secret that is not the one in the signed data |
 | Copy | A credential that can be copied to another device |
 | Fitness | No `hmac-secret`, or another protection level than 2 |
 | Secrets | At registration: secrets that are zero, or the same for two salts, or the same with and without the PIN |
 
 Rules for the caller:
 
-- Bring fresh random bytes for each exchange, vector, challenge and salt. There is no fallback.
+- Bring fresh random bytes for each exchange, vector and challenge. There is no fallback. A salt is random at
+  registration only; later the caller brings the one that it stored.
+- A refusal of the key has no signature. `differ` without the second answer rests on the word of the key service, so
+  it does not protect against a bad key together with a bad key service.
 - Send the PIN to a registered key only after `recognised`.
 - Never send a PIN twice by itself: a wrong one costs the owner an attempt.
 - A token proves one request; `Token::prove` takes it away.

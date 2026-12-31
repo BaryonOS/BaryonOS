@@ -193,7 +193,8 @@ impl Exchange {
         Ok((plain, length))
     }
 
-    /// The field `pin_hash` of the question for a token. A wrong PIN costs the owner an attempt.
+    /// The field `pin_hash` of the question for a token. A wrong PIN costs the owner an attempt,
+    /// and so does a right one in another form: the caller brings it in Unicode normalisation form C (6.5.1).
     pub fn pin(&self, pin: &str, vector: &[u8; BLOCK]) -> Result<Bytes, Error> {
         if pin.chars().count() < MIN_PIN || pin.len() > MAX_PIN || pin.contains('\0') {
             return Err(Error::Pin);
@@ -239,10 +240,6 @@ impl Exchange {
         }
         if data.verified != pin {
             return Err(Error::Verification);
-        }
-        // The key service brings the secret apart; the signature covers only the one in the data.
-        if sealed.is_empty() || !data.raw.windows(sealed.len()).any(|part| part == sealed) {
-            return Err(Error::Signature);
         }
         let (value, length) = self.open(sealed)?;
         if length != salts.bytes().len() {
@@ -325,7 +322,7 @@ pub fn registered<'a>(answer: &Answer<'a>) -> Result<Registered<'a>, Error> {
     })
 }
 
-/// The checks of every signed answer. Gives what the key signed, and the encrypted secret beside it.
+/// The checks of every signed answer. Gives what the key signed, and the encrypted secret in it.
 fn asserted<'a>(
     key: &Point,
     hash: &[u8; 32],
@@ -349,12 +346,17 @@ fn asserted<'a>(
     VerifyingKey::from(public_key(key)?)
         .verify(whole, &signature)
         .map_err(|_| Error::Signature)?;
-    let data = Data::read(data).map_err(|_| Error::Answer)?;
+    let (data, sealed) = Data::signed(data).map_err(|_| Error::Answer)?;
     is_name(data.name_hash)?;
     if data.copyable {
         return Err(Error::Copyable);
     }
-    Ok((data, secret))
+    // The key service also brings the secret apart; the signature covers only the one in the data.
+    let sealed = sealed.unwrap_or(&[]);
+    if sealed != secret {
+        return Err(Error::Signature);
+    }
+    Ok((data, sealed))
 }
 
 /// Checks that the registered key itself answered `Recognise` for this challenge. The PIN goes only to a key
