@@ -660,6 +660,10 @@ pub enum Request<'a> {
         key: ObjectHandle,
         place: EkPlace,
     },
+    /// `EvictControl` the other way: take the key at [`EkPlace::Own`] out of the TPM, with an empty
+    /// ownerAuth. The caller first read that it is the one it stored. No request does this at the
+    /// place of other systems.
+    RemoveOwnEk,
     /// `StartAuthSession` of an HMAC session salted to `key`, unbound, without
     /// parameter encryption, SHA-256. `secret` is the contents of `encryptedSalt`:
     /// the caller's public point ([`EK_POINT`]) or the salt under the RSA key. Its origin
@@ -1491,7 +1495,9 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             false,
         ),
         Request::ReadEk { .. } => (14, 0x173, Tail::None, Expectation::EndorsementStored, false),
-        Request::StoreEk { .. } => (35, 0x120, Tail::Password, Expectation::Empty, false),
+        Request::StoreEk { .. } | Request::RemoveOwnEk => {
+            (35, 0x120, Tail::Password, Expectation::Empty, false)
+        }
         Request::StartSaltedSession { secret, .. } => {
             check_salt(secret)?;
             (
@@ -1810,6 +1816,12 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.u32(key.0);
             w.auth(Password(&[]));
             w.u32(place.raw());
+        }
+        Request::RemoveOwnEk => {
+            w.u32(RH_OWNER);
+            w.u32(EkPlace::Own.raw());
+            w.auth(Password(&[]));
+            w.u32(EkPlace::Own.raw());
         }
         Request::CreateEk { kind } => {
             w.u32(RH_ENDORSEMENT);

@@ -47,7 +47,7 @@ enroll-file-test = ["product-boot-test"]
 signed-desktop-test = ["desktop-product", "product-boot-test"]
 # TEST only: the trial installation on one computer (issue #2398). It needs the file
 # `BARYON_TRIAL_EK_NAME` at build time. No other profile contains it.
-trial-installation = ["signed-desktop-test", "update-core/trial-installation"]
+trial-installation = ["signed-desktop-test", "update-core/trial-installation", "tpm-session/own-place"]
 # TEST fault injection for product-boot-test: TCG2 is present, but every TPM
 # command and the PCR 13 extend fail (a malfunctioning TPM).
 product-tpm-fault-test = ["enroll-file-test"]
