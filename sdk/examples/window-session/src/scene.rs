@@ -2249,8 +2249,10 @@ impl Scene {
             return;
         }
         damage.mark(self.shell_damage(was_blocked, was_hidden, previous_panel));
-        // Another time zone also changes the clock at the top.
-        if self.shell.page() == crate::shell::Page::Settings {
+        // Another time zone also changes the clock at the top. First use shows a choice at
+        // once, and takes it back on whatever page it ends.
+        use crate::shell::Page;
+        if matches!(self.shell.page(), Page::Settings | Page::Check) || self.shell.entry_page() {
             self.mark_clock_damage(damage);
         }
         if self.shell.entry_page() {
@@ -2273,8 +2275,9 @@ impl Scene {
             damage.mark(self.dock());
         }
         damage.mark(Rect::new(0, 0, self.width, 44 * self.scale));
-        if self.shell.page() == crate::shell::Page::Lock {
-            damage.mark(self.shell.panel(self.width, self.height, self.scale));
+        use crate::shell::Page;
+        if matches!(self.shell.page(), Page::Lock | Page::Check | Page::Time) {
+            damage.mark(self.shell_bounds());
         }
     }
     /// The kernel locked the session. `false`: the person sees that already.

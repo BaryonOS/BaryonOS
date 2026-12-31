@@ -494,4 +494,8 @@ if __name__ == "__main__":
     # Each case has its own directory and a guest with one processor. Three leave one of a hosted runner's four free.
     with ThreadPoolExecutor(3) as pool:
         results = list(pool.map(lambda case: run_case(case, arguments.timeout), cases))
+    # At the end once more: the output filter of CI keeps the last lines and left the failed case out.
+    for result in results:
+        if not result["passed"]:
+            print(f"NVMe {result['case']} failed: {result['error']}")
     raise SystemExit(0 if all(result["passed"] for result in results) else 1)

@@ -424,7 +424,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(super) fn next(&mut self) {
         match self.page {
             Page::Welcome => self.open(Page::Language),
-            Page::Language => self.open(Page::ProfileName),
+            Page::Language => self.after_language(),
+            Page::Place | Page::Time => self.focus_answers(),
+            Page::Check => self.open(Page::ProfileName),
             Page::ProfileName if self.name.as_str().trim().is_empty() => {
                 self.notice.set(UI.enter_profile_name())
             }
@@ -471,7 +473,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let page = match self.page {
             Page::Language => Page::Welcome,
-            Page::ProfileName => Page::Language,
+            Page::Place => Page::Language,
+            Page::Check => Page::Place,
+            Page::Time => Page::Check,
+            Page::ProfileName => Page::Check,
             Page::Password => Page::ProfileName,
             Page::Storage => Page::Password,
             Page::Summary => Page::Storage,
@@ -772,8 +777,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.accounts[0] = Some(Profile::new(id, self.name.as_str().trim()));
                 // The new profile signs in through the broker like any other.
                 let selected = self.flow.select_account(Account::LocalUser(id)).is_ok();
+                self.setup.stage = setup::Stage::Saving;
                 self.open(if selected { Page::Auth } else { Page::Users });
                 self.notice.set(UI.profile_created());
+                self.save_setup();
                 true
             }
             (Recovery::Checking, EnrolReply::Failed(EnrolFailure::Group(group @ 1..=8))) => {
@@ -797,8 +804,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if recovery(self.page) || self.page == Page::Summary {
             self.open(Page::Users);
         }
+        // A save without an answer can still land: the list that is read now decides.
+        let unknown = saving
+            && self.listing != Listing::Read
+            && !matches!(
+                failure,
+                EnrolFailure::Unavailable
+                    | EnrolFailure::TrialStart
+                    | EnrolFailure::RestartFirst
+                    | EnrolFailure::NoChip
+                    | EnrolFailure::ChipSilent
+                    | EnrolFailure::StartChanged
+                    | EnrolFailure::ChipLocked(_)
+            );
+        if !unknown {
+            // First: it can bring back the language of the notice.
+            self.settle_setup(false);
+        }
         let mut told = TextBuf::new();
         self.notice.set(match failure {
+            _ if unknown => UI.setup_unknown(),
             EnrolFailure::Unavailable => UI.setup_unavailable(),
             // The service has these reasons only before it saves.
             EnrolFailure::TrialStart => UI.setup_after_restart(),
@@ -807,8 +832,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             EnrolFailure::ChipSilent => UI.sign_in_no_chip(),
             EnrolFailure::StartChanged => UI.sign_in_start_changed(),
             EnrolFailure::ChipLocked(minutes) => chip_locked(minutes, &mut told),
-            // A save without an answer can still land: the list that is read now decides.
-            _ if saving && self.listing != Listing::Read => UI.setup_unknown(),
             EnrolFailure::DriveUnavailable => UI.drive_silent(),
             EnrolFailure::RandomUnavailable => UI.no_random(),
             EnrolFailure::Newer => UI.sign_in_newer(),
@@ -893,9 +916,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return true;
         };
         self.listing = Listing::Read;
-        if self.page == Page::Users && self.notice.as_str() == UI.checking() {
+        // First: the choices can bring back the language of the notice.
+        let unknown = self.notice.as_str() == UI.setup_unknown();
+        let checking = self.notice.as_str() == UI.checking();
+        self.settle_setup(!list.is_empty());
+        if self.page == Page::Users && checking {
             self.notice.clear();
-        } else if self.page == Page::Users && self.notice.as_str() == UI.setup_unknown() {
+        } else if self.page == Page::Users && unknown {
             // The disk was read, so now it is known.
             if list.is_empty() {
                 self.notice.set(UI.setup_failed());

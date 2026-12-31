@@ -131,7 +131,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // outlast one deadline at boot: ask again until a record is confirmed.
         // A refused send (service gone) aborts instead and is not retried.
         // Also after a save without an answer, which may still have landed.
-        if lost_get {
+        if lost_get && !self.service.as_ref().is_some_and(settings::Client::busy) {
             // Discard the expired frame even if the first dispatch was delayed.
             self.service_out = self
                 .service
@@ -167,7 +167,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.pointer = pointer;
                 self.settings.input = input;
                 self.settings.timers = timers;
-                self.show_region(region);
+                let correction =
+                    (self.service.as_ref()).map_or_else(Default::default, |c| c.correction());
+                self.stored_region(region, correction);
                 // Every change that was stored can go back, also when a later one was refused.
                 let stored = self.service.as_ref().and_then(settings::Client::stored);
                 if stored.is_some() && stored != self.before_edit {
@@ -224,8 +226,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 } else {
                     self.set_settings_notice(notice);
                 }
+                self.save_setup();
             }
             Outcome::Failed(Kind::Set) => {
+                self.retry_setup();
                 self.unsaved = true;
                 self.set_settings_notice(UI.settings_not_saved());
                 // A timed-out SET may still have committed: resync from the service.
@@ -234,6 +238,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             Outcome::Failed(Kind::Get) => {
+                self.retry_setup();
+                // Without a record `settings_tick` reads again, and that answer saves.
+                if self
+                    .service
+                    .as_ref()
+                    .is_some_and(settings::Client::has_record)
+                {
+                    self.save_setup();
+                }
                 // A lost read settles nothing: an unconfirmed choice stays unsaved.
                 let unsaved = self.declined || self.wanted.is_some();
                 let changed = self.unsaved != unsaved;
@@ -257,6 +270,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             && self.notice.as_str() != UI.storage_unconfirmed()
             && !(self.entry_page() && self.stop_notice())
             && !(self.page == Page::Users && self.listing == Listing::Unread)
+            // Nobody asked for the save that follows a new profile.
+            && !(text.is_empty() && self.notice.as_str() == UI.profile_created())
             && self.notice.as_str() != text
         {
             self.notice.set(text);
@@ -681,6 +696,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 },
                 "",
             ),
+            SettingTarget::TimeZone if !self.settings.steps_zone() => {}
             SettingTarget::TimeZone => self.change_setting(
                 None,
                 self.settings.theme(),
@@ -689,7 +705,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.input,
                 self.settings.timers,
                 settings::Region {
-                    zone: self.settings.region.clock_zone().next(),
+                    zone: self.settings.region.zone.next(),
                     ..self.settings.region
                 },
                 "",

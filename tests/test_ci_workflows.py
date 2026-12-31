@@ -1365,6 +1365,19 @@ tar() { echo extracted; exit 99; }
                  if step.get("run") == "python3 -B -u tools/test_volume.py"]
         self.assertEqual(names, [f"M6e/S06 native volume gate ({stages} QEMU runs)"])
 
+    def test_two_parts_run_every_product_boot_step(self):
+        """A step whose part does not exist, or a part without its step, would not run."""
+        job = self.workflows[".github/workflows/signed-updates.yml"]["jobs"]["b03-product-boot"]
+        self.assertEqual({part["part"]: part["check"] for part in job["strategy"]["matrix"]["include"]},
+                         {"modes": "b03-product-boot", "start": "b03-product-boot-start"})
+        self.assertEqual(job["name"], "${{ matrix.check }}")
+        runs = [(step["run"], step["if"]) for step in job["steps"] if "| tee" in step.get("run", "")]
+        for (run, condition), (tool, part) in zip(runs, (
+                ("run_product_boot", "modes"), ("run_first_start", "start"), ("run_window_session", "start")), strict=True):
+            self.assertIn(f"tools/{tool}.py", run)
+            self.assertIn("pipefail", run)
+            self.assertEqual(condition, f"${{{{ matrix.part == '{part}' }}}}")
+
     def test_two_parts_run_every_signed_desktop_case(self):
         """A new case that no part names would not run. The disk tests use what the case `release` leaves."""
         job = self.workflows[".github/workflows/signed-updates.yml"]["jobs"]["b03-signed-desktop"]
@@ -4716,7 +4729,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         }
         """
         for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link",
-                        "--features sign-in", "--features try-session", "--features inter-atlas,", "ui/native/"):
+                        "--features sign-in", "--features try-session", "--features trial-installation", "--features inter-atlas,", "ui/native/"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
@@ -4733,7 +4746,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                 for line in calls:
                     app = "materiaal/" in line or "calculator/" in line
                     target = "target-apps" if app else "target"
-                    feature = re.search("--features (assist-link|sign-in|try-session|trial-installation|inter-atlas)", line)
+                    feature = re.search("--features (assist-link|sign-in|try-session|inter-atlas)", line)
                     self.assertEqual(line.split()[0], "target-assist" if feature else target)
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):

@@ -2941,6 +2941,9 @@ fn an_account_is_only_failed_when_the_list_was_read_and_is_empty() {
             shell.recovery = Recovery::Checking;
             shell.recovery_until = shell.now_ms + SAVE_MS;
             shell.page = Page::RecoveryCopy;
+            // The place that this person chose waits for the same answer.
+            shell.setup.stage = setup::Stage::Choosing;
+            shell.settings.region.zone = settings::Zone::Central;
             let start = shell.now_ms;
             shell.say_saving();
             assert_eq!(shell.notice(), UI.checking());
@@ -2962,10 +2965,42 @@ fn an_account_is_only_failed_when_the_list_was_read_and_is_empty() {
                 (shell.page(), shell.notice()),
                 (Page::Users, UI.setup_unknown())
             );
+            assert_eq!(shell.settings.region.zone, settings::Zone::Central);
             assert!(shell.accounts_reply(list));
             assert_eq!(shell.notice(), notice, "{silent}");
+            assert_eq!(
+                shell.settings.region.zone == settings::Zone::Central,
+                list.is_none_or(|list| !list.is_empty()),
+            );
             shell.advance_time(start + SAVE_MS + 1);
             assert_eq!(shell.notice(), notice, "{silent}");
+        }
+    }
+}
+
+/// Who leaves while the account is saved can still have one, so its choices wait too.
+#[test]
+fn the_first_choices_wait_for_the_list_after_leaving_during_the_save() {
+    let anna = [listed(9, "Anna")];
+    for locked in [false, true] {
+        for list in [&anna[..], &[]] {
+            let mut shell = list_shell();
+            shell.accounts_reply(Some(&[]));
+            shell.recovery = Recovery::Checking;
+            shell.page = Page::RecoveryCopy;
+            shell.setup.stage = setup::Stage::Choosing;
+            shell.settings.region.zone = settings::Zone::Central;
+            if locked {
+                shell.lock();
+                assert_eq!(shell.page(), Page::Lock);
+            }
+            shell.open(Page::Users);
+            assert_eq!(shell.settings.region.zone, settings::Zone::Central);
+            assert!(shell.accounts_reply(Some(list)));
+            assert_eq!(
+                shell.settings.region.zone == settings::Zone::Central,
+                !list.is_empty(),
+            );
         }
     }
 }

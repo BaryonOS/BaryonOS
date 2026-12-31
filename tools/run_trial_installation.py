@@ -422,7 +422,9 @@ def case_usb_keyboard(trial: Trial) -> None:
         computer.built_in_keyboard, empty = built_in, medium.digest(computer.disk)
         # The firmware still reads this keyboard: it chooses Install.
         computer.extra = () if built_in else ("-device", "usb-kbd,bus=usb.0")
-        raw = computer.from_medium(b"INSTALLER:START", after=("tab", "ret", "tab", "ret"))
+        # The page about the missing keyboard comes well after the start: wait until the desktop says that it is shown.
+        ready = b"INSTALLER:START" if built_in else b"INPUT:SHOWN:000000000000010a"
+        raw = computer.from_medium(ready, after=("tab", "ret", "tab", "ret"))
         before, after = ((computer.directory / f"{name}-{computer.starts}.ppm").read_bytes()
                          for name in ("start", "end"))
         if built_in:
