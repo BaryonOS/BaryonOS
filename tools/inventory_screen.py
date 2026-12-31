@@ -1,4 +1,5 @@
-"""Read the text of the HW-INV inventory back from a picture of the screen (issue 2286).
+"""Read the text of the HW-INV inventory back from a picture of the screen (issue 2286),
+and the page of a start that stopped.
 
 The kernel draws with `ui_core::transcript`. This reader knows its places and the letter
 shapes, and nothing about what should stand there. Small letters come back as capitals,
@@ -23,17 +24,27 @@ def glyphs() -> dict[tuple[int, ...], str]:
     return found
 
 
+def _row(shapes: dict, width: int, pixels: bytes, x: int, y: int, scale: int, count: int) -> str:
+    text = ""
+    for at in range(count):
+        bits = tuple(sum((pixels[((y + row * scale) * width + x + (at * CELL + column) * scale) * 3] > 127)
+                         << (4 - column) for column in range(5)) for row in range(7))
+        text += shapes.get(bits, "?")
+    return text.rstrip()
+
+
+def stop_page(width: int, pixels: bytes) -> list[str]:
+    """The five lines of a page of `kernel/src/stop_screen.rs`: scale 2, from (40, 40), 24 pixels apart."""
+    shapes = glyphs()
+    return [_row(shapes, width, pixels, 40, 40 + line * 24, 2, (width - 40) // (CELL * 2)) for line in range(5)]
+
+
 def screen_text(width: int, height: int, pixels: bytes, title: str = TITLE) -> tuple[list[str], list[str]] | None:
     """(header, log) of a picture with three bytes for each pixel, or None without the title."""
     shapes = glyphs()
 
     def read(x: int, y: int, scale: int, count: int) -> str:
-        text = ""
-        for at in range(count):
-            bits = tuple(sum((pixels[((y + row * scale) * width + x + (at * CELL + column) * scale) * 3] > 127)
-                             << (4 - column) for column in range(5)) for row in range(7))
-            text += shapes.get(bits, "?")
-        return text.rstrip()
+        return _row(shapes, width, pixels, x, y, scale, count)
 
     for scale in range(1, 9):
         across = (width - 2 * MARGIN) // (CELL * scale)
