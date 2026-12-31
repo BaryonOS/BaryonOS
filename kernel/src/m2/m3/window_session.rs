@@ -53,6 +53,9 @@ mod projects;
 #[cfg(feature = "native-window-session-qsim")]
 #[path = "window_qsim.rs"]
 mod qsim;
+#[cfg(feature = "native-sign-in")]
+#[path = "window_reader.rs"]
+pub(super) mod reader;
 #[path = "window_reopen.rs"]
 mod reopen;
 #[path = "window_retirement.rs"]
@@ -138,9 +141,13 @@ pub(super) const SLOTS: usize = BASE
     + cfg!(feature = "native-window-session-settings") as usize
     + cfg!(feature = "test-window-session-assist") as usize;
 /// U04 S3 TEST leaf (#1309): the resident ASSIST broker is the last slot, so
-/// its PID is the highest in the boot manifest. `usize::MAX` matches no slot.
+/// its PID is the highest in the boot manifest. Behind a sign-in it starts with
+/// the session, in the first slot after that manifest (window_reader.rs).
+/// `usize::MAX` matches no slot.
 const ASSIST_SLOT: usize = if cfg!(feature = "test-window-session-assist") {
     SLOTS - 1
+} else if cfg!(feature = "native-sign-in") {
+    SLOTS
 } else {
     usize::MAX
 };
@@ -1198,8 +1205,13 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
             .checked_add(parsed.pages + SPAWN_FRAME_MARGIN)
             .ok_or(-7)?;
     }
+    // These two end below, before their successors start.
+    let leaving = [SOURCE, POLICY]
+        .iter()
+        .filter(|role| s.processes[**role].status != Status::Dead)
+        .count();
     if s.free_count() < frames
-        || e.available_processes() < 3
+        || e.available_processes() + leaving < GROUP.len()
         || e.available_process_objects() < 1
         || e.available_endpoints() < GROUP_ENDPOINTS
         || e.available_nodes() < GROUP_NODES
@@ -1330,7 +1342,21 @@ pub(super) fn assist_seen(
 ) {
     assist::seen(s, slot, number, args, rax, record);
 }
+/// The reader of the screen went away by itself: nothing else stops, and no line of the
+/// product says so (ADR-U04-ASSIST-RIGHTS C5).
+fn reader_left(s: &State, slot: usize, how: u8, code: u64) -> bool {
+    if slot != ASSIST_SLOT || !cfg!(feature = "native-sign-in") {
+        return false;
+    }
+    m4::engine().process_died(s.processes[slot].pid, how, code);
+    #[cfg(feature = "test-window-session-sign-in")]
+    serial::write(b"WINDOW:READER:ENDED\n");
+    true
+}
 pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
+    if reader_left(s, slot, PROCESS_EXITED, s.last_event.code) {
+        return;
+    }
     print_number(b"WINDOW:EXIT_SLOT:", slot as u64);
     print_number(b"WINDOW:EXIT_PID:", shown_pid(s, slot));
     print_number(b"WINDOW:EXIT_CODE:", s.last_event.code);
@@ -1394,6 +1420,9 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
     }
 }
 pub(super) fn observe_fault(s: &State, slot: usize, context: &[u64; 22], _: u64) {
+    if reader_left(s, slot, PROCESS_FAULTED, context[15]) {
+        return;
+    }
     print_number(b"WINDOW:FAULT_SLOT:", slot as u64);
     print_number(b"WINDOW:FAULT_PID:", shown_pid(s, slot));
     print_number(b"WINDOW:FAULT_VECTOR:", context[15]);
@@ -1489,6 +1518,9 @@ fn relink_ready(_s: &State, _exiting: &[u64]) -> bool {
 /// Classify this as a general-protection failure (13) for the typed process
 /// ABI, while the distinct diagnostic identifies that no CPU exception ran.
 pub(super) fn observe_invalid_return(s: &State, slot: usize) {
+    if reader_left(s, slot, PROCESS_FAULTED, 13) {
+        return;
+    }
     print_number(b"WINDOW:INVALID_RETURN_SLOT:", slot as u64);
     print_number(b"WINDOW:INVALID_RETURN_PID:", shown_pid(s, slot));
     print_number(b"WINDOW:INVALID_RETURN_RIP:", s.last_event.rip);
@@ -1773,7 +1805,10 @@ pub(super) fn poll(s: &mut State) {
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
     #[cfg(feature = "native-sign-in")]
-    preferences::poll(s);
+    {
+        preferences::poll(s);
+        reader::follow(s);
+    }
     end_apps(s);
     #[cfg(feature = "test-window-session-sign-in")]
     sign_in::poll(s);

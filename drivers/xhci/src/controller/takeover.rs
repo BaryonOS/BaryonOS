@@ -1,6 +1,7 @@
 //! Takes the controller from the firmware and stops it (7.1), before it gets any memory.
 use super::{
-    extended, Access, Error, Registers, HALTED, HALT_LIMIT, NOT_READY, RUN, USBCMD, USBSTS,
+    extended, Access, Error, Registers, HALTED, HALT_LIMIT, MAX_EXTENDED, NOT_READY, RUN, USBCMD,
+    USBSTS,
 };
 use crate::ControllerCapabilities;
 
@@ -13,6 +14,33 @@ const INTERRUPTS: u32 = 0xe011;
 const KEEP: u32 = 0x000e_1fee;
 /// Three pending interrupts. Writing a 1 clears one.
 const PENDING: u32 = 7 << 29;
+
+/// Whether firmware uses the controller: the ownership register and the one with the interrupts
+/// of the firmware after it (7.1.1, 7.1.2), or `None` when there are none. `read` gives the
+/// register at an offset. For a look before any driver: it writes nothing, and unlike
+/// [`Takeover::start`] it does not check the other capabilities.
+pub fn ownership(mut read: impl FnMut(u64) -> Option<u32>) -> Result<Option<[u32; 2]>, Error> {
+    let mut register = |offset| match read(offset) {
+        None | Some(u32::MAX) => Err(Error::Fault),
+        Some(value) => Ok(value),
+    };
+    // HCCPARAMS1 (5.3.6).
+    let mut offset = u64::from(register(0x10)? >> 16) * 4;
+    for _ in 0..MAX_EXTENDED {
+        if offset == 0 {
+            return Ok(None);
+        }
+        let value = register(offset)?;
+        if value & 0xff == 1 {
+            return Ok(Some([value, register(offset + 4)?]));
+        }
+        offset = match value >> 8 & 0xff {
+            0 => 0,
+            next => offset + u64::from(next) * 4,
+        };
+    }
+    Err(Error::Unsupported)
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Step {
@@ -89,6 +117,32 @@ impl Takeover {
             _ => return Err(Error::Firmware),
         };
         Ok(self.step == Step::Done)
+    }
+
+    /// Whether the firmware has demonstrably no part in the controller now: it says so in the
+    /// ownership register and its interrupts are off. Without that register nothing shows it.
+    pub fn given_away<A: Access>(&self, access: &A) -> bool {
+        self.legacy.is_some_and(|legacy| {
+            access.read32(legacy) & (FIRMWARE_OWNS | SYSTEM_OWNS) == SYSTEM_OWNS
+                && access.read32(legacy + 4) & INTERRUPTS == 0
+        })
+    }
+
+    /// What a report of a controller that the firmware took back shows: the ownership register, the
+    /// interrupts of the firmware, and the status.
+    pub fn report<A: Access>(&self, access: &A) -> [u32; 3] {
+        let legacy = |more| self.legacy.map_or(0, |at| access.read32(at + more));
+        [
+            legacy(0),
+            legacy(4),
+            access.read32(self.operational + USBSTS),
+        ]
+    }
+
+    /// Whether the controller is halted now.
+    pub fn stands_still<A: Access>(&self, access: &A) -> bool {
+        let status = access.read32(self.operational + USBSTS);
+        status != u32::MAX && status & HALTED != 0
     }
 
     /// Whether the firmware gave the controller away. Then its interrupts go off.

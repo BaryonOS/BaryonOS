@@ -1330,8 +1330,13 @@
    "critical": true
   },
   "sign_in_chip_locked": {
-   "text": "The security chip is locked. Try again in 10 minutes. Do not restart.",
-   "context": "After too many wrong passwords, or during first use when the chip is still locked from earlier attempts",
+   "text": "The security chip is locked. Try again later. Do not restart.",
+   "context": "After too many wrong passwords, or during first use when the chip is still locked from earlier attempts. The chip did not say how long",
+   "critical": true
+  },
+  "sign_in_chip_wait": {
+   "text": "The security chip is locked. Do not restart. Minutes to wait: ",
+   "context": "As sign_in_chip_locked, when the chip said how long. A number of 1 to 65535 follows directly; keep it at the end, so that no plural is needed, and keep the space",
    "critical": true
   },
   "sign_in_start_changed": {
@@ -1347,6 +1352,11 @@
   "sign_in_newer": {
    "text": "A newer version of Baryon OS wrote the sign-in data. Nothing changed.",
    "context": "After the return to an older version; sign-in and first use are not possible",
+   "critical": true
+  },
+  "setup_restart_first": {
+   "text": "Your profile was not saved. Restart, then create it again.",
+   "context": "First use, after a profile was made but the drive did not keep it: until a restart the computer makes no other one",
    "critical": true
   },
   "setup_after_restart": {
@@ -1452,6 +1462,11 @@
    "text": "Nobody can show this key to you again.",
    "critical": true
   },
+  "recovery_key_private": {
+   "text": "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.",
+   "context": "On the page that shows a new recovery key, below 'Nobody can show this key to you again.' It warns of fraud by a person. The computer itself does ask for the key, when a password was forgotten",
+   "critical": true
+  },
   "recovery_extend": {
    "text": "Time low. F3: +10 min",
    "critical": true
@@ -1523,6 +1538,30 @@
   },
   "undo_change": {
    "text": "Undo last change"
+  },
+  "reset_lead": {
+   "text": "Your language and time zone stay. Leave out what should stay as it is too.",
+   "context": "Explanation above the list of settings that would go back to their defaults"
+  },
+  "reset_becomes": {
+   "text": "{now}, becomes {new}",
+   "context": "One setting that goes back to its default; {now} is its name and value, such as Text size · 150%, and {new} the default value, such as 100%"
+  },
+  "reset_stays": {
+   "text": "{now}, stays",
+   "context": "One setting that is left out and stays as it is; {now} is its name and value, such as Text size · 150%"
+  },
+  "reset_some": {
+   "text": "Restore {chosen} of {all}",
+   "context": "Button that puts the chosen settings of the listed ones back to their defaults; {chosen} and {all} are numbers"
+  },
+  "reset_none": {
+   "text": "Choose at least one setting.",
+   "context": "Answer when every listed setting was left out"
+  },
+  "reduce_stopped": {
+   "text": "Reduce motion · No animations",
+   "context": "Name and value of the motion setting when all animations are stopped"
   },
   "settings_already_default": {
    "text": "Defaults already in use."
@@ -2510,6 +2549,9 @@
    "text": "Your plan",
    "context": "Title of the installer"
   },
+  "ins_not_now": {
+   "text": "Not now, shut down"
+  },
   "ins_nothing_written": {
    "text": "Nothing is written before you agree.",
    "context": "Installer",
@@ -2595,6 +2637,10 @@
   "ins_stop": {
    "text": "Stop",
    "context": "Button: stop installing"
+  },
+  "ins_stop_means": {
+   "text": "If you stop, Baryon OS does not start from this drive until you install it completely.",
+   "context": "Above the button Stop, while installing"
   },
   "ins_stopping": {
    "text": "Stopping. Please wait.",

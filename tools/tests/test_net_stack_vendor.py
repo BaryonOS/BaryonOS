@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parents[1]
+BASE = Path(__file__).resolve().parents[2] / "services/net-stack"
 SPEC = importlib.util.spec_from_file_location("net_stack_verify_vendor", BASE / "verify_vendor.py")
 VERIFY_VENDOR = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VERIFY_VENDOR)

@@ -161,7 +161,11 @@ before the kernel looks loses a record, which stops both. When a record is lost 
 disk had its first access to memory, that one still starts. Two more trials only pretend, in
 the kernel of the trial: firmware that forbids the table leaves the interrupts open and the
 devices running, and a queue that does not answer in time leaves both devices closed. QEMU 8.2 and 11.2 let the old form pass whatever the kernel sets,
-so no trial shows that half. Nothing here has run on a physical computer.
+so no trial shows that half for Intel. On AMD the disk sends an ordinary interrupt, an NMI, an INIT
+and one of the old controller, all in that form. The unit of QEMU refuses each because of the
+entry of the disk. It keeps no record of that, so the disk goes on and the trial reads the
+refusals from the trace of QEMU. With the interrupt bits of the entry off, the same trial
+fails. An SMI is not tried. Nothing here has run on a physical computer.
 
 A domain immutably borrows its lease, preventing lease mutation through safe
 Rust while translation remains associated with it. Successful termination
@@ -230,8 +234,8 @@ its own and shared with no other source (`crates/boot-protocol/src/ivrs.rs`).
   right address and an unchanged guard page, not that the access was a write.
 
 Every constant in `amd.rs` and `ivrs.rs` was compared with revision 3.11 (April 2026) of
-document 48882; the result is in #886. No case covers the blocked interrupts, a full event
-log, the exclusion range, the direction of a fault, a picture that needs the unit (U3), or a disk
+document 48882; the result is in #886. No case covers a full event
+log, an SMI, the exclusion range, the direction of a fault, a picture that needs the unit (U3), or a disk
 on bus 0 beside USB behind a bridge (U10).
 
 A dishonest device behind a bridge can use the ID of an interrupt controller or timer. It then

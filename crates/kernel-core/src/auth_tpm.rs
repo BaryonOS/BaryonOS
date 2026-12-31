@@ -550,7 +550,7 @@ mod tests {
         assert_eq!(m.call(NEXT, seal, 0), Denied::Access as i64);
 
         assert_eq!(
-            (1..=12).filter(|n| enrols(*n)).collect::<Vec<_>>(),
+            (1..=13).filter(|n| enrols(*n)).collect::<Vec<_>>(),
             [2, 3, 4, 7]
         );
     }
@@ -566,11 +566,11 @@ mod tests {
         for recovery in [true, false] {
             m.tpm = AuthTpm::new(recovery);
             m.tpm.launched(AUTH.pid, true);
-            for number in 1..=12 {
+            for number in 1..=13 {
                 let args = [number, 4096, 0, 0, 0, 0];
                 let offered = match recovery {
                     true => [1, 6, 7, 11, 12].contains(&number),
-                    false => number < 11,
+                    false => !matches!(number, 11 | 12),
                 };
                 let expected = if offered { 0 } else { Denied::Access as i64 };
                 assert_eq!(m.tpm.call(holder, args, lengths, 0, |_| Ok(())), expected);

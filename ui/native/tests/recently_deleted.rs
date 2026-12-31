@@ -704,6 +704,36 @@ fn larger_text_keeps_the_selected_deleted_row_visible() {
         assert_ne!(ui.view().focus, Focus::DeletedItem(1));
         ui.system_look(false, false, 200).unwrap();
         assert_eq!(ui.view().workspace.deleted_scroll(), 1);
+        let row = node(&ui, SemanticId::DeletedItem(1)).unwrap().1;
+        for button in [SemanticId::FormCancel, SemanticId::RestoreDeleted] {
+            let button = node(&ui, button).unwrap().1;
+            assert!(row.y + row.height <= button.y, "{row:?} {button:?}");
+        }
+    });
+}
+
+#[test]
+fn up_and_down_move_the_choice_and_stop_at_the_ends() {
+    run(|| {
+        let host = seeded();
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        select_second_deleted_row_by_click(&mut ui, &mut input);
+        for (key, at) in [
+            (PhysicalKey::Down, 1),
+            (PhysicalKey::Up, 0),
+            (PhysicalKey::Up, 0),
+            (PhysicalKey::Down, 1),
+        ] {
+            input.press(&mut ui, key);
+            assert_eq!(ui.view().focus, Focus::DeletedItem(at));
+            // A key that is held goes on, and letting it go is no step.
+            let none = KeyboardModifiers::default();
+            for action in [KeyAction::Repeat, KeyAction::Release] {
+                input.key_with(&mut ui, key, action, none).unwrap();
+                assert_eq!(ui.view().focus, Focus::DeletedItem(at));
+            }
+        }
     });
 }
 

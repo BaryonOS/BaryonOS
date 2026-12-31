@@ -5,7 +5,7 @@
 //! With an IOMMU the controller reaches six pages: two that it only reads, two that it only
 //! writes and two for sectors. It has them only between a confirmed stop and the next stop,
 //! and never again after it tried to reach anything else. An IOMMU that cannot do this is a
-//! refusal. A machine without one still starts, because only emulated controllers are
+//! refusal. A machine without one still starts, because only virtual machines are
 //! accepted: there a controller with bus mastering reaches all memory. A bridge or controller
 //! that keeps its access after a close is reported on the serial port.
 //!
@@ -35,8 +35,10 @@ use pci_core::bridge::PciPath;
 use pci_core::route::{Registers, Route, RouteError};
 use pci_core::{Mechanism1, PciConfigAccess};
 
-/// Mass storage, non-volatile memory, NVM Express.
-const CLASS: [u8; 3] = [1, 8, 2];
+use pci_core::storage::NVME as CLASS;
+#[cfg(feature = "native-window-session-net")]
+use pci_core::storage::{only_nvme, NoTarget};
+
 /// Longest start, whatever the controller asks for.
 pub const START_LIMIT_MS: u64 = 30_000;
 
@@ -72,8 +74,6 @@ pub enum Refused {
     Kind,
     /// No NVMe controller at the recorded place.
     Absent,
-    /// There is no unique candidate for an unselected target.
-    Multiple { skipped: u32 },
     /// The bridges or the registers cannot be opened.
     Route,
     /// The registers touch RAM, firmware or the platform.
@@ -97,7 +97,7 @@ pub struct Port {
 
 pub type NvmeDisk = Guarded<Port>;
 
-fn config() -> Mechanism1 {
+pub(super) fn config() -> Mechanism1 {
     // SAFETY: CPL0 on the one CPU that uses PCI configuration space, with IF=0. The value is
     // dropped before the calling function returns, so no other user runs in between.
     unsafe { Mechanism1::new() }
@@ -107,25 +107,6 @@ fn config() -> Mechanism1 {
 pub struct Found {
     route: Route,
     drive: Option<Drive>,
-}
-
-/// Read-only discovery without a recorded target. A skipped bridge could hide a second disk.
-/// The returned path still needs the route and disk checks before use.
-pub fn only_path(last_bus: u8) -> Result<PciPath, Refused> {
-    let mut candidate = None;
-    let mut multiple = false;
-    let skipped = pci_core::bridge::find(&mut config(), last_bus, CLASS, |path, _| {
-        multiple |= candidate.replace(path).is_some();
-    })
-    .map_err(|_| Refused::Route)?;
-    // An unvisited bus can hide another controller, never remove one already seen.
-    if multiple {
-        return Err(Refused::Multiple { skipped });
-    }
-    if skipped != 0 {
-        return Err(Refused::Route);
-    }
-    candidate.ok_or(Refused::Absent)
 }
 
 /// Finds the disk that the loader recorded. `last_bus` and `drive` come from one record.
@@ -141,33 +122,40 @@ pub fn find(last_bus: u8, drive: Drive) -> Result<Found, Refused> {
     })
 }
 
-// Only the two virtual controller routes at the existing target slot.
-// These IDs select the emulated devices, not a physical DMA boundary.
+/// The only controller that an installation may use. A virtual machine that gives its target as
+/// a virtio disk has that at the slot of the kernel, and then no other disk counts.
+/// `medium`: the disk that this installation runs from.
 #[cfg(feature = "native-window-session-net")]
-const QEMU_NVME: u32 = 0x0010_1b36;
-#[cfg(feature = "native-window-session-net")]
-pub fn vm_slot(last_bus: u8) -> Option<iommu::Place> {
-    use pci_core::PciAddress;
-    const QEMU_ROOT_PORT: u32 = 0x000c_1b36;
-    let slot = PciAddress {
+pub fn target_place(last_bus: u8, medium: Option<&[u8]>) -> Option<iommu::Place> {
+    const VIRTIO_DISK: u32 = 0x1042_1af4;
+    let slot = pci_core::PciAddress {
         segment: 0,
         bus: 0,
-        device: 5,
+        device: boot_protocol::disk::KERNEL_SLOT >> 3,
         function: 0,
     };
-    let mut pci = config();
-    match pci.read_u32(slot, 0) {
-        Ok(QEMU_NVME) => place(&[5 << 3]),
-        // A root port by itself is not a disk. Keep the ordinary no-target refusal.
-        Ok(QEMU_ROOT_PORT) => {
-            let path = PciPath::new(&[5 << 3, 0]).unwrap();
-            pci_core::bridge::resolve(&mut pci, last_bus, &path, CLASS)
-                .is_ok_and(|endpoint| pci.read_u32(endpoint, 0) == Ok(QEMU_NVME))
-                .then(|| place(path.steps()))
-                .flatten()
-        }
-        _ => None,
+    let pci = &mut config();
+    if pci.read_u32(slot, 0).ok()? == VIRTIO_DISK {
+        return None;
     }
+    match only_nvme(pci, last_bus) {
+        Ok(path) if medium == Some(path.steps()) => None,
+        Ok(path) => place(path.steps()),
+        Err(NoTarget::Absent) => None,
+        Err(_) => serial::fail(b"NVME_ROUTE"),
+    }
+}
+
+/// HOLD: a disk is opened in a virtual machine only. Without the sign of one, nothing is mapped,
+/// switched on or sent. The sign can be forged, so this is a hold and no protection. It may go
+/// only in a change of its own that the project owner approves: the conditions are in ADR-NVME-ANY-PLACE-20261231.
+#[cfg(feature = "native-window-session-net")]
+pub fn held() -> bool {
+    let held = !super::arch::hypervisor_bit();
+    if held {
+        serial::write(b"NVME:HELD:NOT_A_VIRTUAL_MACHINE\n");
+    }
+    held
 }
 
 /// Where a disk with this path is. The first step is on bus 0.
@@ -180,7 +168,8 @@ pub fn place(steps: &[u8]) -> Option<iommu::Place> {
     })
 }
 
-/// Stops the DMA of the disk and lets the ports above it check the numbers in requests, before
+/// Takes a USB controller with reserved memory from the firmware, when it can share the IOMMU of
+/// the disk. Then stops the DMA of the disk and lets the ports above it check the numbers in requests, before
 /// USB or the disk gets its first entry. Without a clear answer they count as not checking.
 pub fn check_ports(
     discovery: &Discovery,
@@ -189,7 +178,12 @@ pub fn check_ports(
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut Paging,
 ) {
-    if !disk.bridged || iommu::absent(discovery) {
+    if iommu::absent(discovery) {
+        return;
+    }
+    #[cfg(feature = "native-xhci-probe")]
+    super::xhci::release(discovery, disk, memory, frames, paging);
+    if !disk.bridged {
         return;
     }
     let mut pci = config();
@@ -203,20 +197,11 @@ pub fn check_ports(
     }
 }
 
+/// The target of an installation, before it has a partition table. A reset closes it for the rest
+/// of the start.
 #[cfg(feature = "native-window-session-net")]
-pub fn fixture_path(steps: &[u8]) -> bool {
-    steps == [5 << 3] || steps == [5 << 3, 0]
-}
-
-/// Only the unique, synthetic target can be examined before it has a GPT.
-/// A reset closes this unrecorded target for the rest of the start.
-#[cfg(feature = "native-window-session-net")]
-pub fn target(last_bus: u8) -> Result<Found, Refused> {
-    let path = only_path(last_bus)?;
-    if !fixture_path(path.steps()) {
-        return Err(Refused::Absent);
-    }
-    let route = Route::new(&mut config(), last_bus, &path, CLASS).map_err(|_| Refused::Route)?;
+pub fn target(last_bus: u8, path: &PciPath) -> Result<Found, Refused> {
+    let route = Route::new(&mut config(), last_bus, path, CLASS).map_err(|_| Refused::Route)?;
     Ok(Found { route, drive: None })
 }
 impl Found {
@@ -225,11 +210,6 @@ impl Found {
     pub fn requester(&self) -> u16 {
         let place = self.route.function();
         u16::from(place.bus) << 8 | u16::from(place.device) << 3 | u16::from(place.function)
-    }
-
-    #[cfg(feature = "native-window-session-net")]
-    pub fn vm_endpoint(&self) -> bool {
-        config().read_u32(self.route.function(), 0) == Ok(QEMU_NVME)
     }
 
     /// Opens the way to the controller, for one disk only. The scratch mapping is on. Bus
@@ -322,6 +302,21 @@ fn memory_for(
         return Err(Refused::Isolation);
     }
     let bridge = route.root_bridge();
+    let refused = |error| {
+        serial::hex(b"IOMMU:DISK:REFUSED:", error as u64);
+        Refused::Isolation
+    };
+    #[cfg(all(feature = "framebuffer", feature = "native-xhci-probe"))]
+    if super::xhci::stops_picture(
+        discovery,
+        address,
+        bridge.map(|bridge| [bridge.device, bridge.function]),
+    )
+    .map_err(refused)?
+    {
+        serial::write(b"IOMMU:DISK:PICTURE\n");
+        return Err(Refused::Isolation);
+    }
     let domain = iommu::establish(
         discovery,
         frames,
@@ -330,10 +325,7 @@ fn memory_for(
         bridge.map(|bridge| [bridge.device, bridge.function]),
         &grants.each_ref(),
     )
-    .map_err(|error| {
-        serial::hex(b"IOMMU:DISK:REFUSED:", error as u64);
-        Refused::Isolation
-    })?;
+    .map_err(refused)?;
     for (index, pages) in pages.chunks_exact_mut(2).enumerate() {
         for (page, address) in pages.iter_mut().enumerate() {
             *address = domain.iova(index, page).map_err(|_| Refused::Isolation)?;
@@ -457,12 +449,7 @@ impl Host for Port {
                         .matches_disk(disk.sector_bytes, disk.capacity, header)
             }
             #[cfg(feature = "native-window-session-net")]
-            None => {
-                namespace == 1
-                    && disk.sector_bytes == 512
-                    && matches!(disk.capacity, 131_072 | 524_288 | 67_108_864)
-                    && !disk.write_protected
-            }
+            None => namespace == 1 && disk.sector_bytes == 512 && !disk.write_protected,
             #[cfg(not(feature = "native-window-session-net"))]
             None => false,
         }
@@ -512,9 +499,9 @@ fn read_pair_at(at: usize) -> usize {
 }
 
 /// Turns on the interrupt messages of the controller, which `Route::open` turned off. Its first
-/// message then goes to `address`, at the next command that ends. False when it has none.
+/// message then writes `kind` to `address`, at the next command that ends. False when it has none.
 #[cfg(feature = "native-nvme-probe")]
-pub fn send_interrupts(requester: u16, address: u64) -> bool {
+pub fn send_interrupts(requester: u16, address: u64, kind: u32) -> bool {
     const MSI_X: u32 = 0x11;
     const ENABLE: u32 = 1 << 31;
     const MASK_ALL: u32 = 1 << 30;
@@ -534,7 +521,7 @@ pub fn send_interrupts(requester: u16, address: u64) -> bool {
             if table & 7 != 0 || table + 16 > NVME_BYTES {
                 return false;
             }
-            for (word, value) in [address as u32, (address >> 32) as u32, 0, 0]
+            for (word, value) in [address as u32, (address >> 32) as u32, kind, 0]
                 .into_iter()
                 .enumerate()
             {

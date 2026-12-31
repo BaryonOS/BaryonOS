@@ -45,7 +45,7 @@ test-xhci-no-dmar = ["native-xhci-probe"]
 native-rtc = ["milestone-m2", "dep:nieuw-os-rtc"]
 # H06-T3: read-only HW-INV inventory (CPUID, SecureBoot, DMAR, PCI identity);
 # no device writes except the text on the picture of the firmware, ends in a halt loop instead of the isa-debug-exit port.
-native-hw-inventory = ["milestone-m2", "if0-device-window", "dep:pci-core", "dep:ui-core"]
+native-hw-inventory = ["milestone-m2", "if0-device-window", "dep:pci-core", "dep:ui-core", "dep:nieuw-os-xhci"]
 # H06-T5: HW-INV terminal fixtures, one boot each; every one must halt without port 0xF4.
 test-hwinv-panic = ["native-hw-inventory", "test-panic"]
 test-hwinv-m2-fault = ["native-hw-inventory", "test-m2-kernel-fault"]

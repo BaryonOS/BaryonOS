@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "f8a8486a16ac508466a8b3a27bdd3fd73051214b",
+  "branch": "claude/project-thread-1stg5l",
+  "task": "sign-in: lockout time of the TPM and restart notice (#1675)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "The sign-in page names the lockout interval that the TPM reports and asks for a restart after a profile that was not saved. No criterion changes; no physical TPM was used."
+}

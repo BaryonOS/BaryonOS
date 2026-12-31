@@ -17,9 +17,11 @@ variables and the TPM of that start:
 - `tpm-lost` and `store-lost`: the TPM gives no answer to the password, or the settings service ends during the check
   of it. The kernel does not confirm the release and restarts; in the next start the password opens and it does.
 - `damaged`: release 3 does not match its signature. Release 1 starts and the password opens.
-- `both-damaged`: neither slot holds a release that matches its signature, so the recovery copy starts. The right
-  password opens nothing, and Restart and Shut down end it. Each start leaves every byte of the update store and of
+- `both-damaged`: neither slot holds a release that matches its signature, so the recovery copy starts. It
+  shows the page of a damaged system after the first page, and Restart and Shut down end it. Each start leaves every byte of the update store and of
   the volume as it was. With the release back in its slot the password opens again.
+- `asked`: somebody asked for a start of the recovery copy while the release is sound. The page of a damaged system
+  stays away and the right password opens nothing.
 - `recovery`: somebody asked for a recovery start and the recovery image is the recovery environment. It ends its two
   stand-ins for apps before they ran, leaves the network card alone and asks for the recovery key. A wrong key opens
   nothing and changes no byte of the disk. In a second such start the right key and a new password follow; then the
@@ -31,6 +33,8 @@ variables and the TPM of that start:
   with a word in a register, in an open session or in a recovery start; with a damaged header, or on a disk that
   refuses the write or the flush, the page says that it could not ask and an ordinary start follows. The power goes
   during the write: the start after it is a whole one.
+- `locked-out`: a TPM that takes two wrong passwords and then none for two hours. The third one, the right password,
+  is refused with the reason, and the page names 120 minutes (`locked-out.ppm`, for a person to look at).
 - `unsigned`: another loader starts the same kernel without the signed start. The right password opens nothing. The
   signed start afterwards opens with it.
 - `ended`, `settings-ended`, `unreadable` and `silent`: the desktop of release 3 is healthy, but its sign-in service
@@ -53,9 +57,11 @@ import argparse
 import contextlib
 import hashlib
 import itertools
+import os
 import re
 import shutil
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -91,6 +97,10 @@ REFUSED = ["BOOT:TRIAL:REFUSED:3", *rpb.FLOOR_1]
 ENVIRONMENT = [rpb.EMPTY_R1, "BOOT:RECOVERY:REQUESTED", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"]
 RECOVERS = [rpb.LOST_A, rpb.LOST_B, rpb.EMPTY_R1, *rpb.FLOOR_1[:2], "BOOT:FAIL:NO_VALID_SLOT",
             "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"]
+# `LOCKED` and `Cause::TpmLockout` in services/auth/src/wire.rs.
+LOCKED, TPM_LOCKOUT = 3, 5
+# `rsi.ANSWERS` holds for every TPM of this process, so one machine at a time may silence its own.
+SILENCE = threading.Lock()
 DAMAGED = [rpb.LOST_B, rpb.COPIED_B, *rpb.FLOOR_1]
 
 
@@ -227,8 +237,32 @@ class Refused(rsi.Second):
 
 
 class Restarts(rsi.Look):
-    """Tries the right password in a start of the recovery copy, then presses Restart."""
-    power, ends = "restart", b"POWER:RESET:WRITE"
+    """After the first page comes that of a damaged system, without a list of people or a password. Then presses Restart."""
+    power, ends, tabs = "restart", b"POWER:RESET:WRITE", 1
+
+    def steps(self):
+        yield self.at(rsi.LOCK)
+        self.press("ret")
+        yield self.at(rsi.AUTH)
+        yield from self.look("a damaged system", 5)
+        if self.page != rsi.AUTH:
+            raise RuntimeError(f"page {self.page} after the page of a damaged system")
+        yield from self.leave()
+
+    def leave(self):
+        for _ in range(self.tabs):
+            self.press("tab")
+        self.note(f"asks to {self.power}")
+        self.press("ret")
+        yield lambda: self.ends in self.serial
+
+
+class ShutsDown(Restarts):
+    power, ends, tabs = "shut down", b"POWER:S5:WRITE", 2
+
+
+class Asked(Restarts):
+    """Somebody asked for a start of the recovery copy, so nothing is damaged: the ordinary form refuses the password."""
     answer, tabs = (rsi.LOCKED, rsi.NOT_APPROVED), 1
 
     def right_kernel(self):
@@ -247,15 +281,7 @@ class Restarts(rsi.Look):
         self.right_kernel()
         self.gone(rsi.SECRET)
         # After a refusal of the TPM nothing has the focus: Restart is the first control and Shut down the second.
-        for _ in range(self.tabs):
-            self.press("tab")
-        self.note(f"asks to {self.power}")
-        self.press("ret")
-        yield lambda: self.ends in self.serial
-
-
-class ShutsDown(Restarts):
-    power, ends, tabs = "shut down", b"POWER:S5:WRITE", 2
+        yield from self.leave()
 
 
 def cards(serial: bytes) -> set[bytes]:
@@ -526,6 +552,24 @@ class Misplaced(PowerCut):
         self.cut()
 
 
+class LockedOut(rsi.Second):
+    def steps(self):
+        yield from self.form()
+        for number, (password, status) in enumerate((
+                (rsi.WRONG, 1), (rsi.WRONG, 1), (rsi.SECRET, LOCKED + 65536 * TPM_LOCKOUT)), 1):
+            self.type(password)
+            self.press("ret")
+            reply = b"SIGN_IN:REPLY_STATUS:%020d" % (status + 256 * rsi.VERIFY)
+            yield lambda: self.serial.count(reply) == (number if status == 1 else 1)
+            # The service lets a person wait after a wrong password.
+            yield lambda: self.waited(8)
+        if self.page != rsi.AUTH:
+            raise RuntimeError(f"page {self.page} while the TPM is locked out")
+        self.qmp.command("screendump", {"filename": str(self.run_dir.resolve() / "locked-out.ppm")})
+        self.note("locked out")
+        self.gone(rsi.SECRET, rsi.WRONG)
+
+
 class NoAccount(rsi.Look):
     def steps(self):
         yield from self.fill()
@@ -687,8 +731,9 @@ class Computer:
         def check(_case, _serial, evidence):
             return runs and bool(evidence) and evidence["done"], "the steps did not finish"
 
-        with run_tpm.backend(result, self.tpm) as tpm, \
-                (rsi.relay if person in (Silent, TpmLost) else contextlib.nullcontext)(tpm) as control:
+        silences = person in (Silent, TpmLost)
+        with SILENCE if silences else contextlib.nullcontext(), run_tpm.backend(result, self.tpm) as tpm, \
+                (rsi.relay if silences else contextlib.nullcontext)(tpm) as control:
             command = self.machine(directory, qemu, roms, control, person)
             command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
             if usb is not None:
@@ -918,6 +963,13 @@ def both_damaged(computer: Computer) -> None:
     expect("failed attempts in the TPM", result["tpm_failed_attempts"], 0)
 
 
+def asked(computer: Computer) -> None:
+    settled = requested(computer)
+    result = computer.boot(Asked, ENVIRONMENT, runs=False)
+    expect("the end of the start", result["power"], [Asked.ends.decode()])
+    expect("changed sectors of the update store", changes(settled, computer.state[0]), [])
+
+
 def requested(computer: Computer) -> bytes:
     """Asks for a recovery start, as a person will do from the sign-in page; returns the update store without that."""
     disk = rpb.disk
@@ -986,6 +1038,11 @@ def unsigned(computer: Computer) -> None:
     expect("failed attempts in the TPM", result["tpm_failed_attempts"], 0)
 
 
+def locked_out(computer: Computer) -> None:
+    tpm_seed.seed(*run_tpm.swtpm(), computer.tpm, "few-attempts")
+    expect("failed attempts in the TPM", computer.boot(LockedOut, RELEASE)["tpm_failed_attempts"], 2)
+
+
 def no_account(computer: Computer) -> None:
     computer.volume = "empty"
     computer.update()
@@ -1015,7 +1072,8 @@ def without_accounts(volume: bytes) -> bytes:
 
 
 CASES = {"update": update, "fallback": fallback, "damaged": damaged, "second-copy": second_copy,
-         "both-damaged": both_damaged, "recovery": recovery, "forgotten": forgotten,
+         "both-damaged": both_damaged, "asked": asked, "recovery": recovery, "forgotten": forgotten,
+         "locked-out": locked_out,
          "unsigned": unsigned, "no-account": no_account,
          "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent),
          "no-page": no_page, "late-page": late_page, "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost),
@@ -1083,8 +1141,8 @@ def main() -> int:
         if first is None:
             return 1
         old = first.state, first.volume, first.tpm
-        # Two at a time, as run_signed_desktop.py: a hosted runner has four CPUs.
-        with ThreadPoolExecutor(2) as pool:
+        # Two at a time on a hosted runner, which has four CPUs; one start uses one and its TPM another.
+        with ThreadPoolExecutor(max(2, min(6, (os.cpu_count() or 4) // 4))) as pool:
             results = list(pool.map(lambda name: run(name, CASES[name], new if name in ("no-account", "forgotten") else old),
                                     dict.fromkeys(args.case or CASES)))
     finally:

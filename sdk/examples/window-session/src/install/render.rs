@@ -264,6 +264,8 @@ impl View<'_> {
                     c.text(false, false, UI.ins_leave_on());
                     if self.installer.has(Control::Stop) {
                         c.gap(SPACE_4);
+                        c.text(false, false, UI.ins_stop_means());
+                        c.gap(SPACE_2);
                         c.buttons(&[(Control::Stop, false, UI.ins_stop())]);
                     }
                 }
@@ -361,7 +363,12 @@ impl View<'_> {
     fn plan(&self, c: &mut Column<'_>) {
         c.title(UI.ins_plan());
         c.text(false, false, UI.ins_nothing_written());
+        self.unrestarted(c);
         c.gap(SPACE_6);
+        let leave = (Control::Shutdown, false, UI.ins_not_now());
+        if self.installer.shutting_down() {
+            return c.buttons(&[leave]);
+        }
         c.text(true, false, UI.ins_place());
         let chosen = self.installer.chosen().map(|(index, _)| index);
         match chosen {
@@ -371,7 +378,7 @@ impl View<'_> {
         }
         c.gap(SPACE_3);
         let Some(index) = chosen else {
-            return c.buttons(&[(Control::ChooseDrive, true, UI.conflict_choose())]);
+            return c.buttons(&[(Control::ChooseDrive, true, UI.conflict_choose()), leave]);
         };
         c.buttons(&[(Control::ChooseDrive, false, UI.ins_change())]);
         c.gap(SPACE_6);
@@ -380,7 +387,7 @@ impl View<'_> {
         // The act and the drive stand on the button itself.
         let name = self.drive_name(index, false);
         let install = text::install_on(name.as_str(), self.installer.interrupted(index));
-        c.buttons(&[(Control::Install, true, install.as_str())]);
+        c.buttons(&[(Control::Install, true, install.as_str()), leave]);
     }
     fn place(&self, c: &mut Column<'_>) {
         let s = self.scale;

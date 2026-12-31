@@ -5,12 +5,13 @@
 //! as `HWINV:` markers. Nothing is written to any device, except pixels to the
 //! picture that the firmware already shows (`crate::screen`). Of the Intel IOMMUs it reads
 //! four registers that say what they can do. Of the ports on bus 0 it also reads the extended
-//! configuration space, through the memory that the MCFG table names. No BAR beside the picture
+//! configuration space, through the memory that the MCFG table names. Of a USB controller it
+//! reads who owns it, from a few of its registers. No other BAR beside the picture
 //! is mapped, no command register or bus master is enabled and no driver starts. The profile
 //! ends in a CLI/HLT loop instead of QEMU's isa-debug-exit port, which is
 //! undefined on physical PCs. A DMAR table is never evidence of containment.
 use super::{
-    paging::{Paging, IOMMU_BYTES, IOMMU_MMIO, NVME_MMIO},
+    paging::{Paging, IOMMU_BYTES, IOMMU_MMIO, NVME_MMIO, XHCI_BYTES, XHCI_MMIO},
     FRAME_COUNT,
 };
 use crate::serial::{self, Line};
@@ -18,14 +19,15 @@ use boot_protocol::{
     acpi::{Availability, Discovery, PhysicalRead, TpmTable, MAX_DMAR_UNITS},
     dmar::{Abilities, Refusal, Unfit},
     firmware::{self, SecureBoot, FACTS_OFFSET, FACTS_SIZE},
-    BootInfo, MemoryMap,
+    registers, BootInfo, MemoryMap,
 };
 use core::{arch::asm, ptr};
 use kernel_core::{Frames, PAGE};
+use nieuw_os_xhci::{controller::ownership, is_controller};
 use pci_core::{
     acs::{settings, AcsError, ExtendedConfig},
     inventory,
-    route::capability,
+    route::{awake, capability},
     windows::pages_free,
     ConfigError, InventoryFunction, Mechanism1, PciAddress, PciConfigAccess,
 };
@@ -40,6 +42,8 @@ const MAX_FUNCTIONS: u32 = 1024;
 const MAX_DETAILS: usize = 64;
 /// Pages of the window for the disk registers, which this profile never maps.
 const PORT_PAGES: u64 = 16;
+/// How far the inventory follows the list of capabilities of a USB controller.
+const MOST_REGISTERS: u64 = 0x1_0000;
 
 /// The DMAR table as it was read, and its length.
 static mut DMAR: ([u8; 4096], usize) = ([0; 4096], 0);
@@ -143,7 +147,7 @@ pub(super) fn run(
         if listed <= MAX_FUNCTIONS {
             report(&function);
         }
-        if function.address.bus == 0 || function.class == 1 || is_usb(&function) {
+        if function.address.bus == 0 || function.class == 1 || is_controller(&function) {
             if let Some(place) = details.get_mut(kept) {
                 *place = Some(function);
             }
@@ -193,6 +197,29 @@ pub(super) fn run(
             frames,
             paging,
         );
+    }
+    // Last, because these are the only registers of a device that the inventory reads: if the
+    // computer stops at one of them, all other lines are there.
+    for function in details
+        .iter()
+        .flatten()
+        .filter(|found| is_controller(found))
+    {
+        let mut line = named(b"LEGACY", function.address);
+        match legacy(function, &mut access, discovery, map, frames, paging) {
+            Ok(Some([owner, interrupts])) => {
+                push_hex(&mut line, owner, 8);
+                line.push(b":");
+                push_hex(&mut line, interrupts, 8);
+            }
+            Ok(None) => {
+                line.push(b"ABSENT");
+            }
+            Err(()) => {
+                line.push(b"UNCLEAR");
+            }
+        }
+        serial::write(line.push(b"\n").as_bytes());
     }
     if kept > MAX_DETAILS {
         serial::write(b"HWINV:MORE\n");
@@ -319,11 +346,6 @@ fn report(function: &InventoryFunction) {
     serial::write(line.push(b"\n").as_bytes());
 }
 
-/// An xHCI controller.
-fn is_usb(function: &InventoryFunction) -> bool {
-    (function.class, function.subclass, function.prog_if) == (0x0c, 3, 0x30)
-}
-
 /// What the kernel needs to know of a port, a disk or a USB controller, from registers that are
 /// only read. A line starts with the place of the function, as in its `HWINV:PCI` line.
 fn detail(
@@ -356,6 +378,15 @@ fn detail(
             let slot = express.checked_add(0x18).map_or(0, |slot| word(pci, slot));
             push_hex(&mut line, slot >> 22 & 1, 1);
             serial::write(line.push(b"\n").as_bytes());
+            // What the port does with an error: the bridge, the device and the root port.
+            line = named(b"ERRORS", at);
+            push_hex(&mut line, word(pci, 0x3c) >> 16, 4);
+            for place in [8, 0x1c] {
+                line.push(b":");
+                let control = express.checked_add(place).map_or(0, |at| word(pci, at));
+                push_hex(&mut line, control & 0xffff, 4);
+            }
+            serial::write(line.push(b"\n").as_bytes());
             line = named(b"ACS", at);
             match port_checks(at, pci, discovery, map, frames, paging) {
                 Ok(both) => {
@@ -374,7 +405,7 @@ fn detail(
         serial::write(line.push(b"\n").as_bytes());
     }
 
-    if function.class != 1 && !is_usb(function) {
+    if function.class != 1 && !is_controller(function) {
         return;
     }
     let mut line = named(b"IOMMU", at);
@@ -405,6 +436,62 @@ fn detail(
     }
 }
 
+/// Whether the firmware uses this USB controller. It reads the start of the registers and the list
+/// of capabilities, where a read changes nothing. A controller that does not answer could make the
+/// computer report an error, so it must be on bus 0, awake and with its memory decoding on.
+fn legacy(
+    function: &InventoryFunction,
+    pci: &mut Mechanism1,
+    discovery: &Discovery,
+    map: &MemoryMap,
+    frames: &mut Frames<FRAME_COUNT>,
+    paging: &mut Paging,
+) -> Result<Option<[u32; 2]>, ()> {
+    let mut word = |offset| pci.read_u32(function.address, offset).map_err(|_| ());
+    let (command, low) = (word(4)?, word(0x10)?);
+    let high = match low & 7 {
+        0 => 0,
+        4 => word(0x14)?,
+        _ => return Err(()),
+    };
+    let base = u64::from(high) << 32 | u64::from(low & !15);
+    if function.address.bus != 0
+        || command & 2 == 0
+        || base == 0
+        || awake(pci, function.address) != Ok(true)
+    {
+        return Err(());
+    }
+    // The size stays unknown, but registers start at a multiple of it, and an ordinary
+    // controller has no more than 64 KiB.
+    let most = MOST_REGISTERS.min(1 << base.trailing_zeros());
+    let mut mapped = None;
+    ownership(|offset| {
+        let page = base.checked_add(offset)? & !(PAGE - 1);
+        if offset >= most || !offset.is_multiple_of(4) {
+            return None;
+        }
+        let window = match mapped {
+            Some((known, window)) if known == page => window,
+            _ => {
+                if !registers::free(map, page, PAGE) || discovery.names(page, PAGE) {
+                    return None;
+                }
+                // A window in use is refused, so each page gets the first free one.
+                let window = (XHCI_MMIO..XHCI_MMIO + XHCI_BYTES)
+                    .step_by(PAGE as usize)
+                    .find(|&at| paging.map_native_device(frames, at, page).is_ok())?;
+                mapped = Some((page, window));
+                window
+            }
+        };
+        // SAFETY: The page is mapped UC/NX for the supervisor and lies outside memory, and the
+        // aligned register lies in it.
+        Some(unsafe { ((window + offset % PAGE) as *const u32).read_volatile() })
+    })
+    .map_err(|_| ())
+}
+
 /// `HWINV:<name>:<bb>:<dd>.<f>:`
 fn named(name: &[u8], at: PciAddress) -> Line {
     let mut line = Line::new();
@@ -426,7 +513,7 @@ fn iommu(
     discovery: &Discovery,
 ) -> &'static [u8] {
     let found = if at.bus == 0 {
-        discovery.intel_unit(at.device, at.function)
+        discovery.intel_unit(at.device, at.function, None)
     } else {
         let above = all.iter().flatten().find(|port| {
             let buses = pci.read_u32(port.address, 0x18).unwrap_or(0);
@@ -435,7 +522,9 @@ fn iommu(
                 && ((buses >> 8) as u8..=(buses >> 16) as u8).contains(&at.bus)
         });
         match above {
-            Some(port) => discovery.intel_unit_behind([port.address.device, port.address.function]),
+            Some(port) => {
+                discovery.intel_unit_behind([port.address.device, port.address.function], None)
+            }
             None => return b"NO_PORT",
         }
     };

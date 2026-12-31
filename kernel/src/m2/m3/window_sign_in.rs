@@ -12,7 +12,8 @@ use super::*;
 /// AUTH words (`auth.rs`). The place words are number, process and send handle.
 const ENTROPY: u64 = 48;
 /// The start as the loader handed it over: 1 is ordinary, 2 is the trial of an update,
-/// also after its confirmation, and 4 the recovery environment. AUTH only uses it to refuse first use before it shows a
+/// also after its confirmation, 3 a recovery copy because no installed copy verifies,
+/// and 4 the recovery environment. AUTH only uses it to refuse first use before it shows a
 /// recovery key; the TPM decides.
 const BRANCH: u64 = 56;
 const FROM_SCREEN: u64 = 64;
@@ -194,7 +195,7 @@ pub(in crate::m2::m3) fn epoch(s: &State) {
 /// AUTH, 8 as 6 when the answer of the store is there and AUTH has not read it. 9: from now
 /// on the kernel does not see that the screen drew a page. 10: four calls of ASK_RECOVERY,
 /// see `recovery_request::probe`. 11 stops the machine as 6 does, while the disk has the write of a
-/// request for a recovery start. 12: it sees
+/// request for a recovery start. 13 ends the reader of the screen. 12: it sees
 /// a drawn page again, after 9.
 #[cfg(feature = "test-window-session-sign-in")]
 #[repr(C)]
@@ -232,9 +233,10 @@ fn obey(s: &mut State) {
         return;
     }
     if mark[0] != b'T'
-        || !matches!(number & 255, 1..=12)
+        || !matches!(number & 255, 1..=13)
         || !alive(s, AUTH_SLOT)
         || op != 0 && !(busy && op == last)
+        || number == 13 && !alive(s, ASSIST_SLOT)
         || number & 255 == 8
             && m4::engine().endpoint_queue_ready(
                 s.processes[AUTH_SLOT].pid,
@@ -263,7 +265,7 @@ fn obey(s: &mut State) {
     if number & 255 == 10 {
         return super::super::m5::recovery_request::probe(s, COMP, AUTH_SLOT);
     }
-    if number & 255 >= 6 {
+    if matches!(number & 255, 6..=8 | 11) {
         serial::write(b"WINDOW:SIGN_IN:CUT\n");
         loop {
             // SAFETY: IF=0 for good: no process and no device handler runs any more.
@@ -273,6 +275,7 @@ fn obey(s: &mut State) {
     let (slot, line) = match number & 255 {
         4 => (settings::SLOT, b"WINDOW:SIGN_IN:STORE_ENDED\n".as_slice()),
         5 => (COMP, b"WINDOW:SIGN_IN:SCREEN_ENDED\n".as_slice()),
+        13 => (ASSIST_SLOT, b"WINDOW:SIGN_IN:READER_FAULTS\n".as_slice()),
         _ => (AUTH_SLOT, b"WINDOW:SIGN_IN:AUTH_ENDED\n".as_slice()),
     };
     serial::write(line);
@@ -464,6 +467,7 @@ fn connect(s: &State, number: u64) -> Result<(), Error> {
             BRANCH,
             match super::RECOVERY {
                 true => 4,
+                false if super::super::tpm_fixture::trial::is_damaged() => 3,
                 false => 1 + u64::from(super::super::tpm_fixture::trial::is_trial()),
             },
         ),

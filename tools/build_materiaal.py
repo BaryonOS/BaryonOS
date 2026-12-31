@@ -218,7 +218,7 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
                            ("calculator","calculator-app","NOS_CALCULATOR_ELF")]
     if auth:
         specifications.append(("window-session", "window-auth", "NOS_WINDOW_AUTH_ELF"))
-    if assist:
+    if assist or sign_in:
         specifications.append(("window-session", "window-assist", "NOS_WINDOW_ASSIST_ELF"))
     if installer:
         specifications.append(("installer-service", "installer-service", "NOS_INSTALLER_SERVICE_ELF"))

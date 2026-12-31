@@ -64,6 +64,7 @@ GRAPHICS_FILES = (
     ("ui/graphics/licenses/Apache-2.0.txt", "licenses/OpenSans-Apache-2.0.txt"),
     # The notice also covers the opt-in Inter atlas and names this exact path.
     ("ui/graphics/licenses/OFL-Inter.txt", "licenses/OFL-Inter.txt"),
+    ("ui/locales/LICENSE-Unicode-3.0.txt", "licenses/CLDR-Unicode-3.0.txt"),
     ("ui/graphics/README.md", "licenses/Native-graphics-README.md"),
     ("ui/graphics/assets/font-provenance.json", "licenses/OpenSans-font-provenance.json"),
     # Both native apps also retain the fixed Noto Mono document/calculator

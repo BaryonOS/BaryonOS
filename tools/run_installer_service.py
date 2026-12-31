@@ -55,7 +55,7 @@ FEATURE = "native-window-session-net"
 SIZE = 256 * 1024 * 1024
 NAME = "BARYON-TEST-EMPTY"
 # Choose a drive, the first drive, then Install, which needs a second on the screen.
-KEYS = ("tab", "ret", "tab", "ret", "tab", "ret")
+KEYS = ("ret", "tab", "ret", "tab", "ret")
 # The end of an installation only offers to shut down, because the medium is still there.
 SHUT_DOWN = ("tab", "ret")
 OFF = b"POWER:S5:WRITE"
@@ -128,6 +128,18 @@ class Undecided(Person):
     """The plan is on the screen, and nobody presses Install."""
 
     choice = KEYS[:-1]
+
+
+class LeavesPlan(Person):
+    """Not now, shut down, before a drive is chosen."""
+
+    choice = ("tab", "ret")
+
+
+class LeavesChosen(Person):
+    """Not now, shut down, one step after the button that installs."""
+
+    choice = (*KEYS[:-1], "tab", "ret")
 
 
 class Reader(Person):
@@ -214,7 +226,8 @@ class NoAnswer(Text):
     def __call__(self, serial, process):
         path = self.run_dir / "serial.txt"
         while self.held.answers.is_set() and not self.actions and process.poll() is None and time.monotonic() < self.deadline:
-            if SETTING_UP in path.read_bytes():
+            # QEMU makes the file, and it can start later than this.
+            if path.exists() and SETTING_UP in path.read_bytes():
                 self.held.answers.clear()
             time.sleep(0.001)
         if not self.actions and GAVE_UP in serial:
@@ -255,6 +268,20 @@ def refused(size: int = SIZE):
         passed = found == START and seen == {f"{SEEN}{size // 512:020d}"}
         return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found} on {seen}"
     return check
+
+
+def left(case, serial, evidence):
+    """The person shut the computer down: all that refused() asks, and the power went off."""
+    passed, found = refused()(case, serial, evidence)
+    return passed and OFF in serial.replace(b"\r", b"").split(b"\n"), f"{found}, and leaving asks for {OFF.decode()}"
+
+
+def settled(variables: bytes) -> str:
+    """The digest of the firmware variables without the token, which every start of the medium draws again."""
+    head, mark, rest = variables.partition(b"BOSPND01")
+    if not mark or b"BOSPND01" in rest or len(rest) < 32:
+        raise ValueError("the firmware does not hold one pending installation")
+    return hashlib.sha256(head + mark + bytes(32) + rest[32:]).hexdigest()
 
 
 def stopped(_case, serial, evidence):
@@ -338,9 +365,10 @@ def target_device(target: str, with_medium: bool) -> list[str]:
     if target == "virtio":
         device = "virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8"
     elif target in ("nvme", "nvme-bridge"):
-        place = "addr=0x5"
+        # Not the slot of the virtio disk, and once with the numbers of another maker.
+        place = "addr=0x7,use-intel-id=on"
         if target == "nvme-bridge":
-            args += ["-device", "pcie-root-port,id=bridge,addr=0x5,chassis=1"]
+            args += ["-device", "pcie-root-port,id=bridge,addr=0xc,chassis=1"]
             place = "bus=bridge"
         # This USB controller stands behind the same IOMMU as the disk.
         args = [*intel_iommu_args(), "-device", "qemu-xhci,id=beside,addr=0xb", *args]
@@ -429,6 +457,7 @@ class Bench:
         command += target_device(self.transport, with_medium)
         if four_kn:
             command[-1] += ",logical_block_size=4096,physical_block_size=4096"
+        command += self.add_sata()
         if tpm:
             command += tpm_args(self.tpm / self.control, self.directory)
         if ends:
@@ -436,6 +465,7 @@ class Bench:
             command.remove("-no-shutdown")
             before = medium.digest(own)
             medium.loader_ends(command, self.directory, self.env, {}, self.tpm, ends)
+            self.check_sata(name)
             if medium.digest(own) != before:
                 raise ValueError(f"{name}: the medium was written")
             own.unlink()
@@ -445,6 +475,7 @@ class Bench:
             hook = medium.preparing(person or Person) if with_medium else (person or Picture)
             result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check,
                                       FAILURE.search, hook=hook)
+        self.check_sata(name)
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
             if not path.name.startswith("start-"):
                 path.rename(path.with_name(f"start-{name}-{path.name}"))
@@ -478,6 +509,33 @@ class Bench:
         if before.exists() and not whole(before.read_bytes(), before.with_name(f"start-{name}-end.ppm").read_bytes()):
             raise ValueError(f"{name}: the last picture is not complete")
         return evidence
+
+    def add_sata(self) -> list[str]:
+        """A SATA disk beside an NVMe target: larger and empty, so it looks like the better target, or with the
+        bytes of somebody."""
+        if self.transport == "virtio":
+            return []
+        disk = self.directory / "sata.img"
+        if not disk.exists():
+            with disk.open("xb") as file:
+                file.truncate(2 * SIZE)
+                if self.transport == "nvme-bridge":
+                    file.write(b"the first sector of somebody")
+                    file.seek(SIZE)
+                    file.write(b"a file of somebody")
+            self.sata = medium.digest(disk)
+        (self.directory / "sata.log").touch(exist_ok=False)
+        return ["-drive", "if=none,id=sata,driver=blklogwrites,file.driver=file,file.filename=sata.img,"
+                "log.driver=file,log.filename=sata.log", "-device", "ide-hd,drive=sata,bus=ide.0"]
+
+    def check_sata(self, name: str) -> None:
+        """No start writes to it or flushes it, from the firmware to the end. The log stays empty until then; it has no reads."""
+        if self.transport == "virtio":
+            return
+        log = self.directory / "sata.log"
+        if log.stat().st_size or medium.digest(self.directory / "sata.img") != self.sata:
+            raise ValueError(f"{name}: the SATA disk beside the target was written")
+        log.unlink()
 
     def empty(self, size: int = SIZE) -> None:
         with self.target.open("xb") as file:
@@ -1031,7 +1089,16 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     def undecided() -> dict:
         one = bench("undecided")
         one.empty()
-        return unchanged("undecided", refused(), one, person=Undecided)
+        return dict(unchanged("undecided", refused(), one, person=Undecided), kept=remains(one))
+
+    def leaves(name: str, person) -> dict:
+        one = bench(name)
+        one.empty()
+        return dict(unchanged(name, left, one, person=person), kept=remains(one))
+
+    def remains(one: Bench) -> dict:
+        return dict(variables=settled((one.directory / "OVMF_VARS.fd").read_bytes()),
+                    tpm=tpm_seed.snapshot(*run_tpm.swtpm(one.env), one.tpm))
 
     def early(name: str, reason: int, **devices) -> dict:
         one = bench(name)
@@ -1050,7 +1117,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
 
     def unused() -> dict:
         one = bench("unused")
-        one.empty()
+        one.empty(SIZE + 44 * 1024 * 1024 + 4096)  # A size that nothing in the kernel names.
         one.start("install", installed)
         # The medium starts again, so the token on this disk no longer counts.
         result = one.start("never-started", installed)
@@ -1161,7 +1228,10 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     with ThreadPoolExecutor(3) as pool:
         cases = {"occupied": occupied, "unused": unused, "left-over": left_over, "no-answer": no_answer,
                  "token-write": partial(broken, "write"), "token-flush": partial(broken, "flush"), "small": small,
-                 "undecided": undecided, "medium-usb": partial(other_bus, "usb"), "medium-nvme": partial(other_bus, "nvme"),
+                 "undecided": undecided,
+                 "leaves-plan": partial(leaves, "leaves-plan", LeavesPlan),
+                 "leaves-chosen": partial(leaves, "leaves-chosen", LeavesChosen),
+                 "medium-usb": partial(other_bus, "usb"), "medium-nvme": partial(other_bus, "nvme"),
                  "content": content, "no-token": partial(early, "no-token", 2, random=False),
                  "changed-firmware": partial(early, "changed-firmware", 6, bus="usb"),
                  "no-tpm": partial(early, "no-tpm", 1, tpm=False)}
@@ -1172,6 +1242,15 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         jobs = {name: pool.submit(case) for name, case in cases.items()}
         cuts = [pool.submit(power, *moment) for moment in taken]
         report.update({name: job.result() for name, job in jobs.items()})
+        if night is None:
+            for name in ("leaves-plan", "leaves-chosen"):
+                if report[name]["kept"] != report["undecided"]["kept"]:
+                    raise ValueError(f"{name}: leaving changed the firmware variables or the TPM")
+            # Undecided stands on Install. The other left from that very page.
+            stood = [medium.digest(directory / name / f"start-{name}-{frame}.ppm") for name, frame in
+                     (("undecided", "end"), ("leaves-chosen", f"before-{len(KEYS) - 1}"))]
+            if stood[0] != stood[1]:
+                raise ValueError("leaves-chosen: Install was not on the screen")
         report["cuts"] = [job.result() for job in cuts]
 
 

@@ -112,7 +112,7 @@ Book: p. 23–31.
 
 Platform tables and firmware descriptions are grouped here: ACPI, AML, relevant tables, devicetree, discovery, shutdown and reboot. This wiki material extends the book; the book chapters do not provide a complete modern power-management or firmware framework.
 
-Source entry points: [W003184: AML]; [W003319: XSDT]; [W003259: MADT]; [W004422: Devicetree].
+Source entry points: [W003184: AML]; [W003259: MADT]; [W004422: Devicetree].
 
 ## Block devices and disk structures
 
@@ -124,7 +124,7 @@ Source entry points: [W004432: NVMe]; [W004521: SCSI]; [W003126: GPT].
 
 The book begins with a read-only filesystem in a RAM image, then introduces inodes and VFS. The wiki discusses specific formats, free space, naming, metadata, caches, journaling and custom filesystems. Each format remains identifiable in the text: specifications for different formats are not merged.
 
-Source entry points: [W003194: Initrd]; [W003000: Journaling]; [W003638: Roll Your Own Filesystem].
+Source entry points: [W003194: Initrd]; [W003638: Roll Your Own Filesystem].
 
 Book: p. 69–70.
 

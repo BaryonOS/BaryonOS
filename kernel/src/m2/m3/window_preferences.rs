@@ -5,8 +5,8 @@ use super::*;
 const STORE: u64 = 320;
 const SCREEN: u64 = 560;
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Principal {
-    record: capability_core::SessionRecord,
+pub(super) struct Principal {
+    pub(super) record: capability_core::SessionRecord,
     auth_epoch: u64,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -42,6 +42,14 @@ fn private() -> Private {
     // SAFETY: single CPU, IF=0 and KERNEL held. Copy only, with no reference
     // to this static or user memory retained across scheduling or engine calls.
     unsafe { ptr::addr_of!(PRIVATE).read() }
+}
+/// The session that is open now.
+pub(super) fn principal() -> Option<Principal> {
+    private().principal
+}
+/// Init and its right to open sessions.
+pub(super) fn issued() -> (u64, u64) {
+    private().issuer
 }
 fn save(value: Private) {
     // SAFETY: same exclusion as private(); this writes the complete owned value

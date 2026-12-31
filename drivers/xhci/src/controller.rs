@@ -18,7 +18,7 @@ use hub::{Hub, HubStep, Place, Way};
 #[cfg(feature = "security-key")]
 pub use key::{Gone, Packet};
 use key::{Key, KEYS, MARKS};
-pub use takeover::Takeover;
+pub use takeover::{ownership, Takeover};
 
 /// Bytes of one DMA page, which is also the page size of the controller.
 pub const PAGE_BYTES: usize = 4096;

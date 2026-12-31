@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "4f76310d44b21b693754718e984ac82eba3d3b3a",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/vendored-sources-checked",
+  "task": "Run the integrity test of the vendored network code in CI",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The integrity test of the vendored smoltcp sources now runs in the required host check. Two unsuitable library updates are no longer proposed. No product function was added and no criterion is accepted."
+}

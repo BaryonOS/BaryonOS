@@ -127,6 +127,7 @@ SAYS = {
     "not searched": "0755d1a90a06d6da",  # A damaged file was not searched.
     "unsaved nl": "0d83ba599d37346c",  # Niet-opgeslagen wijzigingen.
     "saved nl": "680e8c76a3bc7522",  # Op dit apparaat opgeslagen.
+    "opened bg": "1ca9e0d03271d645",  # Документът е отворен.
     "unknown": "eb2e863da0642a14",  # Save uncertain. Text stays open.
     "lost": "23da9ad43668f2f2",  # The unavailable message, under the editor.
 }
@@ -143,6 +144,8 @@ UTC_HOURS = (1159, 690, 1175, 712)  # the same digits, moved to the left by the 
 # shortcut: fixed 1280x720 Inter 100% RTC fixture; update these producer-bound masks if it changes.
 UTC_HOUR = "6122ee12b769e78e"  # 09, from the native fixed-RTC capture
 ATHENS_HOUR = "47c3cc74740cc841"  # 12, including the summer offset
+CLOCK = (1190, 690, 1232, 712)  # hours and minutes
+NO_TIME = "904e7b13f0683b95"  # --:--, and without a time no name UTC either
 CHIP = (560, 8, 720, 44)  # the keys that stay down, at the top in the middle
 FIELD = (524, 176, 547, 200)  # the search text, without the caret
 LIST = (110, 226, 440, 350)  # the first two names in the list
@@ -614,7 +617,8 @@ def works(start, report: dict) -> None:
     # Recovery can start immediately. The searches use independent copies of
     # the saved and damaged images, so either can take the next free worker.
     together(older_version, lambda: one_key_at_a_time(start, saved), lambda: language(start, saved),
-             recovery, damaged_keys, search, lambda: slow_tpm(start, report), damaged_search, lambda: time_zone(start, saved), lost_change)
+             recovery, damaged_keys, search, lambda: slow_tpm(start, report), damaged_search, lambda: time_zone(start, saved),
+             lambda: default_date(start, saved), lost_change)
 
 
 SLOW_S = 11  # Longer than the ten seconds in which the services repeat one request.
@@ -663,7 +667,8 @@ def slow_tpm(start, report: dict) -> None:
 
 
 def language(start, image: bytes) -> None:
-    """Change the language with an unsaved text open; the next start keeps the language."""
+    """Change the language with an unsaved text open; the next start keeps the language, and
+    takes one from the language file."""
     with start("language", image) as files:
         files.ready(1)
         files.protected()
@@ -687,6 +692,17 @@ def language(start, image: bytes) -> None:
         files.until("the open document", lambda: fingerprint(files.frame(), HEADING) != PROTECTED_NL)
         files.keys("end")  # the caret hides part of a letter elsewhere
         files.until("the same text", lambda: line(files.frame()) == text)
+        # The letters of Bulgarian are in both page tables of the language file.
+        files.keys(*run_settings.LANGUAGE_KEYS, "esc")
+        files.says("opened bg")
+        files.stop()
+
+
+def default_date(start, image: bytes) -> None:
+    """A date that firmware fills in after an empty battery: the chip calls it valid, the desktop shows no time."""
+    with start("clock in 2000", image, "-rtc", "base=2000-01-01T09:30:00") as files:
+        files.ready(1)
+        files.until("no time", lambda: fingerprint(files.frame(), CLOCK) == NO_TIME)
         files.stop()
 
 

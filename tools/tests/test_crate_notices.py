@@ -130,6 +130,14 @@ class CrateNoticeTests(unittest.TestCase):
             (example / "build.py").write_text('FEATURES = "net_stack"\n')
             self.assertEqual(crate_notices.build_features("demo", Path(tmp)), "net_stack")
 
+    def test_the_sign_in_kernel_links_only_crates_with_a_notice(self):
+        # Issue 1832: this profile alone reached a procedural macro through `update-core`.
+        linked = crate_notices.tree(["-p", "os-kernel", "--target", crate_notices.KERNEL_TARGET,
+                                     "--features", "native-sign-in"])
+        listed = json.loads((crate_notices.ROOT / crate_notices.NOTICES).read_text(encoding="utf-8"))["crates"]
+        self.assertIn("ed25519-dalek", {name for name, _ in linked})
+        self.assertLessEqual(linked, {(c["name"], c["version"]) for c in listed})
+
     def test_the_committed_notice_text_covers_the_committed_inventory(self):
         root = crate_notices.ROOT
         listed = json.loads((root / crate_notices.NOTICES).read_text(encoding="utf-8"))

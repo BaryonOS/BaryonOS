@@ -386,6 +386,12 @@ catalog! {
     reset_settings: "Restore defaults", "Standaard herstellen";
     undo_reset: "Undo reset", "Herstel ongedaan maken";
     undo_change: "Undo last change", "Laatste wijziging ongedaan maken";
+    reset_lead: "Your language and time zone stay. Leave out what should stay as it is too.", "Je taal en tijdzone blijven. Laat weg wat ook moet blijven zoals het is.";
+    reset_becomes: "{now}, becomes {new}", "{now}, wordt {new}";
+    reset_stays: "{now}, stays", "{now}, blijft";
+    reset_some: "Restore {chosen} of {all}", "{chosen} van {all} herstellen";
+    reset_none: "Choose at least one setting.", "Kies minstens één instelling.";
+    reduce_stopped: "Reduce motion · No animations", "Beweging verminderen · Geen animaties";
     settings_already_default: "Defaults already in use.", "Standaardwaarden al actief.";
     settings_reset: "Defaults restored.", "Standaardwaarden hersteld.";
     settings_restored: "Previous settings restored.", "Vorige instellingen hersteld.";
@@ -637,6 +643,7 @@ catalog! {
     app_stop_locked: "An app did not close. Sign in to see why.", "Een app sloot niet. Meld je aan om te zien waarom.";
     storage_busy: "The disk is still busy. Try again.", "De schijf is nog bezig. Probeer het opnieuw.";
     ins_plan: "Your plan", "Je plan";
+    ins_not_now: "Not now, shut down", "Niet nu, afsluiten";
     ins_nothing_written: "Nothing is written before you agree.", "Er wordt niets geschreven voordat je akkoord gaat.";
     ins_place: "Where", "Waar";
     ins_no_place: "Choose the drive for Baryon OS.", "Kies de schijf voor Baryon OS.";
@@ -656,6 +663,7 @@ catalog! {
     ins_installing: "Installing", "Installeren";
     ins_leave_on: "Leave the device on and the installation drive in.", "Laat het apparaat aan en de installatieschijf erin.";
     ins_stop: "Stop", "Stoppen";
+    ins_stop_means: "If you stop, Baryon OS does not start from this drive until you install it completely.", "Als je stopt, start Baryon OS niet van deze schijf totdat je het helemaal installeert.";
     ins_stopping: "Stopping. Please wait.", "Bezig met stoppen. Even wachten.";
     ins_to_plan: "Look at the plan again", "Het plan weer bekijken";
     ins_unchanged: "Nothing was written to this drive.", "Er is niets op deze schijf geschreven.";
@@ -719,22 +727,22 @@ catalog! {
     sheets_pin: "Pin", "Vastzetten";
     sheets_unpin: "Unpin", "Losmaken";
     sheets_pins_full: "3 pinned", "3 vast";
-    sheets_newer_title: "This file has a newer version", "This file has a newer version";
-    sheets_newer_lead: "Leave out what should stay as it is.", "Leave out what should stay as it is.";
-    sheets_newer_note: "Your other cells stay as they are. Undo brings your values back.", "Your other cells stay as they are. Undo brings your values back.";
-    sheets_use_newer: "Use the newer values", "Use the newer values";
-    sheets_use_some: "Use {chosen} of {all}", "Use {chosen} of {all}";
-    sheets_choose_one: "Choose at least one change.", "Choose at least one change.";
-    sheets_save_mine: "Save mine as newest", "Save mine as newest";
-    sheets_save_mine_note: "If you save yours, the other version stays in Files, under Version history. Files keeps the last two.", "If you save yours, the other version stays in Files, under Version history. Files keeps the last two.";
-    sheets_again_replaced: "This changed while you were reading. Nothing was replaced. Look again at what differs now.", "This changed while you were reading. Nothing was replaced. Look again at what differs now.";
-    sheets_again_saved: "This changed while you were reading. Nothing was saved. Look again at what differs now.", "This changed while you were reading. Nothing was saved. Look again at what differs now.";
-    sheets_other_shape: "The two versions differ in size, so their cells cannot be compared one by one. Using the newer one replaces your whole table. Undo brings yours back.", "The two versions differ in size, so their cells cannot be compared one by one. Using the newer one replaces your whole table. Undo brings yours back.";
+    sheets_newer_title: "This file has a newer version", "Dit bestand heeft een nieuwere versie";
+    sheets_newer_lead: "Leave out what should stay as it is.", "Laat weg wat moet blijven zoals het is.";
+    sheets_newer_note: "Your other cells stay as they are. Undo brings your values back.", "Je andere cellen blijven zoals ze zijn. Ongedaan maken zet je waarden terug.";
+    sheets_use_newer: "Use the newer values", "Nieuwere waarden gebruiken";
+    sheets_use_some: "Use {chosen} of {all}", "{chosen} van {all} gebruiken";
+    sheets_choose_one: "Choose at least one change.", "Kies minstens één wijziging.";
+    sheets_save_mine: "Save mine as newest", "De mijne als nieuwste opslaan";
+    sheets_save_mine_note: "If you save yours, the other version stays in Files, under Version history. Files keeps the last two.", "Sla je jouw versie op, dan blijft de andere in Bestanden staan, bij Versiegeschiedenis. Bestanden bewaart de laatste twee.";
+    sheets_again_replaced: "This changed while you were reading. Nothing was replaced. Look again at what differs now.", "Dit is veranderd terwijl je las. Er is niets vervangen. Kijk opnieuw wat er nu verschilt.";
+    sheets_again_saved: "This changed while you were reading. Nothing was saved. Look again at what differs now.", "Dit is veranderd terwijl je las. Er is niets opgeslagen. Kijk opnieuw wat er nu verschilt.";
+    sheets_other_shape: "The two versions differ in size, so their cells cannot be compared one by one. Using the newer one replaces your whole table. Undo brings yours back.", "De twee versies verschillen in grootte, dus hun cellen zijn niet één voor één te vergelijken. De nieuwere gebruiken vervangt je hele tabel. Ongedaan maken zet die van jou terug.";
     sheets_rows: "Rows: yours {own}, newer {new}", "Rijen: van jou {own}, nieuwer {new}";
     sheets_columns: "Columns: yours {own}, newer {new}", "Kolommen: van jou {own}, nieuwer {new}";
-    sheets_newer_not_table: "The newer version is not a CSV table. Yours stays open.", "The newer version is not a CSV table. Yours stays open.";
-    sheets_replaces_all: "This replaces your whole table.", "This replaces your whole table.";
-    sheets_use_version: "Use the newer version", "Use the newer version";
+    sheets_newer_not_table: "The newer version is not a CSV table. Yours stays open.", "De nieuwere versie is geen CSV-tabel. Die van jou blijft open.";
+    sheets_replaces_all: "This replaces your whole table.", "Dit vervangt je hele tabel.";
+    sheets_use_version: "Use the newer version", "Nieuwere versie gebruiken";
     not_now: "Not now", "Niet nu";
     sheets_error: "#ERROR", "#FOUT";
     sheets_refused: "Refused", "Geweigerd";
@@ -995,7 +1003,7 @@ catalog! {
     motion_normal: "Use normal motion", "Normale beweging gebruiken";
     show_desktop: "Show desktop", "Bureaublad tonen";
     restore_windows: "Restore windows", "Vensters herstellen";
-    sign_in_chip_locked: "The security chip is locked. Try again in 10 minutes. Do not restart.", "Beveiligingschip geblokkeerd. Probeer het over 10 minuten. Niet herstarten.";
+    sign_in_chip_locked: "The security chip is locked. Try again later. Do not restart.", "The security chip is locked. Try again later. Do not restart.";
     sign_in_start_changed: "This computer started in a way that is not approved.", "Deze computer is opgestart op een manier die niet is goedgekeurd.";
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
@@ -1041,6 +1049,9 @@ catalog! {
     ins_c7_why: "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).", "De beveiligingschip is te oud. Hij kan niet het soort sleutel maken dat Baryon OS nodig heeft (P-384).";
     ins_c8_do: "Another system may have changed the limits of the chip: restore them there. If you tried wrong passwords, leave the computer on for some hours first.", "Misschien heeft een ander systeem de limieten van de chip veranderd: herstel ze daar. Heb je foute wachtwoorden geprobeerd, laat de computer dan eerst een paar uur aanstaan.";
     ins_c8_why: "The security chip (TPM) is locked after wrong attempts, or it does not limit wrong attempts enough.", "De beveiligingschip (TPM) is geblokkeerd na foute pogingen, of hij beperkt foute pogingen niet genoeg.";
+    sign_in_chip_wait: "The security chip is locked. Do not restart. Minutes to wait: ", "The security chip is locked. Do not restart. Minutes to wait: ";
+    setup_restart_first: "Your profile was not saved. Restart, then create it again.", "Your profile was not saved. Restart, then create it again.";
+    recovery_key_private: "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.", "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.";
 }
 
 /// The words of the current language. Read them again for every frame.
@@ -1078,6 +1089,12 @@ pub fn set_language(tag: Option<&str>) -> bool {
     };
     let index = index.unwrap_or(OWN);
     LANGUAGE.swap(index, Ordering::Relaxed) != index
+}
+
+/// The names of places in the language `tag` for the names in `list`, or the local ones for
+/// `local`. This checks the whole part, so keep the answer while a page needs it.
+pub fn place_names(tag: &str, list: MessageList) -> Option<Words<'static>> {
+    FILE.get()?.places(tag, list).ok()
 }
 
 /// The number of a language of the file, after its letters are in use.
