@@ -572,13 +572,19 @@ fn a_stop_waits_for_a_short_write_and_only_then_asks_the_user() {
     assert_eq!(due(&mut scene, 1, 3_100), Ok(Some(9)));
     assert_eq!(scene.focused, 0);
 
-    // The user opened something meanwhile and goes on working.
-    scene.ask_stop(9, 4_000);
-    assert_eq!(due(&mut scene, 0, 4_000), Ok(None));
-    scene.shell.open(Page::Search);
-    assert_eq!(due(&mut scene, 1, 4_100), Ok(None));
-    scene.shell.open(Page::Desktop);
-    assert_eq!(due(&mut scene, 1, 4_200), Ok(None));
+    // The user opened or closed a page meanwhile and goes on working.
+    for (from, to) in [
+        (Page::Desktop, Page::Search),
+        (Page::Session, Page::Desktop),
+    ] {
+        scene.shell.open(from);
+        scene.ask_stop(9, 4_000);
+        assert_eq!(due(&mut scene, 0, 4_000), Ok(None));
+        scene.shell.open(to);
+        assert_eq!(due(&mut scene, 1, 4_010), Ok(None));
+        scene.shell.open(from);
+        assert_eq!(due(&mut scene, 1, 4_100), Ok(None));
+    }
     assert_eq!(capture, None);
     assert_ne!(
         queues[1].generation(),

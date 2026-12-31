@@ -302,9 +302,9 @@ impl LateKeys {
 
 pub struct Scene {
     pub shell: Shell,
-    /// The stop (its CONTROL byte) that waits for a write, since when, and when a write was
-    /// last seen.
-    stop: Option<(u8, u64, Option<u64>)>,
+    /// The stop (its CONTROL byte) that waits for a write, the page and the time at which the
+    /// user asked, and when a write was last seen.
+    stop: Option<(u8, crate::shell::Page, u64, Option<u64>)>,
     last_activity: Option<u64>,
     /// The screen went on without activity; it stays on as long as after activity.
     lit: Option<u64>,
@@ -2937,7 +2937,9 @@ impl Scene {
 
     /// The user asked for a stop; `stop_due` answers. A repeat does not wait longer.
     pub fn ask_stop(&mut self, operation: u8, now: u64) {
-        self.stop.get_or_insert((operation, now, None)).0 = operation;
+        let page = self.shell.page();
+        let stop = self.stop.get_or_insert((operation, page, now, None));
+        (stop.0, stop.1) = (operation, page);
     }
 
     /// The stop to send to init now. `storage` as in `storage_allows_stop`. Apps also write
@@ -2953,9 +2955,14 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<Option<u8>, Invalid> {
-        let Some((operation, since, busy)) = &mut self.stop else {
+        let Some((operation, page, since, busy)) = &mut self.stop else {
             return Ok(None);
         };
+        // Whoever closed or opened a page meanwhile went on working.
+        if *page != self.shell.page() {
+            self.stop = None;
+            return Ok(None);
+        }
         if !matches!(storage, 1 | 2) {
             *busy = Some(now);
         }
@@ -2967,7 +2974,6 @@ impl Scene {
         }
         let operation = *operation;
         self.stop = None;
-        // `prepare_session_stop` drops it when the user opened something meanwhile.
         let (previous, blocked) = (self.focused, self.shell.blocks_apps());
         damage.mark(Rect::new(0, 0, self.width, self.height));
         let ready = self.prepare_session_stop(storage)?;
