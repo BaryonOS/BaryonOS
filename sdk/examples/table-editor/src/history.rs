@@ -77,6 +77,10 @@ pub(crate) struct History {
     full: bool,
     /// A step is done again: it is here already.
     pub replaying: bool,
+    /// An earlier change can no longer be undone.
+    pub lost: bool,
+    /// Changes so far, without undo and redo.
+    pub recorded: u64,
 }
 
 impl History {
@@ -88,6 +92,12 @@ impl History {
     pub fn prepare(&mut self) -> Result<(), alloc::collections::TryReserveError> {
         self.bytes.try_reserve_exact(BYTES - self.bytes.len())?;
         self.steps.try_reserve_exact(STEPS - self.steps.len())
+    }
+
+    /// A change makes what was undone impossible to do again.
+    pub fn forget_undone(&mut self) {
+        self.bytes.truncate(self.start(self.done));
+        self.steps.truncate(self.done);
     }
 
     /// Begin a step, only for a change that can no longer be refused.
@@ -137,10 +147,13 @@ impl History {
             self.steps.push(Step { length, ..step });
         }
         self.done = self.steps.len();
+        self.recorded += 1;
+        self.lost |= self.full;
         !self.full
     }
 
     fn forget_oldest(&mut self) {
+        self.lost = true;
         let length = self.steps.remove(0).length;
         self.bytes.drain(..length);
     }
