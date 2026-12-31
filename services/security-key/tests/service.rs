@@ -38,7 +38,6 @@ struct Socket {
     number: u64,
     plug: Plug,
     waiting: Option<[u8; PACKET]>,
-    random: u8,
 }
 
 impl Port for Socket {
@@ -72,8 +71,7 @@ impl Port for Socket {
     }
 
     fn nonce(&mut self) -> Option<[u8; 8]> {
-        self.random = self.random.wrapping_add(1);
-        Some([self.random; 8])
+        Some(RandomState::new().hash_one(0).to_be_bytes())
     }
 }
 
@@ -92,7 +90,6 @@ impl SignIn {
                 number: 7,
                 plug,
                 waiting: None,
-                random: 0,
             },
             now: 1_000,
             request: 0,
