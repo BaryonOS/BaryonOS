@@ -106,9 +106,9 @@ included without registration. `X86_ONLY` in `tools/check_arm64_portable.py` nam
 that still contain x86 code; the check fails when a listed library compiles, so the list only
 becomes shorter.
 
-The job `nvme-qemu` in `component-leaves.yml` runs the tests of `drivers/nvme` against the NVMe
-controller of QEMU, and those of `pci_core::bridge` against its PCI bridges, when a change can
-affect one of them. It builds no kernel. A failure stops the merge. The job `native-xhci` also
+The job `nvme-qemu` in `component-leaves.yml` runs the tests of `drivers/nvme`, `drivers/ahci` and
+`drivers/hda` against the controllers of QEMU, and those of `pci_core::bridge` against its PCI
+bridges, when a change can affect one of them. It builds no kernel. A failure stops the merge. The job `native-xhci` also
 builds the kernel profile `native-nvme-probe` and runs it with an emulated NVMe disk
 (`tools/run_nvme.py`). A pass of either is no evidence for a physical disk.
 

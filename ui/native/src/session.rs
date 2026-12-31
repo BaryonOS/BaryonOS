@@ -299,6 +299,20 @@ pub trait AuthBroker {
     fn recovery_copy(&self) -> bool {
         false
     }
+    /// Whether this start is for a new password with the recovery key. Nobody can sign in
+    /// then either.
+    fn recovery_start(&self) -> bool {
+        false
+    }
+    /// Whether the sign-in page can ask for a start in which a recovery key gives a new
+    /// password. The service can still refuse.
+    fn offers_recovery(&self) -> bool {
+        false
+    }
+    /// Asks for that start. The answer comes later.
+    fn ask_recovery(&mut self) -> Result<(), AuthFailure> {
+        Err(AuthFailure::Unavailable)
+    }
 }
 
 /// Safe native default until a real authenticated service adapter exists.

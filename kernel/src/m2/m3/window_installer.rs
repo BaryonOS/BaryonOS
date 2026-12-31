@@ -522,6 +522,8 @@ mod start {
         install().links = [0; 2];
     }
 }
+#[cfg(feature = "native-sign-in")]
+pub(in super::super) use start::installing as is_installing;
 pub(super) use start::{can_relink, ended, installing, link, manifest, poll, unlink, ELF};
 #[cfg(feature = "native-window-session-installer")]
 pub(in super::super) use start::{grant, looked};

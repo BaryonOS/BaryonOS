@@ -17,6 +17,7 @@ use nieuw_os_table_editor::{
     document_view::{choice, words, View},
     editor::{Editor, Refusal, NATIVE_LIMITS},
     render::Frame,
+    review::Again,
     Error as TableError,
 };
 use std::{
@@ -54,7 +55,7 @@ enum Heap {
 thread_local! {
     static HEAP: Cell<Heap> = const { Cell::new(Heap::Host) };
 }
-const ARENA_BYTES: usize = 1024 * 1024;
+const ARENA_BYTES: usize = 1280 * 1024;
 static mut ARENA: [MaybeUninit<u8>; ARENA_BYTES] = [MaybeUninit::uninit(); ARENA_BYTES];
 static NATIVE: UserAllocator = UserAllocator::new();
 struct Switch;
@@ -490,7 +491,8 @@ fn a_conflict_keeps_both_texts_and_asks_which_one() {
     for _ in 0..2 {
         start_save(&mut sheets);
         assert_eq!(sheets.ask(), Some(Ask::Conflict));
-        assert_eq!(sheets.actions(), [Action::Keep, Action::ReadNew]);
+        use Action::*;
+        assert_eq!(sheets.actions(), [Changes, ReadNew, SaveMine, Keep]);
         assert_eq!(sheets.focus(), Action::Keep);
         keys(&mut sheets, &[PhysicalKey::Enter]);
         assert_eq!(sheets.ask(), None);
@@ -499,13 +501,218 @@ fn a_conflict_keeps_both_texts_and_asks_which_one() {
         assert_eq!(host.borrow_mut().stored(), FROM_FILES);
     }
     start_save(&mut sheets);
-    keys(&mut sheets, &[PhysicalKey::Tab, PhysicalKey::Enter]);
+    // Over the list to the main button.
+    keys(&mut sheets, &[PhysicalKey::Tab; 2]);
+    keys(&mut sheets, &[PhysicalKey::Enter]);
     assert_eq!(sheets.cells().table().cell(1, 0), Some("Pens"));
     assert_eq!(sheets.notice(), None);
-    edit(&mut sheets);
+    assert!(!sheets.is_unsaved());
+    keys(&mut sheets, &[PhysicalKey::Digit7, PhysicalKey::Enter]);
     start_save(&mut sheets);
     finish_save(&mut sheets);
     assert_eq!(host.borrow_mut().stored(), b"Item,Qty\nPens,7\n");
+}
+
+/// The own table and a newer one, at the question.
+fn differing(own: &[u8], newer: &[u8]) -> (Rc<RefCell<Host>>, Sheets<'static>) {
+    let (host, mut sheets) = opened(own);
+    keys(&mut sheets, &[PhysicalKey::Digit9, PhysicalKey::Enter]);
+    assert_eq!(sheets.cells().table().cell(0, 0), Some("9"));
+    host.borrow_mut().save(FILE, newer);
+    start_save(&mut sheets);
+    assert_eq!(sheets.ask(), Some(Ask::Conflict));
+    (host, sheets)
+}
+fn content(sheets: &Sheets) -> String {
+    String::from_utf8(sheets.cells().table().export().unwrap()).unwrap()
+}
+const OWN: &[u8] = b"a,b\nc,d\n";
+const NEWER: &[u8] = b"a,B\nC,D\n";
+
+#[test]
+fn only_the_chosen_cells_change_and_undo_brings_back_exactly_the_own_ones() {
+    use PhysicalKey::*;
+    let (host, mut sheets) = differing(OWN, NEWER);
+    let places = |sheets: &Sheets| {
+        let changes = sheets.review().unwrap().changes().unwrap();
+        changes
+            .iter()
+            .map(|c| (c.cell(), c.take))
+            .collect::<Vec<_>>()
+    };
+    let all = [
+        ((0, 0), true),
+        ((0, 1), true),
+        ((1, 0), true),
+        ((1, 1), true),
+    ];
+    assert_eq!(places(&sheets), all);
+    // The keyboard leaves out the first, a click the third.
+    keys(&mut sheets, &[Tab, Space]);
+    assert_eq!(sheets.focus(), Action::Changes);
+    sheets.click(Some(Target::Change(2)), false);
+    assert_eq!(sheets.review().unwrap().count(), (2, 4));
+    assert_eq!(content(&sheets), "9,b\r\nc,d\r\n");
+    sheets.choose(Action::ReadNew);
+    assert_eq!(content(&sheets), "9,B\r\nc,D\r\n");
+    assert!(sheets.is_unsaved() && sheets.ask().is_none());
+    assert_eq!(host.borrow_mut().stored(), NEWER);
+    keys(&mut sheets, &[X, Enter]);
+    let edited = content(&sheets);
+    // Back over the newer version to the first change, and forward again.
+    for own in [edited.as_str(), "9,B\r\nc,D\r\n", "9,b\r\nc,d\r\n"] {
+        assert_eq!(content(&sheets), own);
+        assert!(sheets.is_available(Action::Undo) && sheets.is_unsaved());
+        undo_keys(&mut sheets, &[UNDO]);
+    }
+    assert_eq!(content(&sheets), "a,b\r\nc,d\r\n");
+    assert!(!sheets.is_available(Action::Undo));
+    undo_keys(&mut sheets, &[REDO[0]; 3]);
+    assert_eq!(content(&sheets), edited);
+    assert!(!sheets.is_available(Action::Redo));
+    undo_keys(&mut sheets, &[UNDO; 2]);
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    assert_eq!(host.borrow_mut().stored(), b"9,b\nc,d\n");
+    // Another change ends the way forward.
+    keys(&mut sheets, &[Y, Enter]);
+    undo_keys(&mut sheets, &[UNDO]);
+    undo_keys(&mut sheets, &[REDO[0]; 2]);
+    assert!(content(&sheets).contains('y') && !content(&sheets).contains('B'));
+}
+
+#[test]
+fn a_file_that_changed_again_replaces_and_saves_nothing_and_asks_again() {
+    use PhysicalKey::*;
+    for action in [Action::ReadNew, Action::SaveMine] {
+        let (host, mut sheets) = differing(OWN, NEWER);
+        keys(&mut sheets, &[Tab, Space]);
+        let last = b"a,B\nc,d\n";
+        host.borrow_mut().save(FILE, last);
+        sheets.choose(action);
+        assert_eq!(content(&sheets), "9,b\r\nc,d\r\n");
+        assert_eq!(host.borrow_mut().stored(), last);
+        assert_eq!(sheets.ask(), Some(Ask::Conflict));
+        assert_eq!(sheets.focus(), Action::Again);
+        let review = sheets.review().unwrap();
+        // The earlier choice is not kept.
+        assert_eq!(review.count(), (2, 2));
+        let replaced = review.again == Some(Again::NothingReplaced);
+        assert_eq!(replaced, action == Action::ReadNew);
+        // Enter on the words answers nothing.
+        keys(&mut sheets, &[Enter, Space]);
+        assert_eq!(sheets.ask(), Some(Ask::Conflict));
+        sheets.choose(action);
+        finish_save(&mut sheets);
+        assert_eq!(sheets.ask(), None);
+        let own = action == Action::SaveMine;
+        let stored = if own { b"9,b\nc,d\n" } else { last };
+        assert_eq!(host.borrow_mut().stored(), stored);
+        assert!(!sheets.is_unsaved());
+    }
+}
+
+#[test]
+fn nothing_chosen_changes_nothing() {
+    use PhysicalKey::*;
+    let (_, mut sheets) = differing(OWN, b"A,b\nc,d\n");
+    keys(&mut sheets, &[Tab, Space]);
+    assert!(!sheets.is_available(Action::ReadNew));
+    sheets.choose(Action::ReadNew);
+    assert_eq!(sheets.ask(), Some(Ask::Conflict));
+    keys(&mut sheets, &[Tab]);
+    assert_eq!(sheets.focus(), Action::SaveMine);
+    sheets.choose(Action::Keep);
+    assert_eq!(content(&sheets), "9,b\r\nc,d\r\n");
+    assert_eq!(sheets.notice(), Some(Notice::Conflict));
+}
+
+#[test]
+fn a_table_of_another_size_is_replaced_whole_and_comes_back_whole() {
+    let (_, mut sheets) = differing(OWN, b"x,y,z\n");
+    use Action::{Keep, Menu, ReadNew, SaveMine, Undo};
+    assert!(sheets.review().unwrap().changes().is_none());
+    assert_eq!(sheets.actions(), [ReadNew, SaveMine, Keep]);
+    sheets.choose(ReadNew);
+    assert_eq!(content(&sheets), "x,y,z\r\n");
+    assert!(!sheets.is_unsaved());
+    sheets.click(Some(Target::Action(Menu)), false);
+    sheets.choose(Undo);
+    assert_eq!(content(&sheets), "9,b\r\nc,d\r\n");
+    assert!(sheets.is_unsaved());
+}
+
+#[test]
+fn a_newer_version_with_the_same_cells_asks_nothing() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    let same = b"Item,\"Qty\"\r\nPaper,7\r\n";
+    host.borrow_mut().save(FILE, same);
+    start_save(&mut sheets);
+    assert_eq!((sheets.ask(), sheets.notice()), (None, Some(Notice::Saved)));
+    assert!(!sheets.is_unsaved());
+    assert_eq!(host.borrow_mut().stored(), same);
+}
+
+#[test]
+fn a_choice_that_does_not_fit_leaves_both_tables_and_the_conflict() {
+    let long = "x".repeat(250);
+    let own = format!("a,b\n{}", format!("{long},\n").repeat(140));
+    let newer = format!("a,b\n{}", format!(",{long}\n").repeat(140));
+    let (host, mut sheets) = differing(own.as_bytes(), newer.as_bytes());
+    let before = content(&sheets);
+    // Every own value stays beside the newer one: together more than a table holds.
+    let all = sheets.review().unwrap().count().1;
+    for index in 0..all {
+        let (_, column) = sheets.review().unwrap().changes().unwrap()[index].cell();
+        if column == 0 {
+            sheets.click(Some(Target::Change(index)), false);
+        }
+    }
+    sheets.choose(Action::ReadNew);
+    assert_eq!(sheets.notice(), Some(Notice::TooLarge));
+    assert_eq!(sheets.ask(), Some(Ask::Conflict));
+    assert_eq!(content(&sheets), before);
+    assert_eq!(host.borrow_mut().stored(), newer.as_bytes());
+    sheets.choose(Action::Keep);
+    assert!(sheets.is_unsaved() && !sheets.can_save());
+    // The reason belonged to that choice, not to the next question.
+    start_save(&mut sheets);
+    assert_eq!(sheets.ask(), Some(Ask::Conflict));
+    assert_eq!(sheets.notice(), Some(Notice::Conflict));
+}
+
+#[test]
+fn a_window_that_grows_shows_the_changes_above_as_well() {
+    let many = |cell: &str| format!("{cell},{cell}\n").repeat(4);
+    let (_, mut sheets) = differing(many("own").as_bytes(), many("new").as_bytes());
+    let lines = |sheets: &Sheets, height: u32| {
+        let view = View::new(sheets, 640, height, 1);
+        let mut found: Vec<usize> = (0..height)
+            .filter_map(|y| match view.hit(320, y) {
+                Some(Target::Change(line)) => Some(line),
+                _ => None,
+            })
+            .collect();
+        found.dedup();
+        found
+    };
+    keys(&mut sheets, &[PhysicalKey::Tab, PhysicalKey::End]);
+    let low = lines(&sheets, 400);
+    assert!(low.len() < 8 && low.last() == Some(&7), "{low:?}");
+    assert_eq!(lines(&sheets, 900), (0..8).collect::<Vec<_>>());
+}
+
+#[test]
+fn equal_cells_in_other_bytes_need_no_question_and_no_save() {
+    let (host, mut sheets) = differing(OWN, NEWER);
+    let other = content(&sheets).replace("\r\n", "\n");
+    assert_ne!(other, content(&sheets));
+    host.borrow_mut().save(FILE, other.as_bytes());
+    sheets.choose(Action::ReadNew);
+    assert_eq!((sheets.ask(), sheets.is_unsaved()), (None, false));
+    assert_eq!(host.borrow_mut().stored(), other.as_bytes());
 }
 
 #[test]
@@ -518,6 +725,10 @@ fn typing_on_in_a_question_loses_no_cell() {
         start_save(&mut sheets);
         assert_eq!(sheets.ask(), Some(Ask::Conflict));
         keys(&mut sheets, &[Tab, key, Enter]);
+        // The arrows stay in the list of what differs.
+        let list = matches!(key, Up | Down).then_some(Ask::Conflict);
+        assert_eq!(sheets.ask(), list);
+        keys(&mut sheets, &[Escape]);
         assert_eq!(sheets.ask(), None);
         assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
         sheets.request_close();
@@ -1647,6 +1858,212 @@ fn every_state_has_words_that_fit_and_buttons_that_answer() {
     assert_ne!(body(&View::new(&sheets, SIZE.0, SIZE.1, 1)), keep);
 }
 
+const LONG: &str = "A long value that no window shows in one line and ends with ";
+/// The question about a newer version in all its forms.
+fn newer_states(long: &str) -> Vec<(&'static str, Sheets<'static>)> {
+    use PhysicalKey::*;
+    let own = format!("a,b\n{long}one,2\n,3\n");
+    let newer = format!("a,B\n{long}two,4\n5,\n");
+    let mut states = vec![(
+        "newer values",
+        differing(own.as_bytes(), newer.as_bytes()).1,
+    )];
+    let (_, mut sheets) = differing(own.as_bytes(), newer.as_bytes());
+    keys(&mut sheets, &[Tab, Down, Down, Space]);
+    states.push(("one left out", sheets));
+    let (_, mut sheets) = differing(OWN, b"a,b\nc,d\n");
+    keys(&mut sheets, &[Tab, Space]);
+    states.push(("none chosen", sheets));
+    states.push(("other size", differing(OWN, b"x,y,z\n").1));
+    for (name, action, last) in [
+        ("changed before replacing", Action::ReadNew, NEWER),
+        ("changed before saving", Action::SaveMine, NEWER),
+        ("other size again", Action::ReadNew, b"x\n".as_slice()),
+    ] {
+        let (host, mut sheets) = differing(OWN, b"x,b\nc,d\n");
+        host.borrow_mut().save(FILE, last);
+        sheets.choose(action);
+        states.push((name, sheets));
+    }
+    let many = |cell: &str| format!("{cell},{cell}\n").repeat(100);
+    let (_, mut sheets) = differing(many("own").as_bytes(), many("new").as_bytes());
+    keys(&mut sheets, &[Tab, End]);
+    states.push(("many", sheets));
+    states.push(("unreadable", differing(OWN, b"a,b\nc\n").1));
+    states
+}
+
+#[test]
+fn undo_brings_the_own_table_back_after_the_right_to_write_ended() {
+    let (host, mut sheets) = opened(OWN);
+    keys(&mut sheets, &[PhysicalKey::Digit9, PhysicalKey::Enter]);
+    let own = content(&sheets);
+    host.borrow_mut().end();
+    sheets.right_ended();
+    host.borrow_mut().save(FILE, NEWER);
+    host.borrow_mut().grant(FILE, 2, false);
+    sheets.open(FILE, 2, false);
+    conflict(&mut sheets);
+    assert!(!sheets.actions().contains(&Action::SaveMine));
+    sheets.choose(Action::ReadNew);
+    assert_eq!(content(&sheets), "a,B\r\nC,D\r\n");
+    undo_keys(&mut sheets, &[UNDO]);
+    assert_eq!(content(&sheets), own);
+    assert!(sheets.is_unsaved());
+    // Without the right to write nothing else changes.
+    undo_keys(&mut sheets, &[UNDO]);
+    assert_eq!(content(&sheets), own);
+    undo_keys(&mut sheets, &[REDO[0]]);
+    assert_eq!(content(&sheets), "a,B\r\nC,D\r\n");
+}
+
+#[test]
+fn nothing_is_asked_when_the_file_gets_the_own_cells_meanwhile() {
+    for action in [Action::ReadNew, Action::SaveMine] {
+        let (host, mut sheets) = differing(OWN, NEWER);
+        let own = content(&sheets);
+        host.borrow_mut().save(FILE, own.as_bytes());
+        sheets.choose(action);
+        assert_eq!((sheets.ask(), sheets.review().is_some()), (None, false));
+        assert_eq!(sheets.notice(), Some(Notice::Saved), "{action:?}");
+        assert_eq!(content(&sheets), own);
+        assert!(!sheets.is_unsaved());
+    }
+}
+
+#[test]
+fn a_click_in_the_list_moves_no_line() {
+    const WINDOW: (u32, u32) = (640, 460);
+    let many = |cell: &str| format!("{cell},{cell}\n").repeat(4);
+    let (_, mut sheets) = differing(many("own").as_bytes(), many("new").as_bytes());
+    let lines = |sheets: &Sheets| {
+        let view = View::new(sheets, WINDOW.0, WINDOW.1, 1);
+        let mut found = Vec::new();
+        for y in 0..WINDOW.1 {
+            if let Some(Target::Change(line)) = view.hit(WINDOW.0 / 2, y) {
+                if found.last().is_none_or(|(last, _)| *last != line) {
+                    found.push((line, y));
+                }
+            }
+        }
+        found
+    };
+    keys(&mut sheets, &[PhysicalKey::Tab, PhysicalKey::End]);
+    let before = lines(&sheets);
+    assert!(before.len() > 1 && before.len() < 8, "{before:?}");
+    assert_eq!(before.last().unwrap().0, 7);
+    for (line, y) in before.clone() {
+        let target = View::new(&sheets, WINDOW.0, WINDOW.1, 1).hit(WINDOW.0 / 2, y + 4);
+        sheets.click(target, false);
+        assert_eq!(sheets.review().unwrap().at(), line);
+        assert_eq!(lines(&sheets)[0], before[0], "after a click on {line}");
+    }
+}
+
+#[test]
+fn a_small_window_still_says_what_a_choice_does() {
+    for (name, mut sheets) in newer_states(&LONG.repeat(3)) {
+        for ((width, height), percent) in [((400, 300), 100), ((640, 460), 100), ((800, 560), 200)]
+        {
+            sheets.system_text(percent);
+            let mut out = vec![0; (width * height) as usize];
+            let texts = probe::record(|| {
+                View::new(&sheets, width, height, 1).tile(0, 0, width, height, &mut out);
+            });
+            let shown: String = texts.iter().map(|text| format!("{} ", text.text)).collect();
+            let again = match sheets.review().and_then(|review| review.again) {
+                Some(Again::NothingReplaced) => "Nothing was replaced.",
+                Some(Again::NothingSaved) => "Nothing was saved.",
+                None => "",
+            };
+            let (undo, saved) = match name {
+                "unreadable" => ("Yours stays open.", ""),
+                "none chosen" => ("Choose at least one change.", "Files keeps the last two."),
+                _ => ("Undo brings", "Files keeps the last two."),
+            };
+            for text in [again, undo, saved] {
+                assert!(shown.contains(text), "{name} {width}: {text} in {shown}");
+            }
+        }
+    }
+}
+
+/// In every language, because the panel gives way to longer words.
+#[test]
+fn the_lowest_window_says_that_the_whole_table_goes() {
+    const NAME: &str = "the_lowest_window_says_that_the_whole_table_goes";
+    if std::env::var_os("OWN_PROCESS").is_none() {
+        let mut own = std::process::Command::new(std::env::current_exe().unwrap());
+        let own = own.args(["--exact", NAME, "--nocapture"]);
+        assert!(own.env("OWN_PROCESS", "1").status().unwrap().success());
+        return;
+    }
+    probe::in_every_language(|tag| {
+        let mut states = newer_states("");
+        states.retain(|(name, _)| name.starts_with("other size"));
+        assert_eq!(states.len(), 2);
+        for (name, sheets) in &mut states {
+            let shown = |sheets: &Sheets| -> String {
+                let mut out = vec![0; 320 * 183];
+                let draw = || View::new(sheets, 320, 183, 1).tile(0, 0, 320, 183, &mut out);
+                let texts = probe::record(draw);
+                texts.iter().map(|text| format!("{} ", text.text)).collect()
+            };
+            // The warning first, and what replacing does as soon as the focus moves on.
+            if sheets.focus() == Action::Again {
+                let start = UI.sheets_again_replaced().split(' ').next().unwrap();
+                for percent in [100, 150, 200] {
+                    sheets.system_text(percent);
+                    let first = shown(sheets);
+                    assert!(first.contains(start), "{tag} {name} {percent}: {first}");
+                }
+                keys(sheets, &[PhysicalKey::Tab]);
+            }
+            for percent in [100, 150, 200] {
+                sheets.system_text(percent);
+                let text = shown(sheets);
+                let says = text.contains(UI.sheets_replaces_all());
+                assert!(says, "{tag} {name} {percent}: {text}");
+            }
+        }
+    });
+}
+
+#[test]
+fn every_choice_about_a_newer_version_is_in_the_window() {
+    for (name, mut sheets) in newer_states(&LONG.repeat(3)) {
+        for ((width, height), scale) in [((320, 183), 1), ((320, 260), 2), (SIZE, 1), (SIZE, 2)] {
+            for percent in [100, 150, 200] {
+                sheets.system_text(percent);
+                let view = View::new(&sheets, width * scale, height * scale, scale);
+                let mut found = std::collections::BTreeMap::new();
+                for y in (0..height * scale).step_by(4) {
+                    for x in (0..width * scale).step_by(4) {
+                        if let Some(target) = view.hit(x, y) {
+                            *found.entry(format!("{target:?}")).or_insert(0) += 1;
+                        }
+                    }
+                }
+                let at = format!("{name} {width}x{height} {scale} {percent}");
+                for action in sheets.actions() {
+                    let is_button = !matches!(action, Action::Changes | Action::Again);
+                    let seen = found.contains_key(&format!("{:?}", Target::Action(*action)));
+                    assert_eq!(
+                        seen,
+                        is_button && sheets.is_available(*action),
+                        "{at} {action:?}"
+                    );
+                }
+                // The line with the keyboard is always one of those in view.
+                if let Some(review) = sheets.review().filter(|r| r.changes().is_some()) {
+                    let line = format!("{:?}", Target::Change(review.at()));
+                    assert!(found.contains_key(&line), "{at} {found:?}");
+                }
+            }
+        }
+    }
+}
+
 /// The states with words of their own, each with the name for a report.
 fn worded_states() -> Vec<(&'static str, Sheets<'static>)> {
     use PhysicalKey::*;
@@ -1719,6 +2136,7 @@ fn worded_states() -> Vec<(&'static str, Sheets<'static>)> {
         }
         states.push((if ask { "conflict asked" } else { "conflict" }, sheets));
     }
+    states.extend(newer_states(""));
     for tabs in 0..6 {
         let mut menu = edited().1;
         keys(&mut menu, &[Menu]);
@@ -1842,7 +2260,7 @@ fn chain(rows: usize, long: bool) -> Vec<u8> {
 #[test]
 fn the_largest_files_fit_in_the_memory_of_the_native_app() {
     use PhysicalKey::*;
-    assert!(include_str!("../src/app.rs").contains("ARENA_BYTES: usize = 1024 * 1024;"));
+    assert!(include_str!("../src/app.rs").contains("ARENA_BYTES: usize = 1280 * 1024;"));
     // SAFETY: only here, once, before the first allocation in the arena.
     NATIVE
         .initialize(unsafe { &mut *std::ptr::addr_of_mut!(ARENA) })
@@ -1858,7 +2276,7 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
     };
     // The app window of the native run, and the most the surface protocol allows.
     const LARGEST: (u32, u32) = (1920, 1080);
-    for ((rows, long), size) in [(256, true), (256, false), (192, false)]
+    for ((rows, long), size) in [(256, true), (256, false), (192, false), (128, false)]
         .into_iter()
         .flat_map(|file| [(file, SIZE), (file, LARGEST)])
     {
@@ -1904,7 +2322,7 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
             step("save");
             // An app may not store two versions of the largest file.
             let quota = Notice::Failed(Error::Service(Status::Quota));
-            let saved = rows == 192;
+            let saved = rows <= 192;
             assert_eq!(
                 sheets.notice(),
                 Some(if saved { Notice::Saved } else { quota })
@@ -1929,6 +2347,34 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
             assert_eq!(sheets.notice(), None);
             draw(&sheets);
             step("read again");
+            // The table from before is still there, and so is this one after it.
+            undo_keys(&mut sheets, &[UNDO, REDO[0]]);
+            draw(&sheets);
+            step("back and forward");
+            // The volume has no room for a third version of the larger files.
+            if rows == 128 {
+                with(Heap::Host, || {
+                    let other = String::from_utf8(content.clone()).unwrap();
+                    let other = other.replacen(&typed.replace("01", "00"), &typed, 1);
+                    host.borrow_mut().save(FILE, other.as_bytes());
+                });
+                keys(&mut sheets, &[X, Enter]);
+                start_save(&mut sheets);
+                finish_save(&mut sheets);
+                assert!(sheets.review().is_some());
+                draw(&sheets);
+                step("a third table");
+                sheets.choose(Action::ReadNew);
+                assert_eq!(sheets.notice(), None);
+            }
+            press(
+                &mut sheets,
+                Home,
+                KeyboardModifiers {
+                    left_control: true,
+                    ..KeyboardModifiers::default()
+                },
+            );
             // Every reference moves. A full cell has no place for a longer one, and
             // a full table none for a new row.
             let change = |sheets: &mut Sheets, key, modifiers, refused: Option<TableError>| {
