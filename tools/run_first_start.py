@@ -449,8 +449,11 @@ def run(name: str, computer: Computer) -> None:
             if not tpm_seed.rsa_ek(*run_tpm.swtpm(), computer.tpm, remove=name.endswith("gone"))[1]:
                 raise ValueError("the TPM does not keep its RSA key")
         said, code = LATER[name]
-        if "BOOT:REGISTRATION" in computer.unchanged(code, *said):
+        text = computer.unchanged(code, *said)
+        if "BOOT:REGISTRATION" in text:
             raise ValueError("a finished registration was started again")
+        if ("Preparing the security chip." in text) != (name == "older-key-gone"):
+            raise ValueError("the screen asks for patience at the wrong time, or not at all")
         if name == "older-key-gone" and not tpm_seed.rsa_ek(*run_tpm.swtpm(), computer.tpm)[1]:
             raise ValueError("the RSA key did not come back")
 

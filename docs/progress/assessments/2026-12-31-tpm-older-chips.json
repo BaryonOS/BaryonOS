@@ -1,6 +1,6 @@
 {
   "date": "2026-12-31",
-  "source_commit": "3a922606115df0b238a42abcaafed5ee1a254ddd",
+  "source_commit": "ad9d19a6c87e856b5397dc494f3ebedb639aa084",
   "branch": "claude/project-thread-fo2z1m",
   "task": "tpm: endorsement keys for a TPM 2.0 without SHA-384 or P-384 (#2399)",
   "assessment_basis": "parent_commit",

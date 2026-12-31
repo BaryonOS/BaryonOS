@@ -160,6 +160,13 @@ pub(super) fn exchange(
     bytes: &[u8],
     response: &mut [u8; MAX_RESPONSE],
 ) -> Result<usize, Fail> {
+    #[cfg(feature = "product-boot-test")]
+    if tpm_session::takes_minutes(bytes) {
+        super::screen::note(&[
+            b"Preparing the security chip. This can take a few minutes.\r\n",
+            b"Do not turn off the computer.\r\n",
+        ]);
+    }
     // SAFETY: Firmware TCG2 call before EBS. The input block is only read
     // (`IN UINT8 *`); both lengths bound live caller buffers.
     let status = unsafe {

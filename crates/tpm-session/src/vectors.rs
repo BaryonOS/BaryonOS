@@ -2,8 +2,8 @@
 //! with this crate: `pkeyutl -derive`, `kdf SSKDF` (KDFe), `kdf KBKDF` (KDFa),
 //! `mac HMAC`. The EK is the one of `transcript.txt`; every secret is a public
 //! TEST value.
-use crate::{cp_hash, ek_name, salt, AuthValue, Error, Key, Role};
-use nieuw_os_tpm_crb::codec::{EkPublic, Trailer};
+use crate::{cp_hash, ek_name, salt, AuthValue, Error, Key, Role, Session, SessionKey};
+use nieuw_os_tpm_crb::codec::{EkPublic, HmacSession, Trailer, MAX_RESPONSE};
 
 const SECRET: [u8; crate::SECRET] = [0x42; crate::SECRET];
 const NONCE_TPM: [u8; 32] = [0x51; 32];
@@ -269,4 +269,45 @@ fn only_an_accepted_answer_is_opened() {
     assert_eq!(open(0x41, 0x41, 31, 0, false), None);
     assert_eq!(open(0x41, 0x41, 32, 1, false), None);
     assert_eq!(open(0x41, 0x41, 33, 1, false), None);
+}
+
+/// Without the check someone on the connection chooses the weaker key by hiding P-384.
+#[test]
+fn an_rsa_key_is_refused_when_the_session_says_that_the_tpm_has_p384() {
+    let mut rsa = [7; 50];
+    rsa[..2].copy_from_slice(&[0, 0x0b]);
+    rsa[34..].fill(0);
+    for (curves, expected) in [
+        (&[][..], Ok(())),
+        (&[0, 5], Ok(())),
+        (&[0, 4], Err(Error::<()>::Hidden)),
+    ] {
+        let own = Key::new(&bare(), &NONCE_TPM, &[0x62; 32]);
+        let mut submit = |command: &[u8], out: &mut [u8; MAX_RESPONSE]| {
+            let caller = command[20..52].try_into().unwrap();
+            let mut parameters = vec![0, 0, 0, 0, 8, 0, 0, 0, curves.len() as u8 / 2];
+            parameters.extend(curves);
+            let hash = crate::sha256(&[&[0; 4], &command[6..10], &parameters]);
+            let mac = own.command(&AuthValue::EMPTY, &hash, &[3; 32], caller, command[52]);
+            let size = 14 + parameters.len() + 69;
+            let answer = [
+                &[0x80, 2, 0, 0, 0, size as u8, 0, 0, 0, 0][..],
+                &[0, 0, 0, parameters.len() as u8],
+                &parameters,
+                &[0, 32],
+                &[3; 32],
+                &[command[52], 0, 32],
+                &mac,
+            ]
+            .concat();
+            out[..size].copy_from_slice(&answer);
+            Ok(size)
+        };
+        let mut session = Session {
+            submit: &mut submit,
+            handle: HmacSession::new(0x0200_0000).unwrap(),
+            key: SessionKey::new(bare(), &NONCE_TPM, &[0x62; 32]),
+        };
+        assert_eq!(session.strongest(&rsa), expected, "{curves:?}");
+    }
 }

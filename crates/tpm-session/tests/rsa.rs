@@ -3,7 +3,7 @@
 //! that; `examples/exchange.rs` and `services/auth/examples/sign_in_swtpm.rs` use the key in
 //! sessions with swtpm.
 use nieuw_os_tpm_crb::codec::{EkKind, EkPublic, MAX_RESPONSE};
-use tpm_session::{ek_kind, ek_name, enrol, identify, EkName, Error, ENTROPY};
+use tpm_session::{ek_kind, ek_name, enrol, identify, takes_minutes, EkName, Error, ENTROPY};
 
 const COMMON: u32 = 0x8101_0001;
 const OWN: u32 = 0x8101_b320;
@@ -35,6 +35,8 @@ struct Tpm {
     sha256: Option<Vec<u8>>,
     places: Vec<(u32, Vec<u8>)>,
     codes: Vec<u32>,
+    /// How often the screen has to ask for patience.
+    patience: usize,
 }
 impl Tpm {
     fn new(places: &[(u32, &[u8])]) -> Self {
@@ -47,6 +49,7 @@ impl Tpm {
                 .map(|(at, area)| (*at, area.to_vec()))
                 .collect(),
             codes: Vec::new(),
+            patience: 0,
         }
     }
     fn submit(&mut self, command: &[u8], out: &mut [u8; MAX_RESPONSE]) -> Result<usize, ()> {
@@ -54,6 +57,7 @@ impl Tpm {
         let sized = |b: &[u8]| [&(b.len() as u16).to_be_bytes()[..], b].concat();
         let code = number(6);
         self.codes.push(code);
+        self.patience += usize::from(takes_minutes(command));
         let (tag, rc, body) = match code {
             0x131 if command[36] == 0x23 && (command[38] == 0x0c || self.sha256.is_none()) => {
                 (1, self.p384, vec![])
@@ -146,14 +150,17 @@ fn the_key_is_made_once_and_kept_where_nothing_else_is() {
         assert_eq!(ek_kind(&name), Some(EkKind::Rsa2048));
         assert_eq!(tpm.at(), after);
         assert_eq!(tpm.codes.last(), Some(&0x165), "flushed");
+        assert_eq!(tpm.patience, 1);
         // A later start only reads it.
         tpm.codes.clear();
         assert_eq!(tpm.starts(&name), Ok(()));
         assert!(!tpm.codes.contains(&0x131) && !tpm.codes.contains(&0x120));
+        assert_eq!(tpm.patience, 1);
         // When it is gone the TPM makes the same one again.
         tpm.places.retain(|(_, area)| *area != own);
         assert_eq!(tpm.starts(&name), Ok(()));
         assert!(tpm.at().iter().any(|(_, made)| *made));
+        assert_eq!(tpm.patience, 2);
     }
 }
 
@@ -167,7 +174,7 @@ fn nothing_is_stored_for_a_key_that_is_refused() {
     let mut weak = Tpm::new(&[]);
     weak.makes = area(2);
     assert_eq!(weak.enrol(), Err(Error::Weak));
-    // Another TPM than the enrolled one, or the same after a clear.
+    // Another TPM than the enrolled one.
     let mut other = Tpm::new(&[]);
     other.makes = area(1);
     assert_eq!(other.starts(&name(&own)), Err(Error::OtherKey));
@@ -191,7 +198,7 @@ fn only_a_tpm_that_cannot_make_p384_gets_an_rsa_key() {
     enrolled[..2].copy_from_slice(&[0, 0x0c]);
     let mut tpm = Tpm::new(&[(COMMON, &area(0))]);
     assert_eq!(tpm.starts(&enrolled), Err(Error::NoTemplate));
-    assert_eq!(tpm.codes, [0x131]);
+    assert_eq!((&tpm.codes[..], tpm.patience), (&[0x131][..], 0));
     // A Name with anything behind the 32 bytes of SHA-256 is none.
     let mut long = name(&area(0));
     long[49] = 1;
@@ -215,6 +222,11 @@ fn p384_without_sha384_comes_before_rsa_and_has_its_own_name() {
     assert_eq!(name, self::name(&curve));
     assert_eq!(ek_kind(&name), Some(EkKind::P384Sha256));
     assert_eq!((name[34], &name[35..]), (1, &[0; 15][..]));
+    for at in 35..50 {
+        let mut other = name;
+        other[at] = 1;
+        assert_eq!(ek_kind(&other), None);
+    }
     assert_eq!(tpm.codes, [0x131, 0x131, 0x165]);
     assert!(tpm.at().is_empty(), "made at each start");
     // The mark says which kind it is, so a TPM that lost its curve gets no RSA session.

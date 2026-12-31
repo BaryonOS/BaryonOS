@@ -673,6 +673,13 @@ where
     }
 }
 
+/// Whether this command makes an RSA EK. That can take minutes, so the caller first says so on
+/// the screen: a person must not switch the computer off.
+pub fn takes_minutes(command: &[u8]) -> bool {
+    // `TPM_CC_CreatePrimary`, and `TPM_ALG_RSA` as the type of the template.
+    command.get(6..10) == Some(&[0, 0, 1, 0x31]) && command.get(35..37) == Some(&[0, 1])
+}
+
 /// `TPM_RC_HANDLE` for the first handle: nothing is there.
 const EMPTY: u32 = 0x18b;
 
@@ -694,7 +701,8 @@ where
 }
 
 /// Makes the RSA EK, which can take minutes, and keeps it in the TPM unless it is there
-/// already. The TPM makes the same key again after a loss, as long as it was not cleared.
+/// already. The TPM makes the same key again after a loss, also after `TPM2_Clear`: that renews
+/// the seed of the storage keys, not the one of the endorsement keys.
 /// `wanted`: only the EK with this Name is kept.
 fn store<F, E>(submit: &mut F, wanted: Option<&EkName>) -> Result<(EkPlace, EkPublic), Error<E>>
 where

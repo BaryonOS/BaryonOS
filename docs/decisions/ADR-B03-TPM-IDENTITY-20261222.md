@@ -186,11 +186,15 @@ amendment applies.
   new firmware with P-384 does not lock anybody out. The recorded Name alone says which kind of
   key it is; a later start never tries the other kind.
   A TPM with that curve is never given the RSA key: when it refuses both templates with P-384, the
-  registration stops with C7 too.
+  registration stops with C7 too. The text of C7 names both reasons: no usable
+  kind of key, or answers that do not agree.
 - **The key stays in the TPM.** The TPM needs seconds to minutes for an RSA key, so the loader
   keeps it: at `0x81010001`, or at `0x8101b320` when something else is there. It removes and
   replaces nothing of somebody else; when both places are taken the installation stops with C4.
   The stored key is a copy. When it is gone the loader makes it again and compares the Name.
+  `TPM2_Clear` removes the stored copy, but the key that the TPM makes afterwards is the same: only the
+  seed of the storage keys is new. Before the loader makes an RSA key, at any start, the screen
+  says that this can take minutes and that the computer must stay on.
   The kernel only reads those two places. The loader and AUTH compare the Name each time. The key can
   stay behind after an installation that was refused; it holds no secret and gives no right.
 - **Keys that can be broken.** Firmware of one maker made RSA keys that can be factored

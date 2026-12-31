@@ -2810,7 +2810,7 @@
    "context": "Installer, when nothing can be installed"
   },
   "ins_c7_why": {
-   "text": "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).",
+   "text": "The security chip makes no kind of key that Baryon OS can use (P-384 or RSA-2048), or its answers do not agree.",
    "context": "Installer, when nothing can be installed"
   },
   "ins_c8_do": {
