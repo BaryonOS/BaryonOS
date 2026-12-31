@@ -185,7 +185,7 @@ flow is back in `CredentialEntry` with an empty field.
 | `Unavailable` from `submit` | this method cannot be used for this account now (`method_available` is false) | say so; offer another method if one exists; this is not the final phase |
 | `Unavailable` from a reply or from `activate` | the service has stopped for this boot | say so; offer restart and shut down only |
 | `HardwareRemoved`, `StartChanged` | this computer has no TPM, or this start is not approved | as the line above, with the reason in plain words |
-| `HardwareUnavailable`, `ChipLocked`, `DriveUnavailable`, `RandomUnavailable` | the TPM or the disk did not answer, or the TPM is locked out, or a source of random bytes is missing or fails | say which, put the focus in the field and take the next attempt without a restart. The password is cleared. The service waits 20 seconds for the disk at a sign-in, so that this reason comes before the 30 seconds of the screen. The 20 seconds are for the disk alone, not for a TPM that is slow as well. For a lockout, name the 10 minutes after which one attempt comes back, and ask not to restart: a restart can cost an attempt. For a silent TPM, name the restart too: the kernel gives a TPM up until a restart when it also does not end the cancelled command, and the screen cannot tell that from a slow one |
+| `HardwareUnavailable`, `ChipLocked`, `DriveUnavailable`, `RandomUnavailable` | the TPM or the disk did not answer, or the TPM is locked out, or a source of random bytes is missing or fails | say which, put the focus in the field and take the next attempt without a restart. The password is cleared. The service waits 20 seconds for the disk at a sign-in, so that this reason comes before the 30 seconds of the screen. The 20 seconds are for the disk alone, not for a TPM that is slow as well. For a lockout, name the minutes after which one attempt comes back, if the TPM told them, and ask not to restart: a restart can cost an attempt. For a silent TPM, name the restart too: the kernel gives a TPM up until a restart when it also does not end the cancelled command, and the screen cannot tell that from a slow one |
 | `RecordsDamaged` | the records are damaged or belong to another TPM | say both, and claim nothing about the files |
 | `RecordsNewer` | a newer version of the system wrote the records or the volume, for example after a return to an older version | say that, with the wording of Files; offer no repair, reset or new account, and write nothing |
 | `ServiceFailure`, `InvalidReply` | the service failed, refused the request as malformed, or sent a wrong reply | stay locked, say that sign-in failed, allow a new attempt by the person; never retry by itself |
@@ -264,6 +264,13 @@ one byte after the snapshot, `Cause` in `services/auth/src/wire.rs`:
 | 7 | the disk does not answer | `DriveUnavailable` | `DriveUnavailable` |
 | 8 | the computer does not give the random bytes that a key needs | `RandomUnavailable` | `RandomUnavailable` |
 | 9 | a newer version wrote the records or the volume | `RecordsNewer` | `Newer` |
+| 10 | an account was opened since the start, so the kernel gives no enrolment right before the next one | not sent; `ServiceFailure` | `RestartFirst` |
+
+Byte 5 has two more bytes, a u16 LE: the minutes until the TPM takes one attempt again, rounded
+up, or 0 when it did not say. The service reads them right after the refusal, with the operation
+`Interval` of `0x94`, which needs no enrolment right and does not exist in a recovery environment.
+Nobody signs that answer of the TPM, so the number is only a text: the waits of the service and the
+kernel do not use it.
 
 `DENIED` never has the byte. No byte may tell whether the password was right:
 after the TPM has accepted a password, any later failure of that `VERIFY` is a `LOCKED`
@@ -272,17 +279,13 @@ was right; an activation that fails after it is a `LOCKED` without the byte. Lim
 record or the TPM always fails after the unseal, a wrong password gives `DENIED` and the
 right one gives `LOCKED`, so the two still differ. Each guess counts in the TPM.
 
-**Attempts (to build).** The TPM counts, not the service, and a power cut during an
-unlock costs an attempt too. To show how many attempts are left and how long a
-lockout lasts, the service needs one fixed operation of `0x94` that returns
-`failedTries`, `maxTries` and the seconds per recovered attempt
-(`TPM_PT_LOCKOUT_COUNTER`, `TPM_PT_MAX_AUTH_FAIL`, `TPM_PT_LOCKOUT_INTERVAL`),
-without the enrolment right, and a place for the number and the seconds in AUTH1.
-It reads them once when the screen opens and once after a refusal. Each use can
-make the kernel send `TPM2_Shutdown` again, which writes the memory of the TPM; the
-kernel limits how often (`docs/contracts/TPM2-CRB.md`, "Orderly stop"). The loader
-pins 32 attempts and 600 seconds for each. A person who mistypes once and then
-switches off or restarts loses two attempts, not one (same section).
+**Attempts.** The TPM counts, not the service, and a power cut during an unlock costs an
+attempt too. The number of attempts that are left is not shown. The loader of the test
+profile pins 32 attempts and 600 seconds for each; the product keeps the values of the TPM. A
+person who mistypes once and then switches off or restarts loses two attempts, not one
+(`docs/contracts/TPM2-CRB.md`, "Orderly stop"). Each use of the TPM, also reading the minutes, can
+make the kernel send `TPM2_Shutdown` again, which writes the memory of the TPM; the kernel
+limits how often (same section).
 
 Limits the screen may rely on: a password of 1 to 128 bytes at sign-in and 8 to
 128 bytes at first use, no byte below 32 and not 127; a PIN of ASCII digits; an

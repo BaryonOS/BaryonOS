@@ -10,7 +10,7 @@
 //!
 //! One task at a time uses the TPM and the disk. While it runs, [`Desk::turn`] goes on
 //! between its steps: the screen gets `BUSY`, and a lock counts.
-use auth_core::protector::{self, Account, Error, Fault, Op, Tpm};
+use auth_core::protector::{self, refusal, Account, Error, Fault, Op, Refusal, Tpm};
 use auth_core::wire::{self, Cause, Method, SIZE, TICKET};
 use auth_core::{Name, Secret, Service, Step, Store, Verification};
 use keyring_core::o2::records::{Branch, State};
@@ -360,6 +360,12 @@ impl<T: Tpm, R, S: Screen, I: Session, M: Machine> Tpm for Watched<'_, T, R, S, 
         }
         let result = self.tpm.run(op, request, reply);
         self.desk.unsealed |= op == Op::Unseal && result.is_ok();
+        if matches!(result, Err(Fault::Refused(rc)) if refusal(rc) == Refusal::Lockout) {
+            let mut seconds = [0; Op::Interval.reply_len()];
+            let told = self.tpm.run(Op::Interval, &[], &mut seconds);
+            let seconds = told.ok().map(|()| u32::from_le_bytes(seconds));
+            self.desk.service.locked_out(seconds);
+        }
         self.desk.go_on();
         result
     }
@@ -897,6 +903,7 @@ fn cause(error: &Error) -> Option<Cause> {
         Error::NotApproved => Some(Cause::NotApproved),
         Error::TpmChanged | Error::Records(_) => Some(Cause::Records),
         Error::Tpm(Fault::OtherStart) => Some(Cause::NotApproved),
+        Error::Tpm(Fault::SignedIn) => Some(Cause::SignedIn),
         Error::Tpm(Fault::Absent) => Some(Cause::NoTpm),
         Error::Tpm(_) => Some(Cause::TpmSilent),
     }

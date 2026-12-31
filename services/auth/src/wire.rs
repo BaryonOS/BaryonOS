@@ -6,6 +6,8 @@
 //! reply uses `op | REPLY`. Every reply body starts with a 16-byte
 //! [`Snapshot`], so the flags travel on every reply, including GRANTED.
 
+use core::num::NonZeroU16;
+
 pub const SIZE: usize = 256;
 pub const HEADER: usize = 16;
 pub const BODY: usize = SIZE - HEADER;
@@ -97,7 +99,8 @@ pub enum Cause {
     TpmSilent = 3,
     /// Nobody approved the way in which the computer started.
     NotApproved = 4,
-    /// The TPM takes no secret for now.
+    /// The TPM takes no secret for now. Two more bytes: the minutes until it takes one
+    /// attempt again, or zero when it did not say. Only for a text.
     TpmLockout = 5,
     /// The records are damaged, or do not belong to this TPM.
     Records = 6,
@@ -107,6 +110,8 @@ pub enum Cause {
     NoRandom = 8,
     /// A newer version wrote the records or their disk.
     Newer = 9,
+    /// An account was opened since the start, so another one can be made only after a restart.
+    SignedIn = 10,
 }
 impl Cause {
     pub fn read(extra: &[u8]) -> Option<Self> {
@@ -115,11 +120,19 @@ impl Cause {
             [2] => Some(Self::NoTpm),
             [3] => Some(Self::TpmSilent),
             [4] => Some(Self::NotApproved),
-            [5] => Some(Self::TpmLockout),
+            [5, _, _] => Some(Self::TpmLockout),
             [6] => Some(Self::Records),
             [7] => Some(Self::Disk),
             [8] => Some(Self::NoRandom),
             [9] => Some(Self::Newer),
+            [10] => Some(Self::SignedIn),
+            _ => None,
+        }
+    }
+    /// The minutes of a [`Cause::TpmLockout`].
+    pub fn minutes(extra: &[u8]) -> Option<NonZeroU16> {
+        match *extra {
+            [5, low, high] => NonZeroU16::new(u16::from_le_bytes([low, high])),
             _ => None,
         }
     }

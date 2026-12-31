@@ -133,8 +133,9 @@ pub enum AuthFailure {
     Cancelled,
     HardwareUnavailable,
     HardwareRemoved,
-    /// The security chip takes no password for now.
-    ChipLocked,
+    /// The security chip takes no password for now, but one again within these minutes, if it
+    /// told them. They are only for a text.
+    ChipLocked(Option<core::num::NonZeroU16>),
     /// The computer started from a release or in a way that nobody approved.
     StartChanged,
     /// The stored sign-in data does not match its account.

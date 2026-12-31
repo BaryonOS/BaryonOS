@@ -18,6 +18,7 @@ use crate::session::{
 };
 use crate::settings::{self, Kind, Outcome, Settings, Target as SettingTarget};
 use core::fmt::Write as _;
+use core::num::NonZeroU16;
 use nieuw_os_graphics::icon::orbital::Symbol;
 use nieuw_os_graphics::text::labels::{self, UI};
 use nieuw_os_graphics::theme::{Palette, ORBITAAL_CONTRAST, ORBITAAL_DARK, ORBITAAL_LIGHT};
@@ -198,6 +199,14 @@ const fn setup_field_page(page: Page) -> bool {
         Page::ProfileName | Page::Password | Page::RecoveryCopy
     )
 }
+/// The TPM is locked out. The number stands at the end, so no language needs a plural form.
+fn chip_locked(minutes: Option<NonZeroU16>, told: &mut TextBuf<NOTICE>) -> &str {
+    let Some(minutes) = minutes else {
+        return UI.sign_in_chip_locked();
+    };
+    let _ = write!(told, "{}{minutes}", UI.sign_in_chip_wait());
+    told.as_str()
+}
 const fn recovery(page: Page) -> bool {
     matches!(page, Page::RecoveryKey | Page::RecoveryCopy)
 }
@@ -253,14 +262,16 @@ pub enum EnrolFailure {
     Group(u8),
     /// An update is being tried: a profile can be made after a restart.
     TrialStart,
+    /// An account was opened since the start, and its data did not reach the drive.
+    RestartFirst,
     /// This computer has no security chip.
     NoChip,
     /// The security chip does not answer.
     ChipSilent,
     /// Nobody approved the way in which the computer started.
     StartChanged,
-    /// The security chip takes no secret for now.
-    ChipLocked,
+    /// The security chip takes no secret for now; see [`AuthFailure::ChipLocked`].
+    ChipLocked(Option<NonZeroU16>),
     /// The drive with the sign-in data does not answer.
     DriveUnavailable,
     /// The computer gives no safe random numbers.
@@ -2674,7 +2685,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     | AuthFailure::Denied
                     | AuthFailure::TimedOut
                     | AuthFailure::HardwareUnavailable
-                    | AuthFailure::ChipLocked
+                    | AuthFailure::ChipLocked(_)
                     | AuthFailure::DriveUnavailable
                     | AuthFailure::RandomUnavailable
             )
@@ -2682,6 +2693,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         {
             self.focus = 0;
         }
+        let mut told = TextBuf::new();
         let text = match error {
             FlowError::Auth(AuthFailure::TemporarilyLocked(_)) => {
                 self.countdown = true;
@@ -2692,7 +2704,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             FlowError::Auth(AuthFailure::Cancelled) => "",
             FlowError::Auth(AuthFailure::HardwareUnavailable) => UI.sign_in_no_chip(),
             FlowError::Auth(AuthFailure::HardwareRemoved) => UI.sign_in_chip_removed(),
-            FlowError::Auth(AuthFailure::ChipLocked) => UI.sign_in_chip_locked(),
+            FlowError::Auth(AuthFailure::ChipLocked(minutes)) => chip_locked(minutes, &mut told),
             FlowError::Auth(AuthFailure::StartChanged) => UI.sign_in_start_changed(),
             FlowError::Auth(AuthFailure::RecordsDamaged) => UI.sign_in_damaged(),
             FlowError::Auth(AuthFailure::RecordsNewer) => UI.sign_in_newer(),
@@ -2897,6 +2909,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.notice.set(notice);
     }
     fn reset_refused(&mut self, failure: EnrolFailure, retry: Option<crate::session::RetryPolicy>) {
+        let mut told = TextBuf::new();
         self.reset_again(match failure {
             EnrolFailure::Typo => UI.reset_typo(),
             EnrolFailure::WrongKey | EnrolFailure::Throttled => UI.reset_wrong(),
@@ -2905,15 +2918,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             EnrolFailure::Damaged => UI.sign_in_damaged(),
             EnrolFailure::NoChip => UI.sign_in_chip_removed(),
             EnrolFailure::ChipSilent => UI.sign_in_no_chip(),
-            EnrolFailure::ChipLocked => UI.sign_in_chip_locked(),
+            EnrolFailure::ChipLocked(minutes) => chip_locked(minutes, &mut told),
             EnrolFailure::StartChanged => UI.sign_in_start_changed(),
             EnrolFailure::DriveUnavailable => UI.drive_silent(),
             EnrolFailure::RandomUnavailable => UI.no_random(),
             EnrolFailure::Newer => UI.sign_in_newer(),
             EnrolFailure::Unavailable => UI.sign_in_unavailable(),
-            EnrolFailure::Rejected | EnrolFailure::Group(_) | EnrolFailure::TrialStart => {
-                UI.reset_failed()
-            }
+            EnrolFailure::Rejected
+            | EnrolFailure::Group(_)
+            | EnrolFailure::TrialStart
+            | EnrolFailure::RestartFirst => UI.reset_failed(),
         });
         self.reset_unknown |= failure == EnrolFailure::Unknown;
         self.focus = 0;
@@ -3104,14 +3118,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if recovery(self.page) || self.page == Page::Summary {
             self.open(Page::Users);
         }
+        let mut told = TextBuf::new();
         self.notice.set(match failure {
             EnrolFailure::Unavailable => UI.setup_unavailable(),
             // The service has these reasons only before it saves.
             EnrolFailure::TrialStart => UI.setup_after_restart(),
+            EnrolFailure::RestartFirst => UI.setup_restart_first(),
             EnrolFailure::NoChip => UI.sign_in_chip_removed(),
             EnrolFailure::ChipSilent => UI.sign_in_no_chip(),
             EnrolFailure::StartChanged => UI.sign_in_start_changed(),
-            EnrolFailure::ChipLocked => UI.sign_in_chip_locked(),
+            EnrolFailure::ChipLocked(minutes) => chip_locked(minutes, &mut told),
             // A save without an answer can still land: the list that is read now decides.
             _ if saving && self.listing != Listing::Read => UI.setup_unknown(),
             EnrolFailure::DriveUnavailable => UI.drive_silent(),
@@ -7418,7 +7434,12 @@ mod profile_input_tests {
             (AuthFailure::Cancelled, "", SUBMIT),
             (AuthFailure::Unavailable, UI.sign_in_unavailable(), SUBMIT),
             (AuthFailure::HardwareUnavailable, UI.sign_in_no_chip(), 0),
-            (AuthFailure::ChipLocked, UI.sign_in_chip_locked(), 0),
+            (AuthFailure::ChipLocked(None), UI.sign_in_chip_locked(), 0),
+            (
+                AuthFailure::ChipLocked(NonZeroU16::new(17)),
+                &std::format!("{}17", UI.sign_in_chip_wait()),
+                0,
+            ),
             (AuthFailure::DriveUnavailable, UI.drive_silent(), 0),
             (AuthFailure::RandomUnavailable, UI.no_random(), 0),
             // Another account may still be whole.
@@ -10484,10 +10505,15 @@ mod profile_input_tests {
             (EnrolFailure::Rejected, UI.setup_failed()),
             (EnrolFailure::Unavailable, UI.setup_unavailable()),
             (EnrolFailure::TrialStart, UI.setup_after_restart()),
+            (EnrolFailure::RestartFirst, UI.setup_restart_first()),
             (EnrolFailure::NoChip, UI.sign_in_chip_removed()),
             (EnrolFailure::ChipSilent, UI.sign_in_no_chip()),
             (EnrolFailure::StartChanged, UI.sign_in_start_changed()),
-            (EnrolFailure::ChipLocked, UI.sign_in_chip_locked()),
+            (EnrolFailure::ChipLocked(None), UI.sign_in_chip_locked()),
+            (
+                EnrolFailure::ChipLocked(NonZeroU16::new(17)),
+                &std::format!("{}17", UI.sign_in_chip_wait()),
+            ),
             (EnrolFailure::DriveUnavailable, UI.drive_silent()),
             (EnrolFailure::RandomUnavailable, UI.no_random()),
             (EnrolFailure::Newer, UI.sign_in_newer()),

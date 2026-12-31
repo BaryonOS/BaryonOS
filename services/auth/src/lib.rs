@@ -218,6 +218,8 @@ pub struct Service {
     keyless: bool,
     update_trial: bool,
     recovery_copy: bool,
+    /// See [`Self::locked_out`].
+    lockout_minutes: u16,
 }
 
 impl Service {
@@ -252,6 +254,7 @@ impl Service {
             keyless: false,
             update_trial: false,
             recovery_copy: false,
+            lockout_minutes: 0,
         }
     }
 
@@ -471,6 +474,13 @@ impl Service {
         Some(self.reply(op, id, GRANTED, now, &ticket))
     }
 
+    /// The TPM is locked out and takes one attempt again within `seconds`, or it did not say.
+    /// The next reply with [`Cause::TpmLockout`] tells it. Nothing here waits for it.
+    pub fn locked_out(&mut self, seconds: Option<u32>) {
+        let minutes = seconds.unwrap_or(0).div_ceil(60);
+        self.lockout_minutes = u16::try_from(minutes).unwrap_or(u16::MAX);
+    }
+
     /// Instead of [`Service::verified`], for a check that ended without a verdict on the
     /// secret: no guess to count, but the next one waits as long, and at least a second.
     /// Whoever can change the answers of the TPM gets here with each guess, and then
@@ -487,13 +497,14 @@ impl Service {
     }
 
     fn failed(&self, op: u8, id: u64, status: i32, now: u64, cause: Option<Cause>) -> [u8; SIZE] {
-        self.reply(
-            op,
-            id,
-            status,
-            now,
-            cause.map(|cause| cause as u8).as_slice(),
-        )
+        let [low, high] = self.lockout_minutes.to_le_bytes();
+        let extra = [cause.map_or(0, |cause| cause as u8), low, high];
+        let length = match cause {
+            None => 0,
+            Some(Cause::TpmLockout) => 3,
+            Some(_) => 1,
+        };
+        self.reply(op, id, status, now, &extra[..length])
     }
 
     /// Ticks to wait after failure number `failures`.

@@ -311,10 +311,10 @@ are in `docs/verification/o2-vtpm-codec-20261210/` (TEST evidence only).
 
 ### O2 operations (`src/o2.rs`)
 
-`o2::Exchange` composes the twelve typed operations of
+`o2::Exchange` composes the thirteen typed operations of
 [ADR-O2-RECOVERY-20261210](../decisions/ADR-O2-RECOVERY-20261210.md) item 7:
 PCR read, create PAK, create EAO, define, advance and read the epoch, seal,
-approve, unseal, mark, renew and check. The caller supplies only the data of an operation. Command
+approve, unseal, mark, renew, check and read the lockout interval. The caller supplies only the data of an operation. Command
 codes, order, handles, templates and the PCR selection are fixed. The epoch
 indices are `0x0100_B320` to `0x0100_B327`, one for each account. The last byte of
 a `DefineEpoch`, `EpochAdvance`, `EpochRead`, `Approve`, `Unseal`, `Mark`, `Renew` or `Check` request is the number of
@@ -353,6 +353,11 @@ operation takes a digest:
   nothing. Success is no proof of origin: a foreign set with a PAK and approvals of its own passes
   too. It means something only right after `Renew`, which proves the PAK. It checks neither the
   mark nor what the disk holds afterwards.
+
+- `Interval` reads `TPM_PT_LOCKOUT_INTERVAL`: the seconds after which a TPM that is locked
+  out takes one attempt again. It has no session, also in a keyed exchange, and nobody signs
+  the answer. So it is only for the text of a screen, never for a decision. Zero means that
+  the TPM counts no failures, not that there is no wait.
 
 The kernel offers `Renew` and `Check` only in the recovery environment, and there no other
 operation than `Pcrs`, `EpochRead` and `Seal` (`kernel_core::auth_tpm::in_recovery`).
@@ -474,7 +479,7 @@ Three more limits must be resolved before a release uses these operations:
 
 ### Exchange authorized by the principal (`Exchange::keyed`)
 
-The same twelve operations, but the kernel holds no authValue and no `U`. The
+The same operations, `Interval` without a session, but the kernel holds no authValue and no `U`. The
 principal computes them with `crates/tpm-session`; the kernel keeps the fixed
 program, templates and handles. No product code and no kernel profile uses this
 yet: the system call is a later change.

@@ -18,9 +18,8 @@ use keyring_core::o2::sets::Slots;
 use keyring_core::o2::transition::{raise_counter, settled, Booted, EpochCounter};
 use keyring_core::o2::{self, epoch, policy, recovery, O2Error};
 use keyring_core::{Drbg, KEY_BYTES};
-use nieuw_os_tpm_crb::codec::{
-    refusal, Refusal, EAO_PUBLIC, MAX_PRIVATE, PAK_PUBLIC, SEALED_PUBLIC,
-};
+pub use nieuw_os_tpm_crb::codec::{refusal, Refusal};
+use nieuw_os_tpm_crb::codec::{EAO_PUBLIC, MAX_PRIVATE, PAK_PUBLIC, SEALED_PUBLIC};
 pub use nieuw_os_tpm_crb::o2::Op;
 use nieuw_os_tpm_crb::o2::{
     wrapped, EPOCHS, EPOCH_FIRST, PHASES, RECOVERY, REPLY_MAX, REQUEST_MAX,
@@ -56,6 +55,8 @@ pub enum Fault {
     /// The kernel refuses the call: it is the recovery environment in another start, or
     /// another kernel in a recovery start.
     OtherStart,
+    /// An account was opened since the start. The kernel makes no other one before the next.
+    SignedIn,
 }
 
 /// The kernel's O2 capability. `reply` has exactly [`Op::reply_len`] bytes.
