@@ -616,7 +616,7 @@ def works(start, report: dict) -> None:
              recovery, damaged_keys, search, lambda: slow_tpm(start, report), damaged_search, lambda: time_zone(start, saved), lost_change)
 
 
-SLOW_S = 5  # Longer than the four seconds in which the services repeat one request.
+SLOW_S = 11  # Longer than the ten seconds in which the services repeat one request.
 
 
 def slow_tpm(start, report: dict) -> None:

@@ -422,14 +422,18 @@ def run_trial(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> 
 
 def run_trial_without_input(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> None:
     """An update that turns the input off: this machine has no PS/2 controller and no USB. The services run, but
-    nobody could choose the old release (#1854)."""
+    nobody could choose the old release (#1854). The TPM is slow, and the reset must still wait for it (#2372)."""
+    from run_window_sign_in import relay  # That module imports this one.
     swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
     tpm_seed.seed(*swtpm, tpm, "update-provisioned")
     state = registered(state, tpm)  # Before the machine: one swtpm at a time uses this directory.
     _, lines, trial, runs = TRIAL[0]  # As unhealthy as a volume that cannot be served.
-    with run_tpm.backend(report, tpm) as control:
+    slow = run_tpm.SlowExtend()
+    with run_tpm.backend(report, tpm) as backend, relay(backend, slow) as control:
         boot(rpb.OUT / "desktop-trial-input", state, "empty", env, *machine, report, lines, trial, runs,
              control, keyboard=False)
+    if not slow.spoiled:
+        raise ValueError("no slow extend")
     report["tpm"] = tpm_seed.snapshot(*swtpm, tpm)
     if report["tpm"]["confirm"].get("value") is not None:
         raise ValueError("a trial without any input wrote CONFIRM")
