@@ -1,4 +1,5 @@
 //! The driver against a model of a controller, correct and faulty.
+#![cfg(not(feature = "look-only"))]
 mod model;
 
 use model::{Controller, Fault, Host};

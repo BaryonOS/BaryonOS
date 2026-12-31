@@ -1,4 +1,5 @@
 //! A disk opens only when it is the expected one, against the model of a controller.
+#![cfg(not(feature = "look-only"))]
 mod model;
 
 use model::{Controller, Fault, Host as Bus};

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic raw GPT disk with one FAT32 ESP. The CLI is for H06-T6 HW-INV only.
+"""Deterministic raw GPT disk with one FAT32 ESP. The CLI is for H06-T6 HW-INV, and with --look for the first look at a disk.
 
 Packs the ESP directory of a paired native-hw-inventory/hw-inventory build into a
 fixed-size raw image (protective MBR, GPT, one EFI system partition formatted as
@@ -40,6 +40,9 @@ ESP_TYPE = uuid.UUID("c12a7328-f81f-11d2-ba4b-00a0c93ec93b")
 FAT_DATE = (0 << 9) | (1 << 5) | 1  # 1980-01-01, time 00:00:00
 EOC = 0x0FFFFFFF
 NAME = re.compile(r"[A-Z0-9_\-]{1,8}(\.[A-Z0-9_\-]{1,3})?")
+
+
+INVENTORY, LOOK = "native-hw-inventory", "native-nvme-look"
 
 
 class ImageError(ValueError):
@@ -196,16 +199,16 @@ def _image(tree: dict, partition: str = "BaryonOS HW-INV") -> bytes:
     return bytes(image)
 
 
-def checked_esp(build_directory: Path) -> tuple[Path, dict, str]:
+def checked_esp(build_directory: Path, feature: str = INVENTORY) -> tuple[Path, dict, str]:
     """Return (esp, build manifest, source fingerprint) of the paired HW-INV build."""
     from package_windows_qemu import check_esp
 
     manifest = json.loads((build_directory / "manifest.json").read_text())
     frozen = source_hash()
-    if (manifest.get("kernel_feature") != "native-hw-inventory"
+    if (manifest.get("kernel_feature") != feature
             or manifest.get("loader_feature") != "hw-inventory"
             or manifest.get("source_sha256") != frozen):
-        raise ImageError("Build the paired native-hw-inventory profile on the current source first")
+        raise ImageError(f"Build the paired {feature} profile on the current source first")
     try:  # exactly the inspected loader and kernel: no leftover, linked or special entries
         check_esp(build_directory, manifest)
     except (OSError, ValueError) as error:
@@ -241,23 +244,26 @@ def _publish(pairs: list[tuple[Path, bytes]]) -> None:
             Path(name).unlink(missing_ok=True)  # already renamed into place on success
 
 
-def write_image(build_directory: Path = BUILD, output: Path | None = None) -> dict:
-    """Write the image (default <build>/hw-inventory.img) and its <stem>-image.json record."""
+def write_image(build_directory: Path = BUILD, output: Path | None = None, feature: str = INVENTORY) -> dict:
+    """Write the image (default <build>/hw-inventory.img) and its <stem>-image.json record.
+
+    The look starts a disk, so it is made only on request and never carries the names of the inventory."""
     build_directory = Path(build_directory).resolve(strict=True)
-    esp, manifest, frozen = checked_esp(build_directory)
+    esp, manifest, frozen = checked_esp(build_directory, feature)
+    look = feature == LOOK
     tree = _payload(esp)  # one read: the image, `files` and the artifact check use this snapshot
     files = _manifest(tree)
     if (files.get("KERNEL.ELF") != manifest["kernel"]["sha256"]
             or files.get("EFI/BOOT/BOOTX64.EFI") != manifest["loader"]["sha256"] or len(files) != 2):
         raise ImageError("HW-INV ESP changed while it was read")
-    image = _image(tree)
-    output = build_directory / "hw-inventory.img" if output is None else Path(output)
+    image = _image(tree, "BaryonOS DISK LOOK") if look else _image(tree)
+    output = build_directory / ("disk-look.img" if look else "hw-inventory.img") if output is None else Path(output)
 
     def git(*arguments: str) -> str:
         return subprocess.check_output(["git", *arguments], cwd=ROOT, text=True).strip()
 
     record = dict(
-        scope="Host-built HW-INV removable-media image; QEMU-tested only, not a physical boot or hardware record",
+        scope=f"Host-built {'first look at a DISK' if look else 'HW-INV'} removable-media image; QEMU-tested only, not a physical boot or hardware record",
         image=output.name, image_sha256=sha256_bytes(image), image_bytes=len(image),
         layout=dict(sector=SECTOR, partition_table="gpt", esp_first_lba=PART_START, esp_last_lba=PART_END,
                     filesystem="fat32", sectors_per_cluster=1, names="8.3 upper-case"),
@@ -273,7 +279,8 @@ def write_image(build_directory: Path = BUILD, output: Path | None = None) -> di
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=BUILD)
+    parser.add_argument("--look", action="store_true", help="the image that starts one disk, not the inventory")
     args = parser.parse_args()
-    result = write_image(args.build_dir)
-    print(f"HW-INV image {result['image_sha256']} ({result['image_bytes']} bytes); "
+    result = write_image(args.build_dir, feature=LOOK if args.look else INVENTORY)
+    print(f"{'DISK LOOK' if args.look else 'HW-INV'} image {result['image_sha256']} ({result['image_bytes']} bytes); "
           f"clean_checkout={result['clean_checkout']}")

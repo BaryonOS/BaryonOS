@@ -4,8 +4,11 @@
 //! Firmware may have left the controller running, with queues in memory that now belongs to
 //! something else. It is therefore stopped with bus mastering off before each start.
 
-use crate::access::PAGE_BYTES;
-use crate::{Access, Completion, Device, Disk, Error, Identity, Operation, State, SECTOR_BYTES};
+#[cfg(not(feature = "look-only"))]
+use crate::State;
+#[cfg(not(feature = "look-only"))]
+use crate::{access::PAGE_BYTES, Completion, Operation, SECTOR_BYTES};
+use crate::{Access, Device, Disk, Error, Identity};
 
 /// What only the kernel can do, and what only it knows.
 pub trait Host {
@@ -36,8 +39,12 @@ pub trait Host {
 enum Phase {
     Stopping,
     Starting,
+    #[cfg(not(feature = "look-only"))]
     Checking,
     Ready,
+    /// Without bus mastering, but its registers still answer.
+    #[cfg(feature = "look-only")]
+    Failed,
     Closed,
 }
 
@@ -74,10 +81,23 @@ impl<H: Host> Guarded<H> {
     /// an error it is closed for good.
     pub fn poll(&mut self, now_ms: u64) -> Result<bool, Error> {
         let result = self.step(now_ms);
+        #[cfg(not(feature = "look-only"))]
         if result.is_err() {
             self.close(now_ms);
         }
+        #[cfg(feature = "look-only")]
+        if result.is_err() && self.phase != Phase::Closed {
+            self.fail();
+        }
         result
+    }
+
+    /// The caller still tells the controller that the power goes off, and then closes it.
+    #[cfg(feature = "look-only")]
+    fn fail(&mut self) {
+        self.phase = Phase::Failed;
+        // `close` does this again and says whether it worked.
+        let _ = self.host.bus_mastering(false);
     }
 
     /// The disk, while it takes requests. It can still close itself after a fault: then call
@@ -85,13 +105,24 @@ impl<H: Host> Guarded<H> {
     pub fn device(&mut self) -> Option<&mut Device<H::Access>> {
         if self.phase == Phase::Ready && !self.host.contained() {
             // Nothing waits for this controller any more, so the time does not matter.
+            #[cfg(not(feature = "look-only"))]
             self.close(self.since);
+            #[cfg(feature = "look-only")]
+            self.fail();
         }
         self.device.as_mut().filter(|_| self.phase == Phase::Ready)
     }
 
+    /// The controller, also after a failed start, until [`Self::close`]: to ask how far it is
+    /// and to stop it in order.
+    #[cfg(feature = "look-only")]
+    pub fn controller(&mut self) -> Option<&mut Device<H::Access>> {
+        self.device.as_mut().filter(|_| self.phase != Phase::Closed)
+    }
+
     /// The result of the request. A controller that tried to reach other memory gives none: the
     /// sectors can be somewhere else than the result says.
+    #[cfg(not(feature = "look-only"))]
     pub fn completion(
         &mut self,
         now_ms: u64,
@@ -128,7 +159,11 @@ impl<H: Host> Guarded<H> {
             return;
         }
         self.phase = Phase::Closed;
+        #[cfg(not(feature = "look-only"))]
         let running = |device: &&mut Device<H::Access>| device.state != State::Halted;
+        // Also without an answer: it may still be saving its own tables.
+        #[cfg(feature = "look-only")]
+        let running = |device: &&mut Device<H::Access>| !device.told();
         if let Some(device) = self.device.as_mut().filter(running) {
             device.begin_reset(now_ms);
         }
@@ -146,10 +181,31 @@ impl<H: Host> Guarded<H> {
         self.rejected_sector_bytes.filter(|_| self.revoked)
     }
 
+    /// The disk started. It is open when it is still the same one and the expected one.
+    fn accept(&mut self, header: &[u8]) -> Result<bool, Error> {
+        let device = self.device.as_ref().ok_or(Error::Offline)?;
+        let disk = device.disk().ok_or(Error::Offline)?;
+        let names = *device.identity().ok_or(Error::Offline)?;
+        if *self.names.get_or_insert(names) != names {
+            return Err(Error::Invalid);
+        }
+        if !self.host.contained() {
+            return Err(Error::Io);
+        }
+        if !self.host.expected(&disk, device.namespace(), header) {
+            self.rejected_sector_bytes = Some(disk.sector_bytes);
+            return Err(Error::Invalid);
+        }
+        self.phase = Phase::Ready;
+        Ok(true)
+    }
+
     fn step(&mut self, now_ms: u64) -> Result<bool, Error> {
         match self.phase {
             Phase::Ready => return Ok(true),
             Phase::Closed => return Err(Error::Offline),
+            #[cfg(feature = "look-only")]
+            Phase::Failed => return Err(Error::Offline),
             _ if now_ms.saturating_sub(self.since) >= self.limit_ms => return Err(Error::Timeout),
             _ if !self.host.contained() => return Err(Error::Io),
             _ => {}
@@ -173,6 +229,13 @@ impl<H: Host> Guarded<H> {
                     self.phase = Phase::Starting;
                 }
             }
+            #[cfg(feature = "look-only")]
+            _ => {
+                if device.poll_start(now_ms)? {
+                    return self.accept(&[]);
+                }
+            }
+            #[cfg(not(feature = "look-only"))]
             Phase::Starting => {
                 if device.poll_start(now_ms)? {
                     let disk = device.disk().ok_or(Error::Offline)?;
@@ -186,26 +249,14 @@ impl<H: Host> Guarded<H> {
                     self.phase = Phase::Checking;
                 }
             }
+            #[cfg(not(feature = "look-only"))]
             _ => {
                 let mut header = [0; PAGE_BYTES];
                 match device.poll_into(now_ms, &mut header)? {
                     None => {}
                     Some(Completion::Success) => {
                         let disk = device.disk().ok_or(Error::Offline)?;
-                        let names = *device.identity().ok_or(Error::Offline)?;
-                        let header = &header[..disk.sector_bytes as usize];
-                        if *self.names.get_or_insert(names) != names {
-                            return Err(Error::Invalid);
-                        }
-                        if !self.host.contained() {
-                            return Err(Error::Io);
-                        }
-                        if !self.host.expected(&disk, device.namespace(), header) {
-                            self.rejected_sector_bytes = Some(disk.sector_bytes);
-                            return Err(Error::Invalid);
-                        }
-                        self.phase = Phase::Ready;
-                        return Ok(true);
+                        return self.accept(&header[..disk.sector_bytes as usize]);
                     }
                     Some(_) => return Err(Error::Io),
                 }
