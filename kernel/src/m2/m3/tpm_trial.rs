@@ -15,6 +15,8 @@ use boot_protocol::trial::{
 use boot_protocol::BootInfo;
 use codec::{Auth, NvIndex, Password, PolicySession, Request, Response};
 use core::ptr;
+#[cfg(feature = "native-sign-in")]
+use core::sync::atomic::{AtomicBool, Ordering};
 use kernel_core::trial_watch::{Verdict, Watch};
 use nieuw_os_tpm_crb::{
     orderly,
@@ -49,6 +51,8 @@ pub enum Stage {
     Release,
 }
 
+#[cfg(feature = "native-sign-in")]
+static STARTED: AtomicBool = AtomicBool::new(false);
 static mut TRIAL: Option<(TrialHandoff, State)> = None;
 
 fn trial() -> &'static mut Option<(TrialHandoff, State)> {
@@ -65,6 +69,9 @@ pub fn take(info: &BootInfo) {
     // one-page handoff; the record lies within it (checked in boot-protocol) and
     // is copied by value before parsing. Every other boot left these bytes zero.
     let bytes = unsafe { ptr::read_unaligned(address as *const [u8; TRIAL_SIZE]) };
+    // Also a record that this kernel cannot read is no ordinary start.
+    #[cfg(feature = "native-sign-in")]
+    STARTED.store(bytes != [0; TRIAL_SIZE], Ordering::Relaxed);
     let Some(record) = TrialHandoff::decode(&bytes) else {
         return;
     };
@@ -80,6 +87,12 @@ pub fn take(info: &BootInfo) {
 #[cfg(feature = "native-sign-in")]
 pub fn is_trial() -> bool {
     trial().is_some()
+}
+
+/// The same, also when this kernel cannot read that record or does not know its health list.
+#[cfg(feature = "native-sign-in")]
+pub fn was_started_by_loader() -> bool {
+    STARTED.load(Ordering::Relaxed)
 }
 
 /// One sample per tick from the session: is the machine good, and is a person signed in?

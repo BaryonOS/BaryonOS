@@ -142,6 +142,9 @@ pub enum Supply<'a> {
 }
 
 pub enum Step {
+    /// Ask the kernel for one start of the recovery environment, then call
+    /// [`Service::recovery_asked`] at once: it has no other work that waits.
+    Recover,
     /// No reply now. The sender is not the bound surface, the outcome belongs to an
     /// unlock that was withdrawn, or a lock waits for [`Service::enrolled`]
     /// or [`Service::renewed`].
@@ -330,7 +333,8 @@ impl Service {
                     0
                 }
                 | if self.update_trial { UPDATE_TRIAL } else { 0 }
-                | if self.recovery_copy { RECOVERY_COPY } else { 0 },
+                | if self.recovery_copy { RECOVERY_COPY } else { 0 }
+                | if self.recovery { RECOVERY_START } else { 0 },
             failures: self.failures,
             retry_after_ms: self.retry_at.saturating_sub(now).saturating_mul(1000) / self.hz.max(1),
         }
@@ -704,6 +708,18 @@ impl Service {
         })
     }
 
+    /// The answer to [`Step::Recover`]. `None`: the kernel is not ready, so the screen asks
+    /// again; between two questions this service answers every other request.
+    pub fn recovery_asked(&mut self, now: u64, asked: Option<bool>) -> Option<[u8; SIZE]> {
+        let (op, id) = self.pending.take_if(|(op, _)| *op == RECOVER)?;
+        let status = match asked {
+            Some(true) => GRANTED,
+            Some(false) => UNAVAILABLE,
+            None => BUSY,
+        };
+        Some(self.reply(op, id, status, now, &[]))
+    }
+
     /// Whether a lock waited for what was made.
     fn made(&mut self) -> bool {
         self.making = None;
@@ -761,6 +777,12 @@ impl Service {
         }
         let status = match request {
             Request::Status => GRANTED,
+            // The kernel decides on its own whether this start may ask.
+            Request::Recover if self.recovery || self.state != State::Locked => INVALID,
+            Request::Recover => {
+                self.pending = Some((op, id));
+                return Step::Recover;
+            }
             // Only the recovery environment accepts the key (ADR-O2-RECOVERY, item 5), and
             // it opens no session. The secret is not examined, so this is no failure.
             Request::Verify { method, .. } if self.recovery != (method == Method::Recovery) => {

@@ -113,6 +113,12 @@ pub fn auth_tpm_collect(op: u64, reply: &mut [u8]) -> Result<Result<(), u32>, Er
     }
 }
 
+/// ASK_RECOVERY of the AUTH process: asks for one start of the recovery image. `Ok`: the
+/// disk holds the request. The kernel error -8 means: not finished, call again.
+pub fn ask_recovery() -> Result<(), Error> {
+    zero_return(call(0x95, [0; 6]))
+}
+
 pub fn check_abi() -> Result<(), Error> {
     validate_abi(abi_info()?)
 }

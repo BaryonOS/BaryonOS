@@ -5,8 +5,8 @@ Specialist U. Implementation: B (auth and recovery service), S (storage set
 writes), K (trusted surface and capture exclusion), H (TPM codec).
 Source contract: ADR-O2-RECOVERY-20261210 (#1060), item 5 "Recovery key and
 recovery environment" and its U conditions.
-Evidence level: design only. Nothing here has been implemented, run in QEMU or
-tried with participants. It is accepted per screen only when the host tests
+Evidence level: design only, except the part that "Built so far" at the end of
+section 8 names. Nothing here has been tried with participants. It is accepted per screen only when the host tests
 and the native run listed in section 8 pass on the implementation.
 
 For the English wording of the Dutch examples, see the
@@ -309,6 +309,27 @@ Native runs (QEMU with swtpm, TEST profile):
 Not covered: physical hardware, participant trials (U06), and the export of
 rolled-back records with the herstelcode, which the ADR leaves as a separate U
 and S item.
+
+### Built so far (issue #1832)
+
+Built for one case, a forgotten password on the same computer: R1, the first row of R2 as one page
+for the new password, and R4 without its NAS panel. These differ from the specification above:
+
+- The page says "recovery key", as first use does, and not "recovery code".
+- There is no banner, no code ID and no choice of an account. A computer has one account now.
+- A typing error is found on the page itself, so it costs no wait. A wrong key makes the next try wait
+  at least 2 seconds and longer after more wrong keys, as a wrong password does. The page counts down.
+- A wrong key is never explained as a key of another computer: the service gives the same answer
+  when there is no account.
+- When the disk does not answer while the new password is stored, the page says how long it has
+  waited. A lock does nothing then.
+
+Section 5 is built for "Forgot your password?" alone, below the sign-in form: an explanation with
+Start Recovery and Cancel, then a restart. The page says that the computer asked for Recovery and does not
+promise that it opens. For who has no recovery key it says that only the old password opens the account:
+there is no other way in. When the disk does not take the request, the same page says so. The way there after a
+lockout of the security chip or a changed start is not built. The native runs are the cases `recovery`
+and `forgotten` of `tools/run_sign_in_update.py`.
 
 ## 9. Open items
 

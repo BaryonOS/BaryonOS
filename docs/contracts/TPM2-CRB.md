@@ -296,13 +296,13 @@ are in `docs/verification/o2-vtpm-codec-20261210/` (TEST evidence only).
 
 ### O2 operations (`src/o2.rs`)
 
-`o2::Exchange` composes the eleven typed operations of
+`o2::Exchange` composes the twelve typed operations of
 [ADR-O2-RECOVERY-20261210](../decisions/ADR-O2-RECOVERY-20261210.md) item 7:
 PCR read, create PAK, create EAO, define, advance and read the epoch, seal,
-approve, unseal, mark and renew. The caller supplies only the data of an operation. Command
+approve, unseal, mark, renew and check. The caller supplies only the data of an operation. Command
 codes, order, handles, templates and the PCR selection are fixed. The epoch
 indices are `0x0100_B320` to `0x0100_B327`, one for each account. The last byte of
-a `DefineEpoch`, `EpochAdvance`, `EpochRead`, `Approve`, `Unseal`, `Mark` or `Renew` request is the number of
+a `DefineEpoch`, `EpochAdvance`, `EpochRead`, `Approve`, `Unseal`, `Mark`, `Renew` or `Check` request is the number of
 the index, 0 to 7; any other value is refused before the first command. An exchange ends with no object or session of its own
 left in the TPM, also after a refusal, and wipes its buffers when dropped. After
 a protocol error or `abort` it has no reply and yields only the flush commands
@@ -332,8 +332,15 @@ operation takes a digest:
   In a keyed exchange both verifications run in the session, so that nobody on the bus can
   answer for the TPM that a signature is right.
 
-The kernel offers `Renew` only in the recovery environment, and there no other operation
-than `Pcrs`, `EpochRead` and `Seal` (`kernel_core::auth_tpm::in_recovery`).
+- `Check` looks at a renewed set before it is stored, also only at `P_RECOVERY`. The TPM
+  loads its sealed object and verifies its three approvals, over digests that the exchange
+  computes for the given generation and the next value of the counter. It signs and opens
+  nothing. Success is no proof of origin: a foreign set with a PAK and approvals of its own passes
+  too. It means something only right after `Renew`, which proves the PAK. It checks neither the
+  mark nor what the disk holds afterwards.
+
+The kernel offers `Renew` and `Check` only in the recovery environment, and there no other
+operation than `Pcrs`, `EpochRead` and `Seal` (`kernel_core::auth_tpm::in_recovery`).
 
 The caller cannot name a value of PCR 13, a PCR 7, an index name or a bound. An approval
 for a later PCR 7, or for a later epoch in an ordinary start, has no operation yet. The exchange does not check that
@@ -446,7 +453,7 @@ Three more limits must be resolved before a release uses these operations:
 
 ### Exchange authorized by the principal (`Exchange::keyed`)
 
-The same eleven operations, but the kernel holds no authValue and no `U`. The
+The same twelve operations, but the kernel holds no authValue and no `U`. The
 principal computes them with `crates/tpm-session`; the kernel keeps the fixed
 program, templates and handles. No product code and no kernel profile uses this
 yet: the system call is a later change.

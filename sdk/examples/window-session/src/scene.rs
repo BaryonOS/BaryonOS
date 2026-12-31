@@ -2472,7 +2472,7 @@ impl Scene {
 
     fn session_stop_visible(&self) -> bool {
         use crate::shell::Page;
-        (self.shell.entry_page()
+        (self.shell.stops_here()
             || matches!(
                 self.shell.page(),
                 Page::Desktop | Page::Session | Page::Settings
@@ -2529,7 +2529,7 @@ impl Scene {
         if matches!(
             self.shell.page(),
             crate::shell::Page::Lock | crate::shell::Page::Installer
-        ) || self.shell.ended()
+        ) || self.shell.lock_hides_nothing()
             || !self.idle_for(now, u64::from(timers.lock_minutes()) * 60)
         {
             return Ok(false);
@@ -2861,7 +2861,7 @@ impl Scene {
             return Ok(false);
         }
         let installer = self.shell.page() == crate::shell::Page::Installer;
-        if !installer && (!self.session_stop_visible() || declined && !self.shell.entry_page()) {
+        if !installer && (!self.session_stop_visible() || declined && !self.shell.stops_here()) {
             return Ok(false);
         }
         let was_blocked = self.shell.blocks_apps();
@@ -3010,7 +3010,7 @@ impl Scene {
             return Ok(false);
         }
         // Without a sign-in the desktop stays covered, also for this.
-        if !self.shell.entry_page() && !self.is_retired(0) && !self.shell.closed[0] {
+        if !self.shell.stops_here() && !self.is_retired(0) && !self.shell.closed[0] {
             self.select(0)?;
             if self.shell.blocks_apps() {
                 self.shell.open(Page::Desktop);
