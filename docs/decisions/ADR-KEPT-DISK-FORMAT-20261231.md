@@ -12,8 +12,9 @@ installed disk is never converted. The installer also has to keep which licence 
 gives the exact places and bytes, so that one change adds them all.
 
 **Decision:** The update store gets layout version 5 with the sectors below, the EFI partition gets two
-loader files of one fixed size, and sector 40 of the disk holds the accepted licence. The partitions keep
-their place and size. All numbers are little-endian and all sectors have 512 bytes.
+loader files of one fixed size, and sector 40 of the disk holds the accepted licence. An image may have
+64 MiB instead of 16. The update store therefore grows from 97 to 385 MiB and the data partition starts
+later. All numbers are little-endian and all sectors have 512 bytes.
 
 ## 1. The update store, version 5
 
@@ -24,30 +25,47 @@ its recovery slots and requests in the wrong places.
 | Sectors | Content | Written by |
 |---|---|---|
 | 0–7 | header | installer, update service |
-| 8–32783 | slot A: manifest 8–15, image 16–32783 | installer, update service |
-| 32784–65559 | slot B: manifest 32784–32791, image 32792–65559 | update service |
-| 65560–98335 | inbox: manifest 65560–65567, image 65568–98335 | update service; the installer writes its token here and the loader erases it |
-| 98336–131111 | recovery inbox: manifest 98336–98343, image 98344–131111 | installer, update service |
-| **131112–131175** | **policy inbox** | update service |
-| 131176–131183 | request for a recovery start | kernel; the loader erases it |
-| **131184–131191** | **confirmation of a trial without the TPM** | kernel only |
-| **131192–131255** | **policy place 0** | loader; the installer once |
-| **131256–131319** | **policy place 1** | loader |
-| 131320–164095 | recovery slot 0: manifest 131320–131327, image 131328–164095 | loader |
-| 164096–196871 | recovery slot 1: manifest 164096–164103, image 164104–196871 | loader |
-| 196872–196879 | second header | installer |
+| 8–131095 | slot A: manifest 8–23, image 24–131095 | installer, update service |
+| 131096–262183 | slot B: manifest 131096–131111, image 131112–262183 | update service |
+| 262184–393271 | inbox: manifest 262184–262199, image 262200–393271 | update service; the installer writes its token here and the loader erases it |
+| 393272–524359 | recovery inbox: manifest 393272–393287, image 393288–524359 | installer, update service |
+| **524360–524423** | **policy inbox** | update service |
+| 524424–524431 | request for a recovery start | kernel; the loader erases it |
+| **524432–524439** | **confirmation of a trial without the TPM** | kernel only |
+| **524440–524503** | **policy place 0** | loader; the installer once |
+| **524504–524567** | **policy place 1** | loader |
+| 524568–655655 | recovery slot 0: manifest 524568–524583, image 524584–655655 | loader |
+| 655656–786743 | recovery slot 1: manifest 655656–655671, image 655672–786743 | loader |
+| 786744–786751 | second header | installer |
 
-New places are bold. The store has 196,880 sectors. In the partition of 198,656 sectors, 196,880 to 198,655
-stay zero and are reserved; no release writes them.
+New places are bold. The store has 786,752 sectors. In the partition of 788,480 sectors, 786,752 to 788,479
+stay zero and are reserved; no release writes them. The partition starts at sector 133,120 of the disk, as
+before, and the data partition at sector 921,600 (450 MiB).
 
-- The grant of the update service ends at sector 131,176. It covers the policy inbox and nothing behind it.
-- The sectors before 131,112 do not move. The token of the installation therefore keeps its place, and the
-  installer still recognises a complete installation of an older version that never ran.
+- The grant of the update service ends at sector 524,424. It covers the policy inbox and nothing behind it.
 - Each range starts and ends on 4,096 bytes.
 - The header table keeps its six entries. The version fixes the new places.
 
-**A policy place** has 64 sectors: one policy envelope and then zeros. This leaves room for 14 keys, and
-version 1 of the format holds at most eight. An empty place is zero. A writer writes all 64 sectors.
+**An image has at most 131,072 sectors (64 MiB).** The data partition starts directly behind the store, so this
+can never grow on a disk that is kept, and a computer whose slot is too small would get no security updates.
+The signed desktop with sign-in had 10,494,456 bytes on 31 December 2026 (TEST profile, measured by the
+independent reader), 63 % of the 16 MiB of today. Sealing of documents, security keys, drivers with their
+firmware, speech and larger language files still come. 64 MiB is six times the present image and takes
+385 MiB of the disk. Models for local AI and other large optional parts do not belong in the image.
+
+- The loader of today has a second limit: it loads an image into a fixed range of 16 MiB in memory, and the
+  segments of the present image span about 14.1 MB. That is no part of the disk format. The limits of the
+  place and of the loader become two constants. Loader and update service refuse an image above the limit of
+  the loader before anything is written. A release above it comes only after a new loader (#2418).
+- The smallest disk is the start of the data partition, 64 MiB of data and the second partition table:
+  about 515 MiB.
+
+**A manifest has 16 sectors (8,192 bytes).** The present format uses 3,500 bytes. A manifest with ML-DSA-87 has
+at least 4,775 and would not fit in the 8 sectors of today. A longer manifest gets a format of its own.
+
+**A policy place** has 64 sectors: one policy envelope and then zeros. The largest envelope, with 14 keys, has
+31,741 of the 32,768 bytes. A writer writes all 64 sectors. An empty place is zero. On a registered computer
+without a policy record that is `ANCHOR_LOST`, never "no policy yet".
 
 **The confirmation** is in the first sector of its block. The rest is zero, and an empty block is zero.
 
@@ -72,7 +90,7 @@ signature (64 bytes) and the ML-DSA-65 signature (3,309 bytes).
 |---|---|
 | 0–7 | `BOSPOL01` |
 | 8–9 | format, 1 |
-| 10–11 | number of keys, 1 to 8 |
+| 10–11 | number of keys, 1 to 14 |
 | 12–15 | length of the body |
 | 16–31 | `BARYON-X86_64-01`; another processor family gets another name |
 | 32–39 | **root number**, from 1 |
@@ -84,7 +102,9 @@ signature (64 bytes) and the ML-DSA-65 signature (3,309 bytes).
 
 An entry of a key keeps the bytes and the checks of the present TEST format in
 `crates/update-core/src/policy_envelope.rs`. The digest of its predecessor is gone: the product accepts any
-newer policy (item 5 of ADR-B03-PRODUCT-POLICY-20261231). The TEST format keeps its own magic, and each
+newer policy (item 5 of ADR-B03-PRODUCT-POLICY-20261231). A loader compares revoked keys with the policy in
+force only, and a computer may miss policies in between. So whoever signs has a duty: **no later policy drops
+a revocation**, and the signing tool refuses it. The TEST format keeps its own magic, and each
 loader reads one of the two.
 
 **The record** has 64 bytes and is the same in the UEFI variable and in the TPM.
@@ -111,6 +131,9 @@ loader reads one of the two.
 - Each has exactly 4,194,304 bytes (4 MiB). The test loader of today has 420,352. The build fills it with
   zeros **before** the Secure Boot signature, so that the signed file has this length and the signature
   covers the filling.
+- The length of that signature is not known before. The build fills for the length that it measured and has
+  the file signed again until the result has exactly 4 MiB. A signed file of another length is not released,
+  and nothing is put behind the signature: firmware may refuse that or calculate another hash.
 - Each file lies in one piece and starts on 4,096 bytes of the disk. So replacing it changes no table and no
   directory, and a cut harms no other file.
 - The check of a medium refuses one that differs from this.
@@ -139,9 +162,12 @@ kernel never read this sector.
 
 - The policy inbox of the medium goes to policy place 0. The policy inbox, policy place 1 and the
   confirmation of the installed disk are zero.
-- What the loader reads of a medium grows from 196,640 to 196,704 sectors. The signature of the medium covers
+- A medium has the same store. How the loader copies it into memory is no part of the format. Whole places
+  would take 393,328 sectors (192 MiB) instead of 96. It should read each image by the length in its manifest,
+  after checking that length against the place. The signature of the medium covers everything that it read,
   the policy too.
-- Two parts of the medium are read from other places than before: the second header is at 196,872.
+- The bytes behind an image are zero on the installed disk. On a disk that the complete reading just found
+  empty, the installer need not write those zeros. It reads them back like the rest.
 - Until #1344 is built, the policy inbox of a medium is zero and so is place 0. After that, a medium without
   a policy is refused.
 
@@ -151,9 +177,8 @@ Nothing is converted, and nothing is changed without a new installation.
 
 | What meets | Result |
 |---|---|
-| A new medium and a disk whose older system has run | The installer refuses, as today: the drive is not empty and nothing is written to it. The trial is ended with its own medium, the disk is erased with another tool, and then it is installed |
-| A new medium and a complete older installation that never ran | Installed again, as today. The old copy is erased first |
-| A new medium and an older installation that was interrupted | Refused as not empty; erase the disk first |
+| A new medium and a disk with an older system, also one that never ran or was interrupted | The installer refuses, as today for a disk that is not empty, and writes nothing. A trial that ran is ended with its own medium. The disk is erased with another tool, and then it is installed |
+| An older medium and a new disk, also one that never ran or was interrupted | The same: refused, nothing is written. Its table and the places of its token differ |
 | A new loader and an older store on its own disk | It stops before any write to the disk, the firmware or the TPM. The screen says that another version installed this disk, that nothing was changed, and that a new installation is needed |
 | An older loader and a new store | It finds no store and stops. It writes nothing |
 
@@ -173,7 +198,9 @@ nothing else of it.
 
 ## 8. When a disk may be kept
 
-This layout is needed for that, and is not enough. A disk is kept only when its loader also contains:
+This layout is needed for that, and is not enough. This list is about the loader only. The other conditions
+stay where they are: documents are sealed (#2292), the cost of guessing a password (#2401), the class of the TPM
+(#2399), and the conditions of ADR-TRIAL-INSTALLATION-20261231 for a release. The loader also contains:
 
 - the policy of ADR-B03-PRODUCT-POLICY-20261231. A registration without a policy record counts as
   `ANCHOR_LOST` for a later loader;
@@ -212,7 +239,8 @@ After the first installation that is kept, none of these places or bytes changes
 
 ## Limits
 
-Made by reading; the length of the loader was measured from one local build. Nothing was tried. A physical
+Made by reading; the length of the loader and of the desktop image were each measured from one local build.
+Nothing was tried. The writes of an installation and the size of a medium grow with the store. A physical
 disk needs its own approval of the project owner.
 
 **Rollback:** before the first installation that is kept: revert the change and install again. After it, a

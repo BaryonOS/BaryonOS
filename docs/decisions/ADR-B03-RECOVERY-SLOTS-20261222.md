@@ -212,5 +212,5 @@ The bytes, the conditions and the messages are in B03-SIGNED-UPDATES.md, section
 ## Amendment of 31 December 2026: store layout version 5
 
 [ADR-KEPT-DISK-FORMAT-20261231](ADR-KEPT-DISK-FORMAT-20261231.md) adds a policy inbox, a confirmation block and two
-policy places, moves the recovery slots and the second header, and changes the magic. It replaces the numbers of
-version 4 once it is built. Those places come before their first reader, as an exception to item 7.
+policy places, gives each image 64 MiB and each manifest 16 sectors, and changes the magic. It replaces the
+numbers of version 4 once it is built. Those places come before their first reader, as an exception to item 7.

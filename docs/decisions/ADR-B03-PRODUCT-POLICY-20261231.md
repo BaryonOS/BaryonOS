@@ -111,8 +111,8 @@ record is accepted from either place, the inbox or an installation medium.
 - After a theft: a release and a recovery image signed by the reserve key install as an ordinary
   update; then a policy marks the stolen key as **revoked** and names a new reserve. Ending a range is
   never a revocation.
-- A policy holds eight keys and a revoked key keeps its place. Whether eight is enough is decided
-  before the first policy is signed.
+- A policy holds at most 14 keys and a revoked key keeps its place, in every later policy too
+  (ADR-KEPT-DISK-FORMAT-20261231).
 
 **9. No earlier loader.** A loader without these checks ignores them all. No loader with a production
 signature is published before this is built. Replacing a published loader is
