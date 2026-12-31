@@ -493,6 +493,10 @@ see: that `Check` could load the sealed object. Its bytes come from a checked `C
 reading of PCR 13 has no session: whoever changes it can stop a sign-in or have the wrong
 list of operations offered, and the policies in the TPM still decide.
 
+On a computer without a virtual random device the random numbers of the TPM cross the same
+connection in clear. Against somebody who listens there only those of the processor count,
+which are always joined with them (ADR-ENTROPY-SOURCES-20261230).
+
 The trust in this TPM rests on that Name, which the loader takes from the firmware variable
 `REGISTERED` (boot services only). Whoever can rewrite it, through a fault in the firmware or
 with a programmer on the flash chip, can name another TPM, and AUTH then gives that one the

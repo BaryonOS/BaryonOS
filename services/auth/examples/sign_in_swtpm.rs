@@ -614,6 +614,19 @@ fn main() {
     assert_eq!(error, Some(Error::TpmChanged));
     println!("CHECK a counter of someone else at the right number makes no account");
 
+    if keyed {
+        // Only the Name field of `NV_ReadPublic`, which the kernel puts into the approvals.
+        tpm.change = Some(Box::new(|command, answer| {
+            if command[6..10] == [0, 0, 1, 0x69] && answer.len() > 44 {
+                *answer.last_mut().unwrap() ^= 1;
+            }
+        }));
+        let error = enrol(&mut tpm, &mut drbg, &account, SECRET, (1, &rk)).err();
+        assert_eq!(error, Some(Error::Tpm(Fault::Unavailable)));
+        tpm.change = None;
+        println!("CHECK a false Name of the counter gets no approval");
+    }
+
     // D3 of issue 1832, with two accounts of their own on a TPM of their own.
     {
         let dir = Path::new(&dir).join("forgotten");

@@ -52,8 +52,6 @@ pub const REPLY_MAX: usize = wrapped(SEALED_PUBLIC) + NAME;
 pub const ANSWER_MAX: usize = 2 * DIGEST + SENSITIVE + DIGEST;
 /// `TPMS_SENSITIVE_CREATE`: a sized authValue of 32 bytes and sized data.
 const SENSITIVE: usize = 2 + DIGEST + 2;
-/// `TPM_PT_NV_COUNTERS_AVAIL` (Part 2, 6.13).
-const COUNTERS_LEFT: u32 = 0x20b;
 /// `TPM_PT_LOCKOUT_INTERVAL` (same table).
 const LOCKOUT_INTERVAL: u32 = 0x210;
 
@@ -265,7 +263,6 @@ impl Op {
                 Do::Ek,
                 Do::Start,
                 Do::FlushEk,
-                Do::CountersLeft,
                 Do::Present,
                 Do::EpochName,
                 Do::Undefine,
@@ -356,9 +353,7 @@ impl Op {
     const fn attributes(self, step: Do) -> Option<u8> {
         match step {
             // Without the session anyone on the bus could answer that a signature is right.
-            Do::PcrPair | Do::EpochValue | Do::CountersLeft | Do::Present | Do::Check(_) => {
-                Some(AUDIT_SESSION)
-            }
+            Do::PcrPair | Do::EpochValue | Do::Present | Do::Check(_) => Some(AUDIT_SESSION),
             Do::Srk if matches!(self, Self::CreatePak | Self::CreateEao | Self::Seal) => {
                 Some(CONTINUE)
             }
@@ -474,7 +469,6 @@ enum Do {
     Start,
     FlushEk,
     PcrPair,
-    CountersLeft,
     Present,
     AuthValue,
     /// Cleanup, after the program or a refusal.
@@ -1175,10 +1169,6 @@ impl Exchange {
                 handle: self.object(EK)?,
             },
             Do::PcrPair => Request::PcrReadPair { pcrs: [7, 13] },
-            Do::CountersLeft => Request::Properties {
-                first: COUNTERS_LEFT,
-                count: 1,
-            },
             Do::Interval => Request::Properties {
                 first: LOCKOUT_INTERVAL,
                 count: 1,
@@ -1233,7 +1223,8 @@ impl Exchange {
             (Do::Session, Response::Session { handle, .. }) => self.session = Some(handle),
             // A policy session ends with the command that it authorized.
             (Do::Increment, Response::Empty) => self.session = None,
-            // Not recomputed: with a false name the TPM's own policy check fails.
+            // Not recomputed. In a keyed exchange the principal compares it with the area; in
+            // the other one nobody notices a false name, which then ends up in an approval.
             (Do::EpochName, Response::NvPublicArea(area)) => {
                 self.running.name = area.name;
             }

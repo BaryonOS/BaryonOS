@@ -213,12 +213,17 @@ fn talk(
             // Not proved by itself: when the Name in the hash of the next command is not
             // the one of the index, the TPM refuses it. It has to be the index of this
             // account, or the traffic could lead to another one.
-            let area = sized(split(&mut heard)?, 10)?.0;
+            let answer = split(&mut heard)?;
+            let (area, end) = sized(answer, 10)?;
             let number = EPOCH_FIRST + u32::from(*request.last().ok_or(Stop::Distrust)?);
             if !area.starts_with(&number.to_be_bytes()) || !heard.is_empty() {
                 return Err(Stop::Distrust);
             }
             index = name(area);
+            // The kernel takes the Name for what the PAK signs from the field after the area.
+            if sized(answer, end)? != (&index[..], answer.len()) {
+                return Err(Stop::Distrust);
+            }
         }
         if look.command().is_empty() {
             // The kernel says so only at the end of its program.

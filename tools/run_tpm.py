@@ -457,11 +457,21 @@ def commands(log: str):
 
 def exposed(log: str) -> list[str]:
     """What someone on the connection between the guest and its TPM could read of an account:
-    an authValue in a password session, or a secret parameter that is not encrypted.
+    an authValue in a password session, a secret parameter that is not encrypted, or a session
+    whose key everybody can compute.
     Without a created and an unsealed object the log proves nothing."""
     create, unseal, faults, seen = 0x153, 0x15e, [], set()
     for command in commands(log):
         code = int.from_bytes(command[6:10])
+        if code == 0x18c:
+            faults.append("PolicyPassword, so a password in a policy session")
+        if code == 0x176 and command[10:14] == bytes.fromhex("40000007"):
+            # Without a salt everybody can compute the key. A policy session that only collects
+            # policies (type 1, no symmetric algorithm) needs none.
+            at = 18 + 2 + int.from_bytes(command[18:20])
+            at += 2 + int.from_bytes(command[at:at + 2])
+            if command[at:at + 3] != bytes.fromhex("010010"):
+                faults.append("a session without a salt")
         # A password session has an empty nonce, so its authValue stands right after it.
         for session in re.finditer(rb"\x40\x00\x00\x09\x00\x00.(..)", command, re.DOTALL):
             if session[1] != bytes(2):

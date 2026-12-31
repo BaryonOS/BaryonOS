@@ -44,14 +44,22 @@ class NativeTpmTranscriptTests(unittest.TestCase):
                 lines += [" SWTPM_IO_Write: length 2", " 40 00 "]
             return "\n".join(lines) + "\n"
 
-        create, unseal, password = 0x153, 0x15e, 0x40000009
+        def start(key, kind, algorithm):
+            body = (b"\0\0\1\x76" + key.to_bytes(4) + b"\x40\0\0\7" + b"\0\x10" + bytes(16) + bytes(2)
+                    + bytes([kind]) + algorithm.to_bytes(2) + b"\0\x0b")
+            return b"\x80\x01" + (len(body) + 6).to_bytes(4) + body
+
+        create, unseal, password, null = 0x153, 0x15e, 0x40000009, 0x40000007
         good = [command(create, 0x2000000, 0x21, bytes(32)), command(unseal, 0x3000000, 0x41, bytes(32)),
-                command(0x131, password, 1, nonce=b"")]
+                command(0x131, password, 1, nonce=b""), start(0x80000000, 0, 0x0a), start(null, 1, 0x10)]
         self.assertEqual(list(probe.commands(log(*good))), good)
         self.assertEqual(probe.exposed(log(*good)), [])
         for bad, fault in ((command(0x151, password, 1, b"secret", b""), "a password in command 0x151"),
                            (command(create, 0x2000000, 1, bytes(32)), "command 0x153 without encryption"),
-                           (command(unseal, 0x3000000, 1, bytes(32)), "command 0x15e without encryption")):
+                           (command(unseal, 0x3000000, 1, bytes(32)), "command 0x15e without encryption"),
+                           (start(null, 0, 0x10), "a session without a salt"),
+                           (start(null, 1, 0x0a), "a session without a salt"),
+                           (b"\x80\1\0\0\0\x0e\0\0\1\x8c\3\0\0\0", "PolicyPassword, so a password in a policy session")):
             self.assertEqual(probe.exposed(log(*good, bad)), [fault])
         self.assertEqual(probe.exposed(log(command(unseal, password, 1, b"secret", b"")))[0], "a password in command 0x15e")
         self.assertEqual(probe.exposed(""), ["no command 0x153", "no command 0x15e"])
