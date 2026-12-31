@@ -1321,9 +1321,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 if not any(typed_more(4 + chord)(observed_serial()) for chord in range(3)):
                     raise ValueError("The largest window received more of the attention key than Control and Alt")
                 shell_key("ret"); shell_page("users-large", 1)
-                shell_key("tab"); shell_key("ret"); shell_page("password-large", 2)
+                shell_key("tab"); shell_key("ret"); shell_page("personal-auth-large", 2)
                 for code in ("7", "slash", "2"): shell_key(code)
-                shell_page("password-typed", 2)
+                shell_page("personal-auth-typed", 2)
                 if typed(observed_serial()) != at_lock:
                     raise ValueError("The largest window received keys of the sign-in page")
                 report["attention_over_largest_window"] = True
