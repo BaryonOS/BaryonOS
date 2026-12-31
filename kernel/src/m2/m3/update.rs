@@ -17,7 +17,7 @@ const RESET_TIMEOUT: u64 = 10;
 /// Granted scope: the slot store up to the recovery slots, which only the
 /// loader writes (update-core `SERVICE_SECTORS`; the host harness pins this
 /// constant against the format crate).
-const SECTORS: u64 = 131_120;
+const SECTORS: u64 = 131_112;
 /// Whole-run budget in 100 Hz timer ticks; the host also bounds wall time.
 const RUN_TICKS: u64 = 60_000;
 /// Crash fixture: a real host kill after this many completed writes outside

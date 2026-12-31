@@ -1124,12 +1124,7 @@ fn retire(store: &Store, slots: &mut [Option<Manifest>; 2], uefi_floor: u64, scr
         return;
     };
     let sector = recovery_manifest_sector(slot);
-    // SAFETY: Our own 4 KiB scratch page, written before every read; no other view exists.
-    let bytes = unsafe { &mut *(scratch as *mut [u8; MANIFEST_SECTORS as usize * SECTOR]) };
-    bytes.fill(0);
-    let erased = store.write(sector, MANIFEST_SECTORS, scratch)
-        && store.read(sector, MANIFEST_SECTORS, scratch).is_ok()
-        && bytes.iter().all(|byte| *byte == 0);
+    let erased = erase(store, sector, MANIFEST_SECTORS, scratch);
     serial::write(b"BOOT:RECOVERY:");
     serial::decimal(slot.into());
     if erased {
@@ -1156,14 +1151,35 @@ fn recovery_request(store: &Store, scratch: u64) -> Option<[u8; SECTOR]> {
 /// Whether the disk confirmed that the request is gone, and reads back that it is.
 #[cfg(feature = "product-boot-test")]
 fn erase_request(store: &Store, scratch: u64) -> bool {
-    // SAFETY: Our own 4 KiB scratch page; no other view exists.
-    let bytes = unsafe { &mut *(scratch as *mut [u8; REQUEST_SECTORS as usize * SECTOR]) };
-    bytes.fill(0);
-    if !store.write(RECOVERY_REQUEST, REQUEST_SECTORS, scratch) {
+    let erased = erase(store, RECOVERY_REQUEST, REQUEST_SECTORS, scratch);
+    if erased {
+        cut();
+    }
+    erased
+}
+
+/// Writes zeros over at most 4 KiB of the store and reads them back.
+#[cfg(feature = "product-boot-test")]
+fn erase(store: &Store, sector: u32, sectors: u32, scratch: u64) -> bool {
+    let len = sectors as usize * SECTOR;
+    if len > 4096 {
         return false;
     }
-    cut();
-    store.read(RECOVERY_REQUEST, REQUEST_SECTORS, scratch).is_ok() && bytes.iter().all(|byte| *byte == 0)
+    let page = scratch as *mut u8;
+    // SAFETY: At most our own 4 KiB scratch page, and no view of it exists.
+    unsafe { page.write_bytes(0, len) };
+    if !store.write(sector, sectors, scratch) {
+        return false;
+    }
+    // A read that transfers nothing must not look like zeros on the disk.
+    // SAFETY: As above.
+    unsafe { page.write_bytes(0xFF, len) };
+    if store.read(sector, sectors, scratch).is_err() {
+        return false;
+    }
+    // SAFETY: As above; the read is over, and this view ends before the next one.
+    let bytes = unsafe { core::slice::from_raw_parts(page, len) };
+    bytes.iter().all(|byte| *byte == 0)
 }
 
 /// TEST fault injection (`product-cut-test`): persistent writes left before the

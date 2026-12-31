@@ -34,7 +34,7 @@ profiles only: no product profile, production key or real disk uses it.
    version 1 store can still start a verified slot A. Only disposable TEST stores
    of version 1 exist.
 4. **Only the loader writes recovery slots.** The block grant of the update
-   service ends at the first recovery slot (`SERVICE_SECTORS`). The service can
+   service ends before the first recovery slot (`SERVICE_SECTORS`). The service can
    place a new recovery image in the recovery inbox; the loader verifies it and
    copies it when it raises the floor. The loader finds the store by sector 0, which
    the service may write, or else by the header copy, which it may not. The service
@@ -188,11 +188,13 @@ It replaces the version and the sector counts of version 3.
 - One block of 8 sectors follows the recovery inbox: the request for one recovery start.
   Only its first sector has content. The table of the header does not name it, because the
   header version fixes its place.
-- The write grant of the update service ends behind that block. The recovery slots and the
-  header copy move by 8 sectors, and the store has 196680 sectors.
+- The write grant of the update service still ends at sector 131111, before that block, because
+  the kernel will write the request
+  ([decision](https://github.com/BaryonOS/BaryonOS/issues/1832#issuecomment-8245122206)). The
+  recovery slots and the header copy move by 8 sectors, and the store has 196680 sectors.
 - Item 5 gets one more case: with a request in the block, the loader reads the recovery
   images also in a start that would otherwise be ordinary.
-- Item 7 holds: the block comes together with its first reader, the loader. The program
+- Item 7 holds: the block comes together with its first reader, the loader. The kernel call
   that writes it comes with the recovery profile that can use such a start. Until then only
   the tests write it.
 

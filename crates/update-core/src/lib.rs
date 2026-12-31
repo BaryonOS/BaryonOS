@@ -78,10 +78,10 @@ pub const RECOVERY_INBOX_IMAGE: u32 = RECOVERY_INBOX_MANIFEST + MANIFEST_SECTORS
 /// first sector has content. It has a block of its own, so a torn write harms no slot.
 pub const RECOVERY_REQUEST: u32 = RECOVERY_INBOX_IMAGE + IMAGE_CAPACITY_SECTORS;
 pub const REQUEST_SECTORS: u32 = 8;
-/// The update service's block grant ends here: only the loader writes the
-/// recovery slots behind it (ADR-B03-PRODUCT-TPM-20261217 item 2).
-pub const SERVICE_SECTORS: u32 = RECOVERY_REQUEST + REQUEST_SECTORS;
-pub const RECOVERY_0_MANIFEST: u32 = SERVICE_SECTORS;
+/// The update service's block grant ends here: it writes neither the request nor the
+/// recovery slots behind it (ADR-B03-PRODUCT-TPM-20261217 item 2; issue #1832).
+pub const SERVICE_SECTORS: u32 = RECOVERY_REQUEST;
+pub const RECOVERY_0_MANIFEST: u32 = RECOVERY_REQUEST + REQUEST_SECTORS;
 pub const RECOVERY_0_IMAGE: u32 = RECOVERY_0_MANIFEST + MANIFEST_SECTORS;
 pub const RECOVERY_1_MANIFEST: u32 = RECOVERY_0_IMAGE + IMAGE_CAPACITY_SECTORS;
 pub const RECOVERY_1_IMAGE: u32 = RECOVERY_1_MANIFEST + MANIFEST_SECTORS;
@@ -747,9 +747,9 @@ mod tests {
         assert_eq!(SLOT_A_IMAGE, 16);
         assert_eq!(SLOT_B_MANIFEST, 32_784);
         assert_eq!(INBOX_IMAGE, 65_568);
-        // The update service's grant ends exactly where recovery slot 0 starts.
-        assert_eq!((RECOVERY_REQUEST, SERVICE_SECTORS), (131_112, 131_120));
-        assert_eq!(recovery_manifest_sector(0), SERVICE_SECTORS);
+        // The update service's grant ends exactly where the request starts.
+        assert_eq!((RECOVERY_REQUEST, SERVICE_SECTORS), (131_112, 131_112));
+        assert_eq!(recovery_manifest_sector(0), SERVICE_SECTORS + REQUEST_SECTORS);
         assert_eq!(recovery_manifest_sector(1), 163_896);
         assert_eq!(
             recovery_image_sector(1) + IMAGE_CAPACITY_SECTORS,

@@ -108,8 +108,8 @@ signature.
 Total 196 680 sectors (approx. 96 MiB). Every range starts and ends on 4 096 bytes, so
 no range shares a block with its neighbour on a disk that the installer made: there the
 store starts on 4 096 bytes. The update service's block grant ends
-at sector 131 119, so only the loader can write a recovery slot
-and the service cannot remove the header copy (ADR-B03-RECOVERY-SLOTS-20261222).
+at sector 131 111, so only the loader can write a recovery slot, and the service can neither ask for a recovery start
+nor remove the header copy (ADR-B03-RECOVERY-SLOTS-20261222).
 A store with the older magic `NOSSLOT1` is no store. The update service refuses
 a header of another version. The loader reports it as
 `BOOT:HEADER:REJECTED:FORMAT` and tries slot A first, as for any unusable
