@@ -2700,7 +2700,7 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
                 needed = {*required.get(path, []), *(re.findall(r'feature = "([^"]+)"', gate[1]) if gate else [])}
                 if needed and not any(needed <= enabled(features) for owner, _, features in runs if owner == crate):
                     forgotten.append(path.relative_to(ROOT).as_posix())
-                ignored = re.findall(r"(?m)^\s*#\[ignore[^\n]*\]\s*(?:#\[[^\n]*\]\s*)*fn (\w+)", text)
+                ignored = re.findall(r"(?m)^[ \t]*#\[ignore[^\n]*\n(?:[ \t]*#\[[^\n]*\n)*[ \t]*fn (\w+)", text)
                 assert len(ignored) == len(re.findall(r"(?m)^\s*#\[ignore", text)), path
                 if not any(owner == crate and re.search(r"--(?:include-)?ignored", line)
                            and (f"--test {path.stem} " in line or "--test " not in line) for owner, line, _ in runs):

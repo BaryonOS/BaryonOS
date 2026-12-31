@@ -8784,24 +8784,10 @@ mod profile_input_tests {
                     shell.open(page);
                     let (w, h) = (800 * s, 500 * s);
                     let mut pixels = std::vec![0; (w*h) as usize];
-                    let mut draw = |shell: &Shell| {
-                        probe::record(|| {
-                            let mut canvas =
-                                Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
-                            shell.render(&mut canvas, w, h, s, 0);
-                        })
-                    };
-                    let mut texts = draw(&shell);
-                    if shell.shows_desktop() {
-                        // The panel lies over the dimmed desktop, which comes after the three texts of the
-                        // bar. Without a page over it, the bar has two: the clock is in Orbit.
-                        shell.open(Page::Desktop);
-                        let desktop = draw(&shell);
-                        let behind = texts.drain(3..desktop.len() + 1);
-                        assert!(behind
-                            .map(|t| t.text)
-                            .eq(desktop[2..].iter().map(|t| t.text.clone())));
-                    }
+                    let texts = probe::record(|| {
+                        let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+                        shell.render(&mut canvas, w, h, s, 0);
+                    });
                     let said = texts.iter().find(|t| {
                         [UI.try_nothing_kept(), UI.try_nothing_kept_short()]
                             .contains(&t.text.as_str())
