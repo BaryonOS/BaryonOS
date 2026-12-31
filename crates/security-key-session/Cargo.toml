@@ -1,0 +1,27 @@
+[package]
+name = "baryon-os-security-key-session"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Sign-in's side of the exchange with a security key: it encrypts the PIN and refuses every bad answer"
+
+[dependencies]
+ctap-core = { path = "../ctap-core" }
+security-key-core = { path = "../../services/security-key" }
+# Dependency review: docs/DEPENDENCIES.md, "Security key at sign-in".
+# Not `ecdh`: it links registry copies of hkdf and hmac next to the reviewed ones.
+p256 = { version = "=0.14.0", default-features = false, features = ["ecdsa"] }
+aes = { version = "=0.9.4", default-features = false, features = ["zeroize"] }
+cbc = { version = "=0.2.1", default-features = false, features = ["block-padding", "zeroize"] }
+hkdf = { path = "../../services/keyring/vendor/hkdf-0.13.0", version = "=0.13.0", default-features = false, features = ["zeroize"] }
+hmac = { path = "../../services/keyring/vendor/hmac-0.13.0", version = "=0.13.0", default-features = false, features = ["zeroize"] }
+sha2 = { version = "=0.11.3", default-features = false, features = ["zeroize"] }
+zeroize = { version = "=1.9.2", default-features = false }
+
+[dev-dependencies]
+security-key-simulator = { path = "../../tools/security-key-simulator" }
+
+[workspace]
+
+[profile.release]
+panic = "abort"

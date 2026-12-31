@@ -478,6 +478,13 @@ pub struct Data<'a> {
     pub copyable: bool,
 }
 
+impl<'a> Data<'a> {
+    /// For sign-in, which gets these bytes with the signature.
+    pub fn read(raw: &'a [u8]) -> Result<Self, Error> {
+        read_data(raw).map(|(data, _, _)| data)
+    }
+}
+
 const TOUCHED: u8 = 0x01;
 const VERIFIED: u8 = 0x04;
 const COPYABLE: u8 = 0x08;
