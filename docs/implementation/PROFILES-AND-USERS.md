@@ -278,7 +278,8 @@ This is a contract to be implemented, not an existing session service:
   key handle, memory mapping or object grant of A; there is no global
   'current user' key context that redirects old handles to B.
 - Pre-authorised background synchronisation may only continue with its own
-  delegation, separately bound to A. A user switch does not
+  delegation, separately bound to A. That delegation has no key of A and
+  handles only content that is already encrypted. A user switch does not
   grant or broaden that delegation and never makes it usable by B.
 - Returning to A requires authentication again. Only after that are
   new session handles issued within A's existing permissions; old

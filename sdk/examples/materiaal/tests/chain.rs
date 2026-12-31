@@ -4186,3 +4186,49 @@ fn the_desktop_gets_names_and_opens_one_also_during_a_paint_but_not_during_a_sav
     );
     finish_paint(&mut a);
 }
+
+#[test]
+fn a_press_before_a_new_display_opens_nothing_after_it_and_a_resize_keeps_it() {
+    for (step, answers) in [(1, 0), (surface::RESIZE_EPOCH, 1)] {
+        let h = Host::new_window();
+        h.borrow_mut().surface.enable_documents();
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut a = app(
+            &h,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        a.controller_mut().create().unwrap();
+        a.controller_mut().insert("tekst").unwrap();
+        a.controller_mut().save().unwrap();
+        let press = input::Event::Documents { list: 7, line: 1 };
+        let ask = h
+            .borrow_mut()
+            .window_input
+            .as_mut()
+            .unwrap()
+            .queue
+            .push(press);
+        ask.unwrap();
+        a.step().unwrap();
+        assert!(a.controller().document().is_saving());
+        a.detach_presentation().unwrap();
+        h.borrow_mut().window_input = None;
+        let r = replace_services(
+            &h,
+            [COMP, SOURCE, POLICY],
+            7,
+            INPUT_EPOCH + step,
+            geometry(),
+        );
+        h.borrow_mut().surface.enable_documents();
+        let (input, surface, g) = replacement_channels(&h, r, r.input_epoch);
+        a.rebind_presentation(input, surface, g).unwrap();
+        finish_rebound(&mut a);
+        assert!(!a.controller().document().is_saving());
+        assert_eq!(h.borrow().answers.len(), answers);
+    }
+}

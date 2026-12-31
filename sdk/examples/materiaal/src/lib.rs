@@ -1014,6 +1014,10 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                 }
             })
             .map_err(Error::Controller)?;
+        // Another display never asked this. After a resize the same one still waits for it.
+        if !resized {
+            self.asked = None;
+        }
         // Every rebind is a new session: repeat both opt-ins.
         if self.retained_enabled {
             surface.enable_retained().map_err(Error::Surface)?;
