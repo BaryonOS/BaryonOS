@@ -23,8 +23,6 @@ from run_system import check_esp
 import volume_disk
 
 FEATURE = "test-window-session-console"
-# `COLOR_FOCUS` of the dark theme.
-BAND = bytes((0xee, 0xf1, 0xf8))
 # The keys that stand for a password, as numbers of `PhysicalKey` and as scan codes of set 1 and
 # set 2, and as a USB keyboard sends them. In a queue they stand a fixed distance apart, with the releases between them.
 WORD = {"b": (47, 0x30, 0x32, 5), "a": (29, 0x1e, 0x1c, 4), "r": (18, 0x13, 0x2d, 21), "y": (20, 0x15, 0x35, 28), "o": (23, 0x18, 0x44, 18), "k": (36, 0x25, 0x42, 14)}
@@ -33,6 +31,8 @@ APART = sorted({many * slot for slot in (1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 3
 # A USB keyboard uses the second form.
 SAMPLE = re.compile(rb"INP1\x01\0(?:\x02\0.{16}.{8}[\x25\x42]\0{7}|\x03\0.{16}\x01\x0e[\0\x01]\0)", re.S)
 REPLY = re.compile(rb"INP1\x01\0.\x80.{32}\x01[\x01-\x04]\x24", re.S)
+# The clock on the lock page may differ.
+SAME = 0.02
 TRIED = re.compile(rb"TRIEDALL(.{8})", re.S)
 FAILED = re.compile(rb"^(?:[A-Z0-9_:]*FAIL|PANIC)[^\n]*", re.M)
 
@@ -68,6 +68,8 @@ class Machine:
         self.qmp = QmpPipe(self.process, self.deadline)
         # `late`: this case makes a change take too long.
         self.seen, self.late = 0, False
+        # The lock page of the first turn.
+        self.first = None
 
     def serial(self) -> bytes:
         path = self.directory / "serial.txt"
@@ -105,7 +107,7 @@ class Machine:
         last, since = None, 0.0
         while True:
             now = self.picture(name)
-            if not right(*now) or last is None or difference(last, now):
+            if not right(now) or last is None or difference(last, now):
                 last, since = now, time.monotonic()
             elif time.monotonic() - since >= still:
                 return now
@@ -129,6 +131,8 @@ def typed(raw: bytes) -> dict:
     for code, name in enumerate(("keys", "set1", "set2", "usb")):
         codes = [re.escape(bytes((key[code],))) for key in WORD.values()]
         words[name] = [apart for apart in APART if re.search((b".{%d}" % (apart - 1)).join(codes), raw, re.S)]
+    letters = [bytes((ord(letter),)) for letter in WORD]
+    words["text"] = [apart for apart in (1, 2, 4) if re.search((b".{%d}" % (apart - 1)).join(letters), raw, re.S)]
     return words | {"samples": len(SAMPLE.findall(raw)), "replies": len(REPLY.findall(raw))}
 
 
@@ -138,29 +142,39 @@ def tried(raw: bytes) -> list[int]:
     return sorted(count for count in counts if count < 1 << 32)
 
 
-def entry(width: int, height: int, pixels: bytes) -> bool:
-    """Only the band of ENTRY, on an empty screen."""
-    band = width // 32 * 32
-    return all(pixels[y * width * 3:][:band * 3] == BAND * band for y in range(8)) and not any(pixels[8 * width * 3:])
-
-
 def difference(one: tuple, other: tuple) -> float:
     """The part of the pixels that differs."""
     (_, _, a), (_, _, b) = one, other
     return sum(a[i:i + 3] != b[i:i + 3] for i in range(0, len(a), 3 * 97)) / (len(a) / (3 * 97))
 
 
-def desktop(width: int, height: int, pixels: bytes) -> bool:
+def page(picture: tuple) -> bool:
+    """Something is drawn from the top to the bottom."""
+    _, height, pixels = picture
+    row = len(pixels) // height
+    return all(any(pixels[y * row:][:row]) for y in range(0, height, 8))
+
+
+def taskbar(picture: tuple) -> bool:
+    """The clock and the buttons in the lower right corner, where no page before a session has anything."""
+    width, height, pixels = picture
+    rows = (pixels[y * width * 3:][width * 3 // 2:width * 3] for y in range(height - 36, height))
+    return sum(byte > 150 for row in rows for byte in row) > 200
+
+
+def desktop(picture: tuple) -> bool:
     """With what Files drew in its window on the left, also while the desktop had no turn."""
+    width, height, pixels = picture
     rows = (pixels[y * width * 3:][60:width] for y in range(height // 8, height // 2))
-    return sum(byte > 150 for row in rows for byte in row) > 1000
+    return page(picture) and taskbar(picture) and sum(byte > 150 for row in rows for byte in row) > 1000
 
 
-NOTHING = {"keys": [], "set1": [], "set2": [], "usb": [], "samples": 0, "replies": 0}
+NOTHING = {"text": [], "keys": [], "set1": [], "set2": [], "usb": [], "samples": 0, "replies": 0}
 
 
 def sign_in(machine: Machine) -> None:
-    machine.keys("ret")
+    """Lock page, list of accounts, and the page of the guest."""
+    machine.keys("ret", "ret", "ret")
     machine.wait(rb"^CONSOLE:DESKTOP:", "the desktop's turn")
 
 
@@ -172,7 +186,8 @@ def lock(machine: Machine) -> None:
 
 def at_entry(machine: Machine) -> None:
     machine.wait(rb"^CONSOLE:READY:", "the turn of ENTRY")
-    machine.until("entry", entry)
+    machine.until("entry", lambda now: page(now) and not taskbar(now) and (machine.first is None or difference(machine.first, now) < SAME))
+    machine.first = machine.first or machine.picture("first")
     if machine.usb:
         machine.wait(rb"^USB:READY", "the USB keyboard", ever=True)
 
@@ -189,7 +204,7 @@ def turns(machine: Machine, report: dict) -> None:
     before = machine.memory()
     report["at_entry"], report["tried_at_entry"] = typed(before), tried(before)
     # The control: ENTRY itself still has them, and nobody else.
-    if report["at_entry"] != {"keys": [1], "set1": [], "set2": [], "usb": [], "samples": 1, "replies": 1}:
+    if report["at_entry"] != {"text": [], "keys": [1], "set1": [], "set2": [], "usb": [], "samples": 1, "replies": 1}:
         raise ValueError("the search of memory while ENTRY has the word")
     machine.wait(rb"^WINDOW:INIT_STARTED:0*1$", "the start of init", ever=True)
     sign_in(machine)

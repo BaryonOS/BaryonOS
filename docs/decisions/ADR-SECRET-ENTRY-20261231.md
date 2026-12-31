@@ -74,3 +74,11 @@ for this; that is open.
 
 **Rollback:** Revert the steps in reverse order. No stored data changes form. The number of the health
 list then changes back in the loader and the kernel together.
+
+## Amendment, 31 December 2026: ENTRY is not a small process
+
+ENTRY draws the pages of the desktop program, built a second time as a program of its own. A second,
+smaller set of pages would give two looks, two sets of texts and two implementations of large text,
+contrast and the on-screen keyboard. What stays small is what ENTRY can read: the build refuses the
+program when it has symbols of the modules for the messages of apps, their documents or the clipboard.
+That check does not see code that was inlined whole; the rights of the process stay the boundary.
