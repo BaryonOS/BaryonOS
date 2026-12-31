@@ -25,7 +25,8 @@ variables and the TPM of that start:
 - `ended`, `settings-ended`, `unreadable` and `silent`: the desktop of release 3 is healthy, but its sign-in service
   ends again and again, loses the settings service after it read the accounts, cannot read them, or gets no answer of
   the TPM. The kernel then does not confirm the release.
-- `no-page`: everything works, but the kernel never sees that a page was drawn. It does not confirm the release.
+- `no-page`: everything works, but the kernel never sees that a page was drawn. It does not confirm the release and
+  restarts by itself. After three such starts release 1 is back and the password opens.
 - `no-account`: a trial start without an account makes none and shows no recovery key. Nobody can sign in, so the
   machine alone counts. The start after it makes the account.
 
@@ -437,6 +438,16 @@ def fallback(computer: Computer) -> None:
     expect("the version floor", rpb.live_floor(computer.state[1]), 1)
 
 
+def no_page(computer: Computer) -> None:
+    computer.update()
+    for number in (1, 2, 3):
+        lines = [*(rpb.INSTALLED if number == 1 else ()), *rpb.trial(number + 1, number)]
+        result = computer.boot(NoPage, lines, attempt(number, "UNHEALTHY"), runs=False)
+        expect("the confirmation in the TPM", result["confirmed"], False)
+    computer.boot(SignIn, [EXHAUSTED, *REFUSED])
+    expect("the version floor", rpb.live_floor(computer.state[1]), 1)
+
+
 def no_keyboard(computer: Computer) -> None:
     computer.update()
     for number in (1, 2, 3):
@@ -552,7 +563,7 @@ def without_accounts(volume: bytes) -> bytes:
 
 CASES = {"update": update, "fallback": fallback, "damaged": damaged, "both-damaged": both_damaged, "unsigned": unsigned, "no-account": no_account,
          "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent),
-         "no-page": refused(NoPage), "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost),
+         "no-page": no_page, "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost),
          "no-keyboard": no_keyboard, "usb-keyboard": usb_keyboard}
 
 

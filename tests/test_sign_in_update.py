@@ -66,7 +66,7 @@ class SignInUpdate(TestCase):
                     self.assertRaises(ValueError, rsu.judge, result, boot, b"\n".join(order), LINES, lines, "runs")
 
     def test_a_release_that_nobody_can_sign_in_to_must_not_be_confirmed(self):
-        for name in ("ended", "unreadable", "silent", "no-page"):
+        for name in ("ended", "unreadable", "silent"):
             for confirmed in (False, True):
                 computer = mock.Mock(volume=b"." + rsu.RECORDS + b"." + rsu.RECORDS)
                 computer.boot.return_value = dict(confirmed=confirmed)
@@ -78,6 +78,21 @@ class SignInUpdate(TestCase):
                     self.assertEqual(computer.boot.call_args.args[2], [f"ATTEMPT:{1:020}", "UNHEALTHY"])
                     self.assertIs(computer.boot.call_args.kwargs["runs"], False)
                     self.assertEqual(computer.volume.count(rsu.RECORDS), 0 if name == "unreadable" else 2)
+
+    def test_a_release_without_a_page_or_a_keyboard_goes_back_after_three_starts(self):
+        for name, verdict in (("no-page", "UNHEALTHY"), ("no-keyboard", rsu.WAITS)):
+            for confirmed, floor in ((False, 1), (True, 1), (False, 3)):
+                computer = mock.Mock(state=(b"", b""))
+                computer.boot.return_value = dict(confirmed=confirmed, usb=["STARTED"])
+                with self.subTest(name, confirmed=confirmed, floor=floor), \
+                        mock.patch.object(rsu.rpb, "live_floor", return_value=floor):
+                    if confirmed or floor == 3:
+                        self.assertRaises(ValueError, rsu.CASES[name], computer)
+                        continue
+                    rsu.CASES[name](computer)
+                    *trials, back = [call.args for call in computer.boot.call_args_list]
+                    self.assertEqual([args[2] for args in trials], [rsu.attempt(number, verdict) for number in (1, 2, 3)])
+                    self.assertEqual(back, (rsu.SignIn, [rsu.EXHAUSTED, *rsu.REFUSED]))
 
     def damaged_start(self, spoil=None, power=None):
         """`both_damaged` on a computer whose start changes one byte of `spoil`, or nothing.
