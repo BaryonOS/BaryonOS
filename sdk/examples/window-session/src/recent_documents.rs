@@ -3,8 +3,8 @@
 //! desktop may show it.
 use crate::{
     input::Queue,
-    session::AccountId,
-    shell::{Page, Shell},
+    session::{AccountId, AuthBroker},
+    shell::{Page, ProfileEnrolment, Shell},
 };
 use nieuw_os_input_core::Error;
 use nieuw_os_surface_protocol::{Documents, Opened};
@@ -14,7 +14,11 @@ pub const FILES: usize = 0;
 
 /// For [`RecentDocuments::turn`]. `only` is the one account of this computer and `files` the
 /// process of Files. A guest gets no names.
-pub fn source(shell: &Shell, only: Option<AccountId>, files: Option<u64>) -> Option<u64> {
+pub fn source<B: AuthBroker, E: ProfileEnrolment>(
+    shell: &Shell<B, E>,
+    only: Option<AccountId>,
+    files: Option<u64>,
+) -> Option<u64> {
     let in_view = shell.page() == Page::Desktop || shell.shows_desktop();
     let theirs = shell.authenticated_session() && shell.local_account() == only;
     files.filter(|_| in_view && theirs && only.is_some())
