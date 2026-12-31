@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "d38f83bc91346c7aa0dbb01131c1c0e9256d21dc",
+  "branch": "claude/project-thread-d6eqxx",
+  "task": "Translate the two installer texts for a computer whose TPM has no P-384 (code C7)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The two texts of installer code C7 exist in the 23 other languages. A second language model assessed them, with a blind back-translation; no person has reviewed them. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}
