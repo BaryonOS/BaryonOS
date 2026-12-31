@@ -770,3 +770,35 @@ fn baseline_and_progressive_tiny_odd_and_single_axis_geometries_match_oracle() {
         verify(&f, 3, Format::Jpeg);
     }
 }
+
+/// GIMP, `cjpeg -rgb` and Photoshop mark untransformed RGB components with an
+/// Adobe APP14 segment whose transform is 0. The same coefficients then mean RGB.
+#[test]
+fn rgb_jpeg_without_color_transform_decodes_to_its_own_components() {
+    let ycc = include_bytes!("../fixtures/edge-17x19-baseline.jpg");
+    let rgb = include_bytes!("../fixtures/edge-17x19-baseline.jpg.rgba");
+    assert_eq!(&ycc[6..11], b"JFIF\0");
+    let adobe = b"\xff\xee\x00\x0eAdobe\x00\x64\x00\x00\x00\x00\x00";
+    // Both markers: JFIF says YCbCr and Adobe says RGB.
+    let both = [&ycc[..20], adobe, &ycc[20..]].concat();
+    assert!(matches!(
+        decode(&both, limits(), &Cancellation::default()),
+        Err(Error::UnsupportedColor)
+    ));
+    let input = [&ycc[..2], adobe, &ycc[20..]].concat();
+    let image = decode(&input, limits(), &Cancellation::default()).unwrap();
+    let mut out = vec![0; 17 * 19 * 4];
+    image.rgba8_into(&mut out).unwrap();
+    for (actual, source) in out.as_chunks::<4>().0.iter().zip(rgb.as_chunks::<4>().0) {
+        let [r, g, b] = [source[0], source[1], source[2]].map(f64::from);
+        let expected = [
+            0.299 * r + 0.587 * g + 0.114 * b,
+            128.0 - 0.168736 * r - 0.331264 * g + 0.5 * b,
+            128.0 + 0.5 * r - 0.418688 * g - 0.081312 * b,
+        ];
+        for (actual, expected) in actual.iter().zip(expected) {
+            assert!((f64::from(*actual) - expected).abs() <= 4.0);
+        }
+        assert_eq!(actual[3], 255);
+    }
+}
