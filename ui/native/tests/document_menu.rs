@@ -2077,3 +2077,100 @@ fn larger_text_behind_another_page_keeps_the_caret_in_view() {
         }
     });
 }
+
+fn offered(ui: &mut Controller<'_, Port>) -> Vec<String> {
+    let mut names = Vec::new();
+    ui.offer_names(&mut |name| {
+        // As the list for the desktop does.
+        let taken = names.len() < 6 && name != "nee";
+        if taken {
+            names.push(name.to_string());
+        }
+        taken
+    });
+    names
+}
+
+#[test]
+fn the_desktop_gets_the_last_changed_names_and_no_project_or_unreadable_document() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        {
+            let mut host = host.borrow_mut();
+            host.seed_named(0, b"nul", b"x");
+            for (object, name) in [(3, "drie"), (1, "een"), (2, "nee"), (4, "vier")] {
+                host.seed_named(object, name.as_bytes(), b"tekst");
+            }
+            host.seed_named(5, b"project", b"BYUF\r\n\x1a\nrest");
+            host.seed_named(6, b"leeg", b"");
+            host.seed_named(3, b"drie", b"weer");
+        }
+        assert_eq!(offered(ui), ["drie", "leeg", "vier", "een", "nul"]);
+        // The first two reads of a start fail: only those documents are left out.
+        host.borrow_mut()
+            .refuse
+            .extend([(wire::READ, 0, VolumeStatus::Io); 1]);
+        assert!(offered(ui).is_empty(), "every read fails");
+        host.borrow_mut().refuse.clear();
+        host.borrow_mut().deny_list = true;
+        assert!(offered(ui).is_empty());
+        assert_eq!(ui.open_offered(1), None);
+    });
+}
+
+#[test]
+fn a_name_on_the_desktop_opens_that_document_and_never_another_one() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        host.borrow_mut().seed_named(1, b"een", b"eerste");
+        host.borrow_mut().seed_named(2, b"twee", b"tweede");
+        assert_eq!(ui.open_offered(1), None, "nothing was offered yet");
+        assert_eq!(offered(ui), ["twee", "een", "Document"]);
+        for line in [0, 4, 9, usize::MAX] {
+            assert_eq!(ui.open_offered(line), None);
+        }
+        assert_eq!(ui.open_offered(2), Some(true));
+        assert_eq!(ui.view().contents, Some("eerste"));
+        // A newer version is still the same document.
+        host.borrow_mut().seed_named(2, b"twee", b"nieuwer");
+        ui.begin_history().unwrap();
+        assert_eq!(ui.open_offered(1), Some(true));
+        let view = ui.view();
+        assert_eq!(
+            (view.screen, view.contents),
+            (Screen::Editor, Some("nieuwer"))
+        );
+        // Another document in its place is not.
+        host.borrow_mut().delete(1);
+        assert_eq!(ui.open_offered(2), None);
+        host.borrow_mut().reuse(1, b"ander", b"geheim");
+        assert_eq!(ui.open_offered(2), None);
+        assert_eq!(ui.view().contents, Some("nieuwer"));
+    });
+}
+
+#[test]
+fn unsaved_text_and_an_open_question_come_before_a_name_on_the_desktop() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        host.borrow_mut().seed_named(1, b"een", b"eerste");
+        assert_eq!(offered(ui), ["een", "Document"]);
+        ui.begin_rename().unwrap();
+        ui.set_form_value("half").unwrap();
+        assert_eq!(ui.open_offered(1), Some(false));
+        assert_eq!(
+            (ui.view().screen, ui.view().workspace.form()),
+            (Screen::Rename, "half")
+        );
+        let mut sequence = 0;
+        send(ui, &mut sequence, key(PhysicalKey::Escape, false, false));
+        ui.insert("mijn ").unwrap();
+        assert_eq!(ui.open_offered(1), Some(false));
+        let view = ui.view();
+        assert_eq!(
+            (view.screen, view.status),
+            (Screen::Editor, Status::NeedsSave)
+        );
+        assert!(view.document_dirty && view.contents.unwrap().contains("mijn "));
+        ui.request_back().unwrap();
+        assert_eq!(ui.open_offered(1), Some(false));
+        assert_eq!(ui.view().screen, Screen::ConfirmClose);
+    });
+}

@@ -14,7 +14,7 @@ use nieuw_os_materiaal::{
 };
 use nieuw_os_surface_protocol::{
     client::{BatchTile, Session as Surface},
-    Geometry, Rectangle, BATCH_MAX_TILES, RESIZE_EPOCH,
+    Documents, Geometry, Opened, Rectangle, BATCH_MAX_TILES, RESIZE_EPOCH,
 };
 use ui_core::semantics::Actions;
 
@@ -116,6 +116,8 @@ pub struct App<'a, V: Transport, I: Transport, S: Transport> {
     evidence: Evidence,
     input_responded: bool,
     input_empty: bool,
+    /// What the desktop asked last: its list, and a line to open or 0 for the names.
+    asked: Option<(u64, u8)>,
     step_succeeded: bool,
     input_failed: bool,
     surface_failed: bool,
@@ -166,6 +168,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             evidence: Evidence::default(),
             input_responded: false,
             input_empty: false,
+            asked: None,
             step_succeeded: false,
             input_failed: false,
             surface_failed: false,
@@ -274,6 +277,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let document = self.controller.document();
         self.step_succeeded
             && self.input_empty
+            && self.asked.is_none()
             && !self.input_failed
             && !self.surface_failed
             && !self.input.is_closed()
@@ -422,6 +426,16 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     }
 
     /// Record that the input session is gone; returns what the step reports.
+    fn surface_lost(&mut self, error: nieuw_os_surface_protocol::client::Error) -> Error {
+        self.surface_failed = true;
+        self.evidence.ready = false;
+        let _ = self.input.close();
+        let _ = self.controller.cancel_pointer();
+        match increment(&mut self.evidence.errors) {
+            Ok(()) => Error::Surface(error),
+            Err(error) => error,
+        }
+    }
     fn input_lost(&mut self, error: nieuw_os_input_client::Error) -> Error {
         self.input_failed = true;
         self.evidence.ready = false;
@@ -534,8 +548,10 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                     accepted
                 }
             }
-            Event::Cancel(_) | Event::PointerLeave | Event::Documents { .. } => {
-                self.controller.deliver(envelope)
+            Event::Cancel(_) | Event::PointerLeave => self.controller.deliver(envelope),
+            Event::Documents { list, line } => {
+                self.asked = Some((list, line));
+                Ok(())
             }
             Event::Appearance { high_contrast } => self
                 .controller
@@ -548,6 +564,28 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let accepted = result.is_ok();
         self.operation(result)?;
         Ok(accepted)
+    }
+    /// Answer the desktop, which gets names and never a document. Waits for a save.
+    fn answer_desktop(&mut self) -> Result<(), Error> {
+        let busy = self.controller.document().is_saving()
+            || self.controller.library_change_pending()
+            || self.controller.hands_over();
+        let Some((list, line)) = self.asked.take_if(|_| !busy && !self.surface_failed) else {
+            return Ok(());
+        };
+        let sent = if line == 0 {
+            let mut names = Documents::EMPTY;
+            self.controller.offer_names(&mut |name| names.push(name));
+            self.surface.send_documents(list, &names)
+        } else {
+            let opened = match self.controller.open_offered(line.into()) {
+                Some(true) => Opened::Opened,
+                Some(false) => Opened::Refused,
+                None => Opened::Gone,
+            };
+            self.surface.document_opened(list, line.into(), opened)
+        };
+        sent.map_err(|error| self.surface_lost(error))
     }
     fn input_step(&mut self) -> Result<(), Error> {
         self.input_empty = false;
@@ -794,12 +832,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             }
         };
         if let Err(error) = result {
-            self.surface_failed = true;
-            self.evidence.ready = false;
-            let _ = self.input.close();
-            let _ = self.controller.cancel_pointer();
-            increment(&mut self.evidence.errors)?;
-            return Err(Error::Surface(error));
+            return Err(self.surface_lost(error));
         }
         // Only a positive reply reaches here: it confirms every tile it covers,
         // in order, exactly as one per-tile reply each would.
@@ -888,6 +921,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         self.step_succeeded = false;
         let input = self.input_step();
         self.save_step(false)?;
+        let input = input.and_then(|()| self.answer_desktop());
         let paint = self.paint_step(1).map(drop);
         let result = input.and(paint);
         self.step_succeeded = result.is_ok();
@@ -905,6 +939,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         let input = self.input_step();
         self.controller.defer_library_changes(false);
         self.save_step(true)?;
+        let input = input.and_then(|()| self.answer_desktop());
         let mut paint = Ok(());
         let mut budget = 4;
         while budget != 0 {
