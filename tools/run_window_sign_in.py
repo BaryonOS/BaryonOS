@@ -1209,7 +1209,10 @@ class NewerSettings(OnAzerty, Look):
         yield from self.look("a change refused", 5)
         self.counts(7)  # and the change is not saved
         yield self.at(LOCK)
-        self.note(f"locked by itself {time.monotonic() - self.since:.0f} seconds after the last look")
+        idle = time.monotonic() - self.since
+        if idle > 120:
+            raise RuntimeError(f"locked after {idle:.0f} seconds instead of the chosen minute")
+        self.note(f"locked by itself {idle:.0f} seconds after the last look")
         yield from self.form()
         yield from self.enter()
 

@@ -41,6 +41,8 @@ const SCHEMA_V13: u32 = 13;
 /// own: an older system must see an unknown schema, not a damaged record that it writes over.
 const LAST_PLACE_V10: u16 = 419;
 const _: () = assert!(zones::COUNT == LAST_PLACE_V10 as usize);
+// The same for these lists: a longer one needs a new schema.
+const _: () = assert!(LANGUAGES.len() == 24 && LOCK_MINUTES.len() == 4 && BLANK_MINUTES.len() == 5);
 pub const SLOT_LEN: usize = 96;
 pub const MIN_TEXT_SCALE_PERCENT: u16 = 75;
 pub const MAX_TEXT_SCALE_PERCENT: u16 = 300;
@@ -816,10 +818,10 @@ pub struct Later {
 /// and the person keeps the own keys, text size and lock time. Only bytes with a fixed place are
 /// used, from the last whole record; none when it is not clear which that is. Each value that
 /// this version does not know becomes that of `defaults` and leaves the others alone.
-pub fn later<M: SettingsMedia>(media: &mut M, defaults: Settings) -> Option<Later> {
+pub fn later<M: SettingsMedia>(media: &mut M, defaults: Settings) -> Result<Option<Later>, Error> {
     let (mut last, mut found) = (0, None);
     for slot in 0..2 {
-        let bytes = read_slot(media, slot).ok()?;
+        let bytes = read_slot(media, slot)?;
         if !sealed(&bytes) {
             continue;
         }
@@ -836,7 +838,7 @@ pub fn later<M: SettingsMedia>(media: &mut M, defaults: Settings) -> Option<Late
             found = None;
         }
     }
-    found
+    Ok(found)
 }
 
 /// `decode_settings` for a value of a later version, where every part stands on its own.

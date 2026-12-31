@@ -551,13 +551,15 @@ fn the_keyboard_layout_of_a_later_system_is_read_only_from_a_whole_record() {
             rechecksum(slot);
         }
         assert_eq!(store.recover(&mut media), Err(Error::UnsupportedVersion));
-        let keyboard = later(&mut media, original()).map_or(0, |later| later.keyboard);
+        let keyboard = later(&mut media, original())
+            .unwrap()
+            .map_or(0, |later| later.keyboard);
         assert_eq!(keyboard, layout, "{slots:?}");
         // One wrong bit: that slot counts no more.
         for slot in &mut media.slots {
             slot[14] ^= 1;
         }
-        assert_eq!(later(&mut media, original()), None);
+        assert_eq!(later(&mut media, original()), Ok(None));
     }
 }
 
@@ -570,7 +572,7 @@ fn from_later(change: impl Fn(&mut [u8; SLOT_LEN])) -> Option<Later> {
     rechecksum(&mut media.slots[1]);
     assert_eq!(store.recover(&mut media), Err(Error::UnsupportedVersion));
     let before = media.slots;
-    let later = later(&mut media, original());
+    let later = later(&mut media, original()).unwrap();
     assert_eq!(media.slots, before);
     later
 }

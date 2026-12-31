@@ -258,15 +258,19 @@ impl<M: SettingsMedia> Service<M> {
             Err(Error::Media(MediaError::Io | MediaError::Full) | Error::ReadbackMismatch) => {
                 View::Unavailable
             }
-            Err(error) => {
-                let later = (error == Error::UnsupportedVersion)
-                    .then(|| nieuw_os_settings_core::later(&mut self.media, defaults()))
-                    .flatten();
-                View::Defaulted {
-                    damaged: error != Error::NotInitialized && later.is_none(),
-                    later,
+            Err(Error::UnsupportedVersion) => {
+                match nieuw_os_settings_core::later(&mut self.media, defaults()) {
+                    Ok(later) => View::Defaulted {
+                        damaged: later.is_none(),
+                        later,
+                    },
+                    Err(_) => View::Unavailable,
                 }
             }
+            Err(error) => View::Defaulted {
+                damaged: error != Error::NotInitialized,
+                later: None,
+            },
         };
     }
 

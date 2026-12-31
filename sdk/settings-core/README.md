@@ -133,14 +133,17 @@ until the newer version is back.
 - Each value counts by itself, with the limits of this version. A value that this version
   does not know becomes the default that the caller gives. An unknown place becomes UTC,
   and an unknown language counts as no choice.
-- A later schema that needs a new value for one of these choices stores it in another byte
-  and puts the nearest value that schema 13 knows in the old place. For the time to the
-  lock, the nearest is never a longer one.
 - The lists behind stored positions only grow at the end: `LANGUAGES`, `LOCK_MINUTES`,
   `BLANK_MINUTES`, the places in `zones` and `LAYOUTS` of `ui-core`. A test holds the order
-  of each.
+  of each. A longer list also needs a new schema, except `LAYOUTS`, whose numbers this crate
+  does not check: in a known schema, an older version takes a new position for damage and
+  writes over the record.
+- That schema, and any other with a new value for one of these choices, stores the new value
+  in another byte and puts the nearest value that schema 13 knows in the old place. For the
+  time to the lock, the nearest is never a longer one.
 - `later` takes the newest whole record. It gives nothing when neither slot holds one, or when
-  both claim the same generation. Only then does the settings service call the store damaged.
+  both claim the same generation. Only then does the settings service call the store of a later
+  version damaged. After a failed read it says that the store cannot be read, as for any other.
 
 `Zone::offset` takes its rule from `zones`, a generated table of the IANA Time Zone
 Database. The numbers 1–5 are also the first five places of that table. To take a new

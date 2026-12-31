@@ -267,11 +267,11 @@ mod service {
     use super::{vec, Vec};
     use crate::proto::{Service as Svc, *};
     use nieuw_os_settings_core::Timers;
-    use nieuw_os_settings_core::{Language, Motion, PointerSize, SettingsMedia, Zone};
+    use nieuw_os_settings_core::{Language, MediaError, Motion, PointerSize, SettingsMedia, Zone};
 
     const PEER: u64 = 42;
 
-    fn call(service: &mut Svc<VolumeMedia<Local>>, op: u16, id: u64, value: u64) -> (u64, u64) {
+    fn call<M: SettingsMedia>(service: &mut Svc<M>, op: u16, id: u64, value: u64) -> (u64, u64) {
         let request = Request {
             op,
             id,
@@ -726,6 +726,42 @@ mod service {
             let mut kept = [0; SLOT_LEN];
             service.into_media().read(0, &mut kept).unwrap();
             assert_eq!(kept, record);
+        }
+    }
+
+    /// Two slots, of which one can fail to read.
+    struct Slots([[u8; SLOT_LEN]; 2], Option<usize>);
+    impl SettingsMedia for Slots {
+        fn read(&mut self, slot: usize, output: &mut [u8; SLOT_LEN]) -> Result<(), MediaError> {
+            *output = self.0[slot];
+            if self.1 == Some(slot) {
+                Err(MediaError::Io)
+            } else {
+                Ok(())
+            }
+        }
+        fn write(&mut self, _: usize, _: &[u8; SLOT_LEN]) -> Result<(), MediaError> {
+            unreachable!("nothing is written over a later record")
+        }
+        fn flush(&mut self) -> Result<(), MediaError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_later_record_beside_a_failed_read_does_not_become_defaults() {
+        let slots = [later_record(), [0; SLOT_LEN]];
+        for slot in 0..2 {
+            // At the start it is an uncertain medium, which the client asks again.
+            let mut service = Svc::new(Slots(slots, Some(slot)), PEER);
+            assert_eq!(call(&mut service, OP_GET, 1, 0), (UNAVAILABLE, 0));
+            // Later on, the choices that were read stay.
+            let mut service = Svc::new(Slots(slots, None), PEER);
+            let known = (DEFAULTED, u64::from_le_bytes(LATER));
+            assert_eq!(call(&mut service, OP_GET, 1, 0), known);
+            service.media_mut().1 = Some(slot);
+            assert_eq!(call(&mut service, OP_SET, 2, encode(second(0))).0, FAILED);
+            assert_eq!(call(&mut service, OP_GET, 3, 0), known);
         }
     }
 
