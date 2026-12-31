@@ -115,7 +115,7 @@ def qemu(kernel, machine="virt", no_reboot=True, timeout=20, dtb=None):
         cmd.append("-no-reboot")
     try:
         p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, timeout=timeout)
+                           timeout=timeout)  # stderr stays in the log, out of the compared text
         return p.returncode, p.stdout.decode("utf-8", "replace")
     except subprocess.TimeoutExpired as e:
         out = e.stdout.decode("utf-8", "replace") if e.stdout else ""
@@ -129,7 +129,7 @@ def qemu_tree(kernel, dtb, s0_path, timeout=20):
            "-serial", f"file:{s0_path}", "-serial", "stdio", "-no-reboot"]
     try:
         p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, timeout=timeout)
+                           timeout=timeout)
         rc, out = p.returncode, p.stdout.decode("utf-8", "replace")
     except subprocess.TimeoutExpired as e:
         rc, out = None, (e.stdout.decode("utf-8", "replace") if e.stdout else "")
@@ -195,8 +195,8 @@ def main():
             for name, machine in (("fault->reset EL1", "virt"),
                                   ("fault->reset EL2", "virt,virtualization=on")):
                 rc, out = qemu(broken, machine=machine)
-                results.append(report(name, rc is not None and MARKER not in out,
-                                      f"rc={rc} markers={out.count(MARKER)} (exited, no marker)"))
+                results.append(report(name, rc == 0 and MARKER not in out,
+                                      f"rc={rc} markers={out.count(MARKER)} (clean exit, no marker)"))
 
         # 5. Device-tree skip-disabled: the marker only appears if the disabled decoy node is
         #    skipped and the enabled node is read from the tree. This needs the second `virt`
