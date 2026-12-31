@@ -61,7 +61,8 @@ and the loader accepts it only with proof of that enrolment. A missing record, a
 changed disk never makes it; then it is `ANCHOR_LOST`. The form of that proof is designed with the code.
 
 The separate route for security updates without a working TPM, which the project owner required on
-17 December 2026, is not designed here. Until it exists such a computer receives no new policy.
+17 December 2026, is in ADR-LOADER-REPLACEMENT-20261231. Until it is built such a computer receives no new
+policy.
 
 **4. A lowest policy version in the loader.** Each loader carries the lowest policy version that it
 accepts, as it does for images.

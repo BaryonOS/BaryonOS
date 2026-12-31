@@ -81,12 +81,23 @@ the hold on that disk each need an approval of their own.
 3. **No real secrets.** The password and the recovery key are used nowhere else. No own documents, no
    accounts of others, no network connection.
 4. **No release and no way to one.** The image is not distributed. A release refuses the registration
-   and the account of a trial. Going on means erasing the disk and installing again.
+   and the account of a trial. Going on means ending the trial (see below) and installing on an empty disk.
+   Erasing the disk alone is not enough: the firmware and the TPM keep the finished registration, and the
+   installer refuses.
 5. **Everything else stays.** Memory protection for devices, the checks of the images, the recovery
    slots, the encrypted TPM sessions of [#2380](https://github.com/BaryonOS/BaryonOS/issues/2380),
    items 1 to 4 above and the conditions for the disk are not part of the exception.
 6. **It ends** when the first image with a real signature exists, or earlier when the project owner
    says so. The profile is then removed.
+
+*How a trial ends.* Only the installation medium of that trial offers it, on the computer that its image
+names, after the TPM has proved its key, on a page of its own with a key that a person presses. It removes a
+closed list: the counters of the accounts, the four update indices, the version floor and the registration.
+It never clears the TPM and never erases the disk. Anything that is not of this trial, and an owner password
+on the TPM, is a refusal without a change. Afterwards nobody can open the sign-in of the trial again. This is
+an exception to "a finished registration is never cleared" (ADR-B03-PRODUCT-TPM-20261217) for this profile
+only. Using it on a physical TPM needs its own approval of the project owner. When it fails, a TPM clear and
+erasing the firmware variables remain, where the firmware offers both.
 
 *What protection is missing in the trial:*
 
