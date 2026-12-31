@@ -38,6 +38,8 @@ variables and the TPM of that start:
   the TPM. The kernel then does not confirm the release.
 - `no-page`: everything works, but the kernel never sees that a page was drawn. It does not confirm the release and
   restarts by itself. After three such starts release 1 is back and the password opens.
+- `late-page`: everything works, but the kernel sees the page only a minute later, as on a slow computer. Until then the
+  release does not wait for a sign-in. Afterwards it does, and a sign-in confirms it.
 - `no-account`: a trial start without an account makes none and shows no recovery key. Nobody can sign in, so the
   machine alone counts. The start after it makes the account.
 
@@ -80,13 +82,16 @@ READ = 3  # `OP_READ` in sdk/examples/settings-volume/src/records.rs
 RENEW, RECOVER = 10, 11  # services/auth/src/wire.rs
 INVALID, REFUSES, AGAIN = 1, 5, 8  # the answers of ASK_RECOVERY in the kernel, without their sign
 NEW = "public test words 3"  # TEST password of this runner only
-RELEASE = [rpb.EMPTY_B, *rpb.FLOOR_1]
+# The first start makes the second copy of the release, so later ones find two good slots.
+FIRST = [rpb.EMPTY_B, rpb.COPIED_B, *rpb.FLOOR_1]
+RELEASE = [*rpb.FLOOR_1]
+SECOND = [rpb.LOST_A, rpb.COPIED_A, *rpb.FLOOR_1[:2], "BOOT:SLOT:B:VERSION:1"]
 EXHAUSTED = "BOOT:TRIAL:EXHAUSTED:3"
 REFUSED = ["BOOT:TRIAL:REFUSED:3", *rpb.FLOOR_1]
-ENVIRONMENT = [rpb.EMPTY_B, rpb.EMPTY_R1, "BOOT:RECOVERY:REQUESTED", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"]
+ENVIRONMENT = [rpb.EMPTY_R1, "BOOT:RECOVERY:REQUESTED", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"]
 RECOVERS = [rpb.LOST_A, rpb.LOST_B, rpb.EMPTY_R1, *rpb.FLOOR_1[:2], "BOOT:FAIL:NO_VALID_SLOT",
             "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"]
-DAMAGED = ["BOOT:SLOT:B:REJECTED:DIGEST", *rpb.FLOOR_1]
+DAMAGED = [rpb.LOST_B, rpb.COPIED_B, *rpb.FLOOR_1]
 
 
 class First(rsi.First):
@@ -587,6 +592,21 @@ class NoPage(rsi.Person):
         self.note("no page")
 
 
+class LatePage(Confirms):
+    """The page comes long after the services work, and before the 120 seconds of the kernel are over."""
+
+    def steps(self):
+        yield self.at(rsi.LOCK)
+        rsi.guest_memory(self.pid, rsi.NO_PAGE)
+        yield lambda: b"WINDOW:SIGN_IN:NO_PAGE" in self.serial
+        yield lambda: self.waited(60)
+        if WAITING in self.serial:
+            raise RuntimeError("the release waited for a sign-in before its page was there")
+        self.note("no page for a minute")
+        rsi.guest_memory(self.pid, rsi.LATE_PAGE)
+        yield from super().steps()
+
+
 class Unreadable(rsi.Person):
     def steps(self):
         yield self.at(rsi.LOCK)
@@ -829,6 +849,14 @@ def usb_keyboard(computer: Computer) -> None:
     expect("the version floor", rpb.live_floor(computer.state[1]), 3)
 
 
+def late_page(computer: Computer) -> None:
+    computer.update()
+    result = computer.boot(LatePage, [*rpb.INSTALLED, *rpb.trial(2, 1)], attempt(1, WAITS, "CONFIRMED"))
+    expect("the confirmation in the TPM", result["confirmed"], True)
+    computer.boot(SignIn, [rpb.RETIRED, *rpb.final(2)])
+    expect("the version floor", rpb.live_floor(computer.state[1]), 3)
+
+
 def confirms(computer: Computer) -> None:
     """The second start of the update, after a first one that did not confirm it."""
     result = computer.boot(Confirms, rpb.trial(3, 2), attempt(2, WAITS, "CONFIRMED"))
@@ -856,6 +884,18 @@ def damaged(computer: Computer) -> None:
     computer.update(damaged=True)
     result = computer.boot(SignIn, DAMAGED)
     expect("failed attempts in the TPM", result["tpm_failed_attempts"], 0)
+
+
+def second_copy(computer: Computer) -> None:
+    """The second copy opens the same account on the same TPM, and repairs the damaged first one."""
+    whole = computer.state[0]
+    store = bytearray(whole)
+    rpb.ru.mutate(store, [("flip_image", "A", 1000)])
+    computer.state = bytes(store), computer.state[1]
+    for lines in (SECOND, RELEASE):
+        result = computer.boot(SignIn, lines)
+        expect("failed attempts in the TPM", result["tpm_failed_attempts"], 0)
+        expect("changed sectors of the update store", changes(whole, computer.state[0]), [])
 
 
 def both_damaged(computer: Computer) -> None:
@@ -908,7 +948,7 @@ def recovery(computer: Computer) -> None:
 
 
 def forgotten(computer: OneDisk) -> None:
-    computer.boot(OwnFirst, RELEASE)
+    computer.boot(OwnFirst, FIRST)
     settled, request = computer.state[0], rpb.disk.RECOVERY_REQUEST
     for person in (SignedIn, DamagedHeader, RefusedWrite, RefusedFlush, CutAsking, Forgets):
         result = computer.boot(person, RELEASE, runs=person is SignedIn)
@@ -974,9 +1014,11 @@ def without_accounts(volume: bytes) -> bytes:
     return bytes(changed)
 
 
-CASES = {"update": update, "fallback": fallback, "damaged": damaged, "both-damaged": both_damaged, "recovery": recovery, "forgotten": forgotten, "unsigned": unsigned, "no-account": no_account,
+CASES = {"update": update, "fallback": fallback, "damaged": damaged, "second-copy": second_copy,
+         "both-damaged": both_damaged, "recovery": recovery, "forgotten": forgotten,
+         "unsigned": unsigned, "no-account": no_account,
          "ended": refused(Ended), "settings-ended": refused(SettingsEnded), "unreadable": refused(Unreadable), "silent": refused(Silent),
-         "no-page": no_page, "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost),
+         "no-page": no_page, "late-page": late_page, "cut": cut, "tpm-lost": lost(TpmLost), "store-lost": lost(StoreLost),
          "no-keyboard": no_keyboard, "usb-keyboard": usb_keyboard}
 
 
@@ -1037,7 +1079,7 @@ def main() -> int:
             print(f"sign-in update {name}: passed={report['passed']} {report.get('error', '')}", flush=True)
             return computer if report["passed"] else None
 
-        first = run("first", lambda computer: computer.boot(First, RELEASE), new)
+        first = run("first", lambda computer: computer.boot(First, FIRST), new)
         if first is None:
             return 1
         old = first.state, first.volume, first.tpm

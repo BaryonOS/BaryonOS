@@ -47,7 +47,7 @@ DENIED, THROTTLED, LOCKED, UNAVAILABLE = 1, 2, 3, 4  # statuses there, without t
 TRIAL_START, NO_TPM, TPM_SILENT, NOT_APPROVED, TPM_LOCKOUT, DISK, NO_RANDOM, NEWER = 1, 2, 3, 4, 5, 7, 8, 9  # `Cause` there
 WRITTEN = 4 + 256  # `OP_WRITE` in sdk/examples/settings-volume/src/records.rs, with the last part of the records
 DEFINE_EPOCH = 4  # `Op::DefineEpoch` in drivers/tpm-crb/src/o2.rs
-END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, NO_PAGE, ASK, CUT_ASKING = range(1, 12)  # orders to the kernel; with 256 * operation: while AUTH handles that request
+END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, NO_PAGE, ASK, CUT_ASKING, LATE_PAGE = range(1, 13)  # orders to the kernel; with 256 * operation: while AUTH handles that request
 # Two of the 16 pages stay free.
 STACK = 56 << 10
 SECRET, WRONG = "public test words 1", "public test words 2"  # TEST passwords of this runner only

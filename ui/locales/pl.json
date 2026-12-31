@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Nie pamiętasz hasła?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Ustaw nowe hasło za pomocą klucza odzyskiwania. Urządzenie uruchomi się ponownie. Bez klucza to konto otwiera tylko Twoje obecne hasło.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Uruchom odzyskiwanie",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Trwa żądanie trybu odzyskiwania. Może to chwilę potrwać.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Zażądano trybu odzyskiwania",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Urządzenie uruchamia się ponownie. Jeśli tryb odzyskiwania się nie otworzy, spróbuj ponownie na stronie logowania.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "Nie udało się zażądać trybu odzyskiwania. Uruchom urządzenie ponownie i spróbuj jeszcze raz.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Inny użytkownik",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "To jest kopia odzyskiwania. Nie można się tutaj zalogować. To uruchomienie nie zmieniło Twoich plików. Uruchom ponownie, aby spróbować jeszcze raz. Ta wersja nie potrafi jeszcze sama się naprawić.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Dzięki niemu możesz wybrać nowe hasło.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Sprawdź klucz",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "W kluczu jest literówka. Porównaj go z kartką.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Ten klucz nie otwiera żadnego konta na tym komputerze.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Twoje nowe hasło",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Ustaw nowe hasło",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Twoje nowe hasło jest ustawione",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Uruchom ponownie i zaloguj się nowym hasłem.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Nowe hasło nie zostało ustawione. Spróbuj ponownie.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Nie wiadomo, które hasło działa. Uruchom ponownie i najpierw podaj nowe.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Aplikacje zawarte w tym obrazie systemu.",
-   "source": "8a88b375",
+   "text": "Te aplikacje są częścią Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Tylko usługa kont może otwierać profile.",
-   "source": "be881c81",
+   "text": "Profil otwiera się dopiero po zalogowaniu się jego właściciela.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Informacje o dostępie są niedostępne.",
-   "source": "70028601",
+   "text": "Ta wersja nie potrafi jeszcze pokazać, które aplikacje mogą czego używać.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Te ustawienia są niedostępne.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Ta wersja nie potrafi jeszcze szukać aktualizacji.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Klawiatura i wskaźnik: działają w oknie, którego używasz. Inne aplikacje nie widzą, co piszesz.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Ekran: aplikacje nie widzą, co pokazują inne okna.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Dysk systemowy: są na nim Baryon OS i Twoje pliki.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3746,6 +3851,16 @@
   "ins_c7_why": {
    "text": "Chip zabezpieczający jest za stary. Nie potrafi utworzyć rodzaju klucza, którego potrzebuje Baryon OS (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Być może inny system zmienił limity chipu: przywróć je w tamtym systemie. Jeśli były wpisywane błędne hasła, najpierw zostaw komputer włączony na kilka godzin.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Chip zabezpieczający (TPM) jest zablokowany po błędnych próbach albo niewystarczająco je ogranicza.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {

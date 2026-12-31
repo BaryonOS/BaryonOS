@@ -536,12 +536,12 @@ catalog! {
     session_controls: "Controls for this session.", "Bediening van de huidige sessie.";
     display_scope: "Light and high contrast apply to the desktop and supported apps.", "Licht en hoog contrast gelden voor het bureaublad en ondersteunde apps.";
     apps_scope: "These apps come with Baryon OS.", "Deze apps horen bij Baryon OS.";
-    profile_scope: "A profile opens only after its owner signs in.", "A profile opens only after its owner signs in.";
+    profile_scope: "A profile opens only after its owner signs in.", "Een profiel gaat pas open als de eigenaar zich aanmeldt.";
     storage_scope: "Open your documents in Files.", "Open je documenten in Bestanden.";
     temporary: "These choices are lost after restart.", "Deze keuzes gaan verloren na een herstart.";
     saved: "These choices are kept after restart.", "Deze keuzes blijven na een herstart bewaard.";
     none_saved: "No choices are saved yet.", "Er zijn nog geen keuzes bewaard.";
-    no_access: "This version cannot show yet which apps can use what.", "This version cannot show yet which apps can use what.";
+    no_access: "This version cannot show yet which apps can use what.", "Deze versie kan nog niet laten zien welke app wat kan gebruiken.";
     identity: "Baryon OS · Orbital v2 · Native Rust", "Baryon OS · Orbital v2 · Native Rust";
     no_settings: "These settings are unavailable.", "Deze instellingen zijn nu niet beschikbaar.";
     no_results: "No settings found.", "Geen instellingen gevonden.";
@@ -1019,23 +1019,23 @@ catalog! {
     updated_keep: "Signing in keeps the update.", "Als je je aanmeldt, blijft de update behouden.";
     system_damaged: "Baryon OS is damaged", "Baryon OS is beschadigd";
     system_damaged_why: "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.", "Dit is de herstelkopie. Je kunt je hier niet aanmelden. Deze start heeft je bestanden niet gewijzigd. Start opnieuw op om het nog eens te proberen. Deze versie kan zichzelf nog niet herstellen.";
-    reset_key_why: "With it you can choose a new password.", "With it you can choose a new password.";
-    reset_check: "Check the key", "Check the key";
-    reset_typo: "This key has a typing error. Compare it with your paper.", "This key has a typing error. Compare it with your paper.";
-    reset_wrong: "This key does not open an account on this computer.", "This key does not open an account on this computer.";
-    reset_password: "Your new password", "Your new password";
-    reset_store: "Set the new password", "Set the new password";
-    reset_done: "Your new password is set", "Your new password is set";
-    forgot_password: "Forgot your password?", "Forgot your password?";
-    forgot_why: "Use your recovery key in Recovery to set a new password. The device will restart. Without the key, only your current password opens this account.", "Use your recovery key in Recovery to set a new password. The device will restart. Without the key, only your current password opens this account.";
-    forgot_start: "Start Recovery", "Start Recovery";
-    forgot_asking: "Asking for Recovery. This can take a moment.", "Asking for Recovery. This can take a moment.";
-    forgot_asked: "Recovery was asked for", "Recovery was asked for";
-    forgot_asked_why: "The device restarts. If Recovery does not open, try again from the sign-in page.", "The device restarts. If Recovery does not open, try again from the sign-in page.";
-    forgot_failed: "Recovery could not be asked for. Restart the device and try again.", "Recovery could not be asked for. Restart the device and try again.";
-    reset_done_why: "Restart and sign in with your new password.", "Restart and sign in with your new password.";
-    reset_failed: "The new password was not set. Try again.", "The new password was not set. Try again.";
-    reset_unknown: "Not known which password counts. Restart and try the new one first.", "Not known which password counts. Restart and try the new one first.";
+    reset_key_why: "With it you can choose a new password.", "Hiermee kun je een nieuw wachtwoord kiezen.";
+    reset_check: "Check the key", "Sleutel controleren";
+    reset_typo: "This key has a typing error. Compare it with your paper.", "Deze sleutel bevat een typefout. Vergelijk hem met je papier.";
+    reset_wrong: "This key does not open an account on this computer.", "Deze sleutel opent geen account op deze computer.";
+    reset_password: "Your new password", "Je nieuwe wachtwoord";
+    reset_store: "Set the new password", "Nieuw wachtwoord instellen";
+    reset_done: "Your new password is set", "Je nieuwe wachtwoord is ingesteld";
+    forgot_password: "Forgot your password?", "Wachtwoord vergeten?";
+    forgot_why: "Use your recovery key in Recovery to set a new password. The device will restart. Without the key, only your current password opens this account.", "Stel met je herstelsleutel een nieuw wachtwoord in. Het apparaat start opnieuw op. Zonder de sleutel opent alleen je huidige wachtwoord dit account.";
+    forgot_start: "Start Recovery", "Herstel starten";
+    forgot_asking: "Asking for Recovery. This can take a moment.", "Herstel wordt aangevraagd. Dit kan even duren.";
+    forgot_asked: "Recovery was asked for", "Herstel is aangevraagd";
+    forgot_asked_why: "The device restarts. If Recovery does not open, try again from the sign-in page.", "Het apparaat start opnieuw op. Opent Herstel niet, probeer het dan nog eens vanaf de aanmeldpagina.";
+    forgot_failed: "Recovery could not be asked for. Restart the device and try again.", "Herstel kon niet worden aangevraagd. Start het apparaat opnieuw op en probeer het nog eens.";
+    reset_done_why: "Restart and sign in with your new password.", "Start opnieuw op en meld je aan met je nieuwe wachtwoord.";
+    reset_failed: "The new password was not set. Try again.", "Het nieuwe wachtwoord is niet ingesteld. Probeer het nog eens.";
+    reset_unknown: "Not known which password counts. Restart and try the new one first.", "Onduidelijk welk wachtwoord geldt. Herstart en probeer eerst het nieuwe.";
     fs_volume_newer: "A newer version of Baryon OS wrote this disk. Nothing changed.", "Een nieuwere versie van Baryon OS heeft op deze schijf geschreven. Er is niets gewijzigd.";
     fs_volume_newer_compact: "Newer version. Nothing changed.", "Nieuwere versie. Niets gewijzigd.";
     sign_in_newer: "A newer version of Baryon OS wrote the sign-in data. Nothing changed.", "Aanmeldgegevens van een nieuwere versie van Baryon OS. Niets gewijzigd.";
@@ -1047,8 +1047,8 @@ catalog! {
     devices_drive: "System drive: it holds Baryon OS and your files.", "Systeemschijf: hierop staan Baryon OS en je bestanden.";
     ins_c7_do: "Look in the settings of the computer (firmware) for another security chip, such as PTT or fTPM. If there is none, this computer cannot run Baryon OS.", "Zoek in de instellingen van de computer (firmware) naar een andere beveiligingschip, zoals PTT of fTPM. Is er geen andere, dan kan Baryon OS niet op deze computer werken.";
     ins_c7_why: "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).", "De beveiligingschip is te oud. Hij kan niet het soort sleutel maken dat Baryon OS nodig heeft (P-384).";
-    ins_c8_do: "Another system may have changed the limits of the chip: restore them there. If you tried wrong passwords, leave the computer on for some hours first.", "Another system may have changed the limits of the chip: restore them there. If you tried wrong passwords, leave the computer on for some hours first.";
-    ins_c8_why: "The security chip (TPM) is locked after wrong attempts, or it does not limit wrong attempts enough.", "The security chip (TPM) is locked after wrong attempts, or it does not limit wrong attempts enough.";
+    ins_c8_do: "Another system may have changed the limits of the chip: restore them there. If you tried wrong passwords, leave the computer on for some hours first.", "Misschien heeft een ander systeem de limieten van de chip veranderd: herstel ze daar. Heb je foute wachtwoorden geprobeerd, laat de computer dan eerst een paar uur aanstaan.";
+    ins_c8_why: "The security chip (TPM) is locked after wrong attempts, or it does not limit wrong attempts enough.", "De beveiligingschip (TPM) is geblokkeerd na foute pogingen, of hij beperkt foute pogingen niet genoeg.";
 }
 
 /// The words of the current language. Read them again for every frame.
