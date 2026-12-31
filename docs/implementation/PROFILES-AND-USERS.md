@@ -90,7 +90,7 @@ they differ, the chosen variant is stated below.
 | Administrator actions | A standard user or app asks for the administrator password in a trusted system window (dimmed background) | UAC, macOS administrator prompt, `sudo`/polkit |
 | Password | Mandatory at setup; no password hint | All three |
 | PIN | Optional, at least 4 digits, with increasing delay after failures. Without TPM binding the PIN only unlocks a locked session and never protects keys on disk; after a reboot the password is required, with that explanation on screen | Windows Hello PIN; "password required after restart" on macOS/phones |
-| Locking | Keys remain in memory while a locked session stays awake; sign-out, shutdown and guest sign-out wipe them. Before sleep (S3) keys, derived keys and session plaintext are erased, otherwise S3 refuses (ADR-KEYRING-LOCK-20261126, O2 and OQ1) | All three |
+| Locking | Every lock ends the key service and erases its keys, as sign-out, shutdown and guest sign-out do; unlocking starts it again ([SIGN-IN-CONTRACT](SIGN-IN-CONTRACT.md)). A lock does not erase or encrypt open documents: apps keep them in memory. Before sleep (S3) keys, derived keys and session plaintext are erased, otherwise S3 refuses (ADR-KEYRING-LOCK-20261126, O2 and OQ1) | All three |
 | Automatic locking | By default after 5 minutes of inactivity, configurable | All three |
 | Guest account | Available, off by default; can be turned on in Settings > Accounts. Guest data is held under an ephemeral key that exists only in memory | macOS, Linux |
 | Recovery | Show the recovery key at setup and have it stored; later a second own device. No vendor account, backdoor or escrow | BitLocker/FileVault recovery key |
