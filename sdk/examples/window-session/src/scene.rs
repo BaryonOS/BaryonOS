@@ -2968,10 +2968,14 @@ impl Scene {
         let operation = *operation;
         self.stop = None;
         // `prepare_session_stop` drops it when the user opened something meanwhile.
-        let previous = self.focused;
+        let (previous, blocked) = (self.focused, self.shell.blocks_apps());
         damage.mark(Rect::new(0, 0, self.width, self.height));
         let ready = self.prepare_session_stop(storage)?;
-        self.left(previous, owners, queues, clipboard)?;
+        if self.shell.blocks_apps() != blocked {
+            self.revoke_cover_input(damage, owners, queues, clipboard)?;
+        } else {
+            self.left(previous, owners, queues, clipboard)?;
+        }
         Ok(ready.then_some(operation))
     }
 
