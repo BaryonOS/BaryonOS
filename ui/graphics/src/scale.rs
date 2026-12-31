@@ -54,7 +54,12 @@ impl Scale {
         (self.quarters * 25 / self.display) as u16
     }
     pub fn font(self, size: Size, weight: Weight) -> Font {
-        Font::new(size, weight, self.display == 2).percent(self.percent())
+        self.font_at(size, weight, 100)
+    }
+    /// The same font for a text with its own size, in percent of the page around it.
+    pub fn font_at(self, size: Size, weight: Weight, percent: u16) -> Font {
+        let percent = u32::from(self.percent()) * u32::from(percent) / 100;
+        Font::new(size, weight, self.display == 2).percent(percent as u16)
     }
     /// How many logical pixels cover this many physical ones.
     pub const fn cover(self, physical: u32) -> u32 {

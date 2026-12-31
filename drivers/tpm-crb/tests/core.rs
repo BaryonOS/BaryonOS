@@ -16,7 +16,23 @@ enum Access {
     WriteBuffer(usize, usize),
     Quarantine,
 }
+/// The states of the profile (PTP 1.06, 6.5.3.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tpm {
+    Idle,
+    Ready,
+    Reception,
+    Execution,
+    Completion,
+}
 struct State {
+    tpm: Tpm,
+    /// Where the next access to the buffer has to start; the base is always allowed.
+    next: usize,
+    /// The number of COMMAND_READY requests that are still answered at once.
+    readies: usize,
+    /// The TPM gives or takes the locality between the two reads of it.
+    late_locality: bool,
     regs: [u32; 28],
     buffer: [u8; BUFFER_SIZE],
     trace: Vec<Access>,
@@ -34,6 +50,10 @@ struct State {
 impl State {
     fn new() -> Self {
         let mut s = Self {
+            tpm: Tpm::Idle,
+            next: 0,
+            readies: usize::MAX,
+            late_locality: false,
             regs: [0; 28],
             buffer: [0xa5; BUFFER_SIZE],
             trace: vec![],
@@ -63,6 +83,27 @@ impl State {
     fn get(&self, r: Register) -> u32 {
         self.regs[r as usize / 4]
     }
+    fn granted(&self) -> bool {
+        self.get(Register::LocalityStatus) & 1 != 0
+    }
+    /// What a read gives: `FFh` from a control register without the locality (table 48).
+    fn seen(&self, r: Register) -> u32 {
+        let always = matches!(
+            r,
+            Register::LocalityState
+                | Register::LocalityControl
+                | Register::LocalityStatus
+                | Register::InterfaceId
+        );
+        if always || self.granted() {
+            self.get(r)
+        } else {
+            u32::MAX
+        }
+    }
+    fn bypass(&self) -> bool {
+        self.get(Register::InterfaceId) & 0x200 != 0
+    }
     fn writes(&self, r: Register, value: u32) -> usize {
         self.trace
             .iter()
@@ -78,6 +119,8 @@ impl State {
     fn complete(&mut self, response: &[u8]) {
         self.buffer[..response.len()].copy_from_slice(response);
         self.set(Register::Start, 0);
+        self.tpm = Tpm::Completion;
+        self.next = 0;
     }
 }
 struct Model(Rc<RefCell<State>>);
@@ -85,7 +128,14 @@ impl Io for Model {
     fn read32(&mut self, r: Register) -> Result<u32, IoError> {
         let mut s = self.0.borrow_mut();
         s.trace.push(Access::Read(r));
-        Ok(s.get(r))
+        let value = s.seen(r);
+        if r == Register::LocalityState && s.late_locality {
+            s.late_locality = false;
+            let to = !s.granted();
+            s.set(Register::LocalityState, 0x80 | u32::from(to) << 1);
+            s.set(Register::LocalityStatus, to.into());
+        }
+        Ok(value)
     }
     fn write32(&mut self, r: Register, v: u32) -> Result<(), IoError> {
         assert!(
@@ -100,6 +150,9 @@ impl Io for Model {
         );
         let mut s = self.0.borrow_mut();
         s.trace.push(Access::Write(r, v));
+        if r != Register::LocalityControl && !s.granted() {
+            return Ok(());
+        }
         match (r, v) {
             (Register::LocalityControl, 1) if s.locality_ack => {
                 s.set(Register::LocalityState, 0x82);
@@ -109,8 +162,12 @@ impl Io for Model {
                 s.set(Register::LocalityState, 0x80);
                 s.set(Register::LocalityStatus, 0);
             }
+            (Register::ControlRequest, 1) if s.tpm == Tpm::Completion && !s.bypass() => {}
             (Register::ControlRequest, 1) => {
-                if s.ready_ack {
+                if s.ready_ack && s.readies > 0 {
+                    s.readies -= 1;
+                    s.tpm = Tpm::Ready;
+                    s.next = 0;
                     s.set(Register::ControlStatus, 0);
                     s.set(r, 0);
                 } else {
@@ -119,17 +176,23 @@ impl Io for Model {
             }
             (Register::ControlRequest, 2) => {
                 if s.idle_ack {
+                    s.tpm = Tpm::Idle;
                     s.set(Register::ControlStatus, 2);
                     s.set(r, 0);
                 } else {
                     s.set(r, 2);
                 }
             }
+            // The TPM ignores a start without a command: the bit stays 0, as after a command.
+            (Register::Start, 1) if s.tpm != Tpm::Reception => {}
             (Register::Start, 1) => {
+                s.tpm = Tpm::Execution;
                 s.set(r, 1);
                 if let Some(bytes) = s.auto_response.take() {
                     s.complete(&bytes);
                 } else if s.empty_completion {
+                    s.tpm = Tpm::Completion;
+                    s.next = 0;
                     s.set(r, 0);
                 }
                 if s.start_write_error {
@@ -139,6 +202,8 @@ impl Io for Model {
             (Register::Cancel, 1) => {
                 s.set(r, 1);
                 if s.cancel_ack {
+                    s.tpm = Tpm::Completion;
+                    s.next = 0;
                     s.set(Register::Start, 0);
                 }
             }
@@ -151,6 +216,12 @@ impl Io for Model {
         assert!(out.len() <= 128 && o + out.len() <= BUFFER_SIZE);
         let mut s = self.0.borrow_mut();
         s.trace.push(Access::ReadBuffer(o, out.len()));
+        assert!(o == 0 || o == s.next, "a read with a gap");
+        s.next = o + out.len();
+        if s.tpm != Tpm::Completion {
+            out.fill(0xff);
+            return Ok(());
+        }
         out.copy_from_slice(&s.buffer[o..o + out.len()]);
         if s.header_change {
             s.header_change = false;
@@ -162,6 +233,14 @@ impl Io for Model {
         assert!(b.len() <= 128 && o + b.len() <= BUFFER_SIZE);
         let mut s = self.0.borrow_mut();
         s.trace.push(Access::WriteBuffer(o, b.len()));
+        assert!(o == 0 || o == s.next, "a write with a gap");
+        s.next = o + b.len();
+        match s.tpm {
+            Tpm::Ready | Tpm::Reception => {}
+            Tpm::Completion if s.bypass() => {}
+            _ => return Ok(()),
+        }
+        s.tpm = Tpm::Reception;
         s.buffer[o..o + b.len()].copy_from_slice(b);
         Ok(())
     }
@@ -175,8 +254,7 @@ fn model() -> (Transport<Model>, Rc<RefCell<State>>) {
 }
 fn ready(t: &mut Transport<Model>) -> Ticket {
     let ticket = t.acquire(0, 100).unwrap();
-    assert!(!t.poll_ready(ticket, 1).unwrap());
-    assert!(t.poll_ready(ticket, 2).unwrap());
+    assert!(t.poll_ready(ticket, 1).unwrap());
     ticket
 }
 fn header(tag: u16, len: u32, rc: u32) -> Vec<u8> {
@@ -251,7 +329,6 @@ impl Io for FaultingModel {
 
 fn startup_lifecycle(t: &mut Transport<FaultingModel>) -> Result<(), Failure> {
     let acquire = t.acquire(0, 100)?;
-    assert!(!t.poll_ready(acquire, 1)?);
     assert!(t.poll_ready(acquire, 2)?);
     let mut command = [0; 128];
     let execute = t.execute(&startup(&mut command), 3, 20, 5)?;
@@ -621,7 +698,7 @@ fn completed_command_first_polled_at_deadline_is_discarded_as_unknown() {
 fn stale_success_is_poisoned_before_start_and_cannot_complete() {
     let (mut t, s) = model();
     ready(&mut t);
-    s.borrow_mut().complete(&empty());
+    s.borrow_mut().buffer[..10].copy_from_slice(&empty());
     s.borrow_mut().empty_completion = true;
     let mut b = [0; 128];
     let id = t.execute(&startup(&mut b), 3, 20, 5).unwrap();
@@ -644,14 +721,20 @@ fn unsupported_fifo_and_external_buffers_are_never_accessed() {
             1 => s.borrow_mut().set(Register::CommandAddressLow, 0x2000000),
             _ => s.borrow_mut().set(Register::ResponseSize, 4096),
         }
-        assert!(t.acquire(0, 100).is_err());
+        // The place of the buffer can only be read with the locality (table 48).
+        let fault = match t.acquire(0, 100) {
+            Ok(ticket) => t.poll_ready(ticket, 1).unwrap_err().fault,
+            Err(error) => error.fault,
+        };
+        let (expected, writes) = [(Fault::Unsupported, 0), (Fault::Buffer, 1)][bad.min(1)];
+        assert_eq!(fault, expected);
         assert!(t.is_quarantined());
-        assert!(!s.borrow().trace.iter().any(|a| matches!(
-            a,
-            Access::ReadBuffer(..)
-                | Access::WriteBuffer(..)
-                | Access::Write(Register::LocalityControl, _)
-        )));
+        let trace = &s.borrow().trace;
+        assert!(!trace
+            .iter()
+            .any(|a| matches!(a, Access::ReadBuffer(..) | Access::WriteBuffer(..))));
+        let written = trace.iter().filter(|a| matches!(a, Access::Write(..)));
+        assert_eq!(written.count(), writes);
     }
 }
 #[test]
@@ -909,7 +992,7 @@ fn a_wipe_covers_what_was_used_and_no_more() {
     let (mut t, s) = model();
     ready(&mut t);
     let mut b = [0; 128];
-    let mut whole = BUFFER_SIZE;
+    assert_eq!(written(&s), BUFFER_SIZE);
     // An answer that is shorter than its command, and one that is longer.
     let property = [&[0, 0, 0, 0, 6, 0, 0, 0, 1][..], &[0, 0, 1, 0, 0, 0, 0, 7]].concat();
     let long = header(codec::NO_SESSIONS, 10 + property.len() as u32, 0);
@@ -932,8 +1015,7 @@ fn a_wipe_covers_what_was_used_and_no_more() {
         s.borrow_mut().auto_response = Some(answer);
         written(&s);
         let id = t.execute(&command, now, 20, 5).unwrap();
-        assert_eq!(written(&s), whole + sent);
-        whole = 0;
+        assert_eq!(written(&s), sent);
         assert!(matches!(t.poll(id, now + 1), Ok(Poll::Complete(_))));
         assert_eq!(written(&s), used);
         assert!(s.borrow().buffer.iter().all(|x| *x == 0));
@@ -961,7 +1043,8 @@ fn quarantine_wipes_the_buffer_once_when_no_command_can_run() {
     let writes = s.borrow().buffer_writes();
     assert_eq!(t.poll(id, 4).unwrap_err().fault, Fault::Protocol);
     assert!(t.is_quarantined());
-    assert!(s.borrow().buffer.iter().all(|x| *x == 0));
+    // This TPM ignores the zeros, and discards the answer when it goes to Idle.
+    assert_eq!(s.borrow().tpm, Tpm::Idle);
     assert_eq!(
         s.borrow().buffer_writes(),
         writes + BUFFER_SIZE.div_ceil(128)
@@ -1264,4 +1347,207 @@ fn only_a_warning_that_asks_for_the_command_again_may_be_followed_by_it() {
     use nieuw_os_tpm_crb::codec::asks_again;
     let again: Vec<u32> = (0..0x1000).filter(|code| asks_again(*code)).collect();
     assert_eq!(again, [0x908, 0x90a, 0x922]);
+}
+
+/// Interface register of a TPM: active, supported and selected CRB, with the rest free.
+fn interface(version: u32, localities: bool, bypass: bool) -> u32 {
+    0x24001 | version << 4 | (localities as u32) << 8 | (bypass as u32) << 9
+}
+#[test]
+fn every_crb_of_the_profile_serves_and_goes_idle_between_two_commands() {
+    for id in [0x10, 0x11, 0x12, 0x13, 0x20, 0x21, 0x22, 0x23]
+        .map(|x: u32| interface(x >> 4, x & 1 != 0, x & 2 != 0))
+    {
+        for size in [MAX_RESPONSE, BUFFER_SIZE] {
+            let (mut t, s) = model();
+            s.borrow_mut().set(Register::InterfaceId, id);
+            s.borrow_mut().set(Register::CommandSize, size as u32);
+            s.borrow_mut().set(Register::ResponseSize, size as u32);
+            ready(&mut t);
+            // An answer that stayed would give the second command the first one's error.
+            for (now, rc) in [(3, 0x18b), (5, 0)] {
+                s.borrow_mut().auto_response = Some(header(codec::NO_SESSIONS, 10, rc));
+                s.borrow_mut().trace.clear();
+                let mut b = [0; 128];
+                let id = t.execute(&startup(&mut b), now, 20, 5).unwrap();
+                match t.poll(id, now + 1) {
+                    Ok(Poll::Complete(Response::Empty)) => assert_eq!(rc, 0),
+                    Err(error) => assert_eq!(error.fault, Fault::Tpm(rc)),
+                    other => panic!("{other:?}"),
+                }
+                assert_eq!(s.borrow().writes(Register::ControlRequest, 2), 1);
+                assert_eq!(s.borrow().tpm, Tpm::Ready);
+                assert!(s.borrow().buffer[..size].iter().all(|x| *x == 0));
+            }
+            let release = t.release(7, 30).unwrap();
+            while !t.poll_released(release, 8).unwrap() {}
+            assert!(t.detach().is_ok());
+        }
+    }
+}
+#[test]
+fn another_interface_or_a_buffer_of_another_size_is_refused() {
+    for id in [
+        interface(0, false, false),
+        interface(3, false, false),
+        interface(1, false, false) & !0x4000,
+        interface(1, false, false) & !0x20000,
+        interface(1, false, false) | 0x40000,
+        u32::MAX,
+    ] {
+        let (mut t, s) = model();
+        s.borrow_mut().set(Register::InterfaceId, id);
+        assert_eq!(t.acquire(0, 100).unwrap_err().fault, Fault::Unsupported);
+    }
+    for (command, response) in [
+        (MAX_RESPONSE - 1, MAX_RESPONSE - 1),
+        (BUFFER_SIZE + 1, BUFFER_SIZE + 1),
+        (MAX_RESPONSE, BUFFER_SIZE),
+    ] {
+        let (mut t, s) = model();
+        s.borrow_mut().set(Register::CommandSize, command as u32);
+        s.borrow_mut().set(Register::ResponseSize, response as u32);
+        let ticket = t.acquire(0, 100).unwrap();
+        assert_eq!(t.poll_ready(ticket, 1).unwrap_err().fault, Fault::Buffer);
+    }
+    // One that changes while it is in use is another device.
+    for (register, value) in [
+        (Register::InterfaceId, interface(2, false, false)),
+        (Register::CommandSize, MAX_RESPONSE as u32),
+    ] {
+        let (mut t, s) = model();
+        ready(&mut t);
+        s.borrow_mut().set(register, value);
+        s.borrow_mut().set(Register::ResponseSize, s_size(register));
+        let mut b = [0; 128];
+        assert!(t.execute(&startup(&mut b), 3, 20, 5).is_err());
+        assert!(t.is_quarantined());
+        assert_eq!(s.borrow().writes(Register::Start, 1), 0);
+    }
+}
+fn s_size(register: Register) -> u32 {
+    match register {
+        Register::CommandSize => MAX_RESPONSE as u32,
+        _ => BUFFER_SIZE as u32,
+    }
+}
+#[test]
+fn an_answer_waits_until_the_tpm_can_take_the_next_command() {
+    let run = |step: fn(&mut Transport<Model>, &Rc<RefCell<State>>, Ticket)| {
+        let (mut t, s) = model();
+        ready(&mut t);
+        s.borrow_mut().auto_response = Some(empty());
+        s.borrow_mut().idle_ack = false;
+        let mut b = [0; 128];
+        let id = t.execute(&startup(&mut b), 3, 20, 5).unwrap();
+        assert_eq!(t.poll(id, 4), Ok(Poll::Pending));
+        assert_eq!(t.phase(), Phase::Finishing);
+        assert!(t.execute(&startup(&mut b), 4, 20, 5).is_err());
+        step(&mut t, &s, id);
+    };
+    // It answers late, first for Idle and then for Ready.
+    run(|t, s, id| {
+        s.borrow_mut().ready_ack = false;
+        s.borrow_mut().set(Register::ControlRequest, 0);
+        s.borrow_mut().set(Register::ControlStatus, 2);
+        s.borrow_mut().tpm = Tpm::Idle;
+        assert_eq!(t.poll(id, 5), Ok(Poll::Pending));
+        s.borrow_mut().ready_ack = true;
+        s.borrow_mut().set(Register::ControlRequest, 0);
+        s.borrow_mut().set(Register::ControlStatus, 0);
+        s.borrow_mut().tpm = Tpm::Ready;
+        assert_eq!(t.poll(id, 6), Ok(Poll::Complete(Response::Empty)));
+        assert_eq!(t.take_late(), None);
+    });
+    // It never answers.
+    run(|t, _, id| {
+        assert_eq!(t.poll(id, 8), Ok(Poll::Pending));
+        let error = t.poll(id, 9).unwrap_err();
+        assert_eq!(
+            (error.fault, error.effect),
+            (Fault::Timeout, Effect::Unknown)
+        );
+        assert_eq!(t.take_late(), Some(0x144));
+        assert!(t.is_quarantined());
+    });
+    // The caller gives up: nothing is left to cancel in the TPM, and the answer is dropped.
+    run(|t, s, id| {
+        t.cancel(id, 5).unwrap();
+        assert_eq!(s.borrow().writes(Register::Cancel, 1), 0);
+        s.borrow_mut().idle_ack = true;
+        s.borrow_mut().set(Register::ControlRequest, 0);
+        s.borrow_mut().set(Register::ControlStatus, 2);
+        s.borrow_mut().tpm = Tpm::Idle;
+        assert_eq!(t.poll(id, 6).unwrap_err().fault, Fault::Cancelled);
+        assert_eq!(t.phase(), Phase::Ready);
+    });
+}
+
+#[test]
+fn a_locality_that_changes_between_two_reads_is_only_waited_for() {
+    let (mut t, s) = model();
+    s.borrow_mut().locality_ack = false;
+    let ticket = t.acquire(0, 100).unwrap();
+    s.borrow_mut().late_locality = true;
+    assert_eq!(t.poll_ready(ticket, 1), Ok(false));
+    assert_eq!(t.poll_ready(ticket, 2), Ok(true));
+    s.borrow_mut().release_ack = false;
+    let release = t.release(3, 30).unwrap();
+    assert_eq!(t.poll_released(release, 4), Ok(false));
+    s.borrow_mut().late_locality = true;
+    assert_eq!(t.poll_released(release, 5), Ok(false));
+    assert_eq!(t.poll_released(release, 6), Ok(true));
+    // Before any request there is nothing to wait for: another locality is at work.
+    let (mut t, s) = model();
+    s.borrow_mut().set(Register::LocalityState, 0x82);
+    assert_eq!(t.acquire(0, 100).unwrap_err().fault, Fault::Locality);
+    assert_eq!(s.borrow().writes(Register::LocalityControl, 1), 0);
+}
+#[test]
+fn an_old_response_of_an_earlier_owner_is_discarded_before_the_first_command() {
+    for bypass in [false, true] {
+        let (mut t, s) = model();
+        s.borrow_mut()
+            .set(Register::InterfaceId, interface(2, true, bypass));
+        s.borrow_mut().set(Register::ControlStatus, 0);
+        s.borrow_mut().complete(&empty());
+        ready(&mut t);
+        assert_eq!(s.borrow().tpm, Tpm::Ready);
+        s.borrow_mut().auto_response = Some(header(codec::NO_SESSIONS, 10, 0x18b));
+        let mut b = [0; 128];
+        let id = t.execute(&startup(&mut b), 3, 20, 5).unwrap();
+        assert_eq!(t.poll(id, 4).unwrap_err().fault, Fault::Tpm(0x18b));
+    }
+}
+#[test]
+fn ready_and_idle_need_the_cleared_request_and_the_status() {
+    // The last request, after the zeros, changes nothing but its own bit.
+    let (mut t, s) = model();
+    s.borrow_mut().readies = 1;
+    let ticket = t.acquire(0, 100).unwrap();
+    assert_eq!(t.poll_ready(ticket, 1), Ok(false));
+    assert_eq!(s.borrow().writes(Register::ControlRequest, 1), 2);
+    assert_eq!(t.poll_ready(ticket, 2), Ok(false));
+    s.borrow_mut().set(Register::ControlRequest, 0);
+    s.borrow_mut().tpm = Tpm::Ready;
+    assert_eq!(t.poll_ready(ticket, 3), Ok(true));
+    // A cleared request without Idle is no release yet.
+    s.borrow_mut().idle_ack = false;
+    let release = t.release(4, 30).unwrap();
+    s.borrow_mut().set(Register::ControlRequest, 0);
+    assert_eq!(t.poll_released(release, 5), Ok(false));
+    assert_eq!(s.borrow().writes(Register::LocalityControl, 2), 0);
+}
+#[test]
+fn a_locality_lost_after_the_answer_gives_no_answer() {
+    let (mut t, s) = model();
+    ready(&mut t);
+    s.borrow_mut().auto_response = Some(empty());
+    s.borrow_mut().idle_ack = false;
+    let mut b = [0; 128];
+    let id = t.execute(&startup(&mut b), 3, 20, 5).unwrap();
+    assert_eq!(t.poll(id, 4), Ok(Poll::Pending));
+    s.borrow_mut().set(Register::LocalityState, 0x80);
+    s.borrow_mut().set(Register::LocalityStatus, 0);
+    assert_eq!(t.poll(id, 5).unwrap_err().fault, Fault::Locality);
 }

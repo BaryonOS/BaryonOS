@@ -2,7 +2,7 @@
 use crate::{
     compare::{Kind, Line, Span, LINES},
     controller::{DocumentTool, Error as UiError, Focus, Screen, Status, View},
-    design as d, text, Rect, Scale, Viewport, TILE_HEIGHT, TILE_WIDTH,
+    design as d, text, Rect, Viewport, Zoom, TILE_HEIGHT, TILE_WIDTH,
 };
 use nieuw_os_document_session::volume::ListEntry;
 use nieuw_os_graphics::text::labels::{Key, Labels, UI};
@@ -146,7 +146,7 @@ pub struct Layout {
     height: u32,
     content_left: u32,
     detail_x: Option<u32>,
-    scale: Scale,
+    scale: Zoom,
 }
 #[derive(Clone, Copy)]
 pub(crate) struct FileAction {
@@ -429,7 +429,12 @@ impl Layout {
             layout.modal_save.width = layout.modal_discard.width;
         }
         let (width, height) = (layout.width, layout.height);
-        let compact = height < 360;
+        let compact = height
+            < if is_workspace(screen) {
+                d::COMPACT
+            } else {
+                360
+            };
         if width >= 700 {
             let grow = if layout.detail_x.is_some() {
                 layout.documents.height - files::TARGET
@@ -555,17 +560,17 @@ impl Layout {
         let width = (self.workspace_panel.width - 2 * d::PANEL_INSET - 3 * d::GAP) / 4;
         Rect {
             x: self.workspace_panel.x + d::PANEL_INSET + index as u32 * (width + d::GAP),
-            y: self.form_input.y + if self.height < 360 { 48 } else { 52 },
+            y: self.form_input.y + if self.height < d::COMPACT { 48 } else { 52 },
             width,
             height: d::ROW_HEIGHT,
         }
     }
     pub fn filter_slot(&self, index: usize) -> Rect {
-        if self.height < 360 && index == crate::workspace::PROTECTED_SLOT {
+        if self.height < d::COMPACT && index == crate::workspace::PROTECTED_SLOT {
             // Two rows of three are full. This screen has no confirm button.
             return self.form_confirm;
         }
-        let columns = if self.height < 360 { 3 } else { 2 };
+        let columns = if self.height < d::COMPACT { 3 } else { 2 };
         let width =
             (self.workspace_panel.width - 2 * d::PANEL_INSET - (columns - 1) * d::GAP) / columns;
         Rect {
@@ -573,17 +578,21 @@ impl Layout {
                 + d::PANEL_INSET
                 + (index as u32 % columns) * (width + d::GAP),
             y: self.workspace_panel.y
-                + if self.height < 360 { 52 } else { 84 }
+                + if self.height < d::COMPACT { 52 } else { 84 }
                 + (index as u32 / columns) * d::ROW_PITCH,
             width,
             height: d::ROW_HEIGHT,
         }
     }
-    /// Keep a full line visible even in the shortest split window.
+    /// Keep a full line visible even in the shortest split window. Text a little smaller,
+    /// at most a quarter, may show the first changed line without turning the page.
     #[inline(never)]
     fn comparison_line(&self) -> (u32, u16) {
         let room = self.preview.height.saturating_sub(8).max(d::LINE_HEIGHT);
-        let percent = u32::from(self.text_percent).min(room * 100 / d::LINE_HEIGHT);
+        let (wanted, whole) = (u32::from(self.text_percent), room * 100 / d::LINE_HEIGHT);
+        let percent = wanted
+            .min((whole / 4).max(wanted * 3 / 4).max(100))
+            .min(whole);
         (d::LINE_HEIGHT * percent / 100, percent as u16)
     }
     pub(crate) fn comparison_font(&self) -> Font {
@@ -608,7 +617,7 @@ impl Layout {
             x: self.workspace_panel.x
                 + d::PANEL_INSET
                 + (selector.saturating_sub(1) as u32) * (width + d::GAP),
-            y: self.workspace_panel.y + if self.height < 360 { 40 } else { 100 },
+            y: self.workspace_panel.y + if self.height < d::COMPACT { 40 } else { 100 },
             width,
             height: d::ROW_HEIGHT,
         }
@@ -621,7 +630,7 @@ impl Layout {
         let edge = |i: usize| width * i as u32 / count as u32;
         r.x += edge(at);
         r.width = edge(at + 1) - edge(at);
-        if self.height >= 360 && count > 1 {
+        if self.height >= d::COMPACT && count > 1 {
             r.height = self.preview.y - r.y;
         }
         r
@@ -653,7 +662,7 @@ impl Layout {
         Rect {
             x: self.workspace_panel.x + d::PANEL_INSET,
             y: self.workspace_panel.y
-                + if self.height < 360 { 40 } else { 100 }
+                + if self.height < d::COMPACT { 40 } else { 100 }
                 + row as u32 * d::ROW_PITCH,
             width: self.workspace_panel.width - 2 * d::PANEL_INSET,
             height: d::ROW_HEIGHT,
@@ -672,12 +681,12 @@ impl Layout {
     }
     #[inline(never)]
     fn body_at(&self, percent: u16) -> Font {
-        Font::new(Size::Body, Weight::Regular, self.scale == Scale::Percent200).percent(percent)
+        self.scale.font_at(Size::Body, Weight::Regular, percent)
     }
     pub fn text_metrics(&self) -> text::Proportional {
         text::Proportional::new(
             self.text_font(),
-            self.editor.width.saturating_sub(40) * self.scale.factor(),
+            self.editor.width.saturating_sub(40) * self.scale,
         )
     }
     pub fn text_left(&self) -> u32 {
@@ -795,10 +804,11 @@ impl Layout {
     pub fn editor_title(&self) -> Rect {
         let compact = self.height < 360;
         let size = if compact { Size::Body } else { Size::Title };
-        let line = Font::new(size, Weight::Semibold, self.scale == Scale::Percent200)
-            .percent(self.editor_percent())
+        let line = self
+            .scale
+            .font_at(size, Weight::Semibold, self.editor_percent())
             .height()
-            / self.scale.factor();
+            / self.scale;
         if compact && self.width >= 700 {
             // Between Tool and Save on the top row, clear of the Rename row.
             let x = self.tool.x + self.tool.width + 12;
@@ -936,13 +946,11 @@ impl Layout {
         if matches!(row.revision, 0 | u64::MAX) {
             return None;
         }
-        let label = Font::new(
-            Size::Small,
-            Weight::Regular,
-            self.scale == Scale::Percent200,
-        )
-        .measure(UI.fs_view_versions())
-        .div_ceil(self.scale.factor());
+        let label = self.scale.cover(
+            self.scale
+                .font(Size::Small, Weight::Regular)
+                .measure(UI.fs_view_versions()),
+        );
         let versions = Rect {
             x: self.detail_left(divider),
             y: self.object(1).y + files::DETAIL_PAD,
@@ -1067,14 +1075,14 @@ impl<'a> Frame<'a> {
         let viewport = self.view.viewport;
         let scale = viewport.scale();
         if is_workspace(self.view.screen) {
-            let font = Font::new(Size::Small, Weight::Regular, scale == Scale::Percent200);
+            let font = scale.font(Size::Small, Weight::Regular);
             let area = Rect {
                 x: 24,
                 y: viewport.logical_height() - 40,
                 width: viewport.logical_width() - 48,
-                height: font.height().div_ceil(scale.factor()),
+                height: scale.cover(font.height()),
             };
-            let fits = font.measure(full).div_ceil(scale.factor()) <= area.width;
+            let fits = scale.cover(font.measure(full)) <= area.width;
             return (if fits { full } else { compact }, area);
         }
         let width = viewport
@@ -1172,12 +1180,12 @@ impl<'a> Frame<'a> {
         {
             let width = frame.status_area().width;
             let scale = view.viewport.scale();
-            for &percent in &[200, 150, 125] {
+            for &percent in &[layout.text_percent, 150, 125] {
                 if percent > layout.text_percent {
                     continue;
                 }
                 let font = layout.body_at(percent);
-                if font.measure(frame.displayed_status_text()) <= width * scale.factor() {
+                if font.measure(frame.displayed_status_text()) <= width * scale {
                     frame.status_percent = percent;
                     break;
                 }
@@ -1245,15 +1253,14 @@ impl<'a> Frame<'a> {
     #[inline(never)]
     fn position_part(&mut self, name: &str, value: u64) -> bool {
         let scale = self.view.viewport.scale();
-        let font = Font::new(Size::Small, Weight::Regular, scale == Scale::Percent200);
+        let font = scale.font(Size::Small, Weight::Regular);
         let label = &mut self.position;
         let saved = label.len;
         if saved > 0 {
             label.text(" · ");
         }
         label.text(name).text(" ").number(value);
-        let fits = !label.full
-            && font.measure(label.as_str()) <= self.layout.editor.width * scale.factor();
+        let fits = !label.full && font.measure(label.as_str()) <= self.layout.editor.width * scale;
         if !fits {
             label.len = saved;
         }
@@ -1334,7 +1341,7 @@ impl<'a> Frame<'a> {
             cursor: self
                 .view
                 .cursor
-                .map(|(x, y)| (x / viewport.scale().factor(), y / viewport.scale().factor())),
+                .map(|(x, y)| (x / viewport.scale(), y / viewport.scale())),
         };
         paint.pixels.fill(p.background);
         #[cfg(not(target_os = "none"))]
@@ -1750,7 +1757,7 @@ impl<'a> Frame<'a> {
                 if let Some(contents) = self.view.contents {
                     let font = layout.text_font();
                     let selected = text::selection(self.view.anchor, self.view.caret);
-                    let scale = self.view.viewport.scale().factor();
+                    let scale = self.view.viewport.scale();
                     for (row, range) in self
                         .rows
                         .iter()
@@ -1776,7 +1783,7 @@ impl<'a> Frame<'a> {
                                     Rect {
                                         x,
                                         y,
-                                        width: right.saturating_sub(x).max(scale),
+                                        width: right.saturating_sub(x).max(1 * scale),
                                         height: layout.line_height() * scale,
                                     },
                                     p.accent_soft,
@@ -1973,7 +1980,7 @@ impl<'a> Frame<'a> {
                     .canvas()
                     .soft_shadow(
                         GraphicRect::new(r.x as i32, r.y as i32, r.width, r.height),
-                        8 * viewport.scale().factor(),
+                        8 * viewport.scale(),
                         theme::SHADOW,
                         52,
                     )
@@ -2470,6 +2477,9 @@ pub(crate) fn workspace_controls<'a>(
             );
             if !rename {
                 for (i, collection) in workspace.collections().iter().enumerate() {
+                    if !workspace.offers_collection(i) {
+                        continue;
+                    }
                     let name = readable(Some(collection.name()));
                     out.add(
                         &(SemanticId::CollectionSlot(i), Focus::CollectionSlot(i)),
@@ -3336,7 +3346,7 @@ struct Paint<'a> {
     high_contrast: bool,
     rect: Rect,
     pixels: &'a mut [u32],
-    scale: Scale,
+    scale: Zoom,
     cursor: Option<(u32, u32)>,
 }
 impl Paint<'_> {
@@ -3388,7 +3398,7 @@ impl Paint<'_> {
     ) {
         let (size, weight) = style;
         let font = self.font(size, weight);
-        let limit = width * self.scale.factor();
+        let limit = width * self.scale;
         if font.measure(value) <= limit {
             self.text_in(x, y, value, font, color);
             return;
@@ -3406,7 +3416,7 @@ impl Paint<'_> {
             end = next;
         }
         self.text_in(x, y, &value[..end], font, color);
-        let advance = font.measure(&value[..end]).div_ceil(self.scale.factor());
+        let advance = self.scale.cover(font.measure(&value[..end]));
         self.text_in(x + advance, y, "…", font, color);
     }
     fn field(&mut self, r: Rect, value: &str, placeholder: &str, focused: bool, selected: bool) {
@@ -3493,8 +3503,8 @@ impl Paint<'_> {
         let pitch = l.comparison_line().0;
         let font = l.comparison_font();
         let caption = self
-            .font(Size::Small, Weight::Semibold)
-            .percent(l.comparison_line().1);
+            .scale
+            .font_at(Size::Small, Weight::Semibold, l.comparison_line().1);
         let (stacked, _, width) = l.comparison();
         let width = if latest { l.preview.width - 24 } else { width };
         let columns = if latest {
@@ -3582,7 +3592,7 @@ impl Paint<'_> {
         font: Font,
         ink: u32,
     ) {
-        if font.measure(label) <= width * self.scale.factor() {
+        if font.measure(label) <= width * self.scale {
             self.text_in(x, y, label, font, ink);
         } else {
             // Do not lose a revision number just because its label grew.
@@ -3600,7 +3610,7 @@ impl Paint<'_> {
         font: Font,
     ) {
         let (x, y, width) = at;
-        let scale = self.scale.factor();
+        let scale = self.scale;
         if kind != Kind::Same && crate::compare::blank(&text[start..end]) {
             return self.small(x, y + 4, UI.compare_empty(), self.colors.palette.muted);
         }
@@ -3635,7 +3645,7 @@ impl Paint<'_> {
         let Some((heading, explanation)) = workspace_heading(view) else {
             return;
         };
-        let compact = view.viewport.logical_height() < 360;
+        let compact = view.viewport.logical_height() < d::COMPACT;
         let heading_width = if matches!(view.screen, Screen::History | Screen::Conflict) {
             l.list_previous.x - panel.x - 24
         } else if view.screen == Screen::Deleted {
@@ -3865,7 +3875,10 @@ impl Paint<'_> {
                 chosen = Some(i == workspace.selected_history());
             }
             Focus::CollectionSlot(i) => {
-                if workspace.collections()[i].name().is_empty() {
+                if workspace.collections()[i].name().is_empty()
+                    && self.measure(label, Size::Body, Weight::Semibold)
+                        > r.width.saturating_sub(16)
+                {
                     label = UI.new();
                 }
                 chosen = Some(i == workspace.selected_collection());
@@ -4006,7 +4019,7 @@ impl Paint<'_> {
             // Reuse only the clean draft already opened by the person. The
             // accessibility snapshot continues to contain metadata only.
             let line_y = layout.object(1).y + 2 * nav.height + 3 * files::DETAIL_PAD - grow / 4;
-            let scale = self.scale.factor();
+            let scale = self.scale;
             let line_height = d::LINE_HEIGHT + grow * 5 / 4;
             if self.rect.y < (line_y + 3 * line_height) * scale
                 && self.rect.y + self.rect.height > line_y * scale
@@ -4124,7 +4137,7 @@ impl Paint<'_> {
             ink: p.text,
             halo: p.surface,
         };
-        let scale = self.scale.factor() * cursor::SCALE_ONE;
+        let scale = 4 * self.scale * cursor::SCALE_ONE / 4;
         let hotspot = (x.min(i32::MAX as u32) as i32, y.min(i32::MAX as u32) as i32);
         self.canvas()
             .cursor(cursor::Role::Default, scale, hotspot, style);
@@ -4146,7 +4159,7 @@ impl Paint<'_> {
         let w = viewport.logical_width();
         let h = viewport.logical_height();
         let compact = h < 420 || w < 640;
-        let factor = self.scale.factor();
+        let factor = self.scale;
         if !high {
             theme::wallpaper(
                 &mut self.canvas(),
@@ -4844,7 +4857,7 @@ impl Paint<'_> {
     }
     fn rounded(&mut self, rect: Rect, color: u32, radius: u32) {
         let r = rect.physical(self.scale);
-        let f = self.scale.factor();
+        let f = self.scale;
         self.canvas().rounded_rect(
             GraphicRect::new(r.x as i32, r.y as i32, r.width, r.height),
             radius * f,
@@ -4865,7 +4878,7 @@ impl Paint<'_> {
     fn focus_outline(&mut self, r: Rect, outset: u32, width: u32, radius: u32) {
         let color = self.colors.palette.accent;
         let r = r.physical(self.scale);
-        let factor = self.scale.factor();
+        let factor = self.scale;
         // Keep the true origin. Canvas clips the stroke to the tile.
         let pad = outset * factor;
         self.canvas().stroke_rounded_rect(
@@ -4885,7 +4898,7 @@ impl Paint<'_> {
 #[cfg(not(target_os = "none"))]
 impl Paint<'_> {
     fn orb(&mut self, x: u32, y: u32, diameter: u32, color: u32) {
-        let f = self.scale.factor();
+        let f = self.scale;
         self.canvas().ellipse(
             GraphicRect::new((x * f) as i32, (y * f) as i32, diameter * f, diameter * f),
             color,
@@ -4949,7 +4962,7 @@ impl Paint<'_> {
     }
     fn glass(&mut self, rect: Rect, color: u32, alpha: u8, radius: u32) {
         let r = rect.physical(self.scale);
-        let f = self.scale.factor();
+        let f = self.scale;
         self.canvas().translucent_rounded_rect(
             GraphicRect::new(r.x as i32, r.y as i32, r.width, r.height),
             radius * f,
@@ -4959,11 +4972,11 @@ impl Paint<'_> {
     }
     fn stroke(&mut self, rect: Rect, color: u32, radius: u32) {
         let r = rect.physical(self.scale);
-        let f = self.scale.factor();
+        let f = self.scale;
         self.canvas().stroke_rounded_rect(
             GraphicRect::new(r.x as i32, r.y as i32, r.width, r.height),
             radius * f,
-            f,
+            1 * f,
             color,
         );
     }
@@ -5098,7 +5111,7 @@ impl Paint<'_> {
                 1,
             );
         }
-        let line = self.font(Size::Body, Weight::Semibold).height() / self.scale.factor();
+        let line = self.font(Size::Body, Weight::Semibold).height() / self.scale;
         self.elided(
             x,
             r.y + r.height.saturating_sub(line) / 2,
@@ -5139,7 +5152,7 @@ impl Paint<'_> {
     }
     fn key_face(&mut self, r: Rect, radius: u32, hovered: bool) {
         use nieuw_os_graphics::{blend, rounded_coverage};
-        let scale = self.scale.factor();
+        let scale = self.scale;
         let bounds = r.physical(self.scale);
         let key = GraphicRect::new(
             bounds.x as i32,
@@ -5163,7 +5176,7 @@ impl Paint<'_> {
             for x in bounds.x.max(tile.x)..(bounds.x + bounds.width).min(tile.x + tile.width) {
                 let t = 255 * (x - bounds.x + 19 * dy) / span;
                 let mut color = blend(key_base, key_light, t as u8);
-                if dy < scale {
+                if dy < 1 * scale {
                     color = blend(reflex, color, (reflex >> 24) as u8);
                 }
                 canvas.blend_pixel(
@@ -5175,7 +5188,7 @@ impl Paint<'_> {
             }
         }
         if hovered {
-            canvas.stroke_rounded_rect(key, radius * scale, scale, edge);
+            canvas.stroke_rounded_rect(key, radius * scale, 1 * scale, edge);
         }
     }
     fn back_button(&mut self, r: Rect, focused: bool) {
@@ -5274,19 +5287,17 @@ impl Paint<'_> {
         .expect("validated private tile")
     }
     fn font(&self, size: Size, weight: Weight) -> Font {
-        Font::new(size, weight, self.scale == Scale::Percent200).percent(self.percent)
+        self.scale.font_at(size, weight, self.percent)
     }
     fn measure(&self, label: &str, size: Size, weight: Weight) -> u32 {
-        self.font(size, weight)
-            .measure(label)
-            .div_ceil(self.scale.factor())
+        self.scale.cover(self.font(size, weight).measure(label))
     }
     fn ui_text(&mut self, x: u32, y: u32, label: &str, size: Size, weight: Weight, color: u32) {
         self.text_in(x, y, label, self.font(size, weight), color);
     }
     #[inline(never)]
     fn text_in(&mut self, x: u32, y: u32, label: &str, font: Font, color: u32) {
-        let f = self.scale.factor();
+        let f = self.scale;
         self.canvas()
             .text((x * f) as i32, (y * f) as i32, label, font, color);
     }
@@ -5322,7 +5333,7 @@ impl Paint<'_> {
     ) {
         let mut rest = label;
         while !rest.is_empty() {
-            if y * self.scale.factor() >= self.rect.y + self.rect.height {
+            if y * self.scale >= self.rect.y + self.rect.height {
                 return;
             }
             let (line, after) = split_line(rest, width, self.scale, font);
@@ -5418,10 +5429,10 @@ const SMALL_PITCH: u32 = 18;
 const SMALL: (Size, Weight) = (Size::Small, Weight::Regular);
 const BODY: (Size, Weight) = (Size::Body, Weight::Regular);
 /// Line count of `Paint::wrapped` for a body-text label.
-fn wrapped_lines(label: &str, width: u32, scale: Scale) -> u32 {
+fn wrapped_lines(label: &str, width: u32, scale: Zoom) -> u32 {
     lines_in(BODY, label, width, scale)
 }
-fn lines_in(font: (Size, Weight), label: &str, width: u32, scale: Scale) -> u32 {
+fn lines_in(font: (Size, Weight), label: &str, width: u32, scale: Zoom) -> u32 {
     let (mut rest, mut lines) = (label, 0);
     while !rest.is_empty() {
         rest = split_line(rest, width, scale, font).1;
@@ -5431,17 +5442,12 @@ fn lines_in(font: (Size, Weight), label: &str, width: u32, scale: Scale) -> u32 
 }
 /// The first visual line of non-empty text, and the text after it.
 #[inline(never)]
-fn split_line(text: &str, width: u32, scale: Scale, font: (Size, Weight)) -> (&str, &str) {
-    split_font(
-        text,
-        width,
-        scale,
-        Font::new(font.0, font.1, scale == Scale::Percent200),
-    )
+fn split_line(text: &str, width: u32, scale: Zoom, font: (Size, Weight)) -> (&str, &str) {
+    split_font(text, width, scale, scale.font(font.0, font.1))
 }
-fn split_font(text: &str, width: u32, scale: Scale, font: Font) -> (&str, &str) {
+fn split_font(text: &str, width: u32, scale: Zoom, font: Font) -> (&str, &str) {
     // Keep fractional advances across the line, as Font::measure does.
-    let limit = u64::from(width) * u64::from(scale.factor()) * 64;
+    let limit = u64::from(width) * u64::from(4 * scale) * 16;
     let mut advance = 0u64;
     let mut take = text.len();
     let mut space = None;
@@ -5475,9 +5481,9 @@ fn blend(front: u32, back: u32, alpha: u8) -> u32 {
 
 #[test]
 fn wrapping_matches_measured_prefixes_at_scalar_boundaries() {
-    for scale in [Scale::Percent100, Scale::Percent200] {
-        let font = Font::new(BODY.0, BODY.1, scale == Scale::Percent200);
-        let width = |s| font.measure(s).div_ceil(scale.factor());
+    for scale in [1, 2].map(crate::Zoom::from) {
+        let font = Font::new(BODY.0, BODY.1, scale.display() == 2);
+        let width = |s| font.measure(s).div_ceil(scale.display());
         for text in ["i界", "é🪐", "Aéλ€🪐", "Wiii…"] {
             for available in 0..=width(text) {
                 let end = text
@@ -5499,7 +5505,7 @@ fn wrapping_matches_measured_prefixes_at_scalar_boundaries() {
 
 #[test]
 fn clipped_focus_matches_an_interior_crop() {
-    for scale in [Scale::Percent100, Scale::Percent200] {
+    for scale in [1, 2].map(crate::Zoom::from) {
         let tile = |shift: u32| {
             let mut pixels = [0; crate::TILE_PIXELS];
             let mut paint = Paint {
@@ -5507,8 +5513,8 @@ fn clipped_focus_matches_an_interior_crop() {
                 colors: FileColors::new(false, false, false),
                 high_contrast: false,
                 rect: Rect {
-                    x: (shift + 24) * scale.factor(),
-                    y: (shift + 23) * scale.factor(),
+                    x: (shift + 24) * scale.display(),
+                    y: (shift + 23) * scale.display(),
                     width: 32,
                     height: 8,
                 },
@@ -5534,7 +5540,7 @@ fn clipped_focus_matches_an_interior_crop() {
 }
 #[cfg(test)]
 mod tests {
-    use super::{lines_in, Label, Layout, Scale, Screen, Viewport, SMALL, SMALL_PITCH};
+    use super::{lines_in, Label, Layout, Screen, Viewport, SMALL, SMALL_PITCH};
     extern crate std;
     use std::{format, string::String, vec::Vec};
 
@@ -5557,7 +5563,7 @@ mod tests {
         ] {
             let mut label = Label::new();
             label.usage(used * 1024, left * 1024, quota);
-            for scale in [Scale::Percent100, Scale::Percent200] {
+            for scale in [1, 2].map(crate::Zoom::from) {
                 assert_eq!(
                     super::wrapped_lines(label.as_str(), 320 - 2 * super::d::PAD, scale),
                     1,
@@ -5593,14 +5599,17 @@ mod tests {
             assert!(translated(&file, "conflict_compact").is_some());
             assert!(translated(&file, "conflict_help").is_some());
         }
-        for scale in [Scale::Percent100, Scale::Percent200] {
+        for scale in [1, 2].map(crate::Zoom::from) {
             // The smallest screen, and the smallest that shows the whole sentence.
-            for (height, key, top) in [(240, "conflict_compact", 2), (360, "conflict_help", 46)] {
-                let f = scale.factor();
+            for (height, key, top) in [
+                (240, "conflict_compact", 2),
+                (crate::design::COMPACT, "conflict_help", 46),
+            ] {
+                let f = scale.display();
                 let viewport = Viewport::new(320 * f, height * f, scale, 1).unwrap();
                 let l = Layout::for_screen(viewport, Screen::Conflict);
                 let panel = l.workspace_panel;
-                let width = if height < 360 {
+                let width = if height < crate::design::COMPACT {
                     l.list_previous.x - panel.x - 24
                 } else {
                     panel.width - 32
@@ -5609,7 +5618,7 @@ mod tests {
                 let long = [
                     "'Bestand gebruiken' wist je tekst",
                     "Η επιλογή «Από αρχείο» απορρίπτει οριστικά το μη αποθηκευμένο κείμενό σας.",
-                ][usize::from(height >= 360)];
+                ][usize::from(height >= crate::design::COMPACT)];
                 let texts = files
                     .iter()
                     .filter_map(|path| translated(&std::fs::read_to_string(path).unwrap(), key));

@@ -590,3 +590,49 @@ fn refused_image_tints_cannot_brighten_a_luminosity_mask() {
         }
     }
 }
+
+/// A 1×1 baseline JPEG of the image codec's fixtures.
+const JPEG: &[u8] = include_bytes!("../../image-codec/fixtures/edge-1x1-baseline.jpg");
+
+/// `/Im1` as a JPEG with this size in the PDF, over the left half; a black square in the right half.
+fn beside_a_square(width: u32, height: u32, jpeg: &[u8]) -> Pdf {
+    let image = format!(
+        "<< /Type /XObject /Subtype /Image /Width {width} /Height {height} \
+         /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode >>"
+    );
+    page(
+        "q 4 0 0 10 0 0 cm /Im1 Do Q 5 0 5 10 re f",
+        "/XObject << /Im1 5 0 R >>",
+        &[(&image, jpeg)],
+    )
+}
+
+/// The start of the frame header: marker, length, precision, height, width.
+fn frame() -> usize {
+    JPEG.windows(2).position(|w| w == [0xff, 0xc0]).unwrap()
+}
+
+#[test]
+fn a_jpeg_without_a_size_in_its_frame_header_is_refused() {
+    for (height, width) in [([0, 0], 16384_u16.to_be_bytes()), ([0, 1], [0, 0])] {
+        let mut jpeg = JPEG.to_vec();
+        jpeg[frame() + 5..][..2].copy_from_slice(&height);
+        jpeg[frame() + 7..][..2].copy_from_slice(&width);
+        let (alpha, refusals, largest) = render(&beside_a_square(16384, 1, &jpeg));
+        assert!(largest < MIB, "largest allocation {largest} bytes");
+        assert_eq!(refusals.undecoded, 1, "refusal not reported");
+        assert_eq!(alpha, 255, "the rest of the page is missing");
+    }
+}
+
+#[test]
+fn a_jpeg_without_its_end_marker_is_still_drawn() {
+    let (body, end) = JPEG.split_at(JPEG.len() - 2);
+    assert_eq!(end, [0xff, 0xd9]);
+    for jpeg in [JPEG, body] {
+        let image = "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 \
+                     /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode >>";
+        let (alpha, refusals, _) = render(&pdf("10 0 0 10 0 0", (image, jpeg), &[]));
+        assert_eq!((alpha, refusals.undecoded), (255, 0));
+    }
+}
