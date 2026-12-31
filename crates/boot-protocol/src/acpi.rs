@@ -393,13 +393,13 @@ impl Discovery {
         false
     }
 
-    /// The AMD unit that can contain this function of bus 0, on a computer without the Intel
-    /// table.
-    pub fn native_amd_unit(&self, device: u8, function: u8) -> Option<&Unit> {
+    /// The AMD unit that can contain the function with this ID (bus, device and function), on a
+    /// computer without the Intel table.
+    pub fn native_amd_unit(&self, id: u16) -> Option<&Unit> {
         if self.availability != Availability::MissingDmar || !self.ivrs_placed {
             return None;
         }
-        self.ivrs.as_ref()?.unit_for(device, function)
+        self.ivrs.as_ref()?.unit_for_id(id)
     }
 
     /// Compare the registers of the IOMMUs with the memory map. The table can name any
@@ -1225,10 +1225,10 @@ mod tests {
             fixture.tables[0].1 = table(b"XSDT", &entries);
             fixture.tables.push((0x4000, ivrs.clone()));
             let mut found = discover(&handoff, &mut fixture);
-            assert!(found.has_ivrs && found.native_amd_unit(5, 0).is_none());
+            assert!(found.has_ivrs && found.native_amd_unit(5 << 3).is_none());
             place(&mut found, &[(7, 0x1000, 1)]);
             assert_eq!(found.mcfg_count, 1);
-            let unit = found.native_amd_unit(5, 0).map(|unit| unit.register_base);
+            let unit = found.native_amd_unit(5 << 3).map(|unit| unit.register_base);
             assert_eq!(unit, amd.then_some(0xfed8_0000));
             assert!(found.intel_unit(5, 0).is_err());
             found.reset(Availability::MissingDmar);
@@ -1351,12 +1351,12 @@ mod tests {
         body[36] = 1;
         let mut found = Discovery::empty(Availability::MissingDmar);
         found.ivrs = Ivrs::parse(&table(b"IVRS", &body)).ok();
-        assert!(found.ivrs.is_some() && found.native_amd_unit(5, 0).is_none());
+        assert!(found.ivrs.is_some() && found.native_amd_unit(5 << 3).is_none());
         let mut named = |parts: &[_], pci: &[McfgRegion]| {
             found.mcfg[..pci.len()].copy_from_slice(pci);
             found.mcfg_count = pci.len() as u8;
             place(&mut found, parts);
-            found.native_amd_unit(5, 0).is_some()
+            found.native_amd_unit(5 << 3).is_some()
         };
         // Not in the map, reserved, device memory, and memory right next to it.
         let next = [(7, BASE - 0x1000, 1), (7, BASE + REGISTER_BYTES, 1)];

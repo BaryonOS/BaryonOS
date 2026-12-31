@@ -22,6 +22,7 @@ mod graphics;
 #[cfg(feature = "hw-inventory")]
 mod inventory_screen;
 mod memory;
+mod pci_root;
 #[cfg(feature = "product-boot-test")]
 mod random;
 #[cfg(feature = "product-boot-test")]
@@ -687,6 +688,15 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     // extension at offset 192, after the optional 64-byte graphics extension.
     unsafe {
         ((info_address + HANDOFF_OFFSET) as *mut AcpiHandoff).write(fw.acpi_handoff);
+    }
+    {
+        use boot_protocol::pci_root::{PCI_ROOT_OFFSET, PCI_ROOT_SIZE};
+        let root = pci_root::collect(&fw).to_bytes();
+        // SAFETY: The zeroed, retained BootInfo page has room for this 24-byte extension at
+        // offset 688, after the last other one (checked there).
+        unsafe {
+            ((info_address + PCI_ROOT_OFFSET) as *mut [u8; PCI_ROOT_SIZE]).write(root);
+        }
     }
     #[cfg(feature = "hw-inventory")]
     {

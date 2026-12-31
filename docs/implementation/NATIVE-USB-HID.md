@@ -10,11 +10,10 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
 
 - The kernel uses only the first controller that an IOMMU can contain. It has at most
   1 MiB of registers.
-- The controller is on PCI bus 0, or behind an Intel unit at the end of root ports and
+- The controller is on PCI bus 0, or at the end of root ports and
   switches of PCI Express, as the only device on its bus. Refused are an older bridge in
   between, a second function of the same device, and a switch that shows more than one
-  downstream port. So is every bridge on a computer with an
-  AMD IOMMU, or when the loader does not know the buses.
+  downstream port. So is every bridge when the loader does not know the buses.
 - With an NVMe disk that the kernel uses, USB works when both are on PCI bus 0 and
   behind the same unit, or when the disk is behind ports that check its requests and the
   controller is built into an Intel computer. Each has its own memory there. Otherwise USB
@@ -104,8 +103,8 @@ every USB line in the exact order, unchanged sources and the right IOMMU.
 | Case | What it shows |
 |---|---|
 | `reports` | Keys, a modifier, movement and a button, behind an Intel IOMMU |
-| `amd-reports` | The same behind an AMD IOMMU |
-| `neighbour` | Another device behind the same IOMMU cannot write to memory, and USB goes on |
+| `amd-reports`, `amd-port-reports` | The same behind an AMD IOMMU, on bus 0 and behind a root port |
+| `neighbour`, `amd-neighbour` | Another device behind the same IOMMU cannot write to memory, and USB goes on |
 | `fast-keyboard` | The same with a high-speed keyboard |
 | `replug` | Three times: a held key and a held button are released when the device leaves, and the new device works |
 | `hub` | A keyboard behind a hub, and the hub leaves while a key is held. The refusal of a sixth hub in one line is the host test `only_five_hubs_fit_in_one_line`, because QEMU cannot build that chain |
@@ -119,9 +118,8 @@ application, a held key is released on unplug, and a second keyboard works. With
 `tools/run_signed_desktop.py --case usb` starts the signed product on a machine with an
 IOMMU, a USB keyboard and no PS/2 controller; a key must change the screen.
 `tools/run_disk_layouts.py --case usb-switch` puts the controller behind a switch. The
-system starts from an installed disk there, and the keys save a note. Without such a disk,
-as in `run_signed_desktop.py`, the loader records no buses and a controller behind a bridge
-stays off.
+system starts from an installed disk there, and the keys save a note. The loader records the
+buses without such a disk too.
 
 Every installation test with an NVMe disk, on bus 0 or behind a root port, has an Intel
 IOMMU and a USB controller in the machine, also when it starts from the installed disk. On

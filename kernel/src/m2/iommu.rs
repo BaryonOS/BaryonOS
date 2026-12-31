@@ -207,15 +207,13 @@ pub(super) fn establish<'a>(
     if requester.segment() != 0 || (requester.bus() != 0) != root_bridge.is_some() {
         return Err(Error::Inventory);
     }
-    let (device, function) = (requester.device(), requester.function());
-    // At most one of the two exists. AMD is for bus 0 only.
-    let (intel, amd) = match root_bridge {
-        Some(bridge) => (discovery.intel_unit_behind(bridge).ok(), None),
-        None => (
-            discovery.intel_unit(device, function).ok(),
-            discovery.native_amd_unit(device, function),
-        ),
-    };
+    // At most one of the two exists.
+    let intel = match root_bridge {
+        Some(bridge) => discovery.intel_unit_behind(bridge),
+        None => discovery.intel_unit(requester.device(), requester.function()),
+    }
+    .ok();
+    let amd = discovery.native_amd_unit(number(requester));
     let (register_base, register_bytes, address_width) = match (&intel, &amd) {
         (Some(unit), None) => (
             unit.register_base,
@@ -285,6 +283,13 @@ pub(super) fn establish<'a>(
         return Err(Error::Unsupported);
     }
     if unit().is_none() {
+        // The kernel can write only the memory that it manages.
+        let device_table = super::pci_root()
+            .amd_table()
+            .filter(|table| table.end <= PAGE * FRAME_COUNT as u64);
+        if amd.is_some() && device_table.is_none() {
+            return Err(Error::Frame);
+        }
         // A failure from here on uses the unit up. Trying again after an uncertain hardware
         // operation is forbidden, and so is the reuse of its memory.
         if TAKEN.swap(true, Ordering::AcqRel) {
@@ -303,7 +308,17 @@ pub(super) fn establish<'a>(
             limit: LIMIT,
         };
         let hardware = match amd {
-            Some(unit) => Hardware::Amd(amd::Iommu::start(registers, unit, frames, cache_line)?),
+            Some(unit) => Hardware::Amd(amd::Iommu::start(
+                registers,
+                unit,
+                discovery
+                    .ivrs
+                    .iter()
+                    .flat_map(|table| table.interrupt_sources()),
+                device_table.map_or(0, |table| table.start),
+                frames,
+                cache_line,
+            )?),
             None => Hardware::Intel(Intel::start(
                 registers,
                 frames,
@@ -897,7 +912,7 @@ impl Registers {
 fn table_write(page: u64, index: usize, value: u64) {
     assert!(index < 512);
     paging::physical(page, |base| {
-        // SAFETY: A new, exclusively kernel-owned page is held permanently.
+        // SAFETY: The kernel holds this page permanently, for this table only.
         // The scratch callback exposes one aligned 4-KiB RW/NX mapping only;
         // index was bounded and this volatile scalar creates no aliases.
         unsafe { base.cast::<u64>().add(index).write_volatile(value) }

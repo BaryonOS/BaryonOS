@@ -72,7 +72,8 @@ def session_av_devices(rel):
 def xhci_bridges(case: str) -> tuple[list[str], str]:
     """The devices above the USB controller in a case of run_xhci.py, and its own place."""
     port = ["-device", "pcie-root-port,id=above,chassis=1,addr=0x5"]
-    if case in ("port", "amd-port"):
+    case = case.removeprefix("amd-")
+    if case == "port":
         return port, "bus=above"
     if case == "switch":
         return [*port, "-device", "x3130-upstream,id=up,bus=above",
@@ -223,13 +224,14 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
         raise ValueError("tcg_threads must be single or multi")
     if xhci_case is not None and (
             xhci_case not in ("no-dmar", "fault", "readonly", "amd-fault", "amd-readonly", "port", "switch",
-                              "old-bridge", "beside", "amd-port") or cpus != 1
+                              "old-bridge", "beside", "amd-port", "amd-switch", "amd-old-bridge") or cpus != 1
             or tcg_threads != "single" or memory_mib != 256
             or m5_case is not None or rtc_base is not None or tpm_socket is not None
             or acpi_tables or reboot_on_reset or usb_hid_case is not None):
         raise ValueError("xHCI DMA cases require the isolated single-CPU fixture")
     if usb_hid_case is not None and (
-            usb_hid_case not in ("reports", "amd-reports", "fast-keyboard", "replug", "hub",
+            usb_hid_case not in ("reports", "amd-reports", "amd-port-reports", "amd-neighbour",
+                                 "fast-keyboard", "replug", "hub",
                                  "refuse-tablet", "refuse-storage", "neighbour") or cpus != 1
             or tcg_threads != "single" or memory_mib != 256 or m5_case is not None
             or rtc_base is not None or tpm_socket is not None or acpi_tables
@@ -356,9 +358,10 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
             if usb_hid_case == "refuse-storage":
                 # Disposable, zeroed and private to this run; never a host disk.
                 (run_dir / "usb-storage.img").write_bytes(bytes(1 << 20))
+            above, place = xhci_bridges("port" if "-port-" in usb_hid_case else usb_hid_case)
             args += ["-device", "amd-iommu,dma-remap=on" if usb_hid_case.startswith("amd-")
                      else intel_iommu(),
-                     "-device", "qemu-xhci,id=xhci,bus=pcie.0,addr=0x5,p2=2,p3=0",
+                     *above, "-device", f"qemu-xhci,id=xhci,{place},p2=2,p3=0",
                      *devices(usb_hid_case, f"{run_rel}/usb-storage.img")]
         if seeded_volume is not None:
             args += ["-drive", f"if=none,id=volume,format=raw,cache=writeback,file={run_rel}/volume.img",
