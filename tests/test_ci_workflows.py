@@ -2703,21 +2703,22 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
                 needed = {*required.get(path, []), *(re.findall(r'feature = "([^"]+)"', gate[1]) if gate else [])}
                 if needed and not any(needed <= enabled(features) for owner, _, features in runs if owner == crate):
                     forgotten.append(path.relative_to(ROOT).as_posix())
-                if re.search(r"(?m)^\s*#\[ignore", text) and not any(
-                        owner == crate and re.search(r"--(?:include-)?ignored", line)
-                        and (f"--test {path.stem} " in line or "--test " not in line) for owner, line, _ in runs):
-                    forgotten.append(path.relative_to(ROOT).as_posix())
+                ignored = re.findall(r"(?m)^\s*#\[ignore[^\n]*\]\s*(?:#\[[^\n]*\]\s*)*fn (\w+)", text)
+                assert len(ignored) == len(re.findall(r"(?m)^\s*#\[ignore", text)), path
+                if not any(owner == crate and re.search(r"--(?:include-)?ignored", line)
+                           and (f"--test {path.stem} " in line or "--test " not in line) for owner, line, _ in runs):
+                    forgotten += [f"{path.relative_to(ROOT).as_posix()}::{name}" for name in ignored]
         return sorted(forgotten)
 
     # What no workflow runs, with the reason. Remove a line when its test gets a place.
     UNRUN_RUST_TESTS = {
-        "crates/capability-core/src/lib.rs": "ignored cost measurement",
-        "drivers/acpi-power/src/lib.rs": "needs firmware snapshots that are made by hand",
+        "crates/capability-core/src/lib.rs::host_microbenchmark_reference_and_optimized": "ignored cost measurement",
+        "drivers/acpi-power/src/lib.rs::validates_external_qemu_tables_and_rejects_mutations": "needs firmware snapshots that are made by hand",
         "kernel": "test = false; each file with tests is compiled into a host test by its path",
         "sdk/examples/materiaal/tests/elf.rs": "needs the program that verify.py builds",
-        "sdk/examples/window-session/tests/dock_launcher.rs": "ignored benchmark",
-        "sdk/settings-core/tests/zones.rs": "needs a release of the time zone database; see tools/gen_time_zones.py",
-        "ui/graphics/tests/blur.rs": "ignored benchmark",
+        "sdk/examples/window-session/tests/dock_launcher.rs::bench_frost_refresh_and_cached_dock_frame": "ignored benchmark",
+        "sdk/settings-core/tests/zones.rs::the_table_equals_an_independent_reader": "needs a release of the time zone database; see tools/gen_time_zones.py",
+        "ui/graphics/tests/blur.rs::bench": "ignored benchmark",
     }
 
     def test_every_rust_test_runs(self):
@@ -2740,7 +2741,7 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         # Each kind of omission is seen.
         for removed, expected in (("sdk/Cargo.toml", "sdk/settings-core"), ("text-scale", "ui/graphics/tests/text_size.rs"),
                                   ("test-policy-envelope-probe", "crates/update-core/tests/key_policy.rs"),
-                                  ("baryon-os-ahci --test qemu", "drivers/ahci/tests/qemu.rs")):
+                                  ("baryon-os-ahci --test qemu", "drivers/ahci/tests/qemu.rs::owned_reader_reads_and_quiesces")):
             with self.subTest(removed=removed):
                 self.assertIn(expected, self.forgotten_rust_tests(
                     [text.replace(removed, "removed") for text in scripts], listed))
