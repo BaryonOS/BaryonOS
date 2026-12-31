@@ -274,6 +274,35 @@ class Serial(unittest.TestCase):
             dict(os.environ), timeout=5)
         self.assertEqual((rc, out, timed_out, stats["output_overflow_killed"]), (None, b"early\n", True, False))
 
+    def test_only_a_guest_out_of_time_is_looked_at_and_while_it_runs(self):
+        look = mock.Mock(side_effect=lambda process: self.assertIsNone(process.poll()))
+        code = "import time; print('early', flush=True); time.sleep({})"
+        for seconds, timeout, called in ((60, 2, 1), (0, 60, 0)):
+            with self.subTest(seconds=seconds):
+                look.reset_mock()
+                rc, out, _err, timed_out, stats = gate.run_bounded(
+                    [sys.executable, "-c", code.format(seconds)], dict(os.environ), timeout=timeout, look=look)
+                self.assertEqual((rc, out, timed_out), (None if called else 0, b"early\n", bool(called)))
+                self.assertEqual(look.call_count, called)
+                self.assertEqual("guest_state" in stats, bool(called))
+
+    def test_the_state_of_the_guest_is_read_twice_and_a_silent_one_stays_a_timeout(self):
+        answers = {"info registers": "ESP=deadbee0 EIP=1\nHLT=1"}
+        qmp = mock.Mock()
+        qmp.command.side_effect = lambda _name, arguments: answers.get(arguments["command-line"], "seen")
+        process = mock.Mock(pid=os.getpid())
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(gate.time, "sleep"), \
+                mock.patch("run_graphics.Qmp", return_value=qmp) as connect:
+            state = gate.guest_state(Path(folder), process)
+            self.assertNotIn("error", state)
+            self.assertEqual([look["x /64xg 0xdeadbee0"] for look in state["looks"]], [["seen"]] * 2)
+            self.assertGreaterEqual(state["looks"][0]["qemu_cpu_ticks"], 0)
+            qmp.close.assert_called_once()
+            connect.side_effect = RuntimeError("no answer")
+            state = gate.guest_state(Path(folder), process)
+        self.assertEqual(state["error"], "RuntimeError: no answer")
+        self.assertEqual(list(state["looks"][0]), ["qemu_state", "qemu_cpu_ticks"])
+
     def test_deadline_and_overflow_together_report_both(self):
         """The overflow is seen only once the deadline has passed: timed_out stays true beside the kill."""
         fake = FakeProcess(stdout=[b"x" * (gate.MAX_OUTPUT + 10)])
@@ -385,6 +414,7 @@ class Command(unittest.TestCase):
         self.assertEqual(base[base.index("-machine") + 1], "pc-q35-8.2")
         self.assertIn("-icount", base)
         self.assertEqual(base[base.index("-icount") + 1], "shift=0,sleep=off")
+        self.assertEqual(base[base.index("-qmp") + 1], f"unix:{rel}/qmp.sock,server=on,wait=off")
         self.assertIn(f"wav,id=snd0,path={rel}/out.wav,out.frequency=48000,out.channels=2,out.format=s16", base)
         self.assertFalse(any("virtio-sound-pci" in item for item in base))
         normal = gate.qemu_arguments("normal", "qemu", rel, gate.MACHINE)
@@ -473,7 +503,7 @@ class FakeRun:
             (run / self.tamper).write_bytes(b"changed")
         return subprocess.CompletedProcess(args, 33, stdout=self.stdout, stderr=b"")
 
-    def bounded(self, args, env, *, timeout):
+    def bounded(self, args, env, *, timeout, look):
         """The scripted QEMU behind run_bounded: it keeps at most MAX_OUTPUT + 1 bytes per stream."""
         result = self.qemu(args)
         stats = dict(stdout_drained_bytes=len(result.stdout), stderr_drained_bytes=len(result.stderr),
