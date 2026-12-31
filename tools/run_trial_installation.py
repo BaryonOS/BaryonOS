@@ -49,7 +49,7 @@ def require_marks(serial: bytes) -> bytes:
     lines = serial.splitlines()
     if lines.count(MARK) != 1 + lines.count(b"BOOT:EBS_OK"):
         raise ValueError("the mark of a trial is missing or comes too often")
-    return serial.replace(MARK + b"\n", b"")
+    return serial.replace(MARK + b"\n", b"").removesuffix(MARK)
 
 
 def service_main(args, *more: str) -> int:
@@ -128,7 +128,7 @@ class Computer:
             shutil.copyfile(source / file, self.directory / file)
         self.disk = self.directory / "target.img"
         service.clone_disk(source / "target.img", self.disk)
-        self.tpm, self.extra = run_tpm.fresh_state(), ()
+        self.tpm, self.extra, self.built_in_keyboard = run_tpm.fresh_state(), (), True
         if not new_tpm:
             self.use_tpm(tpm)
 
@@ -165,10 +165,11 @@ class Computer:
         devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img", *devices,
                    *self.extra, *service.tpm_args(self.tpm / "ctrl.sock", self.directory)]
         return layouts.started(self.directory, self.starts, (), self.trial.qemu, self.trial.args.timeout,
-                               devices=devices, base_env=self.trial.env, **more)
+                               devices=devices, base_env=self.trial.env, ps2=self.built_in_keyboard, **more)
 
-    def from_medium(self, *done: bytes, keys=(), early=()) -> bytes:
-        """Start the installation medium and choose Install. `early` are keys from before the page of the trial."""
+    def from_medium(self, *done: bytes, keys=(), early=(), after=()) -> bytes:
+        """Start the installation medium and choose Install. `early` are keys from before the page of the trial,
+        `after` from after the end, with a picture `start-N.ppm` before them."""
         devices = [*service.target_device("nvme", True), "-drive",
                    f"if=none,id=medium,format=raw,snapshot=on,file={self.trial.medium}",
                    *medium.medium_device("usb", "0x9", "NOS-MEDIUM")]
@@ -184,6 +185,13 @@ class Computer:
                 machine.pause(1)
                 machine.control.command("screendump", {"filename": f"page-{self.starts}.ppm"})
                 for key in keys:
+                    machine.keys(key)
+                    machine.pause(1)
+            if after:
+                machine.until(lambda: any(line in machine.lines() for line in done))
+                machine.pause(5)
+                machine.control.command("screendump", {"filename": f"start-{self.starts}.ppm"})
+                for key in after:
                     machine.keys(key)
                     machine.pause(1)
             return self.ended(machine, done)
@@ -231,7 +239,8 @@ class Computer:
         """A copy of `source`, or an empty disk, in the place of the installed one."""
         self.disk.rename(self.directory / "earlier.img")
         if source is not None:
-            return service.clone_disk(source, self.disk)
+            service.clone_disk(source, self.disk)
+            return
         with self.disk.open("xb") as file:
             file.truncate(service.SIZE)
 
@@ -398,6 +407,26 @@ def case_two_disks(trial: Trial) -> None:
     trial.check("the reason stands on the screen, in white on black", set(page) == {0, 255})
     trial.check("and does not restart", b"SESSION:RESTART" not in raw.splitlines())
     trial.check("both disks are unchanged", medium.digest(computer.disk) == empty and medium.digest(disk) == content)
+
+
+def case_usb_keyboard(trial: Trial) -> None:
+    """USB is off, so an installer with only a USB keyboard says so and waits. The same keys work on a built-in one."""
+    for built_in in (True, False):
+        computer = ended_trial(trial, "keyboard-built-in" if built_in else "keyboard-usb")
+        computer.replace_disk(None)
+        computer.built_in_keyboard, empty = built_in, medium.digest(computer.disk)
+        # The firmware still reads this keyboard: it chooses Install.
+        computer.extra = () if built_in else ("-device", "usb-kbd,bus=usb.0")
+        raw = computer.from_medium(b"INSTALLER:START", after=("tab", "ret", "tab", "ret"))
+        before, after = ((computer.directory / f"{name}-{computer.starts}.ppm").read_bytes()
+                         for name in ("start", "end"))
+        if built_in:
+            trial.check("keys of a built-in keyboard change the page of the installer", before != after)
+        else:
+            trial.check("keys of a USB keyboard change nothing on the page", before == after != plan)
+            trial.check("and USB is off", b"USB:SUPPORT:U10" in raw.splitlines())
+            trial.check("and the disk is unchanged", medium.digest(computer.disk) == empty)
+        plan = before
 
 
 def case_power_cuts(trial: Trial) -> None:
