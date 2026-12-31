@@ -65,7 +65,7 @@ The installer shows the whole licence before it shows a disk, and the person acc
 | 64–511 | zero |
 
 1. **It names a text, not a person.** The record has no date, name, account or number of the computer. The version and the hash come from the same constant as the text on the screen, and the installer has no way to the write right that does not pass Accept.
-2. **Before the table.** The installer clears an older record together with the older copy, writes the new one, flushes it, and compares it with the disk before it writes the table. A disk with a table therefore has the record of the text that was accepted for that installation, also after a power cut.
+2. **Before the table.** The installer clears an older record together with the older copy, writes the new one, flushes it, and compares it with the disk before it writes the table. The new table therefore never stands without the new record, also after a power cut. During a repeated installation the older record is gone before the older table is.
 3. **A repeated installation.** A disk that this installer completed and that never started may hold any version and hash behind the right mark, or no record when an older installer made it. Another mark, or anything else in the space before the firmware volume, makes the disk not empty, and it is refused.
 4. **No start reads it.** The loader and the kernel do not look at the sector, and the system does not refuse to start without it. It is no proof of who accepted, and whoever can write to the disk can change it.
 
