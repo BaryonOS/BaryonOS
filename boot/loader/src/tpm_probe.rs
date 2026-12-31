@@ -621,13 +621,8 @@ impl Tpm {
     /// Another system may have set an owner password; the trial removes only with the empty one.
     #[cfg(feature = "trial-installation")]
     pub(super) fn owner_password(&self) -> Result<bool, Fail> {
-        let request = Request::Properties { first: TPM_PT_PERMANENT, count: 1 };
-        match self.command(request)? {
-            Response::Properties { count: 1, values, .. } if values[0].property == TPM_PT_PERMANENT => {
-                Ok(values[0].value & 1 != 0) // ownerAuthSet
-            }
-            _ => Err((b"PERMANENT", 0)),
-        }
+        const OWNER_AUTH_SET: u32 = 1;
+        Ok(self.property(TPM_PT_PERMANENT)? & OWNER_AUTH_SET != 0)
     }
 
     /// The four update indices, the eight account counters, and whether any other index of this

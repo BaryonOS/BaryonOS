@@ -260,6 +260,11 @@ fn release(medium: &Medium, proof: &Manifest) -> Option<u64> {
 
 fn preview(fw: &Firmware, storage: OtherStorage) -> Option<bool> {
     let label = storage.label();
+    if let Some(name) = label {
+        serial::write(b"BOOT:STORAGE:");
+        serial::write(name);
+        serial::write(b"\n");
+    }
     choose(
         fw,
         &[
@@ -282,14 +287,7 @@ fn preview(fw: &Firmware, storage: OtherStorage) -> Option<bool> {
         ],
         0x12,
         0,
-        || {
-            if let Some(name) = label {
-                serial::write(b"BOOT:STORAGE:");
-                serial::write(name);
-                serial::write(b"\n");
-            }
-            serial::write(b"BOOT:INSTALLER_PREVIEW:READY\n");
-        },
+        || serial::write(b"BOOT:INSTALLER_PREVIEW:READY\n"),
     )
 }
 
