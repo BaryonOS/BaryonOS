@@ -394,6 +394,8 @@ class Desktop:
         serial = self.serial()
         if net.FAILURE.search(serial):
             raise ValueError("the serial log reports a failure")
+        if re.findall(rb"^LANGUAGE:FIRMWARE:0*(\d+)\r?$", serial, re.M) != [b"%d" % int.from_bytes(b"en", "little")]:
+            raise ValueError("the desktop did not get the language of the firmware")
         self.outcome = projects.outcome(serial)
         if self.outcome["admin_held"] != [0]:
             raise ValueError(f"init kept its key management links: {self.outcome['admin_held']}")
