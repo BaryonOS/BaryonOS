@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "7d558c6418e5d044f927899ef61f27e15f259e9a",
+  "branch": "claude/project-thread-ag8g81",
+  "task": "The screen says why an NVMe disk did not start (#1755)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A disk that cannot be used ends the start with one of nine fixed codes and a sentence on the screen. Tried in QEMU with a disk that stops answering and with two NVMe disks at an installation; the other seven codes are built, not provoked. Physical disks stay refused."
+}
