@@ -189,7 +189,11 @@ pub fn held() -> bool {
 }
 
 /// Where a disk with this path is. The first step is on bus 0.
-#[cfg(any(feature = "native-window-session-net", feature = "usb-input"))]
+#[cfg(any(
+    feature = "native-window-session-net",
+    feature = "native-nvme-look",
+    feature = "usb-input"
+))]
 pub fn place(steps: &[u8]) -> Option<iommu::Place> {
     Some(iommu::Place {
         root: [steps.first()? >> 3, steps[0] & 7],
@@ -202,6 +206,7 @@ pub fn place(steps: &[u8]) -> Option<iommu::Place> {
 /// the disk. Then stops the DMA of the disk and lets the ports above it check the numbers in requests, before
 /// USB or the disk gets its first entry. Without a clear answer they count as not checking. The
 /// other ports of bus 0 are closed: see `pci_core::others`.
+#[cfg(not(feature = "native-nvme-look"))]
 pub fn check_ports(
     discovery: &Discovery,
     disk: &iommu::Place,
@@ -229,7 +234,7 @@ pub fn check_ports(
 
 /// The target of an installation, before it has a partition table. A reset closes it for the rest
 /// of the start.
-#[cfg(feature = "native-window-session-net")]
+#[cfg(any(feature = "native-window-session-net", feature = "native-nvme-look"))]
 pub fn target(last_bus: u8, path: &PciPath) -> Result<Found, Refused> {
     let route = Route::new(&mut config(), last_bus, path, CLASS).map_err(|_| Refused::Route)?;
     Ok(Found { route, drive: None })
@@ -339,11 +344,15 @@ fn memory_for(
         serial::hex(b"IOMMU:DISK:REFUSED:", error as u64);
         Refused::Isolation
     };
-    #[cfg(all(feature = "framebuffer", feature = "native-xhci-probe"))]
+    #[cfg(all(
+        any(feature = "framebuffer", feature = "firmware-screen"),
+        feature = "native-xhci-probe"
+    ))]
     if super::xhci::stops_picture(
         discovery,
         address,
         bridge.map(|bridge| [bridge.device, bridge.function]),
+        super::xhci::released(),
     )
     .map_err(refused)?
     {
@@ -460,6 +469,9 @@ impl Host for Port {
                 return false;
             }
         }
+        if cfg!(feature = "test-look-no-answer") {
+            return true;
+        }
         self.route.set_bus_mastering(pci, true).is_ok()
     }
     fn contained(&mut self) -> bool {
@@ -483,7 +495,10 @@ impl Host for Port {
             }
             #[cfg(feature = "native-window-session-net")]
             None => namespace == 1 && disk.sector_bytes == 512 && !disk.write_protected,
-            #[cfg(not(feature = "native-window-session-net"))]
+            // It is only asked what it is.
+            #[cfg(feature = "native-nvme-look")]
+            None => true,
+            #[cfg(not(any(feature = "native-window-session-net", feature = "native-nvme-look")))]
             None => false,
         }
     }

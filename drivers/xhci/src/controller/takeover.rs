@@ -128,8 +128,8 @@ impl Takeover {
         })
     }
 
-    /// Whether the firmware shows that it has a part in the controller again. Without the ownership
-    /// register it cannot show that.
+    /// Whether the firmware may have a part in the controller again: every answer but a clean hand-over.
+    /// Without the ownership register nothing can show that.
     pub fn back_at_firmware<A: Access>(&self, access: &A) -> bool {
         self.legacy.is_some() && !self.given_away(access)
     }

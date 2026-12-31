@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "El chip de seguridad es demasiado antiguo. No puede crear el tipo de clave que necesita Baryon OS (P-384).",
-   "source": "cd9faad3",
+   "text": "El chip de seguridad no crea ningún tipo de clave que Baryon OS pueda usar (P-384 o RSA-2048), o sus respuestas no concuerdan.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "El chip de seguridad (TPM) está bloqueado tras intentos fallidos o no limita lo suficiente los intentos fallidos.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Instala el firmware más reciente del chip de seguridad (TPM) del fabricante de este ordenador, con el sistema que tiene ahora. Después arranca de nuevo el ordenador desde este disco.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "El chip de seguridad (TPM) crea claves que se pueden romper. Es un fallo conocido que un firmware más reciente corrige (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "El chip de seguridad es más antiguo. Elige una contraseña larga.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {

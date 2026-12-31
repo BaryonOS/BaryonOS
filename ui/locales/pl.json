@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Chip zabezpieczający jest za stary. Nie potrafi utworzyć rodzaju klucza, którego potrzebuje Baryon OS (P-384).",
-   "source": "cd9faad3",
+   "text": "Chip zabezpieczający nie tworzy żadnego rodzaju klucza, którego Baryon OS może użyć (P-384 lub RSA-2048), albo jego odpowiedzi nie są zgodne.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Chip zabezpieczający (TPM) jest zablokowany po błędnych próbach albo niewystarczająco je ogranicza.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Zainstaluj najnowsze oprogramowanie układowe chipu zabezpieczającego (TPM) od producenta tego komputera, używając systemu, który jest na nim teraz. Potem uruchom komputer ponownie z tego dysku.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Chip zabezpieczający (TPM) tworzy klucze, które można złamać. To znany błąd, który naprawia nowsze oprogramowanie układowe (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Ten komputer ma starszy chip zabezpieczający. Wybierz długie hasło.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {

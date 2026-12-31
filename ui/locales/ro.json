@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Cipul de securitate este prea vechi. Nu poate crea tipul de cheie de care are nevoie Baryon OS (P-384).",
-   "source": "cd9faad3",
+   "text": "Cipul de securitate nu creează niciun tip de cheie pe care Baryon OS să o poată folosi (P-384 sau RSA-2048) sau răspunsurile lui nu concordă.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Cipul de securitate (TPM) este blocat după încercări greșite sau nu limitează suficient încercările greșite.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Instalați cel mai nou firmware pentru cipul de securitate (TPM) de la producătorul acestui calculator, cu sistemul care se află acum pe el. Apoi porniți din nou calculatorul de pe acest disc.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Cipul de securitate (TPM) creează chei care pot fi sparte. Este un defect cunoscut, pe care un firmware mai nou îl repară (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Cipul de securitate este mai vechi. Alegeți o parolă lungă.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {

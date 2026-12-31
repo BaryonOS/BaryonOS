@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Bezpečnostný čip je príliš starý. Nevie vytvoriť druh kľúča, ktorý Baryon OS potrebuje (P-384).",
-   "source": "cd9faad3",
+   "text": "Bezpečnostný čip nevytvára žiadny druh kľúča, ktorý Baryon OS môže použiť (P-384 alebo RSA-2048), alebo si jeho odpovede odporujú.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Bezpečnostný čip (TPM) je po chybných pokusoch zablokovaný alebo chybné pokusy dostatočne neobmedzuje.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Nainštalujte najnovší firmvér bezpečnostného čipu (TPM) od výrobcu tohto počítača, a to v systéme, ktorý na ňom teraz je. Potom počítač znova spustite z tohto disku.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Bezpečnostný čip (TPM) vytvára kľúče, ktoré sa dajú prelomiť. Je to známa chyba, ktorú novší firmvér opravuje (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Tento počítač má starší bezpečnostný čip. Zvoľte dlhé heslo.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {

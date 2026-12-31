@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Saugos lustas per senas. Jis negali sukurti tokio rakto, kokio reikia „Baryon OS“ (P-384).",
-   "source": "cd9faad3",
+   "text": "Saugos lustas nesukuria jokio rakto, kurį „Baryon OS“ galėtų naudoti (P-384 arba RSA-2048), arba jo atsakymai nesutampa.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Saugos lustas (TPM) po klaidingų bandymų užrakintas arba nepakankamai riboja klaidingus bandymus.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Įdiekite naujausią saugos lusto (TPM) programinę aparatinę įrangą iš šio kompiuterio gamintojo, naudodami dabar jame esančią sistemą. Tada vėl paleiskite kompiuterį iš šio disko.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Saugos lustas (TPM) kuria raktus, kuriuos galima nulaužti. Tai žinoma klaida, kurią ištaiso naujesnė programinė aparatinė įranga (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Saugos lustas yra senesnis. Pasirinkite ilgą slaptažodį.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {

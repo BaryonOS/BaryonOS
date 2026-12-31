@@ -38,7 +38,7 @@ const STEPS: usize = 4;
 
 /// Why there is no USB. The number is on the serial line. A number never changes its meaning.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Error {
+pub(super) enum Error {
     /// There is no controller.
     None = 1,
     Pci,
@@ -209,7 +209,7 @@ fn no_memory(address: PciAddress) -> Result<(), Error> {
 }
 
 /// The same for every controller but this one.
-fn controllers_off(except: Option<PciAddress>) -> Result<(), Error> {
+pub(super) fn controllers_off(except: Option<PciAddress>) -> Result<(), Error> {
     let mut off = Ok(());
     pci_core::inventory(&mut Pci, |found| {
         if nieuw_os_xhci::is_controller(&found) && Some(found.address) != except {
@@ -268,7 +268,7 @@ fn containment(
         if disk.is_some_and(|disk| disk.bridged || bridge.is_some()) {
             return Err(Error::Disk);
         }
-        #[cfg(feature = "framebuffer")]
+        #[cfg(any(feature = "framebuffer", feature = "firmware-screen"))]
         if picture_needs(discovery, None)? {
             return Err(Error::Picture);
         }
@@ -284,7 +284,7 @@ fn containment(
             return Err(Error::Disk);
         }
     }
-    #[cfg(feature = "framebuffer")]
+    #[cfg(any(feature = "framebuffer", feature = "firmware-screen"))]
     if picture_needs(discovery, Some(unit))? {
         return Err(Error::Picture);
     }
@@ -346,19 +346,23 @@ impl PciConfigAccess for Emulated {
 }
 
 /// Whether the unit of the disk would stop the picture. Doubt is a yes.
-#[cfg(all(feature = "framebuffer", feature = "nvme-disk"))]
+#[cfg(all(
+    any(feature = "framebuffer", feature = "firmware-screen"),
+    feature = "nvme-disk"
+))]
 pub(super) fn stops_picture(
     discovery: &Discovery,
     disk: PciAddress,
     bridge: Option<[u8; 2]>,
+    released: Option<[u8; 2]>,
 ) -> Result<bool, iommu::Error> {
     let id = u16::from(disk.bus) << 8 | u16::from(disk.device << 3 | disk.function);
     let unit = if discovery.native_amd_unit(id).is_some() {
         None
     } else {
         let unit = match bridge {
-            Some(bridge) => discovery.intel_unit_behind(bridge, released()),
-            None => discovery.intel_unit(disk.device, disk.function, released()),
+            Some(bridge) => discovery.intel_unit_behind(bridge, released),
+            None => discovery.intel_unit(disk.device, disk.function, released),
         };
         Some(unit.map_err(|_| iommu::Error::Inventory)?)
     };
@@ -368,13 +372,16 @@ pub(super) fn stops_picture(
 /// Whether the picture can come from memory through this unit, which then stops it. A card
 /// that has the picture in its own memory does not read it through the unit. `None`: every
 /// device is behind it.
-#[cfg(feature = "framebuffer")]
+#[cfg(any(feature = "framebuffer", feature = "firmware-screen"))]
 fn picture_needs(
     discovery: &Discovery,
     unit: Option<&boot_protocol::acpi::DmarUnit>,
 ) -> Result<bool, Error> {
     const INTEL: u16 = 0x8086;
+    #[cfg(feature = "framebuffer")]
     let picture = crate::framebuffer::descriptor().base;
+    #[cfg(not(feature = "framebuffer"))]
+    let picture = crate::screen::base();
     if picture == 0 {
         return Ok(false);
     }
@@ -817,12 +824,25 @@ pub(super) fn missing() -> u8 {
 pub(super) fn off() -> Option<u8> {
     Some(SUPPORT.load(Ordering::Relaxed)).filter(|code| *code != NOT_SAID)
 }
-/// Before the computer turns off or restarts.
+/// Before the computer turns off or restarts: the controller stops, at most 1 s, and then loses
+/// its access to memory, also when it did not stop. After a failure of the kernel only that last
+/// step remains: the failure can come from this driver.
 #[cfg(all(feature = "usb-input", not(feature = "native-nvme-probe")))]
 pub(super) fn quiet() {
-    if let Some(live) = live() {
-        let _ = live.route.set_bus_mastering(&mut Pci, false);
+    let Some(live) = live() else { return };
+    #[cfg(feature = "automatic-reset")]
+    let failed = super::session::resetting();
+    #[cfg(not(feature = "automatic-reset"))]
+    let failed = false;
+    if live.state == State::Run && !failed {
+        if let Some(clock) = super::clock::Clock::calibrate() {
+            live.stop(clock.now());
+            while live.controller.poll_stop(clock.now()) == Ok(false) {
+                core::hint::spin_loop();
+            }
+        }
     }
+    let _ = live.route.set_bus_mastering(&mut Pci, false);
 }
 
 /// Prepares the first controller that an IOMMU contains, with bus mastering still off. No
@@ -1002,31 +1022,45 @@ pub(super) fn release(
     let Some(function) = discovery.reserved_beside(disk.root, disk.bridged) else {
         return;
     };
-    let mut take = || {
-        let address = PciAddress {
-            segment: 0,
-            bus: 0,
-            device: function[0],
-            function: function[1],
-        };
-        let route = route(address, super::pci_root().last_bus)?;
-        if processor() != boot_protocol::dmar::INTEL || !built_in(&route) {
-            return Err(Error::Reserved);
-        }
-        let found =
-            nieuw_os_xhci::discover(Pci, |place| place == address).map_err(|_| Error::Pci)?;
-        let mut memory = Memory::new(found.bar0().size());
-        claim(discovery, map, frames, paging, &route, &found, &mut memory)?;
-        rely();
-        released().map(|_| ()).ok_or(Error::Firmware)
-    };
-    match take() {
+    let taken = take(discovery, function, true, map, frames, paging);
+    match taken {
         Ok(()) => serial::write(b"USB:RELEASED\n"),
         Err(error) => {
             let _ = RELEASE.compare_exchange(RELIED, 0, Ordering::AcqRel, Ordering::Acquire);
             serial::hex(b"USB:NOT_RELEASED:", error as u64);
         }
     }
+}
+
+/// Takes this controller of bus 0 from the firmware and stops it. `needed`: the disk relies on it.
+#[cfg(feature = "nvme-disk")]
+#[inline(never)]
+pub(super) fn take(
+    discovery: &Discovery,
+    function: [u8; 2],
+    needed: bool,
+    map: &MemoryMap,
+    frames: &mut Frames<FRAME_COUNT>,
+    paging: &mut paging::Paging,
+) -> Result<(), Error> {
+    let address = PciAddress {
+        segment: 0,
+        bus: 0,
+        device: function[0],
+        function: function[1],
+    };
+    let route = route(address, super::pci_root().last_bus)?;
+    if needed && (processor() != boot_protocol::dmar::INTEL || !built_in(&route)) {
+        return Err(Error::Reserved);
+    }
+    let found = nieuw_os_xhci::discover(Pci, |place| place == address).map_err(|_| Error::Pci)?;
+    let mut memory = Memory::new(found.bar0().size());
+    claim(discovery, map, frames, paging, &route, &found, &mut memory)?;
+    if !needed {
+        return Ok(());
+    }
+    rely();
+    released().map(|_| ()).ok_or(Error::Firmware)
 }
 
 /// The controller is being reset. Some controllers answer nothing then, or must not be asked.
@@ -1275,10 +1309,10 @@ pub(super) fn start_session(
     }
 }
 
-#[cfg(not(feature = "usb-input"))]
+#[cfg(not(any(feature = "usb-input", feature = "native-nvme-look")))]
 pub(super) use probe::run;
 /// The test image: it shows every change on the serial line until Escape is released.
-#[cfg(not(feature = "usb-input"))]
+#[cfg(not(any(feature = "usb-input", feature = "native-nvme-look")))]
 mod probe {
     use super::*;
     use kernel_core::Owner;

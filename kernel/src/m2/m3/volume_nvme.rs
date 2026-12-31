@@ -27,6 +27,17 @@ impl Controller {
     pub(super) fn poll(&mut self, bytes: &mut [u8]) -> Result<Option<Completion>, Error> {
         self.disk.completion(self.clock.now(), bytes)
     }
+    fn stop(&mut self) -> Result<(), Error> {
+        let now = self.clock.now();
+        self.device()?.begin_shutdown(now)?;
+        loop {
+            let now = self.clock.now();
+            if self.device()?.poll_shutdown(now)? {
+                return Ok(());
+            }
+            core::hint::spin_loop();
+        }
+    }
     fn request(&mut self, op: Operation, input: Option<&[u8]>) -> Option<[u8; 512]> {
         let now = self.clock.now();
         self.device().ok()?.submit(op, input, now).ok()?;
@@ -39,6 +50,29 @@ impl Controller {
             }
         }
     }
+}
+
+/// Tells the disk that the power goes off or the computer restarts, and waits for its answer: 5 s,
+/// or what the disk asks for, together at most 60 s. For the end of the session, when no process is left.
+/// Without an answer the computer goes on: what was saved was flushed before, and the disk then
+/// counts a loss of power.
+#[cfg(not(any(
+    feature = "native-window-session-probe",
+    feature = "native-session-route",
+    feature = "native-smp"
+)))]
+pub(in crate::m2) fn stop_nvme(_restart: bool) {
+    let Some(port) = &mut runtime().lanes[0].nvme else {
+        return;
+    };
+    #[cfg(feature = "acpi-s5-core")]
+    crate::stop_screen::stopping_disk(_restart);
+    serial::write(match port.stop() {
+        Ok(()) => b"NVME:STOPPED\n",
+        Err(Error::Timeout) => b"NVME:NOT_STOPPED:TIME\n",
+        Err(_) => b"NVME:NOT_STOPPED\n",
+    });
+    port.disk.close(port.clock.now());
 }
 
 /// Why the disk did not start. Without a record there is no other disk that this one could be.

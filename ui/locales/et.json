@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Turvakiip on liiga vana. See ei suuda luua sellist võtit, mida Baryon OS vajab (P-384).",
-   "source": "cd9faad3",
+   "text": "Turvakiip ei loo ühtegi liiki võtit, mida Baryon OS saab kasutada (P-384 või RSA-2048), või ei lähe selle vastused kokku.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Turvakiip (TPM) on pärast valesid katseid lukustatud või ei piira valesid katseid piisavalt.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Paigalda turvakiibi (TPM) uusim püsivara selle arvuti tootjalt, kasutades süsteemi, mis praegu arvutis on. Seejärel käivita arvuti uuesti sellelt kettalt.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Turvakiip (TPM) loob võtmeid, mida saab murda. See on teadaolev viga, mille uuem püsivara parandab (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Sellel arvutil on vanem turvakiip. Vali pikk parool.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {

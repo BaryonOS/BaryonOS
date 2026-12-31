@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Tá an tslis slándála róshean. Ní féidir léi an cineál eochrach atá de dhíth ar Baryon OS (P-384) a dhéanamh.",
-   "source": "cd9faad3",
+   "text": "Ní dhéanann an tslis slándála aon chineál eochrach is féidir le Baryon OS a úsáid (P-384 nó RSA-2048), nó ní thagann a freagraí le chéile.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Tá an tslis slándála (TPM) faoi ghlas tar éis iarrachtaí míchearta, nó ní chuireann sí dóthain teorann le hiarrachtaí míchearta.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Suiteáil na dochtearraí is nuaí don tslis slándála (TPM) ó dhéantóir an ríomhaire seo, leis an gcóras atá air anois. Ansin tosaigh an ríomhaire arís ón diosca seo.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Déanann an tslis slándála (TPM) eochracha ar féidir iad a bhriseadh. Is locht aitheanta é seo a dheisíonn dochtearraí níos nuaí (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Tá slis slándála níos sine sa ríomhaire seo. Roghnaigh pasfhocal fada.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {

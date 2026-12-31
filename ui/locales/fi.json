@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Turvasiru on liian vanha. Se ei pysty luomaan sellaista avainta, jonka Baryon OS tarvitsee (P-384).",
-   "source": "cd9faad3",
+   "text": "Turvasiru ei luo minkäänlaista avainta, jota Baryon OS voi käyttää (P-384 tai RSA-2048), tai sen vastaukset eivät täsmää.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Turvasiru (TPM) on lukittu väärien yritysten jälkeen, tai se ei rajoita vääriä yrityksiä riittävästi.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Asenna turvasirun (TPM) uusin laiteohjelmisto tämän tietokoneen valmistajalta sillä järjestelmällä, joka tietokoneessa on nyt. Käynnistä sitten tietokone uudelleen tältä levyltä.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Turvasiru (TPM) luo avaimia, jotka voidaan murtaa. Tämä on tunnettu vika, jonka uudempi laiteohjelmisto korjaa (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Tässä tietokoneessa on vanhempi turvasiru. Valitse pitkä salasana.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {

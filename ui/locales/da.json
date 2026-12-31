@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Sikkerhedschippen er for gammel. Den kan ikke lave den type nøgle, som Baryon OS har brug for (P-384).",
-   "source": "cd9faad3",
+   "text": "Sikkerhedschippen laver ingen type nøgle, som Baryon OS kan bruge (P-384 eller RSA-2048), eller dens svar stemmer ikke overens.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Sikkerhedschippen (TPM) er låst efter forkerte forsøg, eller den begrænser ikke forkerte forsøg nok.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Installer den nyeste firmware til sikkerhedschippen (TPM) fra computerens producent med det system, der er på computeren nu. Start derefter computeren igen fra denne disk.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Sikkerhedschippen (TPM) laver nøgler, der kan brydes. Det er en kendt fejl, som nyere firmware retter (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Computerens sikkerhedschip er ældre. Vælg en lang adgangskode.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {

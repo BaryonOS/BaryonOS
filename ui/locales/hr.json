@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Sigurnosni čip je prestar. Ne može izraditi vrstu ključa koja je potrebna sustavu Baryon OS (P-384).",
-   "source": "cd9faad3",
+   "text": "Sigurnosni čip ne izrađuje nijednu vrstu ključa koju Baryon OS može koristiti (P-384 ili RSA-2048) ili se njegovi odgovori ne podudaraju.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Sigurnosni čip (TPM) zaključan je nakon pogrešnih pokušaja ili ih ne ograničava dovoljno.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Instalirajte najnoviji firmver za sigurnosni čip (TPM) od proizvođača ovog računala, pomoću sustava koji je sada na njemu. Zatim ponovno pokrenite računalo s ovog diska.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Sigurnosni čip (TPM) izrađuje ključeve koji se mogu probiti. To je poznata pogreška koju noviji firmver ispravlja (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Ovo računalo ima stariji sigurnosni čip. Odaberite dugu lozinku.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {

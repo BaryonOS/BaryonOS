@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "La puce de sécurité est trop ancienne. Elle ne peut pas créer le type de clé dont Baryon OS a besoin (P-384).",
-   "source": "cd9faad3",
+   "text": "La puce de sécurité ne crée aucun type de clé que Baryon OS peut utiliser (P-384 ou RSA-2048), ou ses réponses ne concordent pas.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "La puce de sécurité (TPM) est verrouillée après des essais erronés, ou elle ne limite pas assez les essais erronés.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Installez le micrologiciel le plus récent de la puce de sécurité (TPM), fourni par le fabricant de cet ordinateur, avec le système qui s'y trouve actuellement. Démarrez ensuite à nouveau l'ordinateur depuis ce disque.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "La puce de sécurité (TPM) crée des clés qui peuvent être cassées. C'est un défaut connu, qu'un micrologiciel plus récent corrige (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Puce de sécurité plus ancienne. Choisissez un mot de passe long.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {

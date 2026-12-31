@@ -307,6 +307,9 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
     if failure in REFUSED_PORTS:
         (directory / "wdat.bin").write_bytes(watchdog_table(REFUSED_PORTS[failure]))
         command += TABLE_OPTION
+    if failure == "failure":
+        command += [*intel_iommu_args(), "-device", "qemu-xhci,id=xhci,addr=0xa", "-device", "usb-kbd,bus=xhci.0",
+                    "-D", "trace.txt", "-trace", "usb_xhci_run", "-trace", "usb_xhci_stop"]
     if failure in ("display", TABLE_CASE) or usb:
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if disks is not None:
@@ -370,6 +373,12 @@ def failure_log(name: str, image: bytes) -> list[dict]:
 def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine, **tpm) -> None:
     lines = CASES["release"][1] if name == "display" else FAILURE_CASES[name][0]
     after = boot(rpb.OUT / f"desktop-{name}", state, "empty", *machine, report, lines, failure=name, **tpm)
+    if name == "failure":
+        # Four sessions fail. The kernel does not use its USB driver then, so the next start runs the controller
+        # without a stop before it. The firmware does stop it.
+        events = (rpb.OUT / f"desktop-{name}/trace.txt").read_text(encoding="ascii").split()
+        if sum(pair == ("usb_xhci_run",) * 2 for pair in zip(events, events[1:])) != 4:
+            raise ValueError(f"USB at a failure: {events}")
     store = rpb.with_copies(state[0], [rpb.COPIED_B]) if name == "failure-tpm" else state[0]
     if after[0] != store or rpb.floor_records(after[1]) != rpb.floor_records(state[1]):
         raise ValueError("a failing session changed the update store or the version floor")
