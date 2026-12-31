@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "Chip zabezpieczający jest zablokowany. Spróbuj za 10 minut. Nie restartuj.",
-   "source": "fbcd8fc1",
+   "text": "Chip zabezpieczający jest zablokowany. Spróbuj później. Nie restartuj.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "Chip zabezpieczający jest zablokowany. Nie restartuj. Pozostało minut: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "Dane logowania zapisała nowsza wersja Baryon OS. Nic nie zmieniono.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "Nie zapisano Twojego profilu. Uruchom ponownie i utwórz go jeszcze raz.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2068,6 +2078,11 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_key_private": {
+   "text": "Nigdy nikomu nie podawaj tego klucza. Nikt nie może o niego prosić, nawet ludzie z Baryon OS.",
+   "source": "e899960a",
+   "status": "ai-verified"
+  },
   "recovery_extend": {
    "text": "Mało czasu. F3: +10 min",
    "source": "2b3f36e0",
@@ -2176,6 +2191,36 @@
   "undo_change": {
    "text": "Cofnij ostatnią zmianę",
    "source": "1095dd19",
+   "status": "ai-verified"
+  },
+  "reset_lead": {
+   "text": "Język i strefa czasowa pozostaną. Pomiń też inne, które mają pozostać bez zmian.",
+   "source": "c6f0f74e",
+   "status": "ai-verified"
+  },
+  "reset_becomes": {
+   "text": "{now}, zmieni się na {new}",
+   "source": "2eac9b91",
+   "status": "ai-verified"
+  },
+  "reset_stays": {
+   "text": "{now}, bez zmian",
+   "source": "4db6ca4d",
+   "status": "ai-verified"
+  },
+  "reset_some": {
+   "text": "Przywróć {chosen} z {all}",
+   "source": "ed2874d1",
+   "status": "ai-verified"
+  },
+  "reset_none": {
+   "text": "Wybierz co najmniej jedno ustawienie.",
+   "source": "f595ebca",
+   "status": "ai-verified"
+  },
+  "reduce_stopped": {
+   "text": "Ogranicz ruch · Bez animacji",
+   "source": "20a5dcb2",
    "status": "ai-verified"
   },
   "settings_already_default": {
@@ -3053,6 +3098,16 @@
    "source": "e79d3234",
    "status": "ai-verified"
   },
+  "preview_end": {
+   "text": "To jest wersja zapoznawcza Baryon OS. Jej wsparcie kończy się:",
+   "source": "89d6d142",
+   "status": "ai-verified"
+  },
+  "preview_after": {
+   "text": "Po tym dniu nadal będzie się uruchamiać, a Ty wciąż będziesz móc otwierać i kopiować swoje pliki.",
+   "source": "c3a8ce71",
+   "status": "ai-verified"
+  },
   "updates_none": {
    "text": "Ta wersja nie potrafi jeszcze szukać aktualizacji.",
    "source": "e54b29cd",
@@ -3623,6 +3678,11 @@
    "source": "d9ab76c6",
    "status": "ai-verified"
   },
+  "ins_not_now": {
+   "text": "Nie teraz, wyłącz",
+   "source": "0c297931",
+   "status": "ai-verified"
+  },
   "ins_nothing_written": {
    "text": "Nic nie zostanie zapisane, zanim wyrazisz zgodę.",
    "source": "e185e7f4",
@@ -3721,6 +3781,11 @@
   "ins_stop": {
    "text": "Zatrzymaj",
    "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stop_means": {
+   "text": "Jeśli zatrzymasz instalację, Baryon OS nie uruchomi się z tego dysku, dopóki nie zainstalujesz go w całości.",
+   "source": "b98d6820",
    "status": "ai-verified"
   },
   "ins_stopping": {
