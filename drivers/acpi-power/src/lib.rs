@@ -1706,7 +1706,7 @@ mod tests {
 
     #[test]
     fn passes_a_region_whose_address_is_a_sum() {
-        let fadt = fadt(0x1804, 0);
+        let fadt = fadt(0x404, 0);
         let region = |address: &[u8]| {
             let mut aml = [b"\x5b\x80RGN0\x00", address, b"\x0b\x00\x10"].concat();
             aml.extend(four_element_s5(7, 0, [0, 0]));

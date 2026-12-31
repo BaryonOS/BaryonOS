@@ -408,12 +408,13 @@ const SCI_EN: u16 = 1;
 ))]
 fn acpi_on(plan: S5Plan) -> &'static str {
     const LIMIT_MS: u64 = 3000;
-    let (Ok(Some((port, value))), Some(clock)) = (
-        parse_acpi_enable(fadt(), plan),
-        super::clock::Clock::calibrate(),
-    ) else {
+    let Ok(Some((port, value))) = parse_acpi_enable(fadt(), plan) else {
         serial::write(b"POWER:ACPI:NO_COMMAND\n");
         return "P8 NO COMMAND";
+    };
+    let Some(clock) = super::clock::Clock::calibrate() else {
+        serial::write(b"POWER:ACPI:NO_CLOCK\n");
+        return "P9 NO CLOCK";
     };
     let deaf = cfg!(feature = "test-acpi-s5-enable-deaf");
     out8(port, if deaf { !value } else { value });
