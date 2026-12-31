@@ -3,7 +3,8 @@ name: Nightly checks
 # Checks that are too long for a pull request: slow leaks of the native desktop over rounds of work
 # (#1629), its flashes per theme (#1256), and native tests that no other workflow runs (#1853). The
 # desktop has KVM, because without it one round takes 5.5 minutes and the screen draws slower than a
-# computer does. They replace no other check, are never part of a merge, and a failure opens or updates one issue.
+# computer does. They replace no other check, are never part of a merge, and a failure opens or updates one issue,
+# which the next scheduled night that passes closes.
 
 on:
   schedule:
@@ -474,21 +475,34 @@ jobs:
 
   report:
     needs: [desktop, apps, installer, signed-desktop, storage-faults]
-    if: ${{ failure() && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       issues: write
     steps:
-      - name: Open or update one issue
+      - name: Open, update or close one issue
         env:
+          EVENT: ${{ github.event_name }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
           GH_TOKEN: ${{ github.token }}
           TITLE: Nightly checks failed
           BODY: "`${{ github.sha }}`: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: |
           set -euo pipefail
-          number=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --author app/github-actions --limit 100 \
-            --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
+          # The --author filter of gh finds no issue that a workflow opened, so this asks the API.
+          numbers=$(gh api -X GET "repos/$GITHUB_REPOSITORY/issues" -f state=open -f "creator=github-actions[bot]" -F per_page=100 \
+            --jq ".[] | select(.title == \"$TITLE\") | .number")
+          if [ "$(tr ' ' '\n' <<< "$RESULTS" | sort -u)" = success ]; then
+            # Only a scheduled night closes it: a run by hand can be on an older commit.
+            if [ "$EVENT" = schedule ]; then
+              for number in $numbers; do
+                gh issue close "$number" -R "$GITHUB_REPOSITORY" --comment "Every nightly check passed. $BODY"
+              done
+            fi
+            exit 0
+          fi
+          number=$(head -n 1 <<< "$numbers")
           if [ -n "$number" ]; then
             gh issue comment "$number" -R "$GITHUB_REPOSITORY" --body "$BODY"
           else

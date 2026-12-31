@@ -38,8 +38,9 @@ jobs:
           python3 -B tools/tool_versions.py > table.md || code=$?
           cat table.md | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$code" -gt 1 ]; then exit "$code"; fi
-          number=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --author app/github-actions --limit 100 \
-            --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
+          # The --author filter of gh finds no issue that a workflow opened, so this asks the API.
+          number=$(gh api -X GET "repos/$GITHUB_REPOSITORY/issues" -f state=open -f "creator=github-actions[bot]" -F per_page=100 \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
           if [ "$code" -eq 0 ]; then
             if [ -n "$number" ]; then
               gh issue close "$number" -R "$GITHUB_REPOSITORY" --comment "Every tool in the table is current or held with a reason."

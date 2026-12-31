@@ -1365,6 +1365,34 @@ tar() { echo extracted; exit 99; }
                  if step.get("run") == "python3 -B -u tools/test_volume.py"]
         self.assertEqual(names, [f"M6e/S06 native volume gate ({stages} QEMU runs)"])
 
+    def test_the_nightly_report_keeps_one_issue(self):
+        """Runs the real step as GitHub does, with a stand-in for gh."""
+        step, = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["report"]["steps"]
+        good = "success success"
+        for event, results, open_issues, expected in (
+            ("schedule", "success failure", "", ["issue create"]),
+            ("schedule", "success failure", "7", ["issue comment 7"]),
+            ("workflow_dispatch", "cancelled success", "9\n7", ["issue comment 9"]),
+            ("schedule", "skipped success", "7", ["issue comment 7"]),
+            ("schedule", good, "9\n7", ["issue close 9", "issue close 7"]),
+            ("schedule", good, "", []),
+            ("workflow_dispatch", good, "7", []),
+        ):
+            with self.subTest(event=event, results=results, issues=open_issues), tempfile.TemporaryDirectory() as tmp:
+                gh = Path(tmp) / "gh"
+                # Only the creator of the API finds an issue that a workflow opened.
+                gh.write_text('#!/bin/sh\necho "$1 $2 $3" >> calls\n'
+                              'case "$*" in "api -X GET repos/a/b/issues "*"creator=github-actions[bot]"*)'
+                              f" printf '{open_issues}';; esac\n", encoding="utf-8")
+                gh.chmod(0o755)
+                result = subprocess.run(
+                    ["bash", "-e", "-c", step["run"]], cwd=tmp, capture_output=True, text=True, timeout=30, check=False,
+                    env={"PATH": f"{tmp}:{os.defpath}", "GITHUB_REPOSITORY": "a/b", "BODY": "run", "EVENT": event,
+                         "RESULTS": results, "TITLE": step["env"]["TITLE"]})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                calls = (Path(tmp) / "calls").read_text(encoding="utf-8").splitlines()[1:]
+                self.assertEqual([call.replace(" -R", "") for call in calls], expected)
+
     def test_nightly_installs_the_signed_desktop_before_detached_restarts(self):
         job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["signed-desktop"]
         steps = job["steps"]
@@ -1855,7 +1883,7 @@ python3() {
                 elif (path, job_id) == (".github/workflows/desktop-nightly.yml", "report"):
                     # Never on a pull request, and it runs no repository code: only names the failed run.
                     self.assertEqual(set(self.workflows[path]["on"]), {"schedule", "workflow_dispatch"})
-                    self.assertEqual(job["if"], "${{ failure() && github.ref == 'refs/heads/main' }}")
+                    self.assertEqual(job["if"], "${{ !cancelled() && github.ref == 'refs/heads/main' }}")
                     self.assertFalse([step for step in job["steps"] if "uses" in step])
                     self.assertEqual(permissions, {"issues": "write"})
                 elif (path, job_id) == (".github/workflows/tool-versions.yml", "compare"):
@@ -4558,7 +4586,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         }
         """
         for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link",
-                        "--features sign-in", "--features inter-atlas,", "ui/native/"):
+                        "--features sign-in", "--features try-session", "--features inter-atlas,", "ui/native/"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
@@ -4575,7 +4603,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                 for line in calls:
                     app = "materiaal/" in line or "calculator/" in line
                     target = "target-apps" if app else "target"
-                    feature = re.search("--features (assist-link|sign-in|inter-atlas)", line)
+                    feature = re.search("--features (assist-link|sign-in|try-session|inter-atlas)", line)
                     self.assertEqual(line.split()[0], "target-assist" if feature else target)
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
@@ -4590,6 +4618,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             ("scene-host.txt", scene, []),
             ("scene-host-assist.txt", scene, ["--features", "assist-link"]),
             ("scene-host-sign-in.txt", scene, ["--lib", "--features", "sign-in,project-keys"]),
+            ("scene-host-try.txt", scene, ["--lib", "--features", "try-session"]),
             ("graphics-host-atlas.txt", "ui/graphics/Cargo.toml", ["--lib", "--features", "inter-atlas,compact-atlas"]),
             ("ui-host-atlas.txt", "ui/native/Cargo.toml", ["--test", "library_contract", "--features", "inter-atlas"]),
             ("graphics-host.txt", "ui/graphics/Cargo.toml", []),
@@ -4610,7 +4639,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 10 * len(CHECKED_HOST_PROFILE) + len(cold))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 11 * len(CHECKED_HOST_PROFILE) + len(cold))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]
