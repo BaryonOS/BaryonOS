@@ -3383,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Fág mo théacs ar oscailt",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Tá leagan níos nuaí den chomhad seo ann",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Fág amach an rud ba chóir fanacht mar atá.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Fanann do chealla eile mar atá. Tugann Cealaigh do luachanna ar ais.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Úsáid na luachanna níos nuaí",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Úsáid {chosen} as {all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Roghnaigh athrú amháin ar a laghad.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Sábháil mo leagan mar is nuaí",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Má shábhálann tú do cheannsa, fanann an leagan eile i gComhaid, faoi Stair na leaganacha. Coinníonn Comhaid an dá cheann is déanaí.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "D'athraigh sé seo agus tú ag léamh. Níor ionadaíodh aon rud. Féach arís cad atá difriúil anois.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "D'athraigh sé seo agus tú ag léamh. Níor sábháladh aon rud. Féach arís cad atá difriúil anois.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "Tá méid difriúil sa dá leagan, mar sin ní féidir a gcealla a chur i gcomparáid ceann ar cheann. Má úsáideann tú an ceann níos nuaí, ionadaíonn sé do thábla ar fad. Tugann Cealaigh do cheannsa ar ais.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Rónna: agatsa {own}, níos nuaí {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Colúin: agatsa {own}, níos nuaí {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Úsáid an leagan níos nuaí",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Ní anois",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3541,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Scrios colún",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Cuileáil, léigh an leagan nua",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -4821,6 +4886,16 @@
   "quota_left": {
    "text": "Cuóta fágtha",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Ionadaíonn sé seo do thábla ar fad.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Ní tábla CSV é an leagan níos nuaí. Fanann do cheannsa ar oscailt.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }

@@ -3383,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Garder mon texte ouvert",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Ce fichier a une version plus récente",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Écartez ce qui doit rester tel quel.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Vos autres cellules restent telles quelles. Annuler rétablit vos valeurs.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Utiliser les valeurs récentes",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Utiliser {chosen} sur {all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Choisissez au moins une modification.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Enregistrer comme la plus récente",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Si vous enregistrez la vôtre, l'autre version reste dans Fichiers, sous Historique des versions. Fichiers garde les deux dernières.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "Ceci a changé pendant votre lecture. Rien n'a été remplacé. Regardez à nouveau ce qui diffère maintenant.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "Ceci a changé pendant votre lecture. Rien n'a été enregistré. Regardez à nouveau ce qui diffère maintenant.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "Les deux versions n'ont pas la même taille, leurs cellules ne peuvent donc pas être comparées une à une. Utiliser la plus récente remplace tout votre tableau. Annuler rétablit le vôtre.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Lignes : la vôtre {own}, la récente {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Colonnes : la vôtre {own}, la récente {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Utiliser la version récente",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Pas maintenant",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3541,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Supprimer colonne",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Rejeter et lire la version à jour",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -4821,6 +4886,16 @@
   "quota_left": {
    "text": "Quota restant",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Ceci remplace tout votre tableau.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "La version plus récente n'est pas un tableau CSV. Le vôtre reste ouvert.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }

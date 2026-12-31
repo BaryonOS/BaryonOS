@@ -3383,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Păstrați textul meu deschis",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Există o versiune mai nouă a fișierului",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Lăsați deoparte ce trebuie să rămână cum este.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Celelalte celule rămân cum sunt. „Anulați” readuce valorile dvs.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Folosiți valorile mai noi",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Folosiți {chosen} din {all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Alegeți cel puțin o modificare.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Salvați-o pe a mea ca cea mai nouă",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Dacă o salvați pe a dvs., cealaltă versiune rămâne în Fișiere, la Istoricul versiunilor. Fișiere păstrează ultimele două.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "S-a schimbat în timp ce citeați. Nu s-a înlocuit nimic. Uitați-vă din nou ce diferă acum.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "S-a schimbat în timp ce citeați. Nu s-a salvat nimic. Uitați-vă din nou ce diferă acum.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "Cele două versiuni au dimensiuni diferite, deci celulele lor nu pot fi comparate una câte una. Folosirea celei mai noi înlocuiește tot tabelul dvs. „Anulați” îl readuce pe al dvs.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Rânduri: ale dvs. {own}, în cea nouă {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Coloane: ale dvs. {own}, în cea nouă {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Folosiți versiunea mai nouă",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Nu acum",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3541,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Ștergeți coloana",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Renunțați la text, citiți cel nou",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -4821,6 +4886,16 @@
   "quota_left": {
    "text": "Cotă rămasă",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Aceasta înlocuiește tot tabelul dvs.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Versiunea mai nouă nu este un tabel CSV. A dvs. rămâne deschisă.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }

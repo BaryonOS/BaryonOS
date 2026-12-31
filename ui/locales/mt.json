@@ -3383,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Żomm it-test tiegħi miftuħ",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Dan il-fajl għandu verżjoni aktar ġdida",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Ħalli barra dak li għandu jibqa' kif inhu.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Iċ-ċelloli l-oħra tiegħek jibqgħu kif inhuma. Annulla jġib lura l-valuri tiegħek.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Uża l-valuri l-aktar ġodda",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Uża {chosen} minn {all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Agħżel mill-inqas bidla waħda.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Issejvja dik tiegħi bħala l-aħħar",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Jekk tissejvja dik tiegħek, il-verżjoni l-oħra tibqa' f'Fajls, taħt Storja tal-verżjonijiet. Fajls iżomm l-aħħar tnejn.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "Dan inbidel waqt li kont qed taqra. Ma ġie sostitwit xejn. Erġa' ara x'inhu differenti issa.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "Dan inbidel waqt li kont qed taqra. Ma ġie ssejvjat xejn. Erġa' ara x'inhu differenti issa.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "Iż-żewġ verżjonijiet għandhom daqs differenti, għalhekk iċ-ċelloli tagħhom ma jistgħux jitqabblu waħda waħda. Jekk tuża l-aktar ġdida, tissostitwixxi t-tabella kollha tiegħek. Annulla jġib lura dik tiegħek.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Ringieli: tiegħek {own}, aktar ġdida {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Kolonni: tiegħek {own}, aktar ġdida {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Uża l-verżjoni aktar ġdida",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Mhux issa",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3541,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Ħassar kolonna",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Armi u aqra l-verżjoni l-ġdida",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -4821,6 +4886,16 @@
   "quota_left": {
    "text": "Kwota li fadal",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Dan jissostitwixxi t-tabella kollha tiegħek.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Il-verżjoni aktar ġdida mhix tabella CSV. Dik tiegħek tibqa' miftuħa.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }
