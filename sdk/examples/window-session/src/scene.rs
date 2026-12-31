@@ -4714,14 +4714,35 @@ mod tests {
             let length = scene.session_view(&mut out).unwrap();
             assert_eq!(scene.sem1_encode(&mut [0; ROOM]), Ok(length));
             assert_eq!(scene.session_view(&mut out[..length - 1]), None);
-            for page in [Page::Lock, Page::Users, Page::Auth] {
+            for page in [Page::Lock, Page::Users, Page::Auth, Page::Unlocking] {
                 scene.shell.open(page);
-                assert_eq!(scene.session_view(&mut out), None);
+                assert_eq!(scene.session_view(&mut out), None, "{page:?}");
+            }
+            for page in [Page::Desktop, Page::Search, Page::Settings, Page::Launcher] {
+                scene.shell.open(page);
+                assert!(scene.session_view(&mut out).is_some(), "{page:?}");
             }
         }
         let mut scene = opened(true);
         scene.shell.lock();
         assert_eq!(scene.session_view(&mut out), None);
+    }
+    #[test]
+    fn assistive_technology_gets_no_page_of_the_setup_or_the_recovery_key() {
+        use crate::shell::Page;
+        for page in [
+            Page::Welcome,
+            Page::Language,
+            Page::ProfileName,
+            Page::Password,
+            Page::Storage,
+            Page::Summary,
+            Page::Installer,
+            Page::RecoveryKey,
+            Page::RecoveryCopy,
+        ] {
+            assert!(!sem1::session_page(page), "{page:?}");
+        }
     }
     #[test]
     fn the_lock_page_ends_a_view_before_the_kernel_locks() {

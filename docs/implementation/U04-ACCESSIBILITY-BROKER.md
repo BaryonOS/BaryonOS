@@ -204,8 +204,11 @@ erases it after the last piece and as soon as the lock or a sign-in page shows, 
 At every request it asks `0xD5 assist_of` about the sender that the kernel names. It
 answers only a sender with `ASSIST_READ` in an active session, and later pieces only in
 the same session with the same unlock and switch epochs. Every other request gets no
-answer. A shell that shows the lock, a list of users or a request for authentication has no
-snapshot. Trees of applications, deltas, announcements and actions are not built.
+answer. A shell that shows the lock, a list of users, a request for authentication, the setup or
+the recovery key has no snapshot. The broker sends to the endpoint that the services of the
+compositor also use. Before it handles outside input, or gets speech, braille or
+`ASSIST_ACT`, it gets an endpoint of its own, served after the services, with at most one new
+snapshot in each turn. Trees of applications, deltas, announcements and actions are not built.
 
 ## 7. Event channel
 

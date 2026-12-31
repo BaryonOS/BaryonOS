@@ -20,6 +20,23 @@ use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::Rect;
 use ui_core::semantics::{self as sem, Live, Node, Role, States};
 
+/// A page of the open session. The lock, the sign-in, the setup and the recovery key are for a
+/// reader for before the sign-in, which is not there yet. A new page is refused until it is
+/// named here.
+#[cfg(any(test, feature = "sign-in"))]
+pub(super) const fn session_page(page: Page) -> bool {
+    matches!(
+        page,
+        Page::Desktop
+            | Page::Search
+            | Page::Settings
+            | Page::Session
+            | Page::Capability
+            | Page::Launcher
+            | Page::Question
+    )
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
     /// An open overlay that this producer does not describe.
@@ -895,12 +912,12 @@ impl Scene {
         out.finish((self.width, self.height))
     }
 
-    /// The view for assistive technology in an open session. Nothing while the sign-in page
-    /// covers the desktop: that belongs to a reader for before the sign-in, which is not
-    /// there yet. Nothing either while the screen shows what `sem1_nodes` cannot describe.
+    /// The view for assistive technology in an open session. Nothing while another page
+    /// covers the desktop, and nothing while the screen shows what `sem1_nodes` cannot
+    /// describe.
     #[cfg(any(test, feature = "sign-in"))]
     pub fn session_view(&self, out: &mut [u8]) -> Option<usize> {
-        if self.shell.entry_page() {
+        if !session_page(self.shell.page()) {
             return None;
         }
         self.sem1_encode(out).ok()
@@ -909,7 +926,7 @@ impl Scene {
     /// nothing is left of a view from before, also not for its later pieces.
     #[cfg(any(test, feature = "sign-in"))]
     pub fn cover_view(&self, views: &mut Views) {
-        if self.shell.entry_page() {
+        if !session_page(self.shell.page()) {
             views.clear();
         }
     }
@@ -923,7 +940,7 @@ impl Scene {
         asked: Option<[u64; 5]>,
     ) -> Option<([u8; view::MESSAGE], usize)> {
         self.cover_view(views);
-        let asked = asked.filter(|_| !self.shell.entry_page());
+        let asked = asked.filter(|_| session_page(self.shell.page()));
         views.answer(sender, request, asked, |out| self.session_view(out))
     }
 
