@@ -113,6 +113,8 @@ fn discover_tables(
             covers_types(&nvs_map, start, end, &[10])
         });
     }
+    #[cfg(feature = "native-hw-inventory")]
+    super::hw_inventory::keep_dmar(&mut reader, result.dmar_table);
     // After `power::snapshot`, which copies the FADT.
     #[cfg(feature = "automatic-reset")]
     if let Ok(map) = MemoryMap::new(map_bytes, info.descriptor_size, info.descriptor_version) {

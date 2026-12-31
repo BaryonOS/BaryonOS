@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "3926048544d37bf3a983f86ba5168b7ced7ffcbf",
+  "branch": "claude/project-thread-ufkft9",
+  "task": "Record which reserved blocks and object numbers a security key for sign-in would use (issue 2406)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Text only: blocks 480 to 483 and objects 22 and 23 of a version 7 volume are set aside for the key records of the first account. The disk format does not change and nothing uses them. No test was run on a volume. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

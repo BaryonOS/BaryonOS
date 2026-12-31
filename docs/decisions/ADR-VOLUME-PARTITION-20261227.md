@@ -27,4 +27,12 @@ Verify refusal on a used head and on unclaimed nonzero data, preservation outsid
 
 `table.rs` in `services/volume/src` does not compile when these blocks are no longer exactly what the table and the first page leave. `the_room_for_later_accounts_stays_unused` in `services/volume/tests/large.rs` fails when making a volume or saving in every domain writes there, or when another domain than that of init can write objects 8 to 15. No check sees another use by init itself: `stored_object` is the only source of these numbers.
 
+**Amendment of 31 December 2026 (#2406) — part of that room is for security keys of the first account.** Signing in with a security key is designed and not built. Its records do not fit in the block that holds one side of the sign-in records. No byte on the disk changes.
+
+- Blocks 480 to 483 are for the key records of the first account: one block for each of the two sides, one for a write in progress and one spare. The other reserved blocks stay for later accounts.
+- Objects 22 and 23, numbers 6 and 7 in the domain of the settings service, are for these records, one for each side.
+- Using them comes with a higher table version, written only by a confirmed release, when the first key is added, and only while the recovery image and every installed release can read it. That last condition holds for a second account too. Older releases then change nothing and open nothing on that volume, so the screen says so first.
+
+The check for the reserved blocks above covers these blocks. Nothing checks objects 22 and 23 yet; no code uses them.
+
 **Rollback:** There is no automatic conversion of existing volumes. Preserve version 7 media and reopen them with a compatible reader to export the data before downgrading. Keep a verified independent copy. Never format an unrecognised disk to make an older system start. Roll back loader, kernel and service together. A system from before the amendment does not show the records 32 to 39 and leaves them on the disk.

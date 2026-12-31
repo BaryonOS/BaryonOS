@@ -14,8 +14,9 @@ use auth_core::protector::{self, Account, Error, Fault, Op, Tpm};
 use auth_core::wire::{self, Cause, Method, SIZE, TICKET};
 use auth_core::{Name, Secret, Service, Step, Store, Verification};
 use keyring_core::o2::records::{Branch, State};
+use keyring_core::o2::recovery::RCV_BYTES;
 use keyring_core::o2::rk::RecoveryKey;
-use keyring_core::o2::sets::{select, Side, Slots};
+use keyring_core::o2::sets::{select, Pending, Side, Slots};
 use keyring_core::o2::{side, O2Error};
 use keyring_core::Drbg;
 use zeroize::{Zeroize, Zeroizing};
@@ -88,7 +89,7 @@ pub trait Records {
     /// or stays without an answer as long as the save does. This also
     /// holds for the first load of a service and the saves of the one before it.
     fn load(&mut self, places: &mut [Place; 2]) -> Option<Result<(), StoreError>>;
-    /// Replaces a place that is at `revision` with one commit. [`Records::saved`] has
+    /// Replaces a place that is at `revision` with one commit; an empty record deletes it. [`Records::saved`] has
     /// the answer.
     fn save(&mut self, place: usize, revision: u64, record: &[u8]);
     /// The answer to the last save, once. It is kept until it is asked for, also after
@@ -134,6 +135,9 @@ pub trait Machine: keyring_core::EntropySource {
     fn recovery_copy(&mut self) -> bool;
     /// The kernel is the recovery environment: only a recovery key and a new password.
     fn recovery(&mut self) -> bool;
+    /// Asks the kernel for one start of the recovery environment. `Some(true)`: the disk
+    /// holds the request. `None`: not known yet, so call again.
+    fn ask_recovery(&mut self) -> Option<bool>;
 }
 
 /// An unlock that init has not confirmed.
@@ -225,7 +229,9 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
             .service
             .request(sender, turn.now, turn.epoch, &mut message);
         match step {
-            Step::Verify { .. } | Step::Draw | Step::Enrol { .. } => return Some(step),
+            Step::Verify { .. } | Step::Draw | Step::Enrol { .. } | Step::Renew { .. } => {
+                return Some(step)
+            }
             step => self.follow(step),
         }
         self.send(turn.now);
@@ -249,12 +255,16 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
                     until: Some(self.deadline()),
                 });
             }
-            // This loop runs in no recovery start yet.
-            Step::Renew { .. } => {
-                let refused = self.service.renewed(self.now(), Err(None));
-                self.reply(refused);
+            Step::Recover => {
+                let asked = self.machine.ask_recovery();
+                let reply = self.service.recovery_asked(self.now(), asked);
+                self.reply(reply);
             }
-            Step::Drop | Step::Verify { .. } | Step::Draw | Step::Enrol { .. } => {}
+            Step::Drop
+            | Step::Verify { .. }
+            | Step::Draw
+            | Step::Enrol { .. }
+            | Step::Renew { .. } => {}
         }
     }
 
@@ -323,14 +333,14 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
     fn go_on(&mut self) {
         let step = self.turn();
         let now = self.now();
-        // `Service` answers BUSY to these while a task runs, except to a first use after the
-        // screen that waited for a key ended. That one is refused.
+        // `Service` answers BUSY to these while a task of its own runs. They still come while
+        // the disk is read or older records are deleted, and to a first use after the screen
+        // that waited for a key ended. Nothing was tried, so no secret was wrong.
         let refused = match step {
             None => return,
-            Some(Step::Verify { verification, .. }) => {
-                self.service.verified(verification, now, None, [0; TICKET])
-            }
+            Some(Step::Verify { .. }) => self.service.unchecked(now, None),
             Some(Step::Draw) => self.service.offered(now, Err(None)),
+            Some(Step::Renew { .. }) => self.service.renewed(now, Err(None)),
             Some(_) => self.service.enrolled(now, Err(None)),
         };
         self.reply(refused);
@@ -368,6 +378,10 @@ pub struct AuthService<R, S, I, M> {
     /// In the trial of an update: all that a sign-in needs gave a good answer, and nothing
     /// failed since; or when to ask again.
     ready: Result<(), u64>,
+    /// A password just opened the account: older records can go.
+    replaced: bool,
+    /// The recovery record that the key opened: a new set gets no other one.
+    opened: Option<[u8; RCV_BYTES]>,
 }
 
 impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
@@ -405,6 +419,8 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             late: false,
             unanswered: false,
             ready: Err(0),
+            replaced: false,
+            opened: None,
         }
     }
 
@@ -464,7 +480,12 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 } else {
                     let until = self.desk.now() + CHECK_SECS * self.desk.hz;
                     let read = self.load_by(until, true);
-                    let unread = read.is_err() || current(&self.places).is_err();
+                    // A recovery key gets the same answer without records that can be read.
+                    let unread = read.is_err()
+                        || match method {
+                            Method::Recovery => self.places.iter().any(newer),
+                            _ => current(&self.places).is_err(),
+                        };
                     unread.then(|| Some(self.fault(&read)))
                 };
                 if let Some(cause) = missing {
@@ -489,8 +510,12 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                     self.ready = Err(now.saturating_add(self.desk.hz));
                 }
                 let shown = !self.desk.unsealed;
+                // A start that tries an update changes no records.
+                self.replaced = method == Method::Password
+                    && unsealed.is_ok()
+                    && self.desk.machine.branch() == Some(Branch::Closed);
                 let service = &mut self.desk.service;
-                match &unsealed {
+                let reply = match &unsealed {
                     Ok(unsealed) => service.verified(verification, now, Some(unsealed), ticket),
                     Err(Error::WrongSecret) => service.verified(verification, now, None, ticket),
                     // The TPM locks out by itself, another start has no approval, or the
@@ -498,7 +523,9 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                     // Once the TPM took the password, any failure looks like a silent TPM.
                     Err(error) if shown => service.unchecked(now, cause(error)),
                     Err(_) => service.unchecked(now, Some(Cause::TpmSilent)),
-                }
+                };
+                ticket.zeroize();
+                reply
             }
             Some(Step::Draw) => {
                 let key = match self.desk.machine.branch() {
@@ -529,10 +556,110 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 let account = self.create(tpm, name, secret, key);
                 self.desk.service.enrolled(self.desk.now(), account)
             }
+            Some(Step::Renew {
+                account,
+                ref mut secret,
+            }) => {
+                let renewed = self.renew(tpm, account, secret);
+                secret.wipe();
+                self.desk.service.renewed(self.desk.now(), renewed)
+            }
             Some(_) => return,
         };
         self.desk.reply(reply);
         self.desk.send(self.desk.now());
+        if core::mem::take(&mut self.replaced) {
+            self.finish_renewal();
+        }
+    }
+
+    /// The first sign-in with a new password: the TPM refuses the older records from now on.
+    /// This only cleans up, so a failure waits for the next sign-in.
+    fn finish_renewal(&mut self) {
+        let sides = sides(&self.places);
+        let Ok((_, _, Pending::Resume(older))) = sides.and_then(|sides| chosen(&sides)) else {
+            return;
+        };
+        let place = older as usize;
+        let revision = self.places[place].revision;
+        self.desk.records.save(place, revision, &[]);
+        self.saved();
+    }
+
+    /// Stores records in which `secret` is the new password. `Ok`: they are stored. An error:
+    /// they are certainly not, and the old password still counts.
+    fn renew(
+        &mut self,
+        tpm: &mut impl Tpm,
+        account: u64,
+        secret: &mut Secret,
+    ) -> Result<(), Option<Cause>> {
+        let read = self.load(true);
+        let u = self.desk.service.renewal_secret().cloned().ok_or(None)?;
+        if read.is_err() || self.places.iter().any(newer) {
+            return Err(Some(self.fault(&read)));
+        }
+        if !self.seed() {
+            return Err(Some(Cause::NoRandom));
+        }
+        let drbg = self.drbg.as_mut().ok_or(None)?;
+        let mut record = [0; side::SIDE_MAX];
+        let (place, length) = {
+            let sides = sides(&self.places).map_err(|_| Some(Cause::Records))?;
+            let (side, state, pending) = chosen(&sides).map_err(|_| Some(Cause::Records))?;
+            if state.account != account {
+                return Err(Some(Cause::Records));
+            }
+            let desk = &mut self.desk;
+            let tpm = &mut Watched { tpm, desk };
+            let mut from = side;
+            let password = secret.as_bytes();
+            let mut set = protector::renew(tpm, drbg, &sides[from as usize], &u, password);
+            // Only the record that the key opened can go on: this read is a later one.
+            let known = |side: Side| {
+                let record = sides[side as usize][3];
+                record.is_some_and(|record| self.opened.is_some_and(|known| record == known))
+            };
+            // Forgotten again before the first sign-in: the counter still is that of the older
+            // records. The new ones replace those that nobody signed in with.
+            if let (Err(Error::NotApproved), Pending::Resume(older)) = (&set, pending) {
+                from = older;
+                set = protector::renew(tpm, drbg, &sides[from as usize], &u, password);
+            }
+            let set = set.map_err(|error| cause(&error))?;
+            if !known(from) {
+                return Err(Some(Cause::Records));
+            }
+            let length = side::pack(&set.slots(), &mut record).map_err(|_| None)?;
+            (from.other() as usize, length)
+        };
+        // No secret waits for the save, which can take long.
+        drop(u);
+        secret.wipe();
+        if self.desk.service.stopped() {
+            return Err(None);
+        }
+        let record = &record[..length];
+        let revision = self.places[place].revision;
+        self.desk.records.save(place, revision, record);
+        // Two passwords could count now, so there is no answer until the disk tells which.
+        // The disk answers a save once: only while that answer is due, wait for it again.
+        self.saved();
+        while self.load(false).is_err() || self.unanswered {
+            self.desk.go_on();
+            if self.unanswered {
+                self.saved();
+            }
+        }
+        self.holds(place, record)
+            .then_some(())
+            .ok_or(Some(Cause::Disk))
+    }
+
+    fn holds(&self, place: usize, record: &[u8]) -> bool {
+        let stored = &self.places[place];
+        stored.presence == Presence::Present(record.len())
+            && stored.bytes[..record.len()] == *record
     }
 
     /// Mixes new entropy in. `false`: there is none.
@@ -606,13 +733,21 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         method: Method,
         secret: &Secret,
     ) -> Result<protector::Secret, Error> {
+        if method == Method::Recovery {
+            let found = current(&self.places).ok();
+            let found = found.filter(|(_, state)| state.account == account);
+            let slots = found.as_ref().map(|(slots, _)| slots);
+            let u = protector::check_key(slots, secret.as_bytes())?;
+            self.opened = slots.and_then(|slots| slots[3]?.try_into().ok());
+            return Ok(u);
+        }
         let (slots, state) = current(&self.places)?;
         let unsealed = match method {
             Method::Password => {
                 let desk = &mut self.desk;
                 protector::unlock(&mut Watched { tpm, desk }, &slots, secret.as_bytes())?
             }
-            // No account has a PIN, and `Service` hands out no recovery key.
+            // No account has a PIN.
             Method::LocalPin | Method::Recovery => return Err(Error::WrongSecret),
         };
         if state.account != account {
@@ -710,10 +845,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         self.desk.records.save(0, self.places[0].revision, record);
         self.saved();
         let read = self.load(false);
-        let stored = &self.places[0];
-        let same = read.is_ok()
-            && stored.presence == Presence::Present(record.len())
-            && stored.bytes[..record.len()] == *record;
+        let same = read.is_ok() && self.holds(0, record);
         if !same && !(read.is_ok() && self.nothing()) {
             self.desk.service.set_store(self.unreadable(&read));
         }
@@ -770,23 +902,34 @@ fn cause(error: &Error) -> Option<Cause> {
     }
 }
 
-/// The records with which the account signs in. A damaged place does not stop the
-/// other one: whoever can damage it can also delete it, and the TPM decides anyway.
+/// The records with which the account signs in. A place that is damaged or holds no side
+/// does not stop the other one: whoever can do that can also delete it, and the TPM decides
+/// anyway. A side of a newer version does.
 fn current(places: &[Place; 2]) -> Result<(Slots<'_>, State), O2Error> {
+    let sides = sides(places)?;
+    let (side, state, _) = chosen(&sides)?;
+    Ok((sides[side as usize], state))
+}
+
+fn sides(places: &[Place; 2]) -> Result<[Slots<'_>; 2], O2Error> {
     let mut sides: [Slots; 2] = [[None; 4]; 2];
     for (slots, place) in sides.iter_mut().zip(places) {
         if let Presence::Present(length) = place.presence {
             let bytes = place.bytes.get(..length).ok_or(O2Error::Format)?;
-            *slots = side::unpack(bytes)?;
+            *slots = match side::unpack(bytes) {
+                Err(O2Error::Newer) => return Err(O2Error::Newer),
+                side => side.unwrap_or([None; 4]),
+            };
         }
     }
+    Ok(sides)
+}
+
+/// The side that counts, and what the older one still waits for.
+fn chosen(sides: &[Slots; 2]) -> Result<(Side, State, Pending), O2Error> {
     let state = sides.iter().find_map(|slots| slots[0]);
     let account = State::decode(state.ok_or(O2Error::NoSet)?)?.account;
     // No session of this service changes the keys of a document: that revision is 0.
     let selection = select(&sides[0], &sides[1], account, 0)?;
-    let slots = match selection.side {
-        Side::A => sides[0],
-        Side::B => sides[1],
-    };
-    Ok((slots, selection.state))
+    Ok((selection.side, selection.state, selection.pending))
 }

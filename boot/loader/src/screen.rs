@@ -110,10 +110,18 @@ fn text(reason: &[u8]) -> [&'static [u8]; 3] {
               it back and start again. Do not clear the chip: it may hold\r\n\
               keys that you need.",
         ],
-        b"TPM_EXTEND" | b"INSTALLER_TPM" | b"INSTALLER_PCR" => [
+        b"TPM_EXTEND" | b"TPM_LIMITS_UNREAD" | b"INSTALLER_TPM" | b"INSTALLER_PCR" => [
             b"L6",
             b"The security chip (TPM) did not answer as expected.",
             AGAIN,
+        ],
+        b"TPM_LIMITS" => [
+            b"L11",
+            b"The limits of the security chip (TPM) on wrong passwords\r\n\
+              have changed, so signing in is not safe or not possible.",
+            b"Another system may have changed the limits of the chip.\r\n\
+              Restore them there: at most 32 attempts, and at least 10\r\n\
+              minutes to forget one. Do not clear the chip.",
         ],
         b"NO_STORE" | b"NO_VALID_SLOT" => [
             b"L7",

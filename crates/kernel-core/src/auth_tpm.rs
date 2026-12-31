@@ -89,9 +89,9 @@ pub const fn enrols(number: u64) -> bool {
 pub const fn in_recovery(number: u64) -> bool {
     matches!(number, 1 | 6 | 7) || renews(number)
 }
-/// Only a recovery environment has this one.
+/// Only a recovery environment has these: renewing, and checking the result.
 const fn renews(number: u64) -> bool {
-    number == 11
+    matches!(number, 11 | 12)
 }
 
 pub struct AuthTpm {
@@ -125,6 +125,11 @@ impl AuthTpm {
     /// AUTH goes out before the kernel has read it.
     pub fn start_unknown(&self) -> bool {
         self.fits.is_none()
+    }
+
+    /// The TPM said that this start is of the kind that this kernel is for.
+    pub fn start_fits(&self) -> bool {
+        self.fits == Some(true)
     }
 
     /// What PCR 13 says of this start, read by the kernel. Only a recovery environment in a
@@ -545,7 +550,7 @@ mod tests {
         assert_eq!(m.call(NEXT, seal, 0), Denied::Access as i64);
 
         assert_eq!(
-            (1..=11).filter(|n| enrols(*n)).collect::<Vec<_>>(),
+            (1..=12).filter(|n| enrols(*n)).collect::<Vec<_>>(),
             [2, 3, 4, 7]
         );
     }
@@ -561,11 +566,11 @@ mod tests {
         for recovery in [true, false] {
             m.tpm = AuthTpm::new(recovery);
             m.tpm.launched(AUTH.pid, true);
-            for number in 1..=11 {
+            for number in 1..=12 {
                 let args = [number, 4096, 0, 0, 0, 0];
                 let offered = match recovery {
-                    true => [1, 6, 7, 11].contains(&number),
-                    false => number != 11,
+                    true => [1, 6, 7, 11, 12].contains(&number),
+                    false => number < 11,
                 };
                 let expected = if offered { 0 } else { Denied::Access as i64 };
                 assert_eq!(m.tpm.call(holder, args, lengths, 0, |_| Ok(())), expected);

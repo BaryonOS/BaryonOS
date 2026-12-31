@@ -33,6 +33,11 @@ pub const EXTEND: u8 = 9;
 /// password. `GRANTED` means that the new password counts; no session opens.
 pub const RENEW: u8 = 10;
 
+/// Only in an ordinary start, while nobody is signed in: ask for one start of the recovery
+/// environment. `GRANTED` means that the disk holds the request, not that the next start is
+/// a recovery start. `BUSY`: ask again. It needs no secret and opens nothing.
+pub const RECOVER: u8 = 11;
+
 pub const GRANTED: i32 = 0;
 pub const DENIED: i32 = -1;
 pub const THROTTLED: i32 = -2;
@@ -50,6 +55,9 @@ pub const UPDATE_TRIAL: u8 = 4;
 /// Reply flag: the recovery copy runs because no installed copy can start. For the page
 /// that says so; it permits nothing and refuses nothing.
 pub const RECOVERY_COPY: u8 = 8;
+/// Reply flag: this is a recovery start, in which the recovery key opens the way to a new
+/// password. For the pages that ask for it; it permits nothing.
+pub const RECOVERY_START: u8 = 16;
 
 pub const MAX_SECRET: usize = 128;
 pub const TICKET: usize = 32;
@@ -127,6 +135,7 @@ pub enum Reason {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Request<'a> {
     Status,
+    Recover,
     Verify {
         account: u64,
         method: Method,
@@ -191,6 +200,7 @@ pub fn parse(msg: &[u8; SIZE]) -> Option<Request<'_>> {
     match (msg[0], len) {
         (STATUS, 0) => Some(Request::Status),
         (CANCEL, 0) => Some(Request::Cancel),
+        (RECOVER, 0) => Some(Request::Recover),
         (EXTEND, 8) => Some(Request::Extend {
             enrol: u64::from_le_bytes(body.try_into().ok()?),
         }),
@@ -281,7 +291,7 @@ fn message(op: u8, request_id: u64, status: i32, parts: &[&[u8]]) -> Option<[u8;
     Some(out)
 }
 
-/// Client request with a raw body (STATUS, ACTIVATE, LOCK, CANCEL).
+/// Client request with a raw body (STATUS, ACTIVATE, LOCK, CANCEL, RECOVER).
 pub fn request(op: u8, request_id: u64, body: &[u8]) -> Option<[u8; SIZE]> {
     message(op, request_id, 0, &[body])
 }

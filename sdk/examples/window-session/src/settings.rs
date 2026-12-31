@@ -1734,6 +1734,8 @@ impl Settings {
                 Zone::Western => UI.zone_western(),
                 Zone::Central => UI.zone_central(),
                 Zone::Eastern => UI.zone_eastern(),
+                // shortcut: no name for another place, until Settings has the page to choose one
+                _ => UI.time_language(),
             },
             Target::TextSize => match self.text_percent {
                 125 => UI.text_size_125(),

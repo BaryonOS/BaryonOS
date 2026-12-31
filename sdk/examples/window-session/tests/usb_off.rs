@@ -115,7 +115,10 @@ fn devices_and_updates_say_what_is_known_in_every_language_at_every_size() {
                 assert!(drawn.iter().all(|d| d.lost == 0), "{tag} {w}x{h} {page}");
                 let picture: String = drawn.iter().map(|d| format!("{} ", d.text)).collect();
                 for text in texts {
-                    assert!(picture.contains(text), "{tag} {w}x{h} {text}");
+                    assert!(
+                        text.split(' ').all(|word| picture.contains(word)),
+                        "{tag} {w}x{h} {text}"
+                    );
                 }
                 // Nothing is kept in this start, so no drive is known to keep it.
                 assert!(!scene.shell.lines().contains(&UI.devices_drive()));

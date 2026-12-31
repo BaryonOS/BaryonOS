@@ -582,7 +582,7 @@ fn every_screen() -> Vec<Installer> {
     hear(&mut many, Message::TooMany(1));
     all.push(many);
     // Every reason, also with a line about a restart that did not begin.
-    for reason in (0..=11).chain([128]) {
+    for reason in (0..=12).chain([128]) {
         for refused in [false, true] {
             let mut cannot = Installer::new();
             hear(&mut cannot, Message::Cannot(reason));
@@ -623,7 +623,7 @@ fn every_screen() -> Vec<Installer> {
 #[test]
 fn a_reason_of_the_loader_is_on_the_screen_with_its_code_and_no_way_to_install() {
     let codes = [
-        "C0", "C1", "C5", "C5", "C2", "C3", "C6", "C6", "C0", "C4", "C4", "C7", "C0",
+        "C0", "C1", "C5", "C5", "C2", "C3", "C6", "C6", "C0", "C4", "C4", "C7", "C8", "C0",
     ];
     for (reason, code) in codes.into_iter().enumerate().chain([(128, "D2")]) {
         let mut installer = Installer::new();
@@ -655,9 +655,9 @@ fn a_reason_of_the_loader_is_on_the_screen_with_its_code_and_no_way_to_install()
             !shown.contains("does not answer") && !shown.contains("Deze schijf reageert niet"),
             "{shown}"
         );
-        // Three reasons concern a chip that can hold the key of somebody's files.
+        // Four reasons concern a chip that can hold the key of somebody's files.
         let warned = shown.contains(UI.ins_keep_chip());
-        assert_eq!(warned, matches!(code, "C2" | "C3" | "C4"), "{shown}");
+        assert_eq!(warned, matches!(code, "C2" | "C3" | "C4" | "C8"), "{shown}");
 
         assert!(act(&mut installer, Control::Code).is_none());
         assert!(texts(&installer).contains(&code.to_string()));

@@ -69,7 +69,7 @@ const PAD: u32 = tokens::SPACE_1;
 /// The widest number that always fits in a cell.
 const WIDEST: &str = "0000000000";
 /// The place where a text is cut off.
-const MARK: &str = "…";
+pub(crate) const MARK: &str = "…";
 const CARET: u32 = 2;
 
 /// Display-only text; a character that does not fit ends it.

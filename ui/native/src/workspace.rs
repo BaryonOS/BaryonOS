@@ -182,6 +182,16 @@ impl Workspace {
             }
         }
     }
+    /// The first free place, for a new project.
+    pub(crate) fn new_collection(&self) -> Option<usize> {
+        self.collections.iter().position(|c| c.name().is_empty())
+    }
+    /// Every project is a choice, and one free place: more would all say "New".
+    pub(crate) fn offers_collection(&self, index: usize) -> bool {
+        self.collections
+            .get(index)
+            .is_some_and(|c| !c.name().is_empty() || self.new_collection() == Some(index))
+    }
     pub fn selected_collection(&self) -> usize {
         self.selected_collection
     }

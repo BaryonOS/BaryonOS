@@ -39,6 +39,8 @@ const MARK_STATE: usize = 2 * 8 + DIGEST;
 const RENEW_STATE: usize = DIGEST + 4;
 const RENEW_MACS: usize = RENEW_STATE + MARK_STATE;
 const RENEW_PAK: usize = RENEW_MACS + 2 * DIGEST;
+const CHECK_PAK: usize = 4 + PHASES.len() * DIGEST;
+const CHECK_ITEM: usize = CHECK_PAK + wrapped(PAK_PUBLIC);
 const UNSEAL_PAK: usize = 4 * DIGEST + 8 + REFERENCE;
 const UNSEAL_ITEM: usize = UNSEAL_PAK + wrapped(PAK_PUBLIC);
 pub const REQUEST_MAX: usize = UNSEAL_ITEM + wrapped(SEALED_PUBLIC) + 1;
@@ -168,6 +170,11 @@ pub enum Op {
     /// it comes from the disk, and a foreign one verifies approvals of its own. The caller
     /// chooses neither the next generation nor the next counter.
     Renew,
+    /// Blob generation u32, signature for each of [`PHASES`], wrapped PAK, wrapped sealed
+    /// object, epoch number → nothing. Before a renewed set is stored: the TPM loads its
+    /// sealed object and verifies its approvals, for the next value of the epoch counter.
+    /// It opens nothing, because no approval names a recovery start. Only in such a start.
+    Check,
 }
 impl Op {
     pub fn from_raw(value: u64) -> Option<Self> {
@@ -183,6 +190,7 @@ impl Op {
             Self::Unseal,
             Self::Mark,
             Self::Renew,
+            Self::Check,
         ]
         .into_iter()
         .find(|op| *op as u64 == value)
@@ -198,12 +206,13 @@ impl Op {
             Self::Approve => APPROVE_PAK + wrapped(PAK_PUBLIC) + 1,
             Self::Mark => MARK_PAK + wrapped(PAK_PUBLIC) + 1,
             Self::Renew => RENEW_PAK + wrapped(PAK_PUBLIC) + 1,
+            Self::Check => CHECK_ITEM + wrapped(SEALED_PUBLIC) + 1,
             Self::Unseal => REQUEST_MAX,
         }
     }
     pub const fn reply_len(self) -> usize {
         match self {
-            Self::DefineEpoch | Self::EpochAdvance => 0,
+            Self::DefineEpoch | Self::EpochAdvance | Self::Check => 0,
             Self::Pcrs => 2 * DIGEST,
             Self::Mark => DIGEST,
             Self::Approve => PHASES.len() * DIGEST,
@@ -220,7 +229,7 @@ impl Op {
     const fn keyed_request(self) -> Range<usize> {
         match self {
             Self::Pcrs | Self::CreatePak | Self::CreateEao => 0..0,
-            Self::DefineEpoch | Self::EpochRead => 0..self.request_len(),
+            Self::DefineEpoch | Self::EpochRead | Self::Check => 0..self.request_len(),
             Self::Seal => DIGEST..2 * DIGEST,
             Self::EpochAdvance | Self::Approve | Self::Unseal | Self::Mark | Self::Renew => {
                 DIGEST..self.request_len()
@@ -303,6 +312,20 @@ impl Op {
                 Do::Sign(2),
                 Do::Sign(3),
             ],
+            Self::Check => &[
+                Do::Ek,
+                Do::Start,
+                Do::FlushEk,
+                Do::PcrPair,
+                Do::EpochName,
+                Do::EpochValue,
+                Do::Srk,
+                Do::LoadPak,
+                Do::LoadSealed,
+                Do::Check(0),
+                Do::Check(1),
+                Do::Check(2),
+            ],
             Self::Unseal => &[
                 Do::Ek,
                 Do::Start,
@@ -377,6 +400,18 @@ impl Op {
                 Do::Sign(1),
                 Do::Sign(2),
                 Do::Sign(3),
+            ],
+            Self::Check => &[
+                Do::Pcr(7),
+                Do::Pcr(13),
+                Do::EpochName,
+                Do::EpochValue,
+                Do::Srk,
+                Do::LoadPak,
+                Do::LoadSealed,
+                Do::Check(0),
+                Do::Check(1),
+                Do::Check(2),
             ],
             Self::Unseal => &[
                 Do::Srk,
@@ -681,6 +716,7 @@ impl Exchange {
                 | Op::Unseal
                 | Op::Mark
                 | Op::Renew
+                | Op::Check
         ) {
             self.epoch()?;
         }
@@ -689,6 +725,10 @@ impl Exchange {
             Op::Approve => codec::check_pak_public(self.area::<PAK_PUBLIC>(APPROVE_PAK)?.0),
             Op::Mark => codec::check_pak_public(self.area::<PAK_PUBLIC>(MARK_PAK)?.0),
             Op::Renew => codec::check_pak_public(self.area::<PAK_PUBLIC>(RENEW_PAK)?.0),
+            Op::Check => {
+                codec::check_pak_public(self.area::<PAK_PUBLIC>(CHECK_PAK)?.0)?;
+                codec::check_sealed_public(self.area::<SEALED_PUBLIC>(CHECK_ITEM)?.0)
+            }
             Op::Unseal => {
                 codec::check_pak_public(self.area::<PAK_PUBLIC>(UNSEAL_PAK)?.0)?;
                 codec::check_sealed_public(self.area::<SEALED_PUBLIC>(UNSEAL_ITEM)?.0)
@@ -947,6 +987,7 @@ impl Exchange {
                     Op::Approve => APPROVE_PAK,
                     Op::Mark => MARK_PAK,
                     Op::Renew => RENEW_PAK,
+                    Op::Check => CHECK_PAK,
                     _ => UNSEAL_PAK,
                 };
                 let (public, private) = self.area(at)?;
@@ -965,7 +1006,10 @@ impl Exchange {
                 }
             }
             Do::LoadSealed => {
-                let (public, private) = self.area(UNSEAL_ITEM)?;
+                let (public, private) = self.area(match self.op {
+                    Op::Check => CHECK_ITEM,
+                    _ => UNSEAL_ITEM,
+                })?;
                 Request::LoadSealed {
                     parent: parent()?,
                     private,
@@ -1003,7 +1047,10 @@ impl Exchange {
             Do::Check(at) => Request::VerifySignature {
                 key: self.object(KEY)?,
                 digest: &self.digests[RENEWED + at],
-                signature: self.array(RENEW_MACS + at * DIGEST),
+                signature: self.array(match self.op {
+                    Op::Check => 4 + at * DIGEST,
+                    _ => RENEW_MACS + at * DIGEST,
+                }),
             },
             Do::State => Request::PolicyPcrSet {
                 session: session()?,
@@ -1158,7 +1205,18 @@ impl Exchange {
             (Op::Mark, Do::EpochValue) => {
                 self.digests[0] = mark(&self.input[DIGEST..MARK_PAK], running.counter);
             }
-            (Op::Renew, Do::Pcr(13) | Do::PcrPair) if running.pcr13 != RECOVERY => self.abort(),
+            (Op::Renew | Op::Check, Do::Pcr(13) | Do::PcrPair) if running.pcr13 != RECOVERY => {
+                self.abort();
+            }
+            (Op::Check, Do::EpochValue) => {
+                let generation = u32::from_le_bytes(*self.array(0));
+                let Some(next) = running.counter.checked_add(1) else {
+                    return self.abort();
+                };
+                for (digest, pcr13) in self.digests[RENEWED..].iter_mut().zip(&PHASES) {
+                    *digest = approval(running, pcr13, next, generation);
+                }
+            }
             (Op::Renew, Do::EpochValue) => {
                 let old = u32::from_le_bytes(*self.array(DIGEST));
                 let state = &self.input[RENEW_STATE..RENEW_MACS];

@@ -128,6 +128,8 @@ def machine(directory: Path, variables: bytes, qemu: str, roms: tuple, control: 
     (directory / "OVMF_VARS.fd").write_bytes(variables)
     base = net.machine_args("default")
     base[base.index("-machine") + 1] += ",i8042=off"
+    # As on a computer: no processor there names a hypervisor.
+    base[base.index("-cpu") + 1] += ",-hypervisor"
     drive = "if=none,format=raw,cache=writeback,discard=unmap,id={0},file={0}.img"
     return [qemu, "-L", ".", *base, "-nodefaults", "-display", "none", "-monitor", "none",
             "-serial", "file:serial.txt", "-no-reboot", "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off",
