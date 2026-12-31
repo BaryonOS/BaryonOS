@@ -387,6 +387,11 @@ pub fn restart() {
     // SAFETY: Terminal CPL0 path; `power::reset` needs IF=0.
     unsafe { asm!("cli", options(nomem, nostack)) };
     end(State::Failed, b"UNNAMED");
+    // The start that tries the desktop stays stopped with the reason on the screen. A restart
+    // would hide it, and can start the system of the computer instead.
+    if cfg!(feature = "native-window-session-try") {
+        return;
+    }
     if !ADOPTED.load(Relaxed) || RESETTING.swap(true, Relaxed) {
         return;
     }
