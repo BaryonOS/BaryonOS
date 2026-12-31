@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "82c3dae8cc867b210572efb83da10b2d53efc650",
+  "branch": "claude/project-thread-fo2z1m",
+  "task": "Replace the P-256 key that approves system states at sign-in with an HMAC key inside the TPM, and list every use of small elliptic curves",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The TPM now makes and keeps an HMAC-SHA-256 key for the approvals of sign-in; the stored records get new versions and older ones are refused. Host suites pass, and enrolment, sign-in and the refusals pass against a software TPM. The endorsement key and its session stay on P-256. No physical TPM was used. A reading by AI is no human audit. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

@@ -322,8 +322,7 @@ pub fn enrol(
         bound,
         pcr7,
         approved_policy: policy::approved(&pcr7, &branch.pcr13(), &epoch_name, bound),
-        r: array(&signed[64 * branch as usize..]),
-        s: array(&signed[64 * branch as usize + 32..]),
+        mac: array(&signed[32 * branch as usize..]),
     }))?;
 
     let mut set = Set {
@@ -367,8 +366,7 @@ pub fn enrol(
             tss_seq,
             tss_digest,
             c_m: bound,
-            r: array(&mark[..]),
-            s: array(&mark[32..]),
+            mac: array(&mark[..]),
         },
         set_digests: digests,
     })?;
@@ -465,8 +463,7 @@ fn attempt(
         .put(&auth[..])
         .put(&approval.approved_policy)
         .put(&o2::a_hash(&approval.approved_policy, state.generation))
-        .put(&approval.r)
-        .put(&approval.s)
+        .put(&approval.mac)
         .put(&approval.bound.to_le_bytes())
         .put(&o2::policy_ref(state.generation))
         .wrapped(state.pak_public.as_slice(), state.pak_private.as_slice())
