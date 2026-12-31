@@ -62,8 +62,10 @@ curves.
 the system, sign-in or the TPM connection is quantum-safe follows from this ADR.
 
 **Verification:** tests that a changed or missing half of a dual signature is refused exist
-in `crates/update-core` and `crates/app-package-core`. The evidence for the PAK is in the
-pull request that adds this file: software TPM and virtual machine, no physical TPM.
+in `crates/update-core` and `crates/app-package-core`. The evidence for the PAK is in
+the pull request that adds this file, that for the mask in the pull request that adds the
+mask. Both name the runs against a software TPM and the runs in a virtual machine
+separately. No physical TPM was used.
 
 **Rollback:** revert the change of the PAK before the first installable image. After it, a
 return to P-256 would need a new record version and is not intended.
