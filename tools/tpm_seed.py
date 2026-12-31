@@ -307,6 +307,11 @@ def locked_out(tpm):
         raise RuntimeError("the TPM is not locked out")
 
 
+def few_attempts(tpm):
+    """A TPM that locks out after two failures and takes one attempt again after two hours."""
+    set_test_policy(tpm, (2, 7200, 86400))
+
+
 def da_cut(tpm):
     """Power loss after policy readback and before the lockoutAuth change."""
     lockout_cut(tpm)
@@ -435,7 +440,7 @@ SEEDS = {**{name: lambda tpm, policy=policy: set_test_policy(tpm, policy) for na
          "squat": squat, "foreign-owner": foreign_owner, "foreign-endorsement": foreign_endorsement, "owner-squat": owner_squat,
          "owner-squat-empty": owner_squat_empty, "da-counted": da_counted,
          "unbound": unbound, "hauth-defined": hauth_defined, "hauth-written": hauth_written,
-         "cut": cut, "lrec-written": lrec_written, "lockout-cut": lockout_cut, "da-cut": da_cut,
+         "cut": cut, "lrec-written": lrec_written, "lockout-cut": lockout_cut, "few-attempts": few_attempts, "da-cut": da_cut,
          "foreign-planted": foreign_planted, "foreign-lockout": foreign_lockout,
          "fresh": fresh, "clear": clear,
          # The anchor TEST cases: genesis, absent index, or one prior advance.
