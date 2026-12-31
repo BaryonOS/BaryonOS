@@ -56,7 +56,9 @@ pub const OPEN_ANSWER: u8 = 23;
 /// Init to compositor only, `[SHOW_APP, slot]`: this app has something for the person, such
 /// as a document from Files or a question before the end of the session.
 pub const SHOW_APP: u8 = 24;
-pub use nieuw_os_sdk_runtime::app_control::{stop_request, CONTROL_TICKS};
+pub use nieuw_os_sdk_runtime::app_control::{
+    stop_check, stop_request, CONTROL_TICKS, STOP_ANSWERED, STOP_CHECK,
+};
 
 /// Decode only the current compositor's bounded request in an ordinary session.
 /// The caller rejects transferred capabilities before dispatching any control.
@@ -167,6 +169,8 @@ pub fn kind(status: ProcessStatus) -> Option<u8> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
+    /// Ask Files whether anything is unsaved, before the first app ends.
+    Check,
     /// Send a timed stop request to this app.
     Ask(usize),
     /// The requested app is still running within the response budget.
@@ -181,11 +185,28 @@ pub enum Stop {
 /// Only observed exits advance a stop. Each stop request has its own deadline.
 /// The apps in `first` go before the others: such an app can refuse for unsaved
 /// work and may still need Files, the first of the others, which can refuse too.
-pub fn next_stop(gone: u8, asked: u8, apps: usize, first: u8, elapsed: u64) -> Stop {
-    if asked != 0 && elapsed >= CONTROL_TICKS {
+/// `checked`: whether Files was asked and said that nothing is unsaved. Without that
+/// answer no app ends, so a person who cancels at its question keeps every window.
+pub fn next_stop(
+    gone: u8,
+    asked: u8,
+    checked: Option<bool>,
+    apps: usize,
+    first: u8,
+    elapsed: u64,
+) -> Stop {
+    let live = |i: &usize| gone & 1 << i == 0;
+    let checking = apps != 0 && checked != Some(true) && live(&0);
+    if (asked != 0 || checking && checked.is_some()) && elapsed >= CONTROL_TICKS {
         return Stop::Refuse;
     }
-    let live = |i: &usize| gone & 1 << i == 0;
+    if checking {
+        return if checked.is_none() {
+            Stop::Check
+        } else {
+            Stop::Wait
+        };
+    }
     let early = (0..apps).find(|i| first & 1 << i != 0 && live(i));
     match early.or_else(|| (0..apps).find(live)) {
         None => Stop::Done,
