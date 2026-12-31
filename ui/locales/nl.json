@@ -2178,6 +2178,36 @@
    "source": "1095dd19",
    "status": "ai-verified"
   },
+  "reset_lead": {
+   "text": "Je taal en tijdzone blijven. Laat weg wat ook moet blijven zoals het is.",
+   "source": "c6f0f74e",
+   "status": "machine-translated"
+  },
+  "reset_becomes": {
+   "text": "{now}, wordt {new}",
+   "source": "2eac9b91",
+   "status": "machine-translated"
+  },
+  "reset_stays": {
+   "text": "{now}, blijft",
+   "source": "4db6ca4d",
+   "status": "machine-translated"
+  },
+  "reset_some": {
+   "text": "{chosen} van {all} herstellen",
+   "source": "ed2874d1",
+   "status": "machine-translated"
+  },
+  "reset_none": {
+   "text": "Kies minstens één instelling.",
+   "source": "f595ebca",
+   "status": "machine-translated"
+  },
+  "reduce_stopped": {
+   "text": "Beweging verminderen · Geen animaties",
+   "source": "20a5dcb2",
+   "status": "machine-translated"
+  },
   "settings_already_default": {
    "text": "Standaardwaarden al actief.",
    "source": "066830b2",
@@ -3386,77 +3416,77 @@
   "sheets_newer_title": {
    "text": "Dit bestand heeft een nieuwere versie",
    "source": "b3a5de9a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_newer_lead": {
    "text": "Laat weg wat moet blijven zoals het is.",
    "source": "5f283d87",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_newer_note": {
    "text": "Je andere cellen blijven zoals ze zijn. Ongedaan maken zet je waarden terug.",
    "source": "75b4a4ff",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_use_newer": {
    "text": "Nieuwere waarden gebruiken",
    "source": "0c04e932",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_use_some": {
    "text": "{chosen} van {all} gebruiken",
    "source": "1fec486c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_choose_one": {
    "text": "Kies minstens één wijziging.",
    "source": "cec5bb5c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_save_mine": {
-   "text": "Mijne als nieuwste opslaan",
+   "text": "De mijne als nieuwste opslaan",
    "source": "a44cdc00",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_save_mine_note": {
    "text": "Sla je jouw versie op, dan blijft de andere in Bestanden staan, bij Versiegeschiedenis. Bestanden bewaart de laatste twee.",
    "source": "376af60a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_again_replaced": {
    "text": "Dit is veranderd terwijl je las. Er is niets vervangen. Kijk opnieuw wat er nu verschilt.",
    "source": "51ba9044",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_again_saved": {
    "text": "Dit is veranderd terwijl je las. Er is niets opgeslagen. Kijk opnieuw wat er nu verschilt.",
    "source": "ec0ccfdd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_other_shape": {
    "text": "De twee versies verschillen in grootte, dus hun cellen zijn niet één voor één te vergelijken. De nieuwere gebruiken vervangt je hele tabel. Ongedaan maken zet die van jou terug.",
    "source": "55a9c293",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_rows": {
    "text": "Rijen: van jou {own}, nieuwer {new}",
    "source": "ee7cd6d9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_columns": {
    "text": "Kolommen: van jou {own}, nieuwer {new}",
    "source": "52607c34",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_use_version": {
    "text": "Nieuwere versie gebruiken",
    "source": "ba9e7a14",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "not_now": {
    "text": "Niet nu",
    "source": "a0e63d7c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_error": {
    "text": "#FOUT",
@@ -4891,12 +4921,12 @@
   "sheets_replaces_all": {
    "text": "Dit vervangt je hele tabel.",
    "source": "cfb7fdb7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets_newer_not_table": {
    "text": "De nieuwere versie is geen CSV-tabel. Die van jou blijft open.",
    "source": "1ce5c648",
-   "status": "machine-translated"
+   "status": "ai-verified"
   }
  }
 }

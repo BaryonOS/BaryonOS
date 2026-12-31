@@ -6,12 +6,20 @@ use super::*;
 /// Bytes of the answer to 0x45.
 pub(in super::super) const DRIVE: usize = 128;
 
+fn named(text: &[u8]) -> [u8; 24] {
+    let mut name = [0; 24];
+    name[..text.len()].copy_from_slice(text);
+    name
+}
+
 /// What the device answered, or was initialised with. Never what a process says.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in super::super) struct Drive {
     pub capacity: u64,
     pub sector_size: u32,
     identity: [u8; virtio_core::IDENTITY_BYTES],
+    /// What the screen calls it; zeros behind it.
+    name: [u8; 24],
 }
 impl Drive {
     /// Recheck that the disk is still live when consuming its identity.
@@ -25,7 +33,12 @@ impl Drive {
                 return None;
             }
             let disk = device.disk()?;
+            let name = match device.identity()?.label() {
+                [0, ..] => named(b"NVMe disk"),
+                name => name,
+            };
             return Some(Self {
+                name,
                 capacity: disk.capacity,
                 sector_size: disk.sector_bytes,
                 identity,
@@ -36,6 +49,8 @@ impl Drive {
             return None;
         }
         Some(Self {
+            // virtio-blk has no model name.
+            name: named(b"Virtual disk"),
             capacity: device.capacity,
             sector_size: device.negotiated().block_size,
             identity,
@@ -49,8 +64,6 @@ impl Drive {
     /// 0 capacity, 8 flags (1: sectors of 512 bytes, 2: an identity), 12 length
     /// of the identity, 16 identity, 80 name; every other byte is zero.
     pub(super) fn encode(&self) -> [u8; DRIVE] {
-        // virtio-blk has no model name.
-        const NAME: &[u8] = b"Virtual disk";
         let identity = self.identity();
         let flags = u32::from(self.sector_size == 512) | u32::from(!identity.is_empty()) << 1;
         let mut bytes = [0; DRIVE];
@@ -58,7 +71,7 @@ impl Drive {
         bytes[8..12].copy_from_slice(&flags.to_le_bytes());
         bytes[12..16].copy_from_slice(&(identity.len() as u32).to_le_bytes());
         bytes[16..16 + identity.len()].copy_from_slice(identity);
-        bytes[80..80 + NAME.len()].copy_from_slice(NAME);
+        bytes[80..104].copy_from_slice(&self.name);
         bytes
     }
 }

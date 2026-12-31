@@ -272,8 +272,8 @@ jobs:
         shell: bash
         timeout-minutes: 12
         env:
-          # In the last seven the loader or the kernel refuses the disk. The remaining cases of the test are not run here.
-          CASES: one usb-switch other-first other-last copy-last separate data-over-store copy-boots swapped-last no-data nvme nvme-bridge clone large-sectors
+          # In copy-boots, swapped-last, no-data, nvme-held, clone and large-sectors the disk is refused. The remaining cases of the test are not run here.
+          CASES: one usb-switch other-first other-last copy-last separate data-over-store copy-boots swapped-last no-data nvme nvme-bridge nvme-held clone large-sectors
         run: |
           set -o pipefail
           # shellcheck disable=SC2086

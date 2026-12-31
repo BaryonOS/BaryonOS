@@ -1075,3 +1075,25 @@ fn a_part_without_data_does_not_show_the_part_before_it() {
     assert_eq!(data[..1536], [7; 1536]);
     assert_eq!(data[1536..], [0; 2560]);
 }
+
+#[test]
+fn the_label_is_a_plain_short_name() {
+    for (model, label) in [
+        ("QEMU NVMe Ctrl", "QEMU NVMe Ctrl"),
+        ("  Two   spaces (R)", "Two spaces R"),
+        ("ABCDEFGHIJKLMNOPQRSTUVW XYZ", "ABCDEFGHIJKLMNOPQRSTUVW"),
+        ("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "ABCDEFGHIJKLMNOPQRSTUVWX"),
+        ("A\u{e9}\n\0\x1b[2JB", "A [2JB"),
+        ("", ""),
+        ("()", ""),
+    ] {
+        let mut names = nvme_driver::Identity {
+            model: [b' '; 40],
+            serial: [b'S'; 20],
+        };
+        names.model[..model.len()].copy_from_slice(model.as_bytes());
+        let mut expected = [0; 24];
+        expected[..label.len()].copy_from_slice(label.as_bytes());
+        assert_eq!(names.label(), expected, "{model:?}");
+    }
+}

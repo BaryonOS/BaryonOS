@@ -3383,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Zostaw mój tekst otwarty",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Ten plik ma nowszą wersję",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Pomiń to, co ma zostać bez zmian.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Pozostałe komórki zostają bez zmian. Cofnij przywraca twoje wartości.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Użyj nowszych wartości",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Użyj {chosen} z {all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Wybierz co najmniej jedną zmianę.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Zapisz moją jako najnowszą",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Jeśli zapiszesz swoją, druga wersja zostanie w Plikach, w sekcji Historia wersji. Pliki przechowują dwie ostatnie.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "To się zmieniło podczas czytania. Niczego nie zastąpiono. Sprawdź ponownie, co się teraz różni.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "To się zmieniło podczas czytania. Niczego nie zapisano. Sprawdź ponownie, co się teraz różni.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "Obie wersje mają różny rozmiar, więc ich komórek nie można porównać jedna po drugiej. Użycie nowszej zastępuje całą twoją tabelę. Cofnij przywraca twoją.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Wiersze: twoje {own}, nowsza {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Kolumny: twoje {own}, nowsza {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Użyj nowszej wersji",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Nie teraz",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3541,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Usuń kolumnę",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Odrzuć i wczytaj nową wersję",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -4821,6 +4886,16 @@
   "quota_left": {
    "text": "Pozostały limit",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "To zastępuje całą twoją tabelę.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Nowsza wersja nie jest tabelą CSV. Twoja pozostaje otwarta.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }

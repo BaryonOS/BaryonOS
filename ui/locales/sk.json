@@ -3383,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Nechať môj text otvorený",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "Tento súbor má novšiu verziu",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Vynechajte to, čo má zostať, ako je.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "Vaše ostatné bunky zostanú, ako sú. Príkaz Vrátiť obnoví vaše hodnoty.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Použiť novšie hodnoty",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "Použiť {chosen} z {all}",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Vyberte aspoň jednu zmenu.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Uložiť moju ako najnovšiu",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Ak uložíte svoju verziu, druhá zostane v Súboroch v časti História verzií. Súbory uchovávajú posledné dve.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "Počas čítania sa to zmenilo. Nič sa nenahradilo. Pozrite sa znova, čo sa teraz líši.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "Počas čítania sa to zmenilo. Nič sa neuložilo. Pozrite sa znova, čo sa teraz líši.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "Obe verzie majú rôznu veľkosť, preto ich bunky nemožno porovnať jednu po druhej. Použitie novšej verzie nahradí celú vašu tabuľku. Príkaz Vrátiť obnoví tú vašu.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Riadky: vaše {own}, novšie {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Stĺpce: vaše {own}, novšie {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Použiť novšiu verziu",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Teraz nie",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3541,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Odstrániť stĺpec",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Zahodiť a načítať novú verziu",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -4821,6 +4886,16 @@
   "quota_left": {
    "text": "Zostáva z kvóty",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Tým sa nahradí celá vaša tabuľka.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Novšia verzia nie je tabuľka CSV. Vaša zostáva otvorená.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }
