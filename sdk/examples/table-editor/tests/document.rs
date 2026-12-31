@@ -1874,15 +1874,56 @@ fn a_small_window_still_says_what_a_choice_does() {
                 None => "",
             };
             let (undo, saved) = match name {
-                "unreadable" => ("Not opened.", ""),
-                "none chosen" => ("Choose at least one change.", "under Versions."),
-                _ => ("Undo brings", "under Versions."),
+                "unreadable" => ("Yours stays open.", ""),
+                "none chosen" => ("Choose at least one change.", "Files keeps the last two."),
+                _ => ("Undo brings", "Files keeps the last two."),
             };
             for text in [again, undo, saved] {
                 assert!(shown.contains(text), "{name} {width}: {text} in {shown}");
             }
         }
     }
+}
+
+/// In every language, because the panel gives way to longer words.
+#[test]
+fn the_lowest_window_says_that_the_whole_table_goes() {
+    const NAME: &str = "the_lowest_window_says_that_the_whole_table_goes";
+    if std::env::var_os("OWN_PROCESS").is_none() {
+        let mut own = std::process::Command::new(std::env::current_exe().unwrap());
+        let own = own.args(["--exact", NAME, "--nocapture"]);
+        assert!(own.env("OWN_PROCESS", "1").status().unwrap().success());
+        return;
+    }
+    probe::in_every_language(|tag| {
+        let mut states = newer_states("");
+        states.retain(|(name, _)| name.starts_with("other size"));
+        assert_eq!(states.len(), 2);
+        for (name, sheets) in &mut states {
+            let shown = |sheets: &Sheets| -> String {
+                let mut out = vec![0; 320 * 183];
+                let draw = || View::new(sheets, 320, 183, 1).tile(0, 0, 320, 183, &mut out);
+                let texts = probe::record(draw);
+                texts.iter().map(|text| format!("{} ", text.text)).collect()
+            };
+            // The warning first, and what replacing does as soon as the focus moves on.
+            if sheets.focus() == Action::Again {
+                let start = UI.sheets_again_replaced().split(' ').next().unwrap();
+                for percent in [100, 150, 200] {
+                    sheets.system_text(percent);
+                    let first = shown(sheets);
+                    assert!(first.contains(start), "{tag} {name} {percent}: {first}");
+                }
+                keys(sheets, &[PhysicalKey::Tab]);
+            }
+            for percent in [100, 150, 200] {
+                sheets.system_text(percent);
+                let text = shown(sheets);
+                let says = text.contains(UI.sheets_replaces_all());
+                assert!(says, "{tag} {name} {percent}: {text}");
+            }
+        }
+    });
 }
 
 #[test]

@@ -3309,13 +3309,13 @@
    "status": "machine-translated"
   },
   "sheets_save_mine": {
-   "text": "Mijn versie als nieuwste opslaan",
+   "text": "Mijne als nieuwste opslaan",
    "source": "a44cdc00",
    "status": "machine-translated"
   },
   "sheets_save_mine_note": {
-   "text": "Sla je jouw versie op, dan blijft de andere in Bestanden staan, bij Versies.",
-   "source": "5b8fe680",
+   "text": "Sla je jouw versie op, dan blijft de andere in Bestanden staan, bij Versies. Bestanden bewaart de laatste twee.",
+   "source": "883082f6",
    "status": "machine-translated"
   },
   "sheets_again_replaced": {
@@ -3334,13 +3334,13 @@
    "status": "machine-translated"
   },
   "sheets_rows": {
-   "text": "Rijen",
-   "source": "101f2ff3",
+   "text": "Rijen: van jou {own}, nieuwer {new}",
+   "source": "ee7cd6d9",
    "status": "machine-translated"
   },
   "sheets_columns": {
-   "text": "Kolommen",
-   "source": "53aade77",
+   "text": "Kolommen: van jou {own}, nieuwer {new}",
+   "source": "52607c34",
    "status": "machine-translated"
   },
   "sheets_use_version": {
@@ -4762,6 +4762,16 @@
    "text": "Quotum over",
    "source": "2c338e96",
    "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Dit vervangt je hele tabel.",
+   "source": "cfb7fdb7",
+   "status": "machine-translated"
+  },
+  "sheets_newer_not_table": {
+   "text": "De nieuwere versie is geen CSV-tabel. Die van jou blijft open.",
+   "source": "1ce5c648",
+   "status": "machine-translated"
   }
  }
 }

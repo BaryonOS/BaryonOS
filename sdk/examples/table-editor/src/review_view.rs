@@ -34,6 +34,8 @@ enum Tight {
     Words,
     /// And what the person must know in the place of the heading.
     Heading,
+    /// And that in its shortest form.
+    Least,
 }
 
 impl Tight {
@@ -73,7 +75,7 @@ pub(crate) struct Panel<'a> {
     row: u32,
     size: Size,
     /// Rows and columns, when the tables have another shape.
-    sizes: Option<(Line<96>, u32)>,
+    sizes: Option<([Line<96>; 2], u32)>,
     /// The first change in view, how many there are in view and where they start.
     rows: (usize, usize, u32),
     pub buttons: [Rect; BUTTONS],
@@ -81,16 +83,17 @@ pub(crate) struct Panel<'a> {
     scale: Scale,
 }
 
-fn counted(review: &Review) -> Option<Line<96>> {
-    let (chosen, all) = review.count();
-    if chosen == all || chosen == 0 {
-        return None;
-    }
+/// `words` with its two numbers, `{chosen}` or `{own}` and then the other one.
+fn numbered(words: &str, first: usize, second: usize) -> Option<Line<96>> {
     let mut line = Line::new();
-    let mut rest = UI.sheets_use_some();
+    let mut rest = words;
     while let Some((before, after)) = rest.split_once('{') {
         let (name, after) = after.split_once('}')?;
-        let number = if name == "chosen" { chosen } else { all };
+        let number = if matches!(name, "chosen" | "own") {
+            first
+        } else {
+            second
+        };
         write!(line, "{before}{number}").ok()?;
         rest = after;
     }
@@ -98,37 +101,50 @@ fn counted(review: &Review) -> Option<Line<96>> {
     Some(line)
 }
 
-fn sizes(own: &Editor, new: &Editor) -> Option<Line<96>> {
+fn counted(review: &Review) -> Option<Line<96>> {
+    let (chosen, all) = review.count();
+    if chosen == all || chosen == 0 {
+        return None;
+    }
+    numbered(UI.sheets_use_some(), chosen, all)
+}
+
+fn sizes(own: &Editor, new: &Editor) -> Option<[Line<96>; 2]> {
     let (own, new) = (own.table(), new.table());
-    let mut line = Line::new();
-    let (rows, columns) = (UI.sheets_rows(), UI.sheets_columns());
-    let ((a, b), (c, d)) = ((own.rows(), new.rows()), (own.columns(), new.columns()));
-    write!(line, "{rows}: {a} -> {b} · {columns}: {c} -> {d}").ok()?;
-    Some(line)
+    Some([
+        numbered(UI.sheets_rows(), own.rows(), new.rows())?,
+        numbered(UI.sheets_columns(), own.columns(), new.columns())?,
+    ])
 }
 
 impl<'a> Panel<'a> {
     pub fn new(
         about: (Option<&'a Review>, &'a Editor, Option<Notice>),
-        actions: &[Action],
+        (actions, focus): (&[Action], Action),
         size: (u32, u32),
         scale: Scale,
     ) -> Self {
         let mut panel = None;
-        for tight in [Tight::No, Tight::Edges, Tight::Words, Tight::Heading] {
-            let (next, whole) = Self::laid_out(about, actions, size, scale, tight);
+        for tight in [
+            Tight::No,
+            Tight::Edges,
+            Tight::Words,
+            Tight::Heading,
+            Tight::Least,
+        ] {
+            let (next, whole) = Self::laid_out(about, (actions, focus), size, scale, tight);
             panel = Some(next);
             if whole {
                 break;
             }
         }
-        panel.unwrap_or_else(|| unreachable!("four forms were tried"))
+        panel.unwrap_or_else(|| unreachable!("five forms were tried"))
     }
 
     /// The panel, and whether all its words fit.
     fn laid_out(
         (review, own, notice): (Option<&'a Review>, &'a Editor, Option<Notice>),
-        actions: &[Action],
+        (actions, focus): (&[Action], Action),
         (width, height): (u32, u32),
         scale: Scale,
         tight: Tight,
@@ -197,12 +213,16 @@ impl<'a> Panel<'a> {
         let warning = match review.and_then(|r| r.again) {
             Some(Again::NothingReplaced) => UI.sheets_again_replaced(),
             Some(Again::NothingSaved) => UI.sheets_again_saved(),
-            None if review.is_none() => notice.map_or(UI.fs_conflict(), |n| words(n, &UI)),
+            None if review.is_none() => match notice {
+                Some(Notice::NoTable) => UI.sheets_newer_not_table(),
+                _ => notice.map_or(UI.fs_conflict(), |n| words(n, &UI)),
+            },
             None => "",
         };
         let none = review.is_some_and(|r| !r.takes_any());
         let body = match (review, shape, none) {
             (None, ..) => "",
+            (_, true, _) if tight == Tight::Least => UI.sheets_replaces_all(),
             (_, true, _) => UI.sheets_other_shape(),
             (_, _, true) => UI.sheets_choose_one(),
             _ => UI.sheets_newer_note(),
@@ -219,7 +239,7 @@ impl<'a> Panel<'a> {
         };
         // In the order of the panel. The list stands after the third.
         let known = !warning.is_empty() || shape;
-        let heading = if tight == Tight::Heading && known {
+        let heading = if tight >= Tight::Heading && known {
             ""
         } else {
             UI.sheets_newer_title()
@@ -240,11 +260,18 @@ impl<'a> Panel<'a> {
             lines * line + if lines == 0 { 0 } else { gap }
         };
         // The lowest window needs the room of the sizes for what replacing does.
-        let sized = shape && tight != Tight::Heading;
-        let list = u32::from(changes != 0) * panel.row + u32::from(sized) * line + gap;
+        let sized = shape && tight < Tight::Heading;
+        let list = u32::from(changes != 0) * panel.row + u32::from(sized) * 2 * line + gap;
         let mut left = room.saturating_sub(list);
         let (mut shown, mut whole) = ([false; 5], true);
-        for slot in [0, 1, 3, 4, 2] {
+        // In the lowest window what replacing does stays in view, except while the focus
+        // is still on the warning.
+        let order = if tight == Tight::Least && shape && focus != Action::Again {
+            [0, 3, 1, 4, 2]
+        } else {
+            [0, 1, 3, 4, 2]
+        };
+        for slot in order {
             let need = need(texts[slot]);
             shown[slot] = need != 0 && need <= left;
             whole &= need <= left;
@@ -272,7 +299,7 @@ impl<'a> Panel<'a> {
                 after_list = y;
                 y += visible as u32 * panel.row + if visible == 0 { 0 } else { gap };
                 if sized {
-                    y += line + gap;
+                    y += 2 * line + gap;
                 }
             }
             if shown[slot] {
@@ -376,8 +403,11 @@ impl<'a> Panel<'a> {
             }
         }
         if let Some((sizes, y)) = &self.sizes {
-            let shown = fit(sizes.as_str(), bold, room);
-            write(canvas, at(self.left, *y), shown, bold, look.palette.text);
+            for (index, size) in sizes.iter().enumerate() {
+                let shown = fit(size.as_str(), bold, room);
+                let place = at(self.left, *y + index as u32 * self.line);
+                write(canvas, place, shown, bold, look.palette.text);
+            }
         }
         let Some((review, changes)) = self.review.and_then(|r| Some((r, r.changes()?))) else {
             return;

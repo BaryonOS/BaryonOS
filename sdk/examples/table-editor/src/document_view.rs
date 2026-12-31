@@ -220,7 +220,7 @@ impl<'a> View<'a> {
             review: (document.ask() == Some(Ask::Conflict)).then(|| {
                 Panel::new(
                     (document.review(), document.cells(), document.notice()),
-                    document.actions(),
+                    (document.actions(), document.focus()),
                     (width / scale, height / scale),
                     scale,
                 )

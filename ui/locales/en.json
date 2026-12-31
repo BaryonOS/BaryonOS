@@ -2271,7 +2271,7 @@
    "critical": true
   },
   "sheets_save_mine_note": {
-   "text": "If you save yours, the other version stays in Files, under Versions.",
+   "text": "If you save yours, the other version stays in Files, under Versions. Files keeps the last two.",
    "critical": true
   },
   "sheets_again_replaced": {
@@ -2287,12 +2287,12 @@
    "critical": true
   },
   "sheets_rows": {
-   "text": "Rows",
-   "context": "Before the old and the new number of rows"
+   "text": "Rows: yours {own}, newer {new}",
+   "context": "The number of rows in the person's own table and in the newer version"
   },
   "sheets_columns": {
-   "text": "Columns",
-   "context": "Before the old and the new number of columns"
+   "text": "Columns: yours {own}, newer {new}",
+   "context": "The number of columns in the person's own table and in the newer version"
   },
   "sheets_use_version": {
    "text": "Use the newer version",
@@ -3458,6 +3458,16 @@
   },
   "quota_left": {
    "text": "Quota left"
+  },
+  "sheets_replaces_all": {
+   "text": "This replaces your whole table.",
+   "context": "What the button 'Use the newer version' does, in the lowest window",
+   "critical": true
+  },
+  "sheets_newer_not_table": {
+   "text": "The newer version is not a CSV table. Yours stays open.",
+   "context": "In the question about a newer version that cannot be opened",
+   "critical": true
   }
  }
 }
