@@ -41,7 +41,7 @@ def main():
             raise RuntimeError(f"acceptance failed: {name}")
     normal = build()
     normal_esp = snapshot_build(normal, "normal")
-    run_logged(["cargo", "+1.100.0", "test", "--locked", "-p", "boot-protocol", "-p", "elf-loader-core"], "host-tests")
+    run_logged(["cargo", "+1.101.0", "test", "--locked", "-p", "boot-protocol", "-p", "elf-loader-core"], "host-tests")
     host_log = BUILD / "logs/host-tests.stdout.txt"
     record("host-protocol-elf-tests", True, host_log)
     # These are harness-only checks; genuine VM evidence is collected below.

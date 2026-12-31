@@ -406,7 +406,7 @@ without a sign-in, including the rule that the update trial goes before AUTH:
 for name in $(grep -rhoE 'env!\("NOS_[A-Z0-9_]+_ELF"\)' kernel/src | cut -d'"' -f2 | sort -u); do
   export "$name=/dev/null"
 done
-cargo +1.100.0 check --locked --release -p os-kernel --target x86_64-unknown-none \
+cargo +1.101.0 check --locked --release -p os-kernel --target x86_64-unknown-none \
   --features native-window-session-net,native-auth-tpm
 ```
 

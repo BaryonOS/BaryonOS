@@ -204,7 +204,7 @@ fn header(capacity:u64,guid:[u8;16])->[u8;512] {
 ''' + "impl Port {" + expected + "}\nfn selected()->Option<Drive> { let (_found, drive) = " + selected + "; drive }\n"
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
-            tool = ["rustup", "run", "1.100.0", "rustc", "--edition=2021"]
+            tool = ["rustup", "run", "1.101.0", "rustc", "--edition=2021"]
             commands = [
                 [*tool, "--crate-name", "boot_protocol", "--crate-type=rlib",
                  str(root / "crates/boot-protocol/src/lib.rs"), "-o", str(folder / "libboot_protocol.rlib")],

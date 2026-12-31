@@ -159,7 +159,7 @@ No component test or native test case was removed for this change.
 | Python on Ubuntu 24.04 | [3.15.3](https://www.python.org/downloads/release/python-3153/) | `.github/actions/setup-python/action.yml` |
 | PyYAML for host tests | [6.0.5](https://pypi.org/project/PyYAML/6.0.5/), hashed CPython 3.15/Linux x64 wheel | `setup-python/requirements.txt` |
 | Python coverage on host-quality | [7.18.1](https://pypi.org/project/coverage/7.18.1/), hashed CPython 3.15/Linux x64 wheel | `setup-python/coverage/requirements.txt` |
-| Rust | 1.100.0 | `rust-toolchain.toml` and workflow steps |
+| Rust | 1.101.0 | `rust-toolchain.toml` and workflow steps |
 | cargo-deny licence gate on host-quality | [0.22.3](https://github.com/EmbarkStudios/cargo-deny/releases/tag/0.22.3), musl release archive with its SHA-256 pinned | `.github/workflows/ci.yml` |
 | Node | [26.15.1 LTS](https://nodejs.org/en/blog/release/v26.15.1) for prototype/NAS tests, the net-tls H2 OpenSSL peer and Copilot | CI and Copilot setup |
 | QEMU, swtpm and libtpms of the gates on Ubuntu 24.04 | `11.2.0`, `0.10.2` and `0.10.3`, built on `main` (ADR-CI-EMULATORS-20261223) | `tools/ci/emulators/qemu-11.2.0.env` |

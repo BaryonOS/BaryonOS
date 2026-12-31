@@ -8,7 +8,7 @@ engine in `../reference-forward` is checked against
 the project's OS and is not part of any image; it reads only a local directory.
 
 ```sh
-cargo +1.100.0 build --release --locked
+cargo +1.101.0 build --release --locked
 target/release/baryon-ai-candle-oracle <dir with config.json, tokenizer.json, model.safetensors>
 ```
 

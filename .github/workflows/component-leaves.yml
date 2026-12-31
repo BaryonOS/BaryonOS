@@ -173,14 +173,14 @@ jobs:
           GIT_HTTP_LOW_SPEED_LIMIT: '262144'
           GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Install pinned Rust toolchain
-        run: rustup toolchain install 1.100.0 --profile minimal
+        run: rustup toolchain install 1.101.0 --profile minimal
       - name: Pinned QEMU
         uses: ./.github/actions/setup-qemu
       - name: Driver tests on emulated disks (no kernel)
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/component-leaves/nvme-qemu
-        run: cargo +1.100.0 test --locked -p nvme-driver --test qemu -- --ignored
+        run: cargo +1.101.0 test --locked -p nvme-driver --test qemu -- --ignored
       - name: Disks behind emulated PCI bridges (no kernel)
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/component-leaves/nvme-qemu
-        run: cargo +1.100.0 test --locked -p pci-core --test bridge_qemu -- --ignored
+        run: cargo +1.101.0 test --locked -p pci-core --test bridge_qemu -- --ignored

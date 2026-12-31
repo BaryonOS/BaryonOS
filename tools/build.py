@@ -389,7 +389,7 @@ def native_smp_handoff_required(kernel_feature):
 def ensure_lockfile():
     """Cargo.lock is a fingerprinted input: create it before any fingerprint is taken."""
     if not (ROOT / "Cargo.lock").exists():
-        run_logged(["cargo", "+1.100.0", "generate-lockfile"], "lockfile")
+        run_logged(["cargo", "+1.101.0", "generate-lockfile"], "lockfile")
 
 
 def build_network_service():
@@ -902,7 +902,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             # loader. This TEST profile needs their portable backend on bare metal.
             flags = remaps + ["--cfg", 'curve25519_dalek_backend="serial"',
                               "--cfg", 'sha2_backend="soft"']
-        args = ["cargo", "+1.100.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={json.dumps(flags)}",
+        args = ["cargo", "+1.101.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={json.dumps(flags)}",
                 "--target-dir", str(TARGET), "-p", package, "--target", target]
         if feature:
             args += ["--features", feature]

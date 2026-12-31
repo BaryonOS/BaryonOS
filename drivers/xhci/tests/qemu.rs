@@ -2,7 +2,7 @@
 //! ports, memory and registers through QEMU's qtest protocol, which also moves the clock,
 //! and it presses keys and pulls devices through QMP.
 //!
-//! `cargo +1.100.0 test --locked --manifest-path drivers/xhci/Cargo.toml --test qemu --
+//! `cargo +1.101.0 test --locked --manifest-path drivers/xhci/Cargo.toml --test qemu --
 //! --ignored`; the program is `qemu-system-x86_64` or the value of `XHCI_TEST_QEMU`.
 #![cfg(unix)]
 use nieuw_os_usb_core::boot_session::{Changes, Lifetime};

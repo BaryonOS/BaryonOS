@@ -470,11 +470,11 @@ fn word(s: &State, slot: usize, at: u64) -> u64 {
 '''
         rustup = Path("/snap/rustup/current/bin/rustup")
         command = str(rustup) if rustup.is_file() else shutil.which("rustup")
-        self.assertIsNotNone(command, "Rust1.100 is required for the actual-source host test")
+        self.assertIsNotNone(command, "Rust 1.101 is required for the actual-source host test")
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "files.rs").write_text(harness)
-            compiled = subprocess.run([command, "run", "1.100.0", "rustc", "--edition=2021", "--test",
+            compiled = subprocess.run([command, "run", "1.101.0", "rustc", "--edition=2021", "--test",
                                        str(root / "files.rs"), "-o", str(root / "files-test")],
                                       text=True, capture_output=True)
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)

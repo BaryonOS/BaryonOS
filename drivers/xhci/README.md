@@ -83,8 +83,8 @@ a keyboard is not proof of a person.
 ### Tests
 
 ```sh
-cargo +1.100.0 test --locked --manifest-path drivers/xhci/Cargo.toml
-cargo +1.100.0 test --locked --manifest-path drivers/xhci/Cargo.toml --test qemu -- --ignored
+cargo +1.101.0 test --locked --manifest-path drivers/xhci/Cargo.toml
+cargo +1.101.0 test --locked --manifest-path drivers/xhci/Cargo.toml --test qemu -- --ignored
 ```
 
 The first command runs the driver against a model, with faults, lies, devices and

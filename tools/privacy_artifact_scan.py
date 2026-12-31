@@ -34,7 +34,7 @@ REPORT_ONLY = {"mac-address", "private-ip", "serial-field"}
 # Built-in allowlist for evidence, narrower than the diff scan's: QEMU's slirp network, loopback and the
 # documentation ranges (RFC 5737, RFC 3849). Anything else that parses as an address fails.
 ALLOWED_NETWORKS = [ipaddress.ip_network(net) for net in (
-    "10.0.2.0/24", "127.0.0.0/8", "::1/128", "192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32")]
+    "10.0.2.0/24", "127.0.0.0/8", "::1/128", "192.0.2.0/24", "198.51.101.0/24", "203.0.113.0/24", "2001:db8::/32")]
 QEMU_OUI = bytes.fromhex("525400")
 # The fixed locally administered MAC that tools/run_*.py give QEMU's virtio-net device.
 QEMU_FIXTURE_MACS = {"020000000007"}

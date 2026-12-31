@@ -55,8 +55,8 @@ the broker bootstrap slot is pending (A-989-c), so `broker_slot()` returns
 ## Checks
 
 ```sh
-cargo +1.100.0 test --locked --manifest-path sdk/examples/audio-player/Cargo.toml --target-dir "$PWD/target"
-cargo +1.100.0 clippy --locked --manifest-path sdk/examples/audio-player/Cargo.toml --target-dir "$PWD/target" --all-targets -- -D warnings
-cargo +1.100.0 fmt --manifest-path sdk/examples/audio-player/Cargo.toml --all -- --check
-cargo +1.100.0 build --locked --manifest-path sdk/examples/audio-player/Cargo.toml --target-dir "$PWD/target" --lib --target x86_64-unknown-none
+cargo +1.101.0 test --locked --manifest-path sdk/examples/audio-player/Cargo.toml --target-dir "$PWD/target"
+cargo +1.101.0 clippy --locked --manifest-path sdk/examples/audio-player/Cargo.toml --target-dir "$PWD/target" --all-targets -- -D warnings
+cargo +1.101.0 fmt --manifest-path sdk/examples/audio-player/Cargo.toml --all -- --check
+cargo +1.101.0 build --locked --manifest-path sdk/examples/audio-player/Cargo.toml --target-dir "$PWD/target" --lib --target x86_64-unknown-none
 ```

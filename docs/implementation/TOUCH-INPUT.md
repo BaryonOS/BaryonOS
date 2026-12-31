@@ -116,7 +116,7 @@ a pinch. Measure this when touch is connected.
 ## Checks
 
 ```sh
-cargo +1.100.0 test --locked --manifest-path services/input-core/Cargo.toml --test touch
+cargo +1.101.0 test --locked --manifest-path services/input-core/Cargo.toml --test touch
 ```
 
 The tests include generated streams with faults, moving windows and changing covers,

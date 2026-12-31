@@ -26,7 +26,7 @@ def main() -> int:
     flags += path_remaps(environment)
     environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-calculator"))
-    command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
+    command = ["cargo", "+1.101.0", action, "--offline", "--locked", "--release",
                "--manifest-path", str(EXAMPLE / "Cargo.toml"), "--features", "native",
                "--bin", "calculator-app", "--target", "x86_64-unknown-none"]
     if action == "clippy":

@@ -33,8 +33,8 @@ address." The NET1 destination grant (B review) and the save step into Files
 ## Commands
 
 ```bash
-cargo +1.100.0 test --manifest-path sdk/examples/download-portal/Cargo.toml --locked
-cargo +1.100.0 test --manifest-path sdk/examples/download-portal/Cargo.toml --locked --features locale-nl
+cargo +1.101.0 test --manifest-path sdk/examples/download-portal/Cargo.toml --locked
+cargo +1.101.0 test --manifest-path sdk/examples/download-portal/Cargo.toml --locked --features locale-nl
 python3 -B sdk/examples/download-portal/build.py
 NOS_FORMAT_APP=download-portal python3 -B tools/build.py --kernel-feature native-window-session-probe
 python3 -B tools/run_download_portal.py --smoke
