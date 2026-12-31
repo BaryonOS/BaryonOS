@@ -643,6 +643,7 @@ catalog! {
     app_stop_locked: "An app did not close. Sign in to see why.", "Een app sloot niet. Meld je aan om te zien waarom.";
     storage_busy: "The disk is still busy. Try again.", "De schijf is nog bezig. Probeer het opnieuw.";
     ins_plan: "Your plan", "Je plan";
+    ins_not_now: "Not now, shut down", "Niet nu, afsluiten";
     ins_nothing_written: "Nothing is written before you agree.", "Er wordt niets geschreven voordat je akkoord gaat.";
     ins_place: "Where", "Waar";
     ins_no_place: "Choose the drive for Baryon OS.", "Kies de schijf voor Baryon OS.";
@@ -662,6 +663,7 @@ catalog! {
     ins_installing: "Installing", "Installeren";
     ins_leave_on: "Leave the device on and the installation drive in.", "Laat het apparaat aan en de installatieschijf erin.";
     ins_stop: "Stop", "Stoppen";
+    ins_stop_means: "If you stop, Baryon OS does not start from this drive until you install it completely.", "Als je stopt, start Baryon OS niet van deze schijf totdat je het helemaal installeert.";
     ins_stopping: "Stopping. Please wait.", "Bezig met stoppen. Even wachten.";
     ins_to_plan: "Look at the plan again", "Het plan weer bekijken";
     ins_unchanged: "Nothing was written to this drive.", "Er is niets op deze schijf geschreven.";
