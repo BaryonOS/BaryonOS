@@ -16,6 +16,8 @@ use nieuw_os_input_core::{
     CancelReason,
 };
 use nieuw_os_native_input_service::{protocol::command_reply, Ipc, NativeIpc};
+#[cfg(feature = "sign-in")]
+use nieuw_os_sdk_runtime::Handle;
 #[cfg(feature = "assist-broker")]
 use nieuw_os_sdk_runtime::{decode_return, Error};
 use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, ReceiveEndpoint, Received, SendEndpoint};
@@ -27,7 +29,8 @@ use nieuw_os_window_session::app_exit::SESSION_OPEN;
 use nieuw_os_window_session::{
     app_exit::{session_opened, SESSION_LOCKED},
     auth_broker::{native::Link, Broker},
-    boot::AUTH_AT,
+    boot::{AUTH_AT, READER_AT},
+    view::{self, Views},
 };
 use nieuw_os_window_session::{
     app_exit::{
@@ -62,6 +65,23 @@ unsafe impl<T> Sync for Single<T> {}
 static AUTH: Single<Link> = Single(Link::new());
 #[cfg(feature = "sign-in")]
 static SIGN_IN: Single<Broker<&'static Link>> = Single(Broker::new(&AUTH.0));
+#[cfg(feature = "sign-in")]
+static VIEWS: Single<core::cell::RefCell<Views>> = Single(core::cell::RefCell::new(Views::new()));
+/// The reader of the screen asks for a piece of the view. One attempt to answer: this never
+/// waits for it, and it asks again.
+#[cfg(feature = "sign-in")]
+#[inline(never)]
+fn show_reader(boot: &Bootstrap, opened: bool, scene: &Scene, sender: u64, request: &[u8]) {
+    let asked = (native::assist_of(boot.observe, sender).ok()).filter(|_| opened);
+    let answer =
+        (VIEWS.0.borrow_mut()).answer(sender, request, asked, |out| scene.session_view(out));
+    let to = Handle::from_raw(support::word(READER_AT as u64));
+    if let (Some((bytes, length)), Ok(to)) = (answer, to) {
+        if let Ok(message) = Outgoing::new(view::TAG, &bytes[..length]) {
+            let _ = native::send(SendEndpoint::from_handle(to), &message);
+        }
+    }
+}
 
 struct Backing(UnsafeCell<[u32; MAX_PIXELS]>);
 // SAFETY: One thread acquires this private allocation once in nonreturning
@@ -1375,6 +1395,11 @@ fn run() -> ! {
                 reply.tag(),
                 reply.payload(),
             );
+            #[cfg(feature = "sign-in")]
+            if message.2 == view::TAG {
+                show_reader(&boot, opened, scene, message.0, message.3);
+                continue;
+            }
             project_service!();
             if let Some(installer) = (scene.shell.installer())
                 .filter(|_| boot.installer.is_some_and(|link| link.pid == message.0))
@@ -1601,6 +1626,7 @@ fn run() -> ! {
                 #[cfg(feature = "sign-in")]
                 if message.payload() == SESSION_LOCKED {
                     opened = false;
+                    VIEWS.0.borrow_mut().clear();
                     // Not a second time after a lock of the person: that asked for this one.
                     presentation
                         .abort(&mut display, &mut damage)

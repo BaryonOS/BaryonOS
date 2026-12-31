@@ -893,6 +893,17 @@ impl Scene {
         out.finish((self.width, self.height))
     }
 
+    /// The view for assistive technology in an open session. Nothing while the sign-in page
+    /// covers the desktop: that belongs to a reader for before the sign-in, which is not
+    /// there yet. Nothing either while the screen shows what `sem1_nodes` cannot describe.
+    #[cfg(any(test, feature = "sign-in"))]
+    pub fn session_view(&self, out: &mut [u8]) -> Option<usize> {
+        if self.shell.entry_page() {
+            return None;
+        }
+        self.sem1_encode(out).ok()
+    }
+
     /// Encodes the shell's SEM1 snapshot body into `out`; returns its length.
     pub fn sem1_encode(&self, out: &mut [u8]) -> Result<usize, Error> {
         let mut nodes = [Node::default(); MAX_SHELL_NODES];

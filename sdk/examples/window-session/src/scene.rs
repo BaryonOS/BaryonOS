@@ -4706,6 +4706,24 @@ mod tests {
         scene
     }
     #[test]
+    fn assistive_technology_gets_a_view_of_the_open_session_only() {
+        use crate::{shell::Page, view::ROOM};
+        let mut out = [0; ROOM];
+        for account in [true, false] {
+            let mut scene = opened(account);
+            let length = scene.session_view(&mut out).unwrap();
+            assert_eq!(scene.sem1_encode(&mut [0; ROOM]), Ok(length));
+            assert_eq!(scene.session_view(&mut out[..length - 1]), None);
+            for page in [Page::Lock, Page::Users, Page::Auth] {
+                scene.shell.open(page);
+                assert_eq!(scene.session_view(&mut out), None);
+            }
+        }
+        let mut scene = opened(true);
+        scene.shell.lock();
+        assert_eq!(scene.session_view(&mut out), None);
+    }
+    #[test]
     fn document_names_are_only_for_the_one_account_with_the_desktop_in_view() {
         use crate::{recent_documents::source, session::AccountId, shell::Page};
         let one = AccountId::new(1);

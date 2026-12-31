@@ -37,6 +37,7 @@ const SETTINGS_AT: usize = 160 + MAX_APPS * 64;
 /// U04 S3 TEST leaf (#1309), boot-page bytes 704..720, right after the
 /// settings link. Decoded only with `assist-link`; then either both words
 /// are zero (no broker) or both are set. Otherwise `assist` is always `None`.
+/// With `sign-in`, 704 is `observe` and 712 is [`READER_AT`].
 ///  - 704: this compositor's `SESSION_OBSERVE` handle (raw; only `0xD5` uses it)
 ///  - 712: the assistive broker's PID. Never logged or forwarded (ADR C5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +46,10 @@ pub struct AssistLink {
     pub broker: u64,
 }
 const ASSIST_AT: usize = SETTINGS_AT + 32;
+/// With `sign-in`: the send handle to the process that reads the screen, or 0. The kernel
+/// writes it while the compositor runs. The process itself is never named here: who asks
+/// for the view is the sender that the kernel names (`view`).
+pub const READER_AT: usize = ASSIST_AT + 8;
 /// Link with the project service. Boot-page word 728 is the receive handle of this
 /// compositor's one endpoint for service messages. With a settings service, word 680
 /// is another handle of the same endpoint; a repeated handle is refused. Zero: no service in this image, so no questions.
@@ -80,14 +85,19 @@ const SIGN_IN: core::ops::Range<usize> =
 /// Length of the language file, or 0. `support::open_language_file` reads it, so it is the
 /// one word between the links and `Peer` that need not be zero.
 const LANGUAGE_FILE_AT: usize = 992;
-/// First word after the settings link that must be zero: without `assist-link`
-/// (every product compositor) that is also the first word of the assist link.
+/// First word after the settings link that must be zero: without `assist-link` and
+/// `sign-in` that is also the first word of the assist link.
 /// A started app, bytes 752..816, zero at the start. The kernel fills it before init
 /// answers: the first six words of an app record, zero, and its slot plus one. The
 /// compositor clears it, and until then the kernel starts no other app. The records
 /// above are no place for this: the compositor reports its counters there.
 pub const STARTED_AT: usize = INSTALLS_AT + 8;
-const TAIL: usize = ASSIST_AT / 8 + if cfg!(feature = "assist-link") { 2 } else { 0 };
+const TAIL: usize = ASSIST_AT / 8
+    + if cfg!(any(feature = "assist-link", feature = "sign-in")) {
+        2
+    } else {
+        0
+    };
 /// The first word of `Peer`.
 const PEER: usize = 1000 / 8;
 #[derive(Clone, Copy)]
@@ -110,6 +120,8 @@ pub struct Bootstrap {
     pub app_count: usize,
     pub settings: Option<SettingsLink>,
     pub assist: Option<AssistLink>,
+    /// This compositor's `SESSION_OBSERVE` handle (raw; only `0xD5` uses it), or 0.
+    pub observe: u64,
     pub projects: Option<ProjectsLink>,
     pub installer: Option<InstallerLink>,
 }
@@ -213,13 +225,16 @@ impl Bootstrap {
         let assist = match [w(ASSIST_AT), w(ASSIST_AT + 8)] {
             [0, 0] => None,
             [observe, broker] if observe != 0 && broker != 0 => {
-                handle(observe)?;
                 Some(AssistLink { observe, broker })
             }
             _ => return Err(Invalid),
         };
         #[cfg(not(feature = "assist-link"))]
         let assist = None;
+        let observe = w(ASSIST_AT);
+        if observe != 0 {
+            handle(observe)?;
+        }
         let words = [INSTALLER_AT, PROJECTS_AT, INSTALLER_AT + 16].map(w);
         let (projects, installer) = match (w(INSTALLS_AT), words) {
             (0, [0, 0, 0]) => (None, None),
@@ -258,6 +273,7 @@ impl Bootstrap {
             app_count,
             settings,
             assist,
+            observe,
             projects,
             installer,
         };
@@ -353,6 +369,57 @@ impl Bootstrap {
                 words[at..at + 7].copy_from_slice(&old);
                 Err(error)
             }
+        }
+    }
+}
+
+#[cfg(all(test, feature = "sign-in", not(feature = "assist-link")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_right_to_ask_who_reads_the_screen_is_a_handle_of_its_own_or_nothing() {
+        let h = |n: u64| 1 << 32 | n;
+        let mut words = [0; 128];
+        words[4..18].copy_from_slice(&[
+            u64::from_le_bytes(*b"WINCOMP1"),
+            1,
+            h(1),
+            h(2),
+            h(3),
+            h(4),
+            2,
+            3,
+            h(5),
+            h(6),
+            h(7),
+            4,
+            5,
+            1,
+        ]);
+        for index in 0..2 {
+            let at = 20 + 8 * index as usize;
+            words[at..at + 6].copy_from_slice(&[
+                index + 10,
+                h(8 + 2 * index),
+                h(9 + 2 * index),
+                index + 20,
+                index + 30,
+                index + 1,
+            ]);
+        }
+        let with = |observe, reader| {
+            let mut words = words;
+            words[ASSIST_AT / 8] = observe;
+            words[READER_AT / 8] = reader;
+            Bootstrap::decode(&words).map(|boot| boot.observe)
+        };
+        // The kernel can already have started a reader when a new screen starts.
+        for reader in [0, h(40), 9] {
+            assert_eq!(with(0, reader), Ok(0));
+            assert_eq!(with(h(20), reader), Ok(h(20)));
+            assert_eq!(with(h(1), reader), Err(Invalid), "the display");
+            assert_eq!(with(20, reader), Err(Invalid), "no handle");
         }
     }
 }
