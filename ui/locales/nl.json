@@ -1629,9 +1629,9 @@
    "status": "ai-verified"
   },
   "guest_no_keys": {
-   "text": "Openbare VM-gast · geen persoonlijke sleutels",
-   "source": "23a5584e",
-   "status": "ai-verified"
+   "text": "Gast · geen persoonlijke sleutels",
+   "source": "9792829a",
+   "status": "machine-translated"
   },
   "local_profile": {
    "text": "Lokaal profiel op dit apparaat",
@@ -1644,14 +1644,14 @@
    "status": "ai-verified"
   },
   "public_session": {
-   "text": "Openbare VM-testsessie",
-   "source": "0d7836bd",
-   "status": "ai-verified"
+   "text": "Sessie zonder account",
+   "source": "24d6a857",
+   "status": "machine-translated"
   },
   "guest_entry": {
-   "text": "VM-gast · openbare testsessie",
-   "source": "227f33c9",
-   "status": "ai-verified"
+   "text": "Gast · sessie zonder account",
+   "source": "6cbc3554",
+   "status": "machine-translated"
   },
   "no_linked_user": {
    "text": "Lokale gebruiker · nog niet gekoppeld",
@@ -2404,9 +2404,9 @@
    "status": "ai-verified"
   },
   "cover_preview": {
-   "text": "Scherm afschermen · VM-preview",
-   "source": "e4a25ef5",
-   "status": "ai-verified"
+   "text": "Scherm afschermen · geen slot",
+   "source": "90cdd0b9",
+   "status": "machine-translated"
   },
   "back_desktop": {
    "text": "Terug naar bureaublad",
