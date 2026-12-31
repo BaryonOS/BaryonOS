@@ -256,7 +256,7 @@
       },
       "status": "blocked",
       "blocking_reasons": [
-        "USB input has QEMU evidence only (qemu-xhci, PCI 1b36:000d). kernel/src/m2/xhci.rs uses a controller on PCI bus 0 or behind PCI Express ports that an IOMMU contains, with at most 64 KiB of registers; no physical controller has been tried.",
+        "USB input has QEMU evidence only (qemu-xhci, PCI 1b36:000d). kernel/src/m2/xhci.rs uses a controller on PCI bus 0 or behind PCI Express ports that an IOMMU contains, with at most 1 MiB of registers; no physical controller has been tried.",
         "USB stays off unless the firmware tables name exactly one IOMMU for the controller and reserve no memory for another device behind it. The tables of the physical target are unknown until HW-INV has run.",
         "There are no interrupts: the 100 Hz timer polls the controller. Only keyboards and mice with the HID boot protocol work. Hubs and unplugging have QEMU evidence only (tools/run_usb_hid.py).",
         "The terminal path writes QEMU's isa-debug-exit port 0xF4, which is undefined on physical PCs.",

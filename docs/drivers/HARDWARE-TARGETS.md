@@ -357,7 +357,9 @@ After the PCI count come lines with facts that the disk and USB drivers need. Al
   bus 0. In the kind, `04` is a root port and `10` is added for a slot.
 - `HWINV:ACS:<place>:<offered>:<on>`, `ABSENT` or `UNCLEAR`: which checks a port can make on
   requests. This is in the extended configuration space, so the kernel maps the page of that port.
-- `HWINV:IOMMU:<place>:`: `OK`, or why the kernel would refuse that disk or USB controller.
+  There is room for 16 ports; any after those are `UNCLEAR`.
+- `HWINV:IOMMU:<place>:`: what the Intel table says of that disk or USB controller: `OK`, or why
+  the kernel refuses it. After `OK` a driver still checks more. Without an Intel table, as on AMD, it is `TABLE`.
   `RESERVED`: the firmware reserved memory for another device behind the same IOMMU.
 - `HWINV:MSIX:` and `HWINV:BAR:`: as the firmware left them. The size of a BAR needs a write, so
   it is not asked. The registers of a disk controller are not mapped or read.
