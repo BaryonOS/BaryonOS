@@ -106,6 +106,13 @@ included without registration. `X86_ONLY` in `tools/check_arm64_portable.py` nam
 that still contain x86 code; the check fails when a listed library compiles, so the list only
 becomes shorter.
 
+`aarch64-early-boot.yml` builds and runs the standalone AArch64 early-boot crate under
+`experiments/hardware/arm64-early-boot` on an x86 runner under QEMU TCG. It is advisory and
+non-required: a guard step skips the build, host tests and the emulator harness until the crate
+is on the ref, so the check stays green until then. The QEMU `virt` harness builds the flat image
+and runs the boot, power-off and fault cases; the two-serial device-tree case needs QEMU 9.1.0 or
+newer and is skipped on the runner's QEMU 8.2 without failing the job.
+
 The job `nvme-qemu` in `component-leaves.yml` runs the tests of `drivers/nvme` against the NVMe
 controller of QEMU, and those of `pci_core::bridge` against its PCI bridges, when a change can
 affect one of them. It builds no kernel. A failure stops the merge. The job `native-xhci` also
