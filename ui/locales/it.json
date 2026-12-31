@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Hai dimenticato la password?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Imposta una nuova password con la tua chiave di recupero. Il dispositivo si riavvierà. Senza la chiave, solo la tua password attuale apre questo account.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Avvia il Ripristino",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Richiesta del Ripristino in corso. Può richiedere un momento.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Ripristino richiesto",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Il dispositivo si riavvia. Se il Ripristino non si apre, riprova dalla pagina di accesso.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "Non è stato possibile richiedere il Ripristino. Riavvia il dispositivo e riprova.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Altro utente",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Questa è la copia di ripristino. Qui non puoi accedere. Questo avvio non ha modificato i tuoi file. Riavvia per riprovare. Questa versione non può ancora ripararsi da sola.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Con questa puoi scegliere una nuova password.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Controlla la chiave",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "La chiave contiene un errore di battitura. Confrontala con il tuo foglio.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Questa chiave non apre nessun account su questo computer.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "La tua nuova password",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Imposta la nuova password",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "La tua nuova password è impostata",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Riavvia e accedi con la tua nuova password.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "La nuova password non è stata impostata. Riprova.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Non si sa quale password sia valida. Riavvia e prova prima quella nuova.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "App incluse in questa immagine di avvio.",
-   "source": "8a88b375",
+   "text": "Queste app sono incluse in Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Solo il servizio account può aprire i profili.",
-   "source": "be881c81",
+   "text": "Un profilo si apre solo dopo l'accesso del suo proprietario.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Informazioni sugli accessi non disponibili.",
-   "source": "70028601",
+   "text": "Questa versione non può ancora mostrare quali app possono usare cosa.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Queste impostazioni non sono disponibili.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Questa versione non può ancora cercare aggiornamenti.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Tastiera e puntatore: funzionano nella finestra che usi. Le altre app non vedono ciò che digiti.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Schermo: le app non vedono ciò che mostrano le altre finestre.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Unità di sistema: contiene Baryon OS e i tuoi file.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3746,6 +3851,16 @@
   "ins_c7_why": {
    "text": "Il chip di sicurezza è troppo vecchio. Non può creare il tipo di chiave di cui Baryon OS ha bisogno (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Un altro sistema potrebbe aver modificato i limiti del chip: ripristinali lì. Se hai provato password errate, lascia prima il computer acceso per alcune ore.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Il chip di sicurezza (TPM) è bloccato dopo tentativi errati, oppure non limita abbastanza i tentativi errati.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {

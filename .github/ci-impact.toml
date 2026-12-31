@@ -219,6 +219,12 @@ inputs = ["services/image-codec/test-images/**"]
 evidence = ["services/image-codec/vendor/zune-jpeg-0.5.16-rc3/src/decoder.rs:3666"]
 
 [[crate_escape]]
+crate = "crates/kernel-core"
+when = "root"
+inputs = ["kernel/src/m2/acpi.rs"]
+evidence = ["crates/kernel-core/tests/native_acpi.rs:25"]
+
+[[crate_escape]]
 crate = "crates/capability-core"
 when = "root"
 inputs = ["kernel/src/m2/m3/window_retirement.rs", "kernel/src/m2/m3/wait.rs", "kernel/src/m2/m3/image_fixture.rs", "kernel/src/m2/m3/desktop_gate.rs", "kernel/src/m2/m3/network_tx.rs"]
@@ -593,7 +599,7 @@ inputs = ["services/pdf-render/**"]
 evidence = []
 
 [[workflow.job]]
-# The ignored tests of drivers/nvme and pci-core on emulated disks and bridges; no loader or
+# The ignored tests of the nvme, ahci and hda drivers and pci-core on emulated devices; no loader or
 # kernel is built.
 id = "nvme-qemu"
 needs = ["select"]
@@ -602,7 +608,7 @@ name = "nvme-qemu"
 class = "rwa"
 activation = "automatic"
 timeout_minutes = 15
-cargo = ["drivers/nvme/Cargo.toml", "crates/pci-core/Cargo.toml"]
+cargo = ["drivers/nvme/Cargo.toml", "drivers/ahci/Cargo.toml", "drivers/hda/Cargo.toml", "crates/pci-core/Cargo.toml"]
 inputs = [".github/actions/setup-qemu/**", "tools/ci/emulators/**", "tools/ci/build_emulators.sh"]
 evidence = []
 
@@ -669,7 +675,7 @@ id = "report"
 class = "operational"
 activation = "schedule"
 needs = ["desktop", "apps", "installer", "signed-desktop", "storage-faults"]
-condition = "${{ failure() && github.ref == 'refs/heads/main' }}"
+condition = "${{ !cancelled() && github.ref == 'refs/heads/main' }}"
 timeout_minutes = 5
 evidence = []
 

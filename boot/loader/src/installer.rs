@@ -365,6 +365,14 @@ fn prepare(
             tpm_step(tpm_probe::session_fail(error));
             refusal
         })?;
+    let (locked, limits) = tpm.limits().map_err(|reason| {
+        tpm_step(reason);
+        Refusal::TpmRefuses
+    })?;
+    if locked || !limits.hold() {
+        tpm_step((b"LIMITS", u64::from(limits.attempts) << 32 | u64::from(limits.seconds)));
+        return Err(Refusal::TpmLimits);
+    }
     tpm.accepts(&found.indices, cut).map_err(|reason| {
         tpm_step(reason);
         Refusal::TpmRefuses

@@ -290,6 +290,9 @@ pub struct Discovery {
     /// or duplicated. Only the header signature is checked here; consumers
     /// must read and validate the table themselves.
     pub fadt: u64,
+    /// Physical address of the DMAR table, 0 without one. Its structures are not checked for
+    /// anyone who reads it again.
+    pub dmar_table: u64,
     /// As `fadt`, for the watchdog action table (`WDAT`).
     pub wdat: u64,
     pub tpm: TpmTable,
@@ -310,6 +313,7 @@ impl Discovery {
             ivrs_placed: false,
             madt: Madt::unavailable(MadtStatus::Missing),
             fadt: 0,
+            dmar_table: 0,
             wdat: 0,
             tpm: TpmTable::Absent,
         }
@@ -473,6 +477,7 @@ impl Discovery {
         self.madt.local_apic_base = 0;
         self.madt.pcat_compat = false;
         self.fadt = 0;
+        self.dmar_table = 0;
         self.wdat = 0;
         self.tpm = TpmTable::Absent;
     }
@@ -621,6 +626,7 @@ fn discover_tables(
                 .map_err(|_| Error::Read)?;
             validate_table(&table[..length], b"DMAR")?;
             dmar::parse(&table[..length], result)?;
+            result.dmar_table = address;
         } else if signature == b"IVRS" {
             // Damaged, too long or named twice: no AMD IOMMU, other inventory stays.
             let first = !core::mem::replace(&mut result.has_ivrs, true);
@@ -1135,6 +1141,7 @@ mod tests {
         assert_eq!(handoff.rsdp[33..36], [0; 3]);
         let discovered = discover(&handoff, &mut fixture);
         assert_eq!(discovered.availability, Availability::DiscoveryComplete);
+        assert_eq!(discovered.dmar_table, 0x3000);
         assert_eq!(discovered.mcfg_count, 1);
         assert_eq!(discovered.mcfg[0].base, 0x8000_0000);
         assert_eq!(discovered.mcfg[0].segment, 0);

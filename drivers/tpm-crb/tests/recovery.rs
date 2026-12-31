@@ -517,6 +517,7 @@ fn an_exchange_refuses_a_foreign_public_area_before_any_command() {
         (Op::Approve, &pak, vec![1]),
         (Op::Mark, &pak, vec![1]),
         (Op::Renew, &pak, vec![1]),
+        (Op::Check, &two, vec![1, pak.len() + 7]),
         (Op::Unseal, &two, vec![1, pak.len() + 7]),
     ] {
         let at = op.request_len() - areas.len() - 1;
@@ -534,7 +535,11 @@ fn an_exchange_refuses_a_foreign_public_area_before_any_command() {
 /// Every command of a password exchange that names an NV index, and that index. The
 /// TPM accepts everything.
 fn indices(op: Op, number: u8, areas: &[u8]) -> Vec<(u32, u32)> {
-    let phase = if op == Op::Renew { RECOVERY } else { PHASES[0] };
+    let phase = if matches!(op, Op::Renew | Op::Check) {
+        RECOVERY
+    } else {
+        PHASES[0]
+    };
     let mut exchange = Exchange::new(op);
     fill(&mut exchange, areas, number);
     exchange.start().unwrap();
@@ -609,6 +614,7 @@ fn an_epoch_number_names_one_of_eight_indices_in_every_command() {
         (Op::Unseal, &two, &[0x149]),
         (Op::Mark, &pak, &[0x14e]),
         (Op::Renew, &pak, &[0x169, 0x14e]),
+        (Op::Check, &two, &[0x169, 0x14e]),
     ] {
         for number in 0..EPOCHS {
             let index = 0x0100_B320 + u32::from(number);
@@ -638,10 +644,15 @@ fn asked(
     counter: u64,
     refused: Option<usize>,
 ) -> (Vec<u32>, Vec<String>, Exchange) {
-    let [pak, ..] = wrapped_areas();
+    let [pak, _, sealed] = wrapped_areas();
     let mut exchange = Exchange::new(op);
-    fill(&mut exchange, &pak, 2);
-    exchange.request_mut()[32..][..data.len()].copy_from_slice(data);
+    // `Check` signs nothing, so it has no secret in front, and it loads the sealed object.
+    let (areas, at) = match op {
+        Op::Check => ([&pak[..], &sealed].concat(), 0),
+        _ => (pak, 32),
+    };
+    fill(&mut exchange, &areas, 2);
+    exchange.request_mut()[at..][..data.len()].copy_from_slice(data);
     exchange.start().unwrap();
     let name = [&[0, 0x0b][..], &[0x77; 32]].concat();
     let (mut codes, mut digests, mut handle) = (Vec::new(), Vec::new(), SRK);
@@ -784,6 +795,34 @@ fn a_renewal_that_the_tpm_does_not_verify_signs_nothing_that_can_be_stored() {
     }
     nothing(u32::MAX, RECOVERY, COUNTER, 4);
     nothing(3, RECOVERY, u64::MAX, 4);
+}
+
+/// The approvals of the next counter for the generation given, which here is the one after
+/// that of `a_renewal_verifies_the_state_of_now_and_signs_only_the_next_one`. No signature.
+#[test]
+fn a_check_verifies_only_the_approvals_of_the_next_counter() {
+    let input = |generation: u32| [&generation.to_le_bytes()[..], &[0x11; 96]].concat();
+    let (codes, digests, exchange) = signed(Op::Check, &input(4), RECOVERY);
+    let expected = [
+        "4fc842816ae95918f721b1af06c979cf93fc90cead8083ff06395c1381c9181b",
+        "f78cdefe42bc3f3a8898e9da1a9ea5b0e42de2f3151445ad22edcc8bff053101",
+        "5e22c664dc3f9609fb88e6955c0be2ec3eb0ecde40c1f595b108b69f9b3471b8",
+    ];
+    assert_eq!(digests, expected);
+    assert!(!codes.contains(&0x15d) && !codes.contains(&0x15e));
+    assert_eq!(exchange.outcome(), Ok(&[][..]));
+    for refused in 0..3 {
+        let (_, digests, exchange) = asked(Op::Check, &input(4), RECOVERY, 5, Some(refused));
+        assert_eq!(digests.len(), refused + 1);
+        assert_eq!(exchange.outcome(), Err(Some(0x2db)));
+        assert!(!exchange.leaked());
+    }
+    let others = [PHASES[0], PHASES[1], PHASES[2], [0; 32]].map(|pcr13| (pcr13, 5, 2));
+    for (pcr13, counter, codes) in others.into_iter().chain([(RECOVERY, u64::MAX, 4)]) {
+        let (sent, digests, exchange) = asked(Op::Check, &input(4), pcr13, counter, None);
+        assert_eq!((sent.len(), digests.len()), (codes, 0));
+        assert_eq!(exchange.outcome(), Err(None));
+    }
 }
 
 /// As the loader extends it: once, from zero.

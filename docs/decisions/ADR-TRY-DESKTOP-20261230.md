@@ -14,6 +14,8 @@ An installation changes a disk, the TPM and the UEFI variables. A person, or thi
 4. There is no sign-in, no account and no key. The build refuses this profile together with one of them.
 5. The bar at the top of the desktop says in every state that nothing is kept after the computer is turned off. The entry page and the name of the desktop for assistive technology say it too. Files and Spreadsheets say "Kept until you turn off" where the installed system says "Saved to this device".
 
+6. After a failure this start stays stopped, with the reason on the screen. It does not restart by itself: a restart would hide the reason and can start the system that is installed in the computer.
+
 ## Evidence
 
 `tools/run_try_desktop.py` starts the image from a USB drive on a virtual computer with an IOMMU, a USB keyboard, a TPM and an NVMe, a SATA and a virtio disk that the guest may write to. It types and saves a document, cuts the power, and compares:

@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "¿Has olvidado tu contraseña?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Crea una contraseña nueva con tu clave de recuperación. El dispositivo se reiniciará. Sin la clave, solo tu contraseña actual abre esta cuenta.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Iniciar Recuperación",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Solicitando Recuperación. Puede tardar un momento.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Se ha solicitado Recuperación",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "El dispositivo se reinicia. Si no se abre Recuperación, vuelve a intentarlo desde la página de inicio de sesión.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "No se ha podido solicitar Recuperación. Reinicia el dispositivo y vuelve a intentarlo.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Otro usuario",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Esta es la copia de recuperación. Aquí no puedes iniciar sesión. Este arranque no ha cambiado tus archivos. Reinicia para volver a intentarlo. Esta versión aún no puede repararse sola.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Con ella puedes elegir una contraseña nueva.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Comprobar la clave",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "La clave tiene una errata. Compárala con tu papel.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Esta clave no abre ninguna cuenta en este ordenador.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Tu contraseña nueva",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Establecer la contraseña nueva",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Tu contraseña nueva está establecida",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Reinicia e inicia sesión con tu contraseña nueva.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "La contraseña nueva no se ha establecido. Vuelve a intentarlo.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "No se sabe qué contraseña vale. Reinicia y prueba primero la nueva.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Apps incluidas en esta imagen de arranque.",
-   "source": "8a88b375",
+   "text": "Estas apps vienen con Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Solo el servicio de cuentas puede abrir perfiles.",
-   "source": "be881c81",
+   "text": "Un perfil solo se abre después de que su propietario inicie sesión.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "La información de acceso no está disponible.",
-   "source": "70028601",
+   "text": "Esta versión aún no puede mostrar qué apps pueden usar qué.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Estos ajustes no están disponibles.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Esta versión aún no puede buscar actualizaciones.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Teclado y puntero: funcionan en la ventana que usas. Las demás apps no ven lo que escribes.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Pantalla: las apps no ven lo que muestran otras ventanas.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Unidad del sistema: contiene Baryon OS y tus archivos.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3746,6 +3851,16 @@
   "ins_c7_why": {
    "text": "El chip de seguridad es demasiado antiguo. No puede crear el tipo de clave que necesita Baryon OS (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Puede que otro sistema haya cambiado los límites del chip: restablécelos allí. Si has probado contraseñas incorrectas, deja antes el ordenador encendido unas horas.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "El chip de seguridad (TPM) está bloqueado tras intentos fallidos o no limita lo suficiente los intentos fallidos.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {

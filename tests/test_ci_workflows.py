@@ -46,8 +46,8 @@ CHECKED_HOST_PROFILE = {
     "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
     "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true",
 }
-CARGO_NEXTEST_VERSION = "0.9.154"
-CARGO_NEXTEST_SHA256 = "4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31"
+CARGO_NEXTEST_VERSION = "0.9.155"
+CARGO_NEXTEST_SHA256 = "57a03a92e0777006803c182d1008645f63970ee1a6ccba205f06ae9971d3ded3"
 CARGO_LLVM_COV_VERSION = "0.9.4"
 CARGO_LLVM_COV_SHA256 = "d01fe75620737e7319bedcee93cd3a44d312ed0c0702cff6d4ea3e1a1f98b482"
 CARGO_LLVM_COV_TAG_COMMIT = "72dbaf99c6db8ca85e6f85bf01796a679a3f6d23"
@@ -1365,6 +1365,36 @@ tar() { echo extracted; exit 99; }
                  if step.get("run") == "python3 -B -u tools/test_volume.py"]
         self.assertEqual(names, [f"M6e/S06 native volume gate ({stages} QEMU runs)"])
 
+    def test_the_nightly_report_keeps_one_issue(self):
+        """Runs the real step as GitHub does, with a stand-in for gh."""
+        step, = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["report"]["steps"]
+        good = "success success"
+        for event, results, open_issues, expected in (
+            ("schedule 2", good, "7", []),
+            ("schedule", "success failure", "", ["issue create"]),
+            ("schedule", "success failure", "7", ["issue comment 7"]),
+            ("workflow_dispatch", "cancelled success", "9\n7", ["issue comment 9"]),
+            ("schedule", "skipped success", "7", ["issue comment 7"]),
+            ("schedule", good, "9\n7", ["issue close 9", "issue close 7"]),
+            ("schedule", good, "", []),
+            ("workflow_dispatch", good, "7", []),
+        ):
+            with self.subTest(event=event, results=results, issues=open_issues), tempfile.TemporaryDirectory() as tmp:
+                gh = Path(tmp) / "gh"
+                # Only the creator of the API finds an issue that a workflow opened.
+                gh.write_text('#!/bin/sh\necho "$1 $2 $3" >> calls\n'
+                              'case "$*" in "api -X GET repos/a/b/issues "*"creator=github-actions[bot]"*)'
+                              f" printf '{open_issues}';; esac\n", encoding="utf-8")
+                gh.chmod(0o755)
+                result = subprocess.run(
+                    ["bash", "-e", "-c", step["run"]], cwd=tmp, capture_output=True, text=True, timeout=30, check=False,
+                    env={"PATH": f"{tmp}:{os.defpath}", "GITHUB_REPOSITORY": "a/b", "BODY": "run", "EVENT": event.split()[0],
+                         "GITHUB_RUN_ATTEMPT": (event + " 1").split()[1],
+                         "RESULTS": results, "TITLE": step["env"]["TITLE"]})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                calls = (Path(tmp) / "calls").read_text(encoding="utf-8").splitlines()[1:]
+                self.assertEqual([call.replace(" -R", "") for call in calls], expected)
+
     def test_nightly_installs_the_signed_desktop_before_detached_restarts(self):
         job = self.workflows[".github/workflows/desktop-nightly.yml"]["jobs"]["signed-desktop"]
         steps = job["steps"]
@@ -1855,7 +1885,7 @@ python3() {
                 elif (path, job_id) == (".github/workflows/desktop-nightly.yml", "report"):
                     # Never on a pull request, and it runs no repository code: only names the failed run.
                     self.assertEqual(set(self.workflows[path]["on"]), {"schedule", "workflow_dispatch"})
-                    self.assertEqual(job["if"], "${{ failure() && github.ref == 'refs/heads/main' }}")
+                    self.assertEqual(job["if"], "${{ !cancelled() && github.ref == 'refs/heads/main' }}")
                     self.assertFalse([step for step in job["steps"] if "uses" in step])
                     self.assertEqual(permissions, {"issues": "write"})
                 elif (path, job_id) == (".github/workflows/tool-versions.yml", "compare"):
@@ -2620,6 +2650,110 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
         forgotten = [path.name for path in sorted((ROOT / "tests").glob("test*.py"))
                      if not any(fnmatch.fnmatchcase(path.stem, pattern) for pattern in patterns)]
         self.assertEqual(forgotten, [])
+
+    @staticmethod
+    def forgotten_rust_tests(scripts, listed):
+        """Rust tests under ROOT that no command in scripts (path, step text) or listed manifest runs."""
+        crates = {path.parent: tomllib.loads(path.read_text(encoding="utf-8"))
+                  for top in ("boot", "crates", "drivers", "experiments", "kernel", "sdk", "services", "ui", "userspace")
+                  for path in (ROOT / top).rglob("Cargo.toml") if not re.search(r"vendor|/target/|/archive/", path.as_posix())}
+        crates[ROOT] = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
+        names = {data["package"]["name"]: crate for crate, data in crates.items() if "package" in data}
+        runs = [(ROOT / path, "", features) for path, features in listed]
+        for text in scripts:
+            text = re.sub(r"(?m)^\s*#.*$", "", text).replace("\\\n", " ")
+            for line in text.splitlines():
+                command = re.search(r"\bcargo \S+ (?:test|llvm-cov nextest) .*", line)
+                if not command:
+                    continue
+                line = command[0]
+                features = set(re.split(r"[ ,]", " ".join(re.findall(r"--features[ =](\S+)", line))))
+                packages = re.findall(r"-p (\S+)", line)
+                manifest = re.search(r'--manifest-path "?([^\s"]+)', line)
+                if packages:
+                    crate_dirs = [names[name] for name in packages if name in names]
+                else:
+                    # A manifest in a variable: the words of its loop, or its assignment.
+                    paths = [manifest[1]] if manifest else ["Cargo.toml"]
+                    values = {}
+                    for variable, words in re.findall(r"for (\w+) in (.*?)(?:;|\n)\s*do\b", text) + re.findall(r'(\w+)="([^"\s]+)"', text):
+                        values.setdefault(variable, []).extend(words.split())
+                    for variable, words in values.items():
+                        paths = [path.replace(f"${variable}", word) for path in paths for word in words]
+                    crate_dirs = [(ROOT / path).parent for path in dict.fromkeys(paths) if "$" not in path]
+                for crate in crate_dirs:
+                    data = crates.get(crate, {})
+                    members = [crate] if "package" in data else [crate / name for name in data.get("workspace", {}).get("members", [])]
+                    runs += [(member, line, features) for member in members]
+        ran = {crate for crate, _, _ in runs}
+        forgotten = []
+        for crate, data in crates.items():
+            if "package" not in data:
+                continue
+            sources = [path for path in crate.rglob("*.rs") if "vendor" not in path.as_posix()
+                       and next(parent for parent in path.parents if parent in crates) == crate]
+            texts = {path: path.read_text(encoding="utf-8") for path in sources}
+            if crate not in ran and any(re.search(r"(?m)^\s*#\[test\]", text) for text in texts.values()):
+                forgotten.append(crate.relative_to(ROOT).as_posix())
+                continue
+            table = data.get("features", {})
+            # Cargo skips a target without its required features, and says nothing.
+            required = {crate / target.get("path", f"tests/{target['name']}.rs"): target.get("required-features", [])
+                        for target in data.get("test", [])}
+
+            def enabled(features):
+                found, queue = set(), ["default", *(name.split("/")[-1] for name in features)]
+                while queue:
+                    if (name := queue.pop()) not in found:
+                        found.add(name)
+                        queue += table.get(name, [])
+                return found
+            for path, text in texts.items():
+                gate = re.search(r"(?m)^#!\[cfg\((.*)\)\]$", text)
+                needed = {*required.get(path, []), *(re.findall(r'feature = "([^"]+)"', gate[1]) if gate else [])}
+                if needed and not any(needed <= enabled(features) for owner, _, features in runs if owner == crate):
+                    forgotten.append(path.relative_to(ROOT).as_posix())
+                if re.search(r"(?m)^\s*#\[ignore", text) and not any(
+                        owner == crate and re.search(r"--(?:include-)?ignored", line)
+                        and (f"--test {path.stem} " in line or "--test " not in line) for owner, line, _ in runs):
+                    forgotten.append(path.relative_to(ROOT).as_posix())
+        return sorted(forgotten)
+
+    # What no workflow runs, with the reason. Remove a line when its test gets a place.
+    UNRUN_RUST_TESTS = {
+        "crates/capability-core/src/lib.rs": "ignored cost measurement",
+        "drivers/acpi-power/src/lib.rs": "needs firmware snapshots that are made by hand",
+        "kernel": "test = false; each file with tests is compiled into a host test by its path",
+        "sdk/examples/materiaal/tests/elf.rs": "needs the program that verify.py builds",
+        "sdk/examples/window-session/tests/dock_launcher.rs": "ignored benchmark",
+        "sdk/settings-core/tests/zones.rs": "needs a release of the time zone database; see tools/gen_time_zones.py",
+        "ui/graphics/tests/blur.rs": "ignored benchmark",
+    }
+
+    def test_every_rust_test_runs(self):
+        """A crate, a test file behind a feature or an ignored test that no workflow runs goes stale unseen."""
+        scripts = []
+        for path in (ROOT / ".github/workflows").glob("*.yml"):
+            for job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].values():
+                matrix = job.get("strategy", {}).get("matrix", {})
+                crates = matrix.get("crate", []) if isinstance(matrix, dict) else []
+                for step in job.get("steps", []):
+                    text = step.get("run", "")
+                    scripts += [text.replace("${{ matrix.crate }}", crate) for crate in crates] or [text]
+        catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
+        listed = [(Path(manifest).parent, set(re.split(r"[ ,]", variant["matrix"].get("features", ""))))
+                  for workflow in catalogue["workflow"] for job in workflow.get("job", []) if job["id"] == "component-quality"
+                  for variant in job["variant"] for manifest in variant["matrix"]["manifest"].split()]
+        self.assertGreater(len(listed), 20)
+        self.assertEqual(self.forgotten_rust_tests(scripts, listed), sorted(self.UNRUN_RUST_TESTS),
+                         "run the test in a workflow, or give the reason in UNRUN_RUST_TESTS")
+        # Each kind of omission is seen.
+        for removed, expected in (("sdk/Cargo.toml", "sdk/settings-core"), ("text-scale", "ui/graphics/tests/text_size.rs"),
+                                  ("test-policy-envelope-probe", "crates/update-core/tests/key_policy.rs"),
+                                  ("baryon-os-ahci --test qemu", "drivers/ahci/tests/qemu.rs")):
+            with self.subTest(removed=removed):
+                self.assertIn(expected, self.forgotten_rust_tests(
+                    [text.replace(removed, "removed") for text in scripts], listed))
 
     def test_host_python_lane_contract_rejects_weakened_steps(self):
         """The lane pin fails for a dropped command, a backgrounded tools/tests run, a bare wait, a
@@ -4558,7 +4692,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         }
         """
         for failure in ("", "calculator/", "materiaal/", "window-session/", "graphics/", "--features assist-link",
-                        "--features sign-in", "--features inter-atlas,", "ui/native/"):
+                        "--features sign-in", "--features try-session", "--features inter-atlas,", "ui/native/"):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
                 result = subprocess.run(
                     ["bash", "-eo", "pipefail", "-c", stub + script], cwd=tmp,
@@ -4575,7 +4709,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                 for line in calls:
                     app = "materiaal/" in line or "calculator/" in line
                     target = "target-apps" if app else "target"
-                    feature = re.search("--features (assist-link|sign-in|inter-atlas)", line)
+                    feature = re.search("--features (assist-link|sign-in|try-session|inter-atlas)", line)
                     self.assertEqual(line.split()[0], "target-assist" if feature else target)
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
@@ -4590,7 +4724,8 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             ("scene-host.txt", scene, []),
             ("scene-host-assist.txt", scene, ["--features", "assist-link"]),
             ("scene-host-sign-in.txt", scene, ["--lib", "--features", "sign-in,project-keys"]),
-            ("graphics-host-atlas.txt", "ui/graphics/Cargo.toml", ["--lib", "--features", "inter-atlas,compact-atlas"]),
+            ("scene-host-try.txt", scene, ["--lib", "--features", "try-session"]),
+            ("graphics-host-atlas.txt", "ui/graphics/Cargo.toml", ["--lib", "--test", "text_size", "--features", "inter-atlas,text-scale,compact-atlas"]),
             ("ui-host-atlas.txt", "ui/native/Cargo.toml", ["--test", "library_contract", "--features", "inter-atlas"]),
             ("graphics-host.txt", "ui/graphics/Cargo.toml", []),
             ("$crate-host.txt", "sdk/examples/$crate/Cargo.toml", []),
@@ -4610,7 +4745,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 10 * len(CHECKED_HOST_PROFILE) + len(cold))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 11 * len(CHECKED_HOST_PROFILE) + len(cold))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]

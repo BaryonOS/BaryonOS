@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Pamiršote slaptažodį?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Naują slaptažodį nustatysite savo atkūrimo raktu. Įrenginys bus paleistas iš naujo. Be rakto šią paskyrą atveria tik dabartinis jūsų slaptažodis.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Pradėti atkūrimą",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Prašoma atkūrimo. Tai gali šiek tiek užtrukti.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Atkūrimo paprašyta",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Įrenginys paleidžiamas iš naujo. Jei atkūrimas neatsidarys, bandykite dar kartą iš prisijungimo puslapio.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "Atkūrimo paprašyti nepavyko. Paleiskite įrenginį iš naujo ir bandykite dar kartą.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Kitas naudotojas",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Tai atkūrimo kopija. Čia prisijungti negalite. Šis paleidimas jūsų failų nepakeitė. Norėdami bandyti dar kartą, paleiskite kompiuterį iš naujo. Ši versija dar negali pati savęs pataisyti.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Juo galite pasirinkti naują slaptažodį.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Tikrinti raktą",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "Rakte yra įvedimo klaida. Palyginkite jį su savo popieriumi.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Šis raktas neatveria jokios paskyros šiame kompiuteryje.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Jūsų naujas slaptažodis",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Nustatyti naują slaptažodį",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Naujas jūsų slaptažodis nustatytas",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Paleiskite iš naujo ir prisijunkite nauju slaptažodžiu.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Naujas slaptažodis nenustatytas. Bandykite dar kartą.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Neaišku, kuris slaptažodis galioja. Paleiskite iš naujo, pirma išbandykite naująjį.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Šiame įkrovos atvaizdyje esančios programos.",
-   "source": "8a88b375",
+   "text": "Šios programos yra „Baryon OS“ dalis.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Profilius atverti gali tik paskyrų tarnyba.",
-   "source": "be881c81",
+   "text": "Profilis atveriamas tik tada, kai prisijungia jo savininkas.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Prieigos informacija nepasiekiama.",
-   "source": "70028601",
+   "text": "Ši versija dar negali parodyti, kurios programos ką gali naudoti.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Šios nuostatos nepasiekiamos.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Ši versija dar negali ieškoti naujinimų.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Klaviatūra ir žymeklis: jie veikia lange, kurį naudojate. Kitos programos nemato, ką rašote.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Ekranas: programos nemato, ką rodo kiti langai.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Sistemos diskas: jame yra „Baryon OS“ ir jūsų failai.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3746,6 +3851,16 @@
   "ins_c7_why": {
    "text": "Saugos lustas per senas. Jis negali sukurti tokio rakto, kokio reikia „Baryon OS“ (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Lusto apribojimus galėjo pakeisti kita sistema: atkurkite juos ten. Jei bandėte neteisingus slaptažodžius, pirmiausia palikite kompiuterį įjungtą kelias valandas.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Saugos lustas (TPM) po klaidingų bandymų užrakintas arba nepakankamai riboja klaidingus bandymus.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {

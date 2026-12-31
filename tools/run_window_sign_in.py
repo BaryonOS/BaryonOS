@@ -43,11 +43,11 @@ RECOVERY = re.compile(SYMBOL + rb"{4}(?:-" + SYMBOL + rb"{4}){7}")
 MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
 VERIFY, ENROL, LIST, CONFIRM = 2, 6, 7, 8  # operations in services/auth/src/wire.rs
-THROTTLED, LOCKED, UNAVAILABLE = 2, 3, 4  # statuses there, without their sign
+DENIED, THROTTLED, LOCKED, UNAVAILABLE = 1, 2, 3, 4  # statuses there, without their sign
 TRIAL_START, NO_TPM, TPM_SILENT, NOT_APPROVED, TPM_LOCKOUT, DISK, NO_RANDOM, NEWER = 1, 2, 3, 4, 5, 7, 8, 9  # `Cause` there
 WRITTEN = 4 + 256  # `OP_WRITE` in sdk/examples/settings-volume/src/records.rs, with the last part of the records
 DEFINE_EPOCH = 4  # `Op::DefineEpoch` in drivers/tpm-crb/src/o2.rs
-END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, NO_PAGE = range(1, 10)  # orders to the kernel; with 256 * operation: while AUTH handles that request
+END, LOCK_NOW, END_IN_SAVE, END_STORE, SCREEN_END, CUT, CUT_TPM, CUT_ANSWERED, NO_PAGE, ASK, CUT_ASKING, LATE_PAGE = range(1, 13)  # orders to the kernel; with 256 * operation: while AUTH handles that request
 # Two of the 16 pages stay free.
 STACK = 56 << 10
 SECRET, WRONG = "public test words 1", "public test words 2"  # TEST passwords of this runner only
@@ -754,12 +754,16 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
         # The sources of a computer: no random device, and the instructions of the processor.
         net.as_computer(command, processor)
 
+    physical = person is Physical
+    refusal = b"WINDOW:FAIL:NOT_A_VIRTUAL_MACHINE"
+
     def check(_case, serial, evidence):
+        if physical:
+            return refusal in serial, "the kernel did not refuse"
         return bool(evidence) and evidence["done"], "the steps did not finish"
 
-    # Let the refusal finish through the exit device. Stopping QEMU as soon as
-    # the marker appears would make a later failure indistinguishable from it.
-    physical = person is Physical
+    # After a refusal the kernel stays stopped: a physical computer has no exit device, so the
+    # one in this machine must see nothing. The settle time shows a later failure or start.
     result = net.stopped_boot("sign-in", command, directory, env, timeout, check,
                               lambda serial: not physical and net.FAILURE.search(rsd.split(serial)[1]),
                               hook=None if physical else person)
@@ -769,8 +773,8 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     report.update(loader=loader, actions=[] if physical else result["evidence"]["actions"],
                   duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
     if physical:
-        if (result["returncode"] != 35 or b"KS-01:" in kernel
-                or kernel.splitlines().count(b"WINDOW:FAIL:NOT_A_VIRTUAL_MACHINE") != 1):
+        if not result["alive"] or not result["settle_completed"] or b"KS-01:" in kernel \
+                or kernel.splitlines().count(refusal) != 1:
             raise ValueError("the kernel did not stop before its own start")
         return state, volume
     passed, error = check(None, None, result["evidence"])

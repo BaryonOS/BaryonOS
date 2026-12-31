@@ -571,9 +571,13 @@ fn orbit_clock_tracks_utc_dates_and_moves_with_its_notification_target() {
             (253_402_300_799, "Fri 31 Dec", "vr 31 dec"),
         ] {
             scene.shell.set_clock(Some(unix));
+            // The name of the zone makes the target wider.
+            let status = scene.clock_bounds();
+            assert!(scene.desktop_control_at(status.x as u32 + 1, status.y as u32 + 1));
             let tree = nodes(&scene);
             let timer = find(&tree, sem1::CLOCK).unwrap();
-            assert_eq!(timer.label, scene.shell.clock());
+            assert_eq!(timer.label, scene.shell.named_clock());
+            assert!(timer.label.ends_with(" UTC"));
             assert_eq!(timer.bounds.x, status.x as u32);
             assert_eq!(timer.bounds.y, status.y as u32);
             assert_eq!(

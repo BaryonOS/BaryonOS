@@ -149,6 +149,30 @@ fn get_committed_applies_theme_and_motion_without_a_notice() {
     assert_eq!(shell.notice(), "");
 }
 
+/// Only a start that keeps choices shows that there is a drive that keeps them.
+#[test]
+fn devices_names_the_drive_only_where_choices_are_kept() {
+    for (status, value, known) in [
+        (COMMITTED, committed_light(), true),
+        (UNAVAILABLE, 0, false),
+    ] {
+        let mut shell = connected(status, value);
+        shell.open(Page::Settings);
+        let controls = shell.controls(1280, 720, 1);
+        let devices = controls.iter().flatten().find(|c| c.label == UI.devices());
+        let b = devices.unwrap().bounds;
+        let at = (b.x as u32 + 4, b.y as u32 + 4);
+        shell.mouse(at, true, true, 1280, 720, 1);
+        shell.mouse(at, false, false, 1280, 720, 1);
+        assert_eq!(shell.detail(), UI.devices_input());
+        assert_eq!(
+            shell.lines().contains(&UI.devices_drive()),
+            known,
+            "{status}"
+        );
+    }
+}
+
 #[test]
 fn the_builtin_motion_default_matches_the_service_default() {
     assert!(proto::defaults().reduced_motion());

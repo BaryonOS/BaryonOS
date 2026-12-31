@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "d02c3652a2c28ade602b3cd20e727e154c9d7b62",
+  "branch": "claude/settings-honest",
+  "task": "Say on the Settings pages what this version knows",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Devices names the keyboard and pointer, the screen and, where choices are kept, the system drive. Updates says that this version cannot look for updates yet. Apps, Users and Privacy no longer speak of a boot image, an account service or missing access information. Host tests in every language at three screen sizes pass. Not tried in the installed system. The version number is not shown, because the running system does not receive it. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

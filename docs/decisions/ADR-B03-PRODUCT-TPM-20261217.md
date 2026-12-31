@@ -580,3 +580,14 @@ and remove TPM indices. Verification therefore includes the command trace
 as well as the final variables, indices and disk contents for both an idle
 prompt and cancellation. Firmware measurements made independently of the
 loader remain possible. This preview provides no physical EFI trust anchor.
+
+## Amendment of 31 December 2026 — policy record and a start without a verified TPM
+
+Decided by the Builder role, not built. ADR-B03-PRODUCT-POLICY-20261231 adds a record of
+the policy in force to the TPM and to a UEFI variable. A registration is finished only
+when the TPM record exists. The classes of the table above stay. In each class the images
+are also checked under that policy, and without its record or its policy no release
+starts. In the row "Missing" with a floor, "full environment" does not include a normal
+sign-in: without a verified TPM an ordinary start asks for no password, PIN or recovery
+key and says why. The recovery environment keeps accepting the recovery key under
+ADR-O2-RECOVERY-20261210. The separate update route of owner decision 2 stays required.

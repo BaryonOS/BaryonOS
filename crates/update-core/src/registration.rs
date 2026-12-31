@@ -182,6 +182,23 @@ pub enum Refusal {
     TpmKey = 10,
     /// The TPM cannot make that key at all: it has no P-384.
     TpmOld = 11,
+    /// The TPM is locked out, or [`Limits::hold`] is false for it.
+    TpmLimits = 12,
+}
+
+/// What the TPM does with wrong attempts, which is all that limits guessing a password
+/// (ADR-TRIAL-INSTALLATION-20261231 item 4). The answers are not authenticated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// `TPM_PT_MAX_AUTH_FAIL`: with 0 the TPM is always locked out.
+    pub attempts: u32,
+    /// `TPM_PT_LOCKOUT_INTERVAL`: seconds to forget one attempt. With 0 none counts.
+    pub seconds: u32,
+}
+impl Limits {
+    pub fn hold(self) -> bool {
+        (1..=32).contains(&self.attempts) && self.seconds >= 600
+    }
 }
 
 /// Everything that the loader of a medium looked at. `release`: the version of
@@ -403,6 +420,25 @@ mod tests {
         generation: Index::Absent,
         other: false,
     };
+    #[test]
+    fn a_tpm_must_limit_wrong_attempts() {
+        for (attempts, seconds, holds) in [
+            (1, 600, true),
+            (32, 600, true),
+            (32, u32::MAX, true),
+            (0, 600, false),
+            (33, 600, false),
+            (32, 599, false),
+            (32, 0, false),
+        ] {
+            assert_eq!(
+                Limits { attempts, seconds }.hold(),
+                holds,
+                "{attempts} {seconds}"
+            );
+        }
+    }
+
     /// A registration after its last write to the TPM.
     fn written() -> Indices {
         Indices {
