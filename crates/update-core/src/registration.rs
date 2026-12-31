@@ -6,13 +6,14 @@
 use crate::enroll::EK_NAME_LEN;
 use crate::trial::{FloorRecord, TrialRecord, RECORD_LEN};
 
+/// A trial (issue #2398) has records of its own, so neither loader takes those of the other.
+const TRIAL: bool = cfg!(feature = "trial-installation");
+
 /// `SHA-256(token)`; the token itself is never in a variable.
 pub type TokenHash = [u8; 32];
 
 /// `PENDING`: a medium was started here and may have installed a system.
 /// Together with a [`Registered`] of the same token it means that the
-const TRIAL: bool = cfg!(feature = "trial-installation");
-
 /// registration is unfinished and that no system has run yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pending {
