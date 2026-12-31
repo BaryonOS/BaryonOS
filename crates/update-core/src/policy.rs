@@ -148,7 +148,10 @@ pub(crate) mod fixtures {
     use ed25519_dalek::Signer as _;
 
     pub fn encode_signers(signers: &[Signer], table: &mut [u8]) {
-        for (signer, encoded) in signers.iter().zip(table.chunks_exact_mut(SIGNER_ENTRY_LEN)) {
+        for (signer, encoded) in signers
+            .iter()
+            .zip(table.as_chunks_mut::<SIGNER_ENTRY_LEN>().0)
+        {
             encoded[..ED25519_PUBLIC].copy_from_slice(&signer.anchors.ed25519);
             encoded[ED25519_PUBLIC..PUBLIC_PAIR_LEN].copy_from_slice(&signer.anchors.mldsa65);
             encoded[PUBLIC_PAIR_LEN..PUBLIC_PAIR_LEN + 8]
