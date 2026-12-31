@@ -33,6 +33,27 @@ fn n7_corrupted_entry() {
     );
 }
 
+/// After a power cut the extent of a sealed entry holds another complete
+/// archive of the same length (a write that the drive reported but lost, over
+/// an earlier abandoned export): VERIFY `Corrupt`, also after a cold boot.
+/// Kills: a VERIFY that accepts any valid archive instead of the sealed one.
+#[test]
+fn n7_other_valid_archive_in_a_sealed_extent() {
+    let mut h = H::formatted();
+    let stale = archive(1, 1, 600, 2);
+    let sealed = archive(2, 1, 600, 3);
+    assert_eq!(stale.len(), sealed.len());
+    let entry = h.export(1, &sealed);
+    let first = h.svc.catalog().find(entry).unwrap().first as usize;
+    let mut image = h.disk.durable.clone();
+    for (sector, bytes) in stale.chunks(SECTOR).enumerate() {
+        image[first + sector][..bytes.len()].copy_from_slice(bytes);
+    }
+    let mut h = H::cold(image);
+    assert_eq!(h.bind(1, wire::BIND_VERIFY, entry), Status::Ok);
+    assert_eq!(h.verify_entry(1, entry), Status::Corrupt);
+}
+
 /// N9: SEAL with a declared length other than the appended total.
 #[test]
 fn n9_incomplete_write() {

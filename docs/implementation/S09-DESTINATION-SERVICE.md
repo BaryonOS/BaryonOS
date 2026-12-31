@@ -530,8 +530,9 @@ generation would let a queued APPEND or SEAL of the old binding pass checks 5
 and 6 of 2.2. CREATE when 16 entries are sealed, or when
 fewer than one sector is free, returns `Full`. VERIFY runs `archive::verify` inside the service
 over exactly the entry's `length` bytes from the start of its extent, not over
-the zero padding of the last sector; it is a media check that moves no content
-over IPC.
+the zero padding of the last sector, and compares the archive trailer FNV with
+the one in the catalog record: another valid archive in the extent is `Corrupt`.
+It is a media check that moves no content over IPC.
 
 **Archive verifier** (revision 3). In SEAL step 3 and in VERIFY the verifier is
 `volume_core::archive::verify` *[main; `services/volume` is `no_std` and
