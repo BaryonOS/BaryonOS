@@ -28,7 +28,7 @@ Tool class: `builder`
 - ADR-MERGE-DELEGATION-20261123 and ADR-MERGE-QUEUE-AUTONOMY-20261126; ADR-N03-PROVIDER-20261125 (B1 then B2, H3, P3, T3, R1, ml-kem, verified ed25519-dalek); ADR-NET-ISSUER-20261125 (cold anchor with B02; 5B approved, 5A in force until native 5B).
 - Owner decisions 24-25 Nov 2026, do not re-ask: M1 protected-slot route through B; HAUTH TEST/QEMU/swtpm only; N02 namespace boundary; N02 slirp `restrict=off` job.
 - B's N04 store contract (P1-P3: `read`, `extend` with a kernel-computed event, `instance`, single `Stale`) binds the store; after a torn write the store must recover, through an atomic replacement or a retained, recoverable authenticated copy of the previous store.
-- Toolchain: `1.100.0` for all workspaces, including the network crates (`services/AGENTS.md`, `rust-toolchain.toml`); older 1.91.1 guidance is superseded.
+- Toolchain: `1.101.0` for all workspaces, including the network crates (`services/AGENTS.md`, `rust-toolchain.toml`); older 1.91.1 guidance is superseded.
 
 ## Handoff
 Canonical state: `docs/handoffs/N/CURRENT.md` plus the newest `HANDOFF N` comment on issue #529.

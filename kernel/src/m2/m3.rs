@@ -331,6 +331,11 @@ compile_error!("window session and legacy desktop manifests are separate profile
 mod tpm_fixture;
 #[cfg(feature = "native-window-session-net")]
 pub(super) use tpm_fixture::trial::take as take_trial;
+#[cfg(all(
+    feature = "native-window-session-try",
+    any(feature = "native-sign-in", feature = "test-window-session-projects")
+))]
+compile_error!("the start that tries the desktop has no sign-in and no keys");
 #[cfg(any(
     all(feature = "native-system-random", feature = "native-system-net"),
     all(feature = "native-system-random", feature = "native-system-images"),
@@ -1189,8 +1194,11 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
     ai_block::prepare(frames, &mut kernel);
     #[cfg(feature = "native-keyring")]
     keyring::prepare(frames, &mut kernel);
+    // The recovery environment leaves the card as it found it.
     #[cfg(feature = "native-system-net")]
-    network::prepare(frames, &mut kernel);
+    if !cfg!(feature = "native-window-session-recovery") {
+        network::prepare(frames, &mut kernel);
+    }
     // SAFETY: KERNEL held, IF=0; permanent state constructed once. The service stack
     // is the retained guarded MAIN stack; no interrupted frame is stored there.
     unsafe {
@@ -1289,6 +1297,8 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
         #[cfg(not(feature = "native-cap-digest-bench"))]
         {
             timer_init();
+            #[cfg(not(feature = "native-smp"))]
+            require_tick(state);
             resume(state.select());
         }
     }
@@ -2147,6 +2157,8 @@ impl State {
         #[cfg(feature = "usb-input")]
         super::xhci::tick(self.ticks.saturating_mul(10));
         self.last_tick = pcm_tick(now);
+        #[cfg(feature = "test-window-session-net-second-clock")]
+        super::second_clock::report(self.ticks);
     }
     #[cfg(any(feature = "ipc-wait", feature = "test-h03-audio-pcm"))]
     fn wait_idle_once(&mut self) -> Option<*const u64> {
@@ -2154,7 +2166,7 @@ impl State {
         arch::process_stack(arch::service_stack());
         self.current = MAX;
         // SAFETY: KERNEL held, IF=0 and the permanent MAIN service stack/root.
-        // The existing CPL0 IRQ0 stub touches only its raw counter and saved
+        // The existing CPL0 stub of the clock touches only its raw counter and saved
         // interrupt frame, never STATE/Engine or Rust references. No driver IRQ
         // is enabled by this feature. No user-memory reference is retained.
         unsafe {
@@ -2165,12 +2177,13 @@ impl State {
             asm!("sti", "hlt", "cli", options(nostack));
         }
         // SAFETY: IF=0 again. Clear the idle-only route before scheduler/user
-        // resumption and observe the actual IRQ0 count once, without inferring
-        // missed interrupts or elapsed wall time from RDTSC.
+        // resumption and observe the actual interrupt count once. Only the second
+        // clock takes the elapsed time from RDTSC (`passed`).
         let interrupts = unsafe {
             ptr::addr_of_mut!(m3_idle_active).write(0);
             ptr::addr_of!(m3_idle_wakeups).read_volatile()
         };
+        let interrupts = passed(interrupts);
         self.ticks = self.ticks.saturating_add(interrupts);
         self.timer_interrupts = self.timer_interrupts.saturating_add(interrupts);
         #[cfg(feature = "ipc-wait")]
@@ -2191,7 +2204,7 @@ impl State {
         self.current = MAX;
         let free = self.free_count();
         // SAFETY: IF=0, permanent service stack/root. The only admitted CPL0 IRQ
-        // while idle is IRQ0, whose assembly path touches only these two raw
+        // while idle is the clock, whose assembly path touches only these two raw
         // counters, sends EOI and restores the CPU frame. It never borrows STATE.
         unsafe {
             ptr::addr_of_mut!(m3_idle_wakeups).write(0);
@@ -2205,6 +2218,8 @@ impl State {
             }
             // SAFETY: IF=0; volatile observation of assembly-updated diagnostics.
             let wakes = unsafe { ptr::addr_of!(m3_idle_wakeups).read_volatile() };
+            // Only for the next interrupt: nobody counts here.
+            passed(0);
             if mode() == 17 {
                 assert_eq!(self.free_count(), free);
                 assert!(self.processes[..self.amount]
@@ -2784,19 +2799,23 @@ fn event(source: *const u64) -> *const u64 {
     let mut terminate = false;
     if vector == 32 {
         out8(0x20, 0x20);
+        let ticks = passed(1);
         state.ticks = if cfg!(feature = "monotonic-clock") {
-            state.ticks.saturating_add(1)
+            state.ticks.saturating_add(ticks)
         } else {
-            state.ticks + 1
+            state.ticks + ticks
         };
-        state.timer_interrupts += 1;
+        state.timer_interrupts += ticks;
         #[cfg(feature = "native-window-session")]
         {
-            state.processes[current].cpu_ticks += 1;
+            // Not the ticks of a pause of the whole computer.
+            state.processes[current].cpu_ticks += ticks.min(1);
         }
         #[cfg(feature = "test-system-s3")]
         system::tick_after_wake(state);
-        state.note_tick(begin);
+        if ticks != 0 {
+            state.note_tick(begin);
+        }
         #[cfg(feature = "native-smp-m3")]
         {
             state.cpu_ticks[0] += 1;
@@ -2830,9 +2849,9 @@ fn event(source: *const u64) -> *const u64 {
         #[cfg(all(feature = "native-supervisor", not(feature = "native-system")))]
         let supervisor_call = matches!(number, 0x30 | 0x50..=0x52);
         #[cfg(all(feature = "native-keyring", not(feature = "native-system")))]
-        let supervisor_call = matches!(number, 0x60 | 0x61);
+        let supervisor_call = matches!(number, 0x60..=0x62);
         #[cfg(feature = "native-system")]
-        let supervisor_call = matches!(number, 0x30 | 0x50..=0x52 | 0x60 | 0x61)
+        let supervisor_call = matches!(number, 0x30 | 0x50..=0x52 | 0x60..=0x62)
             || cfg!(feature = "native-system-net") && matches!(number, 0x70..=0x72)
             || cfg!(feature = "native-net-link") && number == 0x74
             || cfg!(feature = "native-window-session") && matches!(number, 0x53 | 0x55)
@@ -2968,7 +2987,7 @@ fn event(source: *const u64) -> *const u64 {
             state.processes[current].context[12] = 0;
         }
         #[cfg(feature = "native-keyring")]
-        if matches!(number, 0x60 | 0x61) {
+        if matches!(number, 0x60..=0x62) {
             let (rax, rdx) = keyring::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
             state.processes[current].context[12] = rdx;
@@ -3492,6 +3511,79 @@ fn timer_init() {
     out8(0x43, 0x36);
     out8(0x40, 11932u16 as u8);
     out8(0x40, (11932u16 >> 8) as u8);
+}
+/// Everything that waits counts the interrupts of this timer. Firmware can leave the timer
+/// off or its interrupt closed, and then the screen would stay as it is without a word.
+#[cfg(not(feature = "native-smp"))]
+fn require_tick(_state: &mut State) {
+    if ticks_come() {
+        return;
+    }
+    #[cfg(feature = "second-clock")]
+    let code = {
+        // Nothing of the timer chip or of its controller comes any more.
+        out8(0x21, 0xff);
+        out8(0xa1, 0xff);
+        let entry = m3_timer as *const () as u64;
+        match super::second_clock::start(_state.frames, &mut _state.kernel, entry) {
+            Ok(()) if ticks_come() => {
+                serial::write(b"CLOCK:SECOND\n");
+                return;
+            }
+            Ok(()) => b"NO_CLOCK_TICK",
+            Err(code) => code,
+        }
+    };
+    #[cfg(not(feature = "second-clock"))]
+    let code = b"NO_CLOCK_TICK";
+    no_clock(code);
+}
+#[cfg(not(feature = "native-smp"))]
+fn ticks_come() -> bool {
+    /// Programming the timer can give one interrupt by itself, also when the timer stands still.
+    const TICKS: u64 = 2;
+    /// Cycles of the time stamp counter: 2.8 s at 6 GHz. A tick takes 10 ms.
+    const LIMIT: u64 = 1 << 34;
+    let start = clock();
+    let mut ticks = 0;
+    while ticks < TICKS && clock().wrapping_sub(start) < LIMIT {
+        // SAFETY: CPL0 with IF=0 on the permanent service stack, before the first process. While
+        // the idle route is on, the stub of the clock only counts, confirms and returns, as in
+        // `wait_idle_once`; no other line of the 8259 is open. No HLT: without a tick nothing
+        // would end it.
+        let interrupts = unsafe {
+            ptr::addr_of_mut!(m3_idle_wakeups).write(0);
+            ptr::addr_of_mut!(m3_idle_active).write(1);
+            asm!("sti", options(nostack));
+            while ptr::addr_of!(m3_idle_wakeups).read_volatile() == 0
+                && clock().wrapping_sub(start) < LIMIT
+            {
+                core::hint::spin_loop();
+            }
+            asm!("cli", options(nostack));
+            ptr::addr_of_mut!(m3_idle_active).write(0);
+            ptr::addr_of!(m3_idle_wakeups).read_volatile()
+        };
+        ticks += passed(interrupts);
+    }
+    ticks >= TICKS
+}
+/// The ticks that `interrupts` of the clock stand for.
+fn passed(interrupts: u64) -> u64 {
+    #[cfg(feature = "second-clock")]
+    let interrupts = super::second_clock::ticks(interrupts);
+    interrupts
+}
+#[cfg(not(feature = "native-smp"))]
+fn no_clock(code: &'static [u8]) -> ! {
+    #[cfg(feature = "native-window-session")]
+    crate::stop_screen::show(&[
+        b"Baryon OS did not start.",
+        b"The clock of this computer gives no signal.",
+        b"Switch the computer off and on again.",
+        b"If this comes back, this computer is not supported yet.",
+    ]);
+    serial::fail(code)
 }
 fn clock() -> u64 {
     let (lo, hi): (u32, u32);

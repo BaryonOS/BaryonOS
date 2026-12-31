@@ -1,5 +1,5 @@
 //! B03 signed boot (ADR-049). Before ExitBootServices the loader looks for a
-//! `NOSSLOT1` store on a Block I/O device, verifies each slot manifest with
+//! `BOSSLOT1` store on a Block I/O device, verifies each slot manifest with
 //! BOTH pinned anchors (Ed25519 and ML-DSA-65), applies the firmware-held
 //! version floor, reads and hashes the chosen image into the caller's file
 //! buffer, raises the floor and only then returns the image length to the
@@ -39,6 +39,7 @@ use update_core::{choose, Choice};
 #[cfg(feature = "product-boot-test")]
 use update_core::{
     recovery_image_sector, recovery_manifest_sector, RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST,
+    RECOVERY_REQUEST, REQUEST_SECTORS,
 };
 use update_core::{
     image_sector, image_sectors, manifest_sector, verify_image,
@@ -145,8 +146,13 @@ impl Store {
                 buffer as *mut c_void,
             )
         };
-        // SAFETY: The same live protocol instance.
-        status == efi::Status::SUCCESS
+        status == efi::Status::SUCCESS && self.flush()
+    }
+
+    /// The disk confirms that everything written before is on its medium.
+    fn flush(&self) -> bool {
+        // SAFETY: Live Block I/O protocol from the firmware handle.
+        self.writable
             && unsafe { ((*self.protocol).flush_blocks)(self.protocol) } == efi::Status::SUCCESS
     }
 }
@@ -284,7 +290,7 @@ fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store
         let Ok(media) = media(fw, handle) else {
             continue;
         };
-        // The store counts sectors of 512 bytes, and its parts share larger ones.
+        // The store counts sectors of 512 bytes.
         if own && media.media_present && media.block_size != SECTOR as u32 && is_store(fw, handle) {
             fail(b"SECTOR_SIZE");
         }
@@ -410,7 +416,7 @@ fn manifest(
     verify: impl Fn(&[u8; MANIFEST_LEN]) -> SlotResult,
 ) -> SlotResult {
     store.read(sector, MANIFEST_SECTORS, scratch)?;
-    // SAFETY: Seven sectors (3584 bytes) were written into our 4 KiB scratch page.
+    // SAFETY: Eight sectors (4096 bytes) were written into our 4 KiB scratch page.
     let bytes = unsafe { &*(scratch as *const [u8; MANIFEST_LEN]) };
     verify(bytes)
 }
@@ -725,6 +731,7 @@ fn product(
 ) -> Result<Loaded> {
     use core::fmt::Write;
     use update_core::test_policy::verify_recovery;
+    use update_core::recovery_request::requested;
     use update_core::trial::{
         product_step, Handover, Identity, Marker, Mode, Observation, Outcome, Phase, Tpm,
         Write as Step,
@@ -794,7 +801,11 @@ fn product(
     }
     let mut recovery: Option<[Option<Manifest>; 2]> = None;
     let mut recovery_printed = [false; 2];
+    let mut confirmed = false;
     let mut install_open = true;
+    // Asked for a recovery start; `asked` is that request after the disk lost it.
+    let mut request = recovery_request(&store, scratch);
+    let mut asked = None;
     // A verified recovery manifest below the floor: a Retire is unfinished.
     let mut retire_open = (0..2u8).any(|slot| {
         manifest(&store, recovery_manifest_sector(slot), scratch, verify_recovery)
@@ -819,14 +830,28 @@ fn product(
             enrollment.is_some(),
             &views(&recovery.unwrap_or_default()),
             MIN_RECOVERY_VERSION,
+            confirmed,
         );
+        let recovery_views = views(&recovery.unwrap_or_default());
+        let wanted = |plan: &_, block: &_| {
+            requested(block, header.generation, &observation, plan, &recovery_views, MIN_RECOVERY_VERSION)
+        };
+        if let Some(start) = asked.as_ref().and_then(|block| wanted(&plan, block)) {
+            plan = start;
+        }
         let held = plan.markers.iter().find_map(|marker| match *marker {
             Marker::RecoveryNotInstalled(version) => Some(version),
             _ => None,
         });
+        let waits = plan.markers.iter().any(|m| matches!(m, Marker::RecoveryUnconfirmed(_)));
         let raises = plan.writes.iter().any(|w| matches!(w, Step::UefiFloor(_)));
         let halts = matches!(plan.outcome, Outcome::Halt(_));
-        if recovery.is_none() && (halts || raises || held.is_some() || retire_open) {
+        if recovery.is_none() && (halts || raises || waits || retire_open || request.is_some()) {
+            // An earlier start may have left a copy only in the write cache of the disk
+            // (issue #2270). So the flush comes first, and only what is read after it
+            // lets the floor rise or a trial start. After a refusal a release at the
+            // floor or an installed recovery image starts; nothing is installed.
+            confirmed = store.flush();
             let mut slots = [None; 2];
             for slot in 0..2u8 {
                 match verified(&store, slot, true, scratch, file_address) {
@@ -856,6 +881,19 @@ fn product(
                     serial::write(reason);
                     serial::write(b"\n");
                 }
+            }
+            continue;
+        }
+        // Everything that the start needs is known, so the request goes before the
+        // handover: it counts once, or never.
+        if let Some(block) = request.take() {
+            let start = wanted(&plan, &block).is_some();
+            if !erase_request(&store, scratch) {
+                serial::write(b"BOOT:RECOVERY:REQUEST:ERASE_FAILED\n");
+            } else if start {
+                asked = Some(block);
+            } else {
+                serial::write(b"BOOT:RECOVERY:REQUEST:IGNORED\n");
             }
             continue;
         }
@@ -999,6 +1037,9 @@ fn views(slots: &[Option<Manifest>; 2]) -> [Option<update_core::trial::SlotView>
 
 /// A pending first registration cannot complete without a recovery image at its
 /// floor. A cut leaves PENDING intact, so the verified copy is reused on retry.
+/// An earlier start may have ended between the write and its flush, with the copy
+/// only in the write cache of the disk. So the flush comes first, and a copy counts
+/// only as it reads after that. A refused flush leaves PENDING.
 #[cfg(feature = "product-boot-test")]
 fn first_recovery(
     store: &Store,
@@ -1006,6 +1047,9 @@ fn first_recovery(
     scratch: u64,
     file_address: u64,
 ) -> core::result::Result<(), &'static [u8]> {
+    if !store.flush() {
+        return Err(b"WRITE");
+    }
     let minimum = minimum.max(MIN_RECOVERY_VERSION);
     let mut slots = [None; 2];
     for slot in 0..2u8 {
@@ -1080,12 +1124,7 @@ fn retire(store: &Store, slots: &mut [Option<Manifest>; 2], uefi_floor: u64, scr
         return;
     };
     let sector = recovery_manifest_sector(slot);
-    // SAFETY: Our own 4 KiB scratch page, written before every read; no other view exists.
-    let bytes = unsafe { &mut *(scratch as *mut [u8; MANIFEST_LEN]) };
-    bytes.fill(0);
-    let erased = store.write(sector, MANIFEST_SECTORS, scratch)
-        && store.read(sector, MANIFEST_SECTORS, scratch).is_ok()
-        && bytes.iter().all(|byte| *byte == 0);
+    let erased = erase(store, sector, MANIFEST_SECTORS, scratch);
     serial::write(b"BOOT:RECOVERY:");
     serial::decimal(slot.into());
     if erased {
@@ -1095,6 +1134,52 @@ fn retire(store: &Store, slots: &mut [Option<Manifest>; 2], uefi_floor: u64, scr
     } else {
         serial::write(b":RETIRE_FAILED\n");
     }
+}
+
+/// The block of a request for a recovery start (issue #1832), unless it is empty. One
+/// that cannot be read asks nothing, and is erased like every other.
+#[cfg(feature = "product-boot-test")]
+fn recovery_request(store: &Store, scratch: u64) -> Option<[u8; SECTOR]> {
+    if store.read(RECOVERY_REQUEST, 1, scratch).is_err() {
+        return Some([0; SECTOR]);
+    }
+    // SAFETY: One sector of our own scratch page, just read; copied before any other use.
+    let block = unsafe { *(scratch as *const [u8; SECTOR]) };
+    block.iter().any(|byte| *byte != 0).then_some(block)
+}
+
+/// Whether the disk confirmed that the request is gone, and reads back that it is.
+#[cfg(feature = "product-boot-test")]
+fn erase_request(store: &Store, scratch: u64) -> bool {
+    let erased = erase(store, RECOVERY_REQUEST, REQUEST_SECTORS, scratch);
+    if erased {
+        cut();
+    }
+    erased
+}
+
+/// Writes zeros over at most 4 KiB of the store and reads them back.
+#[cfg(feature = "product-boot-test")]
+fn erase(store: &Store, sector: u32, sectors: u32, scratch: u64) -> bool {
+    let len = sectors as usize * SECTOR;
+    if len > 4096 {
+        return false;
+    }
+    let page = scratch as *mut u8;
+    // SAFETY: At most our own 4 KiB scratch page, and no view of it exists.
+    unsafe { page.write_bytes(0, len) };
+    if !store.write(sector, sectors, scratch) {
+        return false;
+    }
+    // A read that transfers nothing must not look like zeros on the disk.
+    // SAFETY: As above.
+    unsafe { page.write_bytes(0xFF, len) };
+    if store.read(sector, sectors, scratch).is_err() {
+        return false;
+    }
+    // SAFETY: As above; the read is over, and this view ends before the next one.
+    let bytes = unsafe { core::slice::from_raw_parts(page, len) };
+    bytes.iter().all(|byte| *byte == 0)
 }
 
 /// TEST fault injection (`product-cut-test`): persistent writes left before the
@@ -1445,7 +1530,7 @@ fn bound(
     store
         .read(manifest_sector(slot), MANIFEST_SECTORS, scratch)
         .map_err(|reject| Some(reject.into()))?;
-    // SAFETY: Seven sectors (3584 bytes) were just written into our 4 KiB
+    // SAFETY: Eight sectors (4096 bytes) were just written into our 4 KiB
     // scratch page; nothing else reads it until this check returns.
     let manifest = unsafe { &*(scratch as *const [u8; MANIFEST_LEN]) };
     // SAFETY: `image` is the verified image `image()` left in the dedicated

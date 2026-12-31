@@ -33,13 +33,14 @@ test-xhci-readonly-fault = ["native-xhci-probe"]
 nvme-disk = ["if0-device-window", "dep:pci-core", "dep:nvme-driver"]
 # Issue 1755: kernel-only start, transfer, reset and refusal of an emulated NVMe disk
 # (IF0, polling), on bus 0 and behind a root port. No syscall, ring-3 path or capability.
-native-nvme-probe = ["dep:install-plan", "milestone-m2", "nvme-disk"]
+# With an IOMMU also USB beside it, and a disk that reaches for other memory.
+native-nvme-probe = ["dep:install-plan", "milestone-m2", "nvme-disk", "usb-input"]
 test-xhci-dma-fault = ["native-xhci-probe"]
 test-xhci-no-dmar = ["native-xhci-probe"]
 native-rtc = ["milestone-m2", "dep:nieuw-os-rtc"]
 # H06-T3: read-only HW-INV inventory (CPUID, SecureBoot, DMAR, PCI identity);
-# no device writes, ends in a halt loop instead of the isa-debug-exit port.
-native-hw-inventory = ["milestone-m2", "dep:pci-core"]
+# no device writes except the text on the picture of the firmware, ends in a halt loop instead of the isa-debug-exit port.
+native-hw-inventory = ["milestone-m2", "if0-device-window", "dep:pci-core", "dep:ui-core"]
 # H06-T5: HW-INV terminal fixtures, one boot each; every one must halt without port 0xF4.
 test-hwinv-panic = ["native-hw-inventory", "test-panic"]
 test-hwinv-m2-fault = ["native-hw-inventory", "test-m2-kernel-fault"]
@@ -142,7 +143,12 @@ native-window-session-probe = ["native-window-session"]
 # FR-R02: the product profile also follows the NIC carrier (native-net-link),
 # so the service withdraws and re-acquires its lease across a link down/up.
 # A stop first ends the Key Service and erases its stack (keylock).
-native-window-session-net = ["nvme-disk", "native-window-session", "native-window-session-keylock", "native-system-tcp", "native-net-link", "tpm-crb-core", "native-window-session-settings", "automatic-reset", "native-window-session-installer", "usb-input"]
+native-window-session-net = ["nvme-disk", "native-window-session", "native-window-session-keylock", "native-system-tcp", "native-net-link", "tpm-crb-core", "native-window-session-settings", "automatic-reset", "native-window-session-installer", "usb-input", "second-clock"]
+# Internal: the timer of the processor itself wakes the kernel when the timer chip does not (#2287).
+second-clock = ["nvme-disk", "monotonic-clock", "automatic-reset"]
+# TEST: that timer also on a processor without a constant counter, as QEMU has without KVM;
+# a false interrupt after each tick; and the kernel time on the serial port.
+test-window-session-net-second-clock = ["native-window-session-net"]
 # The product restarts itself after a failure (ADR-AUTOMATIC-RESET-20261222).
 automatic-reset = ["acpi-s5-core", "dep:pci-core"]
 # TEST: use the watchdog that the firmware describes. The product only reports it, until
@@ -417,8 +423,16 @@ native-sign-in = ["native-window-session-auth", "native-auth-tpm"]
 # The release that the installation medium puts on the disk; the installer itself runs from
 # `native-window-session-net`.
 native-window-session-product = ["native-window-session-net", "native-sign-in"]
+# The recovery image: the sign-in page to set a new password, and nothing else (issue #1832,
+# step D2). It is the product kernel that leaves out the network, the apps and every session.
+native-window-session-recovery = ["native-window-session-product"]
+# The desktop to try, from a USB drive (#667, row 6): the volume lies in memory. The kernel
+# looks for no disk and sends the TPM nothing. It is no installer and has no sign-in.
+native-window-session-try = ["native-window-session-net"]
 # TEST only: that release with the orders of the runner and the reports to it.
 test-window-session-sign-in = ["native-window-session-product"]
+# TEST only: the recovery image with the same orders and reports.
+test-window-session-recovery = ["native-window-session-recovery", "test-window-session-sign-in"]
 # The two gates of an unlock (window_keys.rs): the Key Service and the project
 # service run only between an unlock and the next LOCK. TEST only while the project
 # profile is: its key state still has a public secret.

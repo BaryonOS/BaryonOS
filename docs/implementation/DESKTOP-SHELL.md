@@ -40,11 +40,11 @@ Rules:
 | Desktop | Background; optional shortcuts; right-click: new document, change background, display settings | Empty desktop with only a background by default |
 | Orbit (dock) | Zenit button (own horizon brand mark, no "Start"), Signaal (search), pinned and open apps with indicator, system tray, clock/date, notifications | Compact floating capsule at the bottom, centered; the location stays familiar |
 | Zenit (launcher) | Search field at the top (typing directly searches), pinned apps, all apps, recent files, user and power menu | Opens with the OS key or the brand mark in Orbit |
-| Search | Apps, settings and own files, indexed locally; results appear directly while typing | No internet search by default; only if the user turns it on and chooses a search service |
+| Search | Apps, settings and own files, indexed locally; results appear directly while typing. A result opens its place and never runs it: Lock, Shut down and Restart open Session | No internet search by default; only if the user turns it on and chooses a search service |
 | Windows | Title bar with minimize, maximize and close; dragging; resizing via the edges; double-click on the title bar maximizes | Buttons on the right |
 | Window arranging | Dragging to an edge or corner, or OS key+arrow, puts the window in a half or quarter | — |
 | Switching | Alt+Tab with thumbnails; click on a taskbar button | — |
-| System tray | Network, sound, battery, privacy indicator (§4); click opens quick settings (Wi-Fi, volume, brightness, do not disturb) | — |
+| System tray | Network, sound, battery, privacy indicator (§4); click opens quick settings (Wi-Fi, volume, brightness, do not disturb) | Built: a Quick controls button beside the clock, also Super+S. It opens the pinned settings and Notifications; a new person sees theme, text size, reduced motion and the screen timer, and nothing is stored until they choose. Network, volume, brightness and do not disturb are not there yet |
 | Notifications | Notification center from clock/date; do not disturb | A new message in the header fades in for at most 140 ms; only with Reduce motion off does it also come a short way down, in 220 ms. When frames come too late it is there at once |
 | Files | Files app with sidebar (Recent, Desktop, Documents, Pictures, Downloads, NAS/devices) and address bar; Materiaal provides history, rights and storage status | Known folders as fixed entry points |
 | Settings | Categories: System, Devices, Network and internet, Personalization, Apps, Accounts, Time and language, Accessibility, Privacy and security, Update | Search field in Settings |

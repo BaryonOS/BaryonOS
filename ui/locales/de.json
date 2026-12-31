@@ -333,6 +333,11 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_volume_newer": {
+   "text": "Eine neuere Version von Baryon OS hat diesen Datenträger beschrieben. Nichts geändert.",
+   "source": "c1dc77c8",
+   "status": "ai-verified"
+  },
   "fs_no_disk": {
    "text": "Kein Datenträger gefunden. Die App Dateien kann keine Dokumente öffnen oder speichern.",
    "source": "0ad1d53b",
@@ -390,7 +395,7 @@
   },
   "fs_assignment_failed_compact": {
    "text": "Nicht verschoben. Neu öffnen, ordnen",
-   "source": "ae31ff41",
+   "source": "dd391972",
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
@@ -402,6 +407,11 @@
    "text": "Version nicht mehr aufbewahrt.",
    "source": "d4a64218",
    "status": "ai-verified"
+  },
+  "fs_no_versions": {
+   "text": "Noch keine früheren Versionen.",
+   "source": "864fd57c",
+   "status": "machine-translated"
   },
   "fs_preview_unavailable_compact": {
    "text": "Keine Vorschau. Text unverändert.",
@@ -516,6 +526,11 @@
   "fs_foreign_device_compact": {
    "text": "Datenträger nicht leer. Unverändert.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer_compact": {
+   "text": "Neuere Version. Nichts geändert.",
+   "source": "cc3ea89f",
    "status": "ai-verified"
   },
   "fs_no_disk_compact": {
@@ -655,7 +670,7 @@
   },
   "editor_organize": {
    "text": "Ordnen",
-   "source": "29cc2fca",
+   "source": "21d9ac63",
    "status": "ai-verified"
   },
   "editor_history": {
@@ -766,6 +781,31 @@
   "editor_save_or_return": {
    "text": "Speichere deine Änderungen oder geh zurück.",
    "source": "69bd26bc",
+   "status": "ai-verified"
+  },
+  "kept_title": {
+   "text": "Ungespeicherter Text gefunden",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "Die App endete vor dem Speichern. Verwerfen ist endgültig.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "Die gespeicherte Datei wurde später geändert. Verwerfen ist endgültig.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Dieser Text hat keine gespeicherte Datei. Verwerfen ist endgültig.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Text verwerfen",
+   "source": "fc549041",
    "status": "ai-verified"
   },
   "fs_unreadable_name": {
@@ -1255,7 +1295,7 @@
   },
   "organize": {
    "text": "Dateien ordnen",
-   "source": "c5a5761c",
+   "source": "38ed491c",
    "status": "ai-verified"
   },
   "browse": {
@@ -1360,7 +1400,7 @@
   },
   "minimized": {
    "text": "Minimiert",
-   "source": "9960a4ce",
+   "source": "1189aabb",
    "status": "ai-verified"
   },
   "not_installed": {
@@ -1420,7 +1460,7 @@
   },
   "minimize_window": {
    "text": "Minimieren",
-   "source": "d72e311c",
+   "source": "20f082e9",
    "status": "ai-verified"
   },
   "arrange_windows": {
@@ -1556,6 +1596,16 @@
   "long_months": {
    "text": "Januar Februar März April Mai Juni Juli August September Oktober November Dezember",
    "source": "61f6e4e0",
+   "status": "ai-verified"
+  },
+  "date_short": {
+   "text": "{weekday}, {day}. {month}",
+   "source": "fc9b1192",
+   "status": "ai-verified"
+  },
+  "date_long": {
+   "text": "{weekday}, {day}. {month}",
+   "source": "d271aa14",
    "status": "ai-verified"
   },
   "select_user": {
@@ -1713,6 +1763,36 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Nach einem Update gestartet",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "Nach dem Update",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "Baryon OS wurde aktualisiert.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Wenn du dich anmeldest, bleibt das Update.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
+  "system_damaged": {
+   "text": "Baryon OS ist beschädigt",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "Das ist die Wiederherstellungskopie. Anmelden geht hier nicht. Dieser Start hat deine Dateien nicht verändert. Starte neu für einen neuen Versuch. Diese Version kann sich noch nicht selbst reparieren.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Abgemeldet",
    "source": "80c6e7ca",
@@ -1753,6 +1833,11 @@
    "source": "99127ce0",
    "status": "ai-verified"
   },
+  "sign_in_newer": {
+   "text": "Anmeldedaten von einer neueren Version von Baryon OS. Nichts geändert.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
   "setup_after_restart": {
    "text": "Ein Update wird erprobt. Starte neu und erstelle dann dein Profil.",
    "source": "44f6442c",
@@ -1761,6 +1846,11 @@
   "drive_silent": {
    "text": "Der Datenträger reagiert nicht.",
    "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "Keine sicheren Zufallszahlen verfügbar. Versuch es erneut oder starte neu.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -2293,6 +2383,106 @@
    "source": "5b762ad5",
    "status": "ai-verified"
   },
+  "no_input": {
+   "text": "Keine Tastatur oder Maus funktioniert",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "Baryon OS hat keine Tastatur oder Maus gefunden, die es verwenden kann.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Schließ eine Tastatur oder Maus direkt an diesen Computer an. Dann schließt sich dieser Bildschirm von selbst.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "Um den Computer auszuschalten, halte die Ein-/Aus-Taste gedrückt, bis der Bildschirm dunkel wird.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "USB ist aus. Baryon OS schaltet USB nur ein, wenn der Computer USB-Geräte von seinem Speicher fernhalten kann.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Du kannst jetzt nichts daran ändern. Eine spätere Version von Baryon OS unterstützt diesen Computer vielleicht.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB ist aus. Siehe Einstellungen.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "USB ist aus. Der Grund ist nicht bekannt.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Dieser Computer bietet diesen Schutz nicht an. Vielleicht ist er ausgeschaltet, vielleicht fehlt er.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Öffne die Einstellungen des Computers (Firmware) und schalte VT-d (Intel) oder IOMMU (AMD) ein. Wenn du es nicht findest, frag den Hersteller des Computers.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS kennt den Schutz in diesem Computer noch nicht.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "In diesem Computer teilt sich USB diesen Schutz möglicherweise mit dem Bildschirm. Baryon OS kann sie noch nicht trennen.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "Die Firmware dieses Computers hält einen Teil des Speichers für ein anderes Gerät oder für sich selbst frei. Baryon OS kann das nicht sicher trennen.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "Der Schutz in diesem Computer leistet nicht alles, was Baryon OS braucht.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Dieser Schutz wird bereits verwendet, und Baryon OS übernimmt ihn nicht.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "USB ist aus, weil die Firmware die USB-Anschlüsse nicht übergeben hat.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "USB ist aus. Die USB-Anschlüsse dieses Computers sind auf eine Weise verbunden, die Baryon OS noch nicht unterstützt.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS hat keine USB-Anschlüsse einer Art gefunden, die es unterstützt.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "Derselbe Schutz würde das Laufwerk stoppen, von dem Baryon OS läuft.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "USB ist aus. Die USB-Anschlüsse verwenden Speicheradressen, die Baryon OS nicht sicher erreichen kann.",
+   "source": "c1b2e9cd",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Mitteilungen · Alt+N",
    "source": "048f0339",
@@ -2758,6 +2948,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "none_saved": {
+   "text": "Noch ist keine Auswahl gespeichert.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
+  },
   "no_access": {
    "text": "Zugriffsinformationen sind nicht verfügbar.",
    "source": "70028601",
@@ -2816,6 +3011,26 @@
   "guest_warning": {
    "text": "VM-Vorschau · Bildschirmsteuerung schützt kein Konto",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept": {
+   "text": "Nach dem Ausschalten bleibt nichts erhalten",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Bleibt bis zum Ausschalten erhalten.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Bis zum Ausschalten",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Nichts bleibt",
+   "source": "8204768d",
    "status": "ai-verified"
   },
   "sign_in_warning": {

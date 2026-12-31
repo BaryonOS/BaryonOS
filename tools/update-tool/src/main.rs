@@ -1,5 +1,5 @@
 //! Host tool for B03 (ADR-049): generate labelled signing keys, sign kernel
-//! images into `BOSMAN01` manifests, pack a `NOSSLOT1` slot store and verify
+//! images into `BOSMAN01` manifests, pack a `BOSSLOT1` slot store and verify
 //! bundles. Every byte comes from `update-core`, so what this tool writes is
 //! exactly what the UEFI loader and the ring-3 update service check. Keys
 //! under `tools/update-keys/TEST-*` are test anchors for the gate; release
@@ -290,7 +290,7 @@ fn sign(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-/// Sign an `ENROLL` record for the TPM whose EK has this Name (34 bytes, hex).
+/// Sign an `ENROLL` record for the TPM whose EK has this Name (50 bytes, hex).
 fn enroll(options: &Options) -> Result<(), String> {
     let text = required(options, "ek-name")?;
     let mut ek_name = [0; EK_NAME_LEN];

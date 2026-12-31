@@ -20,6 +20,7 @@ def main() -> int:
     parser.add_argument("action", choices=("build", "clippy"), nargs="?", default="build")
     parser.add_argument("--sample", action="store_true",
                         help="test profile only: start with the built-in table")
+    parser.add_argument("--try-session", action="store_true", help="the desktop to try: nothing is kept")
     arguments = parser.parse_args()
     action = arguments.action
     environment = toolchain_environment()
@@ -37,12 +38,14 @@ def main() -> int:
         action = "rustc"
 
     features = "native,sample" if arguments.sample else "native"
+    if arguments.try_session:
+        features += ",try-session"
     with native_workspace(EXAMPLE, environment, features) as root:
         flags += [*path_remaps(environment), f"--remap-path-prefix={root}=/baryon-os"]
         environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
         environment.setdefault("CARGO_TARGET_DIR", str(
             ROOT / ("build/sdk-table-editor-sample" if arguments.sample else "build/sdk-table-editor")))
-        command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
+        command = ["cargo", "+1.101.0", action, "--offline", "--locked", "--release",
                    "--manifest-path", str(root / EXAMPLE.relative_to(ROOT) / "Cargo.toml"), "--features", features,
                    "--bin", "table-editor-app", "--target", "x86_64-unknown-none"]
         command += ["--", *script]

@@ -21,7 +21,8 @@ trial of v3 with its recovery image, its confirmation (written by `tpm_seed` in
 place of the trial kernel, which cannot do it yet) and its finalization. The
 chain repeats with a power cut after each persistent write of the loader and with
 refused or lost TPM writes; every variant must end in the same state. Only a boot
-with an injected fault uses the `product-cut-test` loader.
+with an injected fault uses the `product-cut-test` loader. The `disk-` chains use a disk
+whose write cache survives a restart but not a power failure (issue #2270).
 Public TEST keys only; QEMU/TCG only."""
 from __future__ import annotations
 import argparse
@@ -29,10 +30,12 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from datetime import datetime, timezone
 import hashlib
+from pathlib import Path
 import re
 import shutil
 import struct
 import sys
+import tempfile
 import time
 import uuid
 from common import BUILD, ROOT, TARGET, environment, firmware, save_json, source_hash, tpm_args
@@ -41,6 +44,7 @@ import run_tpm
 import run_update as ru
 import tpm_seed
 import update_disk as disk
+from volatile_disk import VolatileDisk
 
 OUT = BUILD / "run" / "product-boot"
 TIMEOUT = 300
@@ -150,10 +154,12 @@ CASES = {
                                      tpm="update-provisioned", enroll="own", rng=True, recovery=("r2",),
                                      lines=(EMPTY_R1, "BOOT:RECOVERY:INBOX:REJECTED:DOWNGRADE", *FLOOR_1,
                                             "BOOT:RECOVERY:NOT_INSTALLED:3"), boots=True),
-    # Without firmware entropy there is no proof; the TPM is not used and no trial starts.
+    # Without the generator of the firmware the loader needs the processor and the TPM. This processor
+    # has no RDSEED, so there is no proof, the TPM is not used and no trial starts.
     "enrolled-no-rng": dict(loader="product", slots=("a", "b"), active="B", mutate=[], floor=1,
                             tpm="update-provisioned", enroll="own",
-                            lines=("BOOT:TPM:FAULT", "BOOT:TRIAL:REFUSED:2", *FLOOR_1), boots=True),
+                            lines=("BOOT:RNG_PROCESSOR:FAILED", "BOOT:TPM:FAULT", "BOOT:TRIAL:REFUSED:2", *FLOOR_1),
+                            boots=True),
     "enrolled-absent": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm=False, enroll="other",
                             lines=(EMPTY_B, "BOOT:TPM:ABSENT:ENROLLED", *FLOOR_1), boots=True),
 }
@@ -163,6 +169,8 @@ LOADERS = {"test": "signed-boot-test", "strict": "product-boot-test", "product":
            "cut": "product-cut-test"}
 INSTALLED = (EMPTY_R1, "BOOT:RECOVERY:1:INSTALLED")
 RETIRED = "BOOT:RECOVERY:0:RETIRED"
+LOST_B = "BOOT:SLOT:B:REJECTED:DIGEST"
+NO_RELEASE = ("BOOT:FLOOR:3", "BOOT:MODE:KNOWN_GOOD", "BOOT:FAIL:NO_VALID_SLOT")
 KNOWN_3 = ("BOOT:FLOOR:3", "BOOT:MODE:KNOWN_GOOD", "BOOT:SLOT:B:VERSION:3")
 # A refused TPM write: the TPM is a FAULT for that boot, and only the slot at the floor runs.
 REFUSED_1 = ("BOOT:TPM:FAULT", "BOOT:TRIAL:REFUSED:3", *FLOOR_1)
@@ -184,6 +192,12 @@ CUT, HALT, RUNS = 37, 35, 33
 START = (None, (*INSTALLED, *trial(2, 1)), RUNS)
 FINISH = (None, (RETIRED, *final(2)), RUNS)
 PLAIN = (None, KNOWN_3, RUNS)
+# The disk refuses to confirm the new recovery image, and later anything at all: then nothing rises.
+UNWRITTEN = (None, (EMPTY_R1, "BOOT:RECOVERY:INBOX:REJECTED:WRITE", *FLOOR_1, "BOOT:RECOVERY:NOT_INSTALLED:3"), RUNS)
+UNCONFIRMED = "BOOT:RECOVERY:UNCONFIRMED:3"
+WAITS = (None, (*FLOOR_1, UNCONFIRMED), RUNS)
+IGNORED = "BOOT:RECOVERY:REQUEST:IGNORED"
+RECOVERS = (None, (EMPTY_R0, "BOOT:RECOVERY:REQUESTED", "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3"), RUNS)
 CHAINS = {
     "update": [START, "confirm", FINISH, PLAIN],
     # Three attempts without a confirmation, then the old release for good.
@@ -227,6 +241,42 @@ CHAINS = {
                            (None, (EMPTY_R0, "BOOT:FAIL:UEFI_FLOOR_MISSING", REQUIRED), HALT), "unenroll",
                            (None, (EMPTY_R0, "BOOT:FAIL:TPM_UNENROLLED", "BOOT:FAIL:UEFI_FLOOR_MISSING",
                                    "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3"), RUNS)],
+    # Somebody asked for one recovery start (issue #1832). A trial and an unfinished floor ignore that, and so does a
+    # start without the TPM. A settled computer starts the recovery image once.
+    "request": [START, "request", (None, (IGNORED, *trial(3, 2)), RUNS), "confirm", "request",
+                (None, (IGNORED, RETIRED, *final(3)), RUNS), "request", RECOVERS, PLAIN, "request", "tpm-out",
+                (None, (EMPTY_R0, IGNORED, "BOOT:TPM:ABSENT:ENROLLED", *KNOWN_3), RUNS), "tpm-in", PLAIN],
+    # The power goes when the request is erased: the next start is ordinary.
+    "request-cut": [START, "confirm", FINISH, "request", ("1P", (EMPTY_R0, "BOOT:CUT"), CUT), PLAIN],
+    "request-stale": [START, "confirm", FINISH, "request-stale", (None, (EMPTY_R0, IGNORED, *KNOWN_3), RUNS), PLAIN],
+    # Without the first header the generation is not known, so nothing can match it.
+    "request-header-lost": [START, "confirm", FINISH, "request", "damage-header",
+                            (None, ("BOOT:HEADER:REJECTED:FORMAT", EMPTY_R0, IGNORED, *KNOWN_3), RUNS)],
+    # Without a recovery image that verifies the request goes and the release starts.
+    "request-damaged": [START, "confirm", FINISH, "damage-1", "request",
+                        (None, (EMPTY_R0, "BOOT:RECOVERY:1:REJECTED:DIGEST", IGNORED, *KNOWN_3), RUNS)],
+    # A request that cannot be erased could count again and again, so it does not count yet.
+    "disk-request-refused": [START, "confirm", FINISH, "request", "refuse",
+                             (None, (EMPTY_R0, "BOOT:RECOVERY:REQUEST:ERASE_FAILED", *KNOWN_3), RUNS), "power-cut",
+                             "allow", RECOVERS, PLAIN],
+    # The new recovery image is only in the write cache when the power fails before, during or after its flush.
+    "disk-cut-before": ["refuse-copy", UNWRITTEN, WAITS, "power-cut", "allow", START, "confirm", FINISH, "power-cut",
+                        PLAIN],
+    "disk-cut-during": ["refuse-copy", UNWRITTEN, WAITS, "power-cut-half", "allow",
+                        (None, ("BOOT:RECOVERY:1:REJECTED:SIGNATURE", INSTALLED[1], *trial(2, 1)), RUNS), "confirm",
+                        FINISH, "power-cut", PLAIN],
+    # The start of the trial confirms the copy, so a power failure right after the floor rises costs nothing.
+    "disk-cut-after": ["refuse-copy", UNWRITTEN, "allow", (None, trial(2, 1), RUNS), "confirm",
+                       ("1P", ("BOOT:CUT",), CUT), "power-cut", FINISH, PLAIN, "damage-B",
+                       (None, (LOST_B, EMPTY_R0, *NO_RELEASE, "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3"), RUNS)],
+    # A confirmed trial waits as long as the disk refuses, and the old release runs.
+    "disk-refused-raise": [START, "confirm", "refuse", WAITS, WAITS, "allow", FINISH, PLAIN],
+    # A refusal never stops a recovery image, also not one that is only in the write cache.
+    "disk-refused-recovery": ["refuse-copy", UNWRITTEN, "damage-A",
+                              (None, (LOST_A, "BOOT:FAIL:NO_VALID_SLOT", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2",
+                                      UNCONFIRMED), RUNS), "damage-0",
+                              (None, (LOST_A, "BOOT:RECOVERY:0:REJECTED:DIGEST", "BOOT:FAIL:NO_VALID_SLOT",
+                                      "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3", UNCONFIRMED), RUNS)],
 }
 
 
@@ -483,6 +533,9 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
     (state_dir / "OVMF_VARS.fd").write_bytes(seeded)
     digest = hashlib.sha256((OUT / "m3.bin").read_bytes()[:84]).digest()
     report = dict(schema_version=1, chain=name, source_sha256=frozen, boots=[], passed=False)
+    # A socket of its own, in a short path.
+    folder = tempfile.TemporaryDirectory() if name.startswith("disk-") else None
+    drive = VolatileDisk(state_dir / "store.img", Path(folder.name) / "disk") if folder else None
     try:
         swtpm, directory = run_tpm.swtpm(), run_tpm.fresh_state()
         tpm_seed.seed(*swtpm, directory, "update-provisioned")
@@ -498,22 +551,42 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                 floors = (1, floors[1])
             elif step in ("tpm-out", "tpm-in"):
                 present = step == "tpm-in"
-            elif step == "damage-0":
+            elif step in ("request", "request-stale"):
+                generation = disk.parse_header(start[:disk.SECTOR])["generation"] + (step == "request-stale")
+                at = disk.RECOVERY_REQUEST * disk.SECTOR
                 store = bytearray((state_dir / "store.img").read_bytes())
-                ru.mutate(store, [("flip_image", "recovery-0", 1000)])
+                for data in (store, *([drive.medium] if drive else [])):
+                    data[at:at + disk.SECTOR] = disk.recovery_request(generation)
                 (state_dir / "store.img").write_bytes(store)
+            elif step in ("damage-0", "damage-1", "damage-A", "damage-B", "damage-header"):
+                region = dict(zip("01AB", ("recovery-0", "recovery-1", "A", "B"))).get(step[-1])
+                store = bytearray((state_dir / "store.img").read_bytes())
+                # The comparison below is about what the loader changes.
+                for data in (store, start, *([drive.medium] if drive else [])):
+                    ru.mutate(data, [("flip_image", region, 1000) if region else ("flip_header",)])
+                (state_dir / "store.img").write_bytes(store)
+            elif step == "refuse-copy":
+                drive.refuse_after = disk.REGIONS["recovery-1"][0] * disk.SECTOR
+            elif step in ("refuse", "allow"):
+                drive.refuse, drive.refuse_after = step == "refuse", None
+            elif step in ("power-cut", "power-cut-half"):
+                drive.power_cut(keep=disk.SECTOR if step == "power-cut-half" else 0)
             elif step == "unenroll":
                 enrollment = None
             else:
                 cut, lines, code = step
                 result = dict(expected=list(lines), cut=cut)
                 report["boots"].append(result)
-                with run_tpm.backend(result, directory) if present else nullcontext() as control:
+                with run_tpm.backend(result, directory) if present else nullcontext() as control, \
+                        drive or nullcontext():
                     result.update(boot(name, "cut" if cut else "product", state_dir, qemu, env, control,
-                                       enrollment, True, cut))
+                                       enrollment, True, cut, drive.drive() if drive else None))
                 markers = evaluate(lines, code == RUNS, result["stdout"], result["raw_qemu_exit"],
                                    result["timed_out"], code)
                 screen(lines, code == RUNS, result["stdout"])
+                # QEMU 11 also asks when it closes the disk. The marker shows that the loader asked and was refused.
+                if UNCONFIRMED in lines and (drive.writes or not drive.flushes):
+                    raise ValueError("the disk was written, or never asked to confirm")
                 facts = result["tpm"] = tpm_seed.snapshot(*swtpm, directory)
                 store = (state_dir / "store.img").read_bytes()
                 now = (live_floor((state_dir / "OVMF_VARS.fd").read_bytes()) or 0,
@@ -526,6 +599,11 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                 same = [r for r in ("A", "B", "inbox", "recovery-inbox") if bundle(store, r) != bundle(start, r)]
                 if same or store[:disk.SECTOR] != start[:disk.SECTOR]:
                     raise ValueError(f"the loader changed {same or 'the header'}")
+                # A start leaves no request behind, unless the disk refused to lose it.
+                block = disk.RECOVERY_REQUEST, disk.REQUEST_SECTORS * disk.SECTOR
+                kept = any(disk.region(drive.medium if drive else store, *block))
+                if kept != ("BOOT:RECOVERY:REQUEST:ERASE_FAILED" in lines):
+                    raise ValueError(f"the request for a recovery start is {'still there' if kept else 'gone'}")
                 if floors[0] == 1 and bundle(store, "recovery-0") != bundle(start, "recovery-0"):
                     raise ValueError("the selected recovery image changed before the commit point")
         record = bytes.fromhex(facts["floor"]["value"])
@@ -537,6 +615,9 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
         report["passed"] = source_hash() == frozen
     except Exception as error:
         report["error"] = report_error(error)
+    finally:
+        if folder:
+            folder.cleanup()
     path = OUT / f"{name}.json"
     save_json(path, report)
     print(f"B03-P2 {name}: passed={report['passed']} boots={len(report['boots'])} {build_reference(path, ROOT)}",

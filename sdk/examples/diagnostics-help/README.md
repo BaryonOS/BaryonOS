@@ -48,7 +48,7 @@ separate, reviewed steps.
 ## Commands
 
 ```bash
-cargo +1.100.0 test --manifest-path sdk/examples/diagnostics-help/Cargo.toml --locked --target-dir "$PWD/target"
+cargo +1.101.0 test --manifest-path sdk/examples/diagnostics-help/Cargo.toml --locked --target-dir "$PWD/target"
 ```
 
 ```bash

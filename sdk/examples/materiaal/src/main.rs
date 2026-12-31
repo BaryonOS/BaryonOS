@@ -6,6 +6,7 @@
 use nieuw_os_sdk_runtime::app_control as app_stop;
 #[path = "../../system/src/support.rs"]
 mod support;
+#[cfg(feature = "window-probe")]
 #[path = "../../window-session/src/probe.rs"]
 mod window_probe;
 use core::{
@@ -435,9 +436,6 @@ fn save_from_elsewhere(config: &Bootstrap, abi: u64, object: u64) {
     let _ = other.save().unwrap_or_else(|_| fail(34));
 }
 
-/// The conflict fixture never runs in a window session; without the probe it fits its code limit.
-const WINDOW_PROBE: bool = cfg!(not(feature = "test-save-conflict"));
-
 #[inline(never)]
 fn open_controller(
     config: &Bootstrap,
@@ -480,8 +478,10 @@ fn open_controller(
 /// copies of the controller leave the stack before the first input arrives.
 #[inline(never)]
 fn start(config: &Bootstrap, abi: u64, deferred: bool) -> &'static mut FilesApp {
+    #[cfg_attr(not(feature = "window-probe"), allow(unused_mut))]
     let (mut surface, geometry) = open_surface(config, abi, 5).unwrap_or_else(|code| fail(code));
-    if WINDOW_PROBE && support::word(664) == 1 {
+    #[cfg(feature = "window-probe")]
+    if support::word(664) == 1 {
         let count = window_probe::run(
             &mut surface,
             config.input_send,
@@ -547,14 +547,15 @@ fn install_app(
     };
     // SAFETY: This is the sole access to this static, acquired once in the
     // nonreturning entry.
-    unsafe { &mut *APP.0.get() }.write(
-        App::with_damage_cache(controller, input, surface, geometry, cache)
-            .unwrap_or_else(|_| fail(11)),
-    )
+    let app = unsafe { &mut *APP.0.get() }
+        .write(App::new(controller, input, surface, geometry).unwrap_or_else(|_| fail(11)));
+    app.use_damage_cache(cache, geometry);
+    app
 }
 
 #[inline(never)]
 fn rebind(app: &mut FilesApp, config: &mut Bootstrap, abi: u64, resized: bool) -> bool {
+    #[cfg(feature = "window-probe")]
     let old = *config;
     if resized {
         if !app.release_presentation() {
@@ -565,6 +566,7 @@ fn rebind(app: &mut FilesApp, config: &mut Bootstrap, abi: u64, resized: bool) -
     } else {
         *config = reread(config, true);
     }
+    #[cfg_attr(not(feature = "window-probe"), allow(unused_mut))]
     let (mut surface, geometry) = match open_surface(config, abi, 19) {
         Ok(opened) => opened,
         // shortcut: without a surface the app keeps its work but draws no
@@ -572,7 +574,8 @@ fn rebind(app: &mut FilesApp, config: &mut Bootstrap, abi: u64, resized: bool) -
         Err(_) if resized => return false,
         Err(code) => fail(code),
     };
-    if WINDOW_PROBE && !resized && support::word(664) == 1 {
+    #[cfg(feature = "window-probe")]
+    if !resized && support::word(664) == 1 {
         let stale = window_probe::stale(&[
             old.input_send.handle(),
             old.input_receive.handle(),
@@ -798,13 +801,27 @@ pub extern "C" fn materiaal_main() -> ! {
             // Init observes the real process exit. Only global STOP sends DONE.
             native::exit(0);
         }
-        if idle_mode == idle::Mode::Wait && !paused && control_empty && app.can_idle() {
-            let now = current_ticks();
-            let poll = idle::Poll::new(now, config.control_receive).unwrap_or_else(|| fail(96));
-            poll.park(native::ipc_wait).unwrap_or_else(|_| fail(97));
-        } else {
-            native::yield_now().unwrap_or_else(|_| fail(97));
+        let now = current_ticks();
+        if !paused && control_empty {
+            app.keep_unsaved(now);
         }
+        if idle_mode == idle::Mode::Wait && !paused && control_empty && app.can_idle() {
+            // The retries of the storage service count turns, and a message that was taken
+            // before its turn wakes nothing any more.
+            let more = deferred
+                || volume_pending
+                || unsettled
+                || INIT_ASKED.load(Relaxed) != 0
+                || RESIZE_ASKED.load(Relaxed)
+                || HELD_EPOCH.load(Relaxed) != 0;
+            let input = if more { None } else { app.wake_me() };
+            let poll =
+                idle::Poll::new(now, config.control_receive, input).unwrap_or_else(|| fail(96));
+            if poll.park(native::ipc_wait).unwrap_or_else(|_| fail(97)) {
+                continue;
+            }
+        }
+        native::yield_now().unwrap_or_else(|_| fail(97));
     }
 }
 #[panic_handler]

@@ -19,6 +19,18 @@ const NO_INTERRUPT: u16 = 1 << 10;
 /// Status bit 4 in the upper half of the command register: there is a capability list.
 const CAPABILITIES: u32 = 1 << 20;
 const BAR0: u8 = 0x10;
+const BUS_NUMBERS: u8 = 0x18;
+/// Capability of PCI Express, and the kinds of device and port in it.
+const EXPRESS: u8 = 0x10;
+const ENDPOINT: u8 = 0;
+const LEGACY_ENDPOINT: u8 = 1;
+const INTEGRATED_ENDPOINT: u8 = 9;
+const INTEL: u16 = 0x8086;
+/// Class, subclass and interface.
+const XHCI: u32 = 0x0c_0330;
+const ROOT_PORT: u8 = 4;
+const UPSTREAM_PORT: u8 = 5;
+const DOWNSTREAM_PORT: u8 = 6;
 
 /// Why a function cannot be used.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -63,6 +75,8 @@ pub struct Route {
     addresses: [PciAddress; MAX_PATH],
     /// Bridges before the function.
     bridges: usize,
+    /// The bus numbers of each bridge when the way was found.
+    buses: [u32; MAX_PATH],
 }
 
 impl Route {
@@ -82,6 +96,7 @@ impl Route {
         let mut route = Self {
             addresses: [NOWHERE; MAX_PATH],
             bridges: 0,
+            buses: [0; MAX_PATH],
         };
         let mut next = route.addresses.iter_mut();
         walk(access, last_bus, path, class, |address| {
@@ -96,6 +111,9 @@ impl Route {
                 return Err(RouteError::Shared);
             }
         }
+        for place in 0..route.bridges {
+            route.buses[place] = bus_numbers(access, route.addresses[place])?;
+        }
         Ok(route)
     }
 
@@ -104,7 +122,8 @@ impl Route {
         self.addresses[self.bridges]
     }
 
-    fn bridges(&self) -> &[PciAddress] {
+    /// The bridges above it, from bus 0 down.
+    pub fn bridges(&self) -> &[PciAddress] {
         &self.addresses[..self.bridges]
     }
 
@@ -119,17 +138,8 @@ impl Route {
         change(access, function, IO | MEMORY | BUS_MASTER, NO_INTERRUPT)?;
         no_message_interrupts(access, function)?;
         let registers = bar(access, function)?;
-        for &bridge in self.bridges() {
-            if !passes(access, bridge, registers)? {
-                return Err(RouteError::Window);
-            }
-        }
-        // The target does not decode memory yet. Only its own forwarding windows
-        // may span the registers, never the BARs of those bridges.
-        let range = (true, registers.base, registers.base + registers.size);
-        if !accept(&registers)
-            || crate::windows::in_use_on_route(access, [range], &self.addresses[..=self.bridges])?
-        {
+        self.passes_on(access, registers)?;
+        if !accept(&registers) {
             return Err(RouteError::Place);
         }
         for &bridge in self.bridges() {
@@ -137,6 +147,96 @@ impl Route {
         }
         change(access, function, 0, MEMORY)?;
         Ok(registers)
+    }
+
+    /// Every bridge passes these registers of the function on, and no other device claims their
+    /// place. The function does not decode memory yet.
+    pub fn passes_on<A: PciConfigAccess>(
+        &self,
+        access: &mut A,
+        registers: Registers,
+    ) -> Result<(), RouteError> {
+        for &bridge in self.bridges() {
+            if !passes(access, bridge, registers)? {
+                return Err(RouteError::Window);
+            }
+        }
+        // Only the forwarding windows of the bridges may span the registers, never their BARs.
+        let range = (true, registers.base, registers.base + registers.size);
+        if crate::windows::in_use_on_route(access, [range], &self.addresses[..=self.bridges])? {
+            return Err(RouteError::Place);
+        }
+        Ok(())
+    }
+
+    /// Lets the bridges pass memory accesses of the processor on. Their bus mastering and the
+    /// function stay as they are: firmware can still be the owner of the function.
+    pub fn open_bridges<A: PciConfigAccess>(&self, access: &mut A) -> Result<(), RouteError> {
+        for &bridge in self.bridges() {
+            change(access, bridge, 0, MEMORY)?;
+        }
+        Ok(())
+    }
+
+    /// The bridge on bus 0, when the function is behind one.
+    pub fn root_bridge(&self) -> Option<PciAddress> {
+        self.bridges().first().copied()
+    }
+
+    /// Requests of the function keep its own number on the way to bus 0. An older bridge can
+    /// put its own number on them, and then an IOMMU cannot tell its devices apart. So behind
+    /// a bridge everything must be PCI Express: a root port, then whole switches, then an
+    /// endpoint. The values come from the devices, which are untrusted: a dishonest switch
+    /// can still send another number.
+    pub fn keeps_requester<A: PciConfigAccess>(&self, access: &mut A) -> Result<bool, RouteError> {
+        if self.bridges == 0 {
+            return Ok(true);
+        }
+        for (place, &bridge) in self.bridges().iter().enumerate() {
+            let wanted = match place {
+                0 => ROOT_PORT,
+                _ if place % 2 == 1 => UPSTREAM_PORT,
+                _ => DOWNSTREAM_PORT,
+            };
+            if express_type(access, bridge)? != Some(wanted) {
+                return Ok(false);
+            }
+        }
+        // A switch has both kinds of port.
+        Ok(self.bridges % 2 == 1
+            && matches!(
+                express_type(access, self.function())?,
+                Some(ENDPOINT | LEGACY_ENDPOINT)
+            ))
+    }
+
+    /// The function is an xHCI controller that is part of an Intel chipset or processor. The
+    /// project owner lets the kernel rely on the number of such a controller, and of no other
+    /// (issue 667). It is on bus 0, and it has no capability of PCI Express or says that it is
+    /// integrated. The values come from the function itself. An old PCI card directly on bus 0
+    /// looks the same; Intel computers with PCI Express have no such place.
+    pub fn built_in_usb<A: PciConfigAccess>(&self, access: &mut A) -> Result<bool, RouteError> {
+        let place = self.function();
+        if self.bridges != 0 || (place.segment, place.bus) != (0, 0) {
+            return Ok(false);
+        }
+        let vendor = access.read_u32(place, 0)? as u16;
+        let class = access.read_u32(place, 8)? >> 8;
+        Ok((vendor, class) == (INTEL, XHCI)
+            && matches!(
+                express_types(access, place)?,
+                (_, 0) | (INTEGRATED_ENDPOINT, 1)
+            ))
+    }
+
+    /// Every bridge still passes the same buses on as when the way was found.
+    pub fn unchanged<A: PciConfigAccess>(&self, access: &mut A) -> Result<bool, RouteError> {
+        for (&bridge, &buses) in self.bridges().iter().zip(&self.buses) {
+            if bus_numbers(access, bridge)? != buses {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Lets the function reach memory by itself, or stops that. Turning it off goes on after
@@ -174,6 +274,11 @@ impl Route {
     }
 }
 
+/// The three bus numbers of a bridge. The fourth byte is a timer.
+fn bus_numbers<A: PciConfigAccess>(access: &mut A, bridge: PciAddress) -> Result<u32, ConfigError> {
+    Ok(access.read_u32(bridge, BUS_NUMBERS)? & 0xff_ffff)
+}
+
 /// Clears and sets bits of the command register, and checks that it took them.
 fn change<A: PciConfigAccess>(
     access: &mut A,
@@ -191,10 +296,11 @@ fn change<A: PciConfigAccess>(
     Ok(())
 }
 
-/// Turns MSI and MSI-X off. `change` has already turned INTx off.
-fn no_message_interrupts<A: PciConfigAccess>(
+/// Gives `visit` the place and the first word of every capability.
+fn capabilities<A: PciConfigAccess>(
     access: &mut A,
     address: PciAddress,
+    mut visit: impl FnMut(&mut A, u8, u32) -> Result<(), RouteError>,
 ) -> Result<(), RouteError> {
     if access.read_u32(address, COMMAND)? & CAPABILITIES == 0 {
         return Ok(());
@@ -210,24 +316,57 @@ fn no_message_interrupts<A: PciConfigAccess>(
             return Err(RouteError::Capabilities);
         }
         let head = access.read_u32(address, at)?;
-        let (off, mask) = match head as u8 {
-            0x05 => (head & !(1 << 16), 1 << 16),
-            // Also the bit that masks all vectors.
-            0x11 => (head & !(1 << 31) | 1 << 30, 3 << 30),
-            _ => (head, 0),
-        };
-        if mask != 0 {
-            access.write_u32(address, at, off)?;
-            if (access.read_u32(address, at)? ^ off) & mask != 0 {
-                return Err(RouteError::Refused);
-            }
-        }
+        visit(access, at, head)?;
         at = (head >> 8) as u8 & !3;
     }
     if at == 0 {
         return Ok(());
     }
     Err(RouteError::Capabilities)
+}
+
+/// Turns MSI and MSI-X off. `change` has already turned INTx off.
+fn no_message_interrupts<A: PciConfigAccess>(
+    access: &mut A,
+    address: PciAddress,
+) -> Result<(), RouteError> {
+    capabilities(access, address, |access, at, head| {
+        let (off, mask) = match head as u8 {
+            0x05 => (head & !(1 << 16), 1 << 16),
+            // Also the bit that masks all vectors.
+            0x11 => (head & !(1 << 31) | 1 << 30, 3 << 30),
+            _ => return Ok(()),
+        };
+        access.write_u32(address, at, off)?;
+        if (access.read_u32(address, at)? ^ off) & mask != 0 {
+            return Err(RouteError::Refused);
+        }
+        Ok(())
+    })
+}
+
+/// The kind of PCI Express device or port. `None` without that capability, or with two.
+fn express_type<A: PciConfigAccess>(
+    access: &mut A,
+    address: PciAddress,
+) -> Result<Option<u8>, RouteError> {
+    let (kind, count) = express_types(access, address)?;
+    Ok((count == 1).then_some(kind))
+}
+
+/// The kind in the last capability of PCI Express, and how many there are.
+fn express_types<A: PciConfigAccess>(
+    access: &mut A,
+    address: PciAddress,
+) -> Result<(u8, u32), RouteError> {
+    let (mut kind, mut count) = (0, 0);
+    capabilities(access, address, |_, _, head| {
+        if head as u8 == EXPRESS {
+            (kind, count) = ((head >> 20) as u8 & 15, count + 1);
+        }
+        Ok(())
+    })?;
+    Ok((kind, count))
 }
 
 /// Place and size of BAR 0. Memory decoding is off, so the probe moves nothing.

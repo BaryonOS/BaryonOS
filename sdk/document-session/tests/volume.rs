@@ -1686,6 +1686,39 @@ fn a_refused_new_version_leaves_the_draft_and_its_conflict() {
     });
 }
 
+/// The conflict belongs to the draft. Without it, the other documents can be changed again.
+#[test]
+fn a_new_draft_given_up_after_a_conflict_blocks_no_other_document() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            e.create_available(1, b"Mine").unwrap();
+            e.replace_contents(b"mine").unwrap();
+            host.borrow_mut().seed(1, b"from another writer");
+            assert_eq!(e.save(), Err(Error::Conflict));
+            assert_eq!(e.delete_closed(0, 1), Err(Error::Conflict));
+            e.discard_changes().unwrap();
+            assert!(e.draft().is_none() && !e.is_conflicted());
+            assert_eq!(e.delete_closed(0, 1), Ok(2));
+        });
+    });
+}
+
+/// The same when the document itself is closed instead of opened again.
+#[test]
+fn a_document_closed_after_a_conflict_blocks_no_other_document() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            e.replace_contents(b"mine").unwrap();
+            host.borrow_mut().seed(0, b"from another writer");
+            assert_eq!(e.save(), Err(Error::Conflict));
+            e.discard_changes().unwrap();
+            assert!(e.is_conflicted());
+            e.release().unwrap();
+            assert_eq!(e.delete_closed(0, 2), Ok(3));
+        });
+    });
+}
+
 #[test]
 fn an_ended_right_reads_nothing_more() {
     run(|| {

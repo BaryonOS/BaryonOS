@@ -34,6 +34,7 @@ import volume_disk
 from capture_graphics import encode_png
 from common import environment, firmware, source_hash
 from evidence_paths import report_error
+from run import intel_iommu_args
 from install_disk import COUNTERS, DATA_TYPE, SECTOR, SIZE, TABLE, digest
 from soak_check import check_commits, soak_check
 from update_disk import HEADER_COPY
@@ -199,6 +200,12 @@ SPLIT = [("esp", 8, 0, firmware_only), ("store", 9, None, raw_store)]
 CAPTURED, REJECTED, MISMATCH = "DISK:CAPTURED", "DISK:REJECTED", "DISK:REJECTED:MISMATCH"
 
 
+# USB behind a PCI Express switch, and no PS/2 controller: every key of the case comes this way.
+USB_SWITCH = [*intel_iommu_args(), "-device", "pcie-root-port,id=above,chassis=2,addr=0xa",
+              "-device", "x3130-upstream,id=up,bus=above", "-device", "xio3130-downstream,id=down,bus=up,chassis=3",
+              "-device", "qemu-xhci,id=xhci,bus=down", "-device", "usb-kbd,bus=xhci.0"]
+
+
 def data_deleted(rows) -> None:
     rows[2] = [bytes(16), bytes(16), 0, 0, 0, bytes(72)]
 
@@ -209,6 +216,8 @@ def refused(change, reason: str):
 
 CASES = {
     "one": ([DISK], "", [CAPTURED], "disk"),
+    # The loader records the buses of the root only with a disk like this, and the kernel follows no bridge without them.
+    "usb-switch": ([DISK], "", [CAPTURED], "disk"),
     "other-first": ([("other", 3, 0, empty), DISK], "", [CAPTURED], "disk"),
     "other-last": ([DISK, ("other", 9, None, empty)], "", [CAPTURED], "disk"),
     "swapped-last": ([("other", VOLUME_SLOT, None, empty), ("disk", 9, 0, installed())], "", [MISMATCH], None),
@@ -446,6 +455,23 @@ class Machine:
         while not ready():
             self.pause(0.1)
 
+    def until_or_picture(self, ready, number: int) -> None:
+        """Wait, and keep the screen of a layout desktop that is about to run out of time."""
+        captured = False
+
+        def seen():
+            nonlocal captured
+            if ready():
+                return True
+            # QMP shares the boot deadline. After timeout it is too late
+            # to ask for a frame. Never send another key or grant more time.
+            if self.layout_diagnostics and not captured and 0 < self.deadline - time.monotonic() <= 10:
+                self.control.command("screendump", {"filename": f"pending-{number}.ppm"})
+                captured = True
+            return False
+
+        self.until(seen)
+
     def keys(self, *codes: str) -> None:
         self.control.command("send-key", dict(keys=[dict(type="qcode", data=code) for code in codes],
                                               **{"hold-time": 30}))
@@ -509,20 +535,7 @@ class Machine:
         self.keys("ctrl", "s")
         if usable:
             self.phase = "waiting for SAVE:ACK"
-            captured = False
-
-            def acknowledged():
-                nonlocal captured
-                if cold.product_acks(self.kernel()):
-                    return True
-                # QMP shares the boot deadline. After timeout it is too late
-                # to ask for a frame. Never send another key or grant more time.
-                if self.layout_diagnostics and not captured and 0 < self.deadline - time.monotonic() <= 10:
-                    self.control.command("screendump", {"filename": f"pending-save-{number}.ppm"})
-                    captured = True
-                return False
-
-            self.until(acknowledged)
+            self.until_or_picture(lambda: cold.product_acks(self.kernel()), number)
         self.phase = "post-save serial check"
         self.pause(1 if usable else 5)  # Time for a write that must not come.
         saved = self.kernel()
@@ -541,7 +554,7 @@ class Machine:
             raise ValueError("save acknowledgements changed before shutdown")
         self.phase = "F10 and S5 shutdown"
         self.keys("f10")
-        self.until(lambda: b"POWER:S5:WRITE" in self.kernel() or b":FAIL" in self.kernel())
+        self.until_or_picture(lambda: b"POWER:S5:WRITE" in self.kernel() or b":FAIL" in self.kernel(), number)
         self.pause(1)
         status = self.control.command("query-status")["status"]
         final = self.kernel()
@@ -554,9 +567,10 @@ class Machine:
 
 @contextlib.contextmanager
 def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None, options="", *,
-            devices=(), memory: str | None = None, base_env=None):
+            devices=(), memory: str | None = None, base_env=None, computer: bool = False, ps2=True):
     """QEMU with these drives, ended at the latest when the block ends. `images` replaces the image of a drive,
-    `options` belong to the last drive. The installer supplies its own target and TPM in `devices`."""
+    `options` belong to the last drive. The installer supplies its own target and TPM in `devices`.
+    A `computer` has no random device."""
     log = directory / f"serial-{number}.txt"
     command = [qemu, "-L", ".", *desktop.net.machine_args("default"), "-nodefaults", "-display", "none",
                "-monitor", "none", "-serial", f"file:{log.name}", "-no-reboot", "-no-shutdown", "-nic", "none",
@@ -565,6 +579,10 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
+    if computer:
+        desktop.net.as_computer(command)
+    if not ps2:
+        command[command.index("-machine") + 1] += ",i8042=off"
     if memory is not None:
         command[command.index("-m") + 1] = memory
     for name, slot, order, _ in drives:
@@ -586,6 +604,8 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
             machine = Machine(process, log, preview.QmpPipe(process, deadline), deadline)
             try:
                 yield machine
+                if computer:
+                    desktop.net.check_sources(machine.lines(), True)
             except TimeoutError as error:
                 if not machine.layout_diagnostics:
                     raise
@@ -621,7 +641,9 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
                          for option in ("event=none", "iotype=read", f"sector={sector}", "errno=5"))
         images = {"other": "driver=blkdebug,if=none,id=other,rerror=report,image.driver=raw,"
                   "image.file.driver=file,image.file.filename=other.img" + faults}
-    with started(directory, number, drives, qemu, timeout, images=images) as machine:
+    usb = case == "usb-switch"
+    with started(directory, number, drives, qemu, timeout, images=images, devices=USB_SWITCH if usb else (),
+                 ps2=not usb) as machine:
         machine.layout_diagnostics = True
         if reason in STOPS:
             machine.phase = "loader refusal"
@@ -669,7 +691,7 @@ def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout:
             # QEMU has stopped. A missing or partial frame must never mask the timeout.
             if target:
                 with contextlib.suppress(Exception):
-                    frame = directory / f"pending-save-{number}.ppm"
+                    frame = directory / f"pending-{number}.ppm"
                     (directory / "failed-screen.png").write_bytes(encode_png(frame.read_bytes()))
             raise
         if problems := verdict(case, result, text):

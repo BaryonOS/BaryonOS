@@ -192,10 +192,15 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         cache: &'a mut [u64],
     ) -> Result<Self, Error> {
         let mut app = Self::new(controller, input, surface, geometry)?;
-        if (cache.len() as u64) >= geometry.tiles() {
-            app.damage = Some(cache);
-        }
+        app.use_damage_cache(cache, geometry);
         Ok(app)
+    }
+    /// `with_damage_cache` for an app that already is in its final memory: every move of an
+    /// app takes its whole size on the stack.
+    pub fn use_damage_cache(&mut self, cache: &'a mut [u64], geometry: Geometry) {
+        if (cache.len() as u64) >= geometry.tiles() {
+            self.damage = Some(cache);
+        }
     }
     pub fn controller(&self) -> &Controller<'a, V> {
         &self.controller
@@ -248,6 +253,17 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     }
     pub fn surface_counts(&self) -> nieuw_os_surface_protocol::client::SurfaceCounts {
         self.surface.counts()
+    }
+    /// Before a sleep that only `can_idle` allows: where the compositor sends its message when
+    /// input waits. `None` when it was not asked, as while an answer of the user is out that
+    /// brings no message.
+    pub fn wake_me(&mut self) -> Option<nieuw_os_sdk_runtime::ReceiveEndpoint> {
+        if self.controller.is_asking() {
+            return None;
+        }
+        // A session that broke here shows it again at the next step.
+        let asked = self.input.wake_me(None).unwrap_or(false);
+        asked.then(|| self.input.binding().receive)
     }
     /// Only a completed, successful turn ending in PEEK Empty may park.
     /// Unsaved document contents alone are not pending work. The current
@@ -367,6 +383,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                 Screen::Deleted => 8,
                 Screen::ConfirmPurge => 9,
                 Screen::Conflict => 10,
+                Screen::Kept => 11,
             },
             dirty: self.controller.document().is_dirty(),
             draft_length: draft.map_or(0, |d| d.contents.len() as u64),
@@ -998,6 +1015,12 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         self.evidence.presented_generation = 0;
         self.evidence.ready = false;
         Ok(())
+    }
+    /// Keep unsaved text for after a power cut, while no input is waiting.
+    pub fn keep_unsaved(&mut self, now: u64) {
+        if self.step_succeeded && self.input_empty && !self.controller.document().is_saving() {
+            self.controller.keep_unsaved(now);
+        }
     }
     pub fn stop_clean(&mut self) -> Result<(), Error> {
         self.step_succeeded = false;

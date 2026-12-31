@@ -13,7 +13,7 @@ import run_usb_hid as probe
 
 
 def transcript(case="reports"):
-    table = "ACPI:UNAVAILABLE:NO_DMAR" if case.startswith("amd-") else "ACPI:DISCOVERY:MCFG_DMAR"
+    table = "ACPI:UNAVAILABLE:NO_DMAR" if case.startswith("amd-") else "ACPI:DISCOVERY:MCFG_DMAR\nIOMMU:INTERRUPTS:CLOSED"
     return "\n".join((*probe.BOOT, table, *probe.lines_of(case))) + "\n"
 
 
@@ -54,6 +54,9 @@ class OracleTests(unittest.TestCase):
         self.reject(transcript().replace("ACPI:DISCOVERY:MCFG_DMAR", "ACPI:UNAVAILABLE:NO_DMAR"))
         self.reject(transcript("amd-reports").replace("ACPI:UNAVAILABLE:NO_DMAR", "ACPI:DISCOVERY:MCFG_DMAR"),
                     "amd-reports")
+
+    def test_open_interrupts_reject(self):
+        self.reject(transcript().replace("INTERRUPTS:CLOSED", "INTERRUPTS:OPEN:HARDWARE"))
 
     def test_failure_timeout_and_wrong_exit_reject(self):
         self.reject(transcript() + "PANIC\n")

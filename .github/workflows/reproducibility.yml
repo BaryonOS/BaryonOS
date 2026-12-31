@@ -123,15 +123,15 @@ jobs:
           GIT_HTTP_LOW_SPEED_TIME: '120'
       - name: Pinned Python
         uses: ./.github/actions/setup-python
-      - name: Rust 1.100.0 and targets
-        run: rustup toolchain install 1.100.0 --profile minimal --target x86_64-unknown-none,x86_64-unknown-uefi
+      - name: Rust 1.101.0 and targets
+        run: rustup toolchain install 1.101.0 --profile minimal --target x86_64-unknown-none,x86_64-unknown-uefi
       - name: Two isolated default-profile builds
         run: |
           mkdir -p build/reproducibility-ubuntu-24-04
           {
             echo "runner=ubuntu-24.04"
             . /etc/os-release && echo "os=$ID $VERSION_ID"
-            rustc +1.100.0 -vV
+            rustc +1.101.0 -vV
             python3 --version
           } > build/reproducibility-ubuntu-24-04/environment.txt
           cat build/reproducibility-ubuntu-24-04/environment.txt
@@ -192,15 +192,15 @@ jobs:
         uses: ./.github/actions/setup-python
         with:
           system-python: 'true'
-      - name: Rust 1.100.0 and targets
-        run: rustup toolchain install 1.100.0 --profile minimal --target x86_64-unknown-none,x86_64-unknown-uefi
+      - name: Rust 1.101.0 and targets
+        run: rustup toolchain install 1.101.0 --profile minimal --target x86_64-unknown-none,x86_64-unknown-uefi
       - name: Two isolated default-profile builds
         run: |
           mkdir -p build/reproducibility-ubuntu-26-04
           {
             echo "runner=ubuntu-26.04"
             . /etc/os-release && echo "os=$ID $VERSION_ID"
-            rustc +1.100.0 -vV
+            rustc +1.101.0 -vV
             python3 --version
           } > build/reproducibility-ubuntu-26-04/environment.txt
           cat build/reproducibility-ubuntu-26-04/environment.txt

@@ -3,7 +3,7 @@
 use crate::{MemoryMap, PAGE_SIZE};
 
 /// Interrupt controllers, timers and firmware of the platform.
-const PLATFORM: (u64, u64) = (0xfec0_0000, 0x1_0000_0000);
+pub(crate) const PLATFORM: (u64, u64) = (0xfec0_0000, 0x1_0000_0000);
 
 /// Whether these `bytes` from `base` touch neither a range of the memory map, whatever its
 /// type, nor the platform. No bytes, or an end that does not fit, is a refusal. Other PCI

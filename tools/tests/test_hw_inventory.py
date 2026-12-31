@@ -9,10 +9,13 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hw_inventory
+import inventory_screen
 import run_hw_inventory
 
-# Marker lines of the native `iommu` case captured on 2026-11-24 (QEMU q35, TCG).
+# Marker lines of the native `iommu` case captured on 2026-11-24 (QEMU q35, TCG), with the
+# line that the loader adds without a display.
 LOG = """\
+This display cannot show the result. Only the serial port gets it.
 BOOT:EBS_OK
 KERNEL:ENTRY
 BOOTINFO:OK
@@ -27,6 +30,8 @@ HWINV:BEGIN
 HWINV:CPUID:VENDOR=GenuineIntel:HYPERVISOR=1
 HWINV:SECUREBOOT=ABSENT
 HWINV:ACPI:DMAR=PRESENT:DRHD=1
+HWINV:ACPI:TPM2=7:00000001fd210040
+HWINV:ACPI:INTERRUPTS=CLOSABLE
 HWINV:PCI:0000:00:00.0:8086:29c0:06:00:00:00
 HWINV:PCI:0000:00:01.0:1af4:1001:01:00:00:00
 HWINV:PCI:0000:00:06.0:1b36:000c:06:04:00:00
@@ -112,6 +117,11 @@ class ConvertTest(unittest.TestCase):
             "duplicate address": edit("HWINV:PCI:0000:00:1f.3:8086:2930", "HWINV:PCI:0000:00:1f.2:8086:2930"),
             "order": edit("HWINV:CPUID:VENDOR=GenuineIntel:HYPERVISOR=1\nHWINV:SECUREBOOT=ABSENT",
                           "HWINV:SECUREBOOT=ABSENT\nHWINV:CPUID:VENDOR=GenuineIntel:HYPERVISOR=1"),
+            "missing TPM line": edit("HWINV:ACPI:TPM2=7:00000001fd210040\n", ""),
+            "missing interrupts line": edit("HWINV:ACPI:INTERRUPTS=CLOSABLE\n", ""),
+            "unknown interrupts answer": edit("=CLOSABLE", "=CLOSED"),
+            "TPM without place": edit("=7:00000001fd210040", "=7"),
+            "short TPM place": edit("=7:0", "=7:"),
             "absent with units": edit("DMAR=PRESENT:DRHD=1", "DMAR=ABSENT:DRHD=1"),
             "uppercase hex": edit("8086:29c0", "8086:29C0"),
             "missing pass": edit("HWINV:PASS\n", ""),
@@ -135,7 +145,7 @@ class FixtureTest(unittest.TestCase):
         self.assertEqual(self.failed(self.PANIC, "panic"), set())
         self.assertEqual(self.failed(self.M2, "m2-fault"), set())
         self.assertEqual(self.failed("M2:PASS\nM1:PASS\nHWINV:BEGIN\nHWINV:FAIL:FIXTURE\n", "hwinv-fail"), set())
-        self.assertEqual(self.failed("BdsDxe: loading\nM1:FAIL:KERNEL_OPEN\n", "missing-kernel"), set())
+        self.assertEqual(self.failed("BdsDxe: loading\nStopped before the inventory began: KERNEL_OPEN\nM1:FAIL:KERNEL_OPEN\n", "missing-kernel"), set())
 
     def test_each_check_detects_its_own_deviation(self):
         self.assertEqual(self.failed(self.PANIC, "panic", alive=False), {"halted_without_exit_port"})
@@ -264,10 +274,13 @@ class EvaluateTest(unittest.TestCase):
 
         self.assertEqual(failed(qmp=QMP - {("0000:01:00.0", "1b36", "000d", "0c", "03")}),
                          {"pci_equals_qmp_query_pci"})
+        self.assertEqual(failed(text=LOG.split("\n", 1)[1]), {"loader_names_missing_picture"})
+        self.assertEqual(failed(case="screen"), {"loader_names_missing_picture"})
         self.assertEqual(failed(qmp=None), {"pci_equals_qmp_query_pci"})
         self.assertEqual(failed(alive=False), {"halted_without_exit_port"})
         self.assertEqual(failed(case="plain"),
-                         {"cpuid_matches_configuration", "dmar_matches_configuration", "kernel_acpi_marker"})
+                         {"cpuid_matches_configuration", "dmar_matches_configuration", "kernel_acpi_marker",
+                          "tpm_matches_configuration", "interrupts_match_configuration"})
         self.assertEqual(failed(text=edit("SECUREBOOT=ABSENT", "SECUREBOOT=1")), {"secure_boot_not_claimed"})
         self.assertIn("no_failure_marker", failed(text=LOG.replace("M1:PASS", "M1:FAIL:X")))
         self.assertIn("no_failure_marker", failed(text=LOG + "fw KERNEL_PANIC\n"))
@@ -289,6 +302,72 @@ class EvaluateTest(unittest.TestCase):
                   "id": {"vendor": 0x1b36, "device": 0x000d}}]}}]}]
         self.assertEqual(run_hw_inventory.qmp_functions(reply), {
             ("0000:00:06.0", "1b36", "000c", "06", "04"), ("0000:01:00.0", "1b36", "000d", "0c", "03")})
+
+
+class ScreenTest(unittest.TestCase):
+    """The reader against a picture made here, and the checks that use its result."""
+    HEADER = ["BARYON OS HARDWARE INVENTORY", run_hw_inventory.DONE, ""]
+
+    @staticmethod
+    def picture(width, height, scale, header, rows):
+        shapes = {letter: bits for bits, letter in inventory_screen.glyphs().items()}
+        pixels = bytearray(width * height * 3)
+        per_column = (height - 16) // (9 * scale) - 3
+        places = [(8, 8 + line * 9 * scale, text) for line, text in enumerate(header)]
+        places += [(8 + index // per_column * 300 * scale, 8 + (3 + index % per_column) * 9 * scale, text)
+                   for index, text in enumerate(rows)]
+        for x, y, text in places:
+            for at, letter in enumerate(text):
+                for row, bits in enumerate(shapes[letter]):
+                    for place in range(5 * scale):
+                        if bits >> (4 - place // scale) & 1:
+                            for line in range(scale):
+                                start = ((y + row * scale + line) * width + x + at * 6 * scale + place) * 3
+                                pixels[start:start + 3] = b"\xff" * 3
+        return width, height, bytes(pixels)
+
+    def test_text_comes_back_from_the_pixels_in_every_size_and_column(self):
+        log = [line.upper() for line in LOG.splitlines()[1:]]
+        for size in ((640, 480, 1), (1280, 800, 2), (1920, 1080, 3)):
+            with self.subTest(size=size):
+                shown = inventory_screen.screen_text(*self.picture(*size, self.HEADER, log * 2))
+                self.assertEqual(shown, (self.HEADER, log * 2))
+        long = "A" * 60
+        shown = inventory_screen.screen_text(*self.picture(640, 480, 1, self.HEADER, [long[:48], "  " + long[48:], "B"]))
+        self.assertEqual(shown[1], [long, "B"])
+        self.assertIsNone(inventory_screen.screen_text(640, 480, bytes(640 * 480 * 3)))
+        self.assertIsNone(inventory_screen.screen_text(4, 4, bytes(48)))
+
+    def test_every_glyph_has_its_own_shape(self):
+        # The font uses "?" for a byte without a shape, and so does the reader.
+        self.assertEqual(sorted(inventory_screen.glyphs().values()),
+                         sorted(chr(code) for code in range(32, 127) if not 97 <= code <= 122 and code != 63))
+
+    def test_checks_fail_on_each_difference(self):
+        def failed(header, log, text=LOG, qmp=QMP):
+            checks = run_hw_inventory.evaluate_screen((header, log), text, run_hw_inventory.DONE, qmp,
+                                                      run_hw_inventory.CASES["iommu"])
+            return {name for name, ok in checks.items() if not ok}
+
+        log = [line.upper() for line in LOG[LOG.index("KERNEL:ENTRY"):].splitlines()]
+        self.assertEqual(failed(self.HEADER, log), set())
+        self.assertEqual(failed(self.HEADER, log, text=""), set())
+        self.assertEqual(failed([self.HEADER[0], run_hw_inventory.STOPPED, ""], log), {"screen_status"})
+        self.assertEqual(failed(self.HEADER, log[:-1]), {"screen_equals_serial_log"})
+        self.assertEqual(failed(self.HEADER, log[:-1], text=""),
+                         {"screen_markers_in_order", "screen_inventory_complete"})
+        self.assertEqual(failed(self.HEADER, log, qmp=QMP - {min(QMP)}), {"screen_pci_equals_qmp_query_pci"})
+        for part in ("HWINV:CPUID", "HWINV:SECUREBOOT", "HWINV:ACPI:DMAR", "HWINV:ACPI:TPM2",
+                     "HWINV:ACPI:INTERRUPTS"):
+            without = [line for line in log if not line.startswith(part)]
+            self.assertEqual(failed(self.HEADER, without, text=""), {"screen_inventory_complete"})
+        lost = [line for line in log if "29C0" not in line]
+        self.assertEqual(failed(self.HEADER, lost, text=""),
+                         {"screen_pci_equals_qmp_query_pci", "screen_inventory_complete"})
+        self.assertEqual(failed(self.HEADER, ["HWINV:DISK:NAME=EXAMPLE", *log], text=""),
+                         {"screen_shows_known_lines_only"})
+        self.assertEqual(run_hw_inventory.evaluate_screen(None, LOG, run_hw_inventory.DONE, QMP, {}),
+                         {"screen_readable": False})
 
 
 if __name__ == "__main__":

@@ -39,6 +39,9 @@ const ALG_KEYEDHASH: u16 = 0x0008;
 const ST_CREATION: u16 = 0x8021;
 /// Largest secret `Create` seals and `Unseal` returns (O2: one 32 B key).
 pub const MAX_SEALED: usize = 64;
+/// Most random bytes one `GetRandom` asks for: every TPM 2.0 with SHA-256 can
+/// give a whole digest in one answer.
+pub const MAX_RANDOM: usize = DIGEST;
 /// Largest `TPM2B_PRIVATE` body `Create` may return and `Load` accepts.
 pub const MAX_PRIVATE: usize = 256;
 /// `TPMT_PUBLIC` of an O2 sealed object: keyedHash, SHA-256, NULL scheme,
@@ -58,18 +61,24 @@ const SRK_HEAD: [u8; 22] = [
     0x00, 0x10, 0x00, 0x03, 0x00, 0x10,
 ];
 const SRK_PUBLIC: usize = 90;
-/// TCG EK Credential Profile, template L-2 (ECC NIST P-256): fixedTPM |
-/// fixedParent | sensitiveDataOrigin | adminWithPolicy | restricted | decrypt,
-/// authPolicy `PolicySecret(TPM_RH_ENDORSEMENT)`, AES-128-CFB, NULL scheme and
-/// KDF. The unique field follows as two 32 B zero coordinates.
-const EK_HEAD: [u8; 54] = [
-    0x00, 0x23, 0x00, 0x0b, 0x00, 0x03, 0x00, 0xb2, 0x00, 0x20, 0x83, 0x71, 0x97, 0x67, 0x44, 0x84,
-    0xb3, 0xf8, 0x1a, 0x90, 0xcc, 0x8d, 0x46, 0xa5, 0xd7, 0x24, 0xfd, 0x52, 0xd7, 0x6e, 0x06, 0x52,
-    0x0b, 0x64, 0xf2, 0xa1, 0xda, 0x1b, 0x33, 0x14, 0x69, 0xaa, 0x00, 0x06, 0x00, 0x80, 0x00, 0x43,
-    0x00, 0x10, 0x00, 0x03, 0x00, 0x10,
+/// TCG EK Credential Profile 2.5, B.4.6, template H-3 (ECC NIST P-384):
+/// SHA-384, fixedTPM | fixedParent | sensitiveDataOrigin | userWithAuth |
+/// adminWithPolicy | restricted | decrypt, authPolicy PolicyB (B.6.5),
+/// AES-256-CFB, NULL scheme and KDF. The unique field follows as two empty
+/// coordinates.
+const EK_HEAD: [u8; 70] = [
+    0x00, 0x23, 0x00, 0x0c, 0x00, 0x03, 0x00, 0xf2, 0x00, 0x30, 0xb2, 0x6e, 0x7d, 0x28, 0xd1, 0x1a,
+    0x50, 0xbc, 0x53, 0xd8, 0x82, 0xbc, 0xf5, 0xfd, 0x3a, 0x1a, 0x07, 0x41, 0x48, 0xbb, 0x35, 0xd3,
+    0xb4, 0xe4, 0xcb, 0x1c, 0x0a, 0xd9, 0xbd, 0xe4, 0x19, 0xca, 0xcb, 0x47, 0xba, 0x09, 0x69, 0x96,
+    0x46, 0x15, 0x0f, 0x9f, 0xc0, 0x00, 0xf3, 0xf8, 0x0e, 0x12, 0x00, 0x06, 0x01, 0x00, 0x00, 0x43,
+    0x00, 0x10, 0x00, 0x04, 0x00, 0x10,
 ];
+/// A coordinate of the endorsement key, and the length of its SHA-384.
+pub const EK_COORDINATE: usize = 48;
+/// A point (x, y) on the curve of the endorsement key.
+pub type EkPoint = ([u8; EK_COORDINATE], [u8; EK_COORDINATE]);
 /// `TPMT_PUBLIC` of the endorsement key as `CreateEk` returns it.
-pub const EK_PUBLIC: usize = 122;
+pub const EK_PUBLIC: usize = EK_HEAD.len() + 2 * (2 + EK_COORDINATE);
 /// Session attributes of an audited read: continueSession | audit.
 pub const AUDIT_SESSION: u8 = 0x81;
 /// `auditExclusive`, which only the TPM sets, in a response.
@@ -82,17 +91,16 @@ pub const CONTINUE: u8 = 0x01;
 /// #1080 c7584774170): TPM_NT_COUNTER | POLICYWRITE | AUTHREAD | NO_DA. The
 /// index authValue stays empty and writes stay policy-only (K's condition).
 pub const EPOCH_ATTRIBUTES: u32 = 0x0204_0018;
-/// O2 PAK template head (K C4): ECC, SHA-256, fixedTPM | fixedParent |
+/// O2 PAK template head: keyedHash, SHA-256, fixedTPM | fixedParent |
 /// sensitiveDataOrigin | userWithAuth | noDA | sign (restricted and decrypt
-/// clear), empty authPolicy, NULL symmetric, ECDSA-SHA256, NIST P-256, NULL
-/// KDF. The unique field follows: empty in `Create`, two 32 B coordinates
-/// in the returned public area.
-const PAK_HEAD: [u8; 20] = [
-    0x00, 0x23, 0x00, 0x0b, 0x00, 0x04, 0x04, 0x72, 0x00, 0x00, 0x00, 0x10, 0x00, 0x18, 0x00, 0x0b,
-    0x00, 0x03, 0x00, 0x10,
+/// clear), empty authPolicy, HMAC-SHA-256. The TPM makes the key and never
+/// gives it out. The unique digest follows: empty in `Create`, 32 B in the
+/// returned area.
+const PAK_HEAD: [u8; 14] = [
+    0x00, 0x08, 0x00, 0x0b, 0x00, 0x04, 0x04, 0x72, 0x00, 0x00, 0x00, 0x05, 0x00, 0x0b,
 ];
 /// `TPMT_PUBLIC` of the PAK as `Create` returns it and `LoadPak` takes it.
-pub const PAK_PUBLIC: usize = 88;
+pub const PAK_PUBLIC: usize = 48;
 /// O2 epoch authority object template head (B, #1060 @797ac0c4): keyedHash,
 /// SHA-256, fixedTPM | fixedParent | userWithAuth | noDA (sign, decrypt and
 /// sensitiveDataOrigin clear), empty authPolicy, NULL scheme. The unique
@@ -106,7 +114,7 @@ pub const EAO_PUBLIC: usize = 46;
 /// needs non-empty data with sensitiveDataOrigin clear (swtpm 0.10.1 refuses
 /// empty data with TPM_RC_ATTRIBUTES); only the authValue matters.
 pub(crate) const EAO_DATA: [u8; 1] = [0x00];
-const ALG_ECDSA: u16 = 0x0018;
+const ALG_HMAC: u16 = 0x0005;
 const ST_VERIFIED: u16 = 0x8022;
 const ST_HASHCHECK: u16 = 0x8024;
 const EO_UNSIGNED_LE: u16 = 0x0009;
@@ -216,12 +224,6 @@ impl Name {
         &self.0
     }
 }
-/// ECDSA P-256 signature; the decoder left-pads shorter r and s with zeros.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EcdsaP256 {
-    pub r: [u8; DIGEST],
-    pub s: [u8; DIGEST],
-}
 /// `TPMT_TK_VERIFIED` from `VerifySignature`, passed unchanged to
 /// `PolicyAuthorize`. Only the decoder creates one.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -243,18 +245,11 @@ impl core::fmt::Debug for VerifiedTicket {
             .finish_non_exhaustive()
     }
 }
-/// The PAK's public point, from a public area `decode_pak` accepted.
-pub fn pak_point(public: &[u8; PAK_PUBLIC]) -> ([u8; DIGEST], [u8; DIGEST]) {
-    let (mut x, mut y) = ([0; DIGEST], [0; DIGEST]);
-    x.copy_from_slice(&public[22..54]);
-    y.copy_from_slice(&public[56..88]);
-    (x, y)
-}
 /// The EK's public point, from a public area `CreateEk` returned.
-pub fn ek_point(public: &[u8; EK_PUBLIC]) -> ([u8; DIGEST], [u8; DIGEST]) {
-    let (mut x, mut y) = ([0; DIGEST], [0; DIGEST]);
-    x.copy_from_slice(&public[56..88]);
-    y.copy_from_slice(&public[90..]);
+pub fn ek_point(public: &[u8; EK_PUBLIC]) -> EkPoint {
+    let (mut x, mut y) = ([0; EK_COORDINATE], [0; EK_COORDINATE]);
+    x.copy_from_slice(&public[72..120]);
+    y.copy_from_slice(&public[122..]);
     (x, y)
 }
 /// Class of a TPM response code from [`Error::Tpm`] that an O2 caller must
@@ -346,6 +341,10 @@ pub enum Request<'a> {
     },
     Properties {
         first: u32,
+        count: u8,
+    },
+    /// `count` is 1..=[`MAX_RANDOM`]. The TPM may answer with fewer bytes.
+    GetRandom {
         count: u8,
     },
     NvReadPublic {
@@ -528,14 +527,14 @@ pub enum Request<'a> {
     StartSaltedSession {
         key: ObjectHandle,
         nonce_caller: &'a [u8; DIGEST],
-        ephemeral: &'a ([u8; DIGEST], [u8; DIGEST]),
+        ephemeral: &'a EkPoint,
     },
     /// [`Request::StartSaltedSession`] with XOR obfuscation of parameters
     /// (Part 1, 21.2; Part 3, 11.1), as an HMAC or as a policy session.
     StartKeyedSession {
         key: ObjectHandle,
         nonce_caller: &'a [u8; DIGEST],
-        ephemeral: &'a ([u8; DIGEST], [u8; DIGEST]),
+        ephemeral: &'a EkPoint,
         policy: bool,
     },
     /// `PCR_Read` of two SHA-256 PCRs in one command (Part 3, 22.4), so that
@@ -583,7 +582,7 @@ pub enum Request<'a> {
     FlushObject {
         handle: ObjectHandle,
     },
-    /// `Sign` of a SHA-256 digest with the PAK (ECDSA-SHA256, NULL hashcheck
+    /// `Sign` of a SHA-256 digest with the PAK (HMAC-SHA-256, NULL hashcheck
     /// ticket). The password is in the command buffer in clear (vTPM only;
     /// hardware needs a salted HMAC session, #1060 item 2): the caller wipes it.
     Sign {
@@ -591,11 +590,12 @@ pub enum Request<'a> {
         auth: Password<'a>,
         digest: &'a [u8; DIGEST],
     },
-    /// `VerifySignature` (ECDSA-SHA256); a bad signature stays `Error::Tpm`.
+    /// `VerifySignature` (HMAC-SHA-256). It needs no authValue: the TPM only
+    /// says whether the MAC is right. A bad one stays `Error::Tpm`.
     VerifySignature {
         key: ObjectHandle,
         digest: &'a [u8; DIGEST],
-        signature: &'a EcdsaP256,
+        signature: &'a [u8; DIGEST],
     },
     /// `PolicyAuthorize` with a 0..=32 B `policy_ref`.
     PolicyAuthorize {
@@ -671,6 +671,7 @@ pub(crate) enum Tail {
 pub(crate) enum Expectation {
     Empty,
     Properties { first: u32, count: u8 },
+    Random { count: u8 },
     Public { index: NvIndex },
     SessionEmpty,
     Counter,
@@ -761,8 +762,7 @@ impl Command<'_> {
     }
     /// Decode the response to [`Request::CreatePak`] into `private` and
     /// `public` (to store and pass to [`Request::LoadPak`]); returns the
-    /// private length. Use [`pak_point`] for the public point. Outputs are
-    /// written only after every check.
+    /// private length. Outputs are written only after every check.
     pub fn decode_pak(
         &self,
         response: &[u8],
@@ -809,6 +809,15 @@ impl Command<'_> {
         out[..data.len()].copy_from_slice(data);
         Ok(data.len())
     }
+    /// The bytes of a [`Request::GetRandom`] response, after every check. An
+    /// answer can be shorter than the request, also empty. The caller wipes
+    /// `response` after use.
+    pub fn decode_random<'r>(&self, response: &'r [u8]) -> Result<&'r [u8], Error> {
+        match self.expect {
+            Expectation::Random { count } => random(count, self.sessions, response),
+            _ => Err(Error::Input),
+        }
+    }
 }
 /// outPrivate and outPublic of a CreateSealed response, after every check.
 fn created<'r>(
@@ -826,7 +835,7 @@ fn created<'r>(
         return Err(Error::Protocol);
     }
     r.tpm2b()?;
-    creation_tail(&mut r, RH_OWNER)?;
+    creation_tail(&mut r, DIGEST, RH_OWNER)?;
     r.end()?;
     Ok((wrapped, area))
 }
@@ -852,7 +861,7 @@ fn template_created(
     }
     check(area)?;
     r.tpm2b()?;
-    creation_tail(&mut r, RH_OWNER)?;
+    creation_tail(&mut r, DIGEST, RH_OWNER)?;
     r.end()?;
     Ok((wrapped, area))
 }
@@ -863,23 +872,10 @@ pub(crate) fn check_eao_public(area: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 pub(crate) fn check_pak_public(area: &[u8]) -> Result<(), Error> {
-    if area[..20] != PAK_HEAD
-        || u16at(area, 20) != DIGEST as u16
-        || u16at(area, 54) != DIGEST as u16
-    {
+    if area[..14] != PAK_HEAD || u16at(area, 14) != DIGEST as u16 {
         return Err(Error::Protocol);
     }
     Ok(())
-}
-/// `TPM2B_ECC_PARAMETER` of 1..=32 B, left-padded to 32.
-fn ecc_parameter(r: &mut Reader<'_>) -> Result<[u8; DIGEST], Error> {
-    let v = r.tpm2b()?;
-    if v.is_empty() || v.len() > DIGEST {
-        return Err(Error::Protocol);
-    }
-    let mut out = [0; DIGEST];
-    out[DIGEST - v.len()..].copy_from_slice(v);
-    Ok(out)
 }
 /// outData of an Unseal response, after every check.
 fn unsealed(sessions: Tail, response: &[u8]) -> Result<&[u8], Error> {
@@ -891,13 +887,29 @@ fn unsealed(sessions: Tail, response: &[u8]) -> Result<&[u8], Error> {
     }
     Ok(data)
 }
-/// Responses the transport hands over raw, for the caller's `decode_create`
-/// or `decode_unsealed`.
+/// TPM_RC_YIELDED, TPM_RC_TESTING and TPM_RC_RETRY: the TPM did nothing yet and asks for the
+/// same command again. Every other code is an answer.
+pub const fn asks_again(code: u32) -> bool {
+    matches!(code, 0x908 | 0x90a | 0x922)
+}
+/// randomBytes of a GetRandom response, after every check.
+fn random(count: u8, sessions: Tail, response: &[u8]) -> Result<&[u8], Error> {
+    let mut r = Reader::new(envelope(sessions, response)?);
+    let data = r.tpm2b()?;
+    r.end()?;
+    if data.len() > usize::from(count) {
+        return Err(Error::Length);
+    }
+    Ok(data)
+}
+/// Responses the transport hands over raw, for the caller's `decode_create`,
+/// `decode_unsealed` or `decode_random`.
 const fn raw(expect: Expectation) -> bool {
     matches!(
         expect,
         Expectation::Created { .. }
             | Expectation::Unsealed
+            | Expectation::Random { .. }
             | Expectation::PakCreated
             | Expectation::EaoCreated
     )
@@ -907,6 +919,7 @@ pub(crate) fn check_raw(expect: Expectation, sessions: Tail, bytes: &[u8]) -> Re
     match expect {
         Expectation::Created { policy } => created(&policy, sessions, bytes).map(drop),
         Expectation::Unsealed => unsealed(sessions, bytes).map(drop),
+        Expectation::Random { count } => random(count, sessions, bytes).map(drop),
         Expectation::PakCreated => pak_created(sessions, bytes).map(drop),
         Expectation::EaoCreated => eao_created(sessions, bytes).map(drop),
         _ => validate(expect, sessions, bytes).map(drop),
@@ -943,10 +956,10 @@ impl<'a> Reader<'a> {
         }
     }
 }
-/// creationHash (SHA-256) and the creation ticket of `hierarchy`, whose
+/// creationHash (`hash` bytes, by the nameAlg) and the creation ticket of `hierarchy`, whose
 /// HMAC uses the TPM's own context hash (libtpms: SHA-512, 64 B).
-fn creation_tail(r: &mut Reader<'_>, hierarchy: u32) -> Result<(), Error> {
-    if r.tpm2b()?.len() != DIGEST
+fn creation_tail(r: &mut Reader<'_>, hash: usize, hierarchy: u32) -> Result<(), Error> {
+    if r.tpm2b()?.len() != hash
         || r.u16()? != ST_CREATION
         || u32at(r.take(4)?, 0) != hierarchy
         || !(1..=MAX_DIGEST).contains(&r.tpm2b()?.len())
@@ -1065,6 +1078,13 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
                 },
                 false,
             )
+        }
+        Request::GetRandom { count } => {
+            if !(1..=MAX_RANDOM).contains(&usize::from(*count)) {
+                return Err(Error::Input);
+            }
+            let expect = Expectation::Random { count: *count };
+            (12, 0x17b, Tail::None, expect, false)
         }
         Request::NvReadPublic { index } => (
             14,
@@ -1275,13 +1295,13 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
         }
         Request::PolicyGetDigest { .. } => (14, 0x189, Tail::None, Expectation::Digest, false),
         Request::CreateEk => (
-            41 + EK_PUBLIC,
+            41 + EK_HEAD.len() + 4,
             0x131,
             Tail::Password,
             Expectation::Endorsement,
             false,
         ),
-        Request::StartSaltedSession { .. } => (127, 0x176, Tail::None, Expectation::Salted, false),
+        Request::StartSaltedSession { .. } => (159, 0x176, Tail::None, Expectation::Salted, false),
         Request::StartKeyedSession { policy, .. } => {
             let expect = if *policy {
                 Expectation::Session {
@@ -1290,7 +1310,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             } else {
                 Expectation::Salted
             };
-            (129, 0x176, Tail::None, expect, false)
+            (161, 0x176, Tail::None, expect, false)
         }
         Request::PcrReadPair { pcrs } => {
             check_pcr(pcrs[0])?;
@@ -1347,7 +1367,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             Expectation::Signature,
             false,
         ),
-        Request::VerifySignature { .. } => (120, 0x177, Tail::None, Expectation::Verified, false),
+        Request::VerifySignature { .. } => (84, 0x177, Tail::None, Expectation::Verified, false),
         Request::PolicyAuthorize {
             policy_ref, ticket, ..
         } => {
@@ -1370,7 +1390,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
         // Rewritten to NvDefineSpace above.
         Request::NvDefineEpoch { .. } => return Err(Error::Input),
         Request::CreatePak { auth_value, .. } => (
-            65 + auth_value.0.len(),
+            57 + auth_value.0.len(),
             0x153,
             Tail::Password,
             Expectation::PakCreated,
@@ -1384,7 +1404,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             }
             check_pak_public(&public[..])?;
             let expect = Expectation::Object { primary: false };
-            (119 + private.len(), 0x157, Tail::Password, expect, false)
+            (79 + private.len(), 0x157, Tail::Password, expect, false)
         }
         Request::CreateEao { auth_value, .. } => (
             56 + auth_value.0.len(),
@@ -1426,6 +1446,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.u32(first);
             w.u32(count.into());
         }
+        Request::GetRandom { count } => w.u16(count.into()),
         Request::NvReadPublic { index } => w.u32(index.0),
         Request::NvDefineCounter {
             index,
@@ -1586,10 +1607,9 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.u32(RH_ENDORSEMENT);
             w.auth(Password(&[]));
             w.put(&[0, 4, 0, 0, 0, 0]);
-            w.u16(EK_PUBLIC as u16);
+            w.u16(EK_HEAD.len() as u16 + 4);
             w.put(&EK_HEAD);
-            w.tpm2b(&[0; DIGEST]);
-            w.tpm2b(&[0; DIGEST]);
+            w.put(&[0; 4]);
             w.u16(0);
             w.u32(0);
         }
@@ -1601,7 +1621,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.u32(key.0);
             w.u32(RH_NULL);
             w.tpm2b(nonce_caller);
-            w.u16(4 + 2 * DIGEST as u16);
+            w.u16(4 + 2 * EK_COORDINATE as u16);
             w.tpm2b(x);
             w.tpm2b(y);
             w.put(&[SE_HMAC]);
@@ -1617,7 +1637,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.u32(key.0);
             w.u32(RH_NULL);
             w.tpm2b(nonce_caller);
-            w.u16(4 + 2 * DIGEST as u16);
+            w.u16(4 + 2 * EK_COORDINATE as u16);
             w.tpm2b(x);
             w.tpm2b(y);
             w.put(&[if policy { SE_POLICY } else { SE_HMAC }]);
@@ -1714,7 +1734,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.u32(key.0);
             w.auth(auth);
             w.tpm2b(digest);
-            w.u16(ALG_ECDSA);
+            w.u16(ALG_HMAC);
             w.u16(ALG_SHA256);
             w.u16(ST_HASHCHECK);
             w.u32(RH_NULL);
@@ -1727,10 +1747,9 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
         } => {
             w.u32(key.0);
             w.tpm2b(digest);
-            w.u16(ALG_ECDSA);
+            w.u16(ALG_HMAC);
             w.u16(ALG_SHA256);
-            w.tpm2b(&signature.r);
-            w.tpm2b(&signature.s);
+            w.put(signature);
         }
         Request::PolicyAuthorize {
             session,
@@ -1776,9 +1795,9 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.u16((4 + auth_value.0.len()) as u16);
             w.tpm2b(auth_value.0);
             w.u16(0);
-            w.u16(PAK_HEAD.len() as u16 + 4);
+            w.u16(PAK_HEAD.len() as u16 + 2);
             w.put(&PAK_HEAD);
-            w.put(&[0; 4]);
+            w.u16(0);
             w.u16(0);
             w.u32(0);
         }
@@ -1923,7 +1942,7 @@ pub enum Response {
         name: [u8; 34],
     },
     /// `Sign`.
-    Signature(EcdsaP256),
+    Signature([u8; DIGEST]),
     /// `VerifySignature`.
     Verified(VerifiedTicket),
 }
@@ -1971,6 +1990,7 @@ pub(crate) fn validate(
         Expectation::Secret
             | Expectation::Created { .. }
             | Expectation::Unsealed
+            | Expectation::Random { .. }
             | Expectation::PakCreated
             | Expectation::EaoCreated
     ) {
@@ -1995,16 +2015,18 @@ fn parameters(expect: Expectation, bytes: &[u8], body: &[u8]) -> Result<Response
         Expectation::Secret
         | Expectation::Created { .. }
         | Expectation::Unsealed
+        | Expectation::Random { .. }
         | Expectation::PakCreated
         | Expectation::EaoCreated => Err(Error::Input),
         Expectation::Signature => {
             let mut r = Reader::new(body);
-            if r.u16()? != ALG_ECDSA || r.u16()? != ALG_SHA256 {
+            if r.u16()? != ALG_HMAC || r.u16()? != ALG_SHA256 {
                 return Err(Error::Protocol);
             }
-            let (sig_r, sig_s) = (ecc_parameter(&mut r)?, ecc_parameter(&mut r)?);
+            let mut mac = [0; DIGEST];
+            mac.copy_from_slice(r.take(DIGEST)?);
             r.end()?;
-            Ok(Response::Signature(EcdsaP256 { r: sig_r, s: sig_s }))
+            Ok(Response::Signature(mac))
         }
         Expectation::Verified => {
             let mut r = Reader::new(body);
@@ -2046,7 +2068,7 @@ fn parameters(expect: Expectation, bytes: &[u8], body: &[u8]) -> Result<Response
                     return Err(Error::Protocol);
                 }
                 r.tpm2b()?;
-                creation_tail(&mut r, RH_OWNER)?;
+                creation_tail(&mut r, DIGEST, RH_OWNER)?;
             }
             let name = r.tpm2b()?;
             r.end()?;
@@ -2062,14 +2084,14 @@ fn parameters(expect: Expectation, bytes: &[u8], body: &[u8]) -> Result<Response
             let mut r = Reader::new(body);
             let area = r.tpm2b()?;
             if area.len() != EK_PUBLIC
-                || area[..54] != EK_HEAD
-                || u16at(area, 54) != DIGEST as u16
-                || u16at(area, 88) != DIGEST as u16
+                || area[..70] != EK_HEAD
+                || u16at(area, 70) != EK_COORDINATE as u16
+                || u16at(area, 120) != EK_COORDINATE as u16
             {
                 return Err(Error::Protocol);
             }
             r.tpm2b()?;
-            creation_tail(&mut r, RH_ENDORSEMENT)?;
+            creation_tail(&mut r, EK_COORDINATE, RH_ENDORSEMENT)?;
             r.tpm2b()?;
             r.end()?;
             let mut public = [0; EK_PUBLIC];
@@ -2416,8 +2438,8 @@ const fn keyed_handles(code: u32) -> Option<usize> {
     match code {
         // GetCapability, PCR_Read.
         0x17a | 0x17e => Some(0),
-        // CreatePrimary, Create, Sign, Unseal, NV_DefineSpace.
-        0x131 | 0x153 | 0x15d | 0x15e | 0x12a => Some(1),
+        // CreatePrimary, Create, Sign, Unseal, NV_DefineSpace, VerifySignature.
+        0x131 | 0x153 | 0x15d | 0x15e | 0x12a | 0x177 => Some(1),
         // PolicySecret, NV_Read, NV_UndefineSpace.
         0x151 | 0x14e | 0x122 => Some(2),
         _ => None,

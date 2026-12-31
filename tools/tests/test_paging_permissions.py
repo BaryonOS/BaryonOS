@@ -223,9 +223,9 @@ class PagingPermissionsTests(unittest.TestCase):
             library = directory / 'libkernel_core.rlib'
             binary = directory / 'paging'
             commands = [
-                [rustc, '+1.100.0', '--edition=2021', '--crate-name=kernel_core',
+                [rustc, '+1.101.0', '--edition=2021', '--crate-name=kernel_core',
                  '--crate-type=rlib', str(ROOT / 'crates/kernel-core/src/lib.rs'), '-o', str(library)],
-                [rustc, '+1.100.0', '--edition=2021', '--test', '-C', 'opt-level=3',
+                [rustc, '+1.101.0', '--edition=2021', '--test', '-C', 'opt-level=3',
                  str(harness), '--extern', f'kernel_core={library}', '-o', str(binary)],
                 [str(binary), '--test-threads=1', '--nocapture'],
             ]

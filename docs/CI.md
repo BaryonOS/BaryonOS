@@ -84,8 +84,9 @@ changes.
 
 **Avoid a second group build.** Before adding a ready change, the ordinary Monitor
 snapshot can also show unresolved review conversations on entries ahead of it
-(`mergeQueue.entries.nodes.pullRequest.reviewThreads`). A late comment can still
-block an entry after its tests pass. For example, [two open conversations on
+(`mergeQueue.entries.nodes.pullRequest.reviewThreads`). When two
+consecutive polls of `merge-hold` see an open conversation, its group ends; answer it, resolve it and
+queue the pull request again. For example, [two open conversations on
 #2254](https://github.com/BaryonOS/BaryonOS/actions/runs/52792721843/job/163409869943)
 led to a [replacement group for #2241](https://github.com/BaryonOS/BaryonOS/actions/runs/52795670745).
 If a predecessor is about to leave, use that interval for independent work and
@@ -157,8 +158,8 @@ No component test or native test case was removed for this change.
 | Runner | Default `ubuntu-24.04`, Linux x64 | `.github/workflows/` |
 | Python on Ubuntu 24.04 | [3.15.3](https://www.python.org/downloads/release/python-3153/) | `.github/actions/setup-python/action.yml` |
 | PyYAML for host tests | [6.0.5](https://pypi.org/project/PyYAML/6.0.5/), hashed CPython 3.15/Linux x64 wheel | `setup-python/requirements.txt` |
-| Python coverage on host-quality | [7.18.0](https://pypi.org/project/coverage/7.18.0/), hashed CPython 3.15/Linux x64 wheel | `setup-python/coverage/requirements.txt` |
-| Rust | 1.100.0 | `rust-toolchain.toml` and workflow steps |
+| Python coverage on host-quality | [7.18.1](https://pypi.org/project/coverage/7.18.1/), hashed CPython 3.15/Linux x64 wheel | `setup-python/coverage/requirements.txt` |
+| Rust | 1.101.0 | `rust-toolchain.toml` and workflow steps |
 | cargo-deny licence gate on host-quality | [0.22.3](https://github.com/EmbarkStudios/cargo-deny/releases/tag/0.22.3), musl release archive with its SHA-256 pinned | `.github/workflows/ci.yml` |
 | Node | [26.15.1 LTS](https://nodejs.org/en/blog/release/v26.15.1) for prototype/NAS tests, the net-tls H2 OpenSSL peer and Copilot | CI and Copilot setup |
 | QEMU, swtpm and libtpms of the gates on Ubuntu 24.04 | `11.2.0`, `0.10.2` and `0.10.3`, built on `main` (ADR-CI-EMULATORS-20261223) | `tools/ci/emulators/qemu-11.2.0.env` |
@@ -172,7 +173,7 @@ No component test or native test case was removed for this change.
 Dependabot checks the CI Python requirements weekly and can open one version
 update at a time. Each update requires verification of the
 [PyYAML release](https://github.com/yaml/pyyaml/releases/tag/6.0.5),
-or [coverage.py release](https://coverage.readthedocs.io/en/7.18.0/changes.html),
+or [coverage.py release](https://coverage.readthedocs.io/en/7.18.1/changes.html),
 the applicable licence (MIT or Apache-2.0) and the Linux x64 wheel digest.
 Both installations require matching hashes and binary packages and disable
 dependency resolution. Only the host-quality job installs coverage.py.
@@ -219,8 +220,8 @@ The host job installs the private reporting tool in runner temporary storage
 with `npm ci --ignore-scripts`. The lock records each package digest.
 The dependency ranges in test-exclude 8.0.0 omit the patched releases of
 [glob](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) and
-[minimatch](https://github.com/advisories/GHSA-c859-jr93-m5j4).
-CI pins glob 15.0.5 and minimatch 11.0.13 for test-exclude until its upstream
+[minimatch](https://github.com/advisories/GHSA-p9q2-3w37-w9wr).
+CI pins glob 15.0.5 and minimatch 11.0.25 for test-exclude until its upstream
 ranges allow patched versions. The locked packages use ISC, MIT, BSD-3-Clause
 and BlueOak-1.0.0 licences.
 Recheck them on each weekly proposal with `npm audit`, `npm audit signatures`
@@ -357,7 +358,8 @@ The CodeQL alert threshold alone does not verify successful execution
 of every selected language job.
 
 GitHub applies the rule on review conversations when a pull request enters
-the merge queue. Queue polling reads entry identities only. At the final
+the merge queue. Each poll of `merge-hold` also reads the group's own
+conversations; two consecutive polls with an open one end the group. At the final
 decision, `merge-hold` reads the group's own conversations in the same query
 as the queue. An open conversation, a missing response or a different PR
 number or head SHA blocks the group. The review bot needs about

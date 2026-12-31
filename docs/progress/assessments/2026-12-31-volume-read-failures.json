@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "444deb432a2643c7eb2facfb82f040f04f6de248",
+  "branch": "claude/project-thread-ji0e6j",
+  "task": "Repair how the large volume and the document session react to one failed read or write",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. One failed read or write no longer hides a document, closes the volume for a session, reports a conflict, refuses later saves or carries out a removal that was reported as failed. A conflict ends with its draft. The test disk now resets after a failed read, as the native disk does. No stored format or protocol changes. Host suites of the volume service, the document session and Files pass. The installed sign-in journey passed in QEMU on NVMe with a TEST virtual TPM. The faults themselves were shown with fault-injecting disks on the host, not in QEMU or on a physical disk. Two readings by AI are no human audit. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

@@ -139,8 +139,12 @@ pub enum AuthFailure {
     StartChanged,
     /// The stored sign-in data does not match its account.
     RecordsDamaged,
+    /// A newer version wrote the sign-in data or its drive.
+    RecordsNewer,
     /// The drive with the sign-in data does not answer.
     DriveUnavailable,
+    /// The computer gives no safe random numbers, so no key can be made.
+    RandomUnavailable,
     ServiceFailure,
 }
 
@@ -284,6 +288,15 @@ pub trait AuthBroker {
     /// Whether the desktop may open without a sign-in. Fixed for a broker: it
     /// never depends on an account or on whether the service answers now.
     fn guest_allowed(&self) -> bool {
+        false
+    }
+    /// Whether this start tries an update, which only a sign-in keeps.
+    fn update_trial(&self) -> bool {
+        false
+    }
+    /// Whether the recovery copy runs because no installed copy can start. Nobody can
+    /// sign in then.
+    fn recovery_copy(&self) -> bool {
         false
     }
 }

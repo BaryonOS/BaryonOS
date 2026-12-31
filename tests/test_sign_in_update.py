@@ -54,9 +54,16 @@ class SignInUpdate(TestCase):
             self.refuses(end, trial=["ATTEMPT:1", "UNHEALTHY"])
             self.refuses(end, control_error="QMP")
 
-    def test_the_report_says_whether_the_confirmation_came_first(self):
-        for first, order in ((True, [rsu.CONFIRMED, rsu.DESKTOP]), (False, [rsu.DESKTOP, rsu.CONFIRMED])):
-            self.assertIs(judge("runs", desktop=b"\n".join(order))["confirmed_before_desktop"], first)
+    def test_a_confirmation_needs_a_desktop_before_it(self):
+        lines = ["ATTEMPT:1", rsu.WAITS, "CONFIRMED"]
+        for order, passes in (([rsu.DESKTOP, rsu.CONFIRMED], True), ([rsu.CONFIRMED, rsu.DESKTOP], False)):
+            result = dict(loader=LINES, trial=lines, actions=[])
+            boot = dict(control_error=None, evidence=dict(done=True), settle_completed=True, alive=True, returncode=0)
+            with self.subTest(passes=passes):
+                if passes:
+                    rsu.judge(result, boot, b"\n".join(order), LINES, lines, "runs")
+                else:
+                    self.assertRaises(ValueError, rsu.judge, result, boot, b"\n".join(order), LINES, lines, "runs")
 
     def test_a_release_that_nobody_can_sign_in_to_must_not_be_confirmed(self):
         for name in ("ended", "unreadable", "silent"):
@@ -71,6 +78,61 @@ class SignInUpdate(TestCase):
                     self.assertEqual(computer.boot.call_args.args[2], [f"ATTEMPT:{1:020}", "UNHEALTHY"])
                     self.assertIs(computer.boot.call_args.kwargs["runs"], False)
                     self.assertEqual(computer.volume.count(rsu.RECORDS), 0 if name == "unreadable" else 2)
+
+    def test_a_release_without_a_page_or_a_keyboard_goes_back_after_three_starts(self):
+        for name, verdict in (("no-page", "UNHEALTHY"), ("no-keyboard", rsu.WAITS)):
+            for confirmed, floor in ((False, 1), (True, 1), (False, 3)):
+                computer = mock.Mock(state=(b"", b""))
+                computer.boot.return_value = dict(confirmed=confirmed, usb=["STARTED"], no_ps2=True)
+                with self.subTest(name, confirmed=confirmed, floor=floor), \
+                        mock.patch.object(rsu.rpb, "live_floor", return_value=floor):
+                    if confirmed or floor == 3:
+                        self.assertRaises(ValueError, rsu.CASES[name], computer)
+                        continue
+                    rsu.CASES[name](computer)
+                    *trials, back = [call.args for call in computer.boot.call_args_list]
+                    self.assertEqual([args[2] for args in trials], [rsu.attempt(number, verdict) for number in (1, 2, 3)])
+                    self.assertEqual([call.kwargs.get("runs", True) for call in computer.boot.call_args_list],
+                                     [name == "no-keyboard"] * 3 + [True])
+                    self.assertEqual(back, (rsu.SignIn, [rsu.EXHAUSTED, *rsu.REFUSED]))
+
+    def damaged_start(self, spoil=None, power=None):
+        """`both_damaged` on a computer whose start changes one byte of `spoil`, or nothing.
+
+        Not run here: the loader's choice of the recovery copy, the TPM's refusal of the password,
+        the real disk writes and the real end of the start. `--case both-damaged` checks them in a
+        virtual machine.
+        """
+        computer = mock.Mock(state=(bytes(4096), b"variables"), volume=bytes(4096))
+
+        def boot(person, lines, **_):
+            if lines is rsu.RECOVERS and spoil:
+                changed = bytes(1025) + b"x" + bytes(3070)
+                if spoil == "store":
+                    computer.state = changed, computer.state[1]
+                else:
+                    computer.volume = changed
+            return dict(power=[power or getattr(person, "ends", b"").decode()], tpm_failed_attempts=0)
+        computer.boot.side_effect = boot
+        with mock.patch.object(rsu.rpb, "place"), mock.patch.object(rsu.rpb.ru, "mutate"), \
+                mock.patch.object(rsu.rpb, "live_floor", return_value=1):
+            rsu.both_damaged(computer)
+        return [call.args[0] for call in computer.boot.call_args_list]
+
+    def test_a_start_of_the_recovery_copy_may_not_change_the_disk(self):
+        self.assertEqual(self.damaged_start(), [rsu.Restarts, rsu.ShutsDown, rsu.SignIn])
+        for spoil, name in (("store", "update store"), ("volume", "volume")):
+            with self.subTest(spoil), self.assertRaisesRegex(ValueError, rf"the {name} changed in sectors \[2\]"):
+                self.damaged_start(spoil)
+
+    def test_the_start_must_end_as_the_person_asked(self):
+        self.assertRaises(ValueError, self.damaged_start, power="POWER:RESET:WRITE")
+
+    def test_changed_sectors_include_a_changed_length(self):
+        self.assertEqual(rsu.changes(b"a" * 1024, b"a" * 1024), [])
+        self.assertEqual(rsu.changes(b"a" * 1024, b"a" * 1025), [2])
+        self.assertEqual(rsu.changes(b"a" * 1024, b"a" * 512), [1])
+        self.assertEqual(rsu.changes(bytes(512 * 20), b"a" * 512 * 20), list(range(8)))
 
     def test_a_disk_without_account_records_cannot_show_unreadable_accounts(self):
         self.assertRaises(ValueError, rsu.without_accounts, b"empty")

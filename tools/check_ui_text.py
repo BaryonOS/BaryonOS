@@ -231,6 +231,9 @@ def translation_errors(path: Path, english: dict[str, dict], glyphs: frozenset[s
         if (text[:len(text) - len(text.lstrip())] != source[:len(source) - len(source.lstrip())]
                 or text[len(text.rstrip()):] != source[len(source.rstrip()):]):
             errors.append(f"{where}: spaces at the ends differ from English")
+        # Code puts a value in the place of each name in braces.
+        if sorted(re.findall(r"{\w*}|[{}]", text)) != sorted(re.findall(r"{\w*}|[{}]", source)):
+            errors.append(f"{where}: names in braces differ from English")
         if len(text) > max(len(source) * EXPANSION, len(source) + 3):
             long.append(key)
     return errors, current, stale, obsolete, long

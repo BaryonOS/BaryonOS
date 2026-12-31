@@ -1,5 +1,5 @@
 //! Which addresses PCI functions use, on configuration spaces made by hand.
-use pci_core::windows::{in_use, in_use_by_others};
+use pci_core::windows::{in_use, pages_free};
 use pci_core::{ConfigError, PciAddress, PciConfigAccess};
 use std::collections::HashMap;
 
@@ -186,34 +186,6 @@ fn a_bridge_passes_on_exactly_its_windows() {
 }
 
 #[test]
-fn a_device_may_use_only_its_own_registers() {
-    let own = |second: u32| function(0, 0, &[(0x10, 0xfea4_0000), (0x18, second)]);
-    let target = PciAddress {
-        segment: 0,
-        bus: 0,
-        device: 3,
-        function: 0,
-    };
-    let used = |own, other: u32| {
-        let mut s = space(&[
-            ((0, 3, 0), own),
-            ((0, 5, 0), function(2, 0, &[(0x10, other)])),
-        ]);
-        in_use_by_others(&mut s, target, 0xfea4_0000, 0xfea4_4000).unwrap()
-    };
-    // Its memory decoding is off, and its own start still ends the window before it.
-    for (other, expected) in [
-        (0xfe00_0000, false),
-        (0xfea4_4000, false),
-        (0xfea4_0000, true),
-        (0xfea4_2000, true),
-    ] {
-        assert_eq!(used(own(0), other), expected, "{other:#x}");
-    }
-    assert!(used(own(0xfea4_1000), 0), "its own second BAR");
-}
-
-#[test]
 fn every_function_of_every_bus_is_seen() {
     let bar = [(0x10, 0xfea0_0000)];
     let first = |header| ((255, 31, 0), function(0, header, &[]));
@@ -240,4 +212,23 @@ fn all_ranges_are_searched_and_doubt_is_in_use() {
     }
     s.fail = true;
     assert!(in_use(&mut s, [free]).is_err());
+}
+
+#[test]
+fn a_page_inside_the_range_of_a_device_is_refused_at_every_place() {
+    const FREE: u64 = 0xe000_0000;
+    const USED: u64 = 0xfea0_1000;
+    let mut s = one(function(3, 0, &[(0x10, 0xfea0_0000)]));
+    for (pages, free) in [
+        ([Some(FREE), None, None], true),
+        ([Some(FREE), Some(FREE + 0x1000), Some(FREE + 0x8000)], true),
+        ([Some(USED), None, None], false),
+        ([Some(FREE), Some(USED), None], false),
+        ([Some(FREE), Some(FREE + 0x1000), Some(USED)], false),
+        ([None; 3], false),
+    ] {
+        assert_eq!(pages_free(&mut s, pages), free, "{pages:x?}");
+    }
+    s.fail = true;
+    assert!(!pages_free(&mut s, [Some(FREE)]));
 }

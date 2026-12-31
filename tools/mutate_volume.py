@@ -23,7 +23,7 @@ from pathlib import Path
 from common import BUILD, ROOT, save_json, source_hash
 
 # Keep mutated artifacts inside the scratch tree even when the caller exports CARGO_TARGET_DIR.
-RUST = ["cargo", "+1.100.0", "test", "--locked", "--offline", "--target-dir", "target", "-p", "volume-core",
+RUST = ["cargo", "+1.101.0", "test", "--locked", "--offline", "--target-dir", "target", "-p", "volume-core",
         "--lib", "--test", "service", "--test", "history", "--test", "table_v3", "--test", "install",
         "--test", "l2_restore", "--test", "archive_v2", "--test", "shared_disk"]
 PYTHON = [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test_volume_*.py"]

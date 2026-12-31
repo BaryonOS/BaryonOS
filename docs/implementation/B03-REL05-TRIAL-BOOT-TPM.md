@@ -61,7 +61,7 @@ v1 is refused on every later boot.
 ## 3. Existing components (read on `d436a595`)
 
 - **Loader** (`signed.rs`, feature `signed-boot`): two slots A/B in a
-  `NOSSLOT1` store, hybrid Ed25519 + ML-DSA-65 manifest verification,
+  `BOSSLOT1` store, hybrid Ed25519 + ML-DSA-65 manifest verification,
   `update_core::choose(header, slots, floor)`, floor read/write through boot
   services before ExitBootServices (EBS). The loader already links `sha2`
   through `update-core`. It contains no TCG2 code; `r-efi` is pinned at
@@ -80,7 +80,8 @@ v1 is refused on every later boot.
   slot (ADR-049 decision 4), identifies the running slot from the kernel's
   `KERNEL:IMAGE_VERSION`, writes header `generation` (an unsigned disk hint).
 - **BootInfo**: base structure, ACPI extension at offset 192 (64 bytes),
-  firmware facts `NOSFWF` at offset 256 (16 bytes, `hw-inventory` loader only).
+  firmware facts `NOSFWF` at offset 256 (16 bytes, `hw-inventory` loader only), picture
+  `NOSPIC` at offset 272 (32 bytes, the same loader only).
 - **Gate**: `.github/workflows/signed-updates.yml` job `b03-native-update` runs
   `tools/test_update.py` (18 stages in `tools/run_update.py`) without swtpm.
   `native-system.yml` is the precedent for swtpm in CI (`run_tpm.py`).
@@ -408,7 +409,19 @@ counts or exhausts. NV_Write atomicity for one command is assumed *[U4]*.
   a trial again. A trial start that is held for want of a recovery image
   abandons nothing (24 December 2026, #1617,
   [ADR-B03-RECOVERY-SLOTS-20261222](../decisions/ADR-B03-RECOVERY-SLOTS-20261222.md)
-  item 9): the earlier trial stays pending for its own image.
+  item 9): the earlier trial stays pending for its own image. The same
+  holds while the disk refuses to confirm its write cache (30 December 2026,
+  #2270): before a floor raise or a trial start the loader asks for a flush and
+  reads the recovery slots after it. A refusal prints
+  `BOOT:RECOVERY:UNCONFIRMED:<v>`, raises and installs nothing, and keeps a
+  confirmation and its attempts. The release at the floor starts, or a recovery
+  image that is already in a slot; without both this start stops. A disk whose
+  layout was rejected is not written and not asked, and gets the same marker.
+  The time between `CONFIRM` and the final floor can be long on such a disk, so
+  `CONFIRM` alone permits no irreversible change (I8), and the older release must
+  still read what was saved in that time. Limit: the answer is the one of the
+  firmware. The SATA and SCSI drivers of EDK2 report success for a flush without
+  sending one; its NVMe and virtio drivers send it.
 - I5 With a valid known-good slot, a failed candidate never prevents booting
   the known-good release (no floor raise without confirmation).
 - I6 No path boots an image that fails manifest/digest verification or is
@@ -601,6 +614,10 @@ K3 only, `UPDATE:TRIAL:UNHEALTHY` and a reset. Markers: `UPDATE:TRIAL:ATTEMPT:<n
 for every record, then `CONFIRMED`, `CONFIRM_UNKNOWN`, `UNHEALTHY` or
 `HEALTH_LIST_MISMATCH`.
 
+A build with sign-in checks more and also waits for a person, without a time limit; it
+then prints `UPDATE:TRIAL:WAITS_FOR_SIGN_IN`. See the amendment of 30 December 2026 in
+[the decision](../decisions/ADR-B03-KERNEL-TRIAL-CONFIRM-20261222.md).
+
 ## 10. TPM missing, faulty, cleared or replaced (O9)
 
 ### 10.1 Detection
@@ -662,7 +679,7 @@ the device; until that binding is demonstrably reliable, an unverifiable TPM
 halts with authenticated recovery (option B as the fail-closed fallback).
 
 - **Enrollment record** `ENROLL` on the ESP: magic `BOSENR01`, format, EK name
-  (`nameAlg ‖ SHA-256(EK public)`, TCG default EK template, U13a), enrollment
+  (`nameAlg ‖ SHA-384(EK public)`, TCG default EK template H-3, U13a), enrollment
   serial (`u32`, section 6.2), minimum floor at enrollment. It is signed with the update signature
   scheme and verified against the signer table compiled into the loader, so
   its protection is independent of the TPM, the UEFI variables and the disk

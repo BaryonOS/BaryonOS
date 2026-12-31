@@ -2,13 +2,17 @@
 //! Copies boot input before any frame reuse. The old loader allocations are retained.
 mod acpi;
 mod arch;
-#[cfg(any(feature = "virtio-snd-transport", feature = "nvme-disk"))]
+#[cfg(any(
+    feature = "virtio-snd-transport",
+    feature = "nvme-disk",
+    feature = "native-xhci-probe"
+))]
 mod clock;
 #[cfg(feature = "native-hw-inventory")]
 mod hw_inventory;
 #[cfg(any(feature = "native-window-session", feature = "native-nvme-probe"))]
 mod install_token;
-#[cfg(feature = "native-xhci-probe")]
+#[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
 mod iommu;
 #[cfg(any(feature = "native-smp", feature = "milestone-m3"))]
 pub(crate) mod lock;
@@ -19,6 +23,8 @@ mod nvme;
 #[cfg(feature = "native-nvme-probe")]
 mod nvme_probe;
 pub(crate) mod paging;
+#[cfg(feature = "nvme-disk")]
+mod ports;
 #[cfg(any(
     feature = "native-acpi-s5",
     feature = "native-system-power",
@@ -28,6 +34,8 @@ pub(crate) mod paging;
 pub(crate) mod power;
 #[cfg(any(feature = "native-rtc", feature = "native-system-clock"))]
 mod rtc;
+#[cfg(feature = "second-clock")]
+mod second_clock;
 #[cfg(feature = "automatic-reset")]
 pub(crate) mod session;
 #[cfg(feature = "acpi-s3-core")]
@@ -43,6 +51,8 @@ use crate::serial;
 use boot_protocol::install::{Install, INSTALL_OFFSET, INSTALL_SIZE, NO_RECORD};
 #[cfg(feature = "native-window-session-installer")]
 use boot_protocol::medium::{Medium, MEDIUM_OFFSET, MEDIUM_SIZE};
+#[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
+use boot_protocol::pci_root::{PciRoot, PCI_ROOT_OFFSET, PCI_ROOT_SIZE};
 #[cfg(feature = "native-window-session")]
 use boot_protocol::{
     boot_disk::{BootDisk, BOOT_DISK_SIZE, VOLUME_ID_OFFSET},
@@ -61,6 +71,8 @@ static mut MAP: [u8; MAP_LIMIT as usize] = [0; MAP_LIMIT as usize];
 static mut DISK: BootDisk = BootDisk::Rejected;
 #[cfg(feature = "native-window-session")]
 static mut VOLUME_ID: [u8; 16] = [0; 16];
+#[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
+static mut PCI_ROOT: PciRoot = PciRoot::NONE;
 /// The token of an installer start, or why there is none; taken once.
 #[cfg(feature = "native-window-session")]
 static mut INSTALL: Install = Install(Err(NO_RECORD));
@@ -113,6 +125,12 @@ pub fn start(info: BootInfo, map: &[u8]) -> ! {
 fn disk() -> BootDisk {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { DISK }
+}
+/// What the loader learned from the firmware for devices behind bridges.
+#[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
+fn pci_root() -> PciRoot {
+    // SAFETY: Copies a value that nothing writes after the start of `run`.
+    unsafe { PCI_ROOT }
 }
 #[cfg(feature = "native-window-session")]
 pub(crate) fn volume_id() -> [u8; 16] {
@@ -186,6 +204,11 @@ extern "C" fn run() -> ! {
     }
     #[cfg(feature = "automatic-reset")]
     session::adopt(info);
+    // The start that tries the desktop belongs to a loader without a disk record.
+    #[cfg(feature = "native-window-session-try")]
+    if disk() != BootDisk::Unavailable {
+        serial::fail_in(b"WINDOW", b"TRY_WITH_DISK");
+    }
     // An installer start has no sign-in, key or project service: an image with
     // one of them stops before it makes any process.
     #[cfg(any(feature = "native-sign-in", feature = "test-window-session-projects"))]
@@ -225,6 +248,15 @@ extern "C" fn run() -> ! {
         all[..5].copy_from_slice(&retained);
         all
     };
+    #[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
+    // SAFETY: The loader's retained BootInfo page, identity mapped here, has these bytes, and
+    // this is the only write of PCI_ROOT.
+    unsafe {
+        let bytes = ((info.bootinfo_start + PCI_ROOT_OFFSET) as *const [u8; PCI_ROOT_SIZE]).read();
+        // The pages of the table are memory of the loader, so `admit` never gives them away.
+        PCI_ROOT =
+            PciRoot::decode(&bytes, &map, &info.retained_ranges().unwrap()).unwrap_or_default();
+    }
     for i in 0..map.len() {
         let d = map.descriptor(i).unwrap();
         let range = Range::pages(d.physical_start, d.number_of_pages).expect("descriptor range");
@@ -285,6 +317,8 @@ extern "C" fn run() -> ! {
     paging.map(frames, paging::SCRATCH, nx_probe(), true, false);
     #[cfg(feature = "framebuffer")]
     crate::framebuffer::map(&mut paging, frames, &map);
+    #[cfg(feature = "native-hw-inventory")]
+    crate::screen::map(&mut paging, frames);
     // Needs the firmware identity map: may zero a new PT and writes the SIPI page.
     #[cfg(feature = "native-smp")]
     let smp_prepared = smp::prepare(frames, &mut paging, trampoline);
@@ -294,23 +328,18 @@ extern "C" fn run() -> ! {
     // Pinned DMA pages are mapped while new tables are still identity-accessible.
     #[cfg(feature = "virtio-snd-transport")]
     let snd_pool = snd::prepare(frames, &mut paging);
-    #[cfg(feature = "native-nvme-probe")]
-    let nvme_pages = nvme::reserve(frames, &mut paging, zero);
     #[cfg(feature = "native-window-session-net")]
-    let installed_pages = match disk() {
+    let nvme_disk = match disk() {
         BootDisk::Installer {
             route, last_bus, ..
-        } if choosing
-            && !route.is_some_and(|(path, _)| nvme::fixture_path(path.steps()))
-            && nvme::vm_slot(last_bus) =>
-        {
-            Some(nvme::reserve(frames, &mut paging, zero))
+        } if choosing && !route.is_some_and(|(path, _)| nvme::fixture_path(path.steps())) => {
+            nvme::vm_slot(last_bus)
         }
         BootDisk::Captured { drive, .. }
             if matches!(drive.kind, boot_protocol::boot_disk::Kind::Nvme { .. })
                 && nvme::fixture_path(drive.path.steps()) =>
         {
-            Some(nvme::reserve(frames, &mut paging, zero))
+            nvme::place(drive.path.steps())
         }
         _ => None,
     };
@@ -322,6 +351,13 @@ extern "C" fn run() -> ! {
     arch::stray_interrupt();
     arch::protection();
     arch::activate(paging.root);
+    #[cfg(feature = "framebuffer")]
+    crate::framebuffer::activated();
+    #[cfg(feature = "native-hw-inventory")]
+    {
+        crate::screen::moved();
+        serial::require();
+    }
     let _discovery = acpi::discover(info, map_bytes, &mut paging);
     #[cfg(feature = "native-window-session-net")]
     m3::take_trial(info);
@@ -332,12 +368,18 @@ extern "C" fn run() -> ! {
         paging.begin_scratch(frames);
         #[cfg(not(feature = "usb-input"))]
         xhci::run(_discovery, &map, frames, &mut paging);
-        #[cfg(feature = "usb-input")]
+        // The trial of the disk chooses which of the two starts first.
+        #[cfg(all(feature = "usb-input", not(feature = "native-nvme-probe")))]
         {
             #[cfg(feature = "native-window-session-net")]
-            let disk = installed_pages.is_some();
+            let disk = nvme_disk;
             #[cfg(not(feature = "native-window-session-net"))]
-            let disk = false;
+            let disk = None;
+            // USB asks what the ports above the disk do, so they come first.
+            #[cfg(feature = "native-window-session-net")]
+            if let Some(disk) = &disk {
+                nvme::check_ports(_discovery, disk, &map, frames, &mut paging);
+            }
             xhci::start_session(_discovery, disk, &map, frames, &mut paging);
         }
     }
@@ -351,12 +393,12 @@ extern "C" fn run() -> ! {
     {
         // Single BSP, IF=0: the same bounded scratch activation as above.
         paging.begin_scratch(frames);
-        nvme_probe::run(frames, &mut paging, nvme_pages, &map);
+        nvme_probe::run(_discovery, frames, &mut paging, &map);
     }
     #[cfg(feature = "native-window-session-net")]
-    if let Some(pages) = installed_pages {
+    if nvme_disk.is_some() {
         paging.begin_scratch(frames);
-        m3::open_nvme(frames, &mut paging, pages, &map);
+        m3::open_nvme(_discovery, frames, &mut paging, &map);
     }
     paging.audit(frames);
     assert_eq!(paging.leaf(text_start()) & (2 | (1 << 63)), 0);
@@ -434,7 +476,7 @@ extern "C" fn run() -> ! {
         power::off();
         // Halts instead of using the isa-debug-exit port (undefined on physical PCs).
         #[cfg(feature = "native-hw-inventory")]
-        hw_inventory::run(info, _discovery);
+        hw_inventory::run(info, _discovery, frames, &mut paging);
         #[cfg(not(feature = "native-hw-inventory"))]
         serial::exit(0x10)
     }

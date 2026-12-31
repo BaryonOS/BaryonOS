@@ -21,10 +21,10 @@ class InstallerDamageTests(unittest.TestCase):
         env = dict(os.environ, RUSTUP_AUTO_INSTALL='0')
         for tool in ('cargo', 'rustc'):
             probe = subprocess.run(
-                [tool, '+1.100.0', '--version'], env=env, text=True,
+                [tool, '+1.101.0', '--version'], env=env, text=True,
                 capture_output=True, timeout=10)
             if probe.returncode:
-                raise unittest.SkipTest('pinned Rust 1.100.0 toolchain unavailable')
+                raise unittest.SkipTest('pinned Rust 1.101.0 toolchain unavailable')
 
     def test_progress_and_controls(self):
         with tempfile.TemporaryDirectory(prefix='installer-damage-') as name:
@@ -48,7 +48,7 @@ class InstallerDamageTests(unittest.TestCase):
             end = src.index('\n        }', start) + len('\n        }')
             (out / 'update.rs').write_text(src[start:end], encoding='utf-8')
 
-            messages = run('cargo', '+1.100.0', 'build', '--locked', '--offline', '--lib',
+            messages = run('cargo', '+1.101.0', 'build', '--locked', '--offline', '--lib',
                            '--target-dir', out / 'target', '--manifest-path', SESSION / 'Cargo.toml',
                            '--message-format=json-render-diagnostics')
             libs = {}
@@ -58,7 +58,7 @@ class InstallerDamageTests(unittest.TestCase):
                     if path.endswith('.rlib'):
                         libs[event['target']['name']] = Path(path)
             binary = out / ('damage.exe' if os.name == 'nt' else 'damage')
-            run('rustc', '+1.100.0', '--edition=2021', '--test', HERE / 'installer_progress_damage.rs',
+            run('rustc', '+1.101.0', '--edition=2021', '--test', HERE / 'installer_progress_damage.rs',
                 *(f'-Ldependency={d}' for d in {lib.parent for lib in libs.values()}),
                 '--extern', f"nieuw_os_graphics={libs['nieuw_os_graphics']}",
                 '--extern', f"nieuw_os_window_session={libs['nieuw_os_window_session']}",
@@ -71,10 +71,10 @@ class ToolchainAvailabilityTests(unittest.TestCase):
         absent = subprocess.CompletedProcess([], 1, '', 'toolchain not installed')
         with patch.object(shutil, 'which', return_value='/existing/tool'), \
                 patch.object(subprocess, 'run', return_value=absent) as run:
-            with self.assertRaisesRegex(unittest.SkipTest, 'pinned Rust 1.100.0'):
+            with self.assertRaisesRegex(unittest.SkipTest, 'pinned Rust 1.101.0'):
                 InstallerDamageTests.setUpClass()
         self.assertEqual(run.call_count, 1)
-        self.assertEqual(run.call_args.args[0], ['cargo', '+1.100.0', '--version'])
+        self.assertEqual(run.call_args.args[0], ['cargo', '+1.101.0', '--version'])
         self.assertEqual(run.call_args.kwargs['env']['RUSTUP_AUTO_INSTALL'], '0')
 
     def test_both_pinned_tools_must_be_available(self):
@@ -83,4 +83,4 @@ class ToolchainAvailabilityTests(unittest.TestCase):
                 patch.object(subprocess, 'run', return_value=present) as run:
             InstallerDamageTests.setUpClass()
         self.assertEqual([call.args[0] for call in run.call_args_list], [
-            ['cargo', '+1.100.0', '--version'], ['rustc', '+1.100.0', '--version']])
+            ['cargo', '+1.101.0', '--version'], ['rustc', '+1.101.0', '--version']])

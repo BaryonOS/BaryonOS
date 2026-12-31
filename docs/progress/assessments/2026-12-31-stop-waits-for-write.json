@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "21579ba8edf03c9d97d877707a6490fe77f1ef58",
+  "branch": "claude/project-thread-7eyi5o",
+  "task": "A shutdown waits for a short disk write (#2337)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Files keeps unsaved text by itself and removes it after a save. A shutdown or restart that met such a write was refused with a notice, and the user had to ask again. The desktop now waits up to five seconds for it. Host tests and a native trial on a slowed virtual disk show the wait; no physical disk was tried. The disk layout trial also keeps a picture when the desktop does not stop."
+}

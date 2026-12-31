@@ -551,6 +551,11 @@ pub enum Marker {
     /// Product mode: a floor raise or trial to this version is held until a
     /// recovery image qualifies at it (owner decision 4).
     RecoveryNotInstalled(u64),
+    /// The same hold, because the disk did not confirm that what it returns
+    /// survives a power failure.
+    RecoveryUnconfirmed(u64),
+    /// Somebody asked for the recovery image that this start runs.
+    RecoveryRequested,
     /// Product mode: the restricted recovery image in this recovery slot runs.
     Recovery {
         slot: u8,
@@ -617,7 +622,9 @@ impl fmt::Display for Marker {
             Marker::FailUefiFloorWrite => f.write_str("BOOT:FAIL:UEFI_FLOOR_WRITE"),
             Marker::FailTpmAnchor => f.write_str("BOOT:FAIL:TPM_ANCHOR"),
             Marker::RecoveryRequired => f.write_str("BOOT:RECOVERY:REQUIRED"),
+            Marker::RecoveryRequested => f.write_str("BOOT:RECOVERY:REQUESTED"),
             Marker::RecoveryNotInstalled(v) => write!(f, "BOOT:RECOVERY:NOT_INSTALLED:{v}"),
+            Marker::RecoveryUnconfirmed(v) => write!(f, "BOOT:RECOVERY:UNCONFIRMED:{v}"),
             Marker::Recovery { slot, version } => {
                 write!(f, "BOOT:MODE:RECOVERY:SLOT:{slot}:VERSION:{version}")
             }
@@ -1184,12 +1191,16 @@ fn restricted(
 /// with `RECOVERY`; a failed extend is reported
 /// with [`Plan::extend_failed`]. `enrolled`: an enrollment record is on the
 /// ESP. `recovery`: the two recovery slots, `None` when a check failed.
+/// `confirmed`: the disk confirmed a flush in this start, before both slots were
+/// read. Without that a floor raise or trial start is held as well, and nothing
+/// else changes: a copy that is only in the write cache of the disk may still start.
 pub fn product_step(
     obs: &Observation,
     health_list: u16,
     enrolled: bool,
     recovery: &[Option<SlotView>; 2],
     min_recovery: u64,
+    confirmed: bool,
 ) -> Plan {
     let uefi = (obs.uefi_floor != 0).then_some(obs.uefi_floor);
     let closed = Some(Phase::Closed);
@@ -1218,7 +1229,17 @@ pub fn product_step(
                         .unwrap_or(TpmClass::AnchorLost);
                     (class, Marker::FailTpmAnchor, Halt::TpmAnchor)
                 }
-                _ => return gate(obs, health_list, plan, uefi, recovery, min_recovery),
+                _ => {
+                    return gate(
+                        obs,
+                        health_list,
+                        plan,
+                        uefi,
+                        recovery,
+                        min_recovery,
+                        confirmed,
+                    )
+                }
             };
             return restricted(
                 Some(class),
@@ -1304,9 +1325,9 @@ pub fn product_step(
 
 /// Owner decision 4 for a Verified TPM: a new floor (an F1 raise above
 /// max(UEFI, `FLOOR`)) or a trial start to version `v` needs a recovery image
-/// that qualifies at `v` ([`may_raise_floor`]). Otherwise the boot is
-/// replanned with that step hidden from [`step`] and
-/// `BOOT:RECOVERY:NOT_INSTALLED:<v>` is added:
+/// that qualifies at `v` ([`may_raise_floor`]), on a disk that `confirmed` it.
+/// Otherwise the boot is replanned with that step hidden from [`step`] and
+/// `BOOT:RECOVERY:NOT_INSTALLED:<v>` or `BOOT:RECOVERY:UNCONFIRMED:<v>` is added:
 /// - a held raise finalizes nothing and starts no trial; only the heal of an
 ///   already committed `FLOOR` is written, and the known-good release at
 ///   max(UEFI, `FLOOR`) boots;
@@ -1326,13 +1347,14 @@ fn gate(
     uefi: Option<u64>,
     recovery: &[Option<SlotView>; 2],
     minimum: u64,
+    confirmed: bool,
 ) -> Plan {
     let Tpm::Ready(mut anchor) = obs.tpm else {
         return plan;
     };
     let tpm_floor = anchor.floor.as_ref().and_then(FloorRecord::decode);
     let committed = obs.uefi_floor.max(tpm_floor.map_or(0, |f| f.floor));
-    let held = |v: u64| !may_raise_floor(recovery, uefi, minimum, v);
+    let held = |v: u64| !confirmed || !may_raise_floor(recovery, uefi, minimum, v);
     let raise = plan.writes.iter().find_map(|w| match *w {
         Write::UefiFloor(v) if v > committed && held(v) => Some(v),
         _ => None,
@@ -1381,8 +1403,31 @@ fn gate(
     if plan.outcome == Outcome::Halt(Halt::NoValidSlot) {
         plan = without_release(obs, floor, committed, recovery, minimum);
     }
-    plan.markers.push(Marker::RecoveryNotInstalled(v));
+    plan.markers.push(if confirmed {
+        Marker::RecoveryNotInstalled(v)
+    } else {
+        Marker::RecoveryUnconfirmed(v)
+    });
     plan
+}
+
+/// A recovery start in place of the confirmed release at `floor`, for
+/// [`crate::recovery_request`]: no write, and `None` when no image qualifies.
+pub(crate) fn requested_plan(
+    floor: u64,
+    recovery: &[Option<SlotView>; 2],
+    minimum: u64,
+) -> Option<Plan> {
+    let plan = restricted(
+        None,
+        Some(Phase::Closed),
+        Marker::RecoveryRequested,
+        Halt::NoValidSlot,
+        Some(floor),
+        recovery,
+        minimum,
+    );
+    matches!(plan.outcome, Outcome::Handover(_)).then_some(plan)
 }
 
 /// A verified TPM and no release that may run: the recovery image at or above

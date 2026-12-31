@@ -2,8 +2,9 @@
 //! test uses configuration space through the qtest protocol; no guest system is started
 //! and the disks have no image behind them.
 //!
-//! `cargo +1.100.0 test --locked -p pci-core --test bridge_qemu -- --ignored`; the program
+//! `cargo +1.101.0 test --locked -p pci-core --test bridge_qemu -- --ignored`; the program
 //! is `qemu-system-x86_64` or the value of `PCI_TEST_QEMU`.
+use pci_core::acs::{AcsError, ExtendedConfig};
 use pci_core::bridge::{find, resolve, PathError, PciPath};
 use pci_core::route::{Route, RouteError};
 use pci_core::{ConfigError, PciAddress, PciConfigAccess};
@@ -122,6 +123,62 @@ impl PciConfigAccess for Machine {
         ));
         Ok(())
     }
+}
+impl Machine {
+    /// Q35 PCIEXBAR at 0x60. Requires the 256 MiB window that the firmware enabled.
+    fn ecam(&mut self) -> u64 {
+        let host = PciAddress {
+            segment: 0,
+            bus: 0,
+            device: 0,
+            function: 0,
+        };
+        let low = self.read_u32(host, 0x60).unwrap();
+        let high = self.read_u32(host, 0x64).unwrap();
+        assert_eq!(low & 0x0fff_ffff, 1);
+        u64::from(high) << 32 | u64::from(low & 0xf000_0000)
+    }
+    fn extended(&mut self, address: PciAddress, offset: u16) -> u64 {
+        let step = u64::from(address.device << 3 | address.function);
+        self.ecam() + (u64::from(address.bus) << 20 | step << 12 | u64::from(offset))
+    }
+}
+impl ExtendedConfig for Machine {
+    fn read_extended(&mut self, address: PciAddress, offset: u16) -> Result<u32, ConfigError> {
+        let at = self.extended(address, offset);
+        Ok(self.memory(at))
+    }
+    fn write_extended(
+        &mut self,
+        address: PciAddress,
+        offset: u16,
+        value: u16,
+    ) -> Result<(), ConfigError> {
+        let at = self.extended(address, offset);
+        self.ask(&format!("writew {at:#x} {value:#x}"));
+        Ok(())
+    }
+}
+
+/// QEMU keeps the bits but does not act on them, so this shows the setting and no refusal of
+/// a false number.
+#[test]
+#[ignore = "needs qemu-system-x86_64"]
+fn a_root_port_takes_and_keeps_the_check_of_numbers() {
+    let mut machine = Machine::new(&[
+        "pcie-root-port,id=above,addr=3,chassis=3",
+        "nvme,serial=A,bus=above",
+        "nvme,serial=B,addr=5",
+    ]);
+    let mut route = |steps: &[u8]| {
+        let path = PciPath::new(steps).unwrap();
+        Route::new(&mut machine, 255, &path, DISK).unwrap()
+    };
+    let (behind, beside) = (route(&[0x18, 0]), route(&[0x28]));
+    let checked = behind.check_source(&mut machine).unwrap();
+    assert!(checked.missing().iter().all(|bits| *bits == 0));
+    assert_eq!(checked.holds(&mut machine), Ok(()));
+    assert_eq!(beside.check_source(&mut machine), Err(AcsError::Ports));
 }
 
 #[test]
@@ -265,11 +322,7 @@ fn ecam_starts_at_the_second_root_and_reaches_its_disk() {
         device: 0,
         function: 0,
     };
-    // Q35 PCIEXBAR at 0x60. Require the firmware-enabled 256 MiB window.
-    let low = machine.read_u32(slot(0), 0x60).unwrap();
-    let high = machine.read_u32(slot(0), 0x64).unwrap();
-    assert_eq!(low & 0x0fff_ffff, 1);
-    let base = (u64::from(high) << 32) | u64::from(low & 0xf000_0000);
+    let base = machine.ecam();
     let mut found = vec![];
     let count = pci_core::inventory_ecam(
         0,

@@ -191,6 +191,7 @@ pub(super) fn session_fail(error: tpm_session::Error<Fail>) -> Fail {
         Error::Transport(fail) => fail,
         Error::Tpm(error) => codec_fail(error),
         Error::Entropy => (b"ENTROPY", 0),
+        Error::NoTemplate => (b"NO_P384", 0),
         Error::Curve => (b"CURVE", 0),
         Error::OtherKey => (b"OTHER_KEY", 0),
         Error::Proof => (b"HMAC", 0),
@@ -208,8 +209,22 @@ impl<const N: usize> Drop for Wiped<N> {
     }
 }
 
+/// The product loader draws on every source that this machine must have.
+#[cfg(feature = "product-boot-test")]
+pub(super) use super::random::secret as random;
+/// The TEST loaders run on QEMU only.
+#[cfg(all(feature = "tpm-hauth-verify-test", not(feature = "product-boot-test")))]
+pub(super) fn random(fw: &Firmware, _purpose: &[u8], out: &mut [u8]) -> Result<(), Fail> {
+    firmware_random(fw, out)
+}
+
+#[cfg(feature = "product-boot-test")]
+pub(super) fn has_firmware_random(fw: &Firmware) -> bool {
+    matches!(locate::<rng::Protocol>(fw, rng::PROTOCOL_GUID), Ok(Some(_)))
+}
+
 /// Firmware `EFI_RNG_PROTOCOL` (U25); all-zero output is refused.
-pub(super) fn random(fw: &Firmware, out: &mut [u8]) -> Result<(), Fail> {
+pub(super) fn firmware_random(fw: &Firmware, out: &mut [u8]) -> Result<(), Fail> {
     let protocol = locate::<rng::Protocol>(fw, rng::PROTOCOL_GUID)?.ok_or((b"RNG_ABSENT" as &[u8], 0))?;
     // SAFETY: Firmware RNG call before EBS; null selects the default algorithm
     // and the length bounds the caller's live buffer.
@@ -262,7 +277,7 @@ impl Tpm {
 
     pub(super) fn session(&self, fw: &Firmware) -> Result<nieuw_os_tpm_crb::codec::PolicySession, Fail> {
         let mut nonce = [0u8; 16];
-        random(fw, &mut nonce)?;
+        random(fw, b"baryon-os loader policy nonce v1", &mut nonce)?;
         match self.command(Request::StartPolicySession {
             nonce_caller: &nonce,
         })? {
@@ -282,7 +297,7 @@ impl Tpm {
 
 /// U25 observation: does firmware supply EFI_RNG_PROTOCOL in this profile?
 fn random_marker(fw: &Firmware) -> &'static [u8] {
-    match random(fw, &mut Wiped([0u8; 32]).0) {
+    match firmware_random(fw, &mut Wiped([0u8; 32]).0) {
         Ok(()) => b"PASS",
         Err((b"RNG_ABSENT", _)) => b"ABSENT",
         Err(_) => b"FAIL",
@@ -360,30 +375,6 @@ pub(super) fn close_phase(fw: &Firmware) {
     }
 }
 
-/// Identity-mapped physical reads of firmware ACPI tables before EBS.
-#[cfg(feature = "product-boot-test")]
-struct Physical;
-
-#[cfg(feature = "product-boot-test")]
-impl boot_protocol::acpi::PhysicalRead for Physical {
-    fn read(&mut self, address: u64, output: &mut [u8]) -> Result<(), boot_protocol::acpi::Error> {
-        if address == 0 || address.checked_add(output.len() as u64).is_none() {
-            return Err(boot_protocol::acpi::Error::Address);
-        }
-        // SAFETY: Before EBS, UEFI identity-maps memory and the firmware's ACPI
-        // tables are trusted like its protocol pointers (M1); the span does not
-        // wrap and is copied into a live caller buffer of that length.
-        unsafe {
-            ptr::copy_nonoverlapping(
-                address as usize as *const u8,
-                output.as_mut_ptr(),
-                output.len(),
-            )
-        };
-        Ok(())
-    }
-}
-
 /// REL-05 §10.1 detection for the product loader (ADR-B03-PRODUCT-TPM-20261217
 /// item 2), read-only, plus the TCG2 instance for the PCR 13 extend:
 /// - no TCG2 and an ACPI root without `TPM2`: `Absent`;
@@ -446,7 +437,7 @@ fn protocol(fw: &Firmware) -> Result<Option<*mut Tcg2>, Fail> {
         return Ok(Some(protocol));
     }
     let mut root = [0u8; boot_protocol::acpi::MAX_TABLE_SIZE];
-    match boot_protocol::acpi::root_has(&fw.acpi_handoff, &mut Physical, &mut root, b"TPM2") {
+    match boot_protocol::acpi::root_has(&fw.acpi_handoff, &mut super::pci_root::Physical, &mut root, b"TPM2") {
         Ok(false) => Ok(None),
         _ => Err((b"TPM2_TABLE", 0)),
     }
@@ -505,13 +496,13 @@ impl Tpm {
     }
 
     /// Name of the endorsement key. It proves nothing before [`prove`].
-    pub(super) fn endorsement(&self) -> Result<tpm_session::Name, Fail> {
+    pub(super) fn endorsement(&self) -> Result<tpm_session::EkName, tpm_session::Error<Fail>> {
         let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
             exchange(self.protocol, self.submit, command, response)
         };
         let (handle, public) =
-            tpm_session::create_ek(&mut submit).map_err(session_fail)?;
-        self.command(Request::FlushObject { handle })?;
+            tpm_session::create_ek(&mut submit)?;
+        self.command(Request::FlushObject { handle }).map_err(tpm_session::Error::Transport)?;
         Ok(tpm_session::ek_name(&public))
     }
 
@@ -650,7 +641,7 @@ const fn unproven(identity: update_core::trial::Identity) -> update_core::trial:
 pub(super) fn prove(
     fw: &Firmware,
     protocol: *mut Tcg2,
-    ek_name: &tpm_session::Name,
+    ek_name: &tpm_session::EkName,
 ) -> Result<([u8; 32], update_core::trial::AnchorRead), tpm_session::Error<Fail>> {
     use tpm_session::{identify, Error, ENTROPY};
     use update_core::trial_tpm::PCR_PHASE;
@@ -658,7 +649,7 @@ pub(super) fn prove(
     let submit = unsafe { (*protocol).submit_command }
         .ok_or(Error::Transport((b"TCG2_TABLE" as &[u8], 0)))?;
     let mut bytes = [0u8; ENTROPY];
-    random(fw, &mut bytes).map_err(|_| Error::Entropy)?;
+    random(fw, b"baryon-os loader TPM proof v1", &mut bytes).map_err(|_| Error::Entropy)?;
     let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
         exchange(protocol, submit, command, response)
     };

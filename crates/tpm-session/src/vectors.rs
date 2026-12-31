@@ -1,11 +1,11 @@
-//! The session functions against values of OpenSSL 4.1.1, which shares no code
+//! The session functions against values of OpenSSL 3.0.13, which shares no code
 //! with this crate: `pkeyutl -derive`, `kdf SSKDF` (KDFe), `kdf KBKDF` (KDFa),
 //! `mac HMAC`. The EK is the one of `transcript.txt`; every secret is a public
 //! TEST value.
 use crate::{cp_hash, ek_name, salt, AuthValue, Error, Key, Role};
 use nieuw_os_tpm_crb::codec::Trailer;
 
-const SECRET: [u8; 32] = [0x42; 32];
+const SECRET: [u8; 48] = [0x42; 48];
 const NONCE_TPM: [u8; 32] = [0x51; 32];
 const CODE: u32 = 0x12a;
 
@@ -13,7 +13,7 @@ fn hex<const N: usize>(text: &str) -> [u8; N] {
     std::array::from_fn(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap())
 }
 
-fn ek() -> [u8; 122] {
+fn ek() -> [u8; 170] {
     let answer = include_str!("../tests/transcript.txt")
         .lines()
         .nth(1)
@@ -42,20 +42,20 @@ fn the_salt_and_the_ephemeral_point() {
     let (salt, (x, y)) = salt::<()>(SECRET.into(), &ek(), &ek_name(&ek())).unwrap();
     assert_eq!(
         *salt,
-        hex("72a81827dfe9b86153efcf44122d67c5528ceffd07eab7d140ec1e40e287bec6")
+        hex("74a1b816afe9a6ecf9def6e02a93d4857347ff0fd0b2ca687932ba706861f74fff2a24557fc36275b28654092348aaf6")
     );
     assert_eq!(
         (x, y),
         (
-            hex("3ad3861a95621392516bb593ef05583ed2e5866f5cb6260a3017237fd89b90af"),
-            hex("d0961c7e37075a6791a39c61f56295b02b6d26567b615e60aa41ee1c8e83388d")
+            hex("72ccde33753762245e015da92e48fa028495522dc42356c7e3df51dcf56a5e19de742acd3a19f79af372dc9705f560d8"),
+            hex("57b90511a0406ac137be61b69599ce4c86c1c5310aedcc4ff0b04abc93ae5c63d15e4a0157cf6ae7ba5fac85e7de6662")
         )
     );
 }
 
 #[test]
 fn a_salt_goes_only_to_the_enrolled_key() {
-    for at in 0..34 {
+    for at in 0..50 {
         let mut other = ek_name(&ek());
         other[at] ^= 1;
         assert_eq!(
@@ -65,10 +65,10 @@ fn a_salt_goes_only_to_the_enrolled_key() {
     }
     // No point of the curve, and no scalar of it.
     let mut bad = ek();
-    bad[121] ^= 1;
+    bad[169] ^= 1;
     let result = salt::<()>(SECRET.into(), &bad, &ek_name(&bad));
     assert_eq!(result, Err(Error::Curve));
-    for secret in [[0; 32], [0xff; 32]] {
+    for secret in [[0; 48], [0xff; 48]] {
         let result = salt::<()>(secret.into(), &ek(), &ek_name(&ek()));
         assert_eq!(result, Err(Error::Entropy));
     }
@@ -86,11 +86,11 @@ fn the_hmac_of_a_command() {
     for (auth, mac) in [
         (
             auth(),
-            "e8595bb4a1c624443038641f9119259dea5162e63d810f31d2a2492d9854978a",
+            "a46b3854c70becfaf1586b8383a4f9852e99fac830a9369f3ea5945bf1b05256",
         ),
         (
             AuthValue::EMPTY,
-            "35950826c7c6f0f1703757ed081f9419a253ee928f51a28df84f09179ddfe4cc",
+            "971ec5e8e93f7760523cf9a95d1dd770e59998320a8039c5e2de497b2225e178",
         ),
     ] {
         let got = key().command(&auth, &hash, &[0x63; 32], &NONCE_TPM, 0x61);
@@ -101,7 +101,7 @@ fn the_hmac_of_a_command() {
 #[test]
 fn only_the_exact_answer_is_accepted() {
     let (parameters, nonce_tpm, caller) = (parameters(), [0x52; 32], [0x63; 32]);
-    let hmac = hex("a4581602ef8db04730b3c0542bc2523b41661029e38f47662133e882255649c2");
+    let hmac = hex("f25101b6d9d9e3b7ab07f462b830a455e8aced9be37b4932b8d5a89839b97270");
     let good = Trailer {
         command_code: CODE,
         parameters: &parameters,
@@ -152,7 +152,7 @@ fn only_the_exact_answer_is_accepted() {
 fn the_mask_of_a_parameter() {
     let mut parameter = [0; 70];
     key().obfuscate(&auth(), &[0x63; 32], &NONCE_TPM, &mut parameter);
-    assert_eq!(parameter, hex("eddf2cdcb0aa3a6870e76c8f6ea6afc8f727c19af0e90d9ba5b3056fd5d70077af604d00f8ccb3cfc3bc8e258225613a12a5e9ea6141cfdad0c661c1be09920d52231e5d9a19"));
+    assert_eq!(parameter, hex("8bf89d9dbcc96f66a3859e1cd45b0f87da870cfa06ba9629a889c248bad2b0fc22fb0dd4ec404b0022b0f6ac11e2542da3ddcf8f07def111a3ca5cfac64a9125a35f9f937487"));
     key().obfuscate(&auth(), &[0x63; 32], &NONCE_TPM, &mut parameter);
     assert_eq!(parameter, [0; 70]);
 }

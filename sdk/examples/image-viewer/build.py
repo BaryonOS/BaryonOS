@@ -40,7 +40,7 @@ def main() -> int:
         flags += [*path_remaps(environment), f"--remap-path-prefix={root}=/baryon-os"]
         environment["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
         environment.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-image-viewer"))
-        command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
+        command = ["cargo", "+1.101.0", action, "--offline", "--locked", "--release",
                    "--manifest-path", str(root / EXAMPLE.relative_to(ROOT) / "Cargo.toml"), "--features", features,
                    "--bin", "image-viewer-app", "--target", "x86_64-unknown-none"]
         command += ["--", *script]

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-30",
+  "source_commit": "f9aa5cb76d0c40cd3e9145cbcd2bd90e756dcc3c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/keep-unsaved-text-2",
+  "task": "Keep unsaved text of a document after a power cut, a crash or a restart (#2258)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Files keeps unsaved text in records that volume format 7 already has, and asks at the next start. Host tests and a virtual-machine trial with a power cut after every write cover it. Ordinary documents, and so this text, are not encrypted on the disk, and freed blocks are not overwritten. No criterion is accepted."
+}

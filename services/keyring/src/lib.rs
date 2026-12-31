@@ -38,10 +38,12 @@ pub mod o2;
 pub mod persistent;
 pub mod random;
 pub mod records;
+mod seed;
 pub mod volume;
 pub mod wire;
 
 pub use health::{Health, HealthFailure};
+pub use seed::{seed, Later};
 
 pub const KEY_BYTES: usize = 32;
 pub const NONCE_BYTES: usize = 24;
@@ -58,6 +60,8 @@ pub const OPEN_DOMAINS: usize = 3;
 pub const KEYS_PER_DOMAIN: usize = 16;
 /// Startup entropy: four broker requests of 256 bytes.
 pub const STARTUP_ENTROPY: usize = 1024;
+/// The share of the second source in every seed of a computer.
+pub const SECOND_ENTROPY: usize = 64;
 /// Bytes requested per reseed and the operation budget between reseeds.
 pub const RESEED_ENTROPY: usize = 256;
 pub const RESEED_INTERVAL: u32 = 64;
@@ -67,6 +71,7 @@ pub const RECOVERY_BLOB: usize = NONCE_BYTES + RECOVERY_PLAIN + TAG_BYTES;
 
 const SEED_SALT: &[u8] = b"baryon-os keyring seed v1";
 const SEED_INFO: &[u8] = b"drbg";
+const PURPOSE_INFO: &[u8] = b"purpose";
 const KEY_INFO: &[u8] = b"baryon-os key v1";
 const RECOVERY_INFO: &[u8] = b"baryon-os recovery v1";
 const SEAL_AAD: &[u8] = b"baryon-os seal v1";
@@ -118,7 +123,16 @@ pub enum State {
 /// Raw entropy as the kernel broker delivers it. An implementation returns
 /// `Err` when the device is absent, timed out or answered short.
 pub trait EntropySource {
+    /// `NotReady`: too slow or in use, and a later request may succeed. An adapter gives that
+    /// only on a computer. Every other error is final.
     fn read(&mut self, out: &mut [u8]) -> Result<(), Status>;
+    /// The share of a second, independent source. `Ok(false)`: the kernel says that a seed
+    /// here needs none, as in a virtual machine with its random device. An adapter that
+    /// leaves this out gets no bytes at all on a computer: the kernel then refuses `read`
+    /// for the first source.
+    fn second(&mut self, _out: &mut [u8; SECOND_ENTROPY]) -> Result<bool, Status> {
+        Ok(false)
+    }
 }
 
 /// Fast-key-erasure generator on the ChaCha20 keystream (Bernstein, 2017):
@@ -144,6 +158,12 @@ impl Drbg {
         self.key.zeroize();
         self.key = key;
         self.generated = 0;
+    }
+    /// Binds all later output to one purpose, so equal seeds never serve two.
+    pub fn purpose(&mut self, label: &[u8]) {
+        let hk = Hkdf::<Sha256>::new(Some(&self.key), PURPOSE_INFO);
+        hk.expand(label, &mut self.key)
+            .expect("32 bytes is a valid HKDF output length");
     }
     pub fn fill(&mut self, out: &mut [u8]) {
         let mut cipher = ChaCha20::new((&self.key).into(), (&[0u8; 12]).into());
@@ -289,15 +309,18 @@ impl Service {
 
     /// Startup: 1024 raw bytes through the health tests, then seed the DRBG
     /// and draw a fresh master key. Any failure leaves the service Blocked
-    /// with the reason recorded; no key material exists afterwards.
+    /// with the reason recorded; no key material exists afterwards. After
+    /// `HealthFailure::Late` it may be called again, and starts from the beginning.
     pub fn start(&mut self, source: &mut impl EntropySource) -> Result<(), Status> {
-        if self.state != State::Starting {
+        if self.state != State::Starting && !self.is_late() {
             return Err(Status::Invalid);
         }
-        let mut raw = [0u8; STARTUP_ENTROPY];
-        for chunk in raw.chunks_mut(RESEED_ENTROPY) {
-            if source.read(chunk).is_err() {
-                self.block(HealthFailure::Source);
+        (self.reason, self.health) = (HealthFailure::None, Health::new());
+        let mut raw = [0u8; STARTUP_ENTROPY + SECOND_ENTROPY];
+        let (first, last) = raw.split_at_mut(STARTUP_ENTROPY);
+        for chunk in first.chunks_mut(RESEED_ENTROPY) {
+            if let Err(error) = source.read(chunk) {
+                self.block(HealthFailure::of(error, HealthFailure::Source));
                 raw.zeroize();
                 return Err(Status::Entropy);
             }
@@ -308,12 +331,33 @@ impl Service {
                 return Err(Status::Entropy);
             }
         }
-        let mut drbg = Drbg::from_entropy(&raw);
+        let used = match seed::second(source, last) {
+            Ok(length) => STARTUP_ENTROPY + length,
+            Err(failure) => {
+                self.block(failure);
+                raw.zeroize();
+                return Err(Status::Entropy);
+            }
+        };
+        self.counters.entropy_bytes += (used - STARTUP_ENTROPY) as u64;
+        let mut drbg = Drbg::from_entropy(&raw[..used]);
         raw.zeroize();
         drbg.fill(&mut self.master);
         self.drbg = Some(drbg);
         self.state = State::Ready;
         Ok(())
+    }
+
+    /// Blocked only because a source came too late.
+    pub fn is_late(&self) -> bool {
+        self.state == State::Blocked && self.reason == HealthFailure::Late
+    }
+
+    /// No attempt follows any more: what was late counts as a source that failed.
+    pub fn give_up(&mut self) {
+        if self.is_late() {
+            self.reason = HealthFailure::Source;
+        }
     }
 
     fn block(&mut self, reason: HealthFailure) {

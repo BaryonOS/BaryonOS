@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "5c762248cb7b965eeb12cf6aec1c2b1c6485fff6",
+  "branch": "claude/newer-sign-in",
+  "task": "The sign-in page says that a newer version of Baryon OS wrote the sign-in data (issue 1766)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The sign-in page names a volume or records of a newer version instead of a silent drive or damage, offers no first use and writes nothing. A start in QEMU with a volume header of a newer version shows the text and leaves the volume unchanged. Records of a newer version are covered by host tests only. The text is English in every language until it is translated. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

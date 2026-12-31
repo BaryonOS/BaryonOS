@@ -39,7 +39,7 @@ from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import build_reference, qemu_report_command, report_error
 import incident_log
 from run_graphics import ppm
-from run_hw_inventory import IOMMU
+from run import intel_iommu_args
 import run_product_boot as rpb
 import run_tpm
 import run_window_session_net as net
@@ -90,6 +90,8 @@ FAILURE_CASES = {
 # A machine without a usable ICH9 timer: its ports answer nothing, and an ACPI table describes another watchdog, so
 # a hang ends only when the kernel operates that one as the table says.
 TABLE_CASE = "failure-alone"
+# The whole screen after `stop_screen::stopped`. After a change of its text: look at screen.ppm first.
+STOP_TEXT = "02c3c9881b9fa7c3cbcf51a2fc93b9cb7f965505d352407c46510f4052b80976"
 TABLE_USED = [b"WATCHDOG:TABLE_FOUND", b"WATCHDOG:TABLE"]
 # The same table with a port of something else: the PM1 registers of the chipset, and the first port that OVMF gives
 # to a PCI function. The kernel refuses both and keeps the ICH9 timer.
@@ -172,6 +174,23 @@ class UsbKey(net.RelinkFault):
                 raise ValueError("the USB key did not change the screen")
             time.sleep(0.25)
         self.actions.append(dict(key="ret", completed_s=round(time.monotonic() - self.started, 3)))
+
+
+class StopText(net.RelinkFault):
+    """The text of a machine that stays stopped, with the code of the failure."""
+
+    def __call__(self, serial, process):
+        if self.actions or b"SESSION:STOPPED:RESTART_LIMIT" not in serial:
+            return
+        self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        until, shown = min(self.deadline, time.monotonic() + 30), None
+        while shown != STOP_TEXT:  # The kernel reports the stop before it draws.
+            if time.monotonic() > until:
+                raise ValueError(f"another picture on the screen: {shown}")
+            time.sleep(1)
+            self.qmp.command("screendump", {"filename": "screen.ppm"})
+            shown = hashlib.sha256(ppm((self.run_dir / "screen.ppm").read_bytes())[2]).hexdigest()
+        self.actions.append(dict(text=shown))
 
 
 def split(serial: bytes) -> tuple[list[str], bytes]:
@@ -278,7 +297,7 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
     if usb:
         # No PS/2 controller: a key can only come through USB, which needs an IOMMU.
         command[command.index("-machine") + 1] += ",i8042=off"
-        command += ["-device", IOMMU, "-device", "qemu-xhci,id=xhci,addr=0xa", "-device", "usb-kbd,bus=xhci.0"]
+        command += [*intel_iommu_args(), "-device", "qemu-xhci,id=xhci,addr=0xa", "-device", "usb-kbd,bus=xhci.0"]
     if not keyboard:
         command[command.index("-machine") + 1] += ",i8042=off"
     if directory.name in ("desktop-release", f"desktop-{TABLE_CASE}"):
@@ -286,7 +305,7 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
     if failure in REFUSED_PORTS:
         (directory / "wdat.bin").write_bytes(watchdog_table(REFUSED_PORTS[failure]))
         command += TABLE_OPTION
-    if failure == "display" or usb:
+    if failure in ("display", TABLE_CASE) or usb:
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if disks is not None:
         command += disks.create(directory)
@@ -300,7 +319,7 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
                               # a loader that halts ends QEMU itself.
                               lambda serial: runs and failure is None and net.FAILURE.search(split(serial)[1]),
                               hook=disks.watch if disks else DisplayFaults if failure == "display"
-                              else UsbKey if usb else None)
+                              else StopText if failure == TABLE_CASE else UsbKey if usb else None)
     report.update(loader=split(result["serial"])[0], raw_qemu_exit=result["returncode"],
                   duration_s=result["duration_s"])
     passed, error = check(result["serial"])

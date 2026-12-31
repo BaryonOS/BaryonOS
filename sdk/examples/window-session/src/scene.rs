@@ -10,12 +10,17 @@ use nieuw_os_graphics::tokens::{
     dark::HORIZON_ORBIT_TINT,
 };
 use nieuw_os_graphics::{cursor, theme, Canvas, Font, Rect, Size, Weight};
+/// Removing kept text takes some 200 writes: about two seconds on a hard disk.
+const STOP_WAIT: u64 = 5 * MONOTONIC_HZ;
+/// So long no write may run before a stop that waited goes on.
+const STOP_REST: u64 = MONOTONIC_HZ / 5;
 /// Orbital ink with a white contrast halo, unchanged from the previous pointer.
 const POINTER_STYLE: cursor::Style = cursor::Style {
     ink: 0x172a3a,
     halo: 0xffffff,
 };
 use nieuw_os_input_core::Event;
+use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{Cursor, KeyAction, KeyboardEvent, PhysicalKey};
 
@@ -65,6 +70,8 @@ struct FramePress {
     point: (u32, u32),
 }
 
+/// At least the corner of every panel of the shell.
+const PANEL_RADIUS: u32 = 26;
 const FRAME_RADIUS: u32 = chrome::RADIUS;
 // Keep even the outermost app pixel inside the arc: 12² + 10² < 16².
 const FRAME_SIDE: u32 = 4;
@@ -297,6 +304,9 @@ impl LateKeys {
 
 pub struct Scene {
     pub shell: Shell,
+    /// The stop (its CONTROL byte) that waits for a write, the page and the time at which the
+    /// user asked, and when a write was last seen.
+    stop: Option<(u8, crate::shell::Page, u64, Option<u64>)>,
     last_activity: Option<u64>,
     /// The screen went on without activity; it stays on as long as after activity.
     lit: Option<u64>,
@@ -521,6 +531,7 @@ impl Scene {
         Ok(Self {
             sticky_page: shell.page(),
             shell,
+            stop: None,
             last_activity: None,
             lit: None,
             revoked_keys: 0,
@@ -2186,6 +2197,12 @@ impl Scene {
             return None;
         }
         self.theme_change(delivered.map(|old| (old.theme, old.language)), damage);
+        // Titles and Orbit beside the panel of Settings grow with the text.
+        if self.shell.shows_desktop()
+            && delivered.is_some_and(|old| old.text_percent != shown.text_percent)
+        {
+            damage.mark(Rect::new(0, 0, self.width, self.height));
+        }
         Some(shown)
     }
     pub fn cancel_shell_pointer(&mut self, damage: &mut Damage) {
@@ -2244,12 +2261,17 @@ impl Scene {
                 self.height,
                 self.scale,
             ));
+            // The card about an update, or the place where it was.
+            if self.shell.starts_with_update() {
+                let p = self.shell.panel(self.width, self.height, self.scale);
+                damage.mark(Rect::new(p.x, 0, self.width - p.x as u32, self.height));
+            }
         }
     }
     /// The clock is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
-        if self.shell.page() == crate::shell::Page::Desktop {
-            damage.mark(self.clock_bounds());
+        if !self.shell.blocks_apps() || self.shell.shows_desktop() {
+            damage.mark(self.orbit().status);
         }
         damage.mark(Rect::new(0, 0, self.width, 44 * self.scale));
         if self.shell.page() == crate::shell::Page::Lock {
@@ -2431,7 +2453,7 @@ impl Scene {
             Event::Key(key) if key.action != KeyAction::Release => {
                 key.key == PhysicalKey::Menu
                     || (key.key == PhysicalKey::F10 && !key.modifiers.shift())
-                    || (key.key == PhysicalKey::I && desktop_shortcut(key))
+                    || (matches!(key.key, PhysicalKey::I | PhysicalKey::S) && desktop_shortcut(key))
             }
             Event::Mouse { input, x, y } if input.buttons.left() && input.changed.left() => {
                 if self.on_app_board(x, y) {
@@ -2440,6 +2462,7 @@ impl Scene {
                 let orbit = self.orbit();
                 (self.header().contains(x as i32, y as i32) && x > self.width - 60 * self.scale)
                     || orbit.settings.contains(x as i32, y as i32)
+                    || orbit.quick.contains(x as i32, y as i32)
                     || orbit.power.contains(x as i32, y as i32)
                     || (self.shell.front().is_none() && orbit.keyboard.contains(x as i32, y as i32))
             }
@@ -2740,6 +2763,10 @@ impl Scene {
         }
         let now = self.cover_now();
         let before = core::mem::replace(&mut self.cover, now);
+        // From a page over the desktop to one that hides it, or back: also beside the panel.
+        if now[1] != before[1] {
+            damage.mark(Rect::new(0, 0, self.width, self.height));
+        }
         if now.iter().zip(before).any(|(now, before)| *now && !before) {
             self.end_app_input(false, damage, owners, queues, clipboard)?;
         }
@@ -2869,17 +2896,28 @@ impl Scene {
             return Ok(());
         }
         self.select(index)?;
-        if self.focused != previous {
-            for owner in owners {
-                owner.take_if(|slot| *slot == previous);
-            }
-            queues[previous]
-                .leave(nieuw_os_input_core::CancelReason::FocusLost)
-                .map_err(|_| Invalid)?;
-            clipboard.revoke(queues).map_err(|_| Invalid)?;
-        }
         damage.mark(Rect::new(0, 0, self.width, self.height));
-        Ok(())
+        self.left(previous, owners, queues, clipboard)
+    }
+
+    /// Outside the handling of input, the app that lost the focus must hear it here.
+    fn left(
+        &self,
+        previous: usize,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<(), Invalid> {
+        if self.focused == previous {
+            return Ok(());
+        }
+        for owner in owners {
+            owner.take_if(|slot| *slot == previous);
+        }
+        queues[previous]
+            .leave(nieuw_os_input_core::CancelReason::FocusLost)
+            .map_err(|_| Invalid)?;
+        clipboard.revoke(queues).map_err(|_| Invalid)
     }
 
     /// Hand over a message of the project service, or only look whether the open
@@ -2907,6 +2945,56 @@ impl Scene {
             damage.mark(Rect::new(0, 0, self.width, self.height));
         }
         Ok(())
+    }
+
+    /// The user asked for a stop; `stop_due` answers. A repeat does not wait longer.
+    pub fn ask_stop(&mut self, operation: u8, now: u64) {
+        let page = self.shell.page();
+        let stop = self.stop.get_or_insert((operation, page, now, None));
+        (stop.0, stop.1) = (operation, page);
+    }
+
+    /// The stop to send to init now. `storage` as in `storage_allows_stop`. Apps also write
+    /// by themselves, such as Files that removes kept text after a save. The user did not
+    /// see that write and need not ask again: the stop waits for it, up to `STOP_WAIT`. One
+    /// removal is several requests, and an app inside it answers no stop: hence `STOP_REST`.
+    pub fn stop_due(
+        &mut self,
+        storage: u64,
+        now: u64,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<Option<u8>, Invalid> {
+        let Some((operation, page, since, busy)) = &mut self.stop else {
+            return Ok(None);
+        };
+        // Whoever closed or opened a page meanwhile went on working.
+        if *page != self.shell.page() {
+            self.stop = None;
+            return Ok(None);
+        }
+        if !matches!(storage, 1 | 2) {
+            *busy = Some(now);
+        }
+        if busy.is_some_and(|at| now.saturating_sub(at) < STOP_REST)
+            && self.shell.page() != crate::shell::Page::Installer
+            && now.saturating_sub(*since) < STOP_WAIT
+        {
+            return Ok(None);
+        }
+        let operation = *operation;
+        self.stop = None;
+        let (previous, blocked) = (self.focused, self.shell.blocks_apps());
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        let ready = self.prepare_session_stop(storage)?;
+        if self.shell.blocks_apps() != blocked {
+            self.revoke_cover_input(damage, owners, queues, clipboard)?;
+        } else {
+            self.left(previous, owners, queues, clipboard)?;
+        }
+        Ok(ready.then_some(operation))
     }
 
     /// Files (slot zero) is the first STOP recipient. Its unsaved-work
@@ -3440,6 +3528,10 @@ impl Scene {
             .shell
             .installer()
             .is_some_and(|i| matches!(i.screen(), crate::install::Screen::Working(_)));
+        if self.shell.set_usb_off(crate::no_input::usb_off(word)) {
+            self.note_usb_off();
+            damage.mark(Rect::new(0, 0, self.width, self.height));
+        }
         if !self.no_input.follow(word, now, writing) {
             return None;
         }
@@ -3520,11 +3612,19 @@ impl Scene {
             pixels.fill(0);
             return Ok(());
         }
-        // Every non-desktop shell page covers the entire viewport opaquely.
+        // A shell page covers the entire viewport opaquely, or its panel does.
         // Keep the destination/backing validation above and the original
         // composite oracle below. Outside-viewport requests retain that oracle
         // because moved window shadows can extend beyond the visible screen.
+        let panel = self.shell.panel(self.width, self.height, self.scale);
+        let corner = PANEL_RADIUS * self.scale;
+        let covered = !self.shell.shows_desktop()
+            || rect.x >= panel.x
+                && rect.x + rect.width as i32 <= panel.x + panel.width as i32
+                && rect.y >= panel.y + corner as i32
+                && rect.y + rect.height as i32 <= panel.y + panel.height as i32 - corner as i32;
         if self.shell.blocks_apps()
+            && covered
             && rect.x >= 0
             && rect.y >= 0
             && i64::from(rect.x) + i64::from(rect.width) <= i64::from(self.width)

@@ -19,7 +19,12 @@ mod abar;
 mod disk;
 #[cfg(feature = "framebuffer")]
 mod graphics;
+#[cfg(feature = "hw-inventory")]
+mod inventory_screen;
 mod memory;
+mod pci_root;
+#[cfg(feature = "product-boot-test")]
+mod random;
 #[cfg(feature = "product-boot-test")]
 mod screen;
 mod serial;
@@ -144,6 +149,11 @@ impl Firmware {
         // SAFETY: The live system table names it, and `freeze` closes it.
         unsafe {
             screen::open(table.con_out);
+        }
+        #[cfg(feature = "hw-inventory")]
+        // SAFETY: The live system table names it, and `transfer` closes it.
+        unsafe {
+            inventory_screen::open(table.con_out);
         }
         // SAFETY: Live service, disable watchdog; zero data size permits null data.
         check(
@@ -557,6 +567,8 @@ impl Frozen {
             }
             #[cfg(feature = "product-boot-test")]
             screen::close();
+            #[cfg(feature = "hw-inventory")]
+            inventory_screen::close();
             // SAFETY: Original entry image handle and immediately captured key.
             // After first attempt the only allowed firmware calls are this and GetMemoryMap.
             let status = unsafe { (self.exit)(image, state.key) };
@@ -677,6 +689,15 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     unsafe {
         ((info_address + HANDOFF_OFFSET) as *mut AcpiHandoff).write(fw.acpi_handoff);
     }
+    {
+        use boot_protocol::pci_root::{PCI_ROOT_OFFSET, PCI_ROOT_SIZE};
+        let root = pci_root::collect(&fw).to_bytes();
+        // SAFETY: The zeroed, retained BootInfo page has room for this 24-byte extension at
+        // offset 688, after the last other one (checked there).
+        unsafe {
+            ((info_address + PCI_ROOT_OFFSET) as *mut [u8; PCI_ROOT_SIZE]).write(root);
+        }
+    }
     #[cfg(feature = "hw-inventory")]
     {
         use boot_protocol::firmware::{encode, FACTS_OFFSET, FACTS_SIZE};
@@ -685,6 +706,14 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         // extension at offset 256, after the ACPI extension (192..256).
         unsafe {
             ((info_address + FACTS_OFFSET) as *mut [u8; FACTS_SIZE]).write(facts);
+        }
+        if let Some(picture) = inventory_screen::picture(&fw) {
+            use boot_protocol::picture::{PICTURE_OFFSET, PICTURE_SIZE};
+            // SAFETY: As above, for the extension after it (the protocol checks its bounds).
+            unsafe {
+                ((info_address + PICTURE_OFFSET) as *mut [u8; PICTURE_SIZE])
+                    .write(picture.encode());
+            }
         }
     }
 
@@ -710,7 +739,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
             use boot_protocol::boot_disk::VOLUME_ID_OFFSET;
             let mut id = [0; 16];
             // A failed firmware call may have filled only part of the buffer.
-            if tpm_probe::random(&fw, &mut id).is_ok() {
+            if random::identifier(&fw, &mut id).is_ok() {
                 // SAFETY: The protocol bounds these 16 bytes in our retained page,
                 // after the medium record. The kernel has not received it yet.
                 unsafe {
@@ -771,7 +800,19 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
             exit: fw.services().exit_boot_services,
         };
         match reader.read_map(map_address, capacity) {
-            Ok(_) => {
+            #[cfg_attr(not(feature = "hw-inventory"), allow(unused_variables))]
+            Ok(state) => {
+                #[cfg(feature = "hw-inventory")]
+                // SAFETY: The firmware just wrote these bytes of our map buffer. The record
+                // lies in our BootInfo page. Nothing else refers to either of them.
+                unsafe {
+                    use boot_protocol::{picture::PICTURE_OFFSET, MemoryMap};
+                    let bytes = core::slice::from_raw_parts(map_address as *const u8, state.length);
+                    inventory_screen::check(
+                        &mut *((info_address + PICTURE_OFFSET) as *mut _),
+                        MemoryMap::new(bytes, state.stride as u32, state.version).ok(),
+                    );
+                }
                 prepared = true;
                 break;
             }

@@ -90,6 +90,8 @@ pub enum Cannot {
     SectorSize,
     /// The drive list contains only the installation drive and matching copies.
     MatchingMedia,
+    /// The TPM cannot make the key that Baryon OS needs (issue 2351).
+    ChipOld,
 }
 impl Cannot {
     /// From the loader registration reason or a kernel refusal.
@@ -101,6 +103,7 @@ impl Cannot {
             5 => Self::Records,
             6 | 7 => Self::Medium,
             9 | 10 => Self::Chip,
+            11 => Self::ChipOld,
             SECTOR_SIZE => Self::SectorSize,
             _ => Self::Unknown,
         }
@@ -114,6 +117,7 @@ impl Cannot {
             Self::Chip => "C4",
             Self::Firmware => "C5",
             Self::Medium => "C6",
+            Self::ChipOld => "C7",
             Self::NoDrive => "D1",
             Self::SectorSize => "D2",
             Self::MatchingMedia => "D3",

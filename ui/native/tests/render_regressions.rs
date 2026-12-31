@@ -30,6 +30,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         status: Status::Ready,
         objects,
         workspace: &WORKSPACE,
+        kept: None,
         list_loaded: true,
         list_scroll: 0,
         contents: None,
@@ -825,6 +826,7 @@ fn failures() -> impl Iterator<Item = Status> {
         StorageError::Service(V::Io),
         StorageError::Service(V::Access),
         StorageError::Service(V::Foreign),
+        StorageError::Service(V::Newer),
         StorageError::Service(V::NoDevice),
         StorageError::Service(V::Corrupt),
         StorageError::Service(V::RemountRefused),
@@ -1054,6 +1056,7 @@ fn every_status() -> impl Iterator<Item = Status> {
         Status::RestoreRefreshFailed { revision: 2 },
         Status::NeedsSave,
         Status::PreviewUnavailable,
+        Status::NoVersions,
         Status::SearchNamesOnly,
         Status::DamagedNotSearched,
         Status::Asking,
@@ -1191,6 +1194,7 @@ fn sr07_compact_copy_stays_distinct_and_fits_one_line() {
         compact(StorageError::Service(V::Io)),
         compact(StorageError::Service(V::Access)),
         compact(StorageError::Service(V::Foreign)),
+        compact(StorageError::Service(V::Newer)),
         compact(StorageError::Service(V::NoDevice)),
         compact(StorageError::Service(V::Corrupt)),
         compact(StorageError::Service(V::RemountRefused)),
@@ -1206,6 +1210,16 @@ fn sr07_compact_copy_stays_distinct_and_fits_one_line() {
             assert_eq!(wrapped_lines(label, 272, scale), 1, "{status:?}: {label:?}");
         }
     }
+}
+
+/// #1766: a disk that a newer version wrote is not called damaged, nor a general failure.
+#[test]
+fn a_disk_of_a_newer_version_is_named() {
+    let status = Status::Failed(UiError::Storage(StorageError::Service(
+        volume_core::Status::Newer,
+    )));
+    assert_eq!(status_label(status), UI.fs_volume_newer());
+    assert_eq!(compact_status_label(status), UI.fs_volume_newer_compact());
 }
 
 /// The save-progress bar is drawn inside the viewport and clear of the status

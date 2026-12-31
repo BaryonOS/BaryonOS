@@ -333,6 +333,11 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_volume_newer": {
+   "text": "Į šį diską rašė naujesnė „Baryon OS“ versija. Nieko nepakeista.",
+   "source": "c1dc77c8",
+   "status": "ai-verified"
+  },
   "fs_no_disk": {
    "text": "Diskas nerastas. Programa Failai negali atverti ar įrašyti dokumentų.",
    "source": "0ad1d53b",
@@ -390,7 +395,7 @@
   },
   "fs_assignment_failed_compact": {
    "text": "Neperkelta; atverkite, tvarkykite",
-   "source": "ae31ff41",
+   "source": "dd391972",
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
@@ -402,6 +407,11 @@
    "text": "Versija nebesaugoma.",
    "source": "d4a64218",
    "status": "ai-verified"
+  },
+  "fs_no_versions": {
+   "text": "Ankstesnių versijų dar nėra.",
+   "source": "864fd57c",
+   "status": "machine-translated"
   },
   "fs_preview_unavailable_compact": {
    "text": "Nėra peržiūros. Nieko negrąžinta.",
@@ -516,6 +526,11 @@
   "fs_foreign_device_compact": {
    "text": "Diskas netuščias. Nepakeista.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer_compact": {
+   "text": "Naujesnė versija. Nieko nepakeista.",
+   "source": "cc3ea89f",
    "status": "ai-verified"
   },
   "fs_no_disk_compact": {
@@ -655,7 +670,7 @@
   },
   "editor_organize": {
    "text": "Tvarkyti",
-   "source": "29cc2fca",
+   "source": "21d9ac63",
    "status": "ai-verified"
   },
   "editor_history": {
@@ -766,6 +781,31 @@
   "editor_save_or_return": {
    "text": "Įrašykite pakeitimus arba grįžkite.",
    "source": "69bd26bc",
+   "status": "ai-verified"
+  },
+  "kept_title": {
+   "text": "Rasta neįrašyto teksto",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "Programa sustojo prieš įrašymą. Atmetimo anuliuoti negalima.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "Įrašytas failas vėliau pakeistas. Atmetimo anuliuoti negalima.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Šis tekstas neturi įrašyto failo. Atmetimo anuliuoti negalima.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Atmesti tekstą",
+   "source": "fc549041",
    "status": "ai-verified"
   },
   "fs_unreadable_name": {
@@ -1255,7 +1295,7 @@
   },
   "organize": {
    "text": "Tvarkyti failus",
-   "source": "c5a5761c",
+   "source": "38ed491c",
    "status": "ai-verified"
   },
   "browse": {
@@ -1360,7 +1400,7 @@
   },
   "minimized": {
    "text": "Sumažinta",
-   "source": "9960a4ce",
+   "source": "1189aabb",
    "status": "ai-verified"
   },
   "not_installed": {
@@ -1420,7 +1460,7 @@
   },
   "minimize_window": {
    "text": "Sumažinti",
-   "source": "d72e311c",
+   "source": "20f082e9",
    "status": "ai-verified"
   },
   "arrange_windows": {
@@ -1556,6 +1596,16 @@
   "long_months": {
    "text": "sausio vasario kovo balandžio gegužės birželio liepos rugpjūčio rugsėjo spalio lapkričio gruodžio",
    "source": "61f6e4e0",
+   "status": "ai-verified"
+  },
+  "date_short": {
+   "text": "{month} {day}, {weekday}",
+   "source": "fc9b1192",
+   "status": "ai-verified"
+  },
+  "date_long": {
+   "text": "{month} {day} d., {weekday}",
+   "source": "d271aa14",
    "status": "ai-verified"
   },
   "select_user": {
@@ -1713,6 +1763,36 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Paleista po naujinimo",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "Po naujinimo",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "„Baryon OS“ atnaujinta.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "Prisijungus naujinimas išlieka.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
+  "system_damaged": {
+   "text": "„Baryon OS“ sugadinta",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "Tai atkūrimo kopija. Čia prisijungti negalite. Šis paleidimas jūsų failų nepakeitė. Norėdami bandyti dar kartą, paleiskite kompiuterį iš naujo. Ši versija dar negali pati savęs pataisyti.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Atsijungta",
    "source": "80c6e7ca",
@@ -1753,6 +1833,11 @@
    "source": "99127ce0",
    "status": "ai-verified"
   },
+  "sign_in_newer": {
+   "text": "Prisijungimo duomenis įrašė naujesnė „Baryon OS“ versija. Nieko nepakeista.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
   "setup_after_restart": {
    "text": "Išbandomas naujinimas. Paleiskite iš naujo, tada susikurkite profilį.",
    "source": "44f6442c",
@@ -1761,6 +1846,11 @@
   "drive_silent": {
    "text": "Diskas neatsako.",
    "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "Nėra saugių atsitiktinių skaičių. Bandykite dar kartą arba paleiskite iš naujo.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -2293,6 +2383,106 @@
    "source": "5b762ad5",
    "status": "ai-verified"
   },
+  "no_input": {
+   "text": "Neveikia jokia klaviatūra ar pelė",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "„Baryon OS“ nerado klaviatūros ar pelės, kurią galėtų naudoti.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Prijunkite klaviatūrą arba pelę tiesiai prie šio kompiuterio. Tada šis ekranas užsidarys pats.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "Norėdami išjungti kompiuterį, laikykite nuspaudę maitinimo mygtuką, kol ekranas užtems.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "USB išjungta. „Baryon OS“ įjungia USB tik tada, kai kompiuteris gali neleisti USB įrenginių prie savo atminties.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Dabar nieko pakeisti negalite. Vėlesnė „Baryon OS“ versija galbūt palaikys šį kompiuterį.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB išjungta. Priežastis Nuostatose.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "USB išjungta. Priežastis nežinoma.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Šis kompiuteris tokios apsaugos nesiūlo. Ji gali būti išjungta arba jos gali nebūti.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Atverkite kompiuterio nustatymus (programinę aparatinę įrangą) ir įjunkite VT-d („Intel“) arba IOMMU (AMD). Jei nerandate, klauskite kompiuterio gamintojo.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "„Baryon OS“ dar nepažįsta šio kompiuterio apsaugos.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "Šiame kompiuteryje USB galbūt dalijasi šia apsauga su ekranu. „Baryon OS“ dar negali jų atskirti.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "Šio kompiuterio programinė aparatinė įranga dalį atminties laiko kitam įrenginiui arba sau. „Baryon OS“ negali jos saugiai atskirti.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "Šio kompiuterio apsauga daro ne viską, ko reikia „Baryon OS“.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Ši apsauga jau naudojama ir „Baryon OS“ jos neperima.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "USB išjungta, nes programinė aparatinė įranga neperdavė USB jungčių.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "USB išjungta. Šio kompiuterio USB jungtys prijungtos taip, kaip „Baryon OS“ dar nepalaiko.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "„Baryon OS“ nerado palaikomos rūšies USB jungčių.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "Ta pati apsauga sustabdytų diską, iš kurio veikia „Baryon OS“.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "USB išjungta. USB jungtys naudoja atminties adresus, kurių „Baryon OS“ negali saugiai pasiekti.",
+   "source": "c1b2e9cd",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Pranešimai · Alt+N",
    "source": "048f0339",
@@ -2758,6 +2948,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "none_saved": {
+   "text": "Dar nėra išsaugotų pasirinkčių.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
+  },
   "no_access": {
    "text": "Prieigos informacija nepasiekiama.",
    "source": "70028601",
@@ -2816,6 +3011,26 @@
   "guest_warning": {
    "text": "VM peržiūra · Ekrano valdikliai neapsaugo paskyros",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept": {
+   "text": "Išjungus niekas neišliks",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Išliks iki išjungimo.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Iki išjungimo",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Niekas neišliks",
+   "source": "8204768d",
    "status": "ai-verified"
   },
   "sign_in_warning": {

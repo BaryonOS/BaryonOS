@@ -7,7 +7,8 @@ use std::{
     process::{Command, Output},
 };
 use update_core::{
-    Header, HEADER_COPY_SECTOR, MANIFEST_LEN, SECTOR, SLOT_A_IMAGE, SLOT_A_MANIFEST, STORE_SECTORS,
+    Header, HEADER_COPY_SECTOR, HEADER_SECTORS, MANIFEST_LEN, SECTOR, SLOT_A_IMAGE,
+    SLOT_A_MANIFEST, STORE_SECTORS,
 };
 
 fn tool(args: &[&str]) -> Output {
@@ -275,7 +276,7 @@ fn keygen_sign_verify_pack_round_trip() {
     let bytes = fs::read(&store).unwrap();
     assert_eq!(bytes.len(), STORE_SECTORS as usize * SECTOR);
     assert_eq!(
-        bytes[..SECTOR],
+        bytes[..HEADER_SECTORS as usize * SECTOR],
         bytes[HEADER_COPY_SECTOR as usize * SECTOR..]
     );
     let header = Header::decode(bytes[..SECTOR].try_into().unwrap()).unwrap();
@@ -580,7 +581,7 @@ fn enroll_writes_a_record_the_signer_table_accepts() {
     let out = scratch("enroll").join("ENROLL");
     let out = out.to_str().unwrap();
     let keys = concat!(env!("CARGO_MANIFEST_DIR"), "/../update-keys");
-    let name = format!("000b{}", "5a".repeat(32));
+    let name = format!("000c{}", "5a".repeat(48));
     let run = |name: &str, serial: &str| {
         let numbers = ["--serial", serial, "--min-floor", "2", "--out", out];
         let who = ["enroll", "--keys", keys, "--label", "TEST"];
@@ -588,7 +589,7 @@ fn enroll_writes_a_record_the_signer_table_accepts() {
     };
     for (name, serial) in [
         (&name[2..], "1"),                    // too short
-        (&name.replace("000b", "000c"), "1"), // not SHA-256
+        (&name.replace("000c", "000b"), "1"), // not SHA-384
         (&name.replace("5a", "+a"), "1"),
         (&name, "0"),
         (&name, "4294967296"),
@@ -600,5 +601,5 @@ fn enroll_writes_a_record_the_signer_table_accepts() {
     let policy = TrustPolicy::new(&test_policy::SIGNERS).unwrap();
     let record = policy.verify_enrollment(&fs::read(out).unwrap()).unwrap();
     assert_eq!((record.serial, record.min_floor), (1, 2));
-    assert_eq!(record.ek_name[..3], [0x00, 0x0b, 0x5a]);
+    assert_eq!(record.ek_name[..3], [0x00, 0x0c, 0x5a]);
 }

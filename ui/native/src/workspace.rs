@@ -57,6 +57,8 @@ pub struct Workspace {
     /// The file changed after the comparison: Restore waits until the person
     /// chooses a version. Not derived from the notice, which others replace.
     pub(crate) choose_again: bool,
+    /// No text of an earlier run is left to ask about.
+    pub(crate) all_asked: bool,
     /// "Recent verwijderd" rows in the order `DocumentSession::deleted` returned.
     pub(crate) deleted: [Deleted; PER_DOMAIN],
     pub(crate) deleted_labels: [Label; PER_DOMAIN],
@@ -110,6 +112,7 @@ impl Workspace {
             stored_revision: None,
             draft_name: None,
             choose_again: false,
+            all_asked: false,
             deleted: [Deleted::EMPTY; PER_DOMAIN],
             deleted_labels: [Label::new(); PER_DOMAIN],
             deleted_count: 0,
@@ -350,9 +353,11 @@ pub(crate) fn side_names(deciding: bool) -> [&'static str; 2] {
         [UI.compare_current(), UI.compare_proposed()]
     }
 }
-pub(crate) fn no_preview(deciding: bool) -> &'static str {
-    if deciding {
+pub(crate) fn no_preview(view: &crate::controller::View<'_>) -> &'static str {
+    if view.screen == crate::controller::Screen::Conflict {
         UI.conflict_gone()
+    } else if view.status == crate::controller::Status::NoVersions {
+        UI.fs_no_versions()
     } else {
         UI.editor_no_preview()
     }

@@ -92,6 +92,8 @@ pub struct Upload {
     top: (u32, u64),
     /// `Store::epoch` when it began, or `BROKEN` after an append that failed.
     epoch: u64,
+    /// `Dropped::kept`: the commit confirms the content before it reads that map again.
+    kept: bool,
 }
 
 const BROKEN: u64 = u64::MAX;
@@ -118,6 +120,7 @@ impl Upload {
         filled: [0; 2],
         top: (0, 0),
         epoch: BROKEN,
+        kept: false,
     };
 
     fn take(&mut self) -> Result<u32, Status> {
@@ -152,6 +155,8 @@ pub const EDITS: usize = crate::TRANSACT_MAX;
 struct Dropped {
     versions: [Version; EDITS * HISTORY],
     count: usize,
+    /// A version stays in use because its map cannot be read; that read can reset the disk.
+    kept: bool,
 }
 
 impl Dropped {
@@ -313,6 +318,19 @@ impl Store {
         sectors: u64,
         read_only: bool,
     ) -> Result<(), Status> {
+        match self.open_once(disk, sectors, read_only) {
+            // The disk was reset while this read, so what it said may be gone.
+            Err(Status::Stale) => self.open_once(disk, sectors, read_only),
+            opened => opened,
+        }
+    }
+
+    fn open_once(
+        &mut self,
+        disk: &mut impl Disk,
+        sectors: u64,
+        read_only: bool,
+    ) -> Result<(), Status> {
         self.reset(Layout::of(sectors).ok_or(Status::Range)?);
         match recover_or_unclaimed_buffered(
             disk,
@@ -367,6 +385,15 @@ impl Store {
         page::load(disk, &self.layout, root, generation, number, page, spare)
     }
 
+    /// Whether the table copy that could not be read when this volume was opened reads now.
+    /// It may be the newest, so the volume must then be opened again.
+    pub(crate) fn unread_root_is_back(&self, disk: &mut impl Disk) -> bool {
+        let slot = 1 - Table::slot(self.table.generation);
+        self.table.root.unread
+            && (0..copy_sectors(VERSION_V7))
+                .all(|index| disk.read(address_v7(slot, index), &mut [0; SECTOR]).is_ok())
+    }
+
     /// Changes when content that was not saved yet may be gone from the disk.
     pub fn epoch(&self) -> u64 {
         self.epoch
@@ -380,6 +407,15 @@ impl Store {
         disk.flush().inspect_err(|_| self.epoch = next_epoch())
     }
 
+    /// `flush` for a change. A reset before it can have taken what was written: that is an error
+    /// of the disk, and `Stale` would tell the person that somebody else saved.
+    fn confirm(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
+        self.flush(disk).map_err(|status| match status {
+            Status::Stale => Status::Io,
+            status => status,
+        })
+    }
+
     /// Load a page on the way to a write. A page that came from its other place is the last
     /// good copy, and the write would go over it: the volume becomes read-only instead.
     fn current(&mut self, disk: &mut impl Disk, number: u32) -> Result<(), Status> {
@@ -388,7 +424,7 @@ impl Store {
             Ok(Found::CurrentUnclean) => {
                 let health = core::mem::replace(&mut self.health, Health::Unclean);
                 self.make_invalid(disk, number)?;
-                self.flush(disk)?;
+                self.confirm(disk)?;
                 self.health = health;
                 Ok(())
             }
@@ -403,7 +439,24 @@ impl Store {
     /// Overwrite the place of a page that is not in use.
     fn make_invalid(&self, disk: &mut impl Disk, number: u32) -> Result<(), Status> {
         let other = !self.table.root.second(number);
-        disk.write(self.layout.sector(number, other), &[0; SECTOR])
+        // All of it, because writing also makes a sector good that the drive cannot read.
+        write_block(disk, self.layout.sector(number, other), &[0; CHUNK])
+    }
+
+    /// Before anything of a change is written: make a leftover invalid, for certain. The reads
+    /// before it can have reset the disk. That took nothing that is needed, but ends the uploads.
+    fn clean(&mut self, disk: &mut impl Disk, number: u32) -> Result<(), Status> {
+        self.read_anew(disk)?;
+        self.make_invalid(disk, number)?;
+        self.confirm(disk)
+    }
+
+    /// A flush after which only reads follow that decide everything again.
+    pub(crate) fn read_anew(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
+        match self.flush(disk) {
+            Err(Status::Stale) => Ok(()),
+            result => result,
+        }
     }
 
     /// Whether something other than a page that does not fit asks for a repair.
@@ -428,7 +481,7 @@ impl Store {
                 Ok(Found::CurrentUnclean) => {
                     unclean = true;
                     if clean {
-                        self.make_invalid(disk, number)?;
+                        self.clean(disk, number)?;
                     }
                 }
                 Ok(Found::Recovered | Found::Unread) | Err(Status::Corrupt | Status::Io) => {
@@ -507,9 +560,6 @@ impl Store {
                     .min(BLOCKS_PER_PAGE);
                 allocated += page::allocated(&self.scratch[0], valid).ok_or(Status::Corrupt)?;
             }
-        }
-        if unclean && clean {
-            self.flush(disk)?;
         }
         self.allocated = allocated;
         self.health = if damaged || repair {
@@ -788,7 +838,10 @@ impl Store {
         let mut after = record;
         self.drop_version(disk, &mut dropped, after.push_history())?;
         self.plan(disk, 1, &upload.blocks, &dropped)?;
-        upload.epoch = self.epoch;
+        if dropped.kept {
+            self.read_anew(disk)?;
+        }
+        (upload.epoch, upload.kept) = (self.epoch, dropped.kept);
         Ok(())
     }
 
@@ -853,7 +906,11 @@ impl Store {
         if page < self.table.root.records {
             self.current(disk, page)?;
         }
-        Ok(self.record(disk, document)?.0)
+        // This reads the page again, and that read can fail: an older record is no conflict.
+        match self.read_record(disk, document)? {
+            (record, false) => Ok(record),
+            _ => Err(self.record_error(Status::Io)),
+        }
     }
 
     /// Add a version whose blocks become free.
@@ -870,6 +927,7 @@ impl Store {
         // shortcut: the blocks of an old version that is damaged or cannot be read stay in
         // use, until a repair counts them again. Refusing would stop every later save.
         if fits().is_err() && fits().is_err() {
+            dropped.kept = true;
             return Ok(());
         }
         *dropped
@@ -967,6 +1025,9 @@ impl Store {
             return Err(Status::Range);
         }
         self.ready(disk)?;
+        if upload.kept {
+            self.confirm(disk)?;
+        }
         let mut record = self.record_to_change(disk, upload.document)?;
         if record.revision != upload.expected {
             return Err(Status::Stale);
@@ -980,7 +1041,7 @@ impl Store {
         self.drop_version(disk, &mut dropped, record.push_history())?;
         self.plan(disk, 1, &upload.blocks, &dropped)?;
         // Also after a flush that failed just now.
-        if upload.epoch != self.epoch {
+        if upload.epoch != self.epoch || dropped.kept && !upload.kept {
             return Err(Status::Io);
         }
         if record.state == State::Lost {
@@ -1137,19 +1198,24 @@ impl Store {
         dropped: &Dropped,
         request_id: u64,
     ) -> Result<(), Status> {
+        if dropped.kept {
+            self.read_anew(disk)?;
+        }
         let mut change = Change::new(&self.table.root);
         let allocated = self
             .write_records(disk, &mut change, records)
             .and_then(|()| self.write_free(disk, &mut change, new, dropped))
-            .inspect_err(|_| {
-                // Pages above the root may be on the disk now.
-                if self.health == Health::Good {
-                    self.health = Health::Unclean;
-                }
-            })?;
+            .inspect_err(|_| self.not_published())?;
         self.publish(disk, &change, request_id)?;
         self.allocated = allocated;
         Ok(())
+    }
+
+    /// Pages above the root may be on the disk now. A repair that broke off stays needed.
+    fn not_published(&mut self) {
+        if self.health == Health::Good {
+            self.health = Health::Unclean;
+        }
     }
 
     /// Make a `Damaged` volume writable again. Afterwards every page is good, every version
@@ -1182,7 +1248,8 @@ impl Store {
         }
         // The free map will not know the blocks of a running upload.
         self.epoch = next_epoch();
-        self.flush(disk)?;
+        // Everything is read again below, so a reset before this costs nothing.
+        self.read_anew(disk)?;
         if self.scan(disk, true)? || self.table.root.repairing || self.recount {
             self.repair_records(disk, give_up)?;
             self.count_blocks(disk, claims, give_up)?;
@@ -1224,6 +1291,15 @@ impl Store {
     /// Write every record page that did not fit again, from its other place, or with
     /// `Lost` records when that is damaged as well.
     fn repair_records(&mut self, disk: &mut impl Disk, give_up: bool) -> Result<(), Status> {
+        // `scan` skips a page of which a read failed. A broken-off attempt that is still in its
+        // other place would count as the newest page after the first root below.
+        for page in 0..self.table.root.records {
+            match self.load(disk, page) {
+                Ok(Found::CurrentUnclean) => self.clean(disk, page)?,
+                Ok(Found::Unread) | Err(Status::Io) if !give_up => return Err(Status::Io),
+                _ => {}
+            }
+        }
         let clock = self.table.clocks[0];
         let lost = Record {
             revision: clock,
@@ -1585,7 +1661,7 @@ impl Store {
             for place in [false, true] {
                 disk.write(self.layout.sector(number, place), &[0; SECTOR])?;
             }
-            self.flush(disk)?;
+            self.confirm(disk)?;
             let end = match kind {
                 Kind::Records => (&mut change.records, number + 1),
                 Kind::Free => (&mut change.free, number + 1 - self.layout.record_pages()),
@@ -1620,8 +1696,8 @@ impl Store {
         change: Option<&Change>,
         request_id: u64,
     ) -> Result<(), Status> {
-        if let Err(status) = self.flush(disk) {
-            self.health = Health::Unclean;
+        if let Err(status) = self.confirm(disk) {
+            self.not_published();
             return Err(status);
         }
         let mut clocks = self.table.clocks;
@@ -1646,7 +1722,7 @@ impl Store {
                 Ok(())
             }
             Err(Some(status)) => {
-                self.health = Health::Unclean;
+                self.not_published();
                 Err(status)
             }
             Err(None) => {

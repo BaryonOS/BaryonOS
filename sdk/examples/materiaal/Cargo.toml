@@ -13,6 +13,9 @@ native = []
 verify-native-elf = []
 # Probe build only: a second writer changes the open file (`--case conflict`).
 test-save-conflict = []
+# Test builds only: refused surface and input requests, when the kernel asks for them.
+window-probe = []
+try-session = ["nieuw-os-materiaal/try-session"]
 
 [dependencies]
 byuf-client = { path = "../../byuf-client" }

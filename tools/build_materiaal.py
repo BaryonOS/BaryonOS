@@ -31,7 +31,7 @@ def sdk_packages(packages: list, environment: dict):
         if manifest not in known:
             manifest.relative_to(ROOT)
             private_path(manifest, regular=True)
-            command = ["cargo", "+1.100.0", "metadata", "--locked", "--offline", "--no-deps",
+            command = ["cargo", "+1.101.0", "metadata", "--locked", "--offline", "--no-deps",
                        "--format-version", "1", "--manifest-path", str(manifest)]
             workspace = json.loads(subprocess.check_output(command, cwd=ROOT, env=environment))
             known.update((Path(p["manifest_path"]), p) for p in workspace["packages"])
@@ -45,7 +45,7 @@ def sdk_packages(packages: list, environment: dict):
 
 def sources(example: Path, environment: dict, features: str) -> set[Path]:
     """Only copy the locked local packages, plus the shared source included by path."""
-    command = ["cargo", "+1.100.0", "metadata", "--locked", "--offline", "--format-version", "1",
+    command = ["cargo", "+1.101.0", "metadata", "--locked", "--offline", "--format-version", "1",
                "--manifest-path", str(example / "Cargo.toml"), "--features", features,
                "--filter-platform", "x86_64-unknown-none"]
     if example.name in SDK_MEMBERS:
@@ -186,7 +186,8 @@ def native_workspace(example: Path, environment: dict, features: str):
 
 def build_users(*, probe=False, window_session=False, fault_injection=False, session_preview=False,
                 image_viewer=False, auth=False, assist=False, project_keys=False,
-                document_close=False, auth_tpm_test=False, installer=False, installer_test=False, sign_in=False):
+                document_close=False, auth_tpm_test=False, installer=False, installer_test=False, sign_in=False,
+                try_session=False):
     if auth and (not window_session or probe or fault_injection or session_preview):
         raise ValueError("AUTH requires its separate window-session build profile")
     if assist and (not window_session or auth or probe or fault_injection or session_preview
@@ -267,6 +268,7 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
             if package == "window-session" and auth: command.append("--auth-principal")
             if package == "window-session" and auth_tpm_test: command.append("--auth-tpm-test")
             if package == "window-session" and sign_in: command.append("--sign-in")
+            if package in ("window-session", "materiaal", "table-editor") and try_session: command.append("--try-session")
             if package == "window-session" and assist: command.append("--assist-broker")
             if package == "window-session" and installer_test: command.append("--installer-test")
             if package == "window-session" and project_keys: command.append("--project-keys")
@@ -275,6 +277,8 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
             if package=="window-session" and fault_injection: command.append("--fault-injection")
             if package == "window-session" and session_preview: command.append("--session-preview")
             if save_conflict and package == "materiaal": command.append("--test-save-conflict")
+            # The kernel of these profiles asks for the probe; the product has none.
+            if fault_injection and package == "materiaal": command.append("--window-probe")
             env = {"CARGO_TARGET_DIR": str(target)}
             if parallel:
                 env["CARGO_BUILD_JOBS"] = "2"

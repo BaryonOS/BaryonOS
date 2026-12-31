@@ -12,7 +12,7 @@ use super::*;
 /// AUTH words (`auth.rs`). The place words are number, process and send handle.
 const ENTROPY: u64 = 48;
 /// The start as the loader handed it over: 1 is ordinary, 2 is the trial of an update,
-/// also after its confirmation. AUTH only uses it to refuse first use before it shows a
+/// also after its confirmation, and 4 the recovery environment. AUTH only uses it to refuse first use before it shows a
 /// recovery key; the TPM decides.
 const BRANCH: u64 = 56;
 const FROM_SCREEN: u64 = 64;
@@ -38,12 +38,40 @@ const STORE_SEND: u64 = 96;
 const STORE_AUTH: u64 = 104;
 const STORE_LINK: u64 = 112;
 
-/// AUTH says that it read the accounts and that the TPM answers it. A new AUTH starts at 0.
+/// AUTH says that it read the accounts and that the TPM answers it: 1 with an account, 2
+/// without one. A new AUTH starts at 0.
 const AUTH_WORKS: u64 = 984;
-/// Whether an update that is on trial can sign people in. The accounts are read again at each
-/// sign-in, and nothing starts the settings service again.
-pub(super) fn works(s: &State) -> bool {
-    alive(s, AUTH_SLOT) && alive(s, settings::SLOT) && word(s, AUTH_SLOT, AUTH_WORKS) == 1
+/// The page of the screen, and whether everything of it is drawn.
+const PAGE: u64 = 520;
+const DRAWN: u64 = 528;
+/// `shell::Page::Desktop`.
+const DESKTOP: u64 = 4;
+// The kernel writes the start records of the apps, 64 bytes each from 160, below them.
+const _: () = assert!(160 + 64 * super::APP_COUNT as u64 <= PAGE);
+/// For an update on trial. First: people can sign in. The accounts are read again at each
+/// sign-in, nothing starts the settings service again, and this screen drew a whole page.
+/// Second: somebody signed in and the desktop was drawn. A computer without an account
+/// cannot make one in this start, so there the first alone counts; not when the volume
+/// says that damage may hide the last change, because that can be the account.
+pub(super) fn trial(s: &State) -> [bool; 2] {
+    let link = linked();
+    let screen = s.processes[COMP].pid;
+    let drawn = alive(s, COMP) && word(s, COMP, DRAWN) == 1;
+    #[cfg(feature = "test-window-session-sign-in")]
+    let drawn = drawn && !link.blank;
+    if drawn {
+        link.drew = screen;
+    }
+    // A later page or a notice does not undo what the person saw.
+    link.arrived = signed_in(s) && (link.arrived || drawn && word(s, COMP, PAGE) == DESKTOP);
+    // An ended process has no words to read.
+    let read = |slot, at| if alive(s, slot) { word(s, slot, at) } else { 0 };
+    let auth = read(AUTH_SLOT, AUTH_WORKS);
+    let works =
+        alive(s, settings::SLOT) && alive(s, COMP) && matches!(auth, 1 | 2) && link.drew == screen;
+    // For the whole start: a later volume process can find that a save hid the damage.
+    link.damaged |= read(VOLUME, 224) >> 41 & 1 != 0;
+    [works, link.arrived || auth == 2 && !link.damaged]
 }
 
 struct Link {
@@ -67,6 +95,15 @@ struct Link {
     active: bool,
     /// Init asked for a LOCK that is not complete.
     lock_waits: bool,
+    /// The process that drew a whole page.
+    drew: u64,
+    /// The desktop was drawn in this session.
+    arrived: bool,
+    /// The volume said in this start that damage may hide the last change.
+    damaged: bool,
+    #[cfg(feature = "test-window-session-sign-in")]
+    /// The runner asked for a screen that never reports a page.
+    blank: bool,
     #[cfg(feature = "test-window-session-sign-in")]
     /// The calls that asked to open a session.
     openings: u64,
@@ -94,6 +131,11 @@ static mut LINK: Link = Link {
     opened: 0,
     active: false,
     lock_waits: false,
+    drew: 0,
+    arrived: false,
+    damaged: false,
+    #[cfg(feature = "test-window-session-sign-in")]
+    blank: false,
     #[cfg(feature = "test-window-session-sign-in")]
     openings: 0,
     #[cfg(feature = "test-window-session-sign-in")]
@@ -149,7 +191,8 @@ pub(in crate::m2::m3) fn epoch(s: &State) {
 /// service while a request `op` of AUTH to the store has no answer; `op` has 256 more for the
 /// last part of a write. 5 ends the screen. The others stop the whole machine at once, for a
 /// power cut at that place: 6 as 3, 7 when `op` is the last operation that the TPM did for
-/// AUTH, 8 as 6 when the answer of the store is there and AUTH has not read it.
+/// AUTH, 8 as 6 when the answer of the store is there and AUTH has not read it. 9: from now
+/// on the kernel does not see that the screen drew a page.
 #[cfg(feature = "test-window-session-sign-in")]
 #[repr(C)]
 struct Order {
@@ -183,7 +226,7 @@ fn obey(s: &mut State) {
     .map(|at| word(s, AUTH_SLOT, at));
     let (op, busy) = (number >> 8, asked != answered);
     if mark[0] != b'T'
-        || !matches!(number & 255, 1..=8)
+        || !matches!(number & 255, 1..=9)
         || !alive(s, AUTH_SLOT)
         || op != 0 && !(busy && op == last)
         || number & 255 == 8
@@ -201,6 +244,11 @@ fn obey(s: &mut State) {
         s.auth.lock();
         epoch(s);
         return serial::write(b"WINDOW:SIGN_IN:EPOCH_RAISED\n");
+    }
+    if number & 255 == 9 {
+        linked().drew = 0;
+        linked().blank = true;
+        return serial::write(b"WINDOW:SIGN_IN:NO_PAGE\n");
     }
     if number & 255 >= 6 {
         serial::write(b"WINDOW:SIGN_IN:CUT\n");
@@ -314,7 +362,8 @@ pub(in crate::m2::m3) fn current(s: &State, epoch: u64) -> bool {
 /// [`current`] for the call that opens a session, with a line for the runner. The desktop
 /// alone does not show this refusal: AUTH also drops a sign-in from before a lock.
 pub(in crate::m2::m3) fn may_open(s: &State, epoch: u64) -> bool {
-    let current = current(s, epoch);
+    // A new password is the only thing that a recovery environment gives.
+    let current = current(s, epoch) && !super::RECOVERY;
     if !current && cfg!(feature = "test-window-session-sign-in") {
         serial::write(b"WINDOW:SIGN_IN:LATE_SESSION_REFUSED\n");
     }
@@ -400,7 +449,10 @@ fn connect(s: &State, number: u64) -> Result<(), Error> {
         (ENTROPY, entropy),
         (
             BRANCH,
-            1 + u64::from(super::super::tpm_fixture::trial::is_trial()),
+            match super::RECOVERY {
+                true => 4,
+                false => 1 + u64::from(super::super::tpm_fixture::trial::is_trial()),
+            },
         ),
         (FROM_SCREEN, from_screen),
         (FROM_INIT, from_init),

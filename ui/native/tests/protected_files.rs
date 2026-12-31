@@ -89,7 +89,11 @@ fn answer(host: &Rc<RefCell<Host>>, outcome: u8) {
 /// No request for the volume wrote anything since `from` or named a project.
 fn no_document_writes(host: &Rc<RefCell<Host>>, from: usize) {
     for h in &host.borrow().requests[from..] {
-        assert!(h.object < 24, "{h:?}");
+        // Or the places for unsaved text, which has no protected file in it.
+        assert!(
+            h.object < 24 || volume_core::KEPT.contains(&h.object),
+            "{h:?}"
+        );
         assert!(
             matches!(
                 h.operation,
@@ -99,6 +103,7 @@ fn no_document_writes(host: &Rc<RefCell<Host>>, from: usize) {
                     | wire::DOMAIN_STAT
                     | wire::VERSION_STAT
                     | wire::COLLECTION_STAT
+                    | wire::SPACE
             ),
             "{h:?}"
         );
@@ -247,6 +252,20 @@ fn a_service_that_ended_leaves_the_documents_usable() {
         ui.save().unwrap();
         finish(ui);
         assert_eq!(ui.view().contents, Some("still plain"));
+    });
+}
+
+#[test]
+fn a_service_that_answers_again_takes_its_message_away() {
+    shown(|ui, host| {
+        host.borrow_mut().projects.refuse = Some(Refusal::Unavailable);
+        let gone = Error::Storage(StorageError::ProjectsUnavailable);
+        assert_eq!(ui.refresh(), Err(gone));
+        assert_eq!(ui.view().status, Status::Failed(gone));
+        host.borrow_mut().projects.refuse = None;
+        ui.refresh().unwrap();
+        assert!(!names(ui).is_empty());
+        assert!(!matches!(ui.view().status, Status::Failed(_)));
     });
 }
 
@@ -526,7 +545,9 @@ fn a_new_service_ends_a_question_and_fills_the_list_again() {
         act(ui, SemanticId::Object(24));
         ui.begin_organize().unwrap();
         assert_eq!(ui.view().status, Status::Asking);
+        assert!(ui.is_asking());
         restart(ui, host);
+        assert!(!ui.is_asking());
         let gone = Error::Storage(StorageError::ProjectsUnavailable);
         assert_eq!(ui.view().status, Status::Failed(gone));
         assert_eq!(ui.view().contents, Some("secret"));
@@ -696,7 +717,14 @@ fn an_older_version_comes_back_only_after_the_user_allowed_it() {
         ui.advance_question().unwrap();
         assert_eq!(text(host, 24), "two three secret");
 
+        // Opening the versions gives up an export, and its notice goes too.
+        ui.begin_organize().unwrap();
+        assert_eq!(ui.view().status, Status::Asking);
         ui.begin_history().unwrap();
+        assert_eq!(ui.view().status, Status::Opened);
+        answer(outcome::REFUSED);
+        ui.advance_question().unwrap();
+        assert_eq!(ui.view().status, Status::Opened);
         ui.select_history(2).unwrap();
         ui.restore_selected_history().unwrap();
         answer(outcome::ALLOWED);
@@ -1014,5 +1042,34 @@ fn a_protected_file_shows_no_size() {
         act(ui, SemanticId::CollectionFilter);
         ui.choose_filter(0).unwrap();
         assert_eq!(value(ui, 0), format!("{bare}  ·  5 {}", UI.fs_bytes()));
+    });
+}
+
+#[test]
+fn versions_of_a_protected_file_opened_from_the_list_leave_no_notice_behind() {
+    shown(|ui, host| {
+        ui.resize(Viewport::new(1120, 900, Scale::Percent100, 2).unwrap())
+            .unwrap();
+        let older = |older| {
+            let mut host = host.borrow_mut();
+            host.projects.stored.get_mut(&24).unwrap().older = older;
+        };
+        let back = |ui: &mut Ui<'_>| {
+            act(ui, SemanticId::FormCancel);
+            assert_eq!(ui.view().screen, Screen::Material);
+        };
+        act(ui, SemanticId::Object(24));
+        ui.request_back().unwrap();
+        // Without earlier versions there is nothing wrong with the file.
+        older(vec![]);
+        act(ui, SemanticId::History);
+        assert_eq!(ui.view().status, Status::NoVersions);
+        back(ui);
+        assert_ne!(ui.view().status, Status::NoVersions);
+        older(vec![(3, b"damaged".to_vec())]);
+        act(ui, SemanticId::History);
+        assert_eq!(ui.view().status, Status::PreviewUnavailable);
+        back(ui);
+        assert_ne!(ui.view().status, Status::PreviewUnavailable);
     });
 }

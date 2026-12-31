@@ -373,14 +373,15 @@ pub fn smp_gate(vector: usize, address: u64) {
 /// The priority is 14, not 15: a virtual machine on an AMD processor asks for its turn to
 /// deliver the clock with priority 15, and at 15 that turn never comes. The vectors 0xf0
 /// to 0xff that 14 lets through get a gate that only returns. It confirms nothing, so the
-/// first of them stays in service and holds back all others.
+/// first of them stays in service and holds back all others. `second_clock` replaces those
+/// gates when the 8259 brings no clock; its handler confirms, and such a message then wakes.
 #[cfg(all(feature = "milestone-m3", not(feature = "native-smp")))]
 pub fn hold_message_interrupts(returns: u64) {
     for vector in 0xf0..=0xff {
         user_gate(vector, returns, false);
     }
     // SAFETY: CPL0 with IF=0. CR8 is the task priority of this CPU's own controller, and
-    // no code here uses an interrupt of that controller.
+    // only `second_clock` uses an interrupt of that controller, above this priority.
     unsafe {
         asm!("mov cr8, {}", in(reg) 14u64, options(nomem, nostack, preserves_flags));
     }
@@ -916,8 +917,39 @@ const M3_RESCHED_OFFSET: usize = super::smp::M3_RESCHED_OFFSET;
 const M3_RESCHED_OFFSET: usize = 0;
 
 /// CPUID.1:ECX[31], set by hypervisors for their guests.
-#[cfg(any(feature = "native-hw-inventory", feature = "native-sign-in"))]
+#[cfg(any(
+    feature = "native-hw-inventory",
+    feature = "native-sign-in",
+    feature = "native-keyring"
+))]
 pub(super) fn hypervisor_bit() -> bool {
     let leaf = core::arch::x86_64::__cpuid(1);
     leaf.ecx & (1 << 31) != 0
+}
+
+/// CPUID.(EAX=7,ECX=0):EBX[18].
+#[cfg(feature = "native-keyring")]
+pub(super) fn has_rdseed() -> bool {
+    use core::arch::x86_64::{__cpuid, __cpuid_count};
+    __cpuid(0).eax >= 7 && __cpuid_count(7, 0).ebx & (1 << 18) != 0
+}
+
+/// One word of the processor's entropy source, or none yet. Only the 64-bit form.
+///
+/// # Safety
+/// [`has_rdseed`] must have been true.
+#[cfg(feature = "native-keyring")]
+pub(super) unsafe fn rdseed() -> Option<u64> {
+    let (word, valid): (u64, u8);
+    // SAFETY: The caller checked that the processor has the instruction. It changes only
+    // the output register and the flags.
+    unsafe {
+        core::arch::asm!("rdseed {}", "setc {}", out(reg) word, out(reg_byte) valid,
+            options(nomem, nostack));
+    }
+    if valid == 0 {
+        core::hint::spin_loop();
+        return None;
+    }
+    Some(word)
 }

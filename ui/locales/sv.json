@@ -333,6 +333,11 @@
    "source": "18564660",
    "status": "ai-verified"
   },
+  "fs_volume_newer": {
+   "text": "En nyare version av Baryon OS har skrivit på den här disken. Inget ändrades.",
+   "source": "c1dc77c8",
+   "status": "ai-verified"
+  },
   "fs_no_disk": {
    "text": "Ingen disk hittades. Filer kan inte öppna eller spara dokument.",
    "source": "0ad1d53b",
@@ -390,7 +395,7 @@
   },
   "fs_assignment_failed_compact": {
    "text": "Inte flyttat. Öppna igen och ordna.",
-   "source": "ae31ff41",
+   "source": "dd391972",
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
@@ -402,6 +407,11 @@
    "text": "Versionen finns inte kvar längre.",
    "source": "d4a64218",
    "status": "ai-verified"
+  },
+  "fs_no_versions": {
+   "text": "Inga tidigare versioner ännu.",
+   "source": "864fd57c",
+   "status": "machine-translated"
   },
   "fs_preview_unavailable_compact": {
    "text": "Ingen förhandsvisning. Ej återställt.",
@@ -516,6 +526,11 @@
   "fs_foreign_device_compact": {
    "text": "Disken är inte tom. Inget ändrat.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_volume_newer_compact": {
+   "text": "Nyare version. Inget ändrat.",
+   "source": "cc3ea89f",
    "status": "ai-verified"
   },
   "fs_no_disk_compact": {
@@ -655,7 +670,7 @@
   },
   "editor_organize": {
    "text": "Ordna",
-   "source": "29cc2fca",
+   "source": "21d9ac63",
    "status": "ai-verified"
   },
   "editor_history": {
@@ -766,6 +781,31 @@
   "editor_save_or_return": {
    "text": "Spara dina ändringar eller gå tillbaka.",
    "source": "69bd26bc",
+   "status": "ai-verified"
+  },
+  "kept_title": {
+   "text": "Osparad text hittades",
+   "source": "b91af4d7",
+   "status": "ai-verified"
+  },
+  "kept_why": {
+   "text": "Appen Filer stoppade innan detta sparades. Att förkasta kan inte ångras.",
+   "source": "c32c477c",
+   "status": "ai-verified"
+  },
+  "kept_changed": {
+   "text": "Den sparade filen ändrades senare. Att förkasta kan inte ångras.",
+   "source": "0df4bd08",
+   "status": "ai-verified"
+  },
+  "kept_missing": {
+   "text": "Den här texten har ingen sparad fil. Att förkasta kan inte ångras.",
+   "source": "740face9",
+   "status": "ai-verified"
+  },
+  "kept_discard": {
+   "text": "Förkasta text",
+   "source": "fc549041",
    "status": "ai-verified"
   },
   "fs_unreadable_name": {
@@ -1255,7 +1295,7 @@
   },
   "organize": {
    "text": "Ordna filer",
-   "source": "c5a5761c",
+   "source": "38ed491c",
    "status": "ai-verified"
   },
   "browse": {
@@ -1360,7 +1400,7 @@
   },
   "minimized": {
    "text": "Minimerat",
-   "source": "9960a4ce",
+   "source": "1189aabb",
    "status": "ai-verified"
   },
   "not_installed": {
@@ -1420,7 +1460,7 @@
   },
   "minimize_window": {
    "text": "Minimera",
-   "source": "d72e311c",
+   "source": "20f082e9",
    "status": "ai-verified"
   },
   "arrange_windows": {
@@ -1556,6 +1596,16 @@
   "long_months": {
    "text": "januari februari mars april maj juni juli augusti september oktober november december",
    "source": "61f6e4e0",
+   "status": "ai-verified"
+  },
+  "date_short": {
+   "text": "{weekday} {day} {month}",
+   "source": "fc9b1192",
+   "status": "ai-verified"
+  },
+  "date_long": {
+   "text": "{weekday} {day} {month}",
+   "source": "d271aa14",
    "status": "ai-verified"
   },
   "select_user": {
@@ -1713,6 +1763,36 @@
    "source": "cb5c839d",
    "status": "ai-verified"
   },
+  "after_update": {
+   "text": "Startad efter en uppdatering",
+   "source": "6e9dad68",
+   "status": "ai-verified"
+  },
+  "after_update_group": {
+   "text": "Efter uppdateringen",
+   "source": "1e354c3c",
+   "status": "ai-verified"
+  },
+  "updated": {
+   "text": "Baryon OS har uppdaterats.",
+   "source": "7b8dc8d7",
+   "status": "ai-verified"
+  },
+  "updated_keep": {
+   "text": "När du loggar in behålls uppdateringen.",
+   "source": "7add5e31",
+   "status": "ai-verified"
+  },
+  "system_damaged": {
+   "text": "Baryon OS är skadat",
+   "source": "9425044f",
+   "status": "ai-verified"
+  },
+  "system_damaged_why": {
+   "text": "Det här är återställningskopian. Du kan inte logga in här. Den här starten ändrade inte dina filer. Starta om för att försöka igen. Den här versionen kan inte reparera sig själv än.",
+   "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
   "signed_out": {
    "text": "Utloggad",
    "source": "80c6e7ca",
@@ -1753,6 +1833,11 @@
    "source": "99127ce0",
    "status": "ai-verified"
   },
+  "sign_in_newer": {
+   "text": "En nyare version av Baryon OS skrev inloggningsuppgifterna. Inget ändrades.",
+   "source": "b21b89b1",
+   "status": "ai-verified"
+  },
   "setup_after_restart": {
    "text": "En uppdatering provas. Starta om och skapa sedan din profil.",
    "source": "44f6442c",
@@ -1761,6 +1846,11 @@
   "drive_silent": {
    "text": "Disken svarar inte.",
    "source": "e2c6cf96",
+   "status": "ai-verified"
+  },
+  "no_random": {
+   "text": "Datorn ger inga säkra slumptal. Försök igen eller starta om.",
+   "source": "d41ed3ab",
    "status": "ai-verified"
   },
   "sign_in_chip_removed": {
@@ -2293,6 +2383,106 @@
    "source": "5b762ad5",
    "status": "ai-verified"
   },
+  "no_input": {
+   "text": "Inget tangentbord och ingen mus fungerar",
+   "source": "a4d9d3d6",
+   "status": "ai-verified"
+  },
+  "no_input_found": {
+   "text": "Baryon OS hittade inget tangentbord och ingen mus som det kan använda.",
+   "source": "14900b50",
+   "status": "ai-verified"
+  },
+  "no_input_connect": {
+   "text": "Anslut ett tangentbord eller en mus direkt till den här datorn. Då stängs den här skärmen av sig själv.",
+   "source": "cfe93dac",
+   "status": "ai-verified"
+  },
+  "no_input_off": {
+   "text": "Håll strömknappen intryckt tills skärmen blir mörk för att stänga av datorn.",
+   "source": "da159f5b",
+   "status": "ai-verified"
+  },
+  "usb_rule": {
+   "text": "USB är av. Baryon OS slår bara på USB när datorn kan hålla USB-enheter borta från sitt minne.",
+   "source": "19ac3a28",
+   "status": "ai-verified"
+  },
+  "usb_later": {
+   "text": "Det finns inget du kan ändra nu. En senare version av Baryon OS kanske stöder den här datorn.",
+   "source": "42766f65",
+   "status": "ai-verified"
+  },
+  "usb_off_compact": {
+   "text": "USB är av. Se varför i Inställningar.",
+   "source": "a3807e7a",
+   "status": "ai-verified"
+  },
+  "usb_u0_why": {
+   "text": "USB är av. Orsaken är inte känd.",
+   "source": "bced3251",
+   "status": "ai-verified"
+  },
+  "usb_u1_why": {
+   "text": "Den här datorn erbjuder inte det skyddet. Det kan vara avstängt eller saknas.",
+   "source": "840c8125",
+   "status": "ai-verified"
+  },
+  "usb_u1_do": {
+   "text": "Öppna datorns inställningar (fast programvara) och slå på VT-d för Intel eller IOMMU för AMD. Om du inte hittar det, fråga datorns tillverkare.",
+   "source": "e0f31eaf",
+   "status": "ai-verified"
+  },
+  "usb_u2_why": {
+   "text": "Baryon OS känner ännu inte till skyddet i den här datorn.",
+   "source": "fd8a6334",
+   "status": "ai-verified"
+  },
+  "usb_u3_why": {
+   "text": "I den här datorn kan USB dela det skyddet med skärmen. Baryon OS kan inte skilja dem åt ännu.",
+   "source": "ad0d742d",
+   "status": "ai-verified"
+  },
+  "usb_u4_why": {
+   "text": "Den fasta programvaran i den här datorn håller en del av minnet för en annan enhet eller för sig själv. Baryon OS kan inte skilja av den säkert.",
+   "source": "3c436b7a",
+   "status": "ai-verified"
+  },
+  "usb_u5_why": {
+   "text": "Skyddet i den här datorn gör inte allt som Baryon OS behöver.",
+   "source": "e25616b8",
+   "status": "ai-verified"
+  },
+  "usb_u6_why": {
+   "text": "Det skyddet används redan, och Baryon OS tar inte över det.",
+   "source": "6f51150d",
+   "status": "ai-verified"
+  },
+  "usb_u7_why": {
+   "text": "USB är av, eftersom den fasta programvaran inte lämnade över USB-portarna.",
+   "source": "fdec9731",
+   "status": "ai-verified"
+  },
+  "usb_u8_why": {
+   "text": "USB är av. USB-portarna i den här datorn är anslutna på ett sätt som Baryon OS inte stöder ännu.",
+   "source": "f183dd53",
+   "status": "ai-verified"
+  },
+  "usb_u9_why": {
+   "text": "Baryon OS hittade inga USB-portar av en sort som det stöder.",
+   "source": "c6c260cc",
+   "status": "ai-verified"
+  },
+  "usb_u10_why": {
+   "text": "Samma skydd skulle stoppa disken som Baryon OS körs från.",
+   "source": "4cfd9a49",
+   "status": "ai-verified"
+  },
+  "usb_u11_why": {
+   "text": "USB är av. USB-portarna använder minnesadresser som Baryon OS inte kan nå säkert.",
+   "source": "c1b2e9cd",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Aviseringar · Alt+N",
    "source": "048f0339",
@@ -2758,6 +2948,11 @@
    "source": "8db08d78",
    "status": "ai-verified"
   },
+  "none_saved": {
+   "text": "Inga val har sparats än.",
+   "source": "8c7b94f6",
+   "status": "machine-translated"
+  },
   "no_access": {
    "text": "Åtkomstinformationen är inte tillgänglig.",
    "source": "70028601",
@@ -2816,6 +3011,26 @@
   "guest_warning": {
    "text": "VM-förhandsvisning · Skärmkontroller skyddar inte något konto",
    "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept": {
+   "text": "Inget behålls när du har stängt av",
+   "source": "49619d86",
+   "status": "ai-verified"
+  },
+  "try_saved": {
+   "text": "Behålls tills du stänger av.",
+   "source": "aaec9148",
+   "status": "ai-verified"
+  },
+  "try_place": {
+   "text": "Tills du stänger av",
+   "source": "cf15ce4a",
+   "status": "ai-verified"
+  },
+  "try_nothing_kept_short": {
+   "text": "Inget behålls",
+   "source": "8204768d",
    "status": "ai-verified"
   },
   "sign_in_warning": {

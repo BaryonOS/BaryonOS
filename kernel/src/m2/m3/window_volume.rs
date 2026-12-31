@@ -6,7 +6,7 @@ use boot_protocol::disk::Range;
 
 // Volume table v4 adds the system-domain extension (#1198), v5 the project
 // domain.
-pub(super) const SECTORS: u64 = if cfg!(feature = "test-window-session-projects") {
+pub(in crate::m2::m3) const SECTORS: u64 = if cfg!(feature = "test-window-session-projects") {
     3908
 } else if SETTINGS_LINK == 1 {
     676

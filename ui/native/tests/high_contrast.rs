@@ -41,6 +41,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         status: Status::Ready,
         objects,
         workspace: &WORKSPACE,
+        kept: None,
         list_loaded: true,
         list_scroll: 0,
         contents: None,
@@ -234,14 +235,15 @@ fn default_source_fingerprints() {
     // Duplicate and the size (24 Dec 2026): of 72 states only the open document
     // menu changed, with Duplicate beside Save, and the list where the details
     // show, with the size after the revision.
+    // British spelling (31 Dec 2026): in English only, "Organize" became "Organise".
     let expected = match nieuw_os_graphics::text::labels::UI.language_tag() {
         "en" => [
             0xbe25c09f7fd88e2e,
             0xe8e255b0baca3c1d,
-            0x2d2d85198dc2bf94,
+            0x2f2bcb162a0fda04,
             0x2f461d4d52481d17,
-            0x92e5d501a82e8de7,
-            0x18846635b4bcd970,
+            0xee347e86345ca077,
+            0x24c1033a0ececadb,
         ],
         "nl" => [
             0xc328df275f574bf7,
@@ -1347,6 +1349,9 @@ fn light_files_list_actions_history_and_editor_use_readable_roles_at_both_scales
             pair(&history, vp, layout.preview, ink, bg, 4.5);
             pair(&history, vp, layout.history_slot(1), panel, accent, 4.5);
             key(&mut ui, &mut 0, PhysicalKey::Escape, false);
+            // Versions was opened from the list, so Escape went back there.
+            assert_eq!(ui.view().screen, Screen::Material);
+            ui.open(0).unwrap();
             assert_eq!(ui.view().contents, Some("Current version"));
             let layout = Frame::new(ui.view()).layout();
             pair(&pixels(ui.view()), vp, layout.editor, ink, panel, 4.5);

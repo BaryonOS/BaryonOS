@@ -37,7 +37,7 @@ profiles. One driver then covers QEMU, VMware and most physical PCs.
 | Networking | Intel e1000e (82574/I219 family) | `e1000e` | `e1000e` | Intel Ethernet | next step (H04) |
 | Audio | Intel HD Audio | `intel-hda` | `hdaudio` | yes | next step (H03) |
 | Power | ACPI (FADT/DSDT, S5, later S3, `_BST`) | yes | yes | yes | S5 and S3 native on QEMU only (S3 woken by QMP `system_wakeup` under the QEMU/OVMF extended-vector policy); no physical evidence (H05) |
-| Entropy | RDRAND/RDSEED | yes | yes | yes | virtio-rng present |
+| Entropy | RDSEED and TPM 2.0 together; virtio-rng in a virtual machine | virtio-rng | not demonstrated | yes, both required | virtio-rng present; the other two run with an emulated processor and swtpm only, no physical evidence |
 | DMA boundary | Intel VT-d (DMAR) | QEMU `intel-iommu` optional; guest isolation not demonstrated | vIOMMU depends on the VM configuration; not demonstrated | only with suitable VT-d hardware | open (H06) |
 
 VirtIO (blk/net/rng/snd) remains the fast CI route, but does not count as coverage
@@ -77,7 +77,7 @@ recorded, machine-checked, as `owner_decisions` in the
 | `OD-HW-TARGETS` | Number, make and model of the reference PC(s); sets the HW-FR target identity (HW-AI remains separate) | all protocols |
 | `OD-HW-BOOT` | Authorization to boot a removable medium through the one-time boot menu, and the Secure Boot policy for the unsigned test image | all protocols |
 | `OD-HW-DISKS` | Internal disks physically disconnected, or left untouched in place | all protocols |
-| `OD-HW-CAPTURE` | Output capture route: COM1 null-modem cable to a second computer, or an on-screen route that is not yet demonstrated | all protocols |
+| `OD-HW-CAPTURE` | Output capture route: COM1 null-modem cable to a second computer, or the on-screen route of `HW-INV`, which is demonstrated in an emulator only | all protocols |
 | `OD-HW-SIGNERS` | Owner signing key(s) in [hw-allowed-signers](hw-allowed-signers) and the operators allowed to attest evidence | all protocols |
 | `OD-HW-FAMILIES` | Required device families, including Wi-Fi, Bluetooth and GPU acceleration, and the install-target transport `R03-INSTALL` must exercise (USB mass storage, removable SATA/eSATA for AHCI, an external NVMe enclosure, or none) | H02-USB, H03-AV, H04-NET, R03-INSTALL |
 | `OD-HW-PUBLISH` | Whether inventories and serial logs (PCI IDs, MAC addresses, firmware strings) may be published or must be redacted | all protocols |
@@ -91,11 +91,13 @@ with a reference; `tools/hw_evidence.py --check` and
 `tools/hw_matrix.py --check` both reject a `ready` protocol with an open
 blocking decision, even when no record references it.
 
-Output capture: markers are written to COM1 only. A physical COM1 port must be
+Output capture: except for `HW-INV`, markers are written to COM1 only. A physical COM1 port must be
 connected to a second computer with a null-modem cable or a USB-to-serial
 adapter attached to that second computer. A USB-to-serial adapter on the target
 machine itself does not receive COM1 output, and no USB serial driver exists.
-**On-screen route: unknown/not yet demonstrated.**
+**On-screen route: `HW-INV` only, demonstrated in an emulator only.** Its kernel also
+draws every line on the picture that the firmware shows, so a computer without a
+serial port gives a result that a person can photograph (issue #2286).
 
 The COM1 `UNSUPPORTED:PCI` inventory described in earlier revisions of this
 document and of [DRIVER-ARCHITECTURE](DRIVER-ARCHITECTURE.md) was never
@@ -216,7 +218,8 @@ extension at BootInfo offset 256 (`crates/boot-protocol/src/firmware.rs`);
 normal IF0 M2 discovery, prints `M2:PASS`/`M1:PASS`, then the `HWINV:` block,
 and stops in a `CLI`/`HLT` loop. PCI identity is read only from configuration
 offsets `0x00`, `0x08` and `0x0C` of every present segment-0 function, through
-legacy mechanism 1; no BAR, command register or bus master is touched. Since
+legacy mechanism 1; no command register or bus master is touched, and no BAR
+except the pixels of the picture described below. Since
 H06-T5 every terminal path of the pair (panic, M1/M2 failure, M2 exception,
 `HWINV:FAIL`, serial timeout, loader `M1:FAIL` and the loader handoff return)
 halts without writing port `0xF4`; QEMU fixtures in
@@ -225,6 +228,32 @@ H06-T7 adds the serial-timeout fixture (a labelled injection makes the UART
 report busy, so the bounded wait expires and the kernel halts silently; the
 truncated block is rejected) and checks `HLT=1` for every terminal fixture:
 [h06-serial-timeout-20261124](../verification/h06-serial-timeout-20261124/README.md).
+
+The loader first says through the firmware that the inventory runs, and that the start
+failed when that text stays longer than two minutes. It never asks for a display mode. It records the first picture that
+allows direct drawing in a 32-byte extension at BootInfo offset 272
+(`crates/boot-protocol/src/picture.rs`): any size with four bytes for each pixel and a
+base of 1 GiB or higher, of which the kernel maps at most 64 MiB. The kernel refuses it
+when the memory map gives any of its pages to something other than devices or a reserved
+range. Every line for COM1 then also goes to the screen (`kernel/src/screen.rs`). At the
+end the screen shows whether the inventory is complete or stopped early, with the whole
+log in columns and in the largest text that fits. With a picture, a serial port that
+never gets ready no longer ends the run; without one it still does. Limits: the text on
+the screen has capitals only, and `hw_inventory.py` reads a serial log, not a photo. When
+no picture can be used, or the screen is too small for all rows, the screen says so. The
+result comes on one screen only; with several, the loader says to look at each. A stop of
+the loader has its reason on the screen until it first asks the firmware to leave. From
+there until the kernel has checked the memory map, a stop leaves the text of the loader
+as it was. It is assumed that the page tables of the firmware map the picture at its own
+address, which the kernel uses until it has its own tables.
+
+A complete result shows the maker of the processor, the Secure Boot state, whether there
+is an IOMMU, the form of the TPM and its address in memory, whether the kernel could refuse the
+interrupts of devices, and the address, model numbers and class of each PCI function. It shows no
+serial number, UUID, MAC address, disk name or memory size; the emulated cases refuse any
+line of another form. The list of models can still help to recognise a computer, so a
+photo is raw evidence and stays private (stage 2 of the table in part B). Before the kernel starts, the
+screen can still show text of the firmware itself, such as the name of a disk.
 
 `python3 -B tools/hw_inventory.py --log <serial> --out <inventory.json>` turns
 one complete, passing `HWINV:` block into the schema-2 inventory JSON consumed
@@ -237,8 +266,10 @@ QEMU reference configurations (`python3 -B tools/run_hw_inventory.py --case all`
 | Case | CPU | Devices | Expected |
 |---|---|---|---|
 | `plain` | `qemu64,vendor=AuthenticAMD,-hypervisor` | default q35 | `VENDOR=AuthenticAMD:HYPERVISOR=0`, `DMAR=ABSENT:DRHD=0`, kernel `ACPI:UNAVAILABLE:NO_DMAR` |
-| `iommu` | `qemu64,vendor=GenuineIntel` | `intel-iommu`, `pcie-root-port` at `00:06.0`, `qemu-xhci` behind it | `VENDOR=GenuineIntel:HYPERVISOR=1`, `DMAR=PRESENT:DRHD=1`, kernel `ACPI:DISCOVERY:MCFG_DMAR` |
+| `iommu` | `qemu64,vendor=GenuineIntel` | `intel-iommu`, `pcie-root-port` at `00:06.0`, `qemu-xhci` behind it, a `TPM2` table without a TPM | `VENDOR=GenuineIntel:HYPERVISOR=1`, `DMAR=PRESENT:DRHD=1`, `TPM2=7:00000001fd210040`, `INTERRUPTS=CLOSABLE`, kernel `ACPI:DISCOVERY:MCFG_DMAR` |
 | `image` | as `plain` | as `plain`; boots the removable-media image as a raw virtio disk instead of the virtual FAT directory | as `plain`, and the image SHA-256 equals its record before and after the run |
+| `screen` | as `iommu` | as `iommu`, and a display of 1280x800 | as `iommu`, and the text read back from the pixels equals the serial log |
+| `screen-only` | as `iommu` | as `iommu`, a display of 1920x1080, and a COM1 that never gets ready; its IOMMU has no table for interrupts | the serial log is empty; the text read back from the pixels has every marker, and its PCI set equals `query-pci`; `INTERRUPTS=HARDWARE` |
 
 Each case passes only when the `HWINV:` PCI set equals QMP `query-pci` (address,
 vendor, device, class, subclass, including functions behind bridges), QEMU is
@@ -268,13 +299,13 @@ protocol has been executed; all eight are **blocked**:
 
 | Protocol | Criterion / rows | Concrete blocking reasons |
 |---|---|---|
-| `HW-INV` v3 | H06 / FR-H03, FR-R03 | `native-hw-inventory` profile present and QEMU-tested (H06-T3); every terminal path halts without `0xF4` (H06-T5, QEMU fixtures); removable-media image built and QEMU-booted (H06-T6) but never booted physically, and its GPT/FAT32 layout awaits `OD-HW-BOOT`; owner decisions |
+| `HW-INV` v3 | H06 / FR-H03, FR-R03 | `native-hw-inventory` profile present and QEMU-tested (H06-T3); every terminal path halts without `0xF4` (H06-T5, QEMU fixtures); removable-media image built and QEMU-booted (H06-T6) but never booted physically, and its GPT/FAT32 layout awaits `OD-HW-BOOT`; result also on the screen (issue #2286), in an emulator only; owner decisions |
 | `H05-S5` v1 | H05 / FR-S04 | no physical image; rejection paths exit through `0xF4`; no `SMI_CMD`/`ACPI_ENABLE`, `_PTS`/`_TTS`; owner decisions |
 | `H05-S3` v1 | H05 / FR-S05 | QEMU-native S3 entry/resume exists (`native-acpi-s3`, [h05-native-s3-20261119](../verification/h05-native-s3-20261119/README.md)) but is woken only by QMP `system_wakeup` under the QEMU/OVMF `Edk2Version0Extended` vector policy; physical firmware path (FACS version, real-mode or extended vector, `_PTS`/`_WAK`) unverified; no physical wake source (`OD-HW-POWER`); protocol markers not yet emitted in the specified form; must not rely on `0xF4`; owner decisions |
-| `H02-USB` v3 | H02 / FR-H01 | QEMU evidence only; only the first controller on PCI bus 0, behind an IOMMU with simple firmware tables, which are unknown until `HW-INV` has run; polling, no interrupts; `0xF4` exit |
+| `H02-USB` v3 | H02 / FR-H01 | QEMU evidence only; only the first controller on PCI bus 0, behind an IOMMU whose firmware tables the kernel understands, which is unknown for a target until `HW-INV` has run; polling, no interrupts; `0xF4` exit |
 | `H03-AV` v2 | H03 / FR-H02 | no HD Audio driver; GOP evidence is QEMU-only; GPU scope undefined; `0xF4` exit |
 | `H04-NET` v1 | H04 / FR-H03 | no e1000e driver; Wi-Fi/Bluetooth excluded pending `OD-HW-FAMILIES`; `0xF4` exit |
-| `R03-INSTALL` v2 | R01 / FR-R03 | no installer image; no NVMe, AHCI or USB mass-storage driver; install-target transport undecided (`OD-HW-DISKS`, `OD-HW-FAMILIES`); physical disk writes not authorised |
+| `R03-INSTALL` v2 | R01 / FR-R03 | the installer runs in an emulator only and accepts only its emulated disks (issue #1755); no AHCI or USB mass-storage driver in the kernel; install-target transport undecided (`OD-HW-DISKS`, `OD-HW-FAMILIES`); physical disk writes not authorised |
 | `R02-PERF` v1 | R02 / FR-R02 | rig firmware and host tests not written; RC-1 identity, display, resolution and refresh undecided; parts not purchased; idle-CPU and memory reporting not implemented; energy budget open; no signed final image |
 
 Version 3 of `HW-INV` adds the `M2:FAIL*` failure marker (H06-T5: the M2 kernel
@@ -283,7 +314,16 @@ observation and inventory schema 2 (`acpi.dmar`, `acpi.drhd_units`); version 2
 of `H02-USB` requires that observation (DMAR present, at least one DRHD unit)
 and an xHCI function (`0c/03/30`) in the bound inventory. A DMAR table is never
 evidence of VT-d containment; only a run's own `*:BUS_MASTER:CONTAINED` marker
-is. Version 2 of `H03-AV` starts listening before playback and requires an
+is. The image also shows `HWINV:ACPI:TPM2=<start method>:<control area>`, `ABSENT` or
+`UNCLEAR` (#2325): the form and the place that the firmware gives for the TPM. Method 6 is
+the FIFO interface and 7 the command/response buffer. The kernel driver knows only method 7
+at `00000000fed40040`. Nothing asks the TPM itself, so the line does not show that it works.
+`HWINV:ACPI:INTERRUPTS=` says whether the kernel could refuse every interrupt of a device on
+this computer (#1857). `CLOSABLE`: every Intel IOMMU can. `NO_UNIT`: no such unit, as on AMD.
+`FIRMWARE`: every unit can, but the firmware does not allow it. `HARDWARE`: a unit has no table for interrupts or no queue. `IN_USE`: the
+firmware left a unit on. `UNUSABLE`: the kernel cannot use a unit at all. For this answer the
+image reads four registers of each unit, and writes none. The product looks only at the unit that it uses.
+The inventory JSON and the sanitised transcript leave both lines out. Version 2 of `H03-AV` starts listening before playback and requires an
 `HDA:PLAYBACK:START:*` marker that reports the tone duration. Version 2 of
 `R03-INSTALL` lists `nvme` or `ahci` only with that controller's own
 `INSTALL:TARGET:NVME:*` or `INSTALL:TARGET:AHCI:*` marker; until the owner

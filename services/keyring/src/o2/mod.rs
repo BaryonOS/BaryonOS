@@ -29,6 +29,7 @@ const PAK_INFO: &[u8] = b"baryon-o2-pak-v1";
 const EPOCH_INFO: &[u8] = b"baryon-o2-epoch-v1";
 const MARK_PREFIX: &[u8] = b"baryon-o2-mark-v1";
 const AUTH_INFO: &[u8] = b"baryon-o2-authvalue-v1";
+const PAD_INFO: &[u8] = b"baryon-o2-seal-pad-v1";
 const POLICY_REF: &[u8; 11] = b"baryon-o2-u";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +112,25 @@ pub fn seal_auth(
         return Err(O2Error::EmptySecret);
     }
     Ok(hkdf(salt, user_secret, AUTH_INFO, &account.to_le_bytes()))
+}
+
+/// Masks `U` in place for the sealed object, and a second time takes the mask off:
+/// XOR with `HKDF(salt, IKM = user secret, info = "baryon-o2-seal-pad-v1" ‖
+/// account u64 LE)`. So `U` itself never goes to the TPM, and a recorded
+/// enrolment gives it only to someone who also has the user secret. Every sealed
+/// object needs a `salt` of its own: two values under one pad reveal their XOR.
+pub fn mask(
+    u: &mut [u8; 32],
+    salt: &[u8; 32],
+    user_secret: &[u8],
+    account: u64,
+) -> Result<(), O2Error> {
+    if user_secret.is_empty() {
+        return Err(O2Error::EmptySecret);
+    }
+    let pad = hkdf(salt, user_secret, PAD_INFO, &account.to_le_bytes());
+    u.iter_mut().zip(pad.iter()).for_each(|(u, p)| *u ^= p);
+    Ok(())
 }
 
 pub fn policy_ref(generation: u32) -> [u8; POLICY_REF_BYTES] {

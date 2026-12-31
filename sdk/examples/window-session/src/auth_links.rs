@@ -6,6 +6,7 @@ use crate::support;
 use auth_core::protector::{Fault, Op, Tpm};
 use auth_core::wire::{self, Cause};
 use keyring_core::o2::records::Branch;
+use keyring_core::{Status, SECOND_ENTROPY};
 use nieuw_os_sdk_runtime::{native, EntropySource, Error, Handle, Outgoing, ReceiveEndpoint};
 use nieuw_os_sdk_runtime::{peer::Peer, SendEndpoint};
 use nieuw_os_settings_volume_example::records;
@@ -73,13 +74,14 @@ words! {
     /// 1 while the service waits between two turns, not in the middle of one. The kernel of a
     /// TEST image then looks at the stack (`window_erased_stacks.rs`).
     BETWEEN: 1 = 976;
-    /// 1 while the kernel may confirm an update that is on trial.
+    /// Not 0 while an update on trial can sign people in: 1 with an account, 2 without one.
     WORKS: 1 = 984;
 }
 /// Ticks of the kernel's clock in a second.
 const HZ: u64 = 100;
-/// Polls of the random device before it counts as absent.
-const ENTROPY_POLLS: usize = 100_000;
+/// How long another program may keep the source of random bytes busy, in ticks: two
+/// requests of the longest kind. The kernel bounds the request itself.
+const ENTROPY_BUSY: u64 = 400;
 
 fn handle(at: u64) -> Option<Handle> {
     Handle::from_raw(support::word(at)).ok()
@@ -210,6 +212,20 @@ impl Queue for StoreLink {
 }
 
 pub struct Kernel;
+impl Kernel {
+    fn source() -> Result<EntropySource, Status> {
+        let source = handle(ENTROPY).map(EntropySource::from_handle);
+        source.ok_or(Status::Entropy)
+    }
+}
+impl keyring_core::EntropySource for Kernel {
+    fn read(&mut self, out: &mut [u8]) -> Result<(), Status> {
+        native::seed_first(Self::source()?, out, ENTROPY_BUSY).map_err(|_| Status::Entropy)
+    }
+    fn second(&mut self, out: &mut [u8; SECOND_ENTROPY]) -> Result<bool, Status> {
+        native::seed_second(Self::source()?, out, ENTROPY_BUSY).map_err(|_| Status::Entropy)
+    }
+}
 impl Machine for Kernel {
     fn wait(&mut self) -> Turn {
         let now = native::monotonic_ticks().unwrap_or_else(|_| native::exit(2));
@@ -229,14 +245,6 @@ impl Machine for Kernel {
             }
         }
     }
-    fn entropy(&mut self, out: &mut [u8; 32]) -> bool {
-        let Some(source) = handle(ENTROPY).map(EntropySource::from_handle) else {
-            return false;
-        };
-        native::entropy_request(source, out.len())
-            .and_then(|ticket| native::entropy_wait(source, ticket, out, ENTROPY_POLLS))
-            .is_ok()
-    }
     /// Without a default: a value that this service does not know opens nothing.
     fn branch(&mut self) -> Option<Branch> {
         match support::word(BRANCH) {
@@ -244,6 +252,13 @@ impl Machine for Kernel {
             2 => Some(Branch::Open),
             _ => None,
         }
+    }
+    /// Such a start has no branch of the kernel, so it makes no account either.
+    fn recovery_copy(&mut self) -> bool {
+        support::word(BRANCH) == 3
+    }
+    fn recovery(&mut self) -> bool {
+        support::word(BRANCH) == 4
     }
 }
 
@@ -264,6 +279,7 @@ impl Tpm for O2 {
                     let now = native::monotonic_ticks().map_err(|_| Fault::Unavailable)?;
                     let _ = native::ipc_wait(&[], now + 1);
                 }
+                Err(Error::Kernel(-5)) => return Err(Fault::OtherStart),
                 Err(Error::Kernel(-12)) => return Err(Fault::Absent),
                 Err(_) => return Err(Fault::Unavailable),
             }
@@ -300,7 +316,7 @@ pub fn run() -> ! {
     support::put(RUNS, 1);
     loop {
         turn(service);
-        support::put(WORKS, u64::from(service.works()));
+        support::put(WORKS, service.works());
         native::erase_stack();
         support::put(BETWEEN, 1);
     }

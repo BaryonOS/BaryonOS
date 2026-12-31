@@ -10,10 +10,12 @@ import argparse
 import hashlib
 import shutil
 import struct
+import tempfile
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from datetime import datetime, timezone
+from pathlib import Path
 
 from common import environment, firmware, save_json, source_hash
 from evidence_paths import build_reference, report_error
@@ -22,6 +24,7 @@ import run_product_boot as rpb
 import run_tpm
 import tpm_seed
 import install_order
+from volatile_disk import VolatileDisk
 
 OUT = rpb.OUT / "first-start"
 TOKEN = hashlib.sha256(b"the token of this disk").digest()
@@ -131,11 +134,14 @@ def filled(variables: bytes) -> bytes:
 STOPS = {
     "bad-pending": (lambda ek: pending(attributes=7), "fresh", REQUEST, 1),
     "bad-registered": (lambda ek: ik.record(ik.REGISTERED, registered(ek)[:-1]), "fresh", REQUEST, 1),
+    # A registration of the first format, with the name of a P-256 key: never taken for no registration.
+    "old-registered": (lambda ek: pending() + ik.record(ik.REGISTERED, struct.pack(
+        "<8s32sQ34s6x", b"BOSREG01", HASH, 1, b"\0\x0b" + bytes(32))), "fresh", REQUEST, 1),
     "other-token": (lambda ek: pending(OTHER), "fresh", REQUEST, 2),
     "no-request": (lambda ek: pending(), "fresh", bytes(512), 2),
     "half-done": (lambda ek: pending() + known(ek), "fresh", bytes(512), 2),
     "two-registrations": (lambda ek: pending() + known(ek, token=OTHER), "fresh", REQUEST, 3),
-    "other-tpm": (lambda ek: pending() + known(b"\0\x0b" + OTHER), "fresh", REQUEST, 3),
+    "other-tpm": (lambda ek: pending() + known(b"\0\x0c" + OTHER + OTHER[:16]), "fresh", REQUEST, 3),
     "newer-pending": (lambda ek: pending(minimum=2), "fresh", REQUEST, 4),
     "raised-floor": (lambda ek: pending() + ik.record(rpb.FLOOR_NAME, struct.pack("<Q", 2)), "fresh", REQUEST, 4),
     "two-releases": (lambda ek: pending(), "fresh", REQUEST, 4),
@@ -156,8 +162,9 @@ LATER = {
 }
 RECOVERY = {"recovery-old": (1, 1), "recovery-floor-2": (2, 2),
             "recovery-floor-3": (3, 3), "recovery-below-3": (3, 2)}
+CONFIRM = ("recovery-cut-before-confirm", "recovery-cut-in-confirm", "recovery-cut-after-confirm")
 CASES = [*RECOVERY, "new", "marked", "taken-probe", *(f"cut-{n}" for n in range(1, WRITES + 1)), "lost",
-         "recovery-read-manifest", "recovery-read-image", "full-store", "no-pending", "enroll-file", *STOPS, *LATER]
+         "recovery-read-manifest", "recovery-read-image", *CONFIRM, "full-store", "no-pending", "enroll-file", *STOPS, *LATER]
 
 
 class Computer:
@@ -200,7 +207,7 @@ class Computer:
         return self.tpm and tpm_seed.snapshot(*run_tpm.swtpm(), self.tpm)
 
     def start(self, code: int, *said: str, loader: str = "strict", cut: str | None = None,
-              recovery: str = "none", read_fault: int | None = None) -> str:
+              recovery: str = "none", read_fault: int | None = None, disk: VolatileDisk | None = None) -> str:
         before = (self.state / "store.img").read_bytes()
         found = {}
         options = {}
@@ -214,7 +221,9 @@ class Computer:
                 f"inject-error.0.sector={read_fault},inject-error.0.once=on,"
                 f"image.driver=blklogwrites,image.file.driver=file,image.file.filename={self.state.resolve()}/store.img,"
                 f"image.log.driver=file,image.log.filename={log.resolve()}")
-        with run_tpm.backend(found, self.tpm) if self.tpm else nullcontext() as control:
+        if disk is not None:
+            options["store"] = disk.drive()
+        with run_tpm.backend(found, self.tpm) if self.tpm else nullcontext() as control, disk or nullcontext():
             found.update(rpb.boot(self.name, loader, self.state, self.qemu, self.env, control, rng=True, cut=cut,
                                   enrollment=self.enrollment, **options))
         if read_fault is not None:
@@ -225,6 +234,8 @@ class Computer:
                 writes = list(install_order.entries(file)) if log.stat().st_size else []
             found.update(read_fault_sector=read_fault, store_write_requests=sum(bool(length) or bool(flags & install_order.DISCARD)
                          for _, length, flags, _ in writes))
+        if disk is not None:
+            found.update(store_flushes=disk.flushes, store_writes=disk.writes)
         text = found.pop("stdout")
         markers = [line for line in text.splitlines() if line.startswith("BOOT:")]
         self.report["starts"].append(dict(found, markers=markers))
@@ -281,6 +292,32 @@ class Computer:
             raise ValueError(f"GEN is {generation.hex()}, not one increment")
 
 
+def confirm(name: str, computer: Computer, disk: VolatileDisk) -> None:
+    """The recovery copy is only in the write cache of the disk when the computer starts again (issue #2263)."""
+    refused = ("BOOT:REGISTRATION:RECOVERY:REJECTED", "BOOT:REGISTRATION:STOPPED:7")
+    disk.refuse_after = rpb.disk.REGIONS["recovery-0"][0] * 512
+    computer.start(35, *refused, recovery="whole", disk=disk)
+    disk.refuse_after = None
+    waiting = computer.firmware()[1]
+    # The copy reads well, but the disk does not confirm that it is on the medium.
+    computer.start(35, *refused, disk=disk)
+    if disk.writes or not disk.flushes or computer.firmware()[1] != waiting:
+        raise ValueError("the disk was written or not asked to confirm, or PENDING changed")
+    computer.complete(waiting=True)
+    disk.refuse = False
+    if name != "recovery-cut-after-confirm":
+        disk.power_cut(keep=512 if name == "recovery-cut-in-confirm" else 0)
+    text = computer.start(33, DONE, *computer.normal, recovery="whole", disk=disk)
+    if ("BOOT:RECOVERY:0:INSTALLED" in text) != (name != "recovery-cut-after-confirm"):
+        raise ValueError("the recovery copy was not installed exactly when it was gone")
+    computer.complete()
+    # From now on a power failure costs nothing.
+    disk.power_cut()
+    recovery_transition(disk.medium, computer.state.joinpath("store.img").read_bytes(), computer.manifest,
+                        computer.image, "whole")
+    computer.start(33, *computer.normal, recovery="whole", disk=disk)
+
+
 def run(name: str, computer: Computer) -> None:
     if name in STOPS:
         records, seed, request, reason = STOPS[name]
@@ -330,6 +367,11 @@ def run(name: str, computer: Computer) -> None:
         if "BOOT:RECOVERY:0:INSTALLED" in text:
             raise ValueError("a verified recovery slot was installed again after a read failure")
         computer.complete()
+        return
+    if name in CONFIRM:
+        # The socket needs a short path.
+        with tempfile.TemporaryDirectory() as folder:
+            confirm(name, computer, VolatileDisk(computer.state / "store.img", Path(folder) / "disk"))
         return
     if name in ("recovery-old", "recovery-below-3"):
         computer.start(35, "BOOT:REGISTRATION:RECOVERY:REJECTED", "BOOT:REGISTRATION:STOPPED:7")

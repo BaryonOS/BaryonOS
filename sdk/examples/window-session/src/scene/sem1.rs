@@ -43,6 +43,8 @@ pub const LAUNCHER: u32 = 25;
 /// Additional boot slots start after the fixed Search, Settings and Menu ids.
 pub const EXTRA_DOCK_ITEM: u32 = 26;
 pub const PANEL: u32 = 30;
+/// The rest of a description of the panel that is too long for one node.
+pub const PANEL_MORE: u32 = 31;
 /// Panel control `i` is `CONTROL + i`.
 pub const CONTROL: u32 = 40;
 pub const NOTICE: u32 = 50;
@@ -56,12 +58,15 @@ pub const SEARCH_CLOSE: u32 = 57;
 /// The running lockout time, next to the constant text of `NOTICE`.
 pub const COUNTDOWN: u32 = 58;
 pub const RESTORE_DESKTOP: u32 = 59;
+pub const QUICK: u32 = 878;
 pub const DESKTOP_SEARCH: u32 = 870;
 pub const DESKTOP_FILES: u32 = 871;
 /// Add the boot-image slot, independent of the visible card position.
 pub const DESKTOP_WINDOW: u32 = 872;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
+/// The card about an update beside the sign-in form; its two texts follow.
+pub const UPDATE: u32 = 65;
 /// A modifier key that stays down: Shift, Ctrl, Alt or Super is `STICKY + 0..4`.
 pub const STICKY: u32 = 70;
 // Settings controls use 80 plus their action offset.
@@ -79,6 +84,8 @@ pub const DISMISS: u32 = 812;
 pub const NEXT_NOTIFICATION: u32 = 813;
 /// Add the message source, not its changing position in the panel.
 pub const MESSAGE: u32 = 820;
+/// The message that USB is off; the numbers after the last app are taken.
+pub const USB_MESSAGE: u32 = 814;
 pub const SWITCHER: u32 = 830;
 /// Add the app slot, even when a closed window leaves a gap.
 pub const SWITCHER_CARD: u32 = 831;
@@ -104,6 +111,22 @@ fn rect(r: Rect) -> Result<sem::Rect, Error> {
         width: r.width,
         height: r.height,
     })
+}
+
+/// `text` in two parts, because a description has a limit in bytes and a Bulgarian or
+/// Greek letter takes two. The first part ends with a sentence where it can.
+fn parts(text: &str) -> (&str, &str) {
+    if text.len() <= sem::MAX_DESCRIPTION {
+        return (text, "");
+    }
+    let mut end = sem::MAX_DESCRIPTION;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let start = &text[..end];
+    let end = start.rfind(". ").map(|at| at + 1).or(start.rfind(' '));
+    let (first, rest) = text.split_at(end.unwrap_or(start.len()));
+    (first, rest.trim_start())
 }
 
 struct Out<'o, 'a> {
@@ -223,6 +246,7 @@ impl Scene {
             role: Role::Window,
             states: States::ENABLED,
             label: UI.product(),
+            description: crate::shell::TRY.then(|| UI.try_nothing_kept()),
             bounds: rect(Rect::new(0, 0, self.width, self.height))?,
             ..Node::default()
         })?;
@@ -444,9 +468,12 @@ impl Scene {
             }
             let mut selected = None;
             for (area, notice) in self.visible_notices() {
-                // The number after the last app is that of the switcher, so this
-                // message has the free one before the clipboard.
-                let id = MESSAGE + notice.source % super::notices::LOST_CHANGE;
+                // The number after the last app is that of the switcher, so the message
+                // about a lost change has the free one before the clipboard.
+                let id = match notice.source {
+                    super::notices::USB_OFF => USB_MESSAGE,
+                    source => MESSAGE + source % super::notices::LOST_CHANGE,
+                };
                 let mut states = States::ENABLED;
                 if notice.selected {
                     states = states | States::SELECTED;
@@ -648,6 +675,16 @@ impl Scene {
                 })?;
             }
             out.push(Node {
+                id: QUICK,
+                parent: DOCK,
+                role: Role::Button,
+                states: States::ENABLED,
+                label: UI.quick_controls(),
+                description: Some("Super+S"),
+                bounds: rect(orbit.quick)?,
+                ..Node::default()
+            })?;
+            out.push(Node {
                 id: POWER,
                 parent: DOCK,
                 role: Role::Button,
@@ -661,6 +698,7 @@ impl Scene {
             let panel = shell.panel(self.width, self.height, s);
             let lock = shell.page() == Page::Lock;
             let detail = shell.detail();
+            let (first, more) = parts(detail);
             let quantum_status = shell.page() == Page::Launcher
                 && !detail.is_empty()
                 && detail != UI.launcher_hint();
@@ -674,10 +712,20 @@ impl Scene {
                     (true, false) => UI.lock_welcome(),
                     (false, _) => shell.heading(),
                 },
-                description: Some(detail).filter(|d| !lock && !quantum_status && !d.is_empty()),
+                description: Some(first).filter(|d| !lock && !quantum_status && !d.is_empty()),
                 bounds: rect(shell.visible_panel(panel))?,
                 ..Node::default()
             })?;
+            if !lock && !quantum_status && !more.is_empty() {
+                out.push(Node {
+                    id: PANEL_MORE,
+                    parent: PANEL,
+                    role: Role::Text,
+                    label: more,
+                    bounds: rect(shell.visible_panel(panel))?,
+                    ..Node::default()
+                })?;
+            }
             if quantum_status {
                 out.push(Node {
                     id: QUANTUM_STATUS,
@@ -699,6 +747,27 @@ impl Scene {
                         live: if caps_lock { Live::Polite } else { Live::Off },
                         label,
                         bounds: rect(shell.line_bounds(line, panel, s))?,
+                        ..Node::default()
+                    })?;
+                }
+            }
+            if let Some(card) = shell.update_card(self.width, self.height, s) {
+                out.push(Node {
+                    id: UPDATE,
+                    parent: PANEL,
+                    role: Role::Group,
+                    label: UI.after_update_group(),
+                    bounds: rect(card.bounds)?,
+                    ..Node::default()
+                })?;
+                let texts = crate::shell::update_texts();
+                for (line, (label, ..)) in texts.into_iter().enumerate() {
+                    out.push(Node {
+                        id: UPDATE + 1 + line as u32,
+                        parent: UPDATE,
+                        role: Role::Text,
+                        label,
+                        bounds: rect(card.lines[line])?,
                         ..Node::default()
                     })?;
                 }
@@ -825,5 +894,24 @@ impl Scene {
         let mut nodes = [Node::default(); MAX_SHELL_NODES];
         let count = self.sem1_nodes(&mut nodes)?;
         sem::encode(&nodes[..count], (self.width, self.height), out).map_err(Error::Semantics)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_description_becomes_two_parts_without_losing_a_word() {
+        assert_eq!(parts("Short. Text."), ("Short. Text.", ""));
+        let sentence = "Αυτό είναι το αντίγραφο ανάκτησης. ";
+        for text in [sentence.repeat(6), "λέξη ".repeat(40), "λ".repeat(200)] {
+            let text = text.trim_end();
+            let (first, rest) = parts(text);
+            assert!(first.len() <= sem::MAX_DESCRIPTION && rest.len() <= sem::MAX_LABEL);
+            let joined = [first, rest].concat();
+            assert_eq!(joined.replace(' ', ""), text.replace(' ', ""));
+            assert_eq!(first.ends_with('.'), text.contains('.'));
+        }
     }
 }

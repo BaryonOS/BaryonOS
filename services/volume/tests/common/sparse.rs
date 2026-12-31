@@ -29,6 +29,12 @@ pub struct Sparse {
     pub refuse_writes: bool,
     /// The number of the write or flush that fails once.
     pub fail_change: Option<usize>,
+    pub failed_reads: usize,
+    /// Like the native disk: a read that fails resets it, and a flush then says so once when
+    /// something was used before the reset.
+    pub used: bool,
+    pub stale: bool,
+    pub never_resets: bool,
 }
 
 impl Sparse {
@@ -66,8 +72,8 @@ impl Sparse {
     }
 }
 
-impl Disk for Sparse {
-    fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
+impl Sparse {
+    fn sector(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
         self.last_read = Some(sector);
         if let Some(left) = self.fail_read {
             self.fail_read = match left {
@@ -90,8 +96,19 @@ impl Disk for Sparse {
             .unwrap_or([0; SECTOR]);
         Ok(())
     }
+}
+
+impl Disk for Sparse {
+    fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
+        let read = self.sector(sector, buffer);
+        self.failed_reads += usize::from(read.is_err());
+        self.stale |= read.is_err() && self.used && !self.never_resets;
+        self.used |= read.is_ok();
+        read
+    }
     fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
         self.change()?;
+        self.used = true;
         self.unreadable.remove(&sector);
         if !self.lost.contains(&sector) {
             self.pending.push((sector, *buffer));
@@ -99,6 +116,8 @@ impl Disk for Sparse {
         Ok(())
     }
     fn flush(&mut self) -> Result<(), Status> {
+        self.used = false;
+        let stale = core::mem::take(&mut self.stale);
         if let Err(status) = self.change() {
             if !self.off {
                 // A drive may forget what it could not store, and the next flush succeeds.
@@ -107,6 +126,15 @@ impl Disk for Sparse {
             return Err(status);
         }
         self.durable.extend(self.pending.drain(..));
+        if stale {
+            return Err(Status::Stale);
+        }
+        Ok(())
+    }
+    fn settle(&mut self) -> Result<(), Status> {
+        if self.used {
+            self.flush()?;
+        }
         Ok(())
     }
 }

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "cd2ee3d0d03853eec5138c14076388698e071ae0",
+  "branch": "claude/coverage-limit",
+  "task": "Keep the complete Python coverage report as the suite grows",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The Python coverage report on main was 374 bytes below the limit of 2 MiB for one evidence file, so a change that added a little Python failed the required host-quality check. The limit is now 4 MiB. The report stays complete and no check is removed or weakened. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

@@ -114,7 +114,7 @@ separate work. The dependency reuses the existing app journal's maintained pin:
 
 ## Verification
 
-Use Rust 1.100.0 with `sdk/settings-core/Cargo.toml` for `test --locked`,
+Use Rust 1.101.0 with `sdk/settings-core/Cargo.toml` for `test --locked`,
 `clippy --locked --all-targets -- -D warnings`, `fmt -- --check`, and
 `build --locked --release --lib --target x86_64-unknown-none`.
 

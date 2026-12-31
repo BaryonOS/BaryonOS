@@ -8,14 +8,20 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
 
 ## Limits
 
-- The kernel uses only the first controller on PCI bus 0. It has at most 1 MiB of
-  registers.
+- The kernel uses only the first controller that an IOMMU can contain. It has at most
+  1 MiB of registers.
+- The controller is on PCI bus 0, or at the end of root ports and
+  switches of PCI Express, as the only device on its bus. Refused are an older bridge in
+  between, a second function of the same device, and a switch that shows more than one
+  downstream port. So is every bridge when the loader does not know the buses.
+- With an NVMe disk that the kernel uses, USB works when both are on PCI bus 0 and
+  behind the same unit, or when the disk is behind ports that check its requests and the
+  controller is built into an Intel computer. Each has its own memory there. Otherwise USB
+  stays off (see [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md)).
 - USB works only behind an IOMMU that can contain the controller. Intel: one unit clearly
   stands before it, and no other device behind that unit has reserved memory. AMD: exactly
   one unit and no memory definitions. Otherwise USB stays off and the computer starts as
   before.
-- USB stays off when the kernel uses an NVMe disk that can be behind the same unit. That
-  disk has no memory of its own in the IOMMU yet, so the computer would not start.
 - There are no interrupts. The 100 Hz timer polls the controller.
 - Keyboards and mice work only through the HID boot protocol.
 - USB storage and every other kind of device are refused.
@@ -45,10 +51,10 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
 4. The input service gets each record in one operation, `Change`, beside the PS/2
    samples. Its focus rules are the same for both.
 
-A device that leaves releases its own keys and buttons first. It may come back on the
-same port or on another one. A computer without a PS/2 controller, or without a working
-keyboard on it, works when USB runs; the serial line then shows `PS2:ABSENT`. The kernel turns bus mastering off before
-power-off and reset.
+A device that leaves releases its own keys and buttons first. It may come back on the same
+port or on another one. A computer without a PS/2 controller, or without a working
+keyboard on it, works when USB runs; the serial line then shows `PS2:ABSENT`. The kernel
+turns bus mastering off before power-off and reset.
 
 Serial lines: `USB:STARTED`, or `USB:UNAVAILABLE:` with the reason (`Error` in
 `kernel/src/m2/xhci.rs`); `USB:READY` and `USB:REMOVED` for each device; `USB:REFUSED:`
@@ -69,9 +75,9 @@ device on a working controller does not produce a support code.
 | U5 | A required hardware function is unavailable. |
 | U6 | The protection is already in use. |
 | U7 | Firmware did not release the controller. |
-| U8 | The controller is behind a bridge. |
+| U8 | The controller is behind a bridge that the kernel does not follow. |
 | U9 | No supported controller was found. |
-| U10 | The NVMe disk of the system may depend on the same unit. |
+| U10 | The NVMe disk of the system goes first, and USB cannot share its unit: one of them is behind a bridge that gives no certainty, or has another unit. |
 | U11 | The registers of the controller are too large, or lie over memory, the platform, an IOMMU or another PCI device. |
 
 U11 can also stop a correct address: some firmware lists a large part of the PCI address
@@ -97,8 +103,8 @@ every USB line in the exact order, unchanged sources and the right IOMMU.
 | Case | What it shows |
 |---|---|
 | `reports` | Keys, a modifier, movement and a button, behind an Intel IOMMU |
-| `amd-reports` | The same behind an AMD IOMMU |
-| `neighbour` | Another device behind the same IOMMU cannot write to memory, and USB goes on |
+| `amd-reports`, `amd-port-reports` | The same behind an AMD IOMMU, on bus 0 and behind a root port |
+| `neighbour`, `amd-neighbour` | Another device behind the same IOMMU cannot write to memory, and USB goes on |
 | `fast-keyboard` | The same with a high-speed keyboard |
 | `replug` | Three times: a held key and a held button are released when the device leaves, and the new device works |
 | `hub` | A keyboard behind a hub, and the hub leaves while a key is held. The refusal of a sixth hub in one line is the host test `only_five_hubs_fit_in_one_line`, because QEMU cannot build that chain |
@@ -111,10 +117,15 @@ application, a held key is released on unplug, and a second keyboard works. With
 
 `tools/run_signed_desktop.py --case usb` starts the signed product on a machine with an
 IOMMU, a USB keyboard and no PS/2 controller; a key must change the screen.
+`tools/run_disk_layouts.py --case usb-switch` puts the controller behind a switch. The
+system starts from an installed disk there, and the keys save a note. The loader records the
+buses without such a disk too.
 
 Every installation test with an NVMe disk, on bus 0 or behind a root port, has an Intel
-IOMMU and a USB controller in the machine, also when it starts from the installed disk. USB
-must stay off with U10. The same refusal with an AMD IOMMU has no fixed test.
+IOMMU and a USB controller in the machine, also when it starts from the installed disk. On
+bus 0 both must work. With the disk behind a root port, USB must stay off with U10, because
+the emulated controller is not of Intel.
+`tools/run_nvme.py` tests both starting orders with an Intel and an AMD IOMMU.
 
 `native-xhci.yml` runs the cases of `run_usb_hid.py` and `run_xhci.py`.
 `native-hid-input.yml` runs the host tests and four session runs: plain, `--av`,
@@ -165,9 +176,14 @@ the user can do, how to turn the computer off, and the number of the `USB:SUPPOR
 page closes by itself when a keyboard or mouse works. It takes no input and gives no access
 to anything behind it.
 
+When another keyboard or mouse works and only USB is off, the page Devices in Settings gives
+the same reason, what to do and the number. One notification points to it. For U9 there is no
+notification, because nothing was turned off: the computer has no USB ports of a kind that is
+supported. USB does not start again without a restart, so the reason stays.
+
 | Word of the compositor page | Written by | Meaning |
 |---|---|---|
-| 952 | kernel | 0, or 256 plus the reason: 0 to 11 as in `USB:SUPPORT`, or 12 when USB runs and nothing usable is connected |
+| 952 | kernel | 0, or 256 plus the reason: 0 to 11 as in `USB:SUPPORT`, or 12 when USB starts or runs and nothing usable is connected; 512 plus the reason 0 to 11 when only USB is off |
 | 960 | compositor | the reason that is on the screen, or 0; only printed as `INPUT:SHOWN` |
 
 ## References

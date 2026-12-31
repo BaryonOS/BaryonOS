@@ -8,7 +8,7 @@ The earlier guide used revision [6e429de9](https://github.com/BaryonOS/BaryonOS/
 
 ## Development environment
 
-The development environment uses Python 3, Git, QEMU for x86_64 and a matching OVMF CODE/VARS pair. The root toolchain is pinned to Rust **1.100.0**, with `rustfmt`, `clippy`, `x86_64-unknown-uefi` for the loader and `x86_64-unknown-none` for the kernel. Linux host tests also require a working C linker; the documented Windows route uses MSVC. Always check separate workspaces for their own requirements. [Toolchain][toolchain] · [Environment guide][development]
+The development environment uses Python 3, Git, QEMU for x86_64 and a matching OVMF CODE/VARS pair. The root toolchain is pinned to Rust **1.101.0**, with `rustfmt`, `clippy`, `x86_64-unknown-uefi` for the loader and `x86_64-unknown-none` for the kernel. Linux host tests also require a working C linker; the documented Windows route uses MSVC. Always check separate workspaces for their own requirements. [Toolchain][toolchain] · [Environment guide][development]
 
 Use the existing development environment. If firmware is missing, `OS_OVMF_CODE` and `OS_OVMF_VARS` may point to two files from the same appropriate firmware build. Do not set a global Cargo target for the entire repository: host tests and the two cross-targets serve different purposes.
 

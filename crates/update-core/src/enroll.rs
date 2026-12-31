@@ -9,10 +9,11 @@ use crate::{verify_hybrid, Reject, ED25519_SIGNATURE, MLDSA65_SIGNATURE};
 /// No other signed format starts with these bytes, so a signature over a
 /// manifest or a policy never verifies as an enrollment.
 pub const ENROLL_MAGIC: [u8; 8] = *b"BOSENR01";
-const FORMAT: u32 = 1;
-/// `nameAlg` SHA-256 followed by the digest of the EK public area.
-pub const EK_NAME_LEN: usize = 34;
-const SIGNED: usize = 76;
+/// Format 1 named a P-256 key. It is refused: no release ever wrote one.
+const FORMAT: u32 = 2;
+/// `nameAlg` SHA-384 followed by the digest of the EK public area.
+pub const EK_NAME_LEN: usize = 50;
+const SIGNED: usize = 92;
 /// Exact file length.
 pub const ENROLL_LEN: usize = SIGNED + ED25519_SIGNATURE + MLDSA65_SIGNATURE;
 
@@ -34,10 +35,10 @@ impl Enrollment {
         b[8..12].copy_from_slice(&FORMAT.to_le_bytes());
         b[12..16].copy_from_slice(&self.serial.to_le_bytes());
         b[16..24].copy_from_slice(&self.min_floor.to_le_bytes());
-        b[24..58].copy_from_slice(&self.ek_name);
-        // 58..60 reserved, zero.
-        b[60..68].copy_from_slice(&self.ed25519_key_id);
-        b[68..].copy_from_slice(&self.mldsa_key_id);
+        b[24..74].copy_from_slice(&self.ek_name);
+        // 74..76 reserved, zero.
+        b[76..84].copy_from_slice(&self.ed25519_key_id);
+        b[84..].copy_from_slice(&self.mldsa_key_id);
         b
     }
 
@@ -45,15 +46,15 @@ impl Enrollment {
         let record = Self {
             serial: u32::from_le_bytes(b[12..16].try_into().unwrap()),
             min_floor: u64::from_le_bytes(b[16..24].try_into().unwrap()),
-            ek_name: b[24..58].try_into().unwrap(),
-            ed25519_key_id: b[60..68].try_into().unwrap(),
-            mldsa_key_id: b[68..SIGNED].try_into().unwrap(),
+            ek_name: b[24..74].try_into().unwrap(),
+            ed25519_key_id: b[76..84].try_into().unwrap(),
+            mldsa_key_id: b[84..SIGNED].try_into().unwrap(),
         };
         // Re-encoding covers the magic, the format and the reserved bytes.
         if record.signed_bytes()[..] != b[..SIGNED]
             || record.serial == 0
             || record.min_floor == 0
-            || record.ek_name[..2] != [0x00, 0x0b]
+            || record.ek_name[..2] != [0x00, 0x0c]
         {
             return Err(Reject::Format);
         }
@@ -109,7 +110,7 @@ mod tests {
     }
     fn record() -> Enrollment {
         let mut ek_name = [0x5a; EK_NAME_LEN];
-        ek_name[..2].copy_from_slice(&[0x00, 0x0b]);
+        ek_name[..2].copy_from_slice(&[0x00, 0x0c]);
         Enrollment {
             serial: 7,
             min_floor: 3,
@@ -177,7 +178,7 @@ mod tests {
     #[test]
     fn values_no_issuer_may_write_are_refused_at_signing() {
         let mut other_hash = record();
-        other_hash.ek_name[1] = 0x0c;
+        other_hash.ek_name[1] = 0x0b;
         for bad in [
             Enrollment {
                 serial: 0,
@@ -190,6 +191,26 @@ mod tests {
             other_hash,
         ] {
             assert_eq!(keys(1).sign_enrollment(bad), Err(Reject::Format));
+        }
+    }
+
+    /// A record of format 1, rightly signed: 34 bytes of Name, 76 signed bytes.
+    #[test]
+    fn a_record_of_another_format_is_refused() {
+        let keys = keys(1);
+        let new = keys.sign_enrollment(record()).unwrap();
+        for (format, name) in [(1u32, 34), (2, 34), (1, 50), (3, 50)] {
+            let mut message = new[..24].to_vec();
+            message[8..12].copy_from_slice(&format.to_le_bytes());
+            message.extend_from_slice(&[0, if name == 50 { 0x0c } else { 0x0b }]);
+            message.resize(24 + name + 2, 0x5a);
+            message[24 + name..].fill(0);
+            message.extend_from_slice(&new[76..SIGNED]);
+            let mut file = message.clone();
+            file.resize(message.len() + ENROLL_LEN - SIGNED, 0);
+            keys.sign_hybrid(&message, &mut file[message.len()..])
+                .unwrap();
+            assert_eq!(verify(signer(&keys), &file), Err(Reject::Format));
         }
     }
 

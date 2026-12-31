@@ -426,6 +426,7 @@ fn an_unusable_disk_is_named_and_offers_nothing_that_writes() {
     run_scenario(|| {
         for reason in [
             VolumeStatus::Foreign,
+            VolumeStatus::Newer,
             VolumeStatus::NoDevice,
             VolumeStatus::Io,
             VolumeStatus::Corrupt,
@@ -489,7 +490,10 @@ fn unusable_disk(reason: VolumeStatus) {
     assert!(ui.create().is_err());
     check(&ui, "create");
     host.borrow_mut().refuse_all = None;
-    if matches!(reason, VolumeStatus::Foreign | VolumeStatus::Io) {
+    if matches!(
+        reason,
+        VolumeStatus::Foreign | VolumeStatus::Newer | VolumeStatus::Io
+    ) {
         assert_eq!(ui.refresh(), Ok(()), "{reason:?}");
         assert!(ui.view().list_loaded && ui.view().editable);
         assert_eq!(ui.view().status, Status::Ready);
@@ -501,7 +505,12 @@ fn unusable_disk(reason: VolumeStatus) {
     let mut h = host.borrow_mut();
     assert!(h.requests.iter().all(|r| matches!(
         r.operation,
-        wire::LIST | wire::SEARCH | wire::COLLECTION_STAT | wire::STAT | wire::DOMAIN_STAT
+        wire::LIST
+            | wire::SEARCH
+            | wire::COLLECTION_STAT
+            | wire::STAT
+            | wire::DOMAIN_STAT
+            | wire::SPACE
     )));
     assert_eq!(sectors(&mut h.disk), before);
 }

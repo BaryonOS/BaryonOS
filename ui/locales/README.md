@@ -13,7 +13,7 @@ letters, which `tools/language_resource.py` makes from this directory.
 | English | Source, `en.json`; the first language of every built image |
 | Dutch | `nl.json`, every message. It is in `labels.rs` and the user can choose it; the `locale-nl` feature only makes it the first language |
 | Language choice by the user | In Settings under Time and language: English and Dutch, and the other languages where the image holds that file; see `docs/implementation/DESKTOP-SHELL.md` |
-| The other 22 official languages of the European Union | Every message; one that is added later shows in English until it is translated. `python3 -B tools/check_ui_text.py` prints the current counts for each language. The windows of Calculator, Photos, Sheets and Help and diagnostics, and the pages of the shell and Settings in the dark theme at five screen sizes, were drawn once in every language, on 24 December 2026: no text was cut off or hard to read. The automatic check of those windows draws English and Dutch only, that of the pages English only. A unit test adds up letter widths at normal and double text size: in every language the short status texts, the messages, the short state in the title (in Greek only without the symbol before it) and the two longest buttons of Sheets, with its undo and redo names, fit a screen of 320 points and the save-conflict warning one of 400. A formula reason was measured without the address of another cell, which can cut off its end, and the reasons for an arithmetic error were not measured. On a screen of 320 points that warning is cut off in every language, in Dutch inside the verb, and so are the Dutch names of its three choice buttons at normal text size and of two of them at double size. By the same letter widths, at normal text size and at a width of 504 points, no sentence of the installer takes more than one line more than its English or Dutch form. Every screen of the installer was drawn once in every language and theme at the same five sizes, on the same day, with no text cut off. On the smallest surface that it accepts, 600 by 440 points, the button that names the drive is too narrow in Bulgarian, German, Greek, Estonian and Finnish for the widest possible name of a drive. The texts added up to 30 December 2026 were measured or drawn on that day: Settings with its quick controls, pins, time zones and motion, the proposal for the screen timer, the installer pages that say why it cannot start, a stopped window, and the windows of Calculator, Photos, Sheets and Help and diagnostics fit in every language. The hint for moving the divider is always the short one on a screen of 800 points. The warning about unconfirmed writes is longer in Bulgarian and Greek than the 96 bytes that the session menu holds |
+| The other 22 official languages of the European Union | Every message; one that is added later shows in English until it is translated. `python3 -B tools/check_ui_text.py` prints the current counts for each language. The windows of Calculator, Photos, Sheets and Help and diagnostics, and the pages of the shell and Settings in the dark theme at five screen sizes, were drawn once in every language, on 24 December 2026: no text was cut off or hard to read. The automatic check of those windows draws English and Dutch only, that of the pages English only. A unit test adds up letter widths at normal and double text size: in every language the short status texts, the messages, the short state in the title (in Greek only without the symbol before it) and the two longest buttons of Sheets, with its undo and redo names, fit a screen of 320 points and the save-conflict warning one of 400. A formula reason was measured without the address of another cell, which can cut off its end, and the reasons for an arithmetic error were not measured. On a screen of 320 points that warning is cut off in every language, in Dutch inside the verb, and so are the Dutch names of its three choice buttons at normal text size and of two of them at double size. By the same letter widths, at normal text size and at a width of 504 points, no sentence of the installer takes more than one line more than its English or Dutch form. Every screen of the installer was drawn once in every language and theme at the same five sizes, on the same day, with no text cut off. On the smallest surface that it accepts, 600 by 440 points, the button that names the drive is too narrow in Bulgarian, German, Greek, Estonian and Finnish for the widest possible name of a drive. The texts added up to 30 December 2026 were measured or drawn on that day: Settings with its quick controls, pins, time zones and motion, the proposal for the screen timer, the installer pages that say why it cannot start, a stopped window, and the windows of Calculator, Photos, Sheets and Help and diagnostics fit in every language. The ten texts added on 31 December 2026 were measured on that day; the desktop to try from a USB drive was drawn once in every language, at up to double text size, and fits. Automatic checks draw four things in every language and find every text whole: the question about unsaved text in Files, the page of the recovery copy, the screen that says that no keyboard or mouse works, and the reasons why USB is off. The hint for moving the divider is always the short one on a screen of 800 points. The warning about unconfirmed writes is longer in Bulgarian and Greek than the 96 bytes that the session menu holds |
 | Checks so far | Every current text in the 23 languages has status `ai-verified`. The critical texts also went through a back-translation and a comparison. No text has been reviewed by a person |
 | Letters | English and Dutch fit the built-in atlas. The other languages are checked against the letter set they use: Bulgarian against `cyrillic`, Greek against `greek`, the rest against `latin` |
 
@@ -74,6 +74,8 @@ translation, and is pinned in the same way in `human-reviewed.txt`; no text has 
 
 1. Change or add the message in `en.json`. Keep the key when the meaning is the
    same; use a new key when the meaning changes.
+   Use British spelling. When only the spelling of the English changes, the
+   translations and their status stay valid: renew `source` and the pins.
 2. Update `nl.json` where possible. A Dutch text that is missing or stale, or
    critical and not verified, is compiled in as English.
 3. Run `python3 -B tools/check_ui_text.py --write`. It rewrites the catalogue
@@ -98,8 +100,8 @@ It fails when:
   Dutch the built-in atlas (`ui/graphics/src/atlas.rs`); the renderer would draw
   the replacement mark;
 - a current translation changes the spaces at the ends of a message that code
-  joins with a value, the number of words in a weekday or month list, or
-  exceeds `max`.
+  joins with a value, the names in braces that code replaces with a value, the
+  number of words in a weekday or month list, or exceeds `max`.
 
 It reports missing, stale, obsolete and long translations without failing, so
 a change to the English text does not block unrelated work. The unit tests in
@@ -135,6 +137,9 @@ chosen, its text is drawn from its letter set.
 - Danish, Dutch, Estonian, Finnish, German, Irish, Italian, Maltese, Polish, Spanish and
   Swedish address the user informally. Portuguese uses the implicit formal third person.
   The other translations are formal.
+- `date_short` and `date_long` hold the order of a date. The short one has a narrow
+  place beside the clock, which leaves out a date that does not fit; the test
+  `date_languages` of `window-session` draws every date of a year in every language.
 
 ## Known gaps
 
@@ -143,5 +148,3 @@ chosen, its text is drawn from its letter set.
   built-in language needs a change there.
 - Some applications hold their own English and Dutch text outside the catalogue.
   The check does not read those.
-- The English source uses American spellings in a few messages, such as
-  "Organize" and "Minimize".

@@ -592,6 +592,11 @@ impl Service {
         self.format_initialized
     }
 
+    /// Damage in a copy of the table may hide the last saved change.
+    pub fn change_lost(&self) -> bool {
+        self.store.change_lost
+    }
+
     /// True when every request gets the same refusal.
     pub fn refused(&self) -> bool {
         self.refused.is_some()
@@ -738,6 +743,17 @@ impl Service {
     /// repaired now stays readable, and changes are refused.
     fn repair_large(&mut self, disk: &mut impl Disk) {
         let Some(large) = self.large else { return };
+        // The other root failed to read when the volume was opened, and reads now. That failure
+        // reset the disk, which the first flush reports; `open` would take it for its own. A disk
+        // that cannot flush stays readable as it is.
+        if !self.read_only
+            && self.store.unread_root_is_back(disk)
+            && self.store.read_anew(disk).is_ok()
+            && self.store.open(disk, large.sectors, false).is_err()
+        {
+            self.uncertain = true;
+            return;
+        }
         for _ in 0..4 {
             match self.store.health() {
                 // A root that does not read back, or a clean-up after an answered removal.
@@ -992,6 +1008,10 @@ impl Service {
             return rejected(Status::Unknown);
         }
         if matches!(request.operation, wire::BEGIN | wire::INSTALL_BEGIN) {
+            if self.keeps_text(domain) {
+                self.sessions[domain] = None;
+                self.counters.aborted_sessions += 1;
+            }
             if self.sessions[domain].is_some() {
                 self.counters.rejected += 1;
                 return rejected(Status::Busy);
@@ -1167,7 +1187,17 @@ impl Service {
         if !permitted(binding, operation) {
             return Err(Status::Access);
         }
-        let owner = self.sessions[domain].as_ref().map(Staged::binding);
+        let mut owner = self.sessions[domain].as_ref().map(Staged::binding);
+        if matches!(operation, wire::BEGIN | wire::INSTALL_BEGIN) {
+            // Files keeps unsaved text without being asked: that ends no other save, and
+            // every other save goes before it.
+            if crate::KEPT.contains(&request.object) && owner.is_some_and(|owner| owner != 0) {
+                return Err(Status::Busy);
+            }
+            if self.keeps_text(domain) {
+                owner = None;
+            }
+        }
         match binding {
             Binding::ReadOnly => Ok(()),
             Binding::CreateOnly(id) => {
@@ -1243,6 +1273,12 @@ impl Service {
                 Ok(())
             }
         }
+    }
+
+    /// Whether the upload that runs in `domain` is one of `KEPT`.
+    fn keeps_text(&self, domain: usize) -> bool {
+        matches!(self.sessions[domain], Some(Staged::Upload(session))
+            if crate::KEPT.contains(&(session.object as u64)))
     }
 
     /// The create-only state rules of 4.2 (3.3 step 5), checked before the
@@ -1443,6 +1479,28 @@ impl Service {
                 return wire::error_reply(&request, self.epoch, Status::Unknown, 0);
             }
         }
+        // One failed read must not hide a document for good. Not before every READ, because
+        // a sector that stays bad resets the disk each time.
+        if rule.is_ok()
+            && self.is_large(domain)
+            && matches!(request.operation, wire::STAT | wire::LIST | wire::SEARCH)
+            && request.aux == 0
+        {
+            // Each page once: when it stays bad, its other documents fail as well.
+            let mut bad = None;
+            for object in 0..PER_DOMAIN {
+                let page = Some(page::record_at(object as u32).0);
+                if self.large.is_some_and(|large| large.unread[object])
+                    && (request.operation != wire::STAT || request.object == object as u64)
+                    && page != bad
+                {
+                    self.refresh(object, disk);
+                    if self.large.is_some_and(|large| large.unread[object]) {
+                        bad = page;
+                    }
+                }
+            }
+        }
         // Also a read: an empty list would hide that the disk is refused.
         let result = if let Some(status) = self.refused {
             Err((status, 0))
@@ -1621,6 +1679,8 @@ impl Service {
         // people meet this limit.
         let spare = match binding {
             Binding::Object(_) => MAX_CHUNKS,
+            // Nor may text that nobody saved take the room for a save.
+            _ if crate::KEPT.contains(&request.object) => MAX_CHUNKS,
             _ => 0,
         };
         // Conservative: the replaced version stays in history, so committed

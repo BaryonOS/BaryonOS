@@ -3,16 +3,19 @@
 //! `kernel_core::auth_tpm`; this file copies memory and moves at most one
 //! command per tick. It writes no log line of its own.
 use super::{fault, refuse, Runtime, State, Step};
-use crate::m2::m3::{m4, Status};
+use crate::{
+    m2::m3::{m4, Status},
+    serial,
+};
 use core::ptr;
 use kernel_core::{
     auth_signal::{Caller, Holder},
-    auth_tpm::{enrols, AuthTpm, Copy, Denied, Lengths, Outcome},
+    auth_tpm::{enrols, in_recovery, AuthTpm, Copy, Denied, Lengths, Outcome},
     user::CopyPlan,
 };
 use nieuw_os_tpm_crb::{
     codec::{MAX_COMMAND, MAX_RESPONSE},
-    o2::{Answer, Exchange, Op, REPLY_MAX, REQUEST_MAX},
+    o2::{Answer, Exchange, Op, RECOVERY as RECOVERY_START, REPLY_MAX, REQUEST_MAX},
     transport::{Failure, Fault, Poll, RawPoll, Ticket},
     zeroize::Zeroizing,
 };
@@ -28,6 +31,14 @@ const _: () = assert!(
         && !enrols(Op::Approve as u64)
         && !enrols(Op::Unseal as u64)
         && !enrols(Op::Mark as u64)
+        && !enrols(Op::Renew as u64)
+        && in_recovery(Op::Pcrs as u64)
+        && in_recovery(Op::EpochRead as u64)
+        && in_recovery(Op::Seal as u64)
+        && in_recovery(Op::Renew as u64)
+        && !in_recovery(Op::Approve as u64)
+        && !in_recovery(Op::Mark as u64)
+        && !in_recovery(Op::Unseal as u64)
 );
 /// Only a profile that makes accounts launches AUTH with the enrolment right.
 const ENROL: bool = cfg!(any(
@@ -47,8 +58,13 @@ pub enum Stage {
     Release,
 }
 
+/// The kernel of the recovery environment (ADR-O2-RECOVERY, condition C7).
+const RECOVERY: bool = cfg!(feature = "native-window-session-recovery");
+
 struct Service {
     core: AuthTpm,
+    /// The kernel's own reading of PCR 13, before the first command of AUTH.
+    start: Option<Exchange>,
     /// Request and reply, from the submit until the core needs them no longer.
     exchange: Option<Exchange>,
     /// A command of this operation got no answer.
@@ -57,7 +73,8 @@ struct Service {
     probe: probe::Probe,
 }
 static mut SERVICE: Service = Service {
-    core: AuthTpm::new(),
+    core: AuthTpm::new(RECOVERY),
+    start: None,
     exchange: None,
     unanswered: false,
     #[cfg(feature = "test-window-session-auth-tpm")]
@@ -72,6 +89,11 @@ fn service() -> &'static mut Service {
 }
 
 impl Service {
+    /// The exchange whose commands go to the TPM now.
+    fn active(&self) -> Option<&Exchange> {
+        self.start.as_ref().or(self.exchange.as_ref())
+    }
+
     /// Dropping the exchange wipes it.
     fn settle(&mut self) {
         if !self.core.needs_data() {
@@ -80,6 +102,7 @@ impl Service {
     }
 
     fn finish(&mut self, outcome: Outcome) {
+        self.start = None;
         self.core.finish(outcome);
         self.settle();
         #[cfg(feature = "test-window-session-auth-tpm")]
@@ -191,6 +214,9 @@ pub(super) fn begin(r: &mut Runtime, now: u64, deadline: u64) -> Step {
         });
         return r.step;
     }
+    if service.core.start_unknown() {
+        service.start = Some(Exchange::new(Op::Pcrs));
+    }
     match r.transport.acquire(now, deadline) {
         Ok(ticket) => Step::Auth(ticket, Stage::Acquire),
         Err(error) => service.lost(error),
@@ -246,7 +272,7 @@ pub(super) fn advance(
             ..
         }) => {
             // Here and not at the outcome, which a LOCK hides.
-            let op = service.exchange.as_ref().map(Exchange::op);
+            let op = service.active().map(Exchange::op);
             r.orderly.failed(op, Some(code));
             Some(Answer::Refused(code))
         }
@@ -256,16 +282,16 @@ pub(super) fn advance(
             if error.fault == Fault::Timeout
                 && !r.transport.is_quarantined()
                 && !service.unanswered
-                && !service.exchange.as_ref().is_some_and(Exchange::loading) =>
+                && !service.active().is_some_and(Exchange::loading) =>
         {
             service.unanswered = true;
-            let op = service.exchange.as_ref().map(Exchange::op);
+            let op = service.active().map(Exchange::op);
             r.orderly.failed(op, None);
             None
         }
         Err(error) => return service.lost(error),
     };
-    let Some(exchange) = &mut service.exchange else {
+    let Some(exchange) = service.start.as_mut().or(service.exchange.as_mut()) else {
         return refuse(b"STATE");
     };
     if let Some(answer) = answer {
@@ -295,8 +321,12 @@ pub(super) fn advance(
     } else {
         service.core.deadline()
     };
-    // An encoding error leaves only the flushes, which always encode.
-    for _ in 0..2 {
+    // An encoding error leaves only the flushes, which always encode. The reading of
+    // PCR 13 comes before the first command of AUTH.
+    for _ in 0..3 {
+        let Some(exchange) = service.start.as_mut().or(service.exchange.as_mut()) else {
+            return refuse(b"STATE");
+        };
         let mut bytes = Zeroizing::new([0; MAX_COMMAND]);
         let command = match exchange.command(&mut *bytes) {
             Some(Ok(command)) => command,
@@ -305,7 +335,7 @@ pub(super) fn advance(
                 continue;
             }
             None => {
-                let outcome = match exchange.outcome() {
+                let mut outcome = match exchange.outcome() {
                     Ok(_) => {
                         r.orderly.succeeded(exchange.op());
                         Outcome::Reply
@@ -313,6 +343,25 @@ pub(super) fn advance(
                     Err(Some(code)) => Outcome::Refused(code),
                     Err(None) => Outcome::Unavailable,
                 };
+                if let Some(start) = service.start.take() {
+                    let fits = start.outcome().is_ok_and(|pcrs| {
+                        let recovery = pcrs[pcrs.len() - RECOVERY_START.len()..] == RECOVERY_START;
+                        let fits = service.core.start_known(recovery);
+                        if !fits {
+                            serial::write(b"TPMCRB:SIGN_IN:OTHER_START\n");
+                        } else if RECOVERY {
+                            serial::write(b"TPMCRB:SIGN_IN:RECOVERY_START\n");
+                        }
+                        fits
+                    });
+                    // The answer that ends the reading can come after the verdict on a trial.
+                    #[cfg(feature = "native-window-session-net")]
+                    let stop = stop || super::trial::decided();
+                    if fits && !stop {
+                        continue;
+                    }
+                    outcome = Outcome::Unavailable;
+                }
                 service.finish(outcome);
                 return match r.transport.release(now, deadline) {
                     Ok(ticket) => Step::Auth(ticket, Stage::Release),

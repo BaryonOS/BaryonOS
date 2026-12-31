@@ -102,8 +102,8 @@ The checks have limits:
 ## Tests
 
 ```sh
-cargo +1.100.0 test --locked -p nvme-driver
-cargo +1.100.0 test --locked -p nvme-driver --test qemu -- --ignored
+cargo +1.101.0 test --locked -p nvme-driver
+cargo +1.101.0 test --locked -p nvme-driver --test qemu -- --ignored
 ```
 
 The first command runs the driver against a model of a controller, with faults, random

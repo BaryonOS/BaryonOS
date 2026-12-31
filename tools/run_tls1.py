@@ -54,7 +54,7 @@ PORT, PROBE_PORT = 8443, 8444
 FIXTURES = ROOT / "sdk/examples/tls-principal/fixtures"
 NET_TLS = ROOT / "services/net-tls"
 HOST_TARGET = BUILD / "net-tls-host"
-TOOLCHAIN = "1.100.0"
+TOOLCHAIN = "1.101.0"
 MARKER = re.compile(r"^TLS1:([A-Z_]+):([A-Z_0-9]+):(\d+)$")
 # Principal refusal reasons (sdk/examples/tls-principal/src/link.rs `Refused`).
 REFUSED = {"positive": 0, "wrong-cert": 8, "wrong-name": 9, "wrong-pin": 10,

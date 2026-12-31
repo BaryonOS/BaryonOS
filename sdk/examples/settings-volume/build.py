@@ -30,7 +30,7 @@ def main() -> int:
     flags += path_remaps(env)
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-settings-volume"))
-    command = ["cargo", "+1.100.0", action, "--offline", "--locked", "--release",
+    command = ["cargo", "+1.101.0", action, "--offline", "--locked", "--release",
                "--manifest-path", str(EXAMPLE / "Cargo.toml"),
                "--features", "native,test-write-fault" if args.test_write_fault else "native",
                "--bin", args.bin, "--target", "x86_64-unknown-none"]

@@ -73,7 +73,7 @@ def sized(expected: list[str], size: int) -> list[str]:
     return [line.replace(SEEN, f"INSTALLER:TARGET:{size // 512:020d}") for line in expected]
 
 
-SUPPORT = {1: "C1", 2: "C5", 3: "C5", 4: "C2", 5: "C3", 6: "C6", 7: "C6", 9: "C4", 10: "C4", 128: "D2"}
+SUPPORT = {1: "C1", 2: "C5", 3: "C5", 4: "C2", 5: "C3", 6: "C6", 7: "C6", 9: "C4", 10: "C4", 11: "C7", 128: "D2"}
 # Changes in the copied bytes, or in the separate manifest that covers them.
 STORE_START = esp_image.PART_START + install_disk.FIRMWARE
 CHANGES = {"changed-firmware": STORE_START - 1, "changed-header": STORE_START,
@@ -310,8 +310,8 @@ def pending(token: bytes = HASH, unfinished: int = 0) -> bytes:
     return struct.pack("<8s32sQQ", b"BOSPND01", token, 2, unfinished)
 
 
-def registered(token: bytes = HASH, minimum: int = 2, name: bytes = b"\0\x0b" + bytes(range(32))) -> bytes:
-    return struct.pack("<8s32sQ34s6x", b"BOSREG01", token, minimum, name)
+def registered(token: bytes = HASH, minimum: int = 2, name: bytes = b"\0\x0c" + bytes(range(48))) -> bytes:
+    return struct.pack("<8s32sQ50s6x", b"BOSREG02", token, minimum, name)
 
 
 def firmware_records(name: str) -> bytes:
@@ -375,10 +375,10 @@ def sign_copy(env: dict, store: bytearray, image: bytes, version: int) -> None:
     digest = hashlib.sha256(volume)
     digest.update(bytes(install_disk.FIRMWARE * disk.SECTOR - len(volume)))
     with memoryview(store) as data:
-        digest.update(data[:disk.SECTOR])
+        digest.update(data[:disk.HEADER_SECTORS * disk.SECTOR])
         digest.update(data[disk.INBOX_MANIFEST * disk.SECTOR:disk.RECOVERY_INBOX_MANIFEST * disk.SECTOR])
-        digest.update(data[disk.RECOVERY_INBOX_MANIFEST * disk.SECTOR:disk.RECOVERY_0_MANIFEST * disk.SECTOR])
-        digest.update(data[disk.HEADER_COPY * disk.SECTOR:(disk.HEADER_COPY + 1) * disk.SECTOR])
+        digest.update(data[disk.RECOVERY_INBOX_MANIFEST * disk.SECTOR:disk.RECOVERY_REQUEST * disk.SECTOR])
+        digest.update(data[disk.HEADER_COPY * disk.SECTOR:(disk.HEADER_COPY + disk.HEADER_SECTORS) * disk.SECTOR])
     # Reuse the TEST signer without overwriting any of the desktop release files.
     with TemporaryDirectory(dir=rpb.OUT) as directory:
         name = f"{Path(directory).name}/copy"
@@ -686,7 +686,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         good = found == expected and answers >= (expected is ENDED)
         reason = REASONS.get(name)
         # Only a refused trial index or endorsement key names its step and the answer of the TPM.
-        if (reason in (9, 10)) != (b"BOOT:INSTALLER_TPM:" in serial):
+        if (reason in (9, 10, 11)) != (b"BOOT:INSTALLER_TPM:" in serial):
             return False, "the step of the TPM"
         good = good and (f"NO_TOKEN:{reason}" if reason else "TOKEN") in re.findall(
             r"^BOOT:INSTALLER:(.*?)\r?$", serial.decode("ascii", "replace"), re.M)

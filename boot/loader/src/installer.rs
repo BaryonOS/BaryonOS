@@ -352,13 +352,17 @@ fn prepare(
     let start = medium(found)?;
     let tpm = tpm.ok_or(Refusal::NoTpm)?;
     let mut token = [0; 32];
-    tpm_probe::random(fw, &mut token).map_err(|_| Refusal::NoRandom)?;
+    tpm_probe::random(fw, b"baryon-os loader install token v1", &mut token).map_err(|_| Refusal::NoRandom)?;
     // The first start of the new disk needs both, and by then the disk is erased.
     tpm.endorsement()
-        .and_then(|name| tpm_probe::prove(fw, tpm.protocol, &name).map_err(tpm_probe::session_fail))
-        .map_err(|reason| {
-            tpm_step(reason);
-            Refusal::TpmKey
+        .and_then(|name| tpm_probe::prove(fw, tpm.protocol, &name))
+        .map_err(|error| {
+            let refusal = match error {
+                tpm_session::Error::NoTemplate => Refusal::TpmOld,
+                _ => Refusal::TpmKey,
+            };
+            tpm_step(tpm_probe::session_fail(error));
+            refusal
         })?;
     tpm.accepts(&found.indices, cut).map_err(|reason| {
         tpm_step(reason);

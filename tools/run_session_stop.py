@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Shut down the product session from the keyboard while its data disk is absent or refuses writes,
-or its random-number device is absent.
+or its random-number device is absent. Also: without the timer chip the start stops with a text.
 
 Without one of these devices the first request stops the session. After a refused write the first one shows
 a warning and the second one goes on. The kernel reports the refused write, so no gate can take
@@ -8,6 +8,7 @@ such a stop for a clean one."""
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -31,7 +32,10 @@ REFUSING = ("if=none,id=volume,format=raw,cache=writeback,werror=report,rerror=r
             "file.inject-error.0.event=write_aio,file.inject-error.0.errno=5")
 RANDOM = "rng-random,id=rng0,filename=/dev/urandom"
 # How often F10 is needed, at least when that is more than once, and the failure records that a passing run must contain.
-CASES = {"no-disk": (1, []), "no-random": (1, []), "write-fail": (2, [b"WINDOW:FAIL:DISK_REQUEST"])}
+CASES = {"no-disk": (1, []), "no-random": (1, []), "write-fail": (2, [b"WINDOW:FAIL:DISK_REQUEST"]),
+         "no-clock": (0, [b"M1:FAIL:NO_CLOCK_TICK"])}
+# The picture of `require_tick` in kernel/src/m2/m3.rs. After a change of its text: look at screen.ppm first.
+NO_CLOCK_TEXT = "8c978ebff6517b5a92bfce9e8689c8b3efb6d9275ac48e8452595224da4d4833"
 READY = b"WINDOW:INITMASK:00000000000000000255\n"
 STOPS = b"WINDOW:EXIT_SLOT:"
 SHOWN = re.compile(rb"^WINDOW:SETTINGS:SHOWN:", re.MULTILINE)
@@ -42,12 +46,28 @@ READ_S = 5
 
 def command_for(case: str, qemu: Path) -> list[str]:
     command = net.guest_command(qemu)
+    if case == "no-clock":
+        # The first restart pauses the machine, so the text is still there for the picture.
+        command[command.index("-machine") + 1] += ",pit=off"
+        at = command.index("isa-debug-exit,iobase=0xf4,iosize=0x04")
+        del command[at - 1:at + 1]
+        return [*command, "-no-shutdown", "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off"]
     at = command.index(RANDOM if case == "no-random" else DRIVE)
     if case != "write-fail":
         del command[at - 1:at + 3]
     else:
         command[at] = REFUSING
     return [*command, "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off"]
+
+
+def evaluate_no_clock(serial: bytes, picture: bytes) -> str | None:
+    failures = [found.group() for found in net.FAILURE.finditer(serial)]
+    if failures != CASES["no-clock"][1]:
+        return f"failure records {failures}, expected {CASES['no-clock'][1]}"
+    if b"WINDOW:INIT_PID:" in serial:
+        return "a process started without a clock"
+    text = hashlib.sha256(ppm(picture)[2]).hexdigest()
+    return None if text == NO_CLOCK_TEXT else f"another picture on the screen: {text}"
 
 
 def evaluate(case: str, serial: bytes, raw_exit: int | None, requests: int) -> str | None:
@@ -99,6 +119,11 @@ def drive(case: str, directory: Path, process, deadline: float) -> int:
 
     qmp, private = LinkControl._connect(directory, process, deadline)
     try:
+        if case == "no-clock":
+            if not wait(lambda: b"SESSION:RESTART\n" in serial(), deadline):
+                raise RuntimeError("the start did not stop")
+            qmp.command("screendump", {"filename": "screen.ppm"})
+            return 0
         if not wait(lambda: READY in serial() and desktop(), deadline):
             raise RuntimeError("the desktop did not open")
         if case == "write-fail":
@@ -107,7 +132,7 @@ def drive(case: str, directory: Path, process, deadline: float) -> int:
                 if not wait(lambda: len(SHOWN.findall(serial())) >= count, deadline):
                     raise RuntimeError("the refused change was not shown")
                 for key in keys:
-                    press(key)
+                    net.press_drawn(qmp, directory, key)
         once, request = CASES[case][0] == 1, 0
         while time.monotonic() < deadline and process.poll() is None:
             press("f10")
@@ -144,9 +169,13 @@ def run(case: str, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             if process.poll() is None:
                 process.kill()
                 process.wait()
-                error = error or "the machine still ran at the end"
+                if case != "no-clock":
+                    error = error or "the machine still ran at the end"
     serial = net.normalise_serial((directory / "serial.txt").read_bytes())
-    error = error or evaluate(case, serial, process.returncode, requests)
+    if case == "no-clock":
+        error = error or evaluate_no_clock(serial, (directory / "screen.ppm").read_bytes())
+    else:
+        error = error or evaluate(case, serial, process.returncode, requests)
     report = dict(schema_version=1, passed=error is None, error=error, case=case, feature=feature, requests=requests,
                   scope="product image, disposable data disk, keyboard input over QMP; no hardware",
                   source_sha256=frozen, qemu_sha256=sha256(qemu), command=[qemu.name, *command[1:]],
