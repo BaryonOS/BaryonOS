@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Elfelejtette a jelszavát?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Új jelszót a Helyreállításban állíthat be a helyreállítási kulcsával. Az eszköz újraindul. A kulcs nélkül ezt a fiókot csak a jelenlegi jelszava nyitja meg.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Helyreállítás indítása",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "A Helyreállítás kérése folyamatban. Ez eltarthat egy ideig.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "A Helyreállítás kérése megtörtént",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Az eszköz újraindul. Ha a Helyreállítás nem nyílik meg, próbálja újra a bejelentkezési oldalról.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "A Helyreállítást nem sikerült kérni. Indítsa újra az eszközt, és próbálja újra.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Másik felhasználó",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Ez a helyreállítási másolat. Itt nem tud bejelentkezni. Ez az indítás nem módosította a fájljait. Az újrapróbáláshoz indítsa újra a számítógépet. Ez a verzió még nem tudja kijavítani önmagát.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Ezzel új jelszót választhat.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Kulcs ellenőrzése",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "A kulcsban elírás van. Hasonlítsa össze a papírjával.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Ez a kulcs nem nyit meg fiókot ezen a számítógépen.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Az új jelszava",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Új jelszó beállítása",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Az új jelszava be van állítva",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Indítsa újra, és jelentkezzen be az új jelszavával.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Az új jelszó nem lett beállítva. Próbálja újra.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Nem tudni, melyik jelszó érvényes. Indítsa újra, és előbb az újat próbálja ki.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Az ebben a rendszerképben lévő alkalmazások.",
-   "source": "8a88b375",
+   "text": "Ezek az alkalmazások a Baryon OS részei.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Profilokat csak a fiókszolgáltatás nyithat meg.",
-   "source": "be881c81",
+   "text": "Egy profil csak azután nyílik meg, hogy a tulajdonosa bejelentkezett.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "A hozzáférési adatok nem érhetők el.",
-   "source": "70028601",
+   "text": "Ez a verzió még nem tudja megmutatni, hogy melyik alkalmazás mit használhat.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Ezek a beállítások nem érhetők el.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Ez a verzió még nem tud frissítéseket keresni.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Billentyűzet és mutató: abban az ablakban működnek, amelyet használ. A többi alkalmazás nem látja, mit gépel.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Képernyő: az alkalmazások nem látják, mit mutat a többi ablak.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Rendszermeghajtó: ezen van a Baryon OS és az Ön fájljai.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3746,6 +3851,16 @@
   "ins_c7_why": {
    "text": "A biztonsági chip túl régi. Nem tudja létrehozni azt a kulcstípust, amelyre a Baryon OS-nek szüksége van (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Lehet, hogy egy másik rendszer módosította a chip korlátait: ott állítsa vissza azokat. Ha hibás jelszavakkal próbálkozott, előbb hagyja bekapcsolva a számítógépet néhány órán át.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "A biztonsági chip (TPM) hibás próbálkozások miatt zárolt, vagy nem korlátozza eléggé a hibás próbálkozásokat.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {
