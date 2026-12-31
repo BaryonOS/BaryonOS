@@ -725,7 +725,7 @@ catalog! {
     sheets_use_newer: "Use the newer values", "Nieuwere waarden gebruiken";
     sheets_use_some: "Use {chosen} of {all}", "{chosen} van {all} gebruiken";
     sheets_choose_one: "Choose at least one change.", "Kies minstens één wijziging.";
-    sheets_save_mine: "Save mine as newest", "Mijn versie als nieuwste opslaan";
+    sheets_save_mine: "Save mine as newest", "De mijne als nieuwste opslaan";
     sheets_save_mine_note: "If you save yours, the other version stays in Files, under Version history. Files keeps the last two.", "Sla je jouw versie op, dan blijft de andere in Bestanden staan, bij Versiegeschiedenis. Bestanden bewaart de laatste twee.";
     sheets_again_replaced: "This changed while you were reading. Nothing was replaced. Look again at what differs now.", "Dit is veranderd terwijl je las. Er is niets vervangen. Kijk opnieuw wat er nu verschilt.";
     sheets_again_saved: "This changed while you were reading. Nothing was saved. Look again at what differs now.", "Dit is veranderd terwijl je las. Er is niets opgeslagen. Kijk opnieuw wat er nu verschilt.";
