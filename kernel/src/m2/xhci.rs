@@ -76,8 +76,11 @@ enum Error {
     /// Nothing tells how long a millisecond takes.
     Clock,
     /// The kernel uses a disk that can be behind the same unit, and one of the two is behind
-    /// a bridge.
+    /// a bridge that is no reason to trust their numbers.
     Disk,
+    /// A port above the disk lost the check that USB relied on.
+    #[cfg_attr(not(feature = "nvme-disk"), allow(dead_code))]
+    Ports,
 }
 impl From<Refusal> for Error {
     fn from(refusal: Refusal) -> Self {
@@ -249,9 +252,9 @@ fn root_bridge(route: &Route) -> Option<[u8; 2]> {
 }
 
 /// Whether a unit can contain the controller at the end of this way. `disk`: the NVMe disk that
-/// the kernel is about to use. The kernel uses one unit, and shares it only on bus 0: a device
-/// behind a bridge can send the number of another one, and the kernel does not make the bridge
-/// refuse that yet. Otherwise the disk comes first and USB stays off.
+/// the kernel is about to use. The kernel uses one unit, and shares it on bus 0. A device behind
+/// a bridge can send the number of another one, so for such a disk more must
+/// hold: see `Discovery::shares_with_disk`. Otherwise the disk comes first and USB stays off.
 fn containment(
     discovery: &Discovery,
     disk: Option<iommu::Place>,
@@ -277,13 +280,8 @@ fn containment(
         }
     };
     if let Some(disk) = disk {
-        let [device, function] = disk.root;
-        let same =
-            |other: &boot_protocol::acpi::DmarUnit| other.register_base == unit.register_base;
-        if disk.bridged
-            || root_bridge(route).is_some()
-            || !discovery.intel_unit(device, function).is_ok_and(same)
-        {
+        let behind = disk.bridged.then(|| behind_ports(route));
+        if root_bridge(route).is_some() || !discovery.shares_with_disk(unit, disk.root, behind) {
             return Err(Error::Disk);
         }
     }
@@ -292,6 +290,51 @@ fn containment(
         return Err(Error::Picture);
     }
     Ok(())
+}
+
+/// What decides whether the controller can share the unit of a disk behind ports.
+#[cfg(feature = "nvme-disk")]
+fn behind_ports(route: &Route) -> boot_protocol::dmar::BehindPorts {
+    #[cfg(not(feature = "native-nvme-probe"))]
+    let pci = &mut Pci;
+    #[cfg(feature = "native-nvme-probe")]
+    let pci = &mut Emulated;
+    let processor = core::arch::x86_64::__cpuid(0);
+    boot_protocol::dmar::BehindPorts {
+        processor: [processor.ebx, processor.edx, processor.ecx],
+        ports_check: super::ports::checked(),
+        usb_built_in: route.built_in_usb(pci) == Ok(true),
+    }
+}
+/// Without an NVMe disk of the kernel nothing asks the ports.
+#[cfg(not(feature = "nvme-disk"))]
+fn behind_ports(_: &Route) -> boot_protocol::dmar::BehindPorts {
+    boot_protocol::dmar::BehindPorts {
+        processor: [0; 3],
+        ports_check: false,
+        usb_built_in: false,
+    }
+}
+
+/// The trial of the disk alone: QEMU has no USB controller of Intel, so the maker of this one
+/// counts as Intel. `main.rs` refuses to build the trial together with a product.
+#[cfg(feature = "native-nvme-probe")]
+struct Emulated;
+#[cfg(feature = "native-nvme-probe")]
+impl PciConfigAccess for Emulated {
+    fn read_u32(&mut self, address: PciAddress, offset: u8) -> Result<u32, ConfigError> {
+        let value = Pci.read_u32(address, offset)?;
+        Ok(match (offset, value) {
+            (0, 0x000d_1b36) => 0x000d_8086,
+            _ => value,
+        })
+    }
+    fn write_u32(&mut self, _: PciAddress, _: u8, _: u32) -> Result<(), ConfigError> {
+        Err(ConfigError::InvalidOffset)
+    }
+    fn write_u16(&mut self, _: PciAddress, _: u8, _: u16) -> Result<(), ConfigError> {
+        Err(ConfigError::InvalidOffset)
+    }
 }
 
 /// Whether the picture can come from memory through this unit, which then stops it. A card
@@ -489,6 +532,10 @@ impl Live {
             if self.route.unchanged(&mut Pci) != Ok(true) {
                 return Err(Error::Bridge);
             }
+            #[cfg(feature = "nvme-disk")]
+            if !super::ports::hold(None, &mut Pci) {
+                return Err(Error::Ports);
+            }
             if self.domain.allow().is_err() || !self.domain.translation_enabled() {
                 return Err(Error::Isolation);
             }
@@ -531,7 +578,12 @@ pub(super) fn tick(now: u64) {
     let Some(live) = live() else { return };
     match live.state {
         State::Reset | State::Run => {
+            #[cfg(feature = "nvme-disk")]
+            let lost = super::ports::lost();
+            #[cfg(not(feature = "nvme-disk"))]
+            let lost = false;
             let result = match live.domain.fault() {
+                _ if lost => Err(Error::Ports),
                 Ok(None) => {
                     (0..STEPS).try_fold(
                         true,
@@ -772,6 +824,10 @@ fn prepare(
     ];
     // SAFETY: STARTED admits this once, before M3; the slot is never written or moved again.
     let lease = unsafe { (*ptr::addr_of_mut!(LEASE)).write(lease) };
+    #[cfg(feature = "nvme-disk")]
+    if disk.is_some_and(|disk| disk.bridged) && !super::ports::rely(&mut Pci) {
+        return Err(Error::Disk);
+    }
     let domain = iommu::establish(
         discovery,
         frames,

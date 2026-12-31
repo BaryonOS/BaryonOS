@@ -27,6 +27,18 @@ class Nvme(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         gate.check_serial(case, "\n".join(bad), 33, False)
 
+    def test_no_product_can_be_built_with_the_exception_of_the_trial(self):
+        # Only this image counts the emulated USB controller as one of Intel.
+        source = (gate.ROOT / "kernel/src/main.rs").read_text(encoding="utf-8")
+        rule = source[:source.index('compile_error!("native-nvme-probe exclusively')].rsplit("#[cfg(", 1)[1]
+        self.assertIn('all(\n    feature = "native-nvme-probe",\n    any(', rule)
+        for product in ("milestone-m3", "framebuffer", "native-window-session", "native-window-session-net",
+                        "native-window-session-installer"):
+            self.assertIn(f'feature = "{product}",', rule)
+        usb = (gate.ROOT / "kernel/src/m2/xhci.rs").read_text(encoding="utf-8")
+        for at in ("struct Emulated;", "impl PciConfigAccess for Emulated", "let pci = &mut Emulated;"):
+            self.assertRegex(usb, r'#\[cfg\(feature = "native-nvme-probe"\)\]\n\s*' + at)
+
     def test_an_accepted_wrong_disk_fails(self):
         accepted = "\n".join(serial("port-512"))
         for case in (*gate.REFUSED, "flush-error", "two-disks"):

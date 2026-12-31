@@ -17,7 +17,7 @@
 //! Discovery without a boot record requires a single controller. For an installed disk the
 //! loader checks for copies and only the recorded path is eligible (issue 1755).
 use super::paging::{self, Paging, NVME_BYTES, NVME_MEMORY, NVME_MMIO};
-use super::{iommu, ports::Ports, FRAME_COUNT};
+use super::{iommu, ports, FRAME_COUNT};
 use crate::serial;
 use boot_protocol::acpi::Discovery;
 use boot_protocol::boot_disk::{Drive, Kind};
@@ -92,8 +92,6 @@ pub struct Port {
     pages: [u64; PAGES],
     /// None on a machine without an IOMMU.
     domain: Option<iommu::Domain<'static>>,
-    /// The ports above the disk, as long as they check the numbers in requests.
-    ports: Option<Ports>,
     drive: Option<Drive>,
 }
 
@@ -159,13 +157,14 @@ pub fn vm_slot(last_bus: u8) -> Option<iommu::Place> {
     };
     let mut pci = config();
     match pci.read_u32(slot, 0) {
-        Ok(QEMU_NVME) => Some(place(&[5 << 3])),
+        Ok(QEMU_NVME) => place(&[5 << 3]),
         // A root port by itself is not a disk. Keep the ordinary no-target refusal.
         Ok(QEMU_ROOT_PORT) => {
             let path = PciPath::new(&[5 << 3, 0]).unwrap();
             pci_core::bridge::resolve(&mut pci, last_bus, &path, CLASS)
                 .is_ok_and(|endpoint| pci.read_u32(endpoint, 0) == Ok(QEMU_NVME))
                 .then(|| place(path.steps()))
+                .flatten()
         }
         _ => None,
     }
@@ -173,10 +172,34 @@ pub fn vm_slot(last_bus: u8) -> Option<iommu::Place> {
 
 /// Where a disk with this path is. The first step is on bus 0.
 #[cfg(any(feature = "native-window-session-net", feature = "usb-input"))]
-pub fn place(steps: &[u8]) -> iommu::Place {
-    iommu::Place {
-        root: [steps[0] >> 3, steps[0] & 7],
+pub fn place(steps: &[u8]) -> Option<iommu::Place> {
+    Some(iommu::Place {
+        root: [steps.first()? >> 3, steps[0] & 7],
         bridged: steps.len() > 1,
+        path: PciPath::new(steps)?,
+    })
+}
+
+/// Stops the DMA of the disk and lets the ports above it check the numbers in requests, before
+/// USB or the disk gets its first entry. Without a clear answer they count as not checking.
+pub fn check_ports(
+    discovery: &Discovery,
+    disk: &iommu::Place,
+    memory: &MemoryMap,
+    frames: &mut Frames<FRAME_COUNT>,
+    paging: &mut Paging,
+) {
+    if !disk.bridged || iommu::absent(discovery) {
+        return;
+    }
+    let mut pci = config();
+    let Ok(route) = Route::new(&mut pci, super::last_bus(), &disk.path, CLASS) else {
+        return;
+    };
+    if route.set_bus_mastering(&mut pci, false).is_ok()
+        && route.keeps_requester(&mut pci) == Ok(true)
+    {
+        ports::check(&route, &mut pci, discovery, memory, frames, paging);
     }
 }
 
@@ -228,20 +251,19 @@ impl Found {
         let opened = match self.route.open(&mut pci, free) {
             Ok(_) if OPENED.swap(true, Ordering::AcqRel) => Err(Refused::Route),
             Ok(registers) => map_registers(frames, paging, registers).and_then(|bytes| {
-                memory_for(&self.route, &mut pci, discovery, memory, frames, paging)
-                    .map(|memory| (bytes, memory))
+                memory_for(&self.route, &mut pci, discovery, frames, paging)
+                    .map(|(pages, domain)| (bytes, pages, domain))
             }),
             Err(RouteError::Place) => Err(Refused::Overlap),
             Err(_) => Err(Refused::Route),
         };
         match opened {
-            Ok((register_bytes, (pages, domain, ports))) => {
+            Ok((register_bytes, pages, domain)) => {
                 let port = Port {
                     route: self.route,
                     register_bytes,
                     pages,
                     domain,
-                    ports,
                     drive: self.drive,
                 };
                 Ok(Guarded::new(port, now_ms, START_LIMIT_MS))
@@ -261,18 +283,15 @@ fn close(route: &Route, pci: &mut Mechanism1) -> bool {
     closed
 }
 
-type Memory = ([u64; PAGES], Option<iommu::Domain<'static>>, Option<Ports>);
-
 /// Takes the pages for good, maps them and lets the IOMMU keep the controller to them. Gives
 /// their addresses as the controller sees them.
 fn memory_for(
     route: &Route,
     pci: &mut Mechanism1,
     discovery: &Discovery,
-    memory: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut Paging,
-) -> Result<Memory, Refused> {
+) -> Result<([u64; PAGES], Option<iommu::Domain<'static>>), Refused> {
     let address = route.function();
     let id = pci.read_u32(address, 0).map_err(|_| Refused::Route)?;
     let mut lease = lease(address, id).map_err(|_| Refused::Route)?;
@@ -297,12 +316,11 @@ fn memory_for(
     }
     if iommu::absent(discovery) {
         serial::write(b"IOMMU:DISK:ABSENT\n");
-        return Ok((pages, None, None));
+        return Ok((pages, None));
     }
-    if route.keeps_requester(pci) != Ok(true) {
+    if route.keeps_requester(pci) != Ok(true) || !ports::hold(Some(route), pci) {
         return Err(Refused::Isolation);
     }
-    let ports = Ports::check(route, pci, discovery, memory, frames, paging);
     let bridge = route.root_bridge();
     let domain = iommu::establish(
         discovery,
@@ -324,7 +342,7 @@ fn memory_for(
     // Not a grant, so this address leads nowhere. The driver only wants it to differ.
     pages[PAGES - 1] = pages[PAGES - 2] + PAGE;
     serial::write(b"IOMMU:DISK:CONTAINED\n");
-    Ok((pages, Some(domain), ports))
+    Ok((pages, Some(domain)))
 }
 
 fn lease(address: pci_core::PciAddress, id: u32) -> Result<device::DeviceLease, device::Error> {
@@ -403,12 +421,12 @@ impl Host for Port {
             return self.deny() && off;
         }
         #[cfg(feature = "native-nvme-probe")]
-        if FORGET_PORTS.swap(false, Ordering::Relaxed)
-            && !self.ports.as_ref().is_some_and(|ports| ports.forget(pci))
-        {
+        if FORGET_PORTS.swap(false, Ordering::Relaxed) && !ports::forget(pci) {
             return false;
         }
-        self.ports = self.ports.take().filter(|ports| ports.hold(pci));
+        if !ports::hold(Some(&self.route), pci) {
+            return false;
+        }
         if let Some(domain) = &mut self.domain {
             if self.route.unchanged(pci) != Ok(true)
                 || domain.allow().is_err()
@@ -420,9 +438,11 @@ impl Host for Port {
         self.route.set_bus_mastering(pci, true).is_ok()
     }
     fn contained(&mut self) -> bool {
-        self.domain
-            .as_ref()
-            .is_none_or(|domain| domain.fault() == Ok(None))
+        !ports::lost()
+            && self
+                .domain
+                .as_ref()
+                .is_none_or(|domain| domain.fault() == Ok(None))
     }
     fn close(&mut self) -> bool {
         let closed = close(&self.route, &mut config());

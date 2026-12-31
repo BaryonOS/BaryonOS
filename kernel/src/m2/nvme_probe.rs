@@ -411,6 +411,26 @@ impl Trial {
         serial::write(b"NVME:UNIT:REFUSES_ALL\n");
     }
 
+    /// The port above the disk loses the check that USB relied on: neither of the two gets its
+    /// entry back.
+    fn unchecked(&mut self) {
+        self.keyboard();
+        nvme::forget_ports();
+        self.disk.restart(self.now());
+        while let Ok(ready) = self.disk.poll(self.now()) {
+            if ready {
+                stop(b"OPEN_WITHOUT_CHECK");
+            }
+            spin_loop();
+        }
+        self.usb_stops();
+        self.stays_closed();
+        if iommu::state(USB).is_none_or(|(open, _)| open) {
+            stop(b"USB_ENTRY");
+        }
+        serial::write(b"NVME:PORTS:BOTH_CLOSED\n");
+    }
+
     /// This fault closed the disk: neither a restart nor a new start opens it again.
     fn closed_for(&mut self, expected: impl Fn(&Fault) -> bool) {
         let fault = iommu::state(self.requester).and_then(|(_, fault)| fault.ok()?);
@@ -519,7 +539,8 @@ pub fn run(
         if (iommu::IOVA_BASE..=nvme::seen(Page::Kept)).contains(&guard) {
             stop(b"GUARD_PLACE");
         }
-        let place = nvme::place(steps);
+        let place = nvme::place(steps).unwrap_or_else(|| stop(b"PLACE"));
+        nvme::check_ports(discovery, &place, memory, frames, paging);
         let usb = |frames: &mut _, paging: &mut _| {
             xhci::start_session(discovery, Some(place), memory, frames, paging);
         };
@@ -655,6 +676,10 @@ fn with_disk(mut trial: Trial) {
         }
         match last {
             b'a' | b'c' => {}
+            b'p' if xhci::starting() || xhci::running() => {
+                trial.unchecked();
+                return serial::write(b"NVME:CLOSED\n");
+            }
             // The disk is alone behind its port, so it goes on. The next start says nothing more.
             b'p' => {
                 nvme::forget_ports();

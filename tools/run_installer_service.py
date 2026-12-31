@@ -289,9 +289,9 @@ def either(case, serial, evidence):
 
 
 def beside(target: str) -> list[str]:
-    """USB and the NVMe disk use one IOMMU. Behind a bridge the kernel cannot keep them apart, so USB stays off."""
+    """USB and the NVMe disk use one IOMMU. Behind a bridge only a USB controller of Intel may stay on."""
     if target == "nvme-bridge":
-        return ["USB:SUPPORT:U10", "IOMMU:DISK:PORTS:CHECKED", "IOMMU:DISK:CONTAINED"]
+        return ["IOMMU:DISK:PORTS:CHECKED", "USB:SUPPORT:U10", "IOMMU:DISK:CONTAINED"]
     return ["USB:STARTED", "IOMMU:DISK:CONTAINED"]
 
 

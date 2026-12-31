@@ -88,6 +88,11 @@ impl Checked {
         &self.missing[..self.route.bridges().len()]
     }
 
+    /// The way for which the ports were set.
+    pub fn route(&self) -> &Route {
+        &self.route
+    }
+
     /// Whether every port still has what [`Route::check_source`] gave it. It writes nothing.
     pub fn holds<A: ExtendedConfig>(&self, access: &mut A) -> Result<(), AcsError> {
         for (port, &missing) in self
