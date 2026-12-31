@@ -13,6 +13,8 @@ const DIAERESIS: u16 = 0x308;
 
 /// An accent that waits for the next key. In a secret field it is part of the secret:
 /// the caller clears it together with the field.
+/// Backspace takes away a held accent and nothing else; before Enter or Tab leaves a
+/// field, `Layout::finish` gives the sign that is still missing from the text.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Accent(u16);
 
@@ -23,8 +25,8 @@ pub struct Layout {
     /// Whether it types the letters of passwords and shortcuts. If not, those use
     /// layout 0.
     pub latin: bool,
-    /// Its accents are the plain `'` and `"` keys, which also stand before letters
-    /// as quotation marks and apostrophes.
+    /// Its accents are on the keys of `'`, `"`, `` ` ``, `^` and `~`, which also stand
+    /// before letters as signs of their own.
     quotes: bool,
     /// Plain, Shift, right Alt, right Alt with Shift. Zero gives nothing.
     keys: [[u16; 4]; 49],
@@ -39,6 +41,8 @@ impl Layout {
     /// The text of a pressed key, or `None` for a key or chord without text, which
     /// leaves a held accent alone. An accent gives empty text and waits in `held`.
     /// Before a letter that cannot carry it, and before a space, it stands as a sign.
+    /// Right Alt is AltGr here: a caller that looks for shortcuts asks this first, as
+    /// `KeyboardModifiers::alt` counts it as Alt.
     pub fn text<'a>(
         &self,
         held: &mut Option<Accent>,
@@ -73,6 +77,11 @@ impl Layout {
         core::str::from_utf8(&out[..length]).ok()
     }
 
+    /// The sign of an accent after which no further key comes.
+    pub fn finish(&self, held: &mut Option<Accent>) -> Option<char> {
+        char::from_u32(u32::from(self.sign(held.take()?.0)))
+    }
+
     fn code(&self, key: PhysicalKey, modifiers: KeyboardModifiers) -> Option<u16> {
         if modifiers.control() || modifiers.super_key() || modifiers.left_alt {
             return None;
@@ -105,7 +114,9 @@ impl Layout {
             .iter()
             .find(|entry| (entry.0, entry.1) == (accent, next))
             .map(|entry| entry.2)
-            .filter(|&joined| !self.quotes || joined <= 0xff || next == 0x20)
+            .filter(|&joined| {
+                !self.quotes || joined <= 0xff || !matches!(accent, 0x300..=0x303 | DIAERESIS)
+            })
     }
 
     /// The accent as a sign of its own.
@@ -133,7 +144,7 @@ fn place(key: PhysicalKey) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{us_character, Set1Keyboard};
+    use crate::{us_accent, us_character, Set1Keyboard};
     extern crate std;
     use std::{collections::BTreeSet, string::String, vec::Vec};
 
@@ -212,23 +223,30 @@ mod tests {
 
     #[test]
     fn us_english_types_what_it_always_did() {
-        for key in keys() {
-            for bits in [0, 1, 4, 5] {
+        // The key beside the left Shift was silent before.
+        for key in keys()
+            .into_iter()
+            .filter(|&key| key != PhysicalKey::IsoBackslash)
+        {
+            for bits in 0..8 {
                 let mut held = None;
                 let mut out = [0; 6];
                 let text = LAYOUTS[0].text(&mut held, key, state(bits), &mut out);
-                let old = us_character(key, bits & 1 != 0, bits & 4 != 0);
-                // The key beside the left Shift was silent before.
-                if key != PhysicalKey::IsoBackslash {
-                    assert_eq!(text, old.map(char::from).map(String::from).as_deref());
+                if bits & 2 != 0 {
+                    let old = us_accent(key, state(bits)).map(char::from);
+                    assert_eq!(text, old.map(|_| ""));
+                    assert_eq!(LAYOUTS[0].finish(&mut held), old);
+                    continue;
                 }
+                let old = us_character(key, bits & 1 != 0, bits & 4 != 0);
+                assert_eq!(text, old.map(char::from).map(String::from).as_deref());
                 assert!(held.is_none());
             }
         }
     }
 
     #[test]
-    fn every_layout_gives_what_the_source_gives() {
+    fn every_layout_gives_what_the_generator_read() {
         let mut order = Vec::from([None; 49]);
         for key in keys() {
             if let Some(place) = place(key) {
@@ -286,9 +304,16 @@ mod tests {
             (&[(Quote, 0), (Quote, 0)], "''"),
             (&[(Digit6, 1), (Space, 0)], "^"),
             (&[(Backquote, 0), (A, 0)], "à"),
+            (&[(Period, 3), (S, 0)], "š"),
+            (&[(Digit2, 3), (O, 0)], "ő"),
         ] {
             assert_eq!(typed(us, presses), text);
         }
+        assert_eq!(typed(&LAYOUTS[0], &[(Quote, 2), (E, 0), (Quote, 0)]), "é'");
+        assert_eq!(
+            typed(layout("België, Belgique (AZERTY)"), &[(Backslash, 4)]),
+            "µ"
+        );
         let french = layout("Français (AZERTY)");
         assert_eq!(typed(french, &[(LeftBracket, 0), (E, 0)]), "ê");
         assert_eq!(typed(french, &[(Digit0, 2), (Digit3, 2), (Q, 0)]), "@#a");
@@ -343,6 +368,9 @@ mod tests {
             Some("é")
         );
         assert!(held.is_none());
+        us.text(&mut held, PhysicalKey::Quote, none, &mut out);
+        assert_eq!(us.finish(&mut held), Some('\''));
+        assert_eq!(us.finish(&mut held), None);
         // Right Alt is an ordinary Alt where the layout gives it no signs.
         assert_eq!(
             LAYOUTS[0].text(&mut held, PhysicalKey::E, state(2), &mut out),
@@ -351,7 +379,7 @@ mod tests {
     }
 
     #[test]
-    fn no_sequence_of_two_keys_loses_text_or_overflows() {
+    fn every_accent_has_a_sign_and_every_character_fits() {
         for layout in &LAYOUTS {
             let codes: BTreeSet<_> = layout
                 .keys

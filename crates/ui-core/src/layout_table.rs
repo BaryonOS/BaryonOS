@@ -8,7 +8,7 @@ pub static LAYOUTS: [Layout; 32] = [
     Layout {
         name: "English (US)",
         latin: true,
-        quotes: false,
+        quotes: true,
         keys: [
             [0x31, 0x21, 0x0, 0x0],
             [0x32, 0x40, 0x0, 0x0],
@@ -44,7 +44,7 @@ pub static LAYOUTS: [Layout; 32] = [
             [0x406b, 0x404b, 0x0, 0x0],
             [0x406c, 0x404c, 0x0, 0x0],
             [0x3b, 0x3a, 0x0, 0x0],
-            [0x27, 0x22, 0x0, 0x0],
+            [0x27, 0x22, 0x8301, 0x8308],
             [0x60, 0x7e, 0x0, 0x0],
             [0x5c, 0x7c, 0x0, 0x0],
             [0x407a, 0x405a, 0x0, 0x0],
@@ -1800,8 +1800,7 @@ pub static LAYOUTS: [Layout; 32] = [
 ];
 
 /// Capitals for Caps Lock where Shift gives another sign, such as é on the key of 2.
-pub(super) static CAPITALS: [(u16, u16); 37] = [
-    (0xb5, 0x39c),
+pub(super) static CAPITALS: [(u16, u16); 36] = [
     (0xdf, 0x1e9e),
     (0xe0, 0xc0),
     (0xe1, 0xc1),
@@ -2072,6 +2071,6 @@ pub(super) static JOINED: [(u16, u16, u16); 228] = [
     (0x344, 0x3c5, 0x3b0),
 ];
 
-/// FNV-1a over what libxkbcommon gives for each layout, key and state.
+/// FNV-1a over what the generator read for each layout, key and state.
 #[cfg(test)]
-pub(super) const REFERENCE: u64 = 0x550a3cbe8dda3c1d;
+pub(super) const REFERENCE: u64 = 0x7fe2ce7e11e44b79;

@@ -48,15 +48,19 @@ yet; they still use `us_character`.
 - The position in `LAYOUTS` is the number that settings will store. It never changes,
   and an unknown number gives US English.
 - A held `Accent` belongs to the caller, who clears it together with the field, at a
-  change of focus, layout or account, and when the screen locks.
+  change of focus, layout or account, and when the screen locks. `Layout::finish` gives
+  its sign before Enter or Tab leaves the field, so a password that ends in `'` is whole.
 - Greek and Bulgarian have no Latin letters (`latin` is false). A password field and a
   shortcut use layout 0 there. Every other layout can type all of ASCII, and so every
   sign of a recovery key; a test covers this. On some layouts `<`, `>`, `|` or `\` is
   only on the key beside the left Shift, which a keyboard of the American form lacks.
-- On US International an accent joins only the letters that people know from that
+- On US International the accents of `'`, `"`, `` ` ``, `^` and `~` join only the letters that people know from that
   layout, so `'s` and `"T` stay as typed, and `'c` gives ç.
 - The number pad gives no text here.
 
 `tools/gen_keyboard_layouts.py` makes `layout_table.rs`; its first lines tell how to
-take a new release. The test compares the table with what libxkbcommon gives for every
-layout, key and state. No physical keyboard has been tried.
+take a new release. A test compares every layout, key and state with what the generator
+read through libxkbcommon. The generator leaves out the accents hook, horn, stroke, dot
+below, comma below and the Greek breathings and iota; those keys do nothing. An accent
+joins letters up to U+03FF. Caps Lock follows xkeyboard-config: on French é becomes É,
+where some systems give 2. No physical keyboard has been tried.

@@ -7,7 +7,9 @@ https://www.x.org/releases/individual/data/xkeyboard-config/ and check the signa
 the table.
 
 The number of a layout is stored in settings, so a layout keeps its number for good: add
-new layouts at the end of ``LAYOUTS`` and remove none.
+new layouts at the end of ``LAYOUTS`` and remove none. Before a new release goes in, read
+the difference for the existing layouts: a sign that moves changes what a person types for
+a password that is already stored. This table was made with libxkbcommon 1.6.0.
 
 Usage: ``python3 -B tools/gen_keyboard_layouts.py xkeyboard-config-2.48.tar.xz --check``
 (default) or ``--write``.
@@ -65,7 +67,7 @@ LAYOUTS = (
     ("bg(phonetic)", "Български (фонетична)"),
 )
 NOT_LATIN = ("gr", "bg")
-# The places of `place` in keyboard.rs, as evdev key codes.
+# The places of `place` in layout.rs, as evdev key codes.
 KEYS = (*range(10, 22), *range(24, 36), *range(38, 50), *range(51, 62), 94, 65)
 # A key that waits for the next one: its combining mark and its own sign.
 ACCENTS = {
@@ -151,7 +153,13 @@ def generate(source: Path) -> str:
     tables = []
     for symbols, name in LAYOUTS:
         rows = []
-        for values in read(lib, context, symbols):
+        for key, values in zip(KEYS, read(lib, context, symbols)):
+            if symbols == "us" and key == 48:
+                # Right Alt with ' or " already gave accents in Files and Sheets.
+                values[2:4] = values[6:8] = [DEAD | 0x301, DEAD | 0x308]
+            for held in range(4):
+                if values[held] == 0xB5:
+                    values[held | 4] = 0xB5  # not the Greek capital, which looks like M
             for held in range(8):
                 reference = (reference ^ values[held]) * 0x100000001B3 % 2**64
             row = values[:4]
@@ -165,7 +173,7 @@ def generate(source: Path) -> str:
                     raise SystemExit(f"Caps Lock has two meanings for {plain:#x}")
             rows.append(row)
         latin = symbols.partition("(")[0] not in NOT_LATIN
-        tables.append((name, latin, symbols == "us(intl)", rows))
+        tables.append((name, latin, symbols in ("us", "us(intl)"), rows))
     if both := unchanged & capitals.keys():
         raise SystemExit(f"Caps Lock has two meanings for {both}")
     pairs = compositions()
@@ -196,7 +204,7 @@ def generate(source: Path) -> str:
         *(f"    ({mark:#x}, {base:#x}, {joined:#x})," for mark, base, joined in pairs),
         "];",
         "",
-        "/// FNV-1a over what libxkbcommon gives for each layout, key and state.",
+        "/// FNV-1a over what the generator read for each layout, key and state.",
         "#[cfg(test)]",
         f"pub(super) const REFERENCE: u64 = {reference:#x};",
         "",
