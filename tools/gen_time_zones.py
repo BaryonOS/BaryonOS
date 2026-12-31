@@ -14,6 +14,10 @@ existing table gives the order, and new places go at the end.
 Usage: ``python3 -B tools/gen_time_zones.py tzdata2026f.tar.gz --check`` (default) or
 ``--write``. ``--reference`` prints clock times from Python's own reader of the same
 files, for the ignored test in sdk/settings-core/tests/zones.rs.
+
+No workflow runs that test, because it needs the downloaded release. Run it by hand: it
+must pass before a new table lands, and the pull request says that it did. More places than
+``LAST_PLACE_V10`` in sdk/settings-core/src/lib.rs need a new settings schema.
 """
 
 from __future__ import annotations
