@@ -628,7 +628,7 @@ pub fn load(
         );
     }
     fw.free_pages(stack, STACK_PAGES)?;
-    fw.free_pages(scratch, 1)?;
+    fw.free_pages(scratch, SCRATCH_PAGES)?;
     context.result
 }
 

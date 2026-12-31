@@ -26,8 +26,8 @@ use update_core::{
     sha256,
     test_policy::{verify_installer, verify_manifest, verify_medium, verify_recovery},
     trial_tpm::{EVENT_INSTALL, P_INSTALL},
-    verify_image, Manifest, Reject, HEADER_SECTORS, INBOX_IMAGE, INBOX_MANIFEST,
-    MANIFEST_SECTORS, MAX_IMAGE_LEN, RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST, SECTOR, SLOT_A_MANIFEST,
+    verify_image, Manifest, Reject, HEADER_SECTORS, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_SECTORS,
+    MAX_IMAGE_LEN, RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST, SECTOR, SLOT_A_MANIFEST,
 };
 
 const _: () = assert!(
@@ -292,7 +292,8 @@ fn release(medium: &Medium, proof: &Manifest) -> Option<u64> {
         unsafe { slice::from_raw_parts(start as *const u8, medium.sectors() as usize * SECTOR) };
     verify_image(proof, &sha256(copy)).ok()?;
     let bytes = |sector: u32, sectors: u32| {
-        let at = packed(images, Part::Store, u64::from(sector), u64::from(sectors))? as usize * SECTOR;
+        let at =
+            packed(images, Part::Store, u64::from(sector), u64::from(sectors))? as usize * SECTOR;
         copy.get(at..at + sectors as usize * SECTOR)
     };
     let manifest = bytes(INBOX_MANIFEST, MANIFEST_SECTORS)?;

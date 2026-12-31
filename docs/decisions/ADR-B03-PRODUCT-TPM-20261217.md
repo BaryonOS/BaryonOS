@@ -596,7 +596,8 @@ ADR-O2-RECOVERY-20261210. The separate update route of owner decision 2 stays re
 
 The places of the store become longer (ADR-KEPT-DISK-FORMAT-20261231, item 5), and copies of
 whole places would need too much memory. This replaces the "complete release inbox with
-padding" of the amendment of 26 December. The loader works in this order:
+padding" of the amendment of 26 December, and the function `install_plan::pieces` replaces the
+constant `install_plan::PIECES` that it names. The loader works in this order:
 
 1. It reads each inbox manifest of the medium once, into its own memory. A length counts only
    after the signature, the role and the limit of an image that can start.
