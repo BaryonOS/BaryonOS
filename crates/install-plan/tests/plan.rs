@@ -157,6 +157,9 @@ fn the_layout_has_the_sizes_of_the_medium_and_room_for_the_volume() {
 /// An installer that never finds anything of its own.
 struct NoMedium;
 impl Medium for NoMedium {
+    fn images(&self) -> [u32; 2] {
+        [0; 2]
+    }
     fn read(&mut self, _: Part, _: u64, _: &mut [u8]) -> Option<usize> {
         None
     }

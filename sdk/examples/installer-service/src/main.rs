@@ -21,6 +21,7 @@ const MEDIUM: u64 = 40;
 const TARGET: u64 = 48;
 /// Kernel bootstrap hint for target reads only; zero and unknown values retain 4 KiB.
 const READ_LIMIT: u64 = 464;
+const IMAGES: u64 = 472;
 const RECEIVE: u64 = 56;
 const ENTROPY: u64 = 64;
 const SEND: u64 = 72;
@@ -163,9 +164,14 @@ impl Target for Disk {
 /// The copy of the medium in memory, which has only what an installation reads.
 struct Stick(BlockDevice);
 impl Medium for Stick {
+    /// The kernel has them from the loader, which checked them.
+    fn images(&self) -> [u32; 2] {
+        let word = support::word(IMAGES);
+        [word as u32, (word >> 32) as u32]
+    }
     fn read(&mut self, part: Part, first: u64, out: &mut [u8]) -> Option<usize> {
         let count = (out.len() / SECTOR) as u64;
-        read(self.0, packed(part, first, count)?, out)
+        read(self.0, packed(self.images(), part, first, count)?, out)
     }
 }
 
