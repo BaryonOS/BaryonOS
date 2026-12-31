@@ -1462,6 +1462,11 @@
    "text": "Nobody can show this key to you again.",
    "critical": true
   },
+  "recovery_key_private": {
+   "text": "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.",
+   "context": "On the page that shows a new recovery key, below 'Nobody can show this key to you again.' It warns of fraud by a person. The computer itself does ask for the key, when a password was forgotten",
+   "critical": true
+  },
   "recovery_extend": {
    "text": "Time low. F3: +10 min",
    "critical": true

@@ -1748,7 +1748,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::RecoveryKey if self.recovery_key.len == KEY_BYTES => {
                 let key = self.recovery_key.as_str();
                 let half = KEY_BYTES / 2;
-                [&key[..half], &key[half + 1..], UI.recovery_key_once(), ""]
+                [
+                    &key[..half],
+                    &key[half + 1..],
+                    UI.recovery_key_once(),
+                    UI.recovery_key_private(),
+                ]
             }
             Page::Settings => {
                 let view = self.settings_view();
@@ -3297,11 +3302,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         settings::row_height(self.font(Size::Body, Weight::Regular, scale), scale).max(44)
     }
     /// The lines of a text above the controls; one line, as drawn, at 100 percent.
-    /// Only the pages of the recovery copy and of a forgotten password have more to say. A
+    /// Only the pages of the recovery copy, of a forgotten password and of a new recovery key have more to say. A
     /// change of page repaints the panel alone, so a longer line would lose its end.
     fn wrapped<'a>(&self, text: &'a str, room: u32, scale: u32) -> impl Iterator<Item = &'a str> {
         let font = self.font(Size::Body, Weight::Regular, scale);
-        let one_line = !self.broker.recovery_copy() && self.forgot == Forgot::No;
+        let one_line = !self.broker.recovery_copy()
+            && self.forgot == Forgot::No
+            && self.page != Page::RecoveryKey;
         let room = if self.text_percent() <= 100 && one_line {
             u32::MAX / 64
         } else {
@@ -3310,7 +3317,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         settings::wrap(text, font, room)
     }
     fn text_step(&self, font: Font, scale: u32) -> u32 {
-        if self.text_percent() > 100 && matches!(self.page, Page::Question | Page::Capability) {
+        if self.text_percent() > 100
+            && matches!(
+                self.page,
+                Page::Question | Page::Capability | Page::RecoveryKey
+            )
+        {
             font.em() + 4 * scale
         } else {
             settings::line_height(font, scale) * scale
@@ -3372,6 +3384,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let last = match self.page {
             Page::Question => 288,
             Page::Capability => 352,
+            // Its two buttons can stand side by side.
+            Page::RecoveryKey => 266,
             _ => return false,
         };
         self.text_percent() > 100
@@ -3507,7 +3521,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::ProfileName => 352,
             Page::Language | Page::Storage => 384,
             Page::Password | Page::RecoveryCopy => 360,
-            Page::RecoveryKey => 360,
+            Page::RecoveryKey => 394,
             Page::Summary => 416,
             Page::Session => 400,
             Page::Capability => 432,
@@ -3891,8 +3905,23 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             Page::RecoveryKey => {
-                add(0, 232, ui.setup_next(), Icon::ChevronRight, 16);
-                add(1, 288, ui.editor_cancel(), Icon::Close, 18);
+                add(0, 266, ui.setup_next(), Icon::ChevronRight, 16);
+                add(1, 322, ui.editor_cancel(), Icon::Close, 18);
+                let last = out[1].unwrap().bounds;
+                if self.compact_request(p, scale, down as u32)
+                    || last.y + last.height as i32 > self.notice_bounds(p, scale).y
+                {
+                    // The compact layout counts its rows from the bottom.
+                    let y = if self.compact_request(p, scale, down as u32) {
+                        last.y
+                    } else {
+                        out[0].unwrap().bounds.y
+                    };
+                    for button in out.iter_mut().flatten() {
+                        button.bounds.y = y;
+                    }
+                    halve(&mut out, 0, scale);
+                }
             }
             Page::RecoveryCopy => {
                 if self.reset == Reset::Off {
@@ -9637,6 +9666,73 @@ mod profile_input_tests {
                             std::format!("{folder}/{page:?}-{reset:?}-{w}-{scale}-{theme:?}.ppm");
                         std::fs::write(name, out).unwrap();
                     }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_page_with_the_key_warns_not_to_share_it_at_every_size() {
+        use nieuw_os_graphics::probe;
+        use std::vec;
+        let backing = vec![0; crate::scene::MAX_PIXELS];
+        for (w, h, scale) in [
+            (800, 500, 1),
+            (1280, 720, 1),
+            (1920, 1080, 1),
+            (1600, 1000, 2),
+        ] {
+            for percent in [100, 125, 150, 200] {
+                let mut scene = crate::scene::Scene::new(w, h, scale, [1, 2]).unwrap();
+                scene.shell.settings.text_percent = percent;
+                scene.shell.setup_preview = true;
+                scene.shell.recovery = Recovery::Shown;
+                scene.shell.recovery_key.set(TEST_KEY);
+                scene.shell.open(Page::RecoveryKey);
+                let what = std::format!("{w}x{h}@{scale} {percent}%");
+                let mut frame = vec![0; (w * h) as usize];
+                let texts = probe::record(|| {
+                    let all = Rect::new(0, 0, w, h);
+                    scene.render(all, &mut frame, &backing).unwrap();
+                });
+                if let Ok(folder) = std::env::var("RECOVERY_IMAGES") {
+                    let mut out = std::format!("P6 {w} {h} 255\n").into_bytes();
+                    out.extend(frame.iter().flat_map(|p| p.to_be_bytes()[1..].to_vec()));
+                    let name = std::format!("{folder}/Key-{w}-{scale}-{percent}.ppm");
+                    std::fs::write(name, out).unwrap();
+                }
+                let shell = &scene.shell;
+                let panel = shell.panel(w, h, scale);
+                let notice = shell.notice_bounds(panel, scale);
+                let warning = shell.line_bounds(3, panel, scale);
+                let font = shell.font(Size::Body, Weight::Regular, scale);
+                for part in shell.wrapped(UI.recovery_key_private(), warning.width, scale) {
+                    assert!(font.measure(part) <= warning.width, "{what}: {part}");
+                    assert!(texts.iter().any(|t| t.text == part), "{what}: {part}");
+                }
+                for text in &texts {
+                    assert!(
+                        text.lost == 0 && text.contrast >= 450,
+                        "{what}: {:?}",
+                        text.text
+                    );
+                }
+                for (n, one) in texts.iter().enumerate() {
+                    for other in &texts[n + 1..] {
+                        assert!(
+                            !one.ink.intersects(other.ink),
+                            "{what}: {:?} {:?}",
+                            one.text,
+                            other.text
+                        );
+                    }
+                }
+                let controls = shell.controls(w, h, scale);
+                let [next, cancel] = [0, 1].map(|n| controls[n].unwrap().bounds);
+                assert!(!next.intersects(cancel), "{what}");
+                for button in [next, cancel] {
+                    assert!(warning.y + warning.height as i32 <= button.y, "{what}");
+                    assert!(button.y + button.height as i32 <= notice.y, "{what}");
                 }
             }
         }

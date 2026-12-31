@@ -132,7 +132,9 @@ request, not as a commit.
    until the capture leaves out that page. The semantics carry the key and the
    typed copy, because a person who cannot see the screen has to copy it too;
    before a reader outside the screen process gets them, they need a mark that
-   keeps them from being spoken or logged unasked.
+   keeps them from being spoken or logged unasked. The page also warns never to
+   tell anyone the key, because a person may ask for it to get in. The page where
+   a forgotten password is replaced has no room for that warning.
 
 ## 3. What the screen receives and what it must do
 

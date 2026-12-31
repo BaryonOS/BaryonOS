@@ -1022,6 +1022,7 @@ catalog! {
     date_long: "{weekday}, {day} {month}", "{weekday} {day} {month}";
     ins_c7_do: "Look in the settings of the computer (firmware) for another security chip, such as PTT or fTPM. If there is none, this computer cannot run Baryon OS.", "Zoek in de instellingen van de computer (firmware) naar een andere beveiligingschip, zoals PTT of fTPM. Is er geen andere, dan kan Baryon OS niet op deze computer werken.";
     ins_c7_why: "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).", "De beveiligingschip is te oud. Hij kan niet het soort sleutel maken dat Baryon OS nodig heeft (P-384).";
+    recovery_key_private: "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.", "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.";
 }
 
 /// The words of the current language. Read them again for every frame.
