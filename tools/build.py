@@ -465,10 +465,10 @@ def trial_name(loader_feature):
 
     No receipt, log or message contains the name or this path.
     """
-    if not (value := os.environ.get("NOS_TRIAL_EK_NAME")):
+    if not (value := os.environ.get("BARYON_TRIAL_EK_NAME")):
         return None
     if loader_feature != SIGNED_DESKTOP_LOADER:
-        raise ValueError("NOS_TRIAL_EK_NAME belongs only to the signed desktop loader")
+        raise ValueError("BARYON_TRIAL_EK_NAME belongs only to the signed desktop loader")
     path = Path(value).resolve()
     if path.is_relative_to(ROOT.resolve()):
         raise ValueError("The name of the trial computer must lie outside the repository")
@@ -954,7 +954,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             # Omit non-loadable symbols so the TEST probe fits the unchanged signed slot.
             args[2] = "rustc"
             args += ["--", "-C", "link-arg=--strip-all"]
-        run_logged(args, f"build-{label}-{package}", extra_env=extra_env if package == "os-kernel" else {"NOS_TRIAL_EK_NAME": str(trial)} if trial else None)
+        run_logged(args, f"build-{label}-{package}", extra_env=extra_env if package == "os-kernel" else {"BARYON_TRIAL_EK_NAME": str(trial)} if trial else None)
     if source_hash() != source_at_start:
         raise ValueError("Source changed during the build; rebuild on an unchanged source")
     if kernel_feature == "native-ai-job":

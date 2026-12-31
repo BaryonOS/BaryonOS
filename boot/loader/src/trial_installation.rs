@@ -15,7 +15,7 @@ use update_core::{
 
 /// The name of the endorsement key of the one computer. `tools/build.py` gives the file, which
 /// lies outside the repository. Nothing prints this value.
-const BOUND: [u8; EK_NAME_LEN] = *include_bytes!(env!("NOS_TRIAL_EK_NAME"));
+const BOUND: [u8; EK_NAME_LEN] = *include_bytes!(env!("BARYON_TRIAL_EK_NAME"));
 
 /// Printed at every start, so it is in every image. `tools/release_image_gate.py` refuses it.
 pub(super) fn mark() {
