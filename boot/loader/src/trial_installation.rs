@@ -90,6 +90,7 @@ pub(super) fn medium(fw: &Firmware) {
             b"be opened again. This does not erase the disk.\r\n",
         ],
         0x13,
+        1_000_000,
         || serial::write(b"BOOT:TRIAL_END:READY\n"),
     );
     if choice != Some(true) {

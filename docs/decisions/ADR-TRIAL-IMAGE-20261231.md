@@ -1,0 +1,44 @@
+# ADR-TRIAL-IMAGE-20261231 — How the trial image is built, recognised and ended
+
+**Status:** Proposed. Built and tried only in a virtual machine with a virtual TPM. The stops for a
+physical disk and a physical TPM stay closed; lifting them needs two independent readings and the
+approval of the project owner.
+
+**Issue:** [#2398](https://github.com/BaryonOS/BaryonOS/issues/2398). **Limits:** item 5 of
+[ADR-TRIAL-INSTALLATION-20261231](ADR-TRIAL-INSTALLATION-20261231.md), which stay as they are.
+
+## Decision
+
+1. **A profile of its own.** The feature `trial-installation` of loader, kernel and shell exists only
+   when the build gets the name of the endorsement key of one TPM, in a file outside the repository.
+   It takes only the signed desktop loader with TEST keys. No receipt, log or message holds the name
+   or its path. The image, its build folder and its serial log are as private as the name.
+2. **A release refuses it.** The loader prints `BOOT:TRIAL_INSTALLATION:NOT_A_RELEASE` at every start,
+   so the text is in every image. Rule R-5 of `tools/release_image_gate.py` refuses an image with it.
+3. **One computer.** The TPM proves its endorsement key before the first write. Another TPM, no proof
+   or no TPM stops the medium. An installed trial disk also stops there; an ordinary disk would still
+   start then, without sign-in.
+4. **Own registration.** The variables keep their names and have another type (magic). An ordinary
+   loader reads a trial registration as damaged and gives no sign-in, and the reverse.
+5. **No network and no second disk.** The kernel does not look for a network card, so the system
+   behaves like a computer without one. The build checks that the kernel holds no SATA driver.
+6. **The notice** "Trial: unprotected, no own files" stands in the bar of every page, also at sign-in,
+   recovery and in the installer. Where it does not fit it is "Trial: not safe".
+7. **Ending a trial is a rule of the loader of the medium** and no change of C6. It is offered on a
+   page before the graphics, after the question of the installation drive. F9 ends the trial. Esc
+   changes nothing, other keys do nothing and there is no time limit. The page takes keys only after a
+   second without any key, so a key from before the page or one that is held down is no answer.
+   It is offered only when the TPM has proved its key, that name equals the name in the image and in
+   the registration, and nothing else is found: no foreign index, no lockout or recovery record, no
+   version floor other than that of the trial. Everything unclear is refused without a change.
+8. **What it removes** is a closed list: the eight counters of the accounts, the four update indices,
+   the version floor and the registration, in that order, each read back. It uses the empty owner
+   password and never a TPM clear. The registration first gets the state "ending". With that state the
+   disk does not start, and the medium only offers to finish. The disk is not erased.
+
+## Consequences
+
+- After the end nobody can open the sign-in on that disk again. A new installation needs an empty disk.
+- The profile is removed when the first image with a real signature exists (item 5.6 of the limits).
+- A TPM without P-384 is refused until the RSA-2048 link key of
+  [#2399](https://github.com/BaryonOS/BaryonOS/issues/2399) is available.

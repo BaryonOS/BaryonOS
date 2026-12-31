@@ -281,6 +281,7 @@ fn preview(fw: &Firmware, storage: OtherStorage) -> Option<bool> {
             b"You will choose and confirm a disk separately.\r\n",
         ],
         0x12,
+        0,
         || {
             if let Some(name) = label {
                 serial::write(b"BOOT:STORAGE:");
@@ -294,7 +295,9 @@ fn preview(fw: &Firmware, storage: OtherStorage) -> Option<bool> {
 
 /// True at the key with scan code `yes`, false at Esc. Wait in firmware without a timeout. No
 /// input or console failure can choose.
-pub(super) fn choose(fw: &Firmware, text: &[&[u8]], yes: u16, ready: impl FnOnce()) -> Option<bool> {
+/// The page takes keys only after no key came for `pause` microseconds with the text on the screen,
+/// so a key that is held down or still on its way is no answer.
+pub(super) fn choose(fw: &Firmware, text: &[&[u8]], yes: u16, pause: usize, ready: impl FnOnce()) -> Option<bool> {
     // SAFETY: Firmware::new validated the live table. Boot services are still active.
     let input = unsafe { (*fw.table).con_in };
     if !super::super::aligned(input) {
@@ -307,13 +310,23 @@ pub(super) fn choose(fw: &Firmware, text: &[&[u8]], yes: u16, ready: impl FnOnce
     }
     // Discard buffered keys without resetting every device of a combined console.
     let mut key = r_efi::protocols::simple_text_input::InputKey::default();
-    for n in 0..=64 {
-        // SAFETY: The live input protocol receives one writable key record.
-        match unsafe { read(input, &mut key) } {
-            efi::Status::NOT_READY => break,
-            efi::Status::SUCCESS if n < 64 => {}
-            _ => return None,
+    let mut settled = false;
+    loop {
+        let mut quiet = true;
+        for n in 0..=64 {
+            // SAFETY: The live input protocol receives one writable key record.
+            match unsafe { read(input, &mut key) } {
+                efi::Status::NOT_READY => break,
+                efi::Status::SUCCESS if n < 64 => quiet = false,
+                _ => return None,
+            }
         }
+        if pause == 0 || (settled && quiet) {
+            break;
+        }
+        settled = true;
+        // SAFETY: Boot services are still active; a wait has no other effect.
+        let _ = unsafe { (fw.services().stall)(pause) };
     }
     ready();
     loop {
