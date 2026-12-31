@@ -85,7 +85,7 @@ class ToolVersionTests(unittest.TestCase):
                 folder = Path(name)
                 (folder / "python3").write_text(f"#!/bin/sh\necho table\nexit {code}\n")
                 (folder / "gh").write_text(
-                    f'#!/bin/sh\nif [ "$2" = list ]; then echo "{number}"; else echo "$2 $3" >> calls; fi\n')
+                    f'#!/bin/sh\nif [ "$1" = api ]; then case "$*" in *"creator=github-actions[bot]"*) echo "{number}";; esac; else echo "$2 $3" >> calls; fi\n')
                 for tool in ("python3", "gh"):
                     (folder / tool).chmod(0o755)
                 result = subprocess.run(

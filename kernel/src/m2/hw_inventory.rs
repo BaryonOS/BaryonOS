@@ -4,23 +4,31 @@
 //! discovery result, what the firmware says about the TPM, and the identity dwords of every segment-0 PCI function
 //! as `HWINV:` markers. Nothing is written to any device, except pixels to the
 //! picture that the firmware already shows (`crate::screen`). Of the Intel IOMMUs it reads
-//! four registers that say what they can do. No BAR beside the picture is mapped, no command register or bus master is enabled and no driver starts. The profile
+//! four registers that say what they can do. Of the ports on bus 0 it also reads the extended
+//! configuration space, through the memory that the MCFG table names. No BAR beside the picture
+//! is mapped, no command register or bus master is enabled and no driver starts. The profile
 //! ends in a CLI/HLT loop instead of QEMU's isa-debug-exit port, which is
 //! undefined on physical PCs. A DMAR table is never evidence of containment.
 use super::{
-    paging::{Paging, IOMMU_BYTES, IOMMU_MMIO},
+    paging::{Paging, IOMMU_BYTES, IOMMU_MMIO, NVME_MMIO},
     FRAME_COUNT,
 };
 use crate::serial::{self, Line};
 use boot_protocol::{
-    acpi::{Availability, Discovery, TpmTable},
-    dmar::{Abilities, Unfit},
+    acpi::{Availability, Discovery, PhysicalRead, TpmTable, MAX_DMAR_UNITS},
+    dmar::{Abilities, Refusal, Unfit},
     firmware::{self, SecureBoot, FACTS_OFFSET, FACTS_SIZE},
-    BootInfo,
+    BootInfo, MemoryMap,
 };
 use core::{arch::asm, ptr};
 use kernel_core::{Frames, PAGE};
-use pci_core::{inventory, InventoryFunction, Mechanism1};
+use pci_core::{
+    acs::{settings, AcsError, ExtendedConfig},
+    inventory,
+    route::capability,
+    windows::pages_free,
+    ConfigError, InventoryFunction, Mechanism1, PciAddress, PciConfigAccess,
+};
 
 // Every profile that runs a process, so every product kernel, has milestone-m3.
 #[cfg(feature = "milestone-m3")]
@@ -28,10 +36,34 @@ compile_error!("native-hw-inventory is a kernel of its own, never part of a prod
 
 /// Upper bound shared with `tools/hw_evidence.py` (inventory.pci <= 1024).
 const MAX_FUNCTIONS: u32 = 1024;
+/// Functions with more lines than one: those on bus 0, disks and USB controllers.
+const MAX_DETAILS: usize = 64;
+/// Pages of the window for the disk registers, which this profile never maps.
+const PORT_PAGES: u64 = 16;
+
+/// The DMAR table as it was read, and its length.
+static mut DMAR: ([u8; 4096], usize) = ([0; 4096], 0);
+
+/// Copies the DMAR table while the ACPI tables can be read. A failed read leaves no lines of it.
+pub(super) fn keep_dmar(reader: &mut impl PhysicalRead, address: u64) {
+    // SAFETY: Called once, by the only processor with interrupts off, and `run` reads it later.
+    let (bytes, length) = unsafe { &mut *ptr::addr_of_mut!(DMAR) };
+    let mut head = [0; 8];
+    if address == 0 || reader.read(address, &mut head).is_err() {
+        return;
+    }
+    let size = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
+    if let Some(table) = bytes.get_mut(..size) {
+        if reader.read(address, table).is_ok() {
+            *length = size;
+        }
+    }
+}
 
 pub(super) fn run(
     info: &BootInfo,
     discovery: &Discovery,
+    map: &MemoryMap,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut Paging,
 ) -> ! {
@@ -86,8 +118,7 @@ pub(super) fn run(
         } => {
             line.decimal(u64::from(start_method));
             line.push(b":");
-            push_hex(&mut line, (control_area >> 32) as u32, 8);
-            push_hex(&mut line, control_area as u32, 8);
+            push_wide(&mut line, control_area);
             &mut line
         }
     }
@@ -95,8 +126,9 @@ pub(super) fn run(
     serial::write(line.as_bytes());
 
     let mut line = Line::new();
+    let mut units = [None; MAX_DMAR_UNITS];
     line.push(b"HWINV:ACPI:INTERRUPTS=")
-        .push(interrupts(discovery, frames, paging))
+        .push(interrupts(discovery, frames, paging, &mut units))
         .push(b"\n");
     serial::write(line.as_bytes());
 
@@ -104,10 +136,18 @@ pub(super) fn run(
     // driver or service, so nothing else uses CF8/CFC while the adapter lives.
     let mut access = unsafe { Mechanism1::new() };
     let mut listed = 0u32;
+    let mut details = [None; MAX_DETAILS];
+    let mut kept = 0;
     let result = inventory(&mut access, |function| {
         listed += 1;
         if listed <= MAX_FUNCTIONS {
             report(&function);
+        }
+        if function.address.bus == 0 || function.class == 1 || is_usb(&function) {
+            if let Some(place) = details.get_mut(kept) {
+                *place = Some(function);
+            }
+            kept += 1;
         }
     });
     match result {
@@ -120,6 +160,42 @@ pub(super) fn run(
         }
         Ok(_) => halt(b"HWINV:FAIL:PCI_LIMIT\n"),
         Err(_) => halt(b"HWINV:FAIL:PCI_CONFIG\n"),
+    }
+    for (index, (cap, ecap)) in units.iter().flatten().enumerate() {
+        for (name, value) in [(b":CAP=" as &[u8], cap), (b":ECAP=", ecap)] {
+            let mut line = Line::new();
+            line.push(b"HWINV:UNIT:").decimal(index as u64);
+            line.push(name);
+            push_wide(&mut line, *value);
+            serial::write(line.push(b"\n").as_bytes());
+        }
+    }
+    // SAFETY: `keep_dmar` was the only writer and has ended.
+    let (bytes, length) = unsafe { &*ptr::addr_of!(DMAR) };
+    // Without the common header, which names the maker.
+    for (index, part) in bytes[..*length].chunks(12).enumerate().skip(3) {
+        let mut line = Line::new();
+        line.push(b"HWINV:DMAR:");
+        push_hex(&mut line, index as u32 * 12, 3);
+        line.push(b":");
+        for &byte in part {
+            push_hex(&mut line, byte.into(), 2);
+        }
+        serial::write(line.push(b"\n").as_bytes());
+    }
+    for function in details.iter().flatten() {
+        detail(
+            function,
+            &details,
+            &mut access,
+            discovery,
+            map,
+            frames,
+            paging,
+        );
+    }
+    if kept > MAX_DETAILS {
+        serial::write(b"HWINV:MORE\n");
     }
     serial::write(b"HWINV:PASS\n");
     halt(b"")
@@ -171,6 +247,7 @@ fn interrupts(
     discovery: &Discovery,
     frames: &mut Frames<FRAME_COUNT>,
     paging: &mut Paging,
+    read: &mut [Option<(u64, u64)>; MAX_DMAR_UNITS],
 ) -> &'static [u8] {
     let units = &discovery.dmar[..usize::from(discovery.dmar_count)];
     if units.is_empty() {
@@ -198,6 +275,7 @@ fn interrupts(
                 ptr::read_volatile((window + 16) as *const u64),
             )
         };
+        read[index] = Some((cap, ecap));
         // The product looks no further than this into the registers.
         let bytes = unit.register_bytes.min(IOMMU_BYTES);
         match Abilities::new(version, cap, ecap, status, bytes) {
@@ -239,6 +317,211 @@ fn report(function: &InventoryFunction) {
         push_hex(&mut line, value, digits);
     }
     serial::write(line.push(b"\n").as_bytes());
+}
+
+/// An xHCI controller.
+fn is_usb(function: &InventoryFunction) -> bool {
+    (function.class, function.subclass, function.prog_if) == (0x0c, 3, 0x30)
+}
+
+/// What the kernel needs to know of a port, a disk or a USB controller, from registers that are
+/// only read. A line starts with the place of the function, as in its `HWINV:PCI` line.
+fn detail(
+    function: &InventoryFunction,
+    all: &[Option<InventoryFunction>],
+    pci: &mut Mechanism1,
+    discovery: &Discovery,
+    map: &MemoryMap,
+    frames: &mut Frames<FRAME_COUNT>,
+    paging: &mut Paging,
+) {
+    let at = function.address;
+    // Reads of a function that answered before; all ones stands for a failed one.
+    let word = |pci: &mut Mechanism1, offset| pci.read_u32(at, offset).unwrap_or(u32::MAX);
+    let mut line = named(b"CFG", at);
+    push_hex(&mut line, function.header_type.into(), 2);
+    line.push(b":");
+    push_hex(&mut line, word(pci, 4), 8);
+    serial::write(line.push(b"\n").as_bytes());
+
+    if function.header_type == 1 {
+        let mut line = named(b"PORT", at);
+        push_hex(&mut line, word(pci, 0x18) & 0xff_ffff, 6);
+        if let Ok(Some(express)) = capability(pci, at, 0x10) {
+            // The kind of port and whether it has a slot; what the slot can do is not asked.
+            line.push(b":");
+            push_hex(&mut line, word(pci, express) >> 20 & 0x1f, 2);
+            line.push(b":");
+            // Presence detect, which means something only with a slot.
+            let slot = express.checked_add(0x18).map_or(0, |slot| word(pci, slot));
+            push_hex(&mut line, slot >> 22 & 1, 1);
+            serial::write(line.push(b"\n").as_bytes());
+            line = named(b"ACS", at);
+            match port_checks(at, pci, discovery, map, frames, paging) {
+                Ok(both) => {
+                    push_hex(&mut line, both & 0xffff, 4);
+                    line.push(b":");
+                    push_hex(&mut line, both >> 16, 4);
+                }
+                Err(AcsError::Absent) => {
+                    line.push(b"ABSENT");
+                }
+                Err(_) => {
+                    line.push(b"UNCLEAR");
+                }
+            }
+        }
+        serial::write(line.push(b"\n").as_bytes());
+    }
+
+    if function.class != 1 && !is_usb(function) {
+        return;
+    }
+    let mut line = named(b"IOMMU", at);
+    line.push(iommu(at, all, pci, discovery)).push(b"\n");
+    serial::write(line.as_bytes());
+    if function.header_type != 0 {
+        return;
+    }
+    if let Ok(Some(place @ ..=0xf4)) = capability(pci, at, 0x11) {
+        let mut line = named(b"MSIX", at);
+        push_hex(&mut line, word(pci, place) >> 16, 4);
+        for offset in [4, 8] {
+            line.push(b":");
+            push_hex(&mut line, word(pci, place + offset), 8);
+        }
+        serial::write(line.push(b"\n").as_bytes());
+    }
+    // As the firmware left them: only a write would tell how long they are.
+    for index in 0..6 {
+        let value = word(pci, 0x10 + 4 * index);
+        if value != 0 {
+            let mut line = named(b"BAR", at);
+            push_hex(&mut line, index.into(), 1);
+            line.push(b":");
+            push_hex(&mut line, value, 8);
+            serial::write(line.push(b"\n").as_bytes());
+        }
+    }
+}
+
+/// `HWINV:<name>:<bb>:<dd>.<f>:`
+fn named(name: &[u8], at: PciAddress) -> Line {
+    let mut line = Line::new();
+    line.push(b"HWINV:").push(name).push(b":");
+    push_hex(&mut line, at.bus.into(), 2);
+    line.push(b":");
+    push_hex(&mut line, at.device.into(), 2);
+    line.push(b".");
+    push_hex(&mut line, at.function.into(), 1);
+    line.push(b":");
+    line
+}
+
+/// The answer that a driver of this function would get about its IOMMU.
+fn iommu(
+    at: PciAddress,
+    all: &[Option<InventoryFunction>],
+    pci: &mut Mechanism1,
+    discovery: &Discovery,
+) -> &'static [u8] {
+    let found = if at.bus == 0 {
+        discovery.intel_unit(at.device, at.function)
+    } else {
+        let above = all.iter().flatten().find(|port| {
+            let buses = pci.read_u32(port.address, 0x18).unwrap_or(0);
+            port.address.bus == 0
+                && port.header_type == 1
+                && ((buses >> 8) as u8..=(buses >> 16) as u8).contains(&at.bus)
+        });
+        match above {
+            Some(port) => discovery.intel_unit_behind([port.address.device, port.address.function]),
+            None => return b"NO_PORT",
+        }
+    };
+    match found {
+        Ok(_) => b"OK",
+        Err(Refusal::Table) => b"TABLE",
+        Err(Refusal::Width) => b"WIDTH",
+        Err(Refusal::Structure) => b"STRUCTURE",
+        Err(Refusal::Unit) => b"UNIT",
+        Err(Refusal::Registers) => b"REGISTERS",
+        Err(Refusal::Special) => b"SPECIAL",
+        Err(Refusal::Reserved) => b"RESERVED",
+    }
+}
+
+/// Which checks a port offers and which are on.
+fn port_checks(
+    port: PciAddress,
+    pci: &mut Mechanism1,
+    discovery: &Discovery,
+    map: &MemoryMap,
+    frames: &mut Frames<FRAME_COUNT>,
+    paging: &mut Paging,
+) -> Result<u32, AcsError> {
+    let place = [port.bus, port.device, port.function];
+    let page = discovery.configuration_page(map, place);
+    // As for the product: the table is of the firmware, and a device could have its registers there.
+    if page.is_none() || !pages_free(pci, [page]) {
+        return Err(AcsError::Mismatch);
+    }
+    let window = (NVME_MMIO..)
+        .step_by(PAGE as usize)
+        .take(PORT_PAGES as usize);
+    let mapped = page.and_then(|page| {
+        // A window in use is refused, so each port gets the first free one.
+        { window }.find(|&at| paging.map_native_device(frames, at, page).is_ok())
+    });
+    let window = mapped.ok_or(AcsError::Mismatch)?;
+    settings(&mut ReadOnly { pci, port, window }, port)
+}
+
+/// The configuration space of one port in both ways. It refuses every write.
+struct ReadOnly<'a> {
+    pci: &'a mut Mechanism1,
+    port: PciAddress,
+    window: u64,
+}
+
+impl PciConfigAccess for ReadOnly<'_> {
+    fn read_u32(&mut self, address: PciAddress, offset: u8) -> Result<u32, ConfigError> {
+        self.pci.read_u32(address, offset)
+    }
+    fn write_u32(&mut self, _: PciAddress, _: u8, _: u32) -> Result<(), ConfigError> {
+        Err(ConfigError::WrongFunction)
+    }
+    fn write_u16(&mut self, _: PciAddress, _: u8, _: u16) -> Result<(), ConfigError> {
+        Err(ConfigError::WrongFunction)
+    }
+}
+
+impl ExtendedConfig for ReadOnly<'_> {
+    fn read_extended(&mut self, address: PciAddress, offset: u16) -> Result<u32, ConfigError> {
+        if address != self.port {
+            return Err(ConfigError::WrongFunction);
+        }
+        if !offset.is_multiple_of(4) || u64::from(offset) >= PAGE {
+            return Err(ConfigError::InvalidOffset);
+        }
+        let value: u32;
+        // SAFETY: `port_checks` mapped the page of this port here, supervisor, uncached and never
+        // executable, and the aligned register lies in it. Some processors reach this space only
+        // through EAX, so the instruction is fixed.
+        unsafe {
+            asm!("mov eax, dword ptr [{at}]", at = in(reg) self.window + u64::from(offset),
+                out("eax") value, options(nostack, preserves_flags, readonly));
+        }
+        Ok(value)
+    }
+    fn write_extended(&mut self, _: PciAddress, _: u16, _: u16) -> Result<(), ConfigError> {
+        Err(ConfigError::WrongFunction)
+    }
+}
+
+fn push_wide(line: &mut Line, value: u64) {
+    push_hex(line, (value >> 32) as u32, 8);
+    push_hex(line, value as u32, 8);
 }
 
 fn push_hex(line: &mut Line, value: u32, digits: u32) {

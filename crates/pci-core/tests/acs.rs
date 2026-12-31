@@ -1,5 +1,5 @@
 //! Turning on the check of requester numbers, on a model of the ports.
-use pci_core::acs::{AcsError, Checked, ExtendedConfig};
+use pci_core::acs::{settings, AcsError, Checked, ExtendedConfig};
 use pci_core::bridge::PciPath;
 use pci_core::route::{Route, RouteError};
 use pci_core::{ConfigError, PciAddress, PciConfigAccess};
@@ -137,6 +137,32 @@ fn the_root_port_and_each_downstream_port_check_and_redirect() {
         assert_eq!(model.control(0), 0x019f);
         assert!(ports[1..].iter().all(|&p| model.control(p.into()) == 0x1f));
     }
+}
+
+#[test]
+fn a_look_at_one_port_writes_nothing() {
+    let mut model = Model::new(&[4, 0]);
+    model.chain[0].registers[ACS + 1] = 0x0011_005f;
+    let port = model.route().bridges()[0];
+    assert_eq!(settings(&mut model, port), Ok(0x0011_005f));
+    model.chain[0].registers[ACS] = 0x2001_000e;
+    assert_eq!(settings(&mut model, port), Err(AcsError::Absent));
+    model.differs = Some((0x18, 1 << 8));
+    assert_eq!(settings(&mut model, port), Err(AcsError::Mismatch));
+    assert!(model.writes.is_empty());
+}
+
+#[test]
+fn a_capability_is_found_only_when_it_is_the_only_one() {
+    use pci_core::route::capability;
+    let mut model = Model::new(&[4, 0]);
+    let port = model.route().bridges()[0];
+    assert_eq!(capability(&mut model, port, 0x10), Ok(Some(0x40)));
+    assert_eq!(capability(&mut model, port, 0x11), Ok(None));
+    model.chain[0].registers[0x40 / 4] |= 0x50 << 8;
+    model.chain[0].registers[0x50 / 4] = 0x10;
+    let twice = capability(&mut model, port, 0x10);
+    assert_eq!(twice, Err(RouteError::Capabilities));
 }
 
 #[test]

@@ -21,6 +21,9 @@ impl TrackedReceiver {
             cursor: Role::Default,
         })
     }
+    pub fn enable_documents(&mut self) {
+        self.inner.enable_documents();
+    }
     pub fn has_pending(&self) -> bool {
         // A closed receiver (a version-2 epoch retires itself) never progresses.
         !self.inner.is_closed()

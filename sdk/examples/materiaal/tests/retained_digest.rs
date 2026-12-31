@@ -203,6 +203,10 @@ impl Transport for SurfacePort {
             surface::Action::Info(r)
             | surface::Action::Retain(r)
             | surface::Action::Cursor(_, r) => Some(r.bytes().to_vec()),
+            surface::Action::Documents(..) | surface::Action::DocumentOpened(..) => {
+                unreachable!("no receiver here takes document names")
+            }
+
             surface::Action::Commit(token) => {
                 let r = receiver
                     .commit_with(token, now, |r, b| {

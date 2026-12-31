@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "2f0dac1aa91592162906d0f8b020ce138b63e69b",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/queue-after-review",
+  "task": "Queue only when the Graphify check has ended",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The rule for the merge queue now waits for the end of the Graphify check, with a limit of 45 minutes. No product function was added and no criterion is accepted."
+}

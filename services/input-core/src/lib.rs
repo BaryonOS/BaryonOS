@@ -95,6 +95,13 @@ pub enum Event {
     Appearance {
         high_contrast: bool,
     },
+    /// The compositor asks Files for list `list` of document names, or with `line` from 1
+    /// to open that line of it (ADR-DESKTOP-RECENT-DOCUMENTS-20261230).
+    /// This service never produces it.
+    Documents {
+        list: u64,
+        line: u8,
+    },
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Queued {

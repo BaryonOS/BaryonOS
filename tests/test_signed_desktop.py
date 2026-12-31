@@ -38,7 +38,8 @@ class SignedDesktop(TestCase):
     def test_a_failure_with_a_tpm_needs_a_verified_tpm_at_every_start(self):
         lines, sessions, _ = rsd.FAILURE_CASES["failure-tpm"]
         said = [b"SESSION:%s\n" % line for line in rsd.FAILURES + sessions]
-        decisions = [rsd.rpb.CASES["enrolled"]["lines"]] * 4 + [lines]
+        # Only the first start makes the second copy.
+        decisions = [rsd.rpb.CASES["enrolled"]["lines"], *[rsd.rpb.FLOOR_1] * 3, lines]
         ends = [said[0] + said[1], said[2] + said[3], said[4] + said[5], said[6], said[7]]
 
         def serial(classed=None, refused=b"WATCHDOG:TABLE_REJECTED\n"):

@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Insejt il-password?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Issettja password ġdida biċ-ċavetta tal-irkupru tiegħek. L-apparat se jirristartja. Mingħajr iċ-ċavetta, il-password attwali biss tiftaħ dan il-kont.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Ibda l-Irkupru",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Qed jintalab l-Irkupru. Dan jista' jieħu ftit ħin.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "L-Irkupru ntalab",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "L-apparat qed jirristartja. Jekk l-Irkupru ma jinfetaħx, erġa' pprova mill-paġna tad-dħul.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "L-Irkupru ma setax jintalab. Irristartja l-apparat u erġa' pprova.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Utent ieħor",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Din hija l-kopja tal-irkupru. Ma tistax tidħol hawnhekk. Dan l-istartjar ma biddilx il-fajls tiegħek. Irristartja biex terġa' tipprova. Din il-verżjoni għadha ma tistax issewwi lilha nnifisha.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Biha tista' tagħżel password ġdida.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Iċċekkja ċ-ċavetta",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "Hemm żball tal-ittajpjar fiċ-ċavetta. Qabbilha mal-karta tiegħek.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Din iċ-ċavetta ma tiftaħ l-ebda kont fuq dan il-kompjuter.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Il-password il-ġdida tiegħek",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Issettja l-password il-ġdida",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Il-password il-ġdida tiegħek ġiet issettjata",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Irristartja u idħol bil-password il-ġdida tiegħek.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Il-password il-ġdida ma ġietx issettjata. Erġa' pprova.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Mhux magħruf liema password tgħodd. Irristartja u pprova l-ġdida l-ewwel.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Apps inklużi f'din l-immaġni tal-boot.",
-   "source": "8a88b375",
+   "text": "Dawn l-apps jiġu ma' Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Is-servizz tal-kontijiet biss jista' jiftaħ profili.",
-   "source": "be881c81",
+   "text": "Profil jinfetaħ biss wara li sidu jidħol fil-kont.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "L-informazzjoni dwar l-aċċess mhix disponibbli.",
-   "source": "70028601",
+   "text": "Din il-verżjoni għadha ma tistax turi liema apps jistgħu jużaw xiex.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Dan l-issettjar mhux disponibbli.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Din il-verżjoni għadha ma tistax tfittex aġġornamenti.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Tastiera u kursur: jaħdmu fit-tieqa li qed tuża. L-apps l-oħra ma jarawx x'tittajpja.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Skrin: l-apps ma jarawx x'juru twieqi oħra.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Diska tas-sistema: fiha Baryon OS u l-fajls tiegħek.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3746,6 +3851,16 @@
   "ins_c7_why": {
    "text": "Iċ-ċippa tas-sigurtà hija antika wisq. Ma tistax toħloq it-tip ta' ċavetta li jeħtieġ Baryon OS (P-384).",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "Sistema oħra setgħet biddlet il-limiti taċ-ċippa: erġa' ġibhom kif kienu minn hemm. Jekk ippruvajt passwords żbaljati, l-ewwel ħalli l-kompjuter mixgħul għal xi sigħat.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Iċ-ċippa tas-sigurtà (TPM) hija msakkra wara tentattivi żbaljati, jew ma tillimitax biżżejjed it-tentattivi żbaljati.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {

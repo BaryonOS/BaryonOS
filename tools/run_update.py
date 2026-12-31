@@ -73,6 +73,17 @@ STAGES: dict[str, dict] = {
                                "ACTIVE_VERSION": 2, "OTHER_VERSION": 1, "RUNNING_SLOT": 0, "TARGET_SLOT": 1,
                                "BROKER:HEADER_WRITES": 1},
                        at_least={"BROKER:FLUSHES": 3}),
+    # Two copies of the running release (issue #1845): the header names the damaged one, so the
+    # update goes there and slot A, the only good copy, stays as it is.
+    "damaged-copy": dict(sequence="copy", fresh=True,
+                         pack=("B", {"slot-a": ("m1", "k1"), "slot-b": ("m1", "k1"), "inbox": ("m2", "k2")}),
+                         mutate=[("flip_image", "B", 1000)],
+                         loader=["BOOT:FLOOR:0", "BOOT:SLOT:B:REJECTED:DIGEST", "BOOT:SLOT:A:VERSION:1"],
+                         outcome="INSTALLED",
+                         expect={"IMAGE_VERSION": 1, "RESULT": 1, "INSTALLED": 2, "HEADER_ACTIVE": 1,
+                                 "ACTIVE_VERSION": 1, "OTHER_VERSION": 1, "RUNNING_SLOT": 1, "TARGET_SLOT": 1,
+                                 "BROKER:HEADER_WRITES": 1},
+                         at_least={"BROKER:FLUSHES": 3}),
     "bad-elf": dict(sequence="elf", fresh=True,
                     pack=("B", {"slot-a": ("m1", "k1"), "slot-b": ("mj", "kj"), "inbox": ("m2", "k2")}),
                     mutate=[],
@@ -165,7 +176,7 @@ STAGES: dict[str, dict] = {
                                      "INBOX_VERSION": 0, "BROKER:WRITES": 0, "BROKER:FLUSHES": 0},
                              at_least={}),
 }
-ORDER = ("install", "boot-v2", "downgrade", "bad-signature", "bad-digest", "bad-elf", "cut", "cut-resume",
+ORDER = ("install", "boot-v2", "downgrade", "bad-signature", "bad-digest", "damaged-copy", "bad-elf", "cut", "cut-resume",
          "cut-final", "no-valid-slot", "inbox-signature", "inbox-downgrade", "inbox-key",
          "rotate-install", "rotate-boot", "key-revoked", "key-expired", "key-not-yet-valid")
 CONTROLLED_PREFIXES = ("BOOT:", "UPDATE:MANIFEST:PASS", "UPDATE:READY", "UPDATE:UP_TO_DATE",

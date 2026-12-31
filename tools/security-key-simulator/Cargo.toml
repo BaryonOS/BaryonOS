@@ -1,0 +1,18 @@
+[package]
+name = "security-key-simulator"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "A simulated FIDO2 security key for tests. It protects nothing."
+
+[workspace]
+
+[dependencies]
+ctap-core = { path = "../../crates/ctap-core" }
+# Dependency review: docs/DEPENDENCIES.md, "Simulated security key".
+p256 = { version = "=0.14.0", default-features = false, features = ["ecdh", "ecdsa"] }
+aes = { version = "=0.9.4", default-features = false }
+cbc = { version = "=0.2.1", default-features = false, features = ["block-padding"] }
+hkdf = { version = "=0.13.0", default-features = false }
+hmac = { version = "=0.13.0", default-features = false }
+sha2 = { version = "=0.11.3", default-features = false }

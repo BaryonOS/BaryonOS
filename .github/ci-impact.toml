@@ -592,8 +592,8 @@ evidence = []
 # Small suites that no other job runs; they share one runner. Host-only: no freestanding library.
 id = "small-suites"
 check_name = "component-quality (small-suites)"
-matrix = { component = "small-suites", manifest = "crates/background-job-core/Cargo.toml crates/firmware-descriptor-core/Cargo.toml crates/install-plan/Cargo.toml crates/notification-core/Cargo.toml crates/system-journal/Cargo.toml experiments/ai/model-format/Cargo.toml experiments/quantum/native/Cargo.toml sdk/examples/audio-player/Cargo.toml sdk/examples/ipc-wait-probe/Cargo.toml services/auth/Cargo.toml services/system-sound/Cargo.toml experiments/byuf/host/Cargo.toml sdk/examples/network-service/Cargo.toml sdk/examples/project-service/Cargo.toml services/pdf-render/Cargo.toml", scalar = "crates/background-job-core/Cargo.toml crates/firmware-descriptor-core/Cargo.toml crates/install-plan/Cargo.toml crates/notification-core/Cargo.toml crates/system-journal/Cargo.toml experiments/ai/model-format/Cargo.toml experiments/quantum/native/Cargo.toml sdk/examples/audio-player/Cargo.toml sdk/examples/ipc-wait-probe/Cargo.toml services/auth/Cargo.toml services/system-sound/Cargo.toml", toolchain = "1.101.0" }
-cargo = ["crates/background-job-core/Cargo.toml", "crates/firmware-descriptor-core/Cargo.toml", "crates/install-plan/Cargo.toml", "crates/notification-core/Cargo.toml", "crates/system-journal/Cargo.toml", "experiments/ai/model-format/Cargo.toml", "experiments/quantum/native/Cargo.toml", "sdk/examples/audio-player/Cargo.toml", "sdk/examples/ipc-wait-probe/Cargo.toml", "services/auth/Cargo.toml", "services/system-sound/Cargo.toml", "experiments/byuf/host/Cargo.toml", "sdk/examples/network-service/Cargo.toml", "sdk/examples/project-service/Cargo.toml"]
+matrix = { component = "small-suites", manifest = "crates/background-job-core/Cargo.toml crates/ctap-core/Cargo.toml crates/firmware-descriptor-core/Cargo.toml crates/install-plan/Cargo.toml crates/notification-core/Cargo.toml crates/system-journal/Cargo.toml experiments/ai/model-format/Cargo.toml experiments/quantum/native/Cargo.toml sdk/examples/audio-player/Cargo.toml sdk/examples/ipc-wait-probe/Cargo.toml services/auth/Cargo.toml services/system-sound/Cargo.toml experiments/byuf/host/Cargo.toml sdk/examples/network-service/Cargo.toml sdk/examples/project-service/Cargo.toml services/pdf-render/Cargo.toml tools/security-key-simulator/Cargo.toml", scalar = "crates/background-job-core/Cargo.toml crates/ctap-core/Cargo.toml crates/firmware-descriptor-core/Cargo.toml crates/install-plan/Cargo.toml crates/notification-core/Cargo.toml crates/system-journal/Cargo.toml experiments/ai/model-format/Cargo.toml experiments/quantum/native/Cargo.toml sdk/examples/audio-player/Cargo.toml sdk/examples/ipc-wait-probe/Cargo.toml services/auth/Cargo.toml services/system-sound/Cargo.toml", toolchain = "1.101.0" }
+cargo = ["crates/background-job-core/Cargo.toml", "crates/ctap-core/Cargo.toml", "crates/firmware-descriptor-core/Cargo.toml", "crates/install-plan/Cargo.toml", "crates/notification-core/Cargo.toml", "crates/system-journal/Cargo.toml", "experiments/ai/model-format/Cargo.toml", "experiments/quantum/native/Cargo.toml", "sdk/examples/audio-player/Cargo.toml", "sdk/examples/ipc-wait-probe/Cargo.toml", "services/auth/Cargo.toml", "services/system-sound/Cargo.toml", "experiments/byuf/host/Cargo.toml", "sdk/examples/network-service/Cargo.toml", "sdk/examples/project-service/Cargo.toml", "tools/security-key-simulator/Cargo.toml"]
 # Its vendored patch table is outside the Cargo closure.
 inputs = ["services/pdf-render/**"]
 evidence = []
@@ -675,7 +675,7 @@ id = "report"
 class = "operational"
 activation = "schedule"
 needs = ["desktop", "apps", "installer", "signed-desktop", "storage-faults"]
-condition = "${{ failure() && github.ref == 'refs/heads/main' }}"
+condition = "${{ !cancelled() && github.ref == 'refs/heads/main' }}"
 timeout_minutes = 5
 evidence = []
 
