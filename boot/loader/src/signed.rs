@@ -1156,6 +1156,17 @@ fn second_copy(
     let m = verified(store, source, false, scratch, file_address).map_err(reject_name)?;
     write(image_sector(target), image_sectors(m.image_length), file_address)?;
     write(sector, MANIFEST_SECTORS, scratch)?;
+    // A read that transfers nothing must not look like the copy.
+    // SAFETY: Our own scratch page and file buffer, which `verified` just filled with this
+    // many bytes; no view of either exists.
+    unsafe {
+        core::ptr::write_bytes(scratch as *mut u8, 0xFF, MANIFEST_SECTORS as usize * SECTOR);
+        core::ptr::write_bytes(
+            file_address as *mut u8,
+            0xFF,
+            image_sectors(m.image_length) as usize * SECTOR,
+        );
+    }
     let copy = verified(store, target, false, scratch, file_address).map_err(reject_name)?;
     (copy == m).then_some(()).ok_or(b"DIGEST")
 }

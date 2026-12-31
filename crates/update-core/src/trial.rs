@@ -1116,8 +1116,9 @@ pub fn retire_target(slots: &[Option<SlotView>; 2], uefi_floor: Option<u64>) -> 
 /// The slot that takes a second copy of the release this start hands over to
 /// (issue #1845), or `None`. Only a confirmed release is copied: a proven TPM
 /// names it in `FLOOR` (the digest only after the first confirmed update), the
-/// UEFI floor equals it, and this start writes no record. So no trial, abandon
-/// or raise of the floor is open.
+/// UEFI floor equals it, and this start writes no record. So no abandon or
+/// raise of the floor is open. A trial is open as long as `TRIAL` says so, also
+/// when its slot does not verify now: that can be one bad read.
 ///
 /// `slots` holds what verification said of each slot before any was skipped.
 /// An unreadable slot is unknown and stays. A verified release at or above the
@@ -1142,7 +1143,10 @@ pub fn copy_target(
         return None;
     };
     let record = FloorRecord::decode(&anchor.floor?)?;
+    let trial = anchor.trial.as_ref().and_then(TrialRecord::decode);
+    let open = trial.is_some_and(|t| t.state == TrialState::Pending && t.version > version);
     let confirmed = anchor.identity == Identity::Verified
+        && !open
         && plan.writes.is_empty()
         && record.floor == version
         && (record.last_generation == 0 || record.last_digest == digest)

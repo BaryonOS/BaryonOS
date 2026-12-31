@@ -619,8 +619,9 @@ fn check_copy(c: &Case, plan: &Plan) -> bool {
     true
 }
 
-/// An update in progress keeps the other slot: a trial, its fallback, an
-/// abandoned release that verifies, and a release that waits for its trial.
+/// An update in progress keeps the other slot: a trial, also when its slot does
+/// not verify at one start, its fallback, an abandoned release that verifies, and
+/// a release that waits for its trial.
 #[test]
 fn an_open_update_gets_no_second_copy() {
     let mut rejected = Store::provisioned(1, 1);
@@ -654,6 +655,14 @@ fn an_open_update_gets_no_second_copy() {
                 None
             );
         }
+    }
+    for passed in [false, true] {
+        let store = Store::pending(1, 2, passed);
+        let obs = observe(&store, &[Some((1, 0)), None], 0, Dev::Verified);
+        let plan = product_step(&obs, HEALTH_LIST_1, true, &[None; 2], 0, true);
+        assert!(matches!(plan.outcome, Outcome::Handover(h) if h.version == 1));
+        let slots = [obs.slots[0].ok_or(Reject::Digest), Err(Reject::Digest)];
+        assert_eq!(copy_target(&obs, &plan, &slots), None);
     }
 }
 

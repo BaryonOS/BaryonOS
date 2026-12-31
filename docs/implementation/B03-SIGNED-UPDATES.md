@@ -43,8 +43,8 @@ In the inequalities below, `huidige` denotes the current version and `vloer` the
    In the product loader the other slot holds a **second copy** of the running
    release (#1845). The loader makes it at the first start in which the release
    is confirmed, the TPM has proven its identity, the version equals the floor
-   of the TPM and of UEFI, nothing else has to be written, and no recovery
-   start is requested. It writes only over a slot without a valid release or
+   of the TPM and of UEFI, no trial is open, nothing else has to be written, and
+   no recovery start is requested. It writes only over a slot without a valid release or
    with an older one: manifest erased, image, manifest, each confirmed by the
    disk, then read back. A slot that cannot be read stays as it is. The same
    step repairs a copy that is damaged later. A failure or a power cut leaves

@@ -251,16 +251,16 @@ CHAINS = {
     # start without the TPM. A settled computer starts the recovery image once.
     "request": [START, "request", (None, (IGNORED, *trial(3, 2)), RUNS), "confirm", "request",
                 (None, (IGNORED, RETIRED, *final(3)), RUNS), "request", RECOVERS, PLAIN, "request", "tpm-out",
-                (None, (EMPTY_R0, IGNORED, "BOOT:TPM:ABSENT:ENROLLED", *KNOWN_3), RUNS), "tpm-in", PLAIN],
+                (None, (EMPTY_R0, IGNORED, "BOOT:TPM:ABSENT:ENROLLED", *FROM_A), RUNS), "tpm-in", TWICE],
     # The power goes when the request is erased: the next start is ordinary.
     "request-cut": [START, "confirm", FINISH, "request", ("1P", (EMPTY_R0, "BOOT:CUT"), CUT), PLAIN],
-    "request-stale": [START, "confirm", FINISH, "request-stale", (None, (EMPTY_R0, IGNORED, *KNOWN_3), RUNS), PLAIN],
+    "request-stale": [START, "confirm", FINISH, "request-stale", (None, (EMPTY_R0, COPIED_A, IGNORED, *KNOWN_3), RUNS), TWICE],
     # Without the first header the generation is not known, so nothing can match it.
     "request-header-lost": [START, "confirm", FINISH, "request", "damage-header",
-                            (None, ("BOOT:HEADER:REJECTED:FORMAT", EMPTY_R0, IGNORED, *KNOWN_3), RUNS)],
+                            (None, ("BOOT:HEADER:REJECTED:FORMAT", EMPTY_R0, COPIED_A, IGNORED, *KNOWN_3), RUNS)],
     # Without a recovery image that verifies the request goes and the release starts.
     "request-damaged": [START, "confirm", FINISH, "damage-1", "request",
-                        (None, (EMPTY_R0, "BOOT:RECOVERY:1:REJECTED:DIGEST", IGNORED, *KNOWN_3), RUNS)],
+                        (None, (EMPTY_R0, "BOOT:RECOVERY:1:REJECTED:DIGEST", COPIED_A, IGNORED, *KNOWN_3), RUNS)],
     # A request that cannot be erased could count again and again, so it does not count yet.
     "disk-request-refused": [START, "confirm", FINISH, "request", "refuse",
                              (None, (EMPTY_R0, "BOOT:RECOVERY:REQUEST:ERASE_FAILED", *KNOWN_3), RUNS), "power-cut",
