@@ -2073,6 +2073,13 @@
   "no_settings": {
    "text": "These settings are unavailable."
   },
+  "preview_end": {
+   "text": "This is a preview of Baryon OS. Its support ends on:"
+  },
+  "preview_after": {
+   "text": "After that day it keeps starting, and you can still open and copy your files.",
+   "critical": true
+  },
   "updates_none": {
    "text": "This version cannot look for updates yet."
   },

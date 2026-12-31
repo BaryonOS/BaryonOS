@@ -1041,6 +1041,8 @@ catalog! {
     ins_c7_why: "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).", "De beveiligingschip is te oud. Hij kan niet het soort sleutel maken dat Baryon OS nodig heeft (P-384).";
     ins_c8_do: "Another system may have changed the limits of the chip: restore them there. If you tried wrong passwords, leave the computer on for some hours first.", "Misschien heeft een ander systeem de limieten van de chip veranderd: herstel ze daar. Heb je foute wachtwoorden geprobeerd, laat de computer dan eerst een paar uur aanstaan.";
     ins_c8_why: "The security chip (TPM) is locked after wrong attempts, or it does not limit wrong attempts enough.", "De beveiligingschip (TPM) is geblokkeerd na foute pogingen, of hij beperkt foute pogingen niet genoeg.";
+    preview_end: "This is a preview of Baryon OS. Its support ends on:", "Dit is een voorproefversie van Baryon OS. De ondersteuning eindigt op:";
+    preview_after: "After that day it keeps starting, and you can still open and copy your files.", "After that day it keeps starting, and you can still open and copy your files.";
 }
 
 /// The words of the current language. Read them again for every frame.
