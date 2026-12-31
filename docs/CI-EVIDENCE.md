@@ -38,7 +38,7 @@ Run `52919773247` did the same at 2 MiB, when `main` stood at 2,096,778 bytes. T
 report grew by about 36 kB a day between 12 and 30 December 2026, so 4 MiB lasts
 about two months at that rate. Since then the step drops the indentation, a sixth of
 the file; every line and count stays.
-The caller repair retains the complete original XML and does not change coverage
+The caller retains the complete XML apart from that indentation and does not change coverage
 measurements or missing-evidence failure.
 
 The native window workflow preserves each phase's original `result.json` and
