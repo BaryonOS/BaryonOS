@@ -48,10 +48,7 @@ pub fn matches_the_window(sheets: &Sheets, size: (u32, u32), scale: u32, texts: 
                 nodes.iter().any(|n| n.position == Some((at, all)))
             });
             assert!(
-                words.contains(text)
-                    || words.contains(&parts)
-                    || place
-                    || short.iter().any(|s| s.contains(text)),
+                words.contains(text) || words.contains(&parts) || place || short.contains(&text),
                 "{text:?} is not in {words:?}"
             );
         }
@@ -251,10 +248,19 @@ fn a_warning_is_announced_and_a_state_is_not_urgent() {
     sheets.right_ended();
     assert_eq!(live(&sheets, sem1::NOTICE), warning);
 
+    // The menu does not say it, so the title still does.
+    keys(&mut sheets, &[PhysicalKey::Menu]);
+    assert_eq!(live(&sheets, sem1::NOTICE), warning);
+
     let mut refused = opened(b"a\nb\n").1;
     keys(&mut refused, &[PhysicalKey::Menu]);
     refused.choose(Action::DeleteColumn);
     assert_eq!(live(&refused, sem1::REASON), warning);
+    // The command was refused, not the text of the cell.
+    tree(&refused, SIZE, 1, |nodes| {
+        let line = node(nodes, sem1::EDIT);
+        assert!(!line.states.contains(States::INVALID));
+    });
 
     let (host, mut again) = differing(OWN, NEWER);
     host.borrow_mut().save(FILE, b"x,b\nc,d\n");
@@ -270,7 +276,28 @@ fn a_warning_is_announced_and_a_state_is_not_urgent() {
     });
 }
 
-/// 256 rows of 16 cells in the largest window: more cells in view than a tree holds.
+/// Without the right to write, Save leaves the question that is open.
+#[test]
+fn the_question_keeps_the_keyboard_when_saving_is_no_longer_possible() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    sheets.request_close();
+    while sheets.focus() != Action::Save {
+        keys(&mut sheets, &[PhysicalKey::Tab]);
+    }
+    host.borrow_mut().end();
+    sheets.right_ended();
+    assert_eq!(sheets.actions(), [Action::Keep, Action::Discard]);
+    // `tree` checks that one element has the keyboard.
+    tree(&sheets, SIZE, 1, |nodes| {
+        let keep = node(nodes, sem1::ACTION + Action::Keep as u32);
+        assert!(keep.states.contains(States::FOCUSED));
+    });
+    keys(&mut sheets, &[PhysicalKey::Enter]);
+    assert_eq!(sheets.ask(), None);
+}
+
+/// 100 rows of 16 cells in the largest window: more cells in view than a tree holds.
 #[test]
 fn the_largest_table_fits_with_the_header_and_the_cursor() {
     // Each result is a text that is cut off, so that it is composed again.

@@ -595,8 +595,7 @@ impl<'a, T: Transport> Document<'a, T> {
             }
             if self.phase == Phase::Open && !old.is_uncertain() {
                 // Only `open` finds out whether the old version is still there.
-                self.notice = Some(Notice::Reopen);
-                self.changes += 1;
+                self.reopen();
             }
         } else {
             let buffers = self.buffers.take().ok_or(Error::InvalidConfiguration)?;
@@ -742,8 +741,17 @@ impl<'a, T: Transport> Document<'a, T> {
         self.cancel_search();
         self.retry_read = 0;
         if self.is_open() && !self.is_saving() {
-            self.notice = Some(Notice::Reopen);
-            self.changes += 1;
+            self.reopen();
+        }
+    }
+
+    /// Nothing can be saved until Files opens the file again.
+    fn reopen(&mut self) {
+        self.notice = Some(Notice::Reopen);
+        self.changes += 1;
+        // An open question can have lost the choice with the keyboard.
+        if self.ask.is_some() && !self.actions().contains(&self.focus) {
+            self.focus = Action::Keep;
         }
     }
 

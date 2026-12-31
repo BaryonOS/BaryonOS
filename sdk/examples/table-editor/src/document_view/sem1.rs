@@ -8,7 +8,8 @@
 //! - Nothing is allocated. The caller gives the room for the nodes and for composed
 //!   texts, and too little of it is refused, except that the grid then has fewer rows.
 //! - Words that a low window leaves out, or cuts off, are here in full.
-//! - Rectangles come from the drawing code; one outside the window is refused.
+//! - Rectangles come from the drawing code; one outside the window is refused. A line
+//!   of a question has the rectangle of the whole question.
 use super::{choice, symbol, View};
 use crate::{
     document::{Action, Ask},
@@ -242,8 +243,8 @@ impl View<'_> {
         if let Some(words) = self.title_notice() {
             let warns = self.notice.is_some_and(|n| symbol(n) == Symbol::Warning);
             out.news((NOTICE, ROOT), words, warns, bounds)?;
-            // A question has its own words for the same thing.
-            if self.ask.is_some() {
+            // These questions have their own words for the same thing.
+            if matches!(self.ask, Some(Ask::Close | Ask::Conflict)) {
                 out.nodes[out.count - 1].live = Live::Off;
             }
         }
@@ -295,7 +296,7 @@ impl View<'_> {
                 states: States::ENABLED
                     | flag(draft && self.ask.is_none(), States::FOCUSED)
                     | flag(self.read_only, States::READ_ONLY)
-                    | flag(editor.refusal().is_some(), States::INVALID),
+                    | flag(draft && editor.refusal().is_some(), States::INVALID),
                 label,
                 description: status.reading.as_ref().map(|line| line.as_str()),
                 value: Some(text),
