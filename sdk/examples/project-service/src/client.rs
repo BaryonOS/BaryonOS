@@ -31,9 +31,15 @@ impl Link for Service {
         if !send(self.send, &Outgoing::new(TAG, frame).ok()?) {
             return None;
         }
-        // Without a limit of its own: the gate stops the computer at its deadline. A client that
-        // gives up earlier fails a slow start in which the desktop still worked.
-        while !wait(&[WaitCondition::receive(self.receive)], 1000) {}
+        // A reply after 60 seconds fails; the first one also waits for init and the keys. Without
+        // any reply the gate stops the computer: an exit here would hide what failed before it.
+        let mut waited = 0;
+        while !wait(&[WaitCondition::receive(self.receive)], 1000) {
+            waited += 1;
+        }
+        if waited >= 6 {
+            return None;
+        }
         let reply = receive(self.receive)?;
         let genuine = reply.sender() == self.pid && reply.tag() == TAG && reply.cap_count() == 0;
         genuine.then(|| reply.payload().to_vec())

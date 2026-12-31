@@ -1249,13 +1249,23 @@ class SettingsRecovery(unittest.TestCase):
             hook.close()
         self.assertEqual([arguments["keys"] for arguments in sent], [[key] for key in MOTION])
         action, = hook.evidence()["actions"]
-        self.assertEqual([last for _, last in action["changed_rows"]], [4] * len(MOTION))
+        self.assertEqual(action["changed_rows"], [[1, 1]] * len(MOTION))
 
     def test_the_changed_rows_name_the_place_of_a_change(self):
         before = b"P6 2 4 255\n" + bytes(24)
         after = bytearray(before)
         after[12] = after[-1] = 1
-        self.assertEqual(runner.changed_rows(before, bytes(after)), [2, 5])
+        self.assertEqual(runner.changed_rows(before, bytes(after)), [0, 3])
+
+    def test_a_key_that_draws_nothing_keeps_the_rows_of_the_earlier_keys(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(runner.time, "sleep"):
+            hook = runner.SettingsInput(Path(temporary), float("inf"),
+                                        connect=lambda directory, *_: (DrawingGuest(directory, [], 1, 9), None))
+            with self.assertRaises(TimeoutError):
+                hook(BEFORE, None)
+            hook.close()
+        action, = hook.evidence()["actions"]
+        self.assertEqual(action["changed_rows"], [[1, 1]] * 2)
 
     def test_the_next_key_waits_until_a_slow_guest_has_drawn_the_last_one(self):
         for draws in (1, 40):  # 40 pictures: far longer than the 16 events that the input service holds

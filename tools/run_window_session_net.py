@@ -1515,8 +1515,11 @@ class StartHangInput(RelinkFault):
 
 def changed_rows(before: bytes, after: bytes) -> list[int]:
     """The first and last row in which two PPM pictures of one size differ."""
-    width = 3 * int(before.split(maxsplit=2)[1])
-    rows = [at // width for at in range(0, len(after), width) if before[at:at + width] != after[at:at + width]]
+    _, width, height = before.split(maxsplit=3)[:3]
+    size, count = 3 * int(width), int(height)
+    start = len(after) - size * count  # behind the header
+    rows = [row for row in range(count)
+            if before[(at := start + row * size):at + size] != after[at:at + size]]
     return [rows[0], rows[-1]]
 
 
@@ -1559,9 +1562,11 @@ class SettingsInput(RelinkFault):
             return
         self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
         # The rows tell after which key the pages went another way than usual.
-        rows = [press_drawn(self.qmp, self.run_dir, key) for key in run_settings.MOTION_KEYS]
-        self.actions.append(dict(keys=list(run_settings.MOTION_KEYS), changed_rows=rows,
-                                 completed_s=round(time.monotonic() - self.started, 3)))
+        action = dict(keys=list(run_settings.MOTION_KEYS), changed_rows=[])
+        self.actions.append(action)
+        for key in run_settings.MOTION_KEYS:
+            action["changed_rows"].append(press_drawn(self.qmp, self.run_dir, key))
+        action["completed_s"] = round(time.monotonic() - self.started, 3)
 
     def evidence(self):
         return dict(super().evidence(), kind="QMP send-key Motion path; private unix socket in the run directory")

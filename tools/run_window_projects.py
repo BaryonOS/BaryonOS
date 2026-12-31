@@ -270,10 +270,15 @@ def main() -> int:
 
         run = net.stopped_boot("projects", command, directory, env, args.timeout, check, hook=hook)
         passed, error = check(None, run["serial"], None)
-        error = run["control_error"] or error
+        error = "; ".join(filter(None, (run["control_error"], error))) or None
         if not error and not (run["alive"] and run["settle_completed"]):
             error = f"QEMU ended by itself ({run['returncode']})"
-        used = None if feature == FAULT else stack_use(run["serial"])
+        used = None
+        if feature != FAULT:
+            try:
+                used = stack_use(run["serial"])
+            except ValueError as wrong:
+                error = f"{error}; {wrong}" if error else str(wrong)
         after = private_path(directory / "volume.img", regular=True).read_bytes()
         report["starts"][name] = dict(passed=passed and not error, error=error, outcome=outcome(run["serial"]), stack_bytes=used,
                                       input=(run["evidence"] or {}).get("actions"), disk_before=hashlib.sha256(image).hexdigest(),
