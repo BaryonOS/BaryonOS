@@ -4185,6 +4185,10 @@ fn a_notice_at_the_bottom_can_be_read_in_full_at_every_text_size() {
                 (Page::Session, Forgot::No),
                 (Page::Auth, Forgot::No),
                 (Page::Auth, Forgot::Explained),
+                (Page::Search, Forgot::No),
+                (Page::ProfileName, Forgot::No),
+                (Page::Password, Forgot::No),
+                (Page::Summary, Forgot::No),
             ] {
                 for theme in [Theme::Dark, Theme::Light, Theme::Contrast] {
                     for text in [UI.settings_defaulted(), UI.settings_not_saved()]
@@ -4224,15 +4228,48 @@ fn a_notice_at_the_bottom_can_be_read_in_full_at_every_text_size() {
                         }
                         // The space under the last letters may reach into the edge of a button.
                         let words = Rect::new(at.x, at.y, at.width, at.height - 4 * s);
+                        let first = shell.controls(w, h, s)[0].unwrap().bounds.y;
                         for c in shell.controls(w, h, s).iter().flatten() {
                             let end = c.bounds.y + c.bounds.height as i32;
+                            // Search has no line that it can give away: its results do.
+                            let free = page == Page::Search && c.bounds.y > first;
                             assert!(
-                                !c.bounds.intersects(words) && end <= h as i32,
+                                (free || !c.bounds.intersects(words)) && end <= h as i32,
                                 "{place}: {}",
                                 c.label
                             );
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/// The board leaves no line above the fields, so the refusal stays below them.
+#[test]
+fn a_refusal_is_drawn_also_with_the_keyboard_on_the_screen() {
+    use nieuw_os_graphics::probe;
+    for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (2560, 1440, 2)] {
+        for percent in [100, 150, 200] {
+            for page in [Page::ProfileName, Page::Password] {
+                let mut shell = Shell::new(true);
+                shell.settings.text_percent = percent;
+                shell.open(page);
+                shell.keyboard = Some(Layout::Abc);
+                shell.notice.set(UI.password_mismatch());
+                let mut pixels = std::vec![0; (w * h) as usize];
+                let drawn = probe::record(|| {
+                    let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+                    shell.render(&mut canvas, w, h, s, 0);
+                });
+                let at = shell.notice_bounds(shell.panel(w, h, s), s);
+                let font = shell.font(Size::Small, Weight::Regular, s);
+                for line in settings::wrap(UI.password_mismatch(), font, at.width) {
+                    assert!(
+                        drawn.iter().any(|t| t.text == line && t.lost == 0),
+                        "{page:?} {w}x{h}@{s} {percent}: {line}"
+                    );
                 }
             }
         }
