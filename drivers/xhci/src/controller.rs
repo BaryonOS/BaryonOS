@@ -14,7 +14,7 @@ use nieuw_os_usb_core::{
 mod hub;
 mod takeover;
 use hub::{Hub, HubStep, Place, Way};
-pub use takeover::Takeover;
+pub use takeover::{ownership, Takeover};
 
 /// Bytes of one DMA page, which is also the page size of the controller.
 pub const PAGE_BYTES: usize = 4096;
