@@ -1,8 +1,8 @@
 import os
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 from common import ROOT
 from build import SIGNED_DESKTOP_LOADER, trial_name
@@ -15,7 +15,7 @@ class TrialName(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=directory) as d:
             path = Path(d) / "name"
             path.write_bytes(content)
-            with mock.patch.dict(os.environ, NOS_TRIAL_EK_NAME=str(path)):
+            with unittest.mock.patch.dict(os.environ, NOS_TRIAL_EK_NAME=str(path)):
                 return trial_name(loader)
 
     def test_only_a_name_outside_the_repository_makes_a_trial(self):
@@ -31,9 +31,9 @@ class TrialName(unittest.TestCase):
             self.name(good, directory=ROOT / "tools")
 
     def test_a_missing_name_stops_and_no_name_is_no_trial(self):
-        with mock.patch.dict(os.environ, NOS_TRIAL_EK_NAME="/nonexistent/name"), self.assertRaises(ValueError):
+        with unittest.mock.patch.dict(os.environ, NOS_TRIAL_EK_NAME="/nonexistent/name"), self.assertRaises(ValueError):
             trial_name(SIGNED_DESKTOP_LOADER)
-        with mock.patch.dict(os.environ, NOS_TRIAL_EK_NAME=""):
+        with unittest.mock.patch.dict(os.environ, NOS_TRIAL_EK_NAME=""):
             self.assertIsNone(trial_name(SIGNED_DESKTOP_LOADER))
 
 
