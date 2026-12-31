@@ -1947,7 +1947,7 @@ evidence = ["b03-product-boot-reports"]
 
 [[workflow.job]]
 id = "b03-signed-desktop"
-name = "b03-signed-desktop (${{ matrix.part }})"
+name = "${{ matrix.check }}"
 class = "rwa"
 activation = "automatic"
 needs = ["merge-group-gate"]
@@ -1956,8 +1956,8 @@ timeout_minutes = 45
 input_sets = ["native"]
 evidence = []
 variant = [
-  { id = "cases", check_name = "b03-signed-desktop (cases)", matrix = { part = "cases", cases = "usb recovery trial trial-input failure failure-alone failure-tpm display" }, evidence = ["b03-signed-desktop-cases-reports"] },
-  { id = "disks", check_name = "b03-signed-desktop (disks)", matrix = { part = "disks", cases = "release" }, evidence = ["b03-signed-desktop-disks-reports"] },
+  { id = "cases", check_name = "b03-signed-desktop", matrix = { part = "cases", check = "b03-signed-desktop", cases = "usb recovery trial trial-input failure failure-alone failure-tpm display" }, evidence = ["b03-signed-desktop-cases-reports"] },
+  { id = "disks", check_name = "b03-signed-desktop-disks", matrix = { part = "disks", check = "b03-signed-desktop-disks", cases = "release" }, evidence = ["b03-signed-desktop-disks-reports"] },
 ]
 
 [[workflow.job]]

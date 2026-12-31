@@ -1373,6 +1373,9 @@ tar() { echo extracted; exit 99; }
         self.assertEqual(sorted(sum(parts.values(), [])), sorted(re.findall(r'"([\w-]+)": lambda report:', source)))
         self.assertIn("ThreadPoolExecutor(2)", source)
         self.assertEqual(parts["disks"], ["release"])
+        self.assertEqual(job["name"], "${{ matrix.check }}")
+        self.assertEqual([part["check"] for part in job["strategy"]["matrix"]["include"]],
+                         ["b03-signed-desktop", "b03-signed-desktop-disks"])
         runs = [(step["run"], step.get("if")) for step in job["steps"] if "--bios-rom" in step.get("run", "")]
         for (run, condition), (tool, expected) in zip(runs, (
                 ("run_signed_desktop", None), ("run_install", "${{ matrix.part == 'disks' }}"),
