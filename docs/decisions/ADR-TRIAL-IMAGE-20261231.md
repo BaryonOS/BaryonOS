@@ -4,10 +4,16 @@
 physical disk and a physical TPM stay closed; lifting them needs two independent readings and the
 approval of the project owner.
 
+**Decision:** A build profile of its own, bound to one TPM, that says on every page that it is a trial,
+that a release check refuses, and whose medium can end that one trial and nothing else.
+
+**Rollback:** Revert the change; no ordinary or release profile contains any of it. End a trial that is
+still installed first, because only this medium removes its registration.
+
 **Issue:** [#2398](https://github.com/BaryonOS/BaryonOS/issues/2398). **Limits:** item 5 of
 [ADR-TRIAL-INSTALLATION-20261231](ADR-TRIAL-INSTALLATION-20261231.md), which stay as they are.
 
-## Decision
+## Details
 
 1. **A profile of its own.** The feature `trial-installation` of loader, kernel and shell exists only
    when the build gets the name of the endorsement key of one TPM, in a file outside the repository.

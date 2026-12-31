@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "e093e77dcb4085740cc38cf6b07e9a22f810d143",
+  "branch": "claude/trial-image",
+  "task": "Build the image for a first trial installation on one computer, and end such a trial (#2398)",
+  "assessment_basis": "parent_commit",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A separate TEST profile, tried only in a virtual machine with a virtual TPM. It is no release, protects no data and accepts no criterion. The stops for a physical disk and a physical TPM stay closed."
+}
