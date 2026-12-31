@@ -553,18 +553,18 @@ fn write_date(out: &mut impl core::fmt::Write, order: &str, weekday: &str, day: 
 pub const NOTICE: usize = 192;
 
 /// Fixed-capacity UTF-8 text whose cleared bytes are zeroized.
-struct TextBuf<const N: usize> {
+pub(crate) struct TextBuf<const N: usize> {
     bytes: [u8; N],
     len: usize,
 }
 impl<const N: usize> TextBuf<N> {
-    const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             bytes: [0; N],
             len: 0,
         }
     }
-    fn as_str(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         core::str::from_utf8(&self.bytes[..self.len]).unwrap_or("")
     }
     fn as_bytes(&self) -> &[u8] {
@@ -573,11 +573,11 @@ impl<const N: usize> TextBuf<N> {
     fn room(&self) -> usize {
         N - self.len
     }
-    fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.bytes.zeroize();
         self.len = 0;
     }
-    fn set(&mut self, text: &str) {
+    pub(crate) fn set(&mut self, text: &str) {
         self.clear();
         let _ = self.write_str(text);
     }

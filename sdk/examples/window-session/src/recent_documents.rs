@@ -4,10 +4,10 @@
 use crate::{
     input::Queue,
     session::{AccountId, AuthBroker},
-    shell::{Page, ProfileEnrolment, Shell},
+    shell::{Page, ProfileEnrolment, Shell, TextBuf},
 };
 use nieuw_os_input_core::Error;
-use nieuw_os_surface_protocol::{Documents, Opened};
+use nieuw_os_surface_protocol::{Documents, Opened, MAX_DOCUMENTS, MAX_DOCUMENT_NAME};
 
 /// The window of Files.
 pub const FILES: usize = 0;
@@ -42,7 +42,10 @@ pub struct RecentDocuments {
     source: Option<u64>,
     /// The only list that is taken. It goes up at every start and every end.
     list: u64,
-    names: Option<Documents>,
+    taken: bool,
+    /// Plain text and not the message: the program for the pages before a session has the
+    /// drawing of the desktop too, and nothing that reads the messages of apps (#1717).
+    names: [TextBuf<MAX_DOCUMENT_NAME>; MAX_DOCUMENTS],
     /// The line that the person chose, from 1, and the window that was in front then.
     chosen: Option<(usize, usize)>,
 }
@@ -56,7 +59,8 @@ impl RecentDocuments {
         Self {
             source: None,
             list: 0,
-            names: None,
+            taken: false,
+            names: [const { TextBuf::new() }; MAX_DOCUMENTS],
             chosen: None,
         }
     }
@@ -70,7 +74,7 @@ impl RecentDocuments {
             if lost {
                 // A click that got lost does nothing; the question for the names comes again.
                 self.chosen = None;
-                if source.is_some() && self.names.is_none() {
+                if source.is_some() && !self.taken {
                     return self.renew(files);
                 }
             }
@@ -88,24 +92,24 @@ impl RecentDocuments {
             files.ask_documents(self.list, 0)?;
         }
         let shown = self.names().next().is_some();
-        if let Some(names) = &mut self.names {
-            // `None` alone leaves the bytes where they are.
-            *names = Documents::EMPTY;
-            core::hint::black_box(names);
-        }
-        self.names = None;
+        self.names.iter_mut().for_each(TextBuf::clear);
+        self.taken = false;
         Ok(shown)
     }
     /// The list of Files. Returns whether the names changed.
     pub fn take(&mut self, list: u64, names: Documents) -> bool {
-        let wanted = self.source.is_some() && list == self.list && self.names.is_none();
+        let wanted = self.source.is_some() && list == self.list && !self.taken;
         if wanted {
-            self.names = Some(names);
+            self.taken = true;
+            for (kept, name) in self.names.iter_mut().zip(names.names()) {
+                kept.set(name);
+            }
         }
         wanted && names != Documents::EMPTY
     }
     pub fn names(&self) -> impl Iterator<Item = &str> {
-        self.names.iter().flat_map(Documents::names)
+        let names = self.names.iter().map(TextBuf::as_str);
+        names.take_while(|name| !name.is_empty())
     }
     /// The person chose line `line`, from 1, with window `front` in front (`Scene::focused`).
     /// A later choice takes the place of an earlier one.
