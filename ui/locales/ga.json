@@ -1743,6 +1743,41 @@
    "source": "4ac709aa",
    "status": "ai-verified"
   },
+  "forgot_password": {
+   "text": "Pasfhocal ligthe i ndearmad?",
+   "source": "afd25fdf",
+   "status": "ai-verified"
+  },
+  "forgot_why": {
+   "text": "Socraigh pasfhocal nua le d'eochair athshlánaithe. Atosóidh an gléas. Gan an eochair, ní osclaíonn ach do phasfhocal reatha an cuntas seo.",
+   "source": "ab684425",
+   "status": "ai-verified"
+  },
+  "forgot_start": {
+   "text": "Tosaigh Athshlánú",
+   "source": "1e9fb979",
+   "status": "ai-verified"
+  },
+  "forgot_asking": {
+   "text": "Athshlánú á iarraidh. D'fhéadfadh sé seo nóiméad a thógáil.",
+   "source": "fe5a7278",
+   "status": "ai-verified"
+  },
+  "forgot_asked": {
+   "text": "Iarradh Athshlánú",
+   "source": "16c11176",
+   "status": "ai-verified"
+  },
+  "forgot_asked_why": {
+   "text": "Tá an gléas ag atosú. Mura n-osclaíonn Athshlánú, bain triail eile as ón leathanach sínithe isteach.",
+   "source": "c4fed587",
+   "status": "ai-verified"
+  },
+  "forgot_failed": {
+   "text": "Níorbh fhéidir Athshlánú a iarraidh. Atosaigh an gléas agus bain triail eile as.",
+   "source": "8c040c0a",
+   "status": "ai-verified"
+  },
   "another_user": {
    "text": "Úsáideoir eile",
    "source": "9cd8b01b",
@@ -1791,6 +1826,56 @@
   "system_damaged_why": {
    "text": "Seo í an chóip athshlánaithe. Ní féidir leat síniú isteach anseo. Níor athraigh an tosú seo do chomhaid. Atosaigh chun triail eile a bhaint as. Ní féidir leis an leagan seo é féin a dheisiú go fóill.",
    "source": "cd01e0a5",
+   "status": "ai-verified"
+  },
+  "reset_key_why": {
+   "text": "Leis an eochair is féidir leat pasfhocal nua a roghnú.",
+   "source": "ec9f131b",
+   "status": "ai-verified"
+  },
+  "reset_check": {
+   "text": "Seiceáil an eochair",
+   "source": "fefa256e",
+   "status": "ai-verified"
+  },
+  "reset_typo": {
+   "text": "Tá botún clóscríofa san eochair. Cuir i gcomparáid le do pháipéar í.",
+   "source": "42cf0206",
+   "status": "ai-verified"
+  },
+  "reset_wrong": {
+   "text": "Ní osclaíonn an eochair seo cuntas ar an ríomhaire seo.",
+   "source": "e421b682",
+   "status": "ai-verified"
+  },
+  "reset_password": {
+   "text": "Do phasfhocal nua",
+   "source": "00a83854",
+   "status": "ai-verified"
+  },
+  "reset_store": {
+   "text": "Socraigh an pasfhocal nua",
+   "source": "3a6d2911",
+   "status": "ai-verified"
+  },
+  "reset_done": {
+   "text": "Tá do phasfhocal nua socraithe",
+   "source": "99ab4b7f",
+   "status": "ai-verified"
+  },
+  "reset_done_why": {
+   "text": "Atosaigh agus sínigh isteach le do phasfhocal nua.",
+   "source": "3d5e3f12",
+   "status": "ai-verified"
+  },
+  "reset_failed": {
+   "text": "Níor socraíodh an pasfhocal nua. Bain triail eile as.",
+   "source": "121d9524",
+   "status": "ai-verified"
+  },
+  "reset_unknown": {
+   "text": "Ní fios cén pasfhocal atá i bhfeidhm. Atosaigh agus triail an ceann nua ar dtús.",
+   "source": "af9e4ed3",
    "status": "ai-verified"
   },
   "signed_out": {
@@ -2924,13 +3009,13 @@
    "status": "ai-verified"
   },
   "apps_scope": {
-   "text": "Aipeanna san íomhá thosaithe seo.",
-   "source": "8a88b375",
+   "text": "Tagann na haipeanna seo le Baryon OS.",
+   "source": "19863c76",
    "status": "ai-verified"
   },
   "profile_scope": {
-   "text": "Is í seirbhís na gcuntas amháin a fhéadann próifílí a oscailt.",
-   "source": "be881c81",
+   "text": "Ní osclaítear próifíl ach amháin tar éis dá húinéir síniú isteach.",
+   "source": "faa60251",
    "status": "ai-verified"
   },
   "storage_scope": {
@@ -2954,8 +3039,8 @@
    "status": "machine-translated"
   },
   "no_access": {
-   "text": "Níl faisnéis rochtana ar fáil.",
-   "source": "70028601",
+   "text": "Ní féidir leis an leagan seo a thaispeáint go fóill cad is féidir le gach aip a úsáid.",
+   "source": "f7b53a45",
    "status": "ai-verified"
   },
   "identity": {
@@ -2966,6 +3051,26 @@
   "no_settings": {
    "text": "Níl na socruithe seo ar fáil.",
    "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "updates_none": {
+   "text": "Ní féidir leis an leagan seo nuashonruithe a lorg go fóill.",
+   "source": "e54b29cd",
+   "status": "ai-verified"
+  },
+  "devices_input": {
+   "text": "Méarchlár agus pointeoir: oibríonn siad san fhuinneog atá in úsáid agat. Ní fheiceann aipeanna eile a gclóscríobhann tú.",
+   "source": "f59239b5",
+   "status": "ai-verified"
+  },
+  "devices_screen": {
+   "text": "Scáileán: ní fheiceann aipeanna a dtaispeánann fuinneoga eile.",
+   "source": "1e97be33",
+   "status": "ai-verified"
+  },
+  "devices_drive": {
+   "text": "Tiomántán an chórais: is air atá Baryon OS agus do chomhaid.",
+   "source": "a4024b8c",
    "status": "ai-verified"
   },
   "no_results": {
@@ -3746,6 +3851,16 @@
   "ins_c7_why": {
    "text": "Tá an tslis slándála róshean. Ní féidir léi an cineál eochrach atá de dhíth ar Baryon OS (P-384) a dhéanamh.",
    "source": "cd9faad3",
+   "status": "ai-verified"
+  },
+  "ins_c8_do": {
+   "text": "B'fhéidir gur athraigh córas eile teorainneacha na slise: cuir ar ais ansin iad. Má thriail tú pasfhocail mhíchearta, fág an ríomhaire ar siúl ar feadh roinnt uaireanta an chloig ar dtús.",
+   "source": "3809891e",
+   "status": "ai-verified"
+  },
+  "ins_c8_why": {
+   "text": "Tá an tslis slándála (TPM) faoi ghlas tar éis iarrachtaí míchearta, nó ní chuireann sí dóthain teorann le hiarrachtaí míchearta.",
+   "source": "31afc369",
    "status": "ai-verified"
   },
   "ins_d1_do": {

@@ -71,6 +71,7 @@ TRIAL = [
 
 SESSION_LINE = re.compile(rb"^SESSION:(.*)$", re.MULTILINE)
 SKIPPED_A = "BOOT:SLOT:A:SKIPPED:RESTART_LIMIT"
+SKIPPED_B = "BOOT:SLOT:B:SKIPPED:RESTART_LIMIT"
 # A panic, an exception in the kernel, a reported failure, and a hang that only the watchdog ends.
 FAILURES = [b"RESTARTS=0:TOTAL=0:PREVIOUS=NONE", b"RESTART",
             b"RESTARTS=1:TOTAL=1:PREVIOUS=FAILED:CODE=KERNEL_PANIC:SECONDS=15", b"RESTART",
@@ -83,7 +84,8 @@ FAILURE_CASES = {
     "failure-alone": ([rpb.EMPTY_B, SKIPPED_A, rpb.EMPTY_R0, rpb.EMPTY_R1, *CASES["release"][1][1:]],
                       [b"RESTARTS=4:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=15", b"STOPPED:RESTART_LIMIT"], False),
     # The loader names every TPM class except the verified one, so exact lines without a class show a verified TPM.
-    "failure-tpm": ([rpb.EMPTY_B, SKIPPED_A, rpb.EMPTY_R1, *rpb.FLOOR_1[:2], *CASES["recovery"][1][4:]],
+    # The first start made a second copy of the release (issue #1845), so both slots reach the limit.
+    "failure-tpm": ([SKIPPED_A, SKIPPED_B, rpb.EMPTY_R1, *rpb.FLOOR_1[:2], *CASES["recovery"][1][4:]],
                     [b"RESTARTS=0:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=15"], True),
 }
 
@@ -243,7 +245,7 @@ def failure_verdict(name: str, serial: bytes, tpm: str = "none") -> tuple[bool, 
     if decisions[4] != ["BOOT:EBS_OK", *lines]:
         return False, f"loader lines {decisions[4]}"
     release = [*rpb.CASES["enrolled"]["lines"]]
-    if tpm != "none" and decisions[:4] != [release, *[["BOOT:EBS_OK", *release]] * 3]:
+    if tpm != "none" and decisions[:4] != [release, *[["BOOT:EBS_OK", *rpb.FLOOR_1]] * 3]:
         return False, f"loader lines before the limit {decisions[:4]}"
     return net.evaluate_product("no-nic", starts[5], feature=FEATURE, tpm_option=tpm) if runs else (True, None)
 
@@ -368,7 +370,8 @@ def failure_log(name: str, image: bytes) -> list[dict]:
 def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine, **tpm) -> None:
     lines = CASES["release"][1] if name == "display" else FAILURE_CASES[name][0]
     after = boot(rpb.OUT / f"desktop-{name}", state, "empty", *machine, report, lines, failure=name, **tpm)
-    if after[0] != state[0] or rpb.floor_records(after[1]) != rpb.floor_records(state[1]):
+    store = rpb.with_copies(state[0], [rpb.COPIED_B]) if name == "failure-tpm" else state[0]
+    if after[0] != store or rpb.floor_records(after[1]) != rpb.floor_records(state[1]):
         raise ValueError("a failing session changed the update store or the version floor")
     report["incidents"] = failure_log(name, (rpb.OUT / f"desktop-{name}/volume.img").read_bytes())
 

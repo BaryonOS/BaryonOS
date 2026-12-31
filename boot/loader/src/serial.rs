@@ -1,7 +1,8 @@
 //! Fixed QEMU COM1 diagnostic endpoint; no firmware services or allocation.
 use core::arch::asm;
 
-// Diagnostics are optional only on the ordinary product route; evidence profiles stay terminal.
+// In a virtual machine diagnostics are optional only on the ordinary product route; evidence
+// profiles stay terminal there.
 const OPTIONAL_UART: bool = cfg!(all(
     feature = "desktop-product",
     not(feature = "product-boot-test"),
@@ -13,7 +14,12 @@ fn optional() -> bool {
     if super::inventory_screen::handed_over() {
         return true;
     }
-    OPTIONAL_UART
+    OPTIONAL_UART || !cfg!(feature = "hw-inventory") && !virtual_machine()
+}
+/// Whether a hypervisor runs this. A physical computer need not have a serial port, and the
+/// device behind port 0xF4 exists only in QEMU.
+fn virtual_machine() -> bool {
+    core::arch::x86_64::__cpuid(1).ecx & 1 << 31 != 0
 }
 static DEAD: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
@@ -35,7 +41,7 @@ fn in8(port: u16) -> u8 {
 }
 
 pub fn init() {
-    if optional() && DEAD.load(core::sync::atomic::Ordering::Relaxed) {
+    if DEAD.load(core::sync::atomic::Ordering::Relaxed) && optional() {
         return;
     }
     out8(0x3f9, 0);
@@ -48,7 +54,7 @@ pub fn init() {
 }
 
 pub fn write(bytes: &[u8]) {
-    if optional() && DEAD.load(core::sync::atomic::Ordering::Relaxed) {
+    if DEAD.load(core::sync::atomic::Ordering::Relaxed) && optional() {
         return;
     }
     for &byte in bytes {
@@ -136,9 +142,11 @@ pub fn exit(value: u32) -> ! {
     #[cfg(feature = "hw-inventory")]
     let _ = value;
     #[cfg(not(feature = "hw-inventory"))]
-    // SAFETY: Dedicated isa-debug-exit QEMU device. This never returns to firmware.
-    unsafe {
-        asm!("out dx, eax", in("dx") 0xf4u16, in("eax") value, options(nomem, nostack));
+    if virtual_machine() {
+        // SAFETY: Dedicated isa-debug-exit QEMU device. This never returns to firmware.
+        unsafe {
+            asm!("out dx, eax", in("dx") 0xf4u16, in("eax") value, options(nomem, nostack));
+        }
     }
     halt()
 }

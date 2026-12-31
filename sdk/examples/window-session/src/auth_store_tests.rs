@@ -33,6 +33,8 @@ impl Disk {
                 data: &[],
                 ..request
             };
+            // The real server takes a write only with data.
+            assert_eq!(request.op == OP_WRITE, !request.data.is_empty());
             let side = &mut self.sides[request.side];
             if request.op == OP_READ {
                 if let Some(status) = self.unread.take() {
@@ -105,6 +107,34 @@ fn saved(store: &mut Store<Link>, link: &Link) -> Result<(), StoreError> {
         link.0.borrow_mut().work(1);
     }
     panic!("no answer");
+}
+
+#[test]
+fn an_empty_record_deletes_only_the_place_at_that_revision() {
+    let link = Link::default();
+    let mut store = Store::new(link.clone(), 1);
+    let mut places = places();
+    for place in [0, 1] {
+        store.save(place, 0, &[7; DATA]);
+        assert_eq!(saved(&mut store, &link), Ok(()));
+    }
+    for (revision, answer, left) in [
+        (0, Err(StoreError::Failed), Presence::Present(DATA)),
+        (1, Ok(()), Presence::Absent),
+    ] {
+        store.save(1, revision, &[]);
+        let sent = link.0.borrow().requests.is_empty();
+        assert_eq!((sent, saved(&mut store, &link)), (true, answer));
+        assert_eq!(load(&mut store, &link, &mut places), Ok(()));
+        assert_eq!(
+            (places[0].presence, places[1].presence),
+            (Presence::Present(DATA), left)
+        );
+    }
+    // The next record names the revision of the deletion.
+    assert_eq!(places[1].revision, 2);
+    store.save(1, 2, &[8]);
+    assert_eq!(saved(&mut store, &link), Ok(()));
 }
 
 #[test]

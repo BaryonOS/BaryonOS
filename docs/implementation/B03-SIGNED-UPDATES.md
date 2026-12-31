@@ -40,8 +40,19 @@ In the inequalities below, `huidige` denotes the current version and `vloer` the
    not an authority. If the designated slot fails (signature, digest, floor,
    length, read), the loader tries the other slot. Only if both
    fail does the boot end in a controlled way with `BOOT:FAIL:NO_VALID_SLOT`.
+   In the product loader the other slot holds a **second copy** of the running
+   release (#1845). The loader makes it at the first start in which the release
+   is confirmed, the TPM has proven its identity, the version equals the floor
+   of the TPM and of UEFI, no trial is open, nothing else has to be written, and
+   no recovery start is requested. It writes only over a slot without a valid release or
+   with an older one: manifest erased, image, manifest, each confirmed by the
+   disk, then read back. A slot that cannot be read stays as it is. The same
+   step repairs a copy that is damaged later. A failure or a power cut leaves
+   the slot that starts untouched. The older release is gone after the copy; the
+   floor already refused it.
 5. **Interruption leaves the active slot intact.** The update service writes
-   exclusively to the inactive slot: first image, FLUSH, then manifest,
+   exclusively to the inactive slot (with two copies of the running release,
+   only where the image of the other copy has just been checked): first image, FLUSH, then manifest,
    FLUSH, then the header with the new pointer, FLUSH. An interruption before
    the last FLUSH leaves the old pointer and the old slot unchanged; the
    installation is idempotent and is repeated on the next boot.
@@ -124,7 +135,8 @@ qualifies, the TPM is not verified, or this start would do anything but run the 
 a write: a trial, a held trial or an unfinished raise of the floor. When the disk does not confirm the
 erase, the ordinary start goes on (`BOOT:RECOVERY:REQUEST:ERASE_FAILED`) and a later start may still answer
 the request. The digest finds a torn write; it proves no origin. Whoever can write the block gets one start
-of a signed recovery image, in which the TPM opens no password. No program writes the block yet.
+of a signed recovery image, in which the TPM opens no password. Only the
+kernel writes the block, for the sign-in service (`0x95 ASK_RECOVERY`, ADR-O2-RECOVERY-20261210, D1).
 Where firmware reports a flush that it did not do (SATA and SCSI, issue #2285), an erased request can come
 back after a power cut and give one more recovery start. The installer does not copy the block.
 
@@ -301,7 +313,7 @@ the native authorization path. Loader and service call exactly the same
 `KEY_EXPIRED`/8, `KEY_NOT_YET_VALID`/9 and `KEY_POLICY`/10.
 
 Acceptance: 6 new real cryptographic host tests, the existing tool round trip,
-harness negatives and the full `tools/test_update.py` gate (18 stages).
+harness negatives and the full `tools/test_update.py` gate (19 stages).
 The five extra stages are rotation install, cold boot with the successor pair
 on the same disk/OVMF state, and three cases in which loader and service
 reject revoked/expired/not-yet-valid respectively. The three rejections

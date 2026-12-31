@@ -375,15 +375,6 @@ impl Tpm {
         }
     }
 
-    fn property(&self, id: u32) -> Result<u32, Fail> {
-        match self.command(Request::Properties { first: id, count: 1 })? {
-            Response::Properties {
-                count: 1, values, ..
-            } if values[0].property == id => Ok(values[0].value),
-            _ => Err((b"PROPERTY", u64::from(id))),
-        }
-    }
-
     fn da(&self) -> Result<[u32; 3], Fail> {
         Ok([
             self.property(PT_DA[0])?,

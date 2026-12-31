@@ -348,6 +348,7 @@ mod service {
             pointer.with_timers(Timers::default().next_lock().next_blank()),
             pointer.with_language(Language::from_code("nl").unwrap()),
             pointer.with_zone(Zone::Eastern),
+            pointer.with_zone(Zone::from_number(400).unwrap()),
         ] {
             assert_eq!(decode(encode(settings)), Some(settings));
         }
@@ -358,12 +359,12 @@ mod service {
             good | 3,               // theme
             good & !(0xffff << 16), // scale 0
             good & !(0xffff << 16) | 301 << 16,
-            good | 1 << 33,  // unused high bit
-            good | 3 << 40,  // pointer size
-            good | 5 << 50,  // blank timer
-            good | 4 << 53,  // lock timer
-            good | 25 << 56, // language
-            good | 6 << 9,   // time zone
+            good | 1 << 36,           // unused high bit
+            good | 3 << 40,           // pointer size
+            good | 5 << 50,           // blank timer
+            good | 4 << 53,           // lock timer
+            good | 25 << 56,          // language
+            good | 63 << 9 | 7 << 33, // time zone
         ] {
             assert_eq!(decode(bad), None, "{bad:#x}");
         }
@@ -437,7 +438,7 @@ mod service {
         assert_eq!(decode(value), Some(off));
         assert_eq!(call(&mut service, OP_SET, 2, value), (COMMITTED, value));
         let generation = service.generation();
-        for (id, bad) in [(3, value & !(1 << 8)), (4, value | 1 << 14)] {
+        for (id, bad) in [(3, value & !(1 << 8)), (4, value | 7 << 33)] {
             assert_eq!(call(&mut service, OP_SET, id, bad), (REJECTED, value));
             assert_eq!(service.generation(), generation);
         }

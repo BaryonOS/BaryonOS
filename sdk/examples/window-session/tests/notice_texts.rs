@@ -45,6 +45,10 @@ fn notice_texts_fit_their_line_in_every_language() {
             UI.recovery_making(),
             UI.recovery_no_u(),
             UI.accounts_unread(),
+            UI.reset_typo(),
+            UI.reset_wrong(),
+            UI.reset_failed(),
+            UI.reset_unknown(),
             &format!(
                 "{}8{}",
                 UI.recovery_wrong_prefix(),
@@ -66,6 +70,7 @@ fn notice_texts_fit_their_line_in_every_language() {
             UI.recovery_key_why(),
             UI.recovery_key_once(),
             UI.recovery_copy_why(),
+            UI.reset_key_why(),
         ] {
             assert!(body.measure(text) <= 568 - 56, "{tag}");
         }

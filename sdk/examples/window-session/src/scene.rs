@@ -304,6 +304,7 @@ impl LateKeys {
 
 pub struct Scene {
     pub shell: Shell,
+    pub documents: crate::recent_documents::RecentDocuments,
     /// The stop (its CONTROL byte) that waits for a write, the page and the time at which the
     /// user asked, and when a write was last seen.
     stop: Option<(u8, crate::shell::Page, u64, Option<u64>)>,
@@ -531,6 +532,7 @@ impl Scene {
         Ok(Self {
             sticky_page: shell.page(),
             shell,
+            documents: Default::default(),
             stop: None,
             last_activity: None,
             lit: None,
@@ -2271,7 +2273,8 @@ impl Scene {
     /// The clock is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
         if !self.shell.blocks_apps() || self.shell.shows_desktop() {
-            damage.mark(self.orbit().status);
+            // The name of the zone moves the buttons beside the clock.
+            damage.mark(self.dock());
         }
         damage.mark(Rect::new(0, 0, self.width, 44 * self.scale));
         if self.shell.page() == crate::shell::Page::Lock {
@@ -2472,7 +2475,7 @@ impl Scene {
 
     fn session_stop_visible(&self) -> bool {
         use crate::shell::Page;
-        (self.shell.entry_page()
+        (self.shell.stops_here()
             || matches!(
                 self.shell.page(),
                 Page::Desktop | Page::Session | Page::Settings
@@ -2529,7 +2532,7 @@ impl Scene {
         if matches!(
             self.shell.page(),
             crate::shell::Page::Lock | crate::shell::Page::Installer
-        ) || self.shell.ended()
+        ) || self.shell.lock_hides_nothing()
             || !self.idle_for(now, u64::from(timers.lock_minutes()) * 60)
         {
             return Ok(false);
@@ -2635,9 +2638,11 @@ impl Scene {
                 }
                 moved || input.changed.bits() != 0
             }
-            Event::Key(_) | Event::Cancel(_) | Event::PointerLeave | Event::Appearance { .. } => {
-                false
-            }
+            Event::Key(_)
+            | Event::Cancel(_)
+            | Event::PointerLeave
+            | Event::Appearance { .. }
+            | Event::Documents { .. } => false,
         };
         if activity {
             self.last_activity = Some(now);
@@ -2861,7 +2866,7 @@ impl Scene {
             return Ok(false);
         }
         let installer = self.shell.page() == crate::shell::Page::Installer;
-        if !installer && (!self.session_stop_visible() || declined && !self.shell.entry_page()) {
+        if !installer && (!self.session_stop_visible() || declined && !self.shell.stops_here()) {
             return Ok(false);
         }
         let was_blocked = self.shell.blocks_apps();
@@ -2896,6 +2901,28 @@ impl Scene {
             return Ok(());
         }
         self.select(index)?;
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        self.left(previous, owners, queues, clipboard)
+    }
+
+    /// Bring Files to the front with the document that the person chose on the desktop.
+    pub fn show_files(
+        &mut self,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<(), Invalid> {
+        let previous = self.focused;
+        if self.gone(0)
+            || self.shell.blocks_apps()
+            || self.switcher_is_open()
+            || self.overlay_is_open()
+            || self.keyboard_move_is_active()
+        {
+            return Ok(());
+        }
+        self.select(0)?;
         damage.mark(Rect::new(0, 0, self.width, self.height));
         self.left(previous, owners, queues, clipboard)
     }
@@ -3010,7 +3037,7 @@ impl Scene {
             return Ok(false);
         }
         // Without a sign-in the desktop stays covered, also for this.
-        if !self.shell.entry_page() && !self.is_retired(0) && !self.shell.closed[0] {
+        if !self.shell.stops_here() && !self.is_retired(0) && !self.shell.closed[0] {
             self.select(0)?;
             if self.shell.blocks_apps() {
                 self.shell.open(Page::Desktop);
@@ -3444,12 +3471,13 @@ impl Scene {
     }
 
     fn orbit(&self) -> Orbit {
-        Orbit::with_apps(
+        Orbit::with_clock(
             self.width,
             self.height,
             self.scale,
             self.shell.text_percent(),
             &self.shell.closed[..self.active_count],
+            self.shell.clock_utc,
         )
     }
 
@@ -4676,6 +4704,24 @@ mod tests {
         scene.shell.open(crate::shell::Page::Unlocking);
         assert!(scene.finish_unlock(false, [Some(1); 2]));
         scene
+    }
+    #[test]
+    fn document_names_are_only_for_the_one_account_with_the_desktop_in_view() {
+        use crate::{recent_documents::source, session::AccountId, shell::Page};
+        let one = AccountId::new(1);
+        let mut scene = opened(true);
+        assert_eq!(source(&scene.shell, one, Some(40)), Some(40));
+        assert_eq!(source(&scene.shell, one, None), None);
+        // Not one account, or an unknown number of them.
+        assert_eq!(source(&scene.shell, None, Some(40)), None);
+        assert_eq!(source(&scene.shell, AccountId::new(2), Some(40)), None);
+        scene.shell.open(Page::Search);
+        assert_eq!(source(&scene.shell, one, Some(40)), Some(40));
+        scene.shell.lock();
+        assert_eq!(source(&scene.shell, one, Some(40)), None);
+        for only in [None, one] {
+            assert_eq!(source(&opened(false).shell, only, Some(40)), None);
+        }
     }
     fn press(
         scene: &mut Scene,

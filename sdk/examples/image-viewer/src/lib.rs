@@ -681,6 +681,7 @@ impl<'a> Viewer<'a> {
         }
         match event {
             Event::PointerLeave => self.drag = None,
+            Event::Documents { .. } => {}
             Event::Appearance { high_contrast } => {
                 let theme = Theme::from_appearance(high_contrast, light);
                 if self.theme != Some(theme) {

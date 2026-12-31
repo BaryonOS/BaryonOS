@@ -53,6 +53,8 @@ FLOOR_NAME = "BaryonOsMinVersion\0".encode("utf-16-le")
 FLOOR_GUID = uuid.UUID("50402e54-a387-47bc-8f75-dcd79cd0a603").bytes_le
 VAR_HEADER = 60  # edk2 AUTHENTICATED_VARIABLE_HEADER
 VAR_ADDED = 0x3F
+EMPTY_A = "BOOT:SLOT:A:REJECTED:FORMAT"
+COPIED_A, COPIED_B = "BOOT:SLOT:A:COPIED", "BOOT:SLOT:B:COPIED"
 EMPTY_B = "BOOT:SLOT:B:REJECTED:FORMAT"
 LOST_A = "BOOT:SLOT:A:REJECTED:DIGEST"
 EMPTY_R0, EMPTY_R1 = ("BOOT:RECOVERY:0:REJECTED:FORMAT", "BOOT:RECOVERY:1:REJECTED:FORMAT")
@@ -129,7 +131,23 @@ CASES = {
                                         "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2", "BOOT:FAIL:TPM_EXTEND"), boots=False),
     # REL-05 section 10.5: an ENROLL record on the ESP, and the proof that this TPM is the enrolled one.
     "enrolled": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-provisioned",
-                     enroll="own", rng=True, lines=(EMPTY_B, *FLOOR_1), boots=True),
+                     enroll="own", rng=True, lines=(EMPTY_B, COPIED_B, *FLOOR_1), boots=True),
+    # Another system took the limit on wrong attempts away, or made it too wide. The TPM proved itself, so the
+    # second copy of the confirmed release is already there when the start stops.
+    **{name: dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="provisioned-" + name, enroll="own", rng=True,
+                  lines=(EMPTY_B, COPIED_B, "BOOT:FAIL:TPM_LIMITS"), boots=False)
+       for name in ("limits-off", "limits-wide", "limits-short")},
+    # A TPM that cannot prove itself, here without entropy, still offers the sign-in: so its limits count too.
+    "limits-unproven": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="provisioned-limits-off",
+                            enroll="own", lines=(EMPTY_B, "BOOT:RNG_PROCESSOR:FAILED", "BOOT:FAIL:TPM_LIMITS"), boots=False),
+    # A recovery start asks for no password, so it goes on.
+    "limits-recovery": dict(loader="product", slots=("a",), active="A", mutate=[("flip_image", "A", 1000)], floor=1,
+                            tpm="provisioned-limits-off", enroll="own", rng=True, recovery=("r2",),
+                            lines=(LOST_A, EMPTY_B, EMPTY_R1, *FLOOR_1[:2], "BOOT:FAIL:NO_VALID_SLOT",
+                                   "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
+    # Locked out by attempts at good limits: it starts, and the sign-in shows the wait.
+    "locked-out": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="provisioned-locked-out",
+                       enroll="own", rng=True, lines=(EMPTY_B, COPIED_B, *FLOOR_1), boots=True),
     # Only a verified identity may start a trial, and not without an installed recovery image.
     "enrolled-trial-held": dict(loader="product", slots=("a", "b"), active="B", mutate=[], floor=1,
                                 tpm="update-provisioned", enroll="own", rng=True,
@@ -191,7 +209,11 @@ def final(generation):
 CUT, HALT, RUNS = 37, 35, 33
 START = (None, (*INSTALLED, *trial(2, 1)), RUNS)
 FINISH = (None, (RETIRED, *final(2)), RUNS)
-PLAIN = (None, KNOWN_3, RUNS)
+# The first start that writes no record gives the confirmed release its second copy.
+PLAIN = (None, (COPIED_A, *KNOWN_3), RUNS)
+FROM_A = (*KNOWN_3[:2], "BOOT:SLOT:A:VERSION:3")
+# The header of these stores names slot A, so with two good copies that one starts.
+TWICE = (None, FROM_A, RUNS)
 # The disk refuses to confirm the new recovery image, and later anything at all: then nothing rises.
 UNWRITTEN = (None, (EMPTY_R1, "BOOT:RECOVERY:INBOX:REJECTED:WRITE", *FLOOR_1, "BOOT:RECOVERY:NOT_INSTALLED:3"), RUNS)
 UNCONFIRMED = "BOOT:RECOVERY:UNCONFIRMED:3"
@@ -245,16 +267,16 @@ CHAINS = {
     # start without the TPM. A settled computer starts the recovery image once.
     "request": [START, "request", (None, (IGNORED, *trial(3, 2)), RUNS), "confirm", "request",
                 (None, (IGNORED, RETIRED, *final(3)), RUNS), "request", RECOVERS, PLAIN, "request", "tpm-out",
-                (None, (EMPTY_R0, IGNORED, "BOOT:TPM:ABSENT:ENROLLED", *KNOWN_3), RUNS), "tpm-in", PLAIN],
+                (None, (EMPTY_R0, IGNORED, "BOOT:TPM:ABSENT:ENROLLED", *FROM_A), RUNS), "tpm-in", TWICE],
     # The power goes when the request is erased: the next start is ordinary.
     "request-cut": [START, "confirm", FINISH, "request", ("1P", (EMPTY_R0, "BOOT:CUT"), CUT), PLAIN],
-    "request-stale": [START, "confirm", FINISH, "request-stale", (None, (EMPTY_R0, IGNORED, *KNOWN_3), RUNS), PLAIN],
+    "request-stale": [START, "confirm", FINISH, "request-stale", (None, (EMPTY_R0, COPIED_A, IGNORED, *KNOWN_3), RUNS), TWICE],
     # Without the first header the generation is not known, so nothing can match it.
     "request-header-lost": [START, "confirm", FINISH, "request", "damage-header",
-                            (None, ("BOOT:HEADER:REJECTED:FORMAT", EMPTY_R0, IGNORED, *KNOWN_3), RUNS)],
+                            (None, ("BOOT:HEADER:REJECTED:FORMAT", EMPTY_R0, COPIED_A, IGNORED, *KNOWN_3), RUNS)],
     # Without a recovery image that verifies the request goes and the release starts.
     "request-damaged": [START, "confirm", FINISH, "damage-1", "request",
-                        (None, (EMPTY_R0, "BOOT:RECOVERY:1:REJECTED:DIGEST", IGNORED, *KNOWN_3), RUNS)],
+                        (None, (EMPTY_R0, "BOOT:RECOVERY:1:REJECTED:DIGEST", COPIED_A, IGNORED, *KNOWN_3), RUNS)],
     # A request that cannot be erased could count again and again, so it does not count yet.
     "disk-request-refused": [START, "confirm", FINISH, "request", "refuse",
                              (None, (EMPTY_R0, "BOOT:RECOVERY:REQUEST:ERASE_FAILED", *KNOWN_3), RUNS), "power-cut",
@@ -268,7 +290,22 @@ CHAINS = {
     # The start of the trial confirms the copy, so a power failure right after the floor rises costs nothing.
     "disk-cut-after": ["refuse-copy", UNWRITTEN, "allow", (None, trial(2, 1), RUNS), "confirm",
                        ("1P", ("BOOT:CUT",), CUT), "power-cut", FINISH, PLAIN, "damage-B",
-                       (None, (LOST_B, EMPTY_R0, *NO_RELEASE, "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3"), RUNS)],
+                       (None, (LOST_B, COPIED_B, *FROM_A), RUNS)],
+    # Both copies are damaged: only the recovery image is left.
+    "copy-both-lost": [START, "confirm", FINISH, PLAIN, TWICE, "damage-A", "damage-B",
+                       (None, (LOST_A, LOST_B, EMPTY_R0, *NO_RELEASE, "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3"), RUNS)],
+    # Either copy is damaged: the other starts and repairs it.
+    "copy-repair": [START, "confirm", FINISH, PLAIN, "damage-A", (None, (LOST_A, COPIED_A, *KNOWN_3), RUNS), TWICE,
+                    "damage-B", (None, (LOST_B, COPIED_B, *FROM_A), RUNS), TWICE],
+    # The copy: 1 the old manifest goes, 2 the image, 3 the manifest. The good slot starts after each cut.
+    "copy-cut-1": [START, "confirm", FINISH, ("1P", ("BOOT:CUT",), CUT, "A"),
+                   (None, (EMPTY_A, COPIED_A, *KNOWN_3), RUNS), TWICE],
+    "copy-cut-2": [START, "confirm", FINISH, ("2P", ("BOOT:CUT",), CUT, "A"),
+                   (None, (EMPTY_A, COPIED_A, *KNOWN_3), RUNS), TWICE],
+    "copy-cut-3": [START, "confirm", FINISH, ("3P", ("BOOT:CUT",), CUT, "A"), TWICE],
+    # A disk that refuses to write stops the copy, never the start.
+    "disk-copy-refused": [START, "confirm", FINISH, "refuse",
+                          (None, ("BOOT:SLOT:A:COPY_FAILED:WRITE", *KNOWN_3), RUNS, "A"), "power-cut", "allow", PLAIN],
     # A confirmed trial waits as long as the disk refuses, and the old release runs.
     "disk-refused-raise": [START, "confirm", "refuse", WAITS, WAITS, "allow", FINISH, PLAIN],
     # A refusal never stops a recovery image, also not one that is only in the write cache.
@@ -298,7 +335,7 @@ def evaluate(lines, boots: bool, stdout: str, rc, timed_out: bool, halt=35) -> l
 # The codes of issue 1854 that a person can read out.
 CODES = dict(TPM_UNENROLLED="L5", TPM_IDENTITY="L5", TPM_ANCHOR="L5", UEFI_FLOOR_MISSING="L5", TPM_EXTEND="L6",
              NO_STORE="L7", NO_VALID_SLOT="L7", REGISTRATION="L8", COPY="L9", OTHER_UNREAD="L9",
-             SECTOR_SIZE="L10")
+             SECTOR_SIZE="L10", TPM_LIMITS="L11", TPM_LIMITS_UNREAD="L6")
 
 
 def screen(lines, boots: bool, stdout: str) -> None:
@@ -492,7 +529,7 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
         else:
             report.update(boot(name, case["loader"], state_dir, qemu, env, **options))
         after, vars_after = (state_dir / "store.img").read_bytes(), vars_path.read_bytes()
-        report.update(store_sha256=disk.sha256(after), store_unchanged=after == bytes(store),
+        report.update(store_sha256=disk.sha256(after), store_unchanged=after == with_copies(store, case["lines"]),
                       floor_records_after=[[s, a, d.hex()] for s, a, d in floor_records(vars_after)])
         report["markers"] = evaluate(case["lines"], case["boots"], report["stdout"], report["raw_qemu_exit"],
                                      report["timed_out"])
@@ -514,6 +551,19 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
     if "error" in report:
         print(report["error"])
     return report
+
+
+def with_copies(store: bytes, lines) -> bytes:
+    """The store after the second copies that these loader lines report, and nothing else."""
+    after = bytearray(store)
+    for line, target, source in ((COPIED_A, "A", "B"), (COPIED_B, "B", "A")):
+        if line in lines:
+            (manifest, image), (to_manifest, to_image) = disk.REGIONS[source], disk.REGIONS[target]
+            data = disk.region(store, manifest, disk.MANIFEST_SECTORS * disk.SECTOR)
+            length = disk.parse_manifest(data[:disk.MANIFEST_LEN])["image_length"]
+            for at, part in ((to_manifest, data), (to_image, disk.region(store, image, -(-length // disk.SECTOR) * disk.SECTOR))):
+                after[at * disk.SECTOR:at * disk.SECTOR + len(part)] = part
+    return bytes(after)
 
 
 def bundle(store: bytes, name: str) -> bytes:
@@ -574,7 +624,7 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
             elif step == "unenroll":
                 enrollment = None
             else:
-                cut, lines, code = step
+                cut, lines, code, *partial = step
                 result = dict(expected=list(lines), cut=cut)
                 report["boots"].append(result)
                 with run_tpm.backend(result, directory) if present else nullcontext() as control, \
@@ -596,6 +646,11 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                 if now[0] < floors[0] or now[1] < floors[1] or (now[0] < now[1] and floors[0] != 0):
                     raise ValueError(f"floors went from {floors} to {now}")
                 floors = now
+                # Only a slot that is reported as copied, or cut on the way, may change.
+                start = bytearray(with_copies(start, lines))
+                for slot in partial:
+                    first, image = (sector * disk.SECTOR for sector in disk.REGIONS[slot])
+                    start[first:image + disk.MAX_IMAGE_LEN] = store[first:image + disk.MAX_IMAGE_LEN]
                 same = [r for r in ("A", "B", "inbox", "recovery-inbox") if bundle(store, r) != bundle(start, r)]
                 if same or store[:disk.SECTOR] != start[:disk.SECTOR]:
                     raise ValueError(f"the loader changed {same or 'the header'}")
@@ -607,7 +662,7 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                 if floors[0] == 1 and bundle(store, "recovery-0") != bundle(start, "recovery-0"):
                     raise ValueError("the selected recovery image changed before the commit point")
         record = bytes.fromhex(facts["floor"]["value"])
-        if CHAINS[name][-1] == PLAIN and (
+        if CHAINS[name][-1] in (PLAIN, TWICE) and (
                 floors != (3, 3) or record[32:] != digest or bytes.fromhex(facts["trial"]["value"])[8] != 0
                 or any(bundle(store, "recovery-0")[:disk.MANIFEST_SECTORS * disk.SECTOR])
                 or bundle(store, "recovery-1") != bundle(start, "recovery-inbox")):

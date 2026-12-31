@@ -182,8 +182,8 @@ jobs:
       - name: Install pinned cargo-nextest
         shell: bash
         env:
-          CARGO_NEXTEST_VERSION: '0.9.154'
-          CARGO_NEXTEST_SHA256: 4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31
+          CARGO_NEXTEST_VERSION: '0.9.155'
+          CARGO_NEXTEST_SHA256: 57a03a92e0777006803c182d1008645f63970ee1a6ccba205f06ae9971d3ded3
         run: |
           set -euo pipefail
           tag="cargo-nextest-${CARGO_NEXTEST_VERSION}"
@@ -354,6 +354,8 @@ jobs:
               test_virtio_read_pair_admission.py test_window_session_build_flags.py; do
             coverage run --parallel-mode -m unittest discover -s tests -p "$pattern"
           done
+          # The unit tests of the kernel's framebuffer mapping, compiled for the host.
+          python3 -B tools/test_graphics_helpers.py
       - name: Combine Python coverage and emit cobertura
         run: |
           coverage combine

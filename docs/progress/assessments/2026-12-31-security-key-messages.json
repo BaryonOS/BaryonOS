@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "e093e77dcb4085740cc38cf6b07e9a22f810d143",
+  "branch": "claude/project-thread-aekkc8",
+  "task": "Messages of the security key protocol and a simulated key for tests, for opening a computer with a key and its PIN (issue 2406)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A new crate puts the packets of a FIDO2 key together and reads and writes the few messages that sign-in needs, with fixed limits and without allocation or unsafe code. Its commands are equal to those of an independent implementation, and damaged answers are refused. Fuzzing found no failure. Nothing uses the crate yet: no process, no kernel part, no sign-in and no image. A simulated key for tests answers these messages, and an independent client registered and opened with it on the host. No physical key was used. A reading by AI is no human audit. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}
