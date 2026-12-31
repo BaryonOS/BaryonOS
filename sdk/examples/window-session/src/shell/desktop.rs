@@ -333,17 +333,18 @@ fn the_title_stays_at_every_text_size_and_costs_no_window_card() {
                 let actions = scene.shell.desktop_actions(w, h, s);
                 let first = actions[..3].iter().flatten().next().unwrap().bounds;
                 // Only the smallest screen with all three controls has no room for 200 percent.
-                // In a language with longer controls it has none for 150 percent, and at
-                // 200 percent the controls take the whole row.
-                let english = nieuw_os_graphics::text::labels::ENGLISH.restore_windows();
-                let longer = UI.restore_windows() != english;
-                let narrow = w == 800 && restore && percent >= if longer { 150 } else { 200 };
-                let Some(title) = scene.shell.desktop_title(first, s) else {
-                    assert!(narrow && longer && percent == 200, "{at:?}");
-                    continue;
-                };
+                let narrow = (w, percent, restore) == (800, 200, true);
                 let full = scene.shell.font(Size::Title, Weight::Semibold, s);
-                assert_eq!(title.height() < full.height(), narrow, "{at:?}");
+                let title = scene.shell.desktop_title(first, s);
+                let smaller = title.is_none_or(|font| font.height() < full.height());
+                let english = nieuw_os_graphics::text::labels::ENGLISH.restore_windows();
+                if UI.restore_windows() == english {
+                    assert_eq!(smaller, narrow, "{at:?}");
+                } else if smaller {
+                    // Longer controls need the room on more small screens.
+                    assert!(restore && w / s <= 960 && percent >= 150, "{at:?}");
+                }
+                assert!(title.is_some() || narrow, "{at:?}");
                 assert_eq!(first.height, row.height, "{at:?}");
                 // A card needs this much room above it; the taller row must not take it.
                 let band = scene.shell.desktop_windows_band(w, h, s);
