@@ -1,9 +1,9 @@
 {
   "date": "2026-12-31",
-  "source_commit": "92b7e1bb9c8f87b192214d999f55c884adca7b0f",
+  "source_commit": "0c152763dc8603554af20e5f5acef4aa4a1a9759",
   "branch": "claude/desktop-documents-files",
   "task": "Show the names of the six documents that changed last on the desktop, with a setting that turns them off",
   "previous_score": 49,
-  "summary": "49/100 unchanged. While the computer has one account, Files gives the desktop at most six names, and a click or a key lets Files open one; assistive technology can read them. The names go at the lock and never cover a window. A setting on Privacy turns them off and survives Restore defaults. Host tests and lint pass. The automatic lock of the signed test image and a start from a USB drive were tried in virtual machines. Not tried in an installation made by the installer. The new texts wait for 22 translations. No criterion is accepted.",
+  "summary": "49/100 unchanged. While the computer has one account, Files gives the desktop at most six names, and a click or a key lets Files open one; assistive technology can read them. The names go at the lock and never cover a window. A setting on Privacy turns them off and survives Restore defaults. Host tests and lint pass. The first start with sign-in and the automatic lock of the signed test image were tried in virtual machines on this commit, a start from a USB drive before the last merge of main. Not tried in an installation made by the installer. The new texts wait for 22 translations. No criterion is accepted.",
   "assessment_basis": "tested_commit"
 }
