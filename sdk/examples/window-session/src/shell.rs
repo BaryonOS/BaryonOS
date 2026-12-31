@@ -263,6 +263,8 @@ pub enum EnrolFailure {
     ChipLocked,
     /// The drive with the sign-in data does not answer.
     DriveUnavailable,
+    /// The computer gives no safe random numbers.
+    RandomUnavailable,
 }
 /// Why the accounts could not be read, for [`Shell::accounts_unknown`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -2423,6 +2425,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     | AuthFailure::HardwareUnavailable
                     | AuthFailure::ChipLocked
                     | AuthFailure::DriveUnavailable
+                    | AuthFailure::RandomUnavailable
             )
         ) && self.page == Page::Auth
         {
@@ -2442,6 +2445,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             FlowError::Auth(AuthFailure::StartChanged) => UI.sign_in_start_changed(),
             FlowError::Auth(AuthFailure::RecordsDamaged) => UI.sign_in_damaged(),
             FlowError::Auth(AuthFailure::DriveUnavailable) => UI.drive_silent(),
+            FlowError::Auth(AuthFailure::RandomUnavailable) => UI.no_random(),
             // A flow that ended accepts no new attempt, so it must not ask for one.
             FlowError::Auth(AuthFailure::ServiceFailure | AuthFailure::InvalidReply)
                 if self.flow.phase() != Phase::Unavailable =>
@@ -2729,6 +2733,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             // A save without an answer can still land: the list that is read now decides.
             _ if saving && self.listing != Listing::Read => UI.setup_unknown(),
             EnrolFailure::DriveUnavailable => UI.drive_silent(),
+            EnrolFailure::RandomUnavailable => UI.no_random(),
             EnrolFailure::Rejected | EnrolFailure::Group(_) => UI.setup_failed(),
         });
         true
@@ -6905,6 +6910,7 @@ mod profile_input_tests {
             (AuthFailure::HardwareUnavailable, UI.sign_in_no_chip(), 0),
             (AuthFailure::ChipLocked, UI.sign_in_chip_locked(), 0),
             (AuthFailure::DriveUnavailable, UI.drive_silent(), 0),
+            (AuthFailure::RandomUnavailable, UI.no_random(), 0),
             // Another account may still be whole.
             (AuthFailure::RecordsDamaged, UI.sign_in_damaged(), SUBMIT),
             (
@@ -9505,6 +9511,7 @@ mod profile_input_tests {
             (EnrolFailure::StartChanged, UI.sign_in_start_changed()),
             (EnrolFailure::ChipLocked, UI.sign_in_chip_locked()),
             (EnrolFailure::DriveUnavailable, UI.drive_silent()),
+            (EnrolFailure::RandomUnavailable, UI.no_random()),
         ] {
             let mut shell = ask_for_profile(Enrolment {
                 refused: Some(failure),

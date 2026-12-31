@@ -180,7 +180,7 @@ fn provision(
             }
         }
     }
-    random(fw, secret)?;
+    random(fw, b"baryon-os loader hierarchy v1", secret)?;
     tpm.command(define(&rel05::NV_HAUTH)?)?;
     tpm.check_public(&rel05::NV_HAUTH, &rel05::NAME_HAUTH)?;
     tpm.command(Request::NvWriteOwner {

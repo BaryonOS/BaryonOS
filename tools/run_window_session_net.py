@@ -379,7 +379,7 @@ def settings_order(case: str, serial: bytes, control: dict | None) -> None:
             != [list(run_settings.MOTION_KEYS)]:
         raise ValueError("no QMP evidence of the ordinary-UI Motion change")
     exchanges = [(e["request"].get("execute"), e["request"].get("arguments"), e["response"].get("return"))
-                 for e in control.get("trace") or []]
+                 for e in control.get("trace") or [] if e["request"].get("execute") != "screendump"]
     keys = [("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 30}, {})
             for key in run_settings.MOTION_KEYS]
     if exchanges != [("qmp_capabilities", None, {}), *keys]:
@@ -1140,6 +1140,24 @@ def stage(directory: Path, bios_rom: Path, vga_rom: Path) -> None:
         publish(directory / name, original.read_bytes())
 
 
+# The instructions of a computer. The firmware takes its random numbers from RDRAND.
+COMPUTER = "+rdrand,+rdseed,enforce"
+
+
+def as_computer(command: list[str], processor: str = COMPUTER) -> None:
+    """Take the random device away and give the processor its own instructions."""
+    for option in ("rng-random,id=rng0", "virtio-rng-pci,"):
+        at = next(at for at, value in enumerate(command) if value.startswith(option))
+        del command[at - 1:at + 1]
+    command[command.index("-cpu") + 1] += f",{processor}"
+
+
+def check_sources(serial: bytes, computer: bool) -> None:
+    """A kernel that started must have used the sources of this machine and no other."""
+    if serial.splitlines().count(b"ENTROPY:SOURCES:PROCESSOR,TPM") != int(computer and b"WINDOW:" in serial):
+        raise ValueError("the kernel took other random sources than this machine has")
+
+
 def guest_command(qemu: Path, shape: str = "default", display_memory: int = 4) -> list[str]:
     """QEMU on the staged files and `volume.img`, without a network choice."""
     return [str(qemu), "-L", ".", *machine_args(shape), "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
@@ -1494,6 +1512,32 @@ class StartHangInput(RelinkFault):
                     trace=list(self.qmp.trace) if self.qmp is not None else [])
 
 
+def press_drawn(qmp, directory: Path, key: str) -> None:
+    """One key, then wait until the screen changed and stood still. The input service holds 16 events
+    and drops all of them when more wait, so a run of keys must not get ahead of a slow guest.
+    `qmp` ends the wait at the deadline of the case."""
+    def screen() -> bytes:
+        if qmp.command("screendump", {"filename": "key.ppm"}) != {}:
+            raise RuntimeError("failed key screenshot")
+        return (directory / "key.ppm").read_bytes()
+
+    try:
+        before = last = screen()
+        reply = qmp.command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 30})
+        if reply != {}:
+            raise RuntimeError(f"unexpected send-key reply {reply!r}")
+        while True:
+            time.sleep(0.2)
+            now = screen()
+            if now == last != before:
+                return
+            last = now
+    except TimeoutError as error:
+        seen = b" ".join(FAILURE.findall(serial_head(directory / "serial.txt"))).decode()
+        raise TimeoutError(f"the screen did not settle after the key {key}; "
+                           f"failures in the log: {seen or 'none'}; {error}") from error
+
+
 class SettingsInput(RelinkFault):
     """Send the Motion keys over QMP once the shell shows the case's SETTINGS_INPUT record."""
 
@@ -1507,10 +1551,7 @@ class SettingsInput(RelinkFault):
             return
         self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
         for key in run_settings.MOTION_KEYS:
-            reply = self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 30})
-            if reply != {}:
-                raise RuntimeError(f"unexpected send-key reply {reply!r}")
-            time.sleep(0.2)
+            press_drawn(self.qmp, self.run_dir, key)
         self.actions.append(dict(keys=list(run_settings.MOTION_KEYS),
                                  completed_s=round(time.monotonic() - self.started, 3)))
 

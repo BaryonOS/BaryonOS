@@ -1254,6 +1254,11 @@
    "context": "Sign-in and first use are not possible",
    "critical": true
   },
+  "no_random": {
+   "text": "This computer gives no safe random numbers. Try again or restart.",
+   "context": "Sign-in and first use are not possible",
+   "critical": true
+  },
   "sign_in_chip_removed": {
    "text": "Sign-in is unavailable. The security chip is missing.",
    "critical": true

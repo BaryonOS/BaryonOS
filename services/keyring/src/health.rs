@@ -19,6 +19,10 @@ pub enum HealthFailure {
     Repetition = 2,
     /// One value appeared `APT_CUTOFF` times within a window.
     Proportion = 3,
+    /// The second source (the TPM of a computer) gave nothing.
+    SecondSource = 4,
+    /// The second source repeats itself.
+    SecondRepetition = 5,
 }
 
 #[derive(Clone, Copy, Debug)]

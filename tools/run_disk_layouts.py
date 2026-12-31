@@ -567,9 +567,10 @@ class Machine:
 
 @contextlib.contextmanager
 def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None, options="", *,
-            devices=(), memory: str | None = None, base_env=None, ps2=True):
+            devices=(), memory: str | None = None, base_env=None, computer: bool = False, ps2=True):
     """QEMU with these drives, ended at the latest when the block ends. `images` replaces the image of a drive,
-    `options` belong to the last drive. The installer supplies its own target and TPM in `devices`."""
+    `options` belong to the last drive. The installer supplies its own target and TPM in `devices`.
+    A `computer` has no random device."""
     log = directory / f"serial-{number}.txt"
     command = [qemu, "-L", ".", *desktop.net.machine_args("default"), "-nodefaults", "-display", "none",
                "-monitor", "none", "-serial", f"file:{log.name}", "-no-reboot", "-no-shutdown", "-nic", "none",
@@ -578,6 +579,8 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
+    if computer:
+        desktop.net.as_computer(command)
     if not ps2:
         command[command.index("-machine") + 1] += ",i8042=off"
     if memory is not None:
@@ -601,6 +604,8 @@ def started(directory: Path, number: int, drives, qemu: str, timeout: int, image
             machine = Machine(process, log, preview.QmpPipe(process, deadline), deadline)
             try:
                 yield machine
+                if computer:
+                    desktop.net.check_sources(machine.lines(), True)
             except TimeoutError as error:
                 if not machine.layout_diagnostics:
                     raise
