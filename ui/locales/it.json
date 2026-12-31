@@ -3098,6 +3098,16 @@
    "source": "e79d3234",
    "status": "ai-verified"
   },
+  "preview_end": {
+   "text": "Questa è una versione di anteprima di Baryon OS. Il supporto termina il:",
+   "source": "89d6d142",
+   "status": "ai-verified"
+  },
+  "preview_after": {
+   "text": "Dopo quel giorno continuerà ad avviarsi e potrai ancora aprire e copiare i tuoi file.",
+   "source": "c3a8ce71",
+   "status": "ai-verified"
+  },
   "updates_none": {
    "text": "Questa versione non può ancora cercare aggiornamenti.",
    "source": "e54b29cd",
@@ -3668,6 +3678,11 @@
    "source": "d9ab76c6",
    "status": "ai-verified"
   },
+  "ins_not_now": {
+   "text": "Non ora, spegni",
+   "source": "0c297931",
+   "status": "ai-verified"
+  },
   "ins_nothing_written": {
    "text": "Non viene scritto nulla prima del tuo consenso.",
    "source": "e185e7f4",
@@ -3766,6 +3781,11 @@
   "ins_stop": {
    "text": "Interrompi",
    "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stop_means": {
+   "text": "Se interrompi, Baryon OS non si avvierà da questo disco finché non lo installerai completamente.",
+   "source": "b98d6820",
    "status": "ai-verified"
   },
   "ins_stopping": {

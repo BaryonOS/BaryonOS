@@ -104,6 +104,21 @@ impl Transport for Port {
     }
 }
 
+fn older_format() -> Rc<RefCell<Host>> {
+    let mut disk = Sparse::default();
+    volume_core::table::write_format_marker(&mut disk).unwrap();
+    disk.flush().unwrap();
+    Rc::new(RefCell::new(Host {
+        service: Box::new(Service::new(EPOCH, Table::EMPTY, false)),
+        disk,
+        reply: None,
+        operations: Vec::new(),
+        lose: None,
+        unread: None,
+        fail: None,
+    }))
+}
+
 type Files = DocumentSession<'static, Port>;
 
 fn link(host: &Rc<RefCell<Host>>, binding: Binding) -> VolumeSession<Port> {
@@ -530,11 +545,11 @@ fn nobody_else_finds_kept_text() {
     }
 }
 
-/// ADR-VOLUME-PARTITION-20261227, amendment of 30 December 2026: these numbers are on
+/// ADR-VOLUME-PARTITION-20261227, amendments of 30 and 31 December 2026: these numbers are on
 /// disks, so they never move, and no document, list or other client may take one.
 #[test]
-fn numbers_32_to_39_belong_to_kept_text_alone() {
-    assert_eq!(KEPT, 32..40);
+fn numbers_32_to_47_belong_to_kept_text_alone() {
+    assert_eq!(KEPT, 32..48);
     let host = Host::on(Image::new());
     let mut run = files(&host);
     // Every document that Files can add. A longer list must pass these numbers over.
@@ -652,18 +667,7 @@ fn a_change_after_the_text_was_kept_is_reported() {
 #[test]
 fn a_volume_without_these_places_or_without_room_only_keeps_nothing() {
     // An older format answers Range.
-    let mut disk = Sparse::default();
-    volume_core::table::write_format_marker(&mut disk).unwrap();
-    disk.flush().unwrap();
-    let host = Rc::new(RefCell::new(Host {
-        service: Box::new(Service::new(EPOCH, Table::EMPTY, false)),
-        disk,
-        reply: None,
-        operations: Vec::new(),
-        lose: None,
-        unread: None,
-        fail: None,
-    }));
+    let host = older_format();
     let mut first = files(&host);
     assert_eq!(first.find_kept(), Ok(None));
     // The question itself is not one of the refusals that the service counts.
@@ -841,11 +845,11 @@ fn a_restored_text_that_is_given_up_is_not_asked_about_again() {
     assert_eq!(files(&host).find_kept(), Ok(None));
 }
 
-/// The smallest volume, full of the longest documents: a save still finds its room.
+/// A small volume, full of the longest documents: a save still finds its room.
 #[test]
 fn kept_text_leaves_room_for_a_save() {
     const LONGEST: usize = 65_536;
-    let host = Host::sized(Image::new(), 13_100);
+    let host = Host::sized(Image::new(), 15_200);
     let mut writer = with_size(&host, EditMode::ReadWrite, Binding::Full, LONGEST);
     for object in 0..PER_DOMAIN as u64 {
         writer.create(object, b"Long").unwrap();
@@ -882,3 +886,45 @@ impl Revision for Files {
         }
     }
 }
+
+/// Save this as the record `place`, as another release of Files could.
+fn put(host: &Rc<RefCell<Host>>, place: u64, text: &[u8]) {
+    let mut h = wire::Header::new(wire::BEGIN, 7000 + place, EPOCH, place);
+    (h.aux, h.length, h.name_length) = (text.len() as u64, 4, 4);
+    let mut host = host.borrow_mut();
+    assert_eq!(host.ask(Binding::Full, &h, b"Text").status, 0);
+    (h.operation, h.aux, h.length, h.name_length) = (wire::APPEND, 0, text.len() as u32, 0);
+    assert_eq!(host.ask(Binding::Full, &h, text).status, 0);
+    (h.operation, h.aux, h.length) = (wire::COMMIT, text.len() as u64, 0);
+    assert_eq!(host.ask(Binding::Full, &h, &[]).status, 0);
+}
+
+/// Files before it knows more than eight documents: it neither shows nor touches the rest.
+#[cfg(not(feature = "many-documents"))]
+#[test]
+fn an_app_without_the_feature_leaves_the_new_numbers_alone() {
+    let host = Host::on(three_versions());
+    for object in [40, 47, 48, 50] {
+        put(&host, object, b"of a newer release");
+    }
+    host.borrow_mut().operations.clear();
+    let mut run = files(&host);
+    assert_eq!(run.find_kept(), Ok(None));
+    let mut rows = [wire::ListEntry::EMPTY; PER_DOMAIN];
+    assert_eq!(run.list(&mut rows), Ok(1));
+    assert_eq!(run.first_free_object(), Ok(Some(1)));
+    run.open(0).unwrap();
+    type_over(&mut run, b"changed");
+    keep(&mut run).unwrap();
+    run.save().unwrap();
+    keep(&mut run).unwrap();
+    assert!(host.borrow().operations.iter().all(|(_, n)| *n < 40));
+    for object in [40, 47, 48, 50] {
+        let ask = wire::Header::new(wire::STAT, 801, EPOCH, object);
+        assert_eq!(host.borrow_mut().ask(Binding::Full, &ask, &[]).revision, 1);
+    }
+}
+
+#[cfg(feature = "many-documents")]
+#[path = "kept/many.rs"]
+mod many;

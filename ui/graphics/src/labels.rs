@@ -1052,6 +1052,8 @@ catalog! {
     sign_in_chip_wait: "The security chip is locked. Do not restart. Minutes to wait: ", "Beveiligingschip geblokkeerd. Niet herstarten. Wachttijd in minuten: ";
     setup_restart_first: "Your profile was not saved. Restart, then create it again.", "Je profiel is niet opgeslagen. Start opnieuw op en maak het dan nog eens.";
     recovery_key_private: "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.", "Vertel deze herstelsleutel nooit aan iemand. Niemand mag erom vragen, ook niet iemand van Baryon OS.";
+    preview_end: "This is a preview of Baryon OS. Its support ends on:", "Dit is een previewversie van Baryon OS. De ondersteuning eindigt op:";
+    preview_after: "After that day it keeps starting, and you can still open and copy your files.", "Na die dag blijft het systeem starten en kun je je bestanden nog steeds openen en kopiëren.";
 }
 
 /// The words of the current language. Read them again for every frame.

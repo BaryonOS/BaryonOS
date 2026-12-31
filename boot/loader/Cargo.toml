@@ -48,6 +48,9 @@ signed-desktop-test = ["desktop-product", "product-boot-test"]
 # TEST fault injection for product-boot-test: TCG2 is present, but every TPM
 # command and the PCR 13 extend fail (a malfunctioning TPM).
 product-tpm-fault-test = ["enroll-file-test"]
+# TEST: the rule of every loader without TEST anchors: nothing starts unless Secure Boot
+# is enforcing (ADR-O2-RECOVERY-20261210). TEST anchors alone leave it out.
+secure-boot-rule-test = ["enroll-file-test"]
 # TEST faults for product-boot-test: the ESP file `\CUT` holds N and a letter.
 # After its Nth persistent write the loader leaves QEMU (`P`, a power cut), or
 # the next TPM writes are refused (`F`) or lost without an error (`L`).

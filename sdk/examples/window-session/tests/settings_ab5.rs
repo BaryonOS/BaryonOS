@@ -810,3 +810,19 @@ fn compact_empty_search_on_a_small_panel_has_no_page() {
         assert!(state.turns(Rect::new(0, 0, width, 112), 1, view).is_none());
     }
 }
+
+#[test]
+fn about_names_the_last_day_of_a_preview_and_nothing_without_one() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::settings::preview;
+
+    assert_eq!(preview(None), [""; 4]);
+    let [ends, day, after, rest] = preview(Some("2027-06-29"));
+    assert_eq!(
+        [ends, day, after, rest],
+        [UI.preview_end(), "2027-06-29", UI.preview_after(), ""]
+    );
+    // A source that compares the day would be a lock on the date (D-8).
+    let source = include_str!("../src/settings.rs");
+    assert_eq!(source.matches("PREVIEW_END").count(), 2);
+}

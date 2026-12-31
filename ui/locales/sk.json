@@ -3098,6 +3098,16 @@
    "source": "e79d3234",
    "status": "ai-verified"
   },
+  "preview_end": {
+   "text": "Toto je predbežná verzia systému Baryon OS. Jej podpora sa končí dňa:",
+   "source": "89d6d142",
+   "status": "ai-verified"
+  },
+  "preview_after": {
+   "text": "Aj po tomto dni sa bude ďalej spúšťať a svoje súbory budete môcť stále otvárať a kopírovať.",
+   "source": "c3a8ce71",
+   "status": "ai-verified"
+  },
   "updates_none": {
    "text": "Táto verzia zatiaľ nevie vyhľadávať aktualizácie.",
    "source": "e54b29cd",
@@ -3668,6 +3678,11 @@
    "source": "d9ab76c6",
    "status": "ai-verified"
   },
+  "ins_not_now": {
+   "text": "Teraz nie, vypnúť",
+   "source": "0c297931",
+   "status": "ai-verified"
+  },
   "ins_nothing_written": {
    "text": "Nič sa nezapíše, kým nebudete súhlasiť.",
    "source": "e185e7f4",
@@ -3766,6 +3781,11 @@
   "ins_stop": {
    "text": "Zastaviť",
    "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stop_means": {
+   "text": "Ak inštaláciu zastavíte, Baryon OS sa z tohto disku nespustí, kým ho nenainštalujete celý.",
+   "source": "b98d6820",
    "status": "ai-verified"
   },
   "ins_stopping": {

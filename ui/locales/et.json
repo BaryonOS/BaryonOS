@@ -3098,6 +3098,16 @@
    "source": "e79d3234",
    "status": "ai-verified"
   },
+  "preview_end": {
+   "text": "See on Baryon OS-i eelversioon. Selle tugi lõpeb:",
+   "source": "89d6d142",
+   "status": "ai-verified"
+  },
+  "preview_after": {
+   "text": "Pärast seda päeva käivitub see endiselt ning saad oma faile ikka avada ja kopeerida.",
+   "source": "c3a8ce71",
+   "status": "ai-verified"
+  },
   "updates_none": {
    "text": "See versioon ei oska veel uuendusi otsida.",
    "source": "e54b29cd",
@@ -3668,6 +3678,11 @@
    "source": "d9ab76c6",
    "status": "ai-verified"
   },
+  "ins_not_now": {
+   "text": "Mitte praegu, lülita välja",
+   "source": "0c297931",
+   "status": "ai-verified"
+  },
   "ins_nothing_written": {
    "text": "Enne sinu nõusolekut ei kirjutata midagi.",
    "source": "e185e7f4",
@@ -3766,6 +3781,11 @@
   "ins_stop": {
    "text": "Peata",
    "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stop_means": {
+   "text": "Kui peatad, ei käivitu Baryon OS sellelt kettalt enne, kui oled selle täielikult paigaldanud.",
+   "source": "b98d6820",
    "status": "ai-verified"
   },
   "ins_stopping": {

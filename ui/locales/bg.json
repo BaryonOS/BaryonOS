@@ -3098,6 +3098,16 @@
    "source": "e79d3234",
    "status": "ai-verified"
   },
+  "preview_end": {
+   "text": "Това е предварителна версия на Baryon OS. Поддръжката ѝ приключва на:",
+   "source": "89d6d142",
+   "status": "ai-verified"
+  },
+  "preview_after": {
+   "text": "След този ден тя продължава да стартира и все още можете да отваряте и копирате файловете си.",
+   "source": "c3a8ce71",
+   "status": "ai-verified"
+  },
   "updates_none": {
    "text": "Тази версия все още не може да търси актуализации.",
    "source": "e54b29cd",
@@ -3668,6 +3678,11 @@
    "source": "d9ab76c6",
    "status": "ai-verified"
   },
+  "ins_not_now": {
+   "text": "Не сега, изключване",
+   "source": "0c297931",
+   "status": "ai-verified"
+  },
   "ins_nothing_written": {
    "text": "Нищо не се записва, преди да се съгласите.",
    "source": "e185e7f4",
@@ -3766,6 +3781,11 @@
   "ins_stop": {
    "text": "Спиране",
    "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stop_means": {
+   "text": "Ако спрете, Baryon OS няма да стартира от този диск, докато не го инсталирате изцяло.",
+   "source": "b98d6820",
    "status": "ai-verified"
   },
   "ins_stopping": {

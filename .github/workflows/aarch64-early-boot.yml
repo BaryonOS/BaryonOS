@@ -1,0 +1,56 @@
+name: AArch64 early-boot
+
+# Advisory: builds and runs the standalone AArch64 early-boot crate
+# (experiments/hardware/arm64-early-boot) on an x86 runner under QEMU TCG. It is a light,
+# non-required check: it is registered in the merge-hold catalogue (.github/ci-impact.toml) with
+# class "advisory", and that class is why it never blocks the merge. Only a change to the crate
+# or to this workflow starts it.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'experiments/hardware/arm64-early-boot/**'
+      - '.github/workflows/aarch64-early-boot.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aarch64-early-boot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  aarch64-early-boot:
+    name: aarch64-early-boot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Rust 1.101.0, the AArch64 target and llvm-tools
+        shell: bash
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal
+          rustup target add --toolchain 1.101.0 aarch64-unknown-none-softfloat
+          rustup component add --toolchain 1.101.0 llvm-tools
+          # emulator.py's build calls llvm-objcopy by bare name; the component ships it under the sysroot.
+          echo "$(rustc +1.101.0 --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin" >> "$GITHUB_PATH"
+      - name: QEMU (aarch64, TCG) and the device-tree compiler
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-arm device-tree-compiler
+      - name: Host unit tests
+        # Named by manifest path (not working-directory) so the "every rust test runs" contract sees
+        # the crate; its linker script is scoped to the aarch64 target, so host --lib tests link plainly.
+        run: cargo +1.101.0 test --locked --manifest-path experiments/hardware/arm64-early-boot/Cargo.toml --lib
+      - name: Emulator harness (QEMU virt, TCG)
+        # emulator.py builds the flat image itself (cargo + llvm-objcopy) and then runs the
+        # cases. The two-serial device-tree case needs QEMU >= 9.1.0; ubuntu-24.04 ships 8.2,
+        # so the harness skips just that case with an explicit note and the rest still pass.
+        run: python3 -B experiments/hardware/arm64-early-boot/emulator.py

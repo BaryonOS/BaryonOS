@@ -3098,6 +3098,16 @@
    "source": "e79d3234",
    "status": "ai-verified"
   },
+  "preview_end": {
+   "text": "Dies ist eine Vorschauversion von Baryon OS. Ihr Support endet am:",
+   "source": "89d6d142",
+   "status": "ai-verified"
+  },
+  "preview_after": {
+   "text": "Nach diesem Tag startet sie weiterhin, und du kannst deine Dateien immer noch öffnen und kopieren.",
+   "source": "c3a8ce71",
+   "status": "ai-verified"
+  },
   "updates_none": {
    "text": "Diese Version kann noch nicht nach Updates suchen.",
    "source": "e54b29cd",
@@ -3668,6 +3678,11 @@
    "source": "d9ab76c6",
    "status": "ai-verified"
   },
+  "ins_not_now": {
+   "text": "Nicht jetzt, herunterfahren",
+   "source": "0c297931",
+   "status": "ai-verified"
+  },
   "ins_nothing_written": {
    "text": "Es wird nichts geschrieben, bevor du zustimmst.",
    "source": "e185e7f4",
@@ -3766,6 +3781,11 @@
   "ins_stop": {
    "text": "Stoppen",
    "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stop_means": {
+   "text": "Wenn du stoppst, startet Baryon OS nicht von diesem Datenträger, bis du es vollständig installierst.",
+   "source": "b98d6820",
    "status": "ai-verified"
   },
   "ins_stopping": {

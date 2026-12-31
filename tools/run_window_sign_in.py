@@ -270,9 +270,7 @@ class Second(First):
 
     def again(self):
         """Lock and sign in once more. Once in every start: the kernel locks in its second opening."""
-        yield lambda: self.waited(2)
-        self.press("meta_l", "l")
-        yield self.at(LOCK)
+        yield from self.lock()
         self.note("locked")
         yield from self.reader(0)
         yield from self.form()
@@ -291,6 +289,17 @@ class Second(First):
         yield lambda: self.waited(2)
         self.gone(SECRET, WRONG)
         self.erased()
+
+    def lock(self):
+        yield lambda: self.waited(2)
+        self.press("meta_l", "l")
+        yield self.at(LOCK)
+
+
+class AfterPreview(Second):
+    """Long after the last day of any preview: the same disk starts, takes the password and opens the
+    desktop, because no date may lock a person out (D-8)."""
+    clock = "2099-06-30T12:00:00"
 
 
 class Reopen(Second):
@@ -777,6 +786,8 @@ def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, con
     command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if person is Physical:
         command[command.index("-cpu") + 1] += ",-hypervisor"
+    if clock := getattr(person, "clock", None):
+        command += ["-rtc", f"base={clock}"]
     if processor := getattr(person, "processor", None):
         # The sources of a computer: no random device, and the instructions of the processor.
         net.as_computer(command, processor)
@@ -903,6 +914,7 @@ CASES = {
     "computer-tpm-only": (NoProcessorSource,),
     "computer-tpm-repeats": (RepeatedTpm,),
     "reopen": (First, Reopen),
+    "after-preview": (First, AfterPreview),
     "ended-making": (EndedMaking, After),
     "ended-shown": (EndedShown, First),
     "ended-saving": (EndedSaving, After),

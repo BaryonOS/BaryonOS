@@ -2,8 +2,8 @@
   "date": "2026-12-31",
   "source_commit": "cd8b5a9b5e5de498cbf57342c91f3e641f0ddaeb",
   "branch": "claude/project-thread-d6eqxx",
-  "task": "Translate the warning at the recovery key, three texts about the security chip and six texts of the settings reset",
+  "task": "Translate the warning at the recovery key, three texts about the security chip, six of the settings reset, two of the installer and two about the end of a preview",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Ten texts exist in all 24 languages. A second language model assessed them, the four critical ones with back-translations; no person has reviewed them. The page with the recovery key was drawn in every language at the smallest window and the largest text on the host. No criterion is accepted.",
+  "summary": "49/100 unchanged. Fourteen texts exist in all 24 languages. A second language model assessed them, the critical ones with back-translations; no person has reviewed them. The page with the recovery key was drawn in every language at the smallest window and the largest text on the host. No criterion is accepted.",
   "assessment_basis": "tested_commit"
 }

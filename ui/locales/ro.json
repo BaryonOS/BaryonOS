@@ -3098,6 +3098,16 @@
    "source": "e79d3234",
    "status": "ai-verified"
   },
+  "preview_end": {
+   "text": "Aceasta este o versiune preliminară a Baryon OS. Asistența pentru ea se încheie la:",
+   "source": "89d6d142",
+   "status": "ai-verified"
+  },
+  "preview_after": {
+   "text": "După această zi, ea va porni în continuare, iar dvs. veți putea încă să vă deschideți și să vă copiați fișierele.",
+   "source": "c3a8ce71",
+   "status": "ai-verified"
+  },
   "updates_none": {
    "text": "Această versiune nu poate căuta încă actualizări.",
    "source": "e54b29cd",
@@ -3668,6 +3678,11 @@
    "source": "d9ab76c6",
    "status": "ai-verified"
   },
+  "ins_not_now": {
+   "text": "Nu acum, opriți",
+   "source": "0c297931",
+   "status": "ai-verified"
+  },
   "ins_nothing_written": {
    "text": "Nu se scrie nimic înainte să fiți de acord.",
    "source": "e185e7f4",
@@ -3766,6 +3781,11 @@
   "ins_stop": {
    "text": "Opriți",
    "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stop_means": {
+   "text": "Dacă opriți instalarea, Baryon OS nu va porni de pe acest disc până când nu îl instalați complet.",
+   "source": "b98d6820",
    "status": "ai-verified"
   },
   "ins_stopping": {
