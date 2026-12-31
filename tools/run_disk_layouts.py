@@ -222,7 +222,8 @@ def untouched(trace: str) -> None:
     """The firmware used the controller. From the moment that the loader accepted the kernel, nobody did."""
     printed, seen = bytearray(), {"before": 0, "after": 0}
     for line in trace.splitlines():
-        if byte := re.search(r"serial_write write addr 0x0*0 val 0x([0-9a-f]+)", line):
+        # QEMU 8 writes "write addr 0x00 val 0x41" and QEMU 11 "[0x00] <- 0x41".
+        if byte := re.search(r"serial_write (?:write addr |\[)0x0+(?: val|\] <-) 0x([0-9a-f]+)", line):
             printed.append(int(byte[1], 16))
         elif "pci_nvme_" in line or re.search(r"pci_cfg_write nvme\b", line):
             seen["after" if desktop.SIGNED in printed else "before"] += 1
