@@ -10,6 +10,7 @@ pub mod boot_interface;
 pub mod boot_session;
 pub mod hid_control;
 pub mod hotplug;
+pub mod security_key;
 
 /// A descriptor borrowed from a validated byte range.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

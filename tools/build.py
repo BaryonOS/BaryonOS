@@ -271,6 +271,8 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
                    *TASK_GRANT_VOLUME_FEATURES,
                    "native-tpm-crb", "test-tpm-crb-absent", *VOLUME_FEATURES, *SUPERVISOR_FEATURES,
                    *KEYRING_FEATURES, *MATERIAAL_FEATURES, *NAS_FEATURES, *UPDATE_FEATURES, *SYSTEM_FEATURES, *MEMORY_FEATURES, "native-fpu", "test-fpu-wait", "framebuffer", "native-display-probe", "native-system-display-input", "native-dispi-probe"]
+KERNEL_FEATURES += ["test-security-key"]
+SECURITY_KEY_MARKER = b"USB:KEY"
 # L01 native SSE2 AI job (kept out of the shared list line to avoid merge collisions).
 KERNEL_FEATURES += ["native-ai-job"]
 # A03 K1c session principal TEST fixture (same reason).
@@ -307,10 +309,11 @@ S7_EXTEND_FEATURES = ("test-tpm-s7-anchor-extend", "test-tpm-s7-anchor-ambiguous
 
 
 def check_injection(kernel_feature, kernel: bytes) -> None:
-    """The faults of window_faults.rs and the orders of window_sign_in.rs are each in the kernel of their own TEST
-    profile and in no other."""
+    """The faults of window_faults.rs, the orders of window_sign_in.rs and the call for a security key are each in the
+    kernel of their own TEST profile and in no other."""
     for features, marker in (((WINDOW_RECOVERY_FEATURE,), WINDOW_RECOVERY_MARKER),
-                             ((WINDOW_SIGN_IN_FEATURE, WINDOW_RECOVERY_TEST_FEATURE), WINDOW_SIGN_IN_MARKER)):
+                             ((WINDOW_SIGN_IN_FEATURE, WINDOW_RECOVERY_TEST_FEATURE), WINDOW_SIGN_IN_MARKER),
+                             (("test-security-key",), SECURITY_KEY_MARKER)):
         expected = kernel_feature in features
         if (marker in kernel) != expected:
             raise ValueError(f"{marker.decode()} {'missing from' if expected else 'found in'} the kernel of {kernel_feature!r}")
@@ -697,6 +700,15 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             "NOS_SDK_APP_ELF": str(app.resolve()),
             "NOS_SDK_SERVICE_ELF": str(service.resolve()),
         }
+    elif kernel_feature == "test-security-key":
+        # One probe ELF is the key service and its client; DATA word 32 selects.
+        from build_users import inspect_user
+        app_target = TARGET / "security-key-probe"
+        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/security-key-probe/build.py")],
+                   "build-security-key-probe", extra_env={"CARGO_TARGET_DIR": str(app_target)})
+        app = app_target / "x86_64-unknown-none/release/security-key-probe"
+        qsim_report = {"app_sha256": sha256(app), "app_elf": inspect_user(app)}
+        extra_env = {"NOS_SDK_APP_ELF": str(app.resolve()), "NOS_SDK_SERVICE_ELF": str(app.resolve())}
     elif kernel_feature in ("test-session-principal", "test-session-assist", "test-session-assist-census"):
         # One probe ELF serves all four roles (S, O, A, H); DATA word 0 selects.
         from build_users import inspect_user
@@ -977,6 +989,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["sdk_app"] = qsim_report
         elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):
             manifest["task_grant"] = qsim_report
+        elif kernel_feature == "test-security-key":
+            manifest["security_key"] = qsim_report
         elif kernel_feature in ("test-session-principal", "test-session-assist", "test-session-assist-census"):
             manifest["session_principal"] = qsim_report
         elif kernel_feature in VOLUME_FEATURES:

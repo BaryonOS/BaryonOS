@@ -3,7 +3,8 @@ use nieuw_os_usb_core::boot_session::Changes;
 
 /// One change of input, as call 0x85 returns it. See `docs/implementation/NATIVE-USB-HID.md`.
 pub type Record = [u8; 4];
-/// Kind of a record: usage of the key, then 1 for down.
+/// Kind of a record: usage of the key, then 1 for down, then 1 when the keyboard is also a
+/// security key, which types by itself when its owner touches it.
 pub const KEY: u8 = 1;
 /// Kind of a record: number of the button, then 1 for down.
 pub const BUTTON: u8 = 2;
@@ -65,7 +66,7 @@ impl Queue {
     }
     /// Deliver only the first press and last release across USB interfaces.
     /// Relative movement always passes through.
-    pub fn change(&mut self, changes: Changes) {
+    pub fn change(&mut self, changes: Changes, security_key: bool) {
         // At most six old and six new usages, plus two eight-bit modifier masks.
         let mut batch = [[0; 4]; 6 + 6 + 8 + 8];
         let mut count = 0;
@@ -86,6 +87,9 @@ impl Queue {
                 _ => true,
             };
             if changed {
+                if kind == KEY {
+                    record[3] = security_key.into();
+                }
                 batch[count] = record;
                 count += 1;
             }
@@ -154,7 +158,7 @@ mod tests {
         let mut queue = Queue::NEW;
         let mut keys = KeyboardState::new();
         for report in [[0, 0, 4, 0, 0, 0, 0, 0], [2, 0, 5, 0, 0, 0, 0, 0], [0; 8]] {
-            queue.change(Changes::Keyboard(keys.update(&report).unwrap()));
+            queue.change(Changes::Keyboard(keys.update(&report).unwrap()), false);
         }
         assert_eq!(
             all(&mut queue),
@@ -169,11 +173,33 @@ mod tests {
         );
         let mut mouse = MouseState::new();
         for report in [[4, 0x81, 1], [0, 0, 0]] {
-            queue.change(Changes::Mouse(mouse.update(&report).unwrap()));
+            queue.change(Changes::Mouse(mouse.update(&report).unwrap()), false);
         }
         assert_eq!(
             all(&mut queue),
             [[MOVE, 0x81, 1, 0], [BUTTON, 2, 1, 0], [BUTTON, 2, 0, 0]]
+        );
+    }
+
+    #[test]
+    fn the_keys_of_a_security_key_say_where_they_come_from() {
+        let mut queue = Queue::NEW;
+        let mut keys = KeyboardState::new();
+        for report in [[2, 0, 4, 0, 0, 0, 0, 0], [0; 8]] {
+            queue.change(Changes::Keyboard(keys.update(&report).unwrap()), true);
+        }
+        let click = MouseState::new().update(&[1, 3, 0]).unwrap();
+        queue.change(Changes::Mouse(click), true);
+        assert_eq!(
+            all(&mut queue),
+            [
+                [KEY, 0xe1, 1, 1],
+                [KEY, 4, 1, 1],
+                [KEY, 4, 0, 1],
+                [KEY, 0xe1, 0, 1],
+                [MOVE, 3, 0, 0],
+                [BUTTON, 0, 1, 0],
+            ]
         );
     }
 
@@ -192,7 +218,7 @@ mod tests {
                 for _ in free..queue.records.len() {
                     queue.push(old);
                 }
-                queue.change(report);
+                queue.change(report, false);
                 if free == 2 {
                     for _ in free..queue.records.len() {
                         assert_eq!(queue.pop(), Some(old));

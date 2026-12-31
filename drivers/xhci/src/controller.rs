@@ -12,8 +12,12 @@ use nieuw_os_usb_core::{
 };
 
 mod hub;
+mod key;
 mod takeover;
 use hub::{Hub, HubStep, Place, Way};
+#[cfg(feature = "security-key")]
+pub use key::{Gone, Packet};
+use key::{Key, KEYS, MARKS};
 pub use takeover::Takeover;
 
 /// Bytes of one DMA page, which is also the page size of the controller.
@@ -173,7 +177,7 @@ pub enum Reason {
 /// What [`Controller::poll`] reports.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Event {
-    /// A keyboard, a mouse, or a device that is both, can be used.
+    /// A keyboard, a mouse, or a device that is both, can be used. A security key alone gives no event.
     Ready(Lifetime),
     /// New input. When a device leaves, this releases everything that was held down.
     Input {
@@ -181,6 +185,8 @@ pub enum Event {
         device: Lifetime,
         /// What changed.
         changes: Changes,
+        /// The device is also a security key, which can type by itself.
+        key: bool,
     },
     /// A device that was ready is gone. Everything that it held was released before.
     Removed(Lifetime),
@@ -313,6 +319,7 @@ enum Step {
     Configuration([u8; 9]),
     Endpoints,
     Configured,
+    Report,
     Protocol(usize),
     Stop(usize),
     Disable,
@@ -358,6 +365,8 @@ struct Job {
     /// It was unplugged in the meantime.
     lost: bool,
     reason: Reason,
+    /// The next attempt is the last, and looks for no security key.
+    keyless: bool,
 }
 
 /// One controller with its devices.
@@ -376,6 +385,10 @@ pub struct Controller<A: Access> {
     event: usize,
     event_cycle: u32,
     devices: [Option<Device>; DEVICES],
+    /// A key takes the place of the mouse. Not in `Device`: the stack that starts the kernel has no room for it 16 times.
+    keys: [Option<Key>; KEYS],
+    /// Devices with the form of a security key, also when they are none: what they type is marked.
+    marks: [bool; MARKS],
     /// Ports to look at, one bit each.
     attention: [u32; 8],
     /// The last port that was looked at, in the order of `choose`.
@@ -652,6 +665,8 @@ impl<A: Access> Controller<A> {
             event: 0,
             event_cycle: 1,
             devices: [const { None }; DEVICES],
+            keys: [const { None }; KEYS],
+            marks: [false; MARKS],
             attention: [u32::MAX; 8],
             last_port: 0,
             failures: [0; 256],
@@ -852,7 +867,8 @@ impl<A: Access> Controller<A> {
 
     /// Releases what a leaving device held down, one input at a time.
     fn release(&mut self) -> Option<Event> {
-        for device in self.devices.iter_mut().flatten() {
+        for (index, device) in self.devices.iter_mut().enumerate() {
+            let Some(device) = device else { continue };
             while device.leaving && device.released < device.inputs.len() {
                 let input = device.inputs[device.released].as_mut();
                 device.released += 1;
@@ -861,6 +877,7 @@ impl<A: Access> Controller<A> {
                         return Some(Event::Input {
                             device: device.lifetime,
                             changes,
+                            key: self.is_marked(index),
                         });
                     }
                 }
@@ -935,7 +952,9 @@ impl<A: Access> Controller<A> {
         left: usize,
     ) -> Option<Event> {
         let index = usize::from(slot).checked_sub(1)?;
-        if self.hub_report(index, endpoint, pointer, code, left) {
+        if self.hub_report(index, endpoint, pointer, code, left)
+            || self.key_packet(index, endpoint, pointer, code, left)
+        {
             return None;
         }
         let device = self.devices.get_mut(index)?.as_mut()?;
@@ -976,7 +995,11 @@ impl<A: Access> Controller<A> {
                     *failures = 0;
                 }
                 self.submit(index, which);
-                (!unchanged(changes)).then_some(Event::Input { device, changes })
+                (!unchanged(changes)).then_some(Event::Input {
+                    device,
+                    changes,
+                    key: self.is_marked(index),
+                })
             }
             Err(_) => {
                 device.leaving = true;
@@ -1263,6 +1286,9 @@ impl<A: Access> Controller<A> {
             (_, done) => done.unwrap_or(Done { code: 0, value: 0 }),
         };
         job.wait = Wait::Nothing;
+        if control_failed && job.step == Step::Report {
+            job.keyless = true;
+        }
         if control_failed && self.clear_failed_control(&mut job, now) {
             self.job = Some(job);
             return Ok(None);
@@ -1413,6 +1439,16 @@ impl<A: Access> Controller<A> {
                     self.describe_hub(job, now);
                     return Ok(Next::Wait);
                 }
+                if self.ask_report(job, now) {
+                    return Ok(Next::Wait);
+                }
+                return Ok(self.protocol(job, 0, now));
+            }
+            Step::Report => {
+                if !good || !self.is_key(done.value) {
+                    job.keyless = true;
+                    return Ok(Next::Fail(Reason::Transfer));
+                }
                 return Ok(self.protocol(job, 0, now));
             }
             Step::Protocol(which) => {
@@ -1546,6 +1582,23 @@ impl<A: Access> Controller<A> {
         if device.hub.is_some() {
             return self.configure_hub(job, bytes, now);
         }
+        // The last attempt goes without: what is no key after all keeps no keyboard or mouse away.
+        let seek = self
+            .failures(job.place)
+            .is_some_and(|failures| *failures < ATTEMPTS - 1);
+        let Some(device) = &mut self.devices[index] else {
+            return Next::Fail(Reason::Transfer);
+        };
+        if let Some(mark) = self.marks.get_mut(index) {
+            *mark = Key::find(bytes, device.speed, index).is_some();
+        }
+        let mut ends = [None, None];
+        if let Some(place) = self.keys.iter_mut().find(|key| seek && key.is_none()) {
+            *place = Key::find(bytes, device.speed, index);
+            if let Some(key) = place {
+                ends = key.endpoints().map(Some);
+            }
+        }
         let interfaces = bytes[4];
         for number in 0..interfaces {
             let Ok(session) = Session::new(device.lifetime, bytes, number, device.speed) else {
@@ -1555,6 +1608,7 @@ impl<A: Access> Controller<A> {
             let which = usize::from(binding.protocol == Protocol::Mouse);
             let endpoint = (binding.input_endpoint & 15) * 2 + 1;
             if device.inputs[which].is_some()
+                || (which == 1 && ends[0].is_some())
                 || device
                     .inputs
                     .iter()
@@ -1571,12 +1625,13 @@ impl<A: Access> Controller<A> {
                 pending: None,
             });
         }
-        let found = [0, 1].map(|which| {
+        let [first, second] = [0, 1].map(|which| {
             device.inputs[which].as_ref().map(|input| {
                 let interval = input.session.binding().interval_ms;
                 (input.endpoint, input.length, input.ring, interval)
             })
         });
+        let found = [first, second.or(ends[0]), ends[1]];
         if found.iter().all(Option::is_none) {
             return Next::Fail(Reason::NoInput);
         }
@@ -1585,7 +1640,7 @@ impl<A: Access> Controller<A> {
         Next::Wait
     }
     /// Gives the controller interrupt endpoints: index, packet size, ring and interval.
-    fn add_endpoints(&mut self, job: &mut Job, found: [Option<(u8, u16, Ring, u8)>; 2], now: u64) {
+    fn add_endpoints(&mut self, job: &mut Job, found: [Option<(u8, u16, Ring, u8)>; 3], now: u64) {
         let index = usize::from(job.slot) - 1;
         let numbers = || found.iter().flatten().map(|input| input.0);
         let last = numbers().max().unwrap_or(1);
@@ -1595,7 +1650,15 @@ impl<A: Access> Controller<A> {
             .is_some_and(|device| device.speed == Speed::High);
         for (endpoint, packet, ring, interval) in found.into_iter().flatten() {
             let packet_bytes = u32::from(packet);
-            self.endpoint_context(endpoint, 7, packet, ring, packet_bytes << 16 | packet_bytes);
+            // An odd index is an endpoint from the device (4.5.1).
+            let kind = if endpoint % 2 == 1 { 7 } else { 3 };
+            self.endpoint_context(
+                endpoint,
+                kind,
+                packet,
+                ring,
+                packet_bytes << 16 | packet_bytes,
+            );
             // 6.2.3.6: a power of two, counted in units of 125 microseconds.
             let exponent = if high {
                 u32::from(interval.min(16)) - 1
@@ -1629,6 +1692,9 @@ impl<A: Access> Controller<A> {
         }
         device.ready = true;
         let lifetime = device.lifetime;
+        if !device.is_input() {
+            return Next::Done;
+        }
         for which in 0..2 {
             self.submit(index, which);
         }
@@ -1637,12 +1703,14 @@ impl<A: Access> Controller<A> {
 
     /// Stops the endpoints of the device from `which` on, then takes its slot.
     fn stop(&mut self, job: &mut Job, which: usize, now: u64) {
-        let device = self.devices[usize::from(job.slot) - 1].as_ref();
-        let endpoints = device.map_or([0; 3], |device| {
+        let index = usize::from(job.slot) - 1;
+        let key = self.keys.iter().flatten().find(|key| key.is_of(index));
+        let endpoints = self.devices[index].as_ref().map_or([0; 4], |device| {
             let [first, second] =
                 [0, 1].map(|i| device.inputs[i].as_ref().map_or(0, |i| i.endpoint));
             let hub = device.hub.as_ref().map_or(0, |hub| hub.endpoint);
-            [1, first.max(hub), second]
+            let [from, to] = key.map_or([0; 2], Key::numbers);
+            [1, first.max(hub), second.max(from), to]
         });
         for (which, endpoint) in endpoints.into_iter().enumerate().skip(which) {
             if endpoint != 0 {
@@ -1684,13 +1752,15 @@ impl<A: Access> Controller<A> {
     }
 
     fn finish(&mut self, job: Job) -> Option<Event> {
-        let device = usize::from(job.slot)
-            .checked_sub(1)
-            .and_then(|index| self.devices[index].take());
+        let device = usize::from(job.slot).checked_sub(1).and_then(|index| {
+            self.forget_key(index);
+            self.devices[index].take()
+        });
         let mut count = 0;
         if let Some(failures) = self.failures(job.place) {
             if !job.lost {
                 *failures = match job.reason {
+                    Reason::Transfer if job.keyless => ATTEMPTS - 1,
                     Reason::Transfer => *failures + 1,
                     _ => ATTEMPTS,
                 };
@@ -1702,13 +1772,20 @@ impl<A: Access> Controller<A> {
             port: self.way(job.place, Speed::High).root,
             reason: job.reason,
         });
-        match device.filter(|device| device.ready && device.hub.is_none()) {
+        match device.filter(|device| device.ready && device.is_input()) {
             Some(device) => {
                 self.refused = refused;
                 Some(Event::Removed(device.lifetime))
             }
             None => refused,
         }
+    }
+}
+
+impl Device {
+    /// It has a keyboard or a mouse.
+    fn is_input(&self) -> bool {
+        self.inputs.iter().any(Option::is_some)
     }
 }
 
@@ -1735,6 +1812,7 @@ impl Job {
             done: None,
             lost: false,
             reason: Reason::Transfer,
+            keyless: false,
         }
     }
     /// The device that gets the control transfers: its hub before it has a slot, and for

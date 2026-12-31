@@ -25,6 +25,8 @@ struct Usb {
     /// Request and completion code: that request fails once for each entry. With code
     /// `SILENT` it is never answered.
     faults: Vec<(u8, u8)>,
+    /// The start of the report descriptor of its security key, or the completion code instead.
+    report: Result<Vec<u8>, u8>,
 }
 const SILENT: u8 = 255;
 fn interface(number: u8, protocol: u8, endpoint: u8, packet: u8) -> Vec<u8> {
@@ -44,6 +46,7 @@ fn usb(speed: u32, packet: u8, interfaces: &[Vec<u8>]) -> Usb {
         configuration,
         short_header: None,
         faults: Vec::new(),
+        report: Err(6),
     }
 }
 fn keyboard() -> Usb {
@@ -69,6 +72,7 @@ fn hub(speed: u32) -> Usb {
         configuration,
         short_header: None,
         faults: Vec::new(),
+        report: Err(6),
     }
 }
 /// The place of a device is its root port and then, in steps of 4 bits from bit 8, the port
@@ -551,6 +555,8 @@ impl World {
                 let left = |other: &Slot| parent(other.port).is_some_and(|p| p.0 == state.port);
                 let alone = !self.slots.iter().flatten().any(left);
                 assert!(!strict || alone, "a hub leaves after its devices");
+                let quiet = state.waiting[2..].iter().all(Option::is_none);
+                assert!(!strict || quiet, "a transfer can still reach the pages");
                 return (1, slot);
             }
             11 => {
@@ -619,7 +625,8 @@ impl World {
                 }
                 for index in (2..32).filter(|index| added >> index & 1 == 1) {
                     let dequeue = self.long(endpoint(index) + 8);
-                    assert_eq!(self.word(endpoint(index) + 4) >> 3 & 7, 7);
+                    let kind = if index % 2 == 1 { 7 } else { 3 };
+                    assert_eq!(self.word(endpoint(index) + 4) >> 3 & 7, kind);
                     let interval = self.word(endpoint(index)) >> 16;
                     if strict && !is_hub {
                         // bInterval 10 is an exponent at high speed, milliseconds otherwise.
@@ -710,6 +717,9 @@ impl World {
                     if let Some(device) = device {
                         let found = device.faults.iter().position(|fault| fault.0 == setup[1]);
                         fault = found.map(|index| device.faults.remove(index).1);
+                        if setup[..4] == [0x81, 6, 0, 0x22] {
+                            fault = device.report.as_ref().err().copied();
+                        }
                         if self.clear_fault.is_some_and(|(direction, _)| {
                             setup[1] == 8 && setup[3] >> 7 == direction
                         }) {
@@ -738,6 +748,7 @@ impl World {
                     let bytes = match setup[3] {
                         _ if setup[0] & 0x60 != 0 => self.hub_answer(state.port, setup),
                         1 => device.device.to_vec(),
+                        0x22 => device.report.clone().unwrap(),
                         2 if length == 9 => device
                             .short_header
                             .map_or_else(|| device.configuration.clone(), |header| header.to_vec()),
@@ -790,6 +801,20 @@ impl World {
             }
         }
         false
+    }
+    /// A device takes a packet. `code` is what the controller says about it.
+    #[cfg(feature = "security-key")]
+    fn take(&mut self, port: usize, endpoint: usize, code: u32) -> Option<[u8; 64]> {
+        let slot = (1..self.slots.len())
+            .find(|slot| self.slots[*slot].as_ref().is_some_and(|s| s.port == port))?;
+        let (at, buffer, length) = self.slots[slot].as_mut()?.waiting[endpoint * 2].take()?;
+        assert_eq!(length, 64);
+        let mut packet = [0; 64];
+        for (i, bytes) in packet.chunks_mut(4).enumerate() {
+            bytes.copy_from_slice(&self.word(buffer + i as u64 * 4).to_le_bytes());
+        }
+        self.event([at as u32, code << 24, transfer_event(slot, endpoint * 2)]);
+        Some(packet)
     }
     fn write(&mut self, offset: usize, value: u32) {
         let index = offset / 4;
@@ -2947,4 +2972,277 @@ fn a_missing_stop_acknowledgement_retains_the_active_td_and_fails_the_controller
             .is_some());
         assert!(!w.tt_dirty.is_empty());
     });
+}
+
+#[cfg(feature = "security-key")]
+mod security_key {
+    use super::*;
+    use nieuw_os_usb_core::boot_session::Lifetime;
+    use nieuw_os_usb_core::security_key::REPORT_START;
+    use nieuw_os_xhci_probe::controller::Gone;
+
+    fn key_interface(number: u8) -> Vec<u8> {
+        let mut bytes = vec![9, 4, number, 0, 2, 3, 0, 0, 0];
+        bytes.extend([9, 0x21, 0x11, 1, 0, 1, 0x22, 34, 0]);
+        bytes.extend([7, 5, 4, 3, 64, 0, 10, 7, 5, 0x84, 3, 64, 0, 10]);
+        bytes
+    }
+    fn with_key(mut device: Usb) -> Usb {
+        device.report = Ok(REPORT_START.to_vec());
+        device
+    }
+    fn key() -> Usb {
+        with_key(usb(1, 64, &[key_interface(0)]))
+    }
+    /// A keyboard, a mouse and a key in one device.
+    fn all() -> Usb {
+        with_key(usb(
+            1,
+            64,
+            &[
+                interface(0, 1, 1, 8),
+                interface(1, 2, 2, 8),
+                key_interface(2),
+            ],
+        ))
+    }
+    fn found(run: &Run) -> Lifetime {
+        run.controller.key_after(0).expect("a key")
+    }
+    impl Run {
+        fn answer(&mut self, packet: &[u8], code: u32, left: u32) -> bool {
+            let asked = self.model.set(|w| w.report(3, 4, packet, code, left));
+            self.events(1);
+            asked
+        }
+        fn taken(&mut self, code: u32) -> Option<[u8; 64]> {
+            let packet = self.model.set(|w| w.take(3, 4, code));
+            self.events(1);
+            packet
+        }
+    }
+
+    #[test]
+    fn packets_pass_one_at_a_time_and_only_when_asked() {
+        let mut run = Run::with(3, key());
+        // A key alone is no input.
+        assert_eq!(run.events(400), []);
+        let key = found(&run);
+        assert_eq!(run.controller.key_after(key.generation), None);
+        assert!(!run.answer(&[1; 64], 1, 0), "nobody asked");
+        // More than one round of each ring.
+        for round in 0..150 {
+            assert_eq!(run.controller.key_send(key, &[round; 64]), Ok(true));
+            assert_eq!(run.controller.key_send(key, &[9; 64]), Ok(false));
+            assert_eq!(run.taken(1), Some([round; 64]));
+            assert_eq!(run.controller.key_receive(key), Ok(None));
+            assert_eq!(run.controller.key_receive(key), Ok(None));
+            assert!(run.answer(&[round ^ 1; 64], 1, 0));
+            assert!(!run.answer(&[7; 64], 1, 0), "the last one still waits");
+            assert_eq!(run.controller.key_receive(key), Ok(Some([round ^ 1; 64])));
+        }
+    }
+
+    #[test]
+    fn a_waiting_packet_is_not_for_the_next_owner() {
+        let mut run = Run::with(3, key());
+        run.events(400);
+        let key = found(&run);
+        assert_eq!(run.controller.key_receive(key), Ok(None));
+        assert!(run.answer(&[5; 64], 1, 0));
+        run.controller.key_forget(key);
+        assert_eq!(run.controller.key_receive(key), Ok(None));
+        run.controller.key_forget(key);
+        assert!(run.answer(&[6; 64], 1, 0), "the transfer goes on");
+        assert_eq!(run.controller.key_receive(key), Ok(Some([6; 64])));
+    }
+
+    #[test]
+    fn a_keyboard_beside_the_key_works_and_says_so() {
+        let mut run = Run::with(3, all());
+        run.ready();
+        let key = found(&run);
+        let events = run.report(1, &KEY_A, 1, 0);
+        assert!(matches!(events[..], [Event::Input { key: true, .. }]));
+        // The key has the place of the mouse.
+        assert!(!run.model.set(|world| world.report(3, 2, &[1, 1, 1], 1, 0)));
+        assert_eq!(run.controller.key_receive(key), Ok(None));
+        assert!(run.answer(&[3; 64], 1, 0));
+        assert_eq!(run.controller.key_receive(key), Ok(Some([3; 64])));
+        // It leaves with a packet under way each way, and what it held goes up.
+        assert_eq!(run.controller.key_receive(key), Ok(None));
+        assert_eq!(run.controller.key_send(key, &[1; 64]), Ok(true));
+        run.model.set(|world| world.pull(3));
+        let events = run.events(1);
+        assert_eq!(keys(&events[0]), (&[][..], &[4][..]));
+        assert_eq!(run.controller.key_receive(key), Err(Gone));
+        assert_eq!(run.controller.key_send(key, &[1; 64]), Err(Gone));
+        let events = run.events(50);
+        assert!(matches!(events[..], [Event::Removed(_)]), "{events:?}");
+        assert!(run
+            .model
+            .set(|world| world.slots.iter().all(Option::is_none)));
+        // The next device has another number.
+        run.model.set(|world| world.plug(3, all()));
+        run.ready();
+        assert!(found(&run).generation > key.generation);
+        assert_eq!(run.controller.key_receive(key), Err(Gone));
+
+        let mut run = Run::with(3, keyboard());
+        run.ready();
+        let events = run.report(1, &KEY_A, 1, 0);
+        assert!(matches!(events[..], [Event::Input { key: false, .. }]));
+        assert_eq!(run.controller.key_after(0), None);
+    }
+
+    #[test]
+    fn what_does_not_start_as_a_key_is_none_and_the_keyboard_stays() {
+        let mut other = REPORT_START;
+        other[6] = 2;
+        for report in [
+            Ok(other.to_vec()),
+            Ok(REPORT_START[..6].to_vec()),
+            Ok(Vec::new()),
+            Err(6), // stall
+            Err(4),
+            Err(SILENT),
+        ] {
+            for alone in [false, true] {
+                let mut device = if alone { key() } else { all() };
+                device.report = report.clone();
+                let mut run = Run::with(3, device);
+                let events = run.events(5_000);
+                if alone {
+                    let reason = Reason::NoInput;
+                    assert_eq!(events, [Event::Refused { port: 3, reason }]);
+                } else {
+                    assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+                    // It has the form of a key, so what it types is marked.
+                    let events = run.report(1, &KEY_A, 1, 0);
+                    assert!(matches!(events[..], [Event::Input { key: true, .. }]));
+                    assert_eq!(run.report(2, &[1, 1, 1], 1, 0).len(), 1, "the mouse");
+                }
+                assert_eq!(run.controller.key_after(0), None);
+                let asked = |world: &mut World| {
+                    let log = world.control_log.iter();
+                    log.filter(|entry| entry.1[3] == 0x22).count()
+                };
+                assert_eq!(run.model.set(asked), 1, "{report:?}: one attempt");
+            }
+        }
+    }
+
+    #[test]
+    fn a_failed_question_behind_a_hub_is_asked_once() {
+        let place = behind(3, 1);
+        let model = Model::new();
+        model.set(|world| {
+            let mut device = all();
+            device.report = Err(6);
+            world.plug(3, hub(3));
+            world.plug(place, device);
+        });
+        let mut run = Run::new(model);
+        let events = run.events(5_000);
+        assert!(matches!(events[..], [Event::Ready(_)]), "{events:?}");
+        assert_eq!(run.controller.key_after(0), None);
+        let asked = |world: &mut World| {
+            let log = world.control_log.iter();
+            log.filter(|entry| entry.1[3] == 0x22).count()
+        };
+        assert_eq!(run.model.set(asked), 1);
+    }
+
+    #[test]
+    fn a_broken_transfer_ends_the_device() {
+        // Code, and what is missing from the packet.
+        for (code, left) in [(4, 0), (6, 0), (13, 1), (1, 1), (1, 64), (3, 0)] {
+            for from in [false, true] {
+                if !from && left != 0 {
+                    continue;
+                }
+                let mut run = Run::with(3, key());
+                run.events(400);
+                let key = found(&run);
+                if from {
+                    assert_eq!(run.controller.key_receive(key), Ok(None));
+                    assert!(run.answer(&[1; 64], code, left));
+                } else {
+                    assert_eq!(run.controller.key_send(key, &[1; 64]), Ok(true));
+                    assert!(run.taken(code).is_some());
+                }
+                assert_eq!(run.controller.key_receive(key), Err(Gone));
+                // It gets another attempt, with another number.
+                run.events(400);
+                assert!(found(&run).generation > key.generation);
+            }
+        }
+    }
+
+    #[test]
+    fn two_keys_are_found_in_turn() {
+        let model = Model::new();
+        model.set(|world| {
+            world.plug(3, key());
+            world.plug(4, all());
+        });
+        let mut run = Run::new(model);
+        run.events(800);
+        let first = found(&run);
+        let second = run.controller.key_after(first.generation).unwrap();
+        assert!(second.generation > first.generation);
+        assert_eq!(run.controller.key_after(second.generation), None);
+        // A third is no key, but what it types is still marked.
+        let place = |port| behind(3, port);
+        let model = Model::new();
+        model.set(|world| {
+            world.plug(3, hub(3));
+            (1..=3).for_each(|port| world.plug(place(port), all()));
+        });
+        let mut run = Run::new(model);
+        assert_eq!(ready(&run.events(5_000)), 3);
+        let keys = [0; 3].iter().scan(0, |last, _| {
+            let key = run.controller.key_after(*last)?;
+            *last = key.generation;
+            Some(key)
+        });
+        assert_eq!(keys.count(), 2);
+        for port in 1..=3 {
+            assert!(run.model.set(|w| w.report(place(port), 1, &KEY_A, 1, 0)));
+            let events = run.events(1);
+            assert!(matches!(events[..], [Event::Input { key: true, .. }]));
+        }
+    }
+
+    #[test]
+    fn noise_never_breaks_the_limits() {
+        for seed in 1..40 {
+            let model = Model::new();
+            model.set(|world| {
+                world.plug(3, all());
+                world.seed = seed;
+            });
+            let mut run = Run::new(model);
+            run.events(400);
+            run.model.set(|world| world.noise = 60);
+            let mut key = run.controller.key_after(0);
+            for _ in 0..300 {
+                if run.poll(1).is_err() {
+                    break;
+                }
+                key = key.or_else(|| run.controller.key_after(0));
+                if let Some(at) = key {
+                    if run.controller.key_receive(at).is_err()
+                        || run.controller.key_send(at, &[1; 64]).is_err()
+                    {
+                        key = None;
+                    }
+                }
+                run.model.set(|world| {
+                    world.report(3, 4, &[5; 64], 1, 0);
+                    world.take(3, 4, 1);
+                });
+            }
+        }
+    }
 }

@@ -139,6 +139,7 @@ updates:
       - /sdk/examples/project-service
       - /sdk/examples/random-probe
       - /sdk/examples/search-volume
+      - /sdk/examples/security-key-probe
       - /sdk/examples/session-probe
       - /sdk/examples/settings-volume
       - /sdk/examples/spreadsheet
@@ -166,6 +167,7 @@ updates:
       - /services/network-service
       - /services/network-service/protocol
       - /services/pdf-render
+      - /services/security-key
       - /services/system-sound
       - /tools/security-key-simulator
       - /ui/graphics

@@ -49,7 +49,7 @@ pub struct BootInterface {
     pub interval_ms: u8,
 }
 
-fn endpoint_mask(address: u8, attributes: u8) -> u32 {
+pub(crate) fn endpoint_mask(address: u8, attributes: u8) -> u32 {
     let bit = 1u32 << (address & 15);
     if attributes & 3 == 0 {
         // Control endpoints occupy both directions (USB 2.0, table 9-13).
