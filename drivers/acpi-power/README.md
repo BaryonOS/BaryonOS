@@ -30,7 +30,8 @@ only calculates a masked 16-bit value from an already read value. There is no
 port I/O, `unsafe`, pointer input, firmware-code execution, shutdown syscall,
 kernel authorisation or host action. A plan must never be accepted over IPC as
 a shutdown command. The kernel remains the privileged owner of table access
-and the opt-in, QEMU-only PM1 write action. A service-driven power-off
+and the PM1 write action, which also runs on physical PCs but has only been
+tried in QEMU. A service-driven power-off
 capability and prior service flushing are not implemented.
 
 ## Bounded AML subset
@@ -51,13 +52,16 @@ the scope ends. Duplicate `_S5_` definitions in separate root scopes are also
 rejected. Other scopes, methods and extended namespace package objects are
 skipped only with a checked `PkgLength` and cannot promote nested `_S5_`
 bytes into the selected root definition. This does not resolve a general
-namespace, aliases, dynamic definitions or method effects; the future kernel
-action therefore remains bound to the explicit QEMU profile. Name objects
+namespace, dynamic definitions or method effects. A table can therefore still
+change the value unseen: through the name in a string (`DerefOf ("\\_S5")`) or
+from inside another scope. The kernel also does not run `_PTS`. Name objects
 outside `_S5_` support only literal data objects, bounded package/buffer/string
 data or a NameString. Top-level Alias, External, Noop, Mutex, Event and
 OperationRegion are skipped with limited structural parsing. A root `If` or
 `Else` is skipped by its checked `PkgLength`, and refused when it contains the
-selected name, because its branch is unknown without an interpreter. Unknown AML
+selected name, because its branch is unknown without an interpreter. An `If`
+without a condition, an `Else` that does not directly follow an `If`, and an
+`Alias` from or to the selected name are refused. Unknown AML
 terms, expressions, malformed lengths, invalid packages and missing/duplicate
 `_S5_` return an explicit error. This is not a general AML interpreter.
 Firmware DSDTs outside the subset are not accepted; broaden the subset only

@@ -814,6 +814,7 @@ fn parse_aml_sleep(aml: &[u8], selected: &[u8; 4]) -> Result<(u8, u8), Error> {
     let mut scope_ends = [0usize; MAX_ROOT_SCOPE_DEPTH];
     let mut scope_depth = 0usize;
     let mut end = aml.len();
+    let mut if_end = None;
     while cursor < aml.len() {
         if cursor == end {
             if scope_depth == 0 {
@@ -821,6 +822,7 @@ fn parse_aml_sleep(aml: &[u8], selected: &[u8; 4]) -> Result<(u8, u8), Error> {
             }
             scope_depth -= 1;
             end = scope_ends[scope_depth];
+            if_end = None;
             continue;
         }
         let aml = &aml[..end];
@@ -916,10 +918,14 @@ fn parse_aml_sleep(aml: &[u8], selected: &[u8; 4]) -> Result<(u8, u8), Error> {
                 }
             }
             0x06 => {
-                // AliasOp: SourceObject followed by AliasObject.
+                // AliasOp: SourceObject followed by AliasObject. Through a second name a skipped
+                // block could change the sleep object unseen.
                 cursor += 1;
                 for _ in 0..2 {
-                    let (_, name_len, _) = parse_name_string(&aml[cursor..])?;
+                    let (name, name_len, _) = parse_name_string(&aml[cursor..])?;
+                    if name.ends_with(selected) {
+                        return Err(Error::UnsupportedAml);
+                    }
                     cursor = cursor.checked_add(name_len).ok_or(Error::MalformedAml)?;
                 }
             }
@@ -934,10 +940,18 @@ fn parse_aml_sleep(aml: &[u8], selected: &[u8; 4]) -> Result<(u8, u8), Error> {
                     return Err(Error::MalformedAml);
                 }
             }
-            AML_IF_OP | AML_ELSE_OP => {
+            block @ (AML_IF_OP | AML_ELSE_OP) => {
                 // Firmware of physical PCs has these at the root. Without an interpreter the
                 // branch is unknown, so one that names the object is refused.
                 let (block_end, body_start) = package_bounds(aml, cursor + 1)?;
+                let well_formed = if block == AML_IF_OP {
+                    body_start < block_end
+                } else {
+                    if_end == Some(cursor)
+                };
+                if !well_formed {
+                    return Err(Error::MalformedAml);
+                }
                 if aml[body_start..block_end]
                     .windows(4)
                     .any(|name| name == selected)
@@ -945,6 +959,7 @@ fn parse_aml_sleep(aml: &[u8], selected: &[u8; 4]) -> Result<(u8, u8), Error> {
                     return Err(Error::UnsupportedAml);
                 }
                 cursor = block_end;
+                if_end = (block == AML_IF_OP).then_some(block_end);
             }
             0xa3 => cursor += 1, // NoopOp
             _ => return Err(Error::UnsupportedAml),
@@ -1511,18 +1526,52 @@ mod tests {
         let inside = [other(b"ABCD"), root_s5(5, 0)].concat();
         let plan = parse(&fadt(0x604, 0), &dsdt(&root_scope(&inside))).unwrap();
         assert_eq!(plan.pm1a().sleep_type(), 5);
-        let aml = [root_s5(5, 0), other(b"_S5_").split_off(9)].concat();
-        assert_eq!(aml[root_s5(5, 0).len()], 0xa1);
+        let named = other(b"_S5_").split_off(9);
+        let aml = [root_s5(5, 0), vec![0xa0, 2, 0x01], named].concat();
         assert_eq!(
             parse(&fadt(0x604, 0), &dsdt(&aml)),
             Err(Error::UnsupportedAml)
         );
+        // An If without a condition, and an Else that does not directly follow an If.
+        let (yes, no) = (vec![0xa0, 2, 0x01], vec![0xa1, 1]);
+        for (blocks, ok) in [
+            ([yes.clone(), no.clone()].concat(), true),
+            (vec![0xa0, 1], false),
+            (no.clone(), false),
+            (vec![0xa1, 2, 0x01], false),
+            ([yes.clone(), vec![0xa3], no.clone()].concat(), false),
+            ([yes.clone(), no.clone(), no.clone()].concat(), false),
+            ([root_scope(&yes), no].concat(), false),
+        ] {
+            let aml = [root_s5(5, 0), blocks].concat();
+            let result = parse(&fadt(0x604, 0), &dsdt(&aml)).map(|plan| plan.pm1a().sleep_type());
+            let expected = if ok { Ok(5) } else { Err(Error::MalformedAml) };
+            assert_eq!(result, expected);
+        }
         // A block that ends behind the table.
         let aml = [root_s5(5, 0), vec![0xa0, 9, 0x00]].concat();
         assert_eq!(
             parse(&fadt(0x604, 0), &dsdt(&aml)),
             Err(Error::MalformedAml)
         );
+    }
+
+    #[test]
+    fn refuses_a_second_name_for_the_sleep_object() {
+        // Alias (_S5_, XXXX) and If (One) { Store (7, Index (XXXX, 0)) }: firmware uses 7, not 5.
+        let store = [
+            0xa0, 12, 0x01, 0x70, 0x0a, 7, 0x88, b'X', b'X', b'X', b'X', 0x00, 0x00,
+        ];
+        for (names, expected) in [
+            (&b"_S5_XXXX"[..], Err(Error::UnsupportedAml)),
+            (b"\\_S5_XXXX", Err(Error::UnsupportedAml)),
+            (b"XXXX_S5_", Err(Error::UnsupportedAml)),
+            (b"YYYYXXXX", Ok(5)),
+        ] {
+            let aml = [root_s5(5, 0), vec![0x06], names.to_vec(), store.to_vec()].concat();
+            let result = parse(&fadt(0x604, 0), &dsdt(&aml)).map(|plan| plan.pm1a().sleep_type());
+            assert_eq!(result, expected);
+        }
     }
 
     #[test]

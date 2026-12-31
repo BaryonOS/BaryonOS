@@ -1,4 +1,5 @@
-//! QEMU-profile ACPI S5 poweroff from the bounded FADT/DSDT snapshot.
+//! ACPI S5 poweroff from the bounded FADT/DSDT snapshot, for QEMU and physical PCs. Only QEMU has
+//! been tried. `drivers/acpi-power/README.md` names what the parser does not see.
 //!
 //! The BSP snapshots both tables once during ACPI discovery (IF=0, one CPU),
 //! `nieuw-os-acpi-power` validates them, and only then does the kernel write
