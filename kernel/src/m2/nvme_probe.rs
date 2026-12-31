@@ -502,7 +502,7 @@ pub fn run(
 ) {
     serial::write(b"NVME:BEGIN\n");
     let clock = Clock::calibrate().unwrap_or_else(|| stop(b"NO_TSC_RATE_FROM_PIT_OR_CPUID"));
-    let path = match nvme::only_path(super::last_bus()) {
+    let path = match nvme::only_path(super::pci_root().last_bus) {
         Ok(path) => path,
         Err(Refused::Absent) => return serial::write(b"NVME:ABSENT\n"),
         Err(Refused::Multiple { skipped }) => {
@@ -525,7 +525,7 @@ pub fn run(
                 guid: Guid::new(GUID).unwrap_or_else(|| stop(b"GUID")),
             },
         };
-        let found = match nvme::find(super::last_bus(), drive) {
+        let found = match nvme::find(super::pci_root().last_bus, drive) {
             Ok(found) => found,
             Err(Refused::Absent) => stop(b"ROUTE"),
             Err(_) => stop(b"KIND"),

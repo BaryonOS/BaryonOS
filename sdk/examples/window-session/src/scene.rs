@@ -70,6 +70,8 @@ struct FramePress {
     point: (u32, u32),
 }
 
+/// At least the corner of every panel of the shell.
+const PANEL_RADIUS: u32 = 26;
 const FRAME_RADIUS: u32 = chrome::RADIUS;
 // Keep even the outermost app pixel inside the arc: 12² + 10² < 16².
 const FRAME_SIDE: u32 = 4;
@@ -2195,6 +2197,12 @@ impl Scene {
             return None;
         }
         self.theme_change(delivered.map(|old| (old.theme, old.language)), damage);
+        // Titles and Orbit beside the panel of Settings grow with the text.
+        if self.shell.shows_desktop()
+            && delivered.is_some_and(|old| old.text_percent != shown.text_percent)
+        {
+            damage.mark(Rect::new(0, 0, self.width, self.height));
+        }
         Some(shown)
     }
     pub fn cancel_shell_pointer(&mut self, damage: &mut Damage) {
@@ -2262,7 +2270,7 @@ impl Scene {
     }
     /// The clock is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
-        if self.shell.page() == crate::shell::Page::Desktop {
+        if !self.shell.blocks_apps() || self.shell.shows_desktop() {
             // The name of the zone moves the buttons beside the clock.
             damage.mark(self.dock());
         }
@@ -2756,6 +2764,10 @@ impl Scene {
         }
         let now = self.cover_now();
         let before = core::mem::replace(&mut self.cover, now);
+        // From a page over the desktop to one that hides it, or back: also beside the panel.
+        if now[1] != before[1] {
+            damage.mark(Rect::new(0, 0, self.width, self.height));
+        }
         if now.iter().zip(before).any(|(now, before)| *now && !before) {
             self.end_app_input(false, damage, owners, queues, clipboard)?;
         }
@@ -3602,11 +3614,19 @@ impl Scene {
             pixels.fill(0);
             return Ok(());
         }
-        // Every non-desktop shell page covers the entire viewport opaquely.
+        // A shell page covers the entire viewport opaquely, or its panel does.
         // Keep the destination/backing validation above and the original
         // composite oracle below. Outside-viewport requests retain that oracle
         // because moved window shadows can extend beyond the visible screen.
+        let panel = self.shell.panel(self.width, self.height, self.scale);
+        let corner = PANEL_RADIUS * self.scale;
+        let covered = !self.shell.shows_desktop()
+            || rect.x >= panel.x
+                && rect.x + rect.width as i32 <= panel.x + panel.width as i32
+                && rect.y >= panel.y + corner as i32
+                && rect.y + rect.height as i32 <= panel.y + panel.height as i32 - corner as i32;
         if self.shell.blocks_apps()
+            && covered
             && rect.x >= 0
             && rect.y >= 0
             && i64::from(rect.x) + i64::from(rect.width) <= i64::from(self.width)

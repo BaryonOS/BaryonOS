@@ -296,13 +296,13 @@ are in `docs/verification/o2-vtpm-codec-20261210/` (TEST evidence only).
 
 ### O2 operations (`src/o2.rs`)
 
-`o2::Exchange` composes the ten typed operations of
+`o2::Exchange` composes the eleven typed operations of
 [ADR-O2-RECOVERY-20261210](../decisions/ADR-O2-RECOVERY-20261210.md) item 7:
 PCR read, create PAK, create EAO, define, advance and read the epoch, seal,
-approve, unseal and mark. The caller supplies only the data of an operation. Command
+approve, unseal, mark and renew. The caller supplies only the data of an operation. Command
 codes, order, handles, templates and the PCR selection are fixed. The epoch
 indices are `0x0100_B320` to `0x0100_B327`, one for each account. The last byte of
-a `DefineEpoch`, `EpochAdvance`, `EpochRead`, `Approve`, `Unseal` or `Mark` request is the number of
+a `DefineEpoch`, `EpochAdvance`, `EpochRead`, `Approve`, `Unseal`, `Mark` or `Renew` request is the number of
 the index, 0 to 7; any other value is refused before the first command. An exchange ends with no object or session of its own
 left in the TPM, also after a refusal, and wipes its buffers when dropped. After
 a protocol error or `abort` it has no reply and yields only the flush commands
@@ -320,12 +320,29 @@ operation takes a digest:
   program. Unless PCR 13 is `P_CLOSED`, it ends before it loads the PAK.
 - `Mark` takes the account, the sequence number and the TSS digest, and signs the
   statement of the mark with the counter that the exchange read.
+- `Renew` is for a new password in a recovery start. Unless PCR 13 is `P_RECOVERY`, it ends
+  before it loads the PAK. It takes the generation, what `Mark` takes, and the stored
+  signatures of the approval for `P_CLOSED` and of the mark. The PAK first signs a fixed
+  digest that is neither an approval nor a mark, and the exchange drops that signature: it
+  proves that the authValue of the caller belongs to the loaded PAK. Then the TPM verifies
+  both stored signatures over digests that the exchange computes from PCR 7, the index name
+  and the counter of now. Only after that the PAK signs the three approvals and the mark for
+  the next generation and the next value of the counter. Any refusal ends the program
+  before something is signed that can be stored. The verification tickets stay in the exchange.
+  In a keyed exchange both verifications run in the session, so that nobody on the bus can
+  answer for the TPM that a signature is right.
+
+The kernel offers `Renew` only in the recovery environment, and there no other operation
+than `Pcrs`, `EpochRead` and `Seal` (`kernel_core::auth_tpm::in_recovery`).
 
 The caller cannot name a value of PCR 13, a PCR 7, an index name or a bound. An approval
-for a later epoch or a later PCR 7 has no operation yet. The exchange does not check that
+for a later PCR 7, or for a later epoch in an ordinary start, has no operation yet. The exchange does not check that
 the generation is that of a stored blob. In an exchange authorized by the principal, the
 principal must compute the digest of each `Sign` itself and compare it before it
-authorizes it. Nothing does this yet: the change that adds the system call has to.
+authorizes it. For `Renew` it also compares the digest and the signature in both
+`VerifySignature` commands with the stored records, and authorizes the first `Sign` after
+them only when the HMAC of both answers is right. Nothing does this yet: the change that
+adds the system call has to.
 
 An object or session that nothing can flush would stay loaded until a TPM reset,
 and three of them end the service. The caller therefore gives the TPM up when a
@@ -429,7 +446,7 @@ Three more limits must be resolved before a release uses these operations:
 
 ### Exchange authorized by the principal (`Exchange::keyed`)
 
-The same ten operations, but the kernel holds no authValue and no `U`. The
+The same eleven operations, but the kernel holds no authValue and no `U`. The
 principal computes them with `crates/tpm-session`; the kernel keeps the fixed
 program, templates and handles. No product code and no kernel profile uses this
 yet: the system call is a later change.
@@ -449,7 +466,7 @@ gives an error and the caller shows `question` to the principal:
 `answer` takes that number and exactly `answer_len` bytes. An answer to any other
 question than the open one is refused and changes nothing, so a late answer cannot
 reach or stop a newer exchange. For `StartAuthSession` these are the
-ephemeral point x and y and the nonce, 96 bytes. For any other command they are
+ephemeral point x and y, 48 bytes each, and the nonce, 128 bytes together. For any other command they are
 the nonce, the HMAC and the parameter that the principal encrypted. Another
 length aborts the exchange; then only flushes are left. `discard` at a question
 aborts too, because no command is under way. A command that the TPM did not start (`TPM_RC_RETRY`) is sent again with
@@ -596,8 +613,8 @@ during lockout and the PolicyAuthorize chain with a host-hashed aHash (B:
 
 ### Salted session codecs (REL-05 step S3b)
 
-`CreateEk` recreates the ECC P-256 endorsement key and returns its public area,
-which must match the template. `StartSaltedSession` starts an unbound HMAC
+`CreateEk` recreates the ECC P-384 endorsement key (template H-3 of the TCG EK
+Credential Profile 2.5) and returns its public area, which must match the template. `StartSaltedSession` starts an unbound HMAC
 session salted to that key, SHA-256, without parameter encryption, and
 `FlushSalted` ends it. `encode_audited` encodes `PCR_Read` of one PCR,
 `NV_ReadPublic` or `NV_Read` of 1..=64 B at offset 0 with the attributes

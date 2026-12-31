@@ -1,10 +1,9 @@
-//! The AMD form of the fixture in the parent module: one IOMMU, direct bus-zero
-//! requesters, three-level translation and 4-KiB pages.
+//! The AMD form of the fixture in the parent module: one IOMMU, three-level translation and 4-KiB pages.
 //!
 //! Every entry of the device table is valid from the start. An entry without a grant
 //! points to an empty page table and has no read or write right, so nothing depends on
-//! what the hardware does with an entry that is not valid. The table covers bus 0. By
-//! the specification the IOMMU refuses an ID beyond its size; QEMU 11.2 does not check that.
+//! what the hardware does with an entry that is not valid. The table covers every ID, so
+//! nothing depends on what it does with an ID beyond the table either.
 //!
 //! Encodings: AMD I/O Virtualization Technology (IOMMU) Specification, document 48882,
 //! revision 3.11 of April 2026, sections 2.2 (tables), 2.4 (commands), 2.5 (events) and
@@ -103,7 +102,10 @@ const DENIED_DOMAIN: u64 = 1;
 /// Of the first device of ours; the next ones count on.
 const FIRST_DOMAIN: u64 = 2;
 
-const FRAMES: usize = 6;
+const FRAMES: usize = 4;
+/// One entry of 32 bytes for every ID: 512 pages.
+const TABLE_PAGES: u64 = boot_protocol::pci_root::AMD_TABLE_PAGES;
+const IDS: u32 = 65536;
 
 pub(super) struct Iommu {
     pub(super) registers: Registers,
@@ -123,10 +125,14 @@ pub(super) struct Iommu {
 }
 
 impl Iommu {
-    /// Turns translation on with every device refused. The registers are mapped.
+    /// Turns translation on with every device refused. The registers are mapped. `sources`:
+    /// the interrupt controllers and timers. `device_table`: the first of the pages of the
+    /// loader, which are for this table only.
     pub(super) fn start(
         registers: Registers,
         unit: &Unit,
+        sources: impl Iterator<Item = u16>,
+        device_table: u64,
         frames: &mut Frames<FRAME_COUNT>,
         cache_line: usize,
     ) -> Result<Self, Error> {
@@ -145,33 +151,32 @@ impl Iommu {
         frames
             .allocate_many(Owner::Kernel, &mut owned, paging::zero_dynamic)
             .map_err(|_| Error::Frame)?;
-        // The device table is the only one that needs two pages next to each other. The
-        // frames come in ascending order.
-        let pair = owned
-            .windows(2)
-            .position(|pair| pair[1] == pair[0] + PAGE)
-            .ok_or(Error::Frame)?;
-        let device_table = owned[pair];
-        owned.copy_within(pair + 2.., pair);
-        let [empty, commands, events, done, ..] = owned;
-        for id in 0..256u16 {
-            let [a, b, c] = denied(empty, unit.sends_interrupts(id));
-            for (word, value) in [a, b, c].into_iter().enumerate() {
-                device_word(device_table, usize::from(id), word, value);
-            }
+        let [empty, commands, events, done] = owned;
+        let refused = denied(empty, false);
+        for page in (0..TABLE_PAGES).map(|page| device_table + page * PAGE) {
+            paging::physical(page, |base| {
+                // SAFETY: The loader reserved these pages for this table, and nothing else uses
+                // them. The writes stay in the one page of the mapping, which is aligned.
+                unsafe {
+                    ptr::write_bytes(base, 0, PAGE as usize);
+                    for (at, word) in (0..512).step_by(4).flat_map(|at| (at..).zip(refused)) {
+                        base.cast::<u64>().add(at).write_volatile(word);
+                    }
+                }
+            });
         }
-        for table in [
-            device_table,
-            device_table + PAGE,
-            empty,
-            commands,
-            events,
-            done,
-        ] {
+        for id in sources {
+            device_word(device_table, id, 2, denied(empty, true)[2]);
+        }
+        for page in 0..TABLE_PAGES {
+            flush_table(device_table + page * PAGE, cache_line);
+        }
+        for table in [empty, commands, events, done] {
             flush_table(table, cache_line);
         }
 
-        registers.write64(DEVICE_TABLE, device_table | 1); // Two pages.
+        // The size is the number of pages less one.
+        registers.write64(DEVICE_TABLE, device_table | (TABLE_PAGES - 1));
         registers.write64(COMMAND_BASE, commands | LENGTH);
         registers.write64(EVENT_BASE, events | LENGTH);
         for register in [COMMAND_HEAD, COMMAND_TAIL, EVENT_HEAD, EVENT_TAIL] {
@@ -179,7 +184,7 @@ impl Iommu {
         }
         // An overflow of before; writing the bit clears it.
         registers.write64(STATUS, OVERFLOW);
-        if registers.read64(DEVICE_TABLE) != device_table | 1
+        if registers.read64(DEVICE_TABLE) != device_table | (TABLE_PAGES - 1)
             || registers.read64(COMMAND_BASE) != commands | LENGTH
             || registers.read64(EVENT_BASE) != events | LENGTH
         {
@@ -204,8 +209,9 @@ impl Iommu {
         if !iommu.enabled() {
             return Err(Error::Status);
         }
-        iommu.invalidate(0..128)?;
-        iommu.invalidate(128..256)?;
+        for first in (0..IDS).step_by(128) {
+            iommu.invalidate(first..first + 128)?;
+        }
         if iommu.registers.read64(STATUS) & OVERFLOW != 0 || !iommu.enabled() {
             return Err(Error::Status);
         }
@@ -249,9 +255,8 @@ impl Iommu {
     /// Whether the entry of this device leads to its pages.
     #[cfg(feature = "native-nvme-probe")]
     pub(super) fn open(&self, requester: u16) -> bool {
-        let at = usize::from(requester) * 4;
-        let table = self.device_table + (at / 512) as u64 * PAGE;
-        super::table_read(table, at % 512) != denied(self.empty, false)[0]
+        let (page, at) = slot(self.device_table, requester);
+        super::table_read(page, at) != denied(self.empty, false)[0]
     }
 
     /// Gives every event to its device, and makes room for the next ones.
@@ -296,16 +301,15 @@ impl Iommu {
 
     pub(super) fn change(&mut self, requester: u16, entry: Option<[u64; 2]>) -> Result<(), Error> {
         let [root, domain, _] = denied(self.empty, false);
-        device_word(self.device_table, requester.into(), 0, root);
-        device_word(self.device_table, requester.into(), 1, domain);
+        device_word(self.device_table, requester, 0, root);
+        device_word(self.device_table, requester, 1, domain);
         // The number first, so that the pages never go with that of the refused devices.
         if let Some([root, domain]) = entry {
-            device_word(self.device_table, requester.into(), 1, domain);
-            device_word(self.device_table, requester.into(), 0, root);
+            device_word(self.device_table, requester, 1, domain);
+            device_word(self.device_table, requester, 0, root);
         }
-        flush_table(self.device_table, self.cache_line);
-        flush_table(self.device_table + PAGE, self.cache_line);
-        self.invalidate(requester..requester + 1)?;
+        flush_table(slot(self.device_table, requester).0, self.cache_line);
+        self.invalidate(requester.into()..u32::from(requester) + 1)?;
         if self.enabled() {
             Ok(())
         } else {
@@ -316,7 +320,7 @@ impl Iommu {
     /// Forget every kept entry and translation, and wait until that is done. The entries
     /// also have their own command: QEMU 11.2 looks at a new entry only then, and lets
     /// the device through until it does.
-    fn invalidate(&mut self, entries: Range<u16>) -> Result<(), Error> {
+    fn invalidate(&mut self, entries: Range<u32>) -> Result<(), Error> {
         for id in entries {
             self.command([2 << 60 | u64::from(id), 0]);
         }
@@ -324,6 +328,7 @@ impl Iommu {
         self.command([8 << 60, 0]);
         // Store the number at `done`, after everything before it.
         self.command([1 << 60 | self.done | 1, self.sequence]);
+        flush_table(self.commands, self.cache_line);
         self.registers.write64(COMMAND_TAIL, self.tail);
         for _ in 0..self.registers.limit {
             if words(self.done, 0)[0] == self.sequence {
@@ -341,7 +346,6 @@ impl Iommu {
         for (word, value) in words.into_iter().enumerate() {
             table_write(self.commands, self.tail as usize / 8 + word, value);
         }
-        flush_table(self.commands, self.cache_line);
         self.tail = (self.tail + 16) % RING;
     }
 }
@@ -353,11 +357,17 @@ const fn denied(empty: u64, sends_interrupts: bool) -> [u64; 3] {
     [empty | VALID | level(1), DENIED_DOMAIN, interrupts]
 }
 
-/// One word of the entry of a device: 32 bytes each, over two pages.
-fn device_word(table: u64, id: usize, word: usize, value: u64) {
-    assert!(id < 256 && word < 4);
-    let at = id * 4 + word;
-    table_write(table + (at / 512) as u64 * PAGE, at % 512, value);
+/// The page with the entry of a device, and its first word there.
+fn slot(table: u64, id: u16) -> (u64, usize) {
+    let at = usize::from(id) * 4;
+    (table + (at / 512) as u64 * PAGE, at % 512)
+}
+
+/// One word of the entry of a device.
+fn device_word(table: u64, id: u16, word: usize, value: u64) {
+    assert!(word < 4);
+    let (page, at) = slot(table, id);
+    table_write(page, at + word, value);
 }
 
 /// Two words from byte `at` of a page that the IOMMU writes.

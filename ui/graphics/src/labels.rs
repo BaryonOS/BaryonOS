@@ -1005,6 +1005,8 @@ catalog! {
     devices_input: "Keyboard and pointer: they work in the window you use. Other apps do not see what you type.", "Toetsenbord en aanwijzer: ze werken in het venster dat je gebruikt. Andere apps zien niet wat je typt.";
     devices_screen: "Screen: apps do not see what other windows show.", "Scherm: apps zien niet wat andere vensters laten zien.";
     devices_drive: "System drive: it holds Baryon OS and your files.", "Systeemschijf: hierop staan Baryon OS en je bestanden.";
+    ins_c7_do: "Look in the settings of the computer (firmware) for another security chip, such as PTT or fTPM. If there is none, this computer cannot run Baryon OS.", "Look in the settings of the computer (firmware) for another security chip, such as PTT or fTPM. If there is none, this computer cannot run Baryon OS.";
+    ins_c7_why: "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).", "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).";
 }
 
 /// The words of the current language. Read them again for every frame.
