@@ -155,7 +155,8 @@ class Trial:
         self.args, self.base, self.installed, self.tpm, self.qemu = args, base, installed, tpm, qemu
         self.env, self.results = environment(), []
         self.medium = medium.OUT / "medium.img"
-        self.store = json.loads((medium.OUT / "account.json").read_text())["disk"]["store"][0]
+        report = "account-computer.json" if args.no_sign else "account.json"
+        self.store = json.loads((medium.OUT / report).read_text())["disk"]["store"][0]
 
     def check(self, name: str, passed: bool) -> None:
         self.results.append(dict(name=name, passed=bool(passed)))
