@@ -893,7 +893,11 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
 
 /// Reads the UEFI global `SecureBoot` variable before ExitBootServices. A value
 /// that is not exactly one byte of 0 or 1 is reported as unreadable, never guessed.
-#[cfg(feature = "hw-inventory")]
+#[cfg(any(
+    feature = "hw-inventory",
+    feature = "secure-boot-rule-test",
+    all(feature = "signed-boot", not(feature = "signed-boot-test"))
+))]
 fn capture_secure_boot(fw: &Firmware) -> boot_protocol::firmware::SecureBoot {
     use boot_protocol::firmware::SecureBoot;
     let mut name: [efi::Char16; 11] = [

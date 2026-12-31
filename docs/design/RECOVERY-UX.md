@@ -163,6 +163,10 @@ Herstel (condition 6).
   **Baryon loader** draws the refusal, never the unverified image: "Herstel
   kan niet veilig starten op dit apparaat. Er is niets gewijzigd." with
   "Opnieuw opstarten" and "Uitschakelen". No code entry.
+  Built: a loader without TEST anchors starts nothing at all while Secure Boot
+  is off, so no release and no installation medium either, and shows the
+  Secure Boot text of section 5 with code L12. It has no buttons: the person
+  turns the computer off. TEST loaders leave the rule out.
 - With more than one account on the device, R0 first asks "Voor welk account
   wil je Herstel gebruiken?" and lists the same account names the sign-in
   screen shows. Each account has its own herstelcode and code-ID, because the

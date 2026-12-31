@@ -10,6 +10,7 @@ R-3  The package carries third-party notices covering what it ships: OVMF
      shortcut: checks each licence's identifier in the notices file, not its full
      terms; the notice text itself is reviewed by Specialist J.
 R-4  No QEMU or SeaBIOS anywhere in the package; no OVMF inside the OS image.
+R-6  Only with --release: no loader with TEST anchors in the OS image.
 
 Report-only by default: exit 0 with findings. `--enforce` exits 1 on any finding;
 a missing or empty --esp always fails.
@@ -57,6 +58,8 @@ BINARY_SUFFIXES = (".elf", ".efi")
 QEMU_VERSION = b"QEMU emulator version"
 BYTE_MARKERS = (b"SeaBIOS", b"EDK II", b"OvmfPkg", QEMU_VERSION)
 CHUNK_BYTES = 8 << 20  # memory per file stays CHUNK_BYTES + OVERLAP
+# Every loader with TEST anchors prints this. Lower-case, as the scan compares.
+TEST_ANCHORS = b"test:loader_anchors"
 OVERLAP = 1024  # longer than the longest possible match of any pattern or marker here
 # UnicodeDecodeError: a ZIP name flagged UTF-8 that is not valid UTF-8.
 READ_ERRORS = (OSError, EOFError, RuntimeError, NotImplementedError, UnicodeDecodeError, zipfile.BadZipFile, zlib.error,
@@ -134,7 +137,7 @@ def scan(name: str, opener, found: list[dict], markers: tuple[bytes, ...] = (), 
     return seen
 
 
-def check_esp(esp: Path, *, hashes: dict[str, str] | None = None) -> list[dict]:
+def check_esp(esp: Path, *, hashes: dict[str, str] | None = None, release: bool = False) -> list[dict]:
     if not esp.is_dir():
         raise ValueError("--esp is not a directory")  # a mistyped path must not pass as a clean image
     files = sorted(p for p in esp.rglob("*") if p.is_file())
@@ -146,12 +149,14 @@ def check_esp(esp: Path, *, hashes: dict[str, str] | None = None) -> list[dict]:
         if host_path(name):
             found.append(finding("R-2", name, "build-host path in image file name"))
         digest = hashlib.sha256() if hashes is not None else None
-        seen = scan(name, lambda path=path: path.open("rb"), found, digest=digest)
+        seen = scan(name, lambda path=path: path.open("rb"), found, (TEST_ANCHORS,), digest=digest)
         if hashes is not None and seen is not None:
             hashes[name.removeprefix("esp/")] = digest.hexdigest()
         # Marker bytes count only in binary content: documentation may name both strings.
         if OVMF_NAMES.search(name) or (seen and b"\0" in seen and {b"EDK II", b"OvmfPkg"} <= seen):
             found.append(finding("R-4", name, "OVMF firmware inside the OS image"))
+        if release and seen and TEST_ANCHORS in seen:
+            found.append(finding("R-6", name, "TEST anchors: starts without Secure Boot and trusts public keys"))
     return found
 
 
@@ -257,13 +262,15 @@ def cell(text: str) -> str:
 def markdown(findings: list[dict]) -> str:
     rows = ["| Rule | Where | Finding |", "|---|---|---|"]
     rows += [f"| {f['rule']} | `{cell(f['where'])}` | {cell(f['detail'])} |" for f in findings]
-    counts = ", ".join(f"{rule}: {sum(f['rule'] == rule for f in findings)}" for rule in ("R-1", "R-2", "R-3", "R-4", "scan"))
+    counts = ", ".join(f"{rule}: {sum(f['rule'] == rule for f in findings)}" for rule in ("R-1", "R-2", "R-3", "R-4", "R-6", "scan"))
     return "\n".join(rows) + "\n\n" + counts + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--esp", type=Path, help="built ESP directory (the OS image contents)")
+    parser.add_argument("--release", action="store_true",
+                        help="also refuse TEST anchors in the --esp (R-6); no image of today passes it")
     parser.add_argument("--package", type=Path, help="product package ZIP")
     parser.add_argument("--account-evidence", nargs=2, type=Path, metavar=("INVENTORY", "REPORT"),
                         help="require the scanned TEST account files to match the inventory and installed USB run")
@@ -272,10 +279,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not args.esp and not args.package:
         parser.error("give --esp, --package or both")
+    if args.release and not (args.esp and args.enforce):
+        parser.error("--release requires --esp and --enforce")
     if args.account_evidence and not (args.esp and args.enforce):
         parser.error("--account-evidence requires --esp and --enforce")
     hashes = {} if args.account_evidence else None
-    findings = check_esp(args.esp, hashes=hashes) if args.esp else []
+    findings = check_esp(args.esp, hashes=hashes, release=args.release) if args.esp else []
     if args.account_evidence:
         findings.extend(check_account(*args.account_evidence, hashes))
     if args.package:

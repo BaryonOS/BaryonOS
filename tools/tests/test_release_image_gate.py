@@ -134,6 +134,16 @@ class Gate(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(main(["--esp", str(esp), "--package", str(package), "--enforce"]), 0)
 
+    def test_a_release_holds_no_loader_with_test_anchors(self):
+        mark = b"TEST:LOADER_ANCHORS"
+        # The gate looks for the text that the loader prints.
+        self.assertIn(mark, (Path(__file__).parents[2] / "boot/loader/src/signed.rs").read_bytes())
+        esp = self.tree({"BOOTX64.EFI": b"MZ" + b"\0" * 100 + mark + b"\n"})
+        self.assertEqual(check_esp(esp), [])
+        self.assertEqual([f["rule"] for f in check_esp(esp, release=True)], ["R-6"])
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--esp", str(esp), "--enforce", "--release"]), 1)
+
     def test_each_rule_reports_without_echoing_the_matched_path(self):
         # A synthetic build-host path, assembled so no literal home path sits in the source.
         private = "/".join(("", "home", "someone", "project", "src", "main.rs")).encode()

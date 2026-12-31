@@ -46,11 +46,17 @@ class InstallerStartGateTests(unittest.TestCase):
     def test_only_a_test_build_reads_an_enrolment_file(self):
         features = (LOADER.parent / "Cargo.toml").read_text()
         users = re.findall(r'^([\w-]+) = \[.*"enroll-file-test".*\]', features, re.M)
-        self.assertEqual(users, ["product-tpm-fault-test", "product-cut-test"])
+        self.assertEqual(users, ["product-tpm-fault-test", "secure-boot-rule-test", "product-cut-test"])
         source = (LOADER / "signed.rs").read_text()
         for use in ("fn enrollment(", "None => enrollment("):
             before = source[:source.index(use)].rstrip().splitlines()[-1].strip()
             self.assertEqual(before, '#[cfg(feature = "enroll-file-test")]')
+
+    def test_secure_boot_is_asked_before_anything_else(self):
+        source = (LOADER / "signed.rs").read_text()
+        body = source[source.index("pub fn load("):source.index("let scratch = fw.pages")]
+        rule = '#[cfg(any(not(feature = "signed-boot-test"), feature = "secure-boot-rule-test"))]\n    if super::capture_secure_boot(fw) !='
+        self.assertIn(rule, body)
 
     def test_the_installer_value_comes_before_the_first_write(self):
         start = (LOADER / "installer.rs").read_text().split("\nfn prepare(")[0]

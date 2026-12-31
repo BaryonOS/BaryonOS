@@ -566,6 +566,16 @@ pub fn load(
     file_address: u64,
     _session: &Option<Session>,
 ) -> Result<Loaded> {
+    serial::init();
+    // The release check refuses a loader that holds this text.
+    #[cfg(feature = "signed-boot-test")]
+    serial::write(b"TEST:LOADER_ANCHORS\n");
+    // First of all, so that nothing starts and nothing is written. The anchors decide it, never a
+    // setting or a file. A replaced loader can leave this out; against that one the TPM stands.
+    #[cfg(any(not(feature = "signed-boot-test"), feature = "secure-boot-rule-test"))]
+    if super::capture_secure_boot(fw) != boot_protocol::firmware::SecureBoot::Enabled {
+        fail(b"SECURE_BOOT");
+    }
     let scratch = fw.pages(1, efi::LOADER_DATA, None)?;
     let stack = fw.pages(STACK_PAGES, efi::LOADER_DATA, None)?;
     let mut context = Context {
