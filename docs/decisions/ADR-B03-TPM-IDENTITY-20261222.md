@@ -211,6 +211,8 @@ amendment applies.
   the same place. P-384 with SHA-256 has `BOSREG04`: 34 bytes of Name, a byte 1 and 15 zeros. That
   byte tells the two apart where only the Name is handed on. `BOSREG02` stays the record of P-384
   with SHA-384. Each refuses the Name of the others. `ENROLL` format 2 stays for that last one only.
+  A trial installation has the same three kinds as `BOSRGT01` (P-384 with SHA-384), `BOSRGT02` (RSA-2048)
+  and `BOSRGT03` (P-384 with SHA-256).
 - **What it protects.** RSA-2048 has about 112 bits of strength, P-384 about 192. Someone who recorded
   the connection to a separate chip, has the disk, and breaks that key can guess the password
   without the limit of the TPM. The page for a new password therefore advises a long one on

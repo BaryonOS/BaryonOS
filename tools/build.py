@@ -7,6 +7,7 @@ import importlib.util
 import os
 import shutil
 import struct
+import subprocess
 import sys
 from pathlib import Path
 from build_users import path_remaps
@@ -273,6 +274,8 @@ KERNEL_FEATURES = ["test-panic", "test-hang", "milestone-m2", "native-rtc", "nat
                    *TASK_GRANT_VOLUME_FEATURES,
                    "native-tpm-crb", "test-tpm-crb-absent", *VOLUME_FEATURES, *SUPERVISOR_FEATURES,
                    *KEYRING_FEATURES, *MATERIAAL_FEATURES, *NAS_FEATURES, *UPDATE_FEATURES, *SYSTEM_FEATURES, *MEMORY_FEATURES, "native-fpu", "test-fpu-wait", "framebuffer", "native-display-probe", "native-system-display-input", "native-dispi-probe"]
+KERNEL_FEATURES += ["test-security-key"]
+SECURITY_KEY_MARKER = b"USB:KEY"
 # L01 native SSE2 AI job (kept out of the shared list line to avoid merge collisions).
 KERNEL_FEATURES += ["native-ai-job"]
 # A03 K1c session principal TEST fixture (same reason).
@@ -309,10 +312,11 @@ S7_EXTEND_FEATURES = ("test-tpm-s7-anchor-extend", "test-tpm-s7-anchor-ambiguous
 
 
 def check_injection(kernel_feature, kernel: bytes) -> None:
-    """The faults of window_faults.rs and the orders of window_sign_in.rs are each in the kernel of their own TEST
-    profile and in no other."""
+    """The faults of window_faults.rs, the orders of window_sign_in.rs and the call for a security key are each in the
+    kernel of their own TEST profile and in no other."""
     for features, marker in (((WINDOW_RECOVERY_FEATURE,), WINDOW_RECOVERY_MARKER),
-                             ((WINDOW_SIGN_IN_FEATURE, WINDOW_RECOVERY_TEST_FEATURE), WINDOW_SIGN_IN_MARKER)):
+                             ((WINDOW_SIGN_IN_FEATURE, WINDOW_RECOVERY_TEST_FEATURE), WINDOW_SIGN_IN_MARKER),
+                             (("test-security-key",), SECURITY_KEY_MARKER)):
         expected = kernel_feature in features
         if (marker in kernel) != expected:
             raise ValueError(f"{marker.decode()} {'missing from' if expected else 'found in'} the kernel of {kernel_feature!r}")
@@ -461,6 +465,39 @@ def build_qsim_job_user():
     return {"NOS_QSIM_JOB_ELF": str((output / "qsim-job-native.elf").resolve())}, report
 
 
+def trial_name(loader_feature):
+    """The file with the name of the one computer of a trial installation (issue #2398), or None.
+
+    No receipt, log or message contains the name or this path.
+    """
+    if not (value := os.environ.get("BARYON_TRIAL_EK_NAME")):
+        return None
+    if loader_feature != SIGNED_DESKTOP_LOADER:
+        raise ValueError("BARYON_TRIAL_EK_NAME belongs only to the signed desktop loader")
+    path = Path(value).resolve()
+    if path.is_relative_to(ROOT.resolve()):
+        raise ValueError("The name of the trial computer must lie outside the repository")
+    try:
+        name = path.read_bytes()
+    except OSError:
+        raise ValueError("The name of the trial computer cannot be read") from None
+    # P-384 with SHA-384, or a SHA-256 name of RSA-2048 (0) or P-384 (1), as crates/update-core reads them.
+    if len(name) != 50 or name[:2] != b"\0\x0c" and (
+            name[:2] != b"\0\x0b" or name[34] > 1 or any(name[35:])):
+        raise ValueError("The name of the trial computer has another form")
+    return path
+
+
+def check_trial_drivers(kernel_feature):
+    """A second disk of the trial computer stays out of reach: the kernel has no SATA driver."""
+    tree = subprocess.run(["cargo", "+1.101.0", "tree", "--locked", "-p", "os-kernel", "--target", "x86_64-unknown-none",
+                           "--edges", "normal", "--prefix", "none", "--features", f"{kernel_feature},trial-installation"],
+                          cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    names = {line.split()[0] for line in tree.splitlines() if line.strip()}
+    if "os-kernel" not in names or (found := {name for name in names if "ahci" in name or "sata" in name}):
+        raise ValueError(f"The kernel of a trial installation has a SATA driver, or its parts are unknown: {sorted(found) if 'os-kernel' in names else 'unknown'}")
+
+
 def build(loader_feature=None, kernel_feature=None, label="normal", image_version=None):
     # B04: either variable makes Cargo ignore the --config rustflags below, which drops the host-path remaps.
     ambient = [name for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS") if name in os.environ]
@@ -472,6 +509,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     # shortcut: equal start and end fingerprints miss an edit reverted mid-build;
     # build from a private source snapshot if this must bind the compiled bytes.
     source_at_start = source_hash()
+    trial = trial_name(loader_feature)
     if native_smp_handoff_required(kernel_feature):
         if loader_feature not in (None, "smp-handoff"):
             raise ValueError("native SMP needs the matching SMP handoff loader")
@@ -566,6 +604,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             sign_in=kernel_feature in (WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE, WINDOW_SIGN_IN_FEATURE,
                                        WINDOW_RECOVERY_TEST_FEATURE),
             try_session=kernel_feature == WINDOW_TRY_FEATURE,
+            trial=trial is not None,
             project_keys=kernel_feature in WINDOW_PROJECTS_FEATURES and kernel_feature != WINDOW_KEY_GATES_FEATURE,
             installer=kernel_feature in WINDOW_NET_FEATURES and kernel_feature != WINDOW_INSTALLER_FEATURE,
             installer_test=kernel_feature == WINDOW_INSTALLER_FEATURE,
@@ -699,6 +738,15 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             "NOS_SDK_APP_ELF": str(app.resolve()),
             "NOS_SDK_SERVICE_ELF": str(service.resolve()),
         }
+    elif kernel_feature == "test-security-key":
+        # One probe ELF is the key service and its client; DATA word 32 selects.
+        from build_users import inspect_user
+        app_target = TARGET / "security-key-probe"
+        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/security-key-probe/build.py")],
+                   "build-security-key-probe", extra_env={"CARGO_TARGET_DIR": str(app_target)})
+        app = app_target / "x86_64-unknown-none/release/security-key-probe"
+        qsim_report = {"app_sha256": sha256(app), "app_elf": inspect_user(app)}
+        extra_env = {"NOS_SDK_APP_ELF": str(app.resolve()), "NOS_SDK_SERVICE_ELF": str(app.resolve())}
     elif kernel_feature in ("test-session-principal", "test-session-assist", "test-session-assist-census"):
         # One probe ELF serves all four roles (S, O, A, H); DATA word 0 selects.
         from build_users import inspect_user
@@ -917,12 +965,12 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         args = ["cargo", "+1.101.0", "build", "--locked", "--release", "--config", f"target.{target}.rustflags={json.dumps(flags)}",
                 "--target-dir", str(TARGET), "-p", package, "--target", target]
         if feature:
-            args += ["--features", feature]
+            args += ["--features", feature + (",trial-installation" if trial else "")]
         if package == "os-kernel" and kernel_feature == "native-update-policy-probe":
             # Omit non-loadable symbols so the TEST probe fits the unchanged signed slot.
             args[2] = "rustc"
             args += ["--", "-C", "link-arg=--strip-all"]
-        run_logged(args, f"build-{label}-{package}", extra_env=extra_env if package == "os-kernel" else None)
+        run_logged(args, f"build-{label}-{package}", extra_env=extra_env if package == "os-kernel" else {"BARYON_TRIAL_EK_NAME": str(trial)} if trial else None)
     if source_hash() != source_at_start:
         raise ValueError("Source changed during the build; rebuild on an unchanged source")
     if kernel_feature == "native-ai-job":
@@ -932,12 +980,15 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         spec.loader.exec_module(job_build)
         if job_build.source_tree_sha256() != qsim_report["job"]["source_tree_sha256"]:
             raise ValueError("AI job source changed during the build; rebuild on an unchanged source")
+    if trial:
+        check_trial_drivers(kernel_feature)
     loader = TARGET / "x86_64-unknown-uefi/release/os-loader.efi"
     kernel = TARGET / "x86_64-unknown-none/release/os-kernel"
     check_injection(kernel_feature, kernel.read_bytes())
     if kernel_feature in (WINDOW_PRODUCT_FEATURE, WINDOW_RECOVERY_IMAGE_FEATURE):
         check_product_inputs(loader, kernel, users)
     manifest = {"schema_version": 1, "profile": label, "kernel_feature": kernel_feature,
+                "trial": trial is not None,
                 "loader_feature": loader_feature, "source_fingerprint_version": 3,
                 "source_sha256": source_at_start, "loader": {"sha256": sha256(loader), **inspect_pe(loader)},
                 "kernel": {"sha256": sha256(kernel), **inspect_elf(kernel)}}
@@ -979,6 +1030,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             manifest["sdk_app"] = qsim_report
         elif kernel_feature in ("native-task-grant", "test-task-grant-denied", "test-task-grant-fault"):
             manifest["task_grant"] = qsim_report
+        elif kernel_feature == "test-security-key":
+            manifest["security_key"] = qsim_report
         elif kernel_feature in ("test-session-principal", "test-session-assist", "test-session-assist-census"):
             manifest["session_principal"] = qsim_report
         elif kernel_feature in VOLUME_FEATURES:

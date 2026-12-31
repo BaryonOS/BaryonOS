@@ -6,6 +6,9 @@
 use crate::enroll::EK_NAME_LEN;
 use crate::trial::{FloorRecord, TrialRecord, RECORD_LEN};
 
+/// A trial (issue #2398) has records of its own, so neither loader takes those of the other.
+const TRIAL: bool = cfg!(feature = "trial-installation");
+
 /// `SHA-256(token)`; the token itself is never in a variable.
 pub type TokenHash = [u8; 32];
 
@@ -33,7 +36,8 @@ pub struct Registered {
 
 impl Pending {
     pub const LEN: usize = 56;
-    const MAGIC: [u8; 8] = *b"BOSPND01";
+    /// A trial has its own type, so each kind of loader reads the other one as `Variable::Bad`.
+    const MAGIC: [u8; 8] = if TRIAL { *b"BOSPNT01" } else { *b"BOSPND01" };
 
     pub fn encode(&self) -> [u8; Self::LEN] {
         let mut b = [0; Self::LEN];
@@ -59,11 +63,11 @@ impl Registered {
     pub const LEN: usize = 104;
     /// `BOSREG01` held the Name of a P-256 key. It is no record any more, so it is
     /// `Variable::Bad` and never an absent registration.
-    const MAGIC: [u8; 8] = *b"BOSREG02";
+    const MAGIC: [u8; 8] = if TRIAL { *b"BOSRGT01" } else { *b"BOSREG02" };
     /// The record of an RSA-2048 key, which a release from before that key refuses.
-    const MAGIC_RSA: [u8; 8] = *b"BOSREG03";
+    const MAGIC_RSA: [u8; 8] = if TRIAL { *b"BOSRGT02" } else { *b"BOSREG03" };
     /// The record of a P-384 key with SHA-256.
-    const MAGIC_SHA256: [u8; 8] = *b"BOSREG04";
+    const MAGIC_SHA256: [u8; 8] = if TRIAL { *b"BOSRGT03" } else { *b"BOSREG04" };
 
     /// The record for this kind of key, `None` for anything else.
     fn magic(name: &[u8; EK_NAME_LEN]) -> Option<[u8; 8]> {
@@ -497,6 +501,31 @@ mod tests {
     }
 
     #[test]
+    fn a_trial_and_an_ordinary_installation_refuse_each_others_records() {
+        let mut pending = Pending {
+            token: [1; 32],
+            minimum: 3,
+            unfinished: false,
+        }
+        .encode();
+        let mut registered = Registered {
+            token: [1; 32],
+            minimum: 3,
+            ek_name: REGISTERED.ek_name,
+        }
+        .encode();
+        assert!(Pending::decode(&pending).is_some() && Registered::decode(&registered).is_some());
+        let (p, r) = if TRIAL {
+            (b"BOSPND01", b"BOSREG02")
+        } else {
+            (b"BOSPNT01", b"BOSRGT01")
+        };
+        pending[..8].copy_from_slice(p);
+        registered[..8].copy_from_slice(r);
+        assert!(Pending::decode(&pending).is_none() && Registered::decode(&registered).is_none());
+    }
+
+    #[test]
     fn every_changed_byte_of_a_record_is_refused_or_another_record() {
         assert_eq!(Pending::decode(&PENDING.encode()), Some(PENDING));
         assert_eq!(Registered::decode(&REGISTERED.encode()), Some(REGISTERED));
@@ -519,6 +548,11 @@ mod tests {
 
     #[test]
     fn each_kind_of_key_has_its_own_record() {
+        let [sha384, rsa2048, sha256] = if TRIAL {
+            [b"BOSRGT01", b"BOSRGT02", b"BOSRGT03"]
+        } else {
+            [b"BOSREG02", b"BOSREG03", b"BOSREG04"]
+        };
         let mut rsa = REGISTERED;
         rsa.ek_name[1] = 0x0b;
         // Something behind the 32 bytes of SHA-256.
@@ -528,19 +562,19 @@ mod tests {
         assert_eq!(Registered::decode(&record), Some(rsa));
         assert_eq!(
             (&record[..8], &REGISTERED.encode()[..8]),
-            (&b"BOSREG03"[..], &b"BOSREG02"[..])
+            (&rsa2048[..], &sha384[..])
         );
         // The mark behind the 32 bytes says that it is a P-384 key.
         let mut curve = rsa;
         curve.ek_name[34] = 1;
-        assert_eq!(curve.encode()[..8], *b"BOSREG04");
+        assert_eq!(curve.encode()[..8], *sha256);
         assert_eq!(Registered::decode(&curve.encode()), Some(curve));
         curve.ek_name[34] = 2;
         assert_eq!(Registered::decode(&curve.encode()), None);
         for (mut record, magic) in [
-            (record, b"BOSREG02"),
-            (record, b"BOSREG04"),
-            (REGISTERED.encode(), b"BOSREG03"),
+            (record, sha384),
+            (record, sha256),
+            (REGISTERED.encode(), rsa2048),
         ] {
             record[..8].copy_from_slice(magic);
             assert_eq!(Registered::decode(&record), None);

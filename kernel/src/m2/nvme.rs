@@ -124,9 +124,13 @@ pub fn find(last_bus: u8, drive: Drive) -> Result<Found, Refused> {
 
 /// The only controller that an installation may use. A virtual machine that gives its target as
 /// a virtio disk has that at the slot of the kernel, and then no other disk counts.
-/// `medium`: the disk that this installation runs from.
+/// `medium`: the disk that this installation runs from. The error is the code for [`stop`], which
+/// the caller calls once the screen can show it.
 #[cfg(feature = "native-window-session-net")]
-pub fn target_place(last_bus: u8, medium: Option<&[u8]>) -> Option<iommu::Place> {
+pub fn target_place(
+    last_bus: u8,
+    medium: Option<&[u8]>,
+) -> Result<Option<iommu::Place>, &'static [u8]> {
     const VIRTIO_DISK: u32 = 0x1042_1af4;
     let slot = pci_core::PciAddress {
         segment: 0,
@@ -135,15 +139,41 @@ pub fn target_place(last_bus: u8, medium: Option<&[u8]>) -> Option<iommu::Place>
         function: 0,
     };
     let pci = &mut config();
-    if pci.read_u32(slot, 0).ok()? == VIRTIO_DISK {
-        return None;
+    match pci.read_u32(slot, 0) {
+        Ok(VIRTIO_DISK) | Err(_) => return Ok(None),
+        Ok(_) => {}
     }
     match only_nvme(pci, last_bus) {
-        Ok(path) if medium == Some(path.steps()) => None,
-        Ok(path) => place(path.steps()),
-        Err(NoTarget::Absent) => None,
-        Err(_) => serial::fail(b"NVME_ROUTE"),
+        Ok(path) if medium == Some(path.steps()) => Ok(None),
+        Ok(path) => Ok(place(path.steps())),
+        Err(NoTarget::Absent) => Ok(None),
+        Err(_) => Err(b"NVME_ROUTE"),
     }
+}
+
+/// Ends the start because the disk cannot be used, with the code and the reason on the screen.
+/// The codes are fixed: people write them down, and ADR-NVME-ANY-PLACE-20261231 lists them.
+#[cfg(feature = "native-window-session-net")]
+pub fn stop(code: &'static [u8]) -> ! {
+    let why: &[u8] = match code {
+        b"NVME_RECORD" => b"The start gave no usable description of the disk.",
+        b"NVME_ROUTE" => b"There is not exactly one NVMe disk that can be reached.",
+        b"NVME_MOVED" => b"The disk is not where it was at the start.",
+        b"NVME_ISOLATION" => b"This computer cannot keep the disk apart from other devices.",
+        b"NVME_OPEN" => b"The disk cannot be opened safely.",
+        b"NVME_START_TIME" => b"The disk did not answer in time.",
+        b"NVME_START_OTHER" => b"This is not the disk that the start found.",
+        b"NVME_START_KIND" => b"This kind of disk is not supported yet.",
+        _ => b"The disk could not be started.",
+    };
+    crate::stop_screen::show(&[
+        b"Baryon OS did not start.",
+        why,
+        b"Switch the computer off and on again.",
+        b"If this comes back, write down this code:",
+        code,
+    ]);
+    serial::fail(code)
 }
 
 /// HOLD: a disk is opened in a virtual machine only. Without the sign of one, nothing is mapped,
@@ -170,7 +200,8 @@ pub fn place(steps: &[u8]) -> Option<iommu::Place> {
 
 /// Takes a USB controller with reserved memory from the firmware, when it can share the IOMMU of
 /// the disk. Then stops the DMA of the disk and lets the ports above it check the numbers in requests, before
-/// USB or the disk gets its first entry. Without a clear answer they count as not checking.
+/// USB or the disk gets its first entry. Without a clear answer they count as not checking. The
+/// other ports of bus 0 are closed: see `pci_core::others`.
 pub fn check_ports(
     discovery: &Discovery,
     disk: &iommu::Place,
@@ -183,18 +214,17 @@ pub fn check_ports(
     }
     #[cfg(feature = "native-xhci-probe")]
     super::xhci::release(discovery, disk, memory, frames, paging);
-    if !disk.bridged {
-        return;
-    }
     let mut pci = config();
     let Ok(route) = Route::new(&mut pci, super::pci_root().last_bus, &disk.path, CLASS) else {
-        return;
+        return ports::refuse();
     };
     if route.set_bus_mastering(&mut pci, false).is_ok()
+        && disk.bridged
         && route.keeps_requester(&mut pci) == Ok(true)
     {
         ports::check(&route, &mut pci, discovery, memory, frames, paging);
     }
+    ports::close_others(&route, &mut pci);
 }
 
 /// The target of an installation, before it has a partition table. A reset closes it for the rest
@@ -298,7 +328,10 @@ fn memory_for(
         serial::write(b"IOMMU:DISK:ABSENT\n");
         return Ok((pages, None));
     }
-    if route.keeps_requester(pci) != Ok(true) || !ports::hold(Some(route), pci) {
+    if route.keeps_requester(pci) != Ok(true)
+        || !ports::hold(Some(route), pci)
+        || !ports::others_closed()
+    {
         return Err(Refused::Isolation);
     }
     let bridge = route.root_bridge();

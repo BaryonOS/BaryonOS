@@ -48,6 +48,9 @@ How the controller is contained is in [NATIVE-XHCI-DMA.md](NATIVE-XHCI-DMA.md).
    | `[3, dx, dy, 0]` | Signed steps to the right and down |
    | `[4, 0, 0, 0]` | Release everything |
 
+   Only in the TEST image for a security key, the last byte of a key record is 1 when the
+   device also has the form of a security key (ADR-SECURITY-KEY-CALL-20261231).
+
 4. The input service gets each record in one operation, `Change`, beside the PS/2
    samples. Its focus rules are the same for both.
 
