@@ -11,6 +11,8 @@ pub type TokenHash = [u8; 32];
 
 /// `PENDING`: a medium was started here and may have installed a system.
 /// Together with a [`Registered`] of the same token it means that the
+const TRIAL: bool = cfg!(feature = "trial-installation");
+
 /// registration is unfinished and that no system has run yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pending {
@@ -32,7 +34,8 @@ pub struct Registered {
 
 impl Pending {
     pub const LEN: usize = 56;
-    const MAGIC: [u8; 8] = *b"BOSPND01";
+    /// A trial has its own type, so each kind of loader reads the other one as `Variable::Bad`.
+    const MAGIC: [u8; 8] = if TRIAL { *b"BOSPNT01" } else { *b"BOSPND01" };
 
     pub fn encode(&self) -> [u8; Self::LEN] {
         let mut b = [0; Self::LEN];
@@ -58,7 +61,7 @@ impl Registered {
     pub const LEN: usize = 104;
     /// `BOSREG01` held the Name of a P-256 key. It is no record any more, so it is
     /// `Variable::Bad` and never an absent registration.
-    const MAGIC: [u8; 8] = *b"BOSREG02";
+    const MAGIC: [u8; 8] = if TRIAL { *b"BOSRGT01" } else { *b"BOSREG02" };
 
     pub fn encode(&self) -> [u8; Self::LEN] {
         let mut b = [0; Self::LEN];
@@ -429,6 +432,31 @@ mod tests {
             minimum: 4,
             unfinished,
         })
+    }
+
+    #[test]
+    fn a_trial_and_an_ordinary_installation_refuse_each_others_records() {
+        let mut pending = Pending {
+            token: [1; 32],
+            minimum: 3,
+            unfinished: false,
+        }
+        .encode();
+        let mut registered = Registered {
+            token: [1; 32],
+            minimum: 3,
+            ek_name: [9; EK_NAME_LEN],
+        }
+        .encode();
+        assert!(Pending::decode(&pending).is_some() && Registered::decode(&registered).is_some());
+        let (p, r) = if TRIAL {
+            (b"BOSPND01", b"BOSREG02")
+        } else {
+            (b"BOSPNT01", b"BOSRGT01")
+        };
+        pending[..8].copy_from_slice(p);
+        registered[..8].copy_from_slice(r);
+        assert!(Pending::decode(&pending).is_none() && Registered::decode(&registered).is_none());
     }
 
     #[test]

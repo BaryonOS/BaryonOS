@@ -7,6 +7,9 @@ publish = false
 [features]
 default = []
 test-signing-anchors = []
+# The trial installation on one computer (issue #2398): its own kind of registration, that
+# no other loader accepts, and the way to end it. Only with the public TEST anchors.
+trial-installation = ["test-signing-anchors"]
 experimental-policy-test = []
 test-policy-envelope-probe = ["experimental-policy-test", "test-signing-anchors"]
 

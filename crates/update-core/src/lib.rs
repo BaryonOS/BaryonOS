@@ -26,6 +26,8 @@ pub mod registration;
 #[cfg(feature = "test-signing-anchors")]
 pub mod test_policy;
 pub mod trial;
+#[cfg(feature = "trial-installation")]
+pub mod trial_end;
 pub mod trial_tpm;
 
 pub const SECTOR: usize = 512;
