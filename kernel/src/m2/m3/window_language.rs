@@ -41,7 +41,12 @@ fn tables() -> impl Iterator<Item = (&'static AtomicU64, u64, u64, usize)> {
         let skipped = index * TABLE_PAGES;
         let start = skipped as u64 * PAGE;
         let first = ptr::addr_of!(FILE) as u64 + start;
-        (table, ADDRESS + start, first, PAGES.saturating_sub(skipped).min(TABLE_PAGES))
+        (
+            table,
+            ADDRESS + start,
+            first,
+            PAGES.saturating_sub(skipped).min(TABLE_PAGES),
+        )
     })
 }
 /// For every new process, before it runs for the first time.
@@ -52,10 +57,7 @@ pub(in super::super) fn link(frames: &mut Frames<FRAME_COUNT>, slot: usize, p: &
     let paging = p.paging.as_mut().unwrap();
     for (table, address, first, count) in tables().filter(|(_, _, _, count)| *count > 0) {
         if table.load(Relaxed) == 0 {
-            table.store(
-                paging::build_shared_table(frames, first, count),
-                Relaxed,
-            );
+            table.store(paging::build_shared_table(frames, first, count), Relaxed);
         }
         paging.link_shared_table(address, table.load(Relaxed));
     }
