@@ -149,8 +149,8 @@ updates:
       - /sdk/input-client
       - /sdk/keyring-client
       - /sdk/net-client
+      # Not /services/image-codec/diagnostics: that host helper keeps an old decoder on purpose.
       - /services/image-codec
-      - /services/image-codec/diagnostics
       - /services/input-core
       - /services/nas/native-client
       - /services/nas/native-core

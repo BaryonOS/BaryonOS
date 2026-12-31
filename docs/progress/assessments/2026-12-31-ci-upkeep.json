@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "7145e7888a7495dc240fd9c50b7682d0a3024ccc",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-upkeep",
+  "task": "Make the Python coverage report smaller and leave a pinned diagnostic out of the automatic updates.",
+  "previous_score": 49,
+  "summary": "Score unchanged. This changes how checks store a report and which folders get automatic updates, not product evidence."
+}
