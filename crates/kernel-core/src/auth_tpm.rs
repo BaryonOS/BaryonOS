@@ -322,9 +322,15 @@ impl AuthTpm {
     /// Nothing of the operation is left in the TPM, or the TPM is lost.
     pub fn finish(&mut self, outcome: Outcome) {
         // Only a refusal says that the password was wrong. A discarded or late exchange
-        // ends as `Unavailable`, also after the TPM accepted it.
+        // ends as `Unavailable`, also after the TPM accepted it. What was still queued never
+        // reached the TPM, and what was done has already counted.
         let refused = matches!(outcome, Outcome::Refused(_) | Outcome::Absent);
-        if !refused && self.operation.is_some_and(|o| signs_in(o.number)) {
+        let sent = |o: Operation| matches!(o.stage, Stage::Running | Stage::Asking);
+        if !refused
+            && self
+                .operation
+                .is_some_and(|o| signs_in(o.number) && sent(o))
+        {
             self.signed_in = true;
         }
         self.operation = self.operation.filter(|o| o.holder.is_some());
@@ -719,6 +725,20 @@ mod tests {
             m.tpm.finish(outcome);
             m.tpm.operation = None;
             assert_eq!(sealed(&mut m), 0, "{number} {outcome:?}");
+        }
+        // Nor does one that never reached the TPM, or a refusal that nobody collected.
+        for stage in [Stage::Queued, Stage::Done(Outcome::Refused(0x98e))] {
+            let mut m = Machine::new(true);
+            m.tpm.operation = Some(Operation {
+                number: UNSEAL,
+                holder: m.signal.held_by(AUTH),
+                deadline: 9,
+                stop: false,
+                stage,
+            });
+            m.tpm.supervise(m.signal.held_by(AUTH), 9);
+            m.tpm.operation = None;
+            assert_eq!(sealed(&mut m), 0, "{stage:?}");
         }
         // Also a sign-in that nobody waits for any more, or that was too late: then the
         // exchange does not tell whether the TPM accepted it.
