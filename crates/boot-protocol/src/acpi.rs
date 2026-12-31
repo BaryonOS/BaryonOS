@@ -245,6 +245,32 @@ impl Madt {
     }
 }
 
+/// What the firmware says about the TPM. Nothing here asks the TPM itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TpmTable {
+    Absent,
+    /// Damaged, too long, or named twice.
+    Unclear,
+    Found {
+        /// How to give it a command: 6 is the FIFO interface, 7 the command/response buffer.
+        start_method: u32,
+        /// Address of the control area. Not checked against anything.
+        control_area: u64,
+    },
+}
+
+impl TpmTable {
+    /// The control area is at 40 and the start method at 48. The tables that QEMU 8.2 makes for
+    /// its `tpm-crb` and `tpm-tis` read right this way: 7 at `0xFED40040`, and 6.
+    fn parse(table: &[u8]) -> Result<Self, Error> {
+        validate_table(table, b"TPM2")?;
+        Ok(Self::Found {
+            start_method: read_u32(table, 48)?,
+            control_area: read_u64(table, 40)?,
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Discovery {
     pub availability: Availability,
@@ -266,6 +292,7 @@ pub struct Discovery {
     pub fadt: u64,
     /// As `fadt`, for the watchdog action table (`WDAT`).
     pub wdat: u64,
+    pub tpm: TpmTable,
 }
 
 impl Discovery {
@@ -284,6 +311,7 @@ impl Discovery {
             madt: Madt::unavailable(MadtStatus::Missing),
             fadt: 0,
             wdat: 0,
+            tpm: TpmTable::Absent,
         }
     }
 
@@ -406,6 +434,7 @@ impl Discovery {
         self.madt.pcat_compat = false;
         self.fadt = 0;
         self.wdat = 0;
+        self.tpm = TpmTable::Absent;
     }
 }
 
@@ -570,6 +599,17 @@ fn discover_tables(
             // A second one is ambiguous: no watchdog, other inventory stays.
             result.wdat = if saw_wdat { 0 } else { address };
             saw_wdat = true;
+        } else if signature == b"TPM2" {
+            // Damaged, too long or named twice: nothing is known of it, other inventory stays.
+            let first = result.tpm == TpmTable::Absent;
+            result.tpm = table_length(&header)
+                .ok()
+                .filter(|length| first && *length <= MAX_TABLE_SIZE)
+                .and_then(|length| {
+                    reader.read(address, &mut table[..length]).ok()?;
+                    TpmTable::parse(&table[..length]).ok()
+                })
+                .unwrap_or(TpmTable::Unclear);
         } else if signature == b"APIC" {
             // A second MADT is ambiguous: fail SMP closed, keep other inventory.
             // Parsed in place: no Madt temporaries on the 16-KiB kernel stack.
@@ -1217,6 +1257,77 @@ mod tests {
             (region(0xfe00_0000, 13, 13), false),
         ] {
             assert_eq!(named(&next, &[far, pci]), good, "{pci:?}");
+        }
+    }
+
+    #[test]
+    fn the_tpm_table_gives_its_form_and_place_or_is_unclear() {
+        let (handoff, mut fixture) = valid_fixture(false);
+        let known = discover(&handoff, &mut fixture);
+        assert_eq!(known.tpm, TpmTable::Absent);
+        let root = |tables: &[u64]| {
+            let body: Vec<u8> = tables
+                .iter()
+                .flat_map(|at: &u64| at.to_le_bytes())
+                .collect();
+            table(b"XSDT", &body)
+        };
+        // Class and reserved, control area, start method, then parameters that nobody reads.
+        let mut body = [0; 28];
+        body[4..12].copy_from_slice(&0x1_fd21_0040_u64.to_le_bytes());
+        body[12..16].copy_from_slice(&7_u32.to_le_bytes());
+        let good = table(b"TPM2", &body);
+        fixture.tables[0].1 = root(&[0x2000, 0x4000]);
+        fixture.tables.push((0x4000, good.clone()));
+        let found = TpmTable::Found {
+            start_method: 7,
+            control_area: 0x1_fd21_0040,
+        };
+        assert_eq!(discover(&handoff, &mut fixture).tpm, found);
+        let last = fixture.tables.len() - 1;
+        fixture.tables[last].1 = table(b"TPM2", &body[..16]);
+        assert_eq!(discover(&handoff, &mut fixture).tpm, found);
+
+        // The kernel reuses one result: what an earlier search found does not count as a repeat.
+        let mut result = Discovery::empty(Availability::MissingHandoff);
+        for _ in 0..2 {
+            discover_into(&handoff, &mut fixture, &mut Scratch::new(), &mut result);
+            assert_eq!(result.tpm, found);
+        }
+
+        let mut checksum = good.clone();
+        checksum[45] ^= 1;
+        // Readable up to its header, and no further.
+        let mut cut = good.clone();
+        cut.truncate(ACPI_HEADER_SIZE);
+        for bad in [
+            checksum,
+            cut,
+            table(b"TPM2", &body[..15]),
+            table(b"TPM2", &[0; MAX_TABLE_SIZE]),
+        ] {
+            fixture.tables[last].1 = bad;
+            // All other inventory stays, also that of a table that comes after it.
+            for order in [[0x2000, 0x4000], [0x4000, 0x2000]] {
+                fixture.tables[0].1 = root(&order);
+                let result = discover(&handoff, &mut fixture);
+                assert_eq!(result.tpm, TpmTable::Unclear);
+                assert_eq!(
+                    Discovery {
+                        tpm: known.tpm,
+                        ..result
+                    },
+                    known
+                );
+            }
+        }
+        fixture.tables[last].1 = good;
+        for repeated in [
+            &[0x2000, 0x4000, 0x4000][..],
+            &[0x2000, 0x4000, 0x4000, 0x4000],
+        ] {
+            fixture.tables[0].1 = root(repeated);
+            assert_eq!(discover(&handoff, &mut fixture).tpm, TpmTable::Unclear);
         }
     }
 
