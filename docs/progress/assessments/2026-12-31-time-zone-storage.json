@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "3926048544d37bf3a983f86ba5168b7ced7ffcbf",
+  "branch": "claude/project-thread-vtzjmy",
+  "task": "Let the settings hold any place of the time zone table",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Settings schema 10 can hold each of the 419 places. A record keeps the oldest schema that can hold it, so the five zones on the screen are written as before. Settings cannot choose another place yet. No physical hardware. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

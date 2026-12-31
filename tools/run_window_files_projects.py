@@ -701,7 +701,10 @@ def time_zone(start, image: bytes) -> None:
     def zone(files) -> int | None:
         """The zone in the last record that the service stored and the desktop shows."""
         records = ZONE.findall(files.serial())
-        return (int(records[-1]) >> 9 & 31) if records else None
+        if not records:
+            return None
+        value = int(records[-1])
+        return value >> 9 & 63 | (value >> 33 & 7) << 6
 
     def confirmed_hour(files, step, number, matches):
         # The clock can still be repainting after the settings record changes.

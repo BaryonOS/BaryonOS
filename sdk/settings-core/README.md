@@ -71,7 +71,7 @@ Each slot has the following fixed little-endian encoding:
 | Bytes | Meaning |
 |---|---|
 | 0–7 | Magic `BOSSET01` |
-| 8–11 | Schema version 1–9 (`u32`) |
+| 8–11 | Schema version 1–10 (`u32`) |
 | 12 | Previous-value-present flag, bit 0 only |
 | 13–15 | Zero reserved bytes |
 | 16–23 | Nonzero generation (`u64`) |
@@ -92,13 +92,15 @@ keys in bit 7 of byte 7. Schema 8 adds the time zone in byte 1, with 0 for
 the default and 1–5 for an explicit `Zone`. Schema 9 keeps this code in
 bits 1–6. Bits 7 and 0 together select the motion profile. With the zone
 masked out, 0x00 means Normal, 0x01 means Reduced and 0x81 means None.
-A high bit without the reduced-motion bit is invalid. All bits undefined
+A high bit without the reduced-motion bit is invalid. Schema 10 adds the places of the
+table in `zones` after the first five: byte 1 keeps the low six bits of the number, and
+bits 1–3 of byte 4 hold the rest. All bits undefined
 by the selected schema must be zero.
 Absent fields decode to their defaults.
 Invalid values and zero generations are rejected even with a matching checksum.
 
 Each write uses the oldest schema that holds both the current and previous
-values. The writer selects 9 for `Motion::None`, else 8 for a chosen time zone,
+values. The writer selects 10 for a place after the first five, else 9 for `Motion::None`, else 8 for a chosen time zone,
 else 7 for sticky keys, else 6 for a chosen language, else 5 for a changed
 timer, else 4 for right as primary, else 3. Restoring
 a default does not guarantee a safe downgrade. Older readers reject recovery
