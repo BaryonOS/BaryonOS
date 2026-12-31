@@ -524,7 +524,8 @@ Duties of the principal:
   "not counted yet" and never "will not be counted".
 
 A changed or invented answer can stop an operation; it cannot make a principal
-that follows these duties accept a wrong value.
+that follows these duties accept a wrong value. The one exception is `Interval`: it has
+no question and no session, and its answer is only a text for the screen.
 
 Duties of the kernel, for the system call that will use this:
 

@@ -1176,14 +1176,8 @@ impl Exchange {
             (Do::Sign(at), Response::Signature(mac)) => {
                 self.reply[DIGEST * at..][..DIGEST].copy_from_slice(&mac);
             }
-            // Without that property a TPM answers with the next one.
-            (
-                Do::Interval,
-                Response::Properties {
-                    count: 1, values, ..
-                },
-            ) if values[0].property == LOCKOUT_INTERVAL => {
-                self.reply[..4].copy_from_slice(&values[0].value.to_le_bytes());
+            (Do::Interval, response) => {
+                self.reply[..4].copy_from_slice(&interval(&response)?.to_le_bytes());
             }
             (Do::FlushEk, Response::Empty) => self.objects[EK] = None,
             (Do::Verify, Response::Verified(ticket)) => self.ticket = Some(ticket),
@@ -1293,6 +1287,9 @@ impl Exchange {
                     self.running.counter = value;
                     self.ran(step);
                 }
+                (Do::Interval, response) => {
+                    interval(&response)?;
+                }
                 _ => {}
             }
         }
@@ -1319,6 +1316,16 @@ impl Exchange {
             self.session = None;
         }
         Ok(())
+    }
+}
+
+/// Without that property a TPM answers with the next one.
+fn interval(response: &Response) -> Result<u32, Error> {
+    match response {
+        Response::Properties {
+            count: 1, values, ..
+        } if values[0].property == LOCKOUT_INTERVAL => Ok(values[0].value),
+        _ => Err(Error::Protocol),
     }
 }
 

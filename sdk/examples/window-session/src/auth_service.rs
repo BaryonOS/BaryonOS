@@ -360,13 +360,16 @@ impl<T: Tpm, R, S: Screen, I: Session, M: Machine> Tpm for Watched<'_, T, R, S, 
         }
         let result = self.tpm.run(op, request, reply);
         self.desk.unsealed |= op == Op::Unseal && result.is_ok();
-        if matches!(result, Err(Fault::Refused(rc)) if refusal(rc) == Refusal::Lockout) {
+        self.desk.go_on();
+        let locked_out =
+            matches!(result, Err(Fault::Refused(rc)) if refusal(rc) == Refusal::Lockout);
+        if locked_out && !self.desk.service.withdrawn() {
             let mut seconds = [0; Op::Interval.reply_len()];
             let told = self.tpm.run(Op::Interval, &[], &mut seconds);
             let seconds = told.ok().map(|()| u32::from_le_bytes(seconds));
             self.desk.service.locked_out(seconds);
+            self.desk.go_on();
         }
-        self.desk.go_on();
         result
     }
 }

@@ -266,8 +266,8 @@ one byte after the snapshot, `Cause` in `services/auth/src/wire.rs`:
 | 9 | a newer version wrote the records or the volume | `RecordsNewer` | `Newer` |
 | 10 | an account was opened since the start, so the kernel gives no enrolment right before the next one | not sent; `ServiceFailure` | `RestartFirst` |
 
-Byte 5 has two more bytes, a u16 LE: the minutes until the TPM takes one attempt again, rounded
-up, or 0 when it did not say. The service reads them right after the refusal, with the operation
+Byte 5 has two more bytes, a u16 LE: the minutes after which the TPM takes one attempt again, at most, rounded
+up (the TPM does not tell how many have passed), or 0 when it did not say. The service reads them right after the refusal, with the operation
 `Interval` of `0x94`, which needs no enrolment right and does not exist in a recovery environment.
 Nobody signs that answer of the TPM, so the number is only a text: the waits of the service and the
 kernel do not use it.

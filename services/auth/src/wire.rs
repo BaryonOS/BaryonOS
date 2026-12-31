@@ -99,8 +99,8 @@ pub enum Cause {
     TpmSilent = 3,
     /// Nobody approved the way in which the computer started.
     NotApproved = 4,
-    /// The TPM takes no secret for now. Two more bytes: the minutes until it takes one
-    /// attempt again, or zero when it did not say. Only for a text.
+    /// The TPM takes no secret for now. Two more bytes: the minutes after which it
+    /// takes one attempt again, at most, or zero when it did not say. Only for a text.
     TpmLockout = 5,
     /// The records are damaged, or do not belong to this TPM.
     Records = 6,
