@@ -666,12 +666,14 @@ class PagesSiteTests(unittest.TestCase):
 
     def test_the_roadmap_score_comes_from_the_register(self):
         # A number before "of 100" in any of the five languages; only {score} may stand there.
-        typed = re.compile(r"\b\d+\s+(?:\w+\s+){1,3}100\b")
-        for example in ("49 of 100", "49 von 100", "49 de 100", "49 points sur 100", "49 van de 100"):
+        typed = re.compile(r"\b\d+(?:\s*/\s*|(?:\s|&nbsp;)+(?:\w+(?:\s|&nbsp;)+){1,3})100\b")
+        for example in ("49 of 100", "49 von 100", "49 de 100", "49 points sur 100", "49 van de 100", "49/100", "49&nbsp;of 100"):
             self.assertRegex(example, typed)
         for path in sorted(BUILDER.parent.rglob("*.html")) + sorted(BUILDER.parent.rglob("*.json")):
             with self.subTest(source=path):
                 self.assertNotRegex(path.read_text(encoding="utf-8"), typed)
+        for path, page in self.pages.items():
+            self.assertNotIn("{score}", page, path)
         tracks = json.loads((ROOT / "docs" / "progress.json").read_text(encoding="utf-8"))["tracks"]
         score = sum(gate["points"] for track in tracks for gate in track["gates"] if gate["status"] == "accepted")
         for prefix, text in {
