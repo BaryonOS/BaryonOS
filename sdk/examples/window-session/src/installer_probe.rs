@@ -31,6 +31,8 @@ const MARK: &[u8; 16] = b"INSTALLER-PROBE1";
 const SECTOR: u64 = 2048;
 /// The sectors of the image of the system, and from bit 32 on those of the recovery.
 const IMAGES: u64 = 472;
+/// Most bytes of one question whether a range is zero; 0: the target takes none.
+const ZERO_LIMIT: u64 = 480;
 /// In 100 Hz ticks, longer than init waits.
 const LIMIT: u64 = 1500;
 
@@ -76,6 +78,37 @@ fn read(disk: BlockDevice, sector: u64, out: &mut [u8], step: u64) {
     if native::block_wait(disk, ticket, out, 1_000_000).is_err() {
         native::exit(step + 1);
     }
+}
+/// Whether a range is zero: only an NVMe target says so, and only of whole pages of itself.
+fn zero(medium: BlockDevice, target: BlockDevice, capacity: u64) {
+    const PAGE: u64 = 4096;
+    let limit = support::word(ZERO_LIMIT);
+    let denied = |disk, sector, length, step| loop {
+        match native::block_zero(disk, sector, length) {
+            Err(e) if e.is_again() => sleep(1),
+            result => return refused(result, step),
+        }
+    };
+    denied(medium, 0, PAGE, 57);
+    for (sector, length) in [
+        (0, 0),
+        (0, 512),
+        (0, limit + PAGE),
+        (capacity, PAGE),
+        (capacity - 1, PAGE),
+        (u64::MAX, PAGE),
+    ] {
+        denied(target, sector, length, 58);
+    }
+    if limit == 0 {
+        return denied(target, 0, PAGE, 59);
+    }
+    let mut answer = [0];
+    let ticket = retry(60, || native::block_zero(target, 0, limit));
+    check(
+        native::block_wait(target, ticket, &mut answer, 1_000_000).is_ok() && answer == [1],
+        61,
+    );
 }
 fn word(bytes: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap())
@@ -140,6 +173,7 @@ pub extern "C" fn _start() -> ! {
     let drive = describe(target, 25);
     refused(native::block_write(target, SECTOR, &sectors[..512]), 27);
     refused(native::block_flush(target), 28);
+    zero(medium, target, word(&drive, 0));
     let mut waited = 0;
     while support::word(WRITE) == 0 {
         if waited >= LIMIT {

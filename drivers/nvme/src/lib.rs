@@ -17,12 +17,14 @@ mod guarded;
 mod mapped;
 mod wire;
 
-pub use access::{Access, Page, DMA_PAGES, PAGE_BYTES};
+pub use access::{Access, Page, Range, DMA_PAGES, PAGE_BYTES, RANGE_PAGES};
 pub use guarded::{Guarded, Host};
 #[cfg(target_arch = "x86_64")]
 pub use mapped::Mapped;
 pub use virtio_core::{Completion, Error, Operation, IDENTITY_BYTES, MAX_SECTORS};
 
+#[cfg(not(feature = "look-only"))]
+use virtio_core::ZERO_UNIT;
 use wire::{controller, namespace, Capabilities, Command};
 
 /// Entries of a queue. One request is outstanding, so the smaller queue of a
@@ -250,7 +252,7 @@ pub struct Device<A: Access> {
     disk: Disk,
     identity: Identity,
     fault: Option<Error>,
-    #[cfg(feature = "look-only")]
+    /// Largest transfer, as a power of two of 4 KiB. 0: no limit.
     largest_transfer: u8,
 }
 
@@ -322,7 +324,6 @@ impl<A: Access> Device<A> {
                 serial: [0; 20],
             },
             fault: None,
-            #[cfg(feature = "look-only")]
             largest_transfer: 0,
         })
     }
@@ -355,6 +356,10 @@ impl<A: Access> Device<A> {
             largest_transfer: self.largest_transfer,
         })
     }
+    /// Overwrites what the last [`Operation::Zero`] left in memory.
+    pub(crate) fn forget_range(&mut self) {
+        self.access.fill_range();
+    }
     /// Number of the one namespace, once the disk has started; 0 before.
     pub fn namespace(&self) -> u32 {
         self.namespace
@@ -372,6 +377,20 @@ impl<A: Access> Device<A> {
 
 #[cfg(not(feature = "look-only"))]
 impl<A: Access> Device<A> {
+    /// Most sectors of one [`Operation::Zero`] on this disk. 0: it takes none.
+    pub fn zero_limit(&self) -> u64 {
+        if !self.started || self.access.range().is_none() {
+            return 0;
+        }
+        let pages = match self.largest_transfer {
+            0 => RANGE_PAGES as u64,
+            power => 1_u64
+                .checked_shl(power.into())
+                .map_or(RANGE_PAGES as u64, |pages| pages.min(RANGE_PAGES as u64)),
+        };
+        pages * ZERO_UNIT
+    }
+
     /// A request is with the controller.
     pub fn pending(&self) -> bool {
         matches!(self.request, Request::Published(_))
@@ -402,6 +421,9 @@ impl<A: Access> Device<A> {
         self.access.clear(Page::Data);
         if two_pages(operation) {
             self.access.clear(Page::ReadTail);
+        }
+        if matches!(operation, Operation::Zero { .. }) {
+            self.access.fill_range();
         }
         if let Some(bytes) = input {
             let page = if self.whole(operation) {
@@ -445,6 +467,22 @@ impl<A: Access> Device<A> {
                 self.next_part(operation);
                 return Ok(());
             }
+            Operation::Zero { sector, count } => {
+                let range = self.access.range().ok_or(Error::Invalid)?;
+                let command = Command::transfer(
+                    false,
+                    self.namespace,
+                    sector / blocks,
+                    (count / blocks) as u32,
+                    range.data,
+                );
+                // Base 4.3.1: one page, a second page, or a list of the pages after the first.
+                match count / ZERO_UNIT {
+                    1 => command,
+                    2 => command.with_second(range.data + PAGE_BYTES as u64),
+                    _ => command.with_second(range.list),
+                }
+            }
             Operation::Read { .. } | Operation::Write { .. } => Command::transfer(
                 operation.is_mutating(),
                 self.namespace,
@@ -477,7 +515,8 @@ impl<A: Access> Device<A> {
         self.publish_prepared(now_ms)
     }
 
-    /// The result of the request, once. The whole sectors of a successful read, or the
+    /// The result of the request, once. For [`Operation::Zero`] one byte: 1 when all its sectors
+    /// hold only zero, else 0. The whole sectors of a successful read, or the
     /// [`IDENTITY_BYTES`] of the serial number, are copied to the start of `data`.
     /// For the serial number the disk is asked again; if it, the model or the properties
     /// in [`Self::disk`] differ from the start, the disk closes.
@@ -501,6 +540,7 @@ impl<A: Access> Device<A> {
         let length = match operation {
             _ if two_pages(operation) => 2 * PAGE_BYTES,
             Operation::Read { .. } | Operation::Identity => operation.transfer() as usize,
+            Operation::Zero { .. } => 1,
             _ => 0,
         };
         let data = data.get_mut(..length).ok_or(Error::Invalid)?;
@@ -521,6 +561,10 @@ impl<A: Access> Device<A> {
                 let used = end.map_or(0, |last| last + 1);
                 data.fill(0);
                 data[..used].copy_from_slice(&reported[..used]);
+            }
+            Ok(Some(Completion::Success)) if matches!(operation, Operation::Zero { .. }) => {
+                let pages = operation.sectors() / ZERO_UNIT;
+                data[0] = self.access.range_is_zero(pages as usize).into();
             }
             Ok(Some(Completion::Success)) if two_pages(operation) => {
                 let (first, second) = data.split_at_mut(PAGE_BYTES);
@@ -899,15 +943,13 @@ impl<A: Access> Device<A> {
         {
             return Err(Error::Unsupported);
         }
-        // MDTS needs no check: its smallest limit is 8 KiB and a request has 4 KiB.
+        // MDTS limits only `Operation::Zero`: its smallest limit is 8 KiB, and no other request
+        // is larger.
         self.last_namespace = u32::from_le_bytes(self.field(controller::LAST_NAMESPACE));
         let typical = u32::from_le_bytes(self.field(controller::SHUTDOWN_LATENCY));
         self.shutdown_ms =
             (u64::from(typical) / 1000 * 2).clamp(*SHUTDOWN_MS.start(), *SHUTDOWN_MS.end());
-        #[cfg(feature = "look-only")]
-        {
-            [self.largest_transfer] = self.field(controller::LARGEST_TRANSFER);
-        }
+        [self.largest_transfer] = self.field(controller::LARGEST_TRANSFER);
         let [cache] = self.field(controller::WRITE_CACHE);
         if cache & 1 == 0 {
             self.disk.write_cache = WriteCache::Absent;
@@ -969,6 +1011,15 @@ impl<A: Access> Device<A> {
     fn check(&self, operation: Operation) -> Result<(), Error> {
         if matches!(operation, Operation::Flush | Operation::Identity) {
             return Ok(());
+        }
+        if let Operation::Zero { sector, count } = operation {
+            let fits = (1..=self.zero_limit()).contains(&count)
+                && count.is_multiple_of(ZERO_UNIT)
+                && self.whole(operation)
+                && sector
+                    .checked_add(count)
+                    .is_some_and(|end| end <= self.disk.capacity);
+            return if fits { Ok(()) } else { Err(Error::Range) };
         }
         if operation.is_mutating() && self.disk.write_protected {
             return Err(Error::Unsupported);
@@ -1225,6 +1276,7 @@ fn refusal(status: u32) -> Option<Completion> {
 
 #[cfg(all(test, target_arch = "x86_64", not(feature = "look-only")))]
 mod read_pages {
+    extern crate std;
     use super::*;
     use virtio_core::PHYSICAL_LIMIT;
 
@@ -1349,5 +1401,70 @@ mod read_pages {
                 assert_eq!((out[0], out[8193]), (9, 9));
             }
         }
+    }
+
+    #[repr(align(4096))]
+    struct Long([[u8; PAGE_BYTES]; RANGE_PAGES + 1]);
+
+    #[test]
+    fn a_range_has_a_list_of_its_pages_and_no_other_place() {
+        let page = PAGE_BYTES as u64;
+        let mut ram = Memory([[0; PAGE_BYTES]; 9]);
+        let mut long = std::boxed::Box::new(Long([[0; PAGE_BYTES]; RANGE_PAGES + 1]));
+        let list = (&raw mut long.0).cast::<u8>();
+        let data = list.wrapping_add(PAGE_BYTES);
+        let inside = (&raw mut ram.0).cast::<u8>();
+        for (list, data) in [
+            ((list, 0x9000), (data, 0x10_0000)), // Data
+            ((list, 0x8_0000), (data, 0x9000 - page)),
+            ((list, 0x10_0000 + page), (data, 0x10_0000)),
+            ((list, 0x10_0000 + 31 * page), (data, 0x10_0000)),
+            ((list, 0x8_0001), (data, 0x10_0000)),
+            ((list, 0), (data, 0x10_0000)),
+            ((list, 0x8_0000), (data, PHYSICAL_LIMIT - 31 * page)),
+            ((list, 0x8_0000), (data, u64::MAX - page + 1)),
+            ((data, 0x8_0000), (data, 0x10_0000)),
+            (
+                (data.wrapping_add(31 * PAGE_BYTES), 0x8_0000),
+                (data, 0x10_0000),
+            ),
+            ((list, 0x8_0000), (inside, 0x10_0000)),
+            ((core::ptr::null_mut(), 0x8_0000), (data, 0x10_0000)),
+        ] {
+            let (mapped, _) = ram.mapped(0x9000);
+            // SAFETY: a refusal comes before the first access.
+            let result = unsafe { mapped.with_range(list, data) };
+            assert!(matches!(result, Err(Error::Range)));
+        }
+        let (mapped, _) = ram.mapped(0x9000);
+        // SAFETY: 33 aligned pages that only this value uses until the end of the test.
+        let mut access = unsafe { mapped.with_range((list, 0x8_0000), (data, 0x10_0000)) }
+            .ok()
+            .unwrap();
+        let range = access.range().unwrap();
+        assert_eq!((range.data, range.list), (0x10_0000, 0x8_0000));
+        let entry = |i: usize| {
+            // SAFETY: inside the list page.
+            unsafe { list.cast::<u64>().wrapping_add(i).read_volatile() }
+        };
+        for i in 0..PAGE_BYTES / 8 {
+            let page = if i < 31 {
+                0x10_0000 + (i as u64 + 1) * page
+            } else {
+                0
+            };
+            assert_eq!(entry(i), page);
+        }
+        assert!(access.range_is_zero(RANGE_PAGES));
+        // SAFETY: inside the data pages.
+        unsafe { data.wrapping_add(2 * PAGE_BYTES - 1).write_volatile(1) };
+        assert!(access.range_is_zero(1) && !access.range_is_zero(2));
+        assert!(!access.range_is_zero(0) && !access.range_is_zero(RANGE_PAGES + 1));
+        access.fill_range();
+        // SAFETY: as above.
+        assert!((0..RANGE_PAGES * PAGE_BYTES)
+            .all(|i| unsafe { data.wrapping_add(i).read_volatile() } == 0xff));
+        assert_eq!(entry(0), 0x10_0000 + page);
+        assert_eq!(entry(31), 0);
     }
 }

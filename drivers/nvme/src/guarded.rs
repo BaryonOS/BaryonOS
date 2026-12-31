@@ -163,6 +163,10 @@ impl<H: Host> Guarded<H> {
             device.begin_reset(now_ms);
         }
         self.revoked = self.host.close();
+        // Only now: before this the controller could write them again.
+        if let Some(device) = self.device.as_mut().filter(|_| self.revoked) {
+            device.forget_range();
+        }
     }
 
     /// The disk is closed, and the controller and every bridge above it read back as closed. A

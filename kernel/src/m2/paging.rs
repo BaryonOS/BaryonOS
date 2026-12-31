@@ -339,13 +339,23 @@ pub(super) const SND_PAGES: u64 = 64;
 /// Registers of this processor's own interrupt controller, one page.
 #[cfg(feature = "if0-device-window")]
 pub(super) const LOCAL_MMIO: u64 = NVME_MEMORY.end;
+/// Memory of the disk for a long range, in an installer start: the page of the list and then the
+/// data pages. Ordinary cached RAM, like [`NVME_MEMORY`].
+#[cfg(feature = "if0-device-window")]
+pub(super) const NVME_RANGE: core::ops::Range<u64> =
+    LOCAL_MMIO + PAGE..LOCAL_MMIO + PAGE + 33 * PAGE;
+#[cfg(feature = "if0-device-window")]
+fn disk_memory(va: u64) -> bool {
+    NVME_MEMORY.contains(&va) || NVME_RANGE.contains(&va)
+}
 // The session keeps VT-d, xHCI and virtio-snd mapped at once; a disk comes with them.
 #[cfg(feature = "if0-device-window")]
 const _: () = assert!(
     IOMMU_MMIO + IOMMU_BYTES <= SND_MMIO
         && SND_MMIO + SND_PAGES * PAGE <= NVME_MMIO
         && NVME_MEMORY.end <= LOCAL_MMIO
-        && LOCAL_MMIO + PAGE <= XHCI_MMIO
+        && LOCAL_MMIO + PAGE <= NVME_RANGE.start
+        && NVME_RANGE.end <= XHCI_MMIO
         && XHCI_MMIO + XHCI_BYTES <= DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE
         && (DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE - 1) >> 21 == DEVICE_WINDOW >> 21
 );
@@ -376,7 +386,7 @@ impl Paging {
         pa: u64,
     ) -> Result<(), kernel_core::Error> {
         if !(DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE).contains(&va)
-            || NVME_MEMORY.contains(&va)
+            || disk_memory(va)
             || !va.is_multiple_of(PAGE)
             || pa < 0x80000000
             || !pa.is_multiple_of(PAGE)
@@ -1400,7 +1410,7 @@ impl Paging {
                 }
                 #[cfg(feature = "if0-device-window")]
                 if (DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_PAGES as u64 * PAGE).contains(&va)
-                    && !NVME_MEMORY.contains(&va)
+                    && !disk_memory(va)
                 {
                     let index = ((va - DEVICE_WINDOW) / PAGE) as usize;
                     assert_eq!(

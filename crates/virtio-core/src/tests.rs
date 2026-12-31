@@ -421,6 +421,7 @@ fn m6_exact_operation_chains_headers_and_all_descriptor_mutations() {
         assert_eq!(&header[8..], &op.sector().to_le_bytes());
         assert_eq!(plan.entries[0].flags, NEXT);
         match op {
+            Operation::Zero { .. } => unreachable!("virtio has no such request"),
             Operation::Read { .. } | Operation::Identity => {
                 assert_eq!(plan.entries[1].flags, NEXT | WRITE)
             }
@@ -1284,4 +1285,36 @@ fn read_pair_completion_never_accepts_short_or_corrupt_success() {
         validate_read_pair_used(0, 0, 1, 0, 8193, 2),
         Ok(Completion::Unsupported)
     );
+}
+
+#[test]
+fn only_the_nvme_path_takes_a_zero_range() {
+    let binding = Binding {
+        pid: 1,
+        object_key: 1 << 32,
+    };
+    let zero = |sector, count| Operation::Zero { sector, count };
+    let mut p = online();
+    assert_eq!(
+        p.prepare(binding, zero(0, 8), 4096, 10, 10),
+        Err(Error::Range)
+    );
+    for bad in [
+        zero(0, 0),
+        zero(0, 7),
+        zero(0, 12),
+        zero(0, 264),
+        zero(4096 - 8, 16),
+        zero(u64::MAX - 7, 8),
+    ] {
+        assert_eq!(
+            p.prepare_nvme_read(binding, bad, 4096, 10, 10),
+            Err(Error::Range)
+        );
+    }
+    let op = zero(4096 - 256, 256);
+    assert!(!op.is_mutating());
+    assert_eq!(descriptor_plan_for(op, pool(), 65536), Err(Error::Range));
+    let r = p.prepare_nvme_read(binding, op, 4096, 10, 10).unwrap();
+    assert_eq!((r.sector, r.offset, r.length), (4096 - 256, 0, 1));
 }

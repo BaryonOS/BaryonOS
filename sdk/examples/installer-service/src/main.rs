@@ -22,6 +22,8 @@ const MEDIUM: u64 = 40;
 const TARGET: u64 = 48;
 /// Kernel bootstrap hint for target reads only; zero and unknown values retain 4 KiB.
 const READ_LIMIT: u64 = 464;
+/// Kernel bootstrap hint: most bytes of one question whether the target is zero there; 0: none.
+const ZERO_LIMIT: u64 = 480;
 const IMAGES: u64 = 472;
 const RECEIVE: u64 = 56;
 const ENTROPY: u64 = 64;
@@ -158,6 +160,19 @@ impl ReadOnlyTarget for Disk {
     }
     fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize> {
         read(self.0, first, out)
+    }
+    fn zero_limit(&self) -> u64 {
+        support::word(ZERO_LIMIT) / SECTOR as u64
+    }
+    fn zero(&mut self, first: u64, count: u64) -> Option<bool> {
+        let mut answer = [0xff];
+        let length = count * SECTOR as u64;
+        request(self.0, &mut answer, || native::block_zero(self.0, first, length))?;
+        match answer {
+            [0] => Some(false),
+            [1] => Some(true),
+            _ => None,
+        }
     }
 }
 impl WritableTarget for Disk {

@@ -92,6 +92,7 @@ ENDS |= {"intel-port-512-write": (2, "w"), "intel-port-4096-no-page": (3, "n"),
          "intel-bus-512-reserved": (0, "c"), "intel-bus-4096-reserved": (1, "b"),
          "intel-port-512-reserved": (2, "b"), "intel-port-4096-reserved": (3, "c"),
          "intel-bus-512-idle-reserved": (0, "i"), "intel-bus-512-in-reset-reserved": (0, "f"),
+         "intel-bus-512-held-reset-reserved": (0, "f"),
          "intel-port-4096-no-check-reserved": (3, "m"),
          "intel-bus-512-others": (0, "q"), "amd-bus-4096-others": (1, "c"),
          "amd-bus-512-withheld": (0, "a"), "amd-bus-4096-withheld": (1, "a"),
@@ -125,6 +126,8 @@ CASES = (*PASSING, *REFUSED, *NO_ANSWER, *KEPT, *STAYS_OPEN, "no-device", "two-d
 VARIABLE = ("HANDOVER:MS:", "USB:PAGES:", "USB:FIRMWARE:STATUS:")
 # The firmware takes the USB controller back while it is reset. Neither USB nor the disk works then.
 IN_RESET = "intel-bus-512-in-reset-reserved"
+# The same, but the disk is ready and in use before that reset ends.
+HELD_RESET = "intel-bus-512-held-reset-reserved"
 READY = "USB:READY"
 
 
@@ -179,7 +182,7 @@ def pattern(sector: int, round_: int) -> bytes:
 
 
 def expected_image(case: str, before: bytes) -> bytes:
-    if case not in PASSING or case == IN_RESET:
+    if case not in PASSING or case in (IN_RESET, HELD_RESET):
         return before
     after = bytearray(before)
     for first, count, round_ in ((FIRST, 16, 1), (FIRST + 3, 1, 2), (FIRST + 6, 4, 3), (FIRST + 16, 1, 4)):
@@ -203,6 +206,9 @@ def expected_lines(case: str) -> list[str]:
     lines.append("NVME:FOUND:RUNNING")
     if case == IN_RESET:
         return [*lines, *taken_back(owner=True), "USB:STOPPED:0000000000000017", "USB:SUPPORT:U0", "NVME:REFUSED:FAULT"]
+    if case == HELD_RESET:
+        return [*lines, "NVME:IDENTITY:OK", "NVME:READY", *taken_back(owner=True), "USB:STOPPED:0000000000000017",
+                "USB:SUPPORT:U0", "NVME:FIRMWARE:BOTH_CLOSED", "NVME:CLOSED"]
     if case == "other-controller":
         return lines + ["NVME:IDENTITY:MISMATCH", "NVME:REFUSED:OTHER_DISK"]
     if case in REFUSED:
@@ -253,7 +259,7 @@ def taken_back(owner: bool = False, interrupts: bool = False, register: bool = T
 
 
 def works(case: str) -> bool:
-    return keyboard(case) and case != IN_RESET
+    return keyboard(case) and case not in (IN_RESET, HELD_RESET)
 
 
 def keyboard(case: str) -> bool:
@@ -362,7 +368,7 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
         args += ["-trace", "amdvi_ir_*"] * (case.startswith("amd-") and case.endswith("-interrupt"))
         # The kernel of the trial reads these places: firmware that forbids the table, a queue without an answer.
         args += [item for name, at in (("forbidden", 13), ("no-answer", 14), ("reserved", 15), ("silent", 16),
-                                         ("untold", 17), ("unbuilt", 15), ("in-reset-reserved", 18),
+                                         ("untold", 17), ("unbuilt", 15), ("in-reset-reserved", 18), ("held-reset-reserved", 20),
                                          ("stays-open", 19))
                  if case.endswith(name)
                  for item in ("-device", f"edu,addr={at:#x}")]

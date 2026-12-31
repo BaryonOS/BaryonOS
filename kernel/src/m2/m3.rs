@@ -3133,7 +3133,7 @@ fn event(source: *const u64) -> *const u64 {
                     || cfg!(feature = "milestone-m6a") && matches!(number, 0x42 | 0x43)
                     // O13 latch: the native-volume broker only, never m6/m6b/m6c.
                     || cfg!(feature = "native-volume") && number == 0x44
-                    || cfg!(feature = "native-window-session-installer") && number == 0x45))
+                    || cfg!(feature = "native-window-session-installer") && matches!(number, 0x45 | 0x46)))
             && !(cfg!(feature = "native-ai-artifact-load") && matches!(number, 0x40 | 0x41))
         {
             let (rax, rdx) = m4::syscall(state, current, number, args);
@@ -3152,7 +3152,7 @@ fn event(source: *const u64) -> *const u64 {
         if (matches!(number, 0x40 | 0x41)
             || cfg!(feature = "milestone-m6a") && matches!(number, 0x42 | 0x43)
             || cfg!(feature = "native-volume") && number == 0x44
-            || cfg!(feature = "native-window-session-installer") && number == 0x45)
+            || cfg!(feature = "native-window-session-installer") && matches!(number, 0x45 | 0x46))
         {
             let (rax, rdx) = m5::syscall(state, current, number, args);
             state.processes[current].context[14] = rax as u64;
@@ -3661,6 +3661,7 @@ fn block_timeout_diagnostic(
         virtio_core::Operation::Write { .. } => b"BLOCK:TIMEOUT:OP:WRITE\n",
         virtio_core::Operation::Flush => b"BLOCK:TIMEOUT:OP:FLUSH\n",
         virtio_core::Operation::Identity => b"BLOCK:TIMEOUT:OP:IDENTITY\n",
+        virtio_core::Operation::Zero { .. } => b"BLOCK:TIMEOUT:OP:ZERO\n",
     });
     print_number(b"BLOCK:TIMEOUT:SECTOR:", request.sector);
     print_number(b"BLOCK:TIMEOUT:WAITED_TICKS:", waited);

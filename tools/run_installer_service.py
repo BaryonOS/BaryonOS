@@ -466,6 +466,10 @@ class Bench:
         command += target_device(self.transport, with_medium)
         if four_kn:
             command[-1] += ",logical_block_size=4096,physical_block_size=4096"
+        reads = self.directory / "target-reads.txt"
+        if self.transport != "virtio":
+            reads.unlink(missing_ok=True)
+            command += ["-trace", f"enable=pci_nvme_read,file={reads.name}"]
         command += self.add_sata()
         if tpm:
             command += tpm_args(self.tpm / self.control, self.directory)
@@ -513,6 +517,8 @@ class Bench:
         if four_kn and (self.directory / "target.log").stat().st_size:
             raise ValueError("the refused 4Kn disk received a write or flush")
         evidence = dict(lines=steps(result["serial"]), duration_s=result["duration_s"])
+        if self.transport != "virtio" and with_medium:
+            evidence["long_reads"] = long_reads(reads.read_text(encoding="ascii"))
         if log and with_medium:
             try:
                 evidence.update(medium_evidence(own, medium.MEDIUM, initial_medium))
@@ -559,6 +565,11 @@ class Bench:
     def empty(self, size: int = SIZE) -> None:
         with self.target.open("xb") as file:
             file.truncate(size)
+
+
+def long_reads(trace: str) -> int:
+    """How often the disk was asked whether a range of 128 KiB is zero."""
+    return len(re.findall(r"^\S*pci_nvme_read .*\bnlb 256\b", trace, re.M))
 
 
 def whole(before: bytes, end: bytes) -> bool:
@@ -1081,6 +1092,9 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     report["release_sha256"] = first_starts(first, report["disk"], account=account, report=report)
     log = first.directory / "target.log"
     requests = entries(log)
+    # The look at both ends and the full look before the first write, except for the last piece.
+    if target != "virtio" and report["install"]["long_reads"] < size // (128 * 1024):
+        raise ValueError(f"the empty disk was read in small pieces: {report['install']['long_reads']}")
     report["requests"] = dict(writes=sum(not request[2] for request in requests),
                               flushes=sum(request[2] for request in requests))
 

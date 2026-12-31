@@ -578,7 +578,7 @@ mod latch_test {
         INJECTED[operation_index(op)].fetch_add(1, Relaxed);
         let count = latched(&r.lanes[1].policy);
         match op {
-            Operation::Read { .. } | Operation::Identity => {
+            Operation::Read { .. } | Operation::Identity | Operation::Zero { .. } => {
                 return print_number(b"VOLUME:LATCH:READ_ERROR_LATCHED:", count)
             }
             Operation::Flush => return print_number(b"VOLUME:LATCH:FLUSH_ERROR_LATCHED:", count),
@@ -1528,7 +1528,7 @@ mod dest_test {
             return;
         }
         let (index, nibble) = match op {
-            Operation::Read { .. } | Operation::Identity => (0, None),
+            Operation::Read { .. } | Operation::Identity | Operation::Zero { .. } => (0, None),
             Operation::Write { sector, .. } => (
                 1,
                 write_nibble(sector.wrapping_sub(dest_scope::FIRST_SECTOR)),
@@ -3488,14 +3488,14 @@ fn err(e: virtio_core::Error) -> i64 {
 }
 fn operation_index(op: Operation) -> usize {
     match op {
-        Operation::Read { .. } | Operation::Identity => 0,
+        Operation::Read { .. } | Operation::Identity | Operation::Zero { .. } => 0,
         Operation::Write { .. } => 1,
         Operation::Flush => 2,
     }
 }
 fn required(op: Operation) -> u64 {
     match op {
-        Operation::Read { .. } | Operation::Identity => BLOCK_READ,
+        Operation::Read { .. } | Operation::Identity | Operation::Zero { .. } => BLOCK_READ,
         Operation::Write { .. } => BLOCK_WRITE,
         Operation::Flush => BLOCK_FLUSH,
     }
@@ -3602,6 +3602,19 @@ pub(super) fn read_limit() -> u64 {
     RUN as u64
 }
 
+/// Most bytes of one 0x46. 0: this start or this disk has no such call.
+pub(super) fn zero_limit() -> u64 {
+    #[cfg(feature = "native-window-session-installer")]
+    if let Some(device) = runtime().lanes[0]
+        .nvme
+        .as_mut()
+        .and_then(|port| port.disk.device())
+    {
+        return device.zero_limit() * 512;
+    }
+    0
+}
+
 /// 0x40 scalar checks: length 1..=128, 1..=8 whole sectors, or exactly
 /// 8192 bytes on an admitted paired-read lane (-11 otherwise); whole sectors require offset 0 (-1).
 fn read_range(a: [u64; 6], read_pair: bool) -> Result<(), i64> {
@@ -3647,12 +3660,13 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     if n == 0x44 {
         return latch(s, slot, a);
     }
-    if !(matches!(n, 0x40..=0x43) || n == 0x45 && installing()) {
+    if !(matches!(n, 0x40..=0x43) || matches!(n, 0x45 | 0x46) && installing()) {
         return Err(-2);
     }
     if n == 0x45 && (a[2] != install::DRIVE as u64 || a[3] != 0)
         || a[4] != 0
         || a[5] != 0
+        || n == 0x46 && a[2] != 0
         || n == 0x43 && a[1..4].iter().any(|v| *v != 0)
     {
         return Err(-1);
@@ -3681,7 +3695,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     }
     let pid = s.processes[slot].pid;
     let rights = match n {
-        0x40 | 0x45 => BLOCK_READ,
+        0x40 | 0x45 | 0x46 => BLOCK_READ,
         0x42 => BLOCK_WRITE,
         0x43 => BLOCK_FLUSH,
         _ => 0,
@@ -3702,6 +3716,16 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     // The medium is memory, and says nothing about itself.
     if n == 0x45 && dev == 1 {
         return Err(-5);
+    }
+    // Only the NVMe target has pages for it. For every other disk the installer reads.
+    if n == 0x46 {
+        let limit = if dev == 0 { zero_limit() } else { 0 };
+        if limit == 0 {
+            return Err(-5);
+        }
+        if a[3] == 0 || a[3] > limit || !a[3].is_multiple_of(virtio_core::ZERO_UNIT * 512) {
+            return Err(-11);
+        }
     }
     // Whatever the rights say: the medium takes no write, and the target only
     // while it is the disk that was checked.
@@ -3806,7 +3830,11 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         }
         let mut message = Message::new();
         message.tag = a[1];
-        if matches!(request.operation, Operation::Read { .. }) {
+        // The answer to `Operation::Zero` is one byte.
+        if matches!(
+            request.operation,
+            Operation::Read { .. } | Operation::Zero { .. }
+        ) {
             message.len = u32::from(request.length);
             let start = usize::from(request.offset);
             let end = start + usize::from(request.length);
@@ -3870,6 +3898,8 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
                 offset: a[2],
                 length: a[3],
             }
+        } else if n == 0x46 {
+            Operation::Zero { sector, count }
         } else {
             Operation::Write { sector, count }
         }
@@ -3937,7 +3967,10 @@ fn submit(
         Operation::Flush => FLUSH_TICKS,
         #[cfg(feature = "native-window-session-net")]
         _ if lane.nvme.is_some() => NVME_TIMEOUT,
-        Operation::Read { .. } | Operation::Write { .. } | Operation::Identity => TIMEOUT,
+        Operation::Read { .. }
+        | Operation::Write { .. }
+        | Operation::Identity
+        | Operation::Zero { .. } => TIMEOUT,
     };
     let prepared = if lane.read_pair() {
         lane.policy

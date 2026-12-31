@@ -384,3 +384,29 @@ fn a_controller_that_left_its_memory_does_not_start_again() {
     assert!(disk.device().is_none());
     is_closed(&bus, &seen, &mut disk);
 }
+
+#[test]
+fn a_range_gives_no_answer_after_the_controller_strayed_and_is_wiped_at_the_close() {
+    let mut controller = Controller::new(9, 1000);
+    controller.range = vec![0; nvme_driver::RANGE_PAGES * nvme_driver::PAGE_BYTES];
+    let (bus, seen, mut disk) = guarded(controller);
+    finish(&mut disk, 0).unwrap();
+    let zero = Operation::Zero {
+        sector: 0,
+        count: 256,
+    };
+    let mut answer = [7];
+    disk.device().unwrap().submit(zero, None, 0).unwrap();
+    assert_eq!(
+        disk.completion(0, &mut answer),
+        Ok(Some(Completion::Success))
+    );
+    assert_eq!(answer, [1]);
+    // Before the answer is used the controller has reached for other memory.
+    disk.device().unwrap().submit(zero, None, 0).unwrap();
+    assert!(bus.0.borrow().range.iter().all(|byte| *byte == 0));
+    seen.borrow_mut().stray_at_check = Some(2);
+    assert_eq!(disk.completion(0, &mut answer), Err(Error::Io));
+    assert!(disk.revoked() && disk.device().is_none());
+    assert!(bus.0.borrow().range.iter().all(|byte| *byte == 0xff));
+}

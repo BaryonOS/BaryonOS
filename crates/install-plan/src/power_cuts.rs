@@ -74,6 +74,8 @@ struct Disk {
     cuts: Option<Vec<Vec<u8>>>,
     read_limit: usize,
     read_sizes: Vec<usize>,
+    /// Most sectors of one question whether a range is zero.
+    zero_limit: u64,
     refuse_firmware_reads: bool,
 }
 impl Disk {
@@ -87,6 +89,7 @@ impl Disk {
             cuts: None,
             read_limit: CHUNK * SECTOR,
             read_sizes: vec![],
+            zero_limit: 0,
             refuse_firmware_reads: false,
         }
     }
@@ -155,6 +158,21 @@ impl ReadOnlyTarget for Disk {
         out.copy_from_slice(&self.bytes[at..at + out.len()]);
         Some(out.len())
     }
+    fn zero_limit(&self) -> u64 {
+        self.zero_limit
+    }
+    fn zero(&mut self, first: u64, count: u64) -> Option<bool> {
+        assert!(count.is_multiple_of(8) && (8..=self.zero_limit).contains(&count));
+        let end = first + count;
+        if self.refuse_firmware_reads && first < STORE_AT && end > FIRMWARE_AT {
+            return None;
+        }
+        if self.next(Request::Read) != Fault::None {
+            return None;
+        }
+        let bytes = &self.bytes[first as usize * SECTOR..end as usize * SECTOR];
+        Some(bytes.iter().all(|byte| *byte == 0))
+    }
 }
 impl WritableTarget for &mut Disk {
     fn write(&mut self, first: u64, bytes: &[u8]) -> Option<()> {
@@ -195,6 +213,12 @@ impl ReadOnlyTarget for &mut Disk {
     }
     fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize> {
         (**self).read(first, out)
+    }
+    fn zero_limit(&self) -> u64 {
+        ReadOnlyTarget::zero_limit(&**self)
+    }
+    fn zero(&mut self, first: u64, count: u64) -> Option<bool> {
+        (**self).zero(first, count)
     }
 }
 
@@ -790,4 +814,105 @@ fn interrupted_recovery_copy_accepts_zero_and_rejects_foreign_bytes() {
     assert_eq!(kind(&bytes, &mut usb()), Classification::Interrupted);
     bytes[at] = if expected == 2 { 4 } else { 2 };
     assert_eq!(kind(&bytes, &mut usb()), Classification::Unknown);
+}
+
+/// The outcome of a full look at this disk, with questions about ranges of `limit` sectors.
+fn looked(bytes: &[u8], limit: u64) -> (Result<Classification, Failure>, usize) {
+    let mut disk = Disk::new(bytes.to_vec());
+    disk.read_limit = 8192;
+    disk.zero_limit = limit;
+    let mut done = 0;
+    let found = classify(
+        CAPACITY,
+        [0..CAPACITY, 0..0],
+        &mut disk,
+        &mut usb(),
+        |now| {
+            assert!(done < now && now <= CAPACITY);
+            done = now;
+            true
+        },
+    );
+    assert!(!disk.log.contains(&Request::Write));
+    if matches!(
+        found,
+        Ok(Classification::Blank | Classification::Interrupted)
+    ) {
+        assert_eq!(done, CAPACITY);
+    }
+    (found, disk.read_sizes.len())
+}
+
+#[test]
+fn a_question_about_a_range_gives_what_reading_gives() {
+    const LIMITS: [u64; 4] = [24, 32, 64, 256];
+    let same = |bytes: &[u8]| {
+        let (read, _) = looked(bytes, 0);
+        for limit in LIMITS {
+            assert_eq!(looked(bytes, limit).0, read, "{limit}");
+        }
+        read.unwrap()
+    };
+    let blank = Disk::blank().bytes;
+    assert_eq!(same(&blank), Classification::Blank);
+    assert!(looked(&blank, 256).1 * 4 < looked(&blank, 0).1);
+    assert!(looked(&blank, 64).1 * 4 < looked(&blank, 0).1);
+    let complete = installed(1);
+    assert_eq!(same(&complete), Classification::Interrupted);
+
+    let mut disk = Disk::blank();
+    run(&mut disk, 1, &mut usb(), |disk| disk.cuts = Some(vec![])).unwrap();
+    let cuts = disk.cuts.take().unwrap();
+    assert!(cuts.len() > 100);
+    for cut in &cuts {
+        same(cut);
+    }
+
+    // One foreign byte at the first and the last place of a range, on an empty disk, on one
+    // with half a copy and on a complete one.
+    for start in [&blank, &cuts[cuts.len() / 2], &complete] {
+        for sector in (0..CAPACITY).step_by(8) {
+            for at in [
+                sector as usize * SECTOR,
+                (sector as usize + 256) * SECTOR - 1,
+            ] {
+                let mut other = start.clone();
+                let Some(byte) = other.get_mut(at) else {
+                    continue;
+                };
+                *byte ^= 0x40;
+                same(&other);
+            }
+        }
+    }
+    let mut last = blank.clone();
+    *last.last_mut().unwrap() = 1;
+    assert_eq!(same(&last), Classification::Unknown);
+}
+
+#[test]
+fn a_disk_that_fails_or_stops_during_a_question_is_not_empty() {
+    let mut disk = Disk::blank();
+    disk.zero_limit = 64;
+    for at in 0..3 {
+        disk.log.clear();
+        disk.fault = (at, Fault::Refuse);
+        let found = classify(CAPACITY, [0..CAPACITY, 0..0], &mut disk, &mut usb(), |_| {
+            true
+        });
+        assert_eq!(found, Err(Failure::Disk));
+    }
+    disk.fault = (usize::MAX, Fault::None);
+    disk.log.clear();
+    let mut asked = 0;
+    let found = classify(CAPACITY, [0..CAPACITY, 0..0], &mut disk, &mut usb(), |_| {
+        asked += 1;
+        asked < 2
+    });
+    assert_eq!((found, disk.log.len()), (Err(Failure::Cancelled), 2));
+    // The second full look, before the first write, asks too.
+    let mut disk = Disk::blank();
+    disk.zero_limit = 256;
+    run(&mut disk, 1, &mut usb(), |_| ()).unwrap();
+    assert!(disk.bytes == installed(1));
 }
