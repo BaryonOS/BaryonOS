@@ -215,3 +215,18 @@ fn windows_wait_from_the_message_of_the_theme_until_the_app_ends_it() {
     // The other app did nothing, and its window still waits.
     assert!(scene.is_restyling(1 - index));
 }
+
+#[test]
+fn a_window_beside_the_settings_panel_is_drawn_again_in_the_new_colours() {
+    use nieuw_os_window_session::shell::Page;
+    let (mut scene, _, mut damage) = start();
+    let index = scene.focused;
+    scene.shell.open(Page::Settings);
+    assert!(scene.shell.shows_desktop());
+    scene.restyle(index, 10, &mut damage);
+    scene.take_look(index, 5, 11);
+    while damage.next_tile().is_some() {}
+    scene.follow_restyle(index, Some(6), 12, &mut damage);
+    assert!(!scene.is_restyling(index));
+    assert!(damage.has_pending());
+}

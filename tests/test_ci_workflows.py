@@ -485,6 +485,8 @@ class DependabotContractTests(unittest.TestCase):
                 directory = Path(manifest).parent.as_posix()
                 expected.add("/" if directory == "." else "/" + directory)
         self.assertTrue(expected)
+        # Its README: this host helper keeps one old decoder version to reproduce a counterexample.
+        expected.remove("/services/image-codec/diagnostics")
         configured = []
         for update in self.config["updates"]:
             if update["package-ecosystem"] == "cargo":
@@ -738,6 +740,11 @@ tar() { echo extracted; exit 99; }
         self.assert_coverage_report_retained("Rust", 4 * 1024 * 1024 + 1, 6 * 1024 * 1024)
         # The report leaves the step without indentation and without the methods, whose lines are
         # also in their class. Every line of a class stays (#1837).
+        python, = (step["run"] for step in self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
+                   if "coverage xml" in step.get("run", ""))
+        self.assertEqual([line for line in python.splitlines() if not line.startswith("#")], [
+            "coverage combine", "coverage xml",
+            "sed -i 's/^[[:space:]]*//' build/coverage-raw/python/cobertura.xml"])
         report = "build/coverage-raw/rust-cobertura.xml"
         run, = (step["run"] for step in self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
                 if f"--output-path {report}" in step.get("run", ""))

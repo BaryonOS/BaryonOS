@@ -84,6 +84,9 @@ fn done(config: &Bootstrap) -> ! {
 #[no_mangle]
 pub extern "C" fn portal_main() -> ! {
     let config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
+    support::open_language_file(|file| {
+        nieuw_os_graphics::text::labels::open_languages(file).is_ok()
+    });
     send(config.registry, 1);
     let mut go = false;
     for _ in 0..POLLS {

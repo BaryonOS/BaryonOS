@@ -2438,8 +2438,8 @@ const fn keyed_handles(code: u32) -> Option<usize> {
     match code {
         // GetCapability, PCR_Read.
         0x17a | 0x17e => Some(0),
-        // CreatePrimary, Create, Sign, Unseal, NV_DefineSpace.
-        0x131 | 0x153 | 0x15d | 0x15e | 0x12a => Some(1),
+        // CreatePrimary, Create, Sign, Unseal, NV_DefineSpace, VerifySignature.
+        0x131 | 0x153 | 0x15d | 0x15e | 0x12a | 0x177 => Some(1),
         // PolicySecret, NV_Read, NV_UndefineSpace.
         0x151 | 0x14e | 0x122 => Some(2),
         _ => None,
