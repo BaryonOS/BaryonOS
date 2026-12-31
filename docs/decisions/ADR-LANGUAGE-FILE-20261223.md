@@ -21,14 +21,14 @@ An app holds English, Dutch and one letter set. The other languages and the lett
 
 ## Limits
 
-- A new translation needs a new system image. The file made the kernel image 1.6 MB larger at first, and 2.2 MB with the names of places.
+- A new translation needs a new system image. The file made the kernel image 1.6 MB larger at first, and 2.3 MB with the names of places.
 - **Shared letters show what another app draws.** The readers use the same physical pages. An app can measure how fast it reads a page and so learn which Greek or Cyrillic letters another app has just drawn. This follows from the design and was not measured. It is acceptable while every reader is an app of the system itself. Before an app of someone else runs, this must be solved, for example with a copy of the letter set for each process. The same holds for the names of places: an app could learn which names another app reads, and so guess where a person is.
 
 **Rollback:** Remove the step in `tools/build.py`, `kernel/src/m2/m3/window_language.rs` and its calls. Without a length in word 992 the apps offer English and Dutch with the letters that they hold.
 
 ## Amendment of 31 December 2026: room for 4 MiB and the names of places
 
-Technical decision of the Builder role of 31 December 2026. For issue #2378 the file also holds the names of 419 places and 247 countries in 24 languages, one part per language, and one part with local names for the search. That takes 235 KB; 87 KB was left of the 2 MiB in rule 3.
+Technical decision of the Builder role of 31 December 2026. For issue #2378 the file also holds the names of 419 places and 247 countries in 24 languages, one part per language, and one part with local names for the search. That takes 235 KB; 37 KB was left of the 2 MiB in rule 3.
 
 The window at `0x5000_0000` is now at most 4 MiB, with one shared page table for every 2 MiB. Every rule above holds for each table: made before the first reader starts, never freed, only the pages of the file, read-only and not executable. The audit checks each of them, and a larger file still stops the build. A process that does not read the file has nothing at either address. A second file was rejected: it needs its own address, length, audit and damage log for the same readers. A reader gets no new right or system call.
 
