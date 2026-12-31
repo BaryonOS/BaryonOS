@@ -1,0 +1,165 @@
+//! Generic AArch64 early-boot sign of life for the QEMU `virt` machine.
+//!
+//! The program runs as a bare-metal AArch64 Linux Image. The previous boot stage leaves a
+//! flattened device tree pointer in x0. The program:
+//!   * installs exception vectors that cleanly PSCI-reset on any fault, trying both PSCI
+//!     conduits so a refused one cannot hang the reset,
+//!   * sets up a stack and runs from either EL1 or EL2,
+//!   * finds the PL011 UART from the device tree (`arm,pl011`), falling back to the QEMU
+//!     `virt` base when the tree is missing or unusable,
+//!   * writes exactly one boot marker line, and
+//!   * powers the machine off with PSCI SYSTEM_OFF so the emulator exits cleanly.
+//!
+//! The device-tree parsing, UART-address validation and the validated [`Uart`] handle live in
+//! the crate library so host `cargo test` can exercise them; this file is only the bare-metal
+//! entry. No storage, interrupts, MMU or device state beyond the UART is touched. The only
+//! memory written is this program's own stack and the memory-mapped UART registers. The image
+//! is linked at 0 but runs at its load address, so only PC-relative data may be referenced.
+#![cfg_attr(target_os = "none", no_std, no_main)]
+#![deny(unsafe_op_in_unsafe_fn)]
+
+// Host builds (`cargo test`, `cargo check` without the firmware target) only run the library
+// tests; the image itself is built for aarch64-unknown-none-softfloat via tools/build.py.
+#[cfg(not(target_os = "none"))]
+fn main() {
+    eprintln!("arm64-early-boot is a bare-metal image; build it with `tools/build.py --aarch64`.");
+}
+
+#[cfg(target_os = "none")]
+mod firmware {
+    use arm64_early_boot::{discover, fdt};
+    use core::arch::{asm, global_asm};
+
+    /// The one line this program exists to print. "Baryon OS" is the product display name.
+    const MARKER: &[u8] = b"Baryon OS AArch64 boot: OK\n";
+
+    /// PSCI SYSTEM_OFF (SMC Calling Convention, 32-bit function id).
+    const PSCI_SYSTEM_OFF: u64 = 0x8400_0008;
+
+    global_asm!(
+        r#"
+.section .head,"ax"
+.global _start
+_start:
+    b       1f
+    .long   0
+    .quad   0                       // text offset
+    .quad   __image_size            // image size, including the stack
+    .quad   0xa                     // flags: little endian, 4 KiB pages, any 2 MiB base
+    .quad   0, 0, 0
+    .ascii  "ARM\x64"
+    .long   0
+1:  msr     daifset, #15            // mask all interrupts
+    msr     tpidr_el0, xzr          // zero the reset-conduit attempt counter used by the vectors
+    mov     x19, x0                 // keep the device tree pointer
+    adr     x1, vectors
+    mrs     x0, CurrentEL
+    cmp     x0, #8                  // EL2?
+    b.ne    2f
+    msr     vbar_el2, x1
+    b       3f
+2:  msr     vbar_el1, x1
+3:  isb
+    msr     spsel, #1
+    adrp    x0, __stack_start       // no stale cache line may land on the live stack
+    adrp    x1, __stack_end
+    mov     sp, x1
+4:  dc      civac, x0
+    add     x0, x0, #16             // the smallest line the architecture permits
+    cmp     x0, x1
+    b.lo    4b
+    dsb     sy
+    adrp    x0, _start
+    adrp    x1, __stack_end
+    mov     x2, x19
+    bl      start
+.balign 2048
+vectors:
+.rept 16
+    .balign 128
+    // Any fault: PSCI SYSTEM_RESET. A refused conduit re-enters this same vector, so a
+    // per-attempt counter in tpidr_el0 advances hvc -> smc -> give up instead of looping.
+    mrs     x1, tpidr_el0
+    add     x1, x1, #1
+    msr     tpidr_el0, x1
+    cmp     x1, #3
+    b.hs    7f                      // both conduits already tried: stop rather than loop forever
+    movz    w0, #0x8400, lsl #16
+    movk    w0, #0x0009             // SYSTEM_RESET
+    cmp     x1, #2
+    b.eq    6f                      // second entry: hvc was refused, go straight to smc
+    hvc     #0                      // first entry: try hvc; on return (refused) fall through to smc
+6:  smc     #0
+7:  b       .
+.endr
+"#
+    );
+
+    #[panic_handler]
+    fn panic(_: &core::panic::PanicInfo) -> ! {
+        // SAFETY: `brk` raises a synchronous exception with no memory effect; the vectors
+        // PSCI-reset and never return, so the single reset path lives in the vectors alone.
+        unsafe { asm!("brk #0", options(noreturn)) }
+    }
+
+    /// True at EL2. `CurrentEL` holds the exception level in bits [3:2]; EL2 encodes as 0b1000.
+    fn current_el_is_hyp() -> bool {
+        let el: u64;
+        // SAFETY: reads a system register only; no memory effect.
+        unsafe { asm!("mrs {}, CurrentEL", out(reg) el, options(nomem, nostack)) };
+        el == 0x8
+    }
+
+    /// Turn the raw device-tree pointer into a bounded slice, or an empty one when the pointer
+    /// or header is unusable. Also returns the blob's physical range to keep clear of the UART.
+    fn read_blob(tree_ptr: u64) -> (&'static [u8], (u64, u64)) {
+        if tree_ptr == 0 || tree_ptr % 8 != 0 {
+            return (&[], (0, 0));
+        }
+        // SAFETY: the boot protocol passes a readable device tree; its header is checked first.
+        let head = unsafe { &*(tree_ptr as *const [u8; 8]) };
+        let len = match fdt::claimed_size(head) {
+            Ok(len) => len as u64,
+            Err(_) => return (&[], (0, 0)),
+        };
+        // SAFETY: as above; the length is bounded by `claimed_size` (at most `fdt::MAX_BLOB`).
+        let blob = unsafe { core::slice::from_raw_parts(tree_ptr as *const u8, len as usize) };
+        (blob, (tree_ptr, tree_ptr + len))
+    }
+
+    /// PSCI call: tries the chosen conduit, then the other if it returns (a refused call),
+    /// before trapping into the vectors, so a wrong conduit cannot silently hang.
+    fn psci(function: u64, hypervisor_call: bool) -> ! {
+        // SAFETY: PSCI call with no memory operands; SYSTEM_OFF does not return on success. x0
+        // is clobbered with any error status, which we do not read. A conduit that faults (not
+        // returns) hands control to the vectors instead of the next line.
+        unsafe {
+            if hypervisor_call {
+                asm!("hvc #0", inout("x0") function => _, clobber_abi("C"));
+                asm!("smc #0", inout("x0") function => _, clobber_abi("C"));
+            } else {
+                asm!("smc #0", inout("x0") function => _, clobber_abi("C"));
+                asm!("hvc #0", inout("x0") function => _, clobber_abi("C"));
+            }
+        }
+        // SAFETY: `brk` raises a synchronous exception with no memory effect and never returns;
+        // the vectors reset, so the whole reset path lives in one place.
+        unsafe { asm!("brk #0", options(noreturn)) }
+    }
+
+    #[no_mangle]
+    unsafe extern "C" fn start(image: u64, image_end: u64, tree_ptr: u64) -> ! {
+        let (blob, tree) = read_blob(tree_ptr);
+        let found = discover(blob, (image, image_end), tree);
+        if let Some(uart) = found.uart {
+            uart.init();
+            for &byte in MARKER {
+                uart.put(byte);
+            }
+        }
+        let hypervisor_call = found
+            .hypervisor_call
+            .unwrap_or_else(|| !current_el_is_hyp());
+        psci(PSCI_SYSTEM_OFF, hypervisor_call)
+    }
+}

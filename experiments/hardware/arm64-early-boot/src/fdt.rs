@@ -1,8 +1,8 @@
 //! Bounded reader for a flattened device tree (Devicetree Specification v0.4, chapter 5).
 //!
 //! The blob comes from the previous boot stage and is untrusted: every offset and length is
-//! checked and a malformed blob is refused as a whole. The code uses no trait objects or
-//! function tables, because the entry code also runs it before relocation.
+//! checked and a malformed blob is refused as a whole. The reader allocates nothing and uses
+//! no trait objects or function tables, so it runs bare-metal with the MMU off.
 
 pub const MAGIC: u32 = 0xd00d_feed;
 pub const MAX_BLOB: usize = 2 * 1024 * 1024;
@@ -56,7 +56,6 @@ pub fn claimed_size(head: &[u8; 8]) -> Result<usize, Error> {
 pub struct Fdt<'a> {
     structure: &'a [u8],
     strings: &'a [u8],
-    reservations: &'a [u8],
 }
 
 #[derive(Clone, Copy)]
@@ -64,8 +63,6 @@ pub struct Node<'a> {
     /// The root has depth 0.
     pub depth: usize,
     pub name: &'a [u8],
-    /// Name of the parent node; empty for the root and its children.
-    pub parent: &'a [u8],
     /// Whether a `reg` address of this node is a CPU physical address.
     pub identity: bool,
     address_cells: u32,
@@ -75,8 +72,7 @@ pub struct Node<'a> {
 }
 
 #[derive(Clone, Copy)]
-struct Level<'a> {
-    name: &'a [u8],
+struct Level {
     address_cells: u32,
     size_cells: u32,
     identity: bool,
@@ -100,23 +96,13 @@ impl<'a> Fdt<'a> {
         Ok(Self {
             structure: section(blob, structure, be32(blob, 36)?)?,
             strings: section(blob, be32(blob, 12)?, be32(blob, 32)?)?,
-            reservations: blob.get(reserve as usize..).ok_or(Error::Bounds)?,
         })
-    }
-
-    /// Entry `index` of the memory reservation block, or `None` at its terminator.
-    pub fn reservation(&self, index: usize) -> Result<Option<(u64, u64)>, Error> {
-        let at = index.checked_mul(16).ok_or(Error::Bounds)?;
-        let start = cells(self.reservations, at, 2)?;
-        let len = cells(self.reservations, at + 8, 2)?;
-        Ok((start != 0 || len != 0).then_some((start, len)))
     }
 
     /// Visit every node in order. The complete structure block is validated on the way.
     pub fn visit(&self, mut f: impl FnMut(&Node<'a>) -> Result<(), Error>) -> Result<(), Error> {
         let s = self.structure;
         let root = Level {
-            name: b"",
             address_cells: 2,
             size_cells: 1,
             identity: true,
@@ -141,7 +127,6 @@ impl<'a> Fdt<'a> {
                     let node = Node {
                         depth,
                         name,
-                        parent: parent.name,
                         identity: parent.identity,
                         address_cells: parent.address_cells,
                         size_cells: parent.size_cells,
@@ -157,7 +142,6 @@ impl<'a> Fdt<'a> {
                     };
                     depth += 1;
                     levels[depth] = Level {
-                        name,
                         address_cells: node.cell_count(b"#address-cells", 2)?,
                         size_cells: node.cell_count(b"#size-cells", 1)?,
                         identity: parent.identity && bus,

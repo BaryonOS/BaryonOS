@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "baryon-os-aarch64"
+name = "arm64-early-boot"
 version = "0.1.0"
