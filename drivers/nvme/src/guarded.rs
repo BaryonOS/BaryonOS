@@ -30,7 +30,7 @@ pub trait Host {
     #[must_use]
     fn close(&mut self) -> bool;
     /// This is the disk that the kernel looks for. `header` is the second sector of the disk,
-    /// where the header of its partition table is.
+    /// where the header of its partition table is. With `look-only` it is empty: no sector is read.
     #[must_use]
     fn expected(&mut self, disk: &Disk, namespace: u32, header: &[u8]) -> bool;
 }

@@ -294,7 +294,7 @@ KERNEL_FEATURES += ["test-h03-audio-right"]
 KERNEL_FEATURES += ["test-h03-audio-pcm"]
 # Issue 1755: kernel-only NVMe disk fixture (own line, same reason).
 KERNEL_FEATURES += ["native-nvme-probe"]
-# A first look at the disk of one computer, which NOS_LOOK_TARGET names (kernel/src/m2/look.rs). It pairs with the
+# A first look at the disk of one computer, which BARYON_LOOK_TARGET names (kernel/src/m2/look.rs). It pairs with the
 # loader of the inventory, which only starts the kernel and halts.
 LOOK_FEATURE = "native-nvme-look"
 LOOK_FEATURES = (LOOK_FEATURE, "test-look-no-answer", "test-look-no-stop")
@@ -552,8 +552,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     if set(LOOK_FEATURES) & set((kernel_feature or "").split(",")):
         if kernel_feature not in LOOK_FEATURES:
             raise ValueError(f"{LOOK_FEATURE} is a single-feature profile")
-        if "NOS_LOOK_TARGET" not in os.environ:
-            raise ValueError(f"{LOOK_FEATURE} works on one computer only: NOS_LOOK_TARGET must name it")
+        if "BARYON_LOOK_TARGET" not in os.environ:
+            raise ValueError(f"{LOOK_FEATURE} works on one computer only: BARYON_LOOK_TARGET must name it")
     if kernel_feature in (*HWINV_FEATURES, *LOOK_FEATURES):
         if loader_feature not in (None, "hw-inventory"):
             raise ValueError("native-hw-inventory requires the hw-inventory loader (SecureBoot handoff)")

@@ -48,7 +48,7 @@ native-rtc = ["milestone-m2", "dep:nieuw-os-rtc"]
 native-hw-inventory = ["milestone-m2", "if0-device-window", "dep:pci-core", "firmware-screen", "dep:nieuw-os-xhci"]
 # Internal: the serial lines also as text on the picture of the firmware, and every end only halts.
 firmware-screen = ["dep:ui-core"]
-# A first look at the disk of ONE computer, which the build setting NOS_LOOK_TARGET names. It has no hold for
+# A first look at the disk of ONE computer, which the build setting BARYON_LOOK_TARGET names. It has no hold for
 # physical disks, so its driver can only ask the disk what it is: there is no command that writes.
 native-nvme-look = ["milestone-m2", "nvme-disk", "native-xhci-probe", "firmware-screen", "nvme-driver/look-only"]
 # The disk gets no access to memory, so it never answers; and its stop counts as not confirmed.

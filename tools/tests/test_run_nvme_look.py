@@ -44,9 +44,9 @@ class Look(unittest.TestCase):
         self.assertEqual(failed("port-512", text, (["", gate.ENDS[True], ""], ["STEP 9: TEXT"])), ["screen_end"])
 
     def test_it_builds_for_a_named_computer_and_alone_only(self):
-        env = {name: value for name, value in os.environ.items() if name != "NOS_LOOK_TARGET"}
-        for feature, setting, why in ((gate.FEATURE, {}, "NOS_LOOK_TARGET"),
-                                      (gate.FEATURE + ",milestone-m3", {"NOS_LOOK_TARGET": gate.PORT}, "")):
+        env = {name: value for name, value in os.environ.items() if name != "BARYON_LOOK_TARGET"}
+        for feature, setting, why in ((gate.FEATURE, {}, "BARYON_LOOK_TARGET"),
+                                      (gate.FEATURE + ",milestone-m3", {"BARYON_LOOK_TARGET": gate.PORT}, "")):
             result = subprocess.run([sys.executable, "-B", str(gate.ROOT / "tools/build.py"), "--kernel-feature", feature],
                                     env=env | setting, capture_output=True, text=True, timeout=60)
             self.assertNotEqual(result.returncode, 0)

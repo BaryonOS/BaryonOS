@@ -36,6 +36,8 @@ TITLE = "BARYON OS FIRST LOOK AT THE DISK"
 ENDS = {True: "COMPLETE. THIS PROGRAM SENT NO WRITE COMMAND. TAKE A PHOTO, THEN HOLD THE POWER BUTTON.",
         False: "STOPPED. THIS PROGRAM SENT NO WRITE COMMAND. TAKE A PHOTO, THEN HOLD THE POWER BUTTON."}
 PORT, BUS = "30:1b36000c/00:1b360010/48:1b36000d", "--:--------/20:1b360010/48:1b36000d"
+# A port that cannot check the numbers in requests.
+NO_CHECK = PORT.replace("1b36000c", "80863420")
 DISK_BYTES = 64 << 20
 COMPLETE = "LOOK:COMPLETE"
 # Case: the setting, the feature, bytes per sector, and the last line.
@@ -44,8 +46,8 @@ CASES = {
     "port-4096": (PORT, FEATURE, 4096, COMPLETE),
     "bus-512": (BUS, FEATURE, 512, COMPLETE),
     "bus-4096": (BUS, FEATURE, 4096, COMPLETE),
-    # The port cannot check the numbers in requests. USB stands still, so the disk goes on alone.
-    "no-check": (PORT, FEATURE, 512, COMPLETE),
+    # USB stands still, so the disk goes on alone.
+    "no-check": (NO_CHECK, FEATURE, 512, COMPLETE),
     # What step 1 refuses.
     "two-disks": (PORT, FEATURE, 512, "LOOK:STOPPED:STEP=1:NVME_ROUTE"),
     "no-disk": (PORT, FEATURE, 512, "LOOK:STOPPED:STEP=1:NVME_ROUTE"),
@@ -86,9 +88,7 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
         args += ["-device", "qemu-xhci,addr=0xb"]
     where = "addr=0x4"
     if setting != BUS:
-        kind = "pcie-root-port"
-        if case == "no-check":
-            args += ["-global", "pcie-root-port.disable-acs=on"]
+        kind = "ioh3420" if case == "no-check" else "pcie-root-port"
         args += ["-device", f"{kind},id=above,chassis=1,addr=0x6"]
         where = "bus=above"
     # Another port, which the kernel closes.
@@ -115,7 +115,7 @@ def build(setting: str, feature: str) -> None:
         return
     target.unlink(missing_ok=True)
     subprocess.run([sys.executable, "-B", str(ROOT / "tools/build.py"), "--kernel-feature", feature], check=True,
-                   stdout=subprocess.DEVNULL, env=os.environ | {"NOS_LOOK_TARGET": setting})
+                   stdout=subprocess.DEVNULL, env=os.environ | {"BARYON_LOOK_TARGET": setting})
     target.write_text(f"{setting} {feature}")
     shutil.copyfile(BUILD / "esp/kernel.elf", BUILD / f"look-kernel-{setting.encode().hex()}-{feature}.elf")
 

@@ -4,7 +4,7 @@
 //!
 //! - `nvme-driver/look-only` can only send Identify and Get Features, and makes no queue that a
 //!   read or a write could use. No sector is read.
-//! - It works on the computer of the build setting `NOS_LOOK_TARGET` only. That is a guard against
+//! - It works on the computer of the build setting `BARYON_LOOK_TARGET` only. That is a guard against
 //!   a mistake and no protection.
 //! - Step 1 only reads, beside the timer that measures the time. What cannot go on ends there.
 //!
@@ -35,7 +35,7 @@ const NONE: u32 = u32::MAX;
 type Target = [[u32; 2]; 3];
 
 const fn parse(text: &[u8]) -> Target {
-    assert!(text.len() == 35, "NOS_LOOK_TARGET");
+    assert!(text.len() == 35, "BARYON_LOOK_TARGET");
     let mut target = [[NONE; 2]; 3];
     let mut part = 0;
     while part < 3 {
@@ -57,14 +57,14 @@ const fn number(text: &[u8], start: usize, digits: usize) -> u32 {
             | match text[at] {
                 digit @ b'0'..=b'9' => digit - b'0',
                 digit @ b'a'..=b'f' => digit - b'a' + 10,
-                _ => panic!("NOS_LOOK_TARGET"),
+                _ => panic!("BARYON_LOOK_TARGET"),
             } as u32;
         at += 1;
     }
     value
 }
 /// Read as volatile, so that two builds differ in these bytes only and not in their code.
-static TARGET: Target = parse(env!("NOS_LOOK_TARGET").as_bytes());
+static TARGET: Target = parse(env!("BARYON_LOOK_TARGET").as_bytes());
 
 /// What step 1 found, before anything changed.
 struct Found {
@@ -272,7 +272,7 @@ fn start(clock: Clock, disk: &mut nvme::NvmeDisk) -> Result<(), (u64, &'static [
         b"LARGEST TRANSFER IN KIB (0: NO LIMIT): ",
         match limits.largest_transfer {
             0 => 0,
-            power => 4u64.checked_shl(power.into()).unwrap_or(0),
+            power => 1u64.checked_shl(u32::from(power) + 2).unwrap_or(u64::MAX),
         },
     );
     say(match disk.write_cache {
