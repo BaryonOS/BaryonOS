@@ -959,6 +959,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.pressed = None;
         }
         self.app_count = count;
+        // This start has no sign-in: the desktop is there at once.
+        if TRY && self.page == Page::Desktop {
+            self.leave_behind();
+        }
         true
     }
     pub const fn active_count(&self) -> usize {

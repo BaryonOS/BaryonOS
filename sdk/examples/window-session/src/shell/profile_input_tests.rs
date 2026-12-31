@@ -835,8 +835,10 @@ fn windows_counts_only_what_a_person_opened_or_can_see() {
     };
     assert_eq!(count(&shell), "1");
     assert!((1..5).all(|i| shell.minimized(i) && !shell.closed[i]));
+    assert_eq!(shell.window_status(3), UI.closed());
     shell.reveal(3);
     assert_eq!(count(&shell), "2");
+    assert_eq!(shell.window_status(3), UI.switch_open());
     // A minimized window stays open, and an app that ended was never one.
     shell.hidden[3] = true;
     assert_eq!(count(&shell), "2");
@@ -859,9 +861,9 @@ fn a_session_without_an_account_counts_the_same_only_where_people_try_it() {
     }
     let mut shell = Shell::new(false);
     assert!(shell.configure_apps(5));
-    shell.run[..5].fill(Run::Running);
-    enter(&mut shell);
     let windows = |shell: &Shell<_, _>| (0..5).filter(|&i| shell.is_window(i)).count();
+    // The USB drive starts on the desktop, without a sign-in page before it.
+    assert_eq!(shell.page(), Page::Desktop);
     assert_eq!(windows(&shell), if TRY { 2 } else { 5 });
     shell.reveal(3);
     shell.lock();
@@ -879,7 +881,8 @@ fn the_overview_and_alt_tab_show_the_windows_that_are_counted() {
             .filter(|&i| scene.switcher_card(i).width != 0)
             .collect::<std::vec::Vec<_>>()
     };
-    assert_eq!(shown(&scene), [0, 1, 2, 3, 4]);
+    let first: &[usize] = if TRY { &[0, 1] } else { &[0, 1, 2, 3, 4] };
+    assert_eq!(shown(&scene), first);
     for index in 1..5 {
         scene.shell.hidden[index] = true;
         scene.shell.unopened[index] = true;

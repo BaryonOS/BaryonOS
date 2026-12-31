@@ -36,7 +36,7 @@ variables and the TPM of that start:
 - `locked-out`: a TPM that takes two wrong passwords and then none for two hours. The third one, the right password,
   is refused with the reason, and the page names 120 minutes (`locked-out.ppm`, for a person to look at).
 - `idle-lock`: nobody touches the open desktop. It locks by itself five minutes after the last key, not five minutes
-  after the sign-in, and only the password opens it again.
+  after the sign-in, and only the password opens it again. The name of a saved document is then not in memory.
 - `unsigned`: another loader starts the same kernel without the signed start. The right password opens nothing. The
   signed start afterwards opens with it.
 - `ended`, `settings-ended`, `unreadable` and `silent`: the desktop of release 3 is healthy, but its sign-in service
@@ -575,20 +575,34 @@ class LockedOut(rsi.Second):
 
 
 class LeftAlone(rsi.Second):
-    """The settings hold the default: five minutes without a key or the mouse."""
+    """The settings hold the default: five minutes without a key or the mouse. The first line of a saved document
+    is its name, which the desktop shows and the lock takes away."""
+    DOCUMENT = "quartzwingletter"
+
     def steps(self):
         yield from self.form()
         yield from self.enter()
+        yield lambda: self.waited(5)
+        self.press("ret")
+        yield lambda: self.waited(3)
+        self.type(self.DOCUMENT)
+        self.press("ctrl", "s")
+        yield lambda: b"SAVE:ACK:" in self.serial
         yield from self.again()
 
     def lock(self):
         yield lambda: self.waited(30)
+        # Without this the search after the lock proves nothing.
+        if self.DOCUMENT.encode() not in rsi.guest_memory(self.pid):
+            raise RuntimeError("the name of the document is not in the memory of the open desktop")
         last = time.monotonic()
         self.press("shift")
         yield lambda: self.page == rsi.LOCK or time.monotonic() - last > 330
         after = time.monotonic() - last
         if self.page != rsi.LOCK or after < IDLE_LOCK:
             raise RuntimeError(f"page {self.page}, {after:.0f} seconds after the last key")
+        yield lambda: self.waited(2)
+        self.gone(self.DOCUMENT)
 
 
 class NoAccount(rsi.Look):

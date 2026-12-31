@@ -427,7 +427,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(super) fn window_status(&self, index: usize) -> &'static str {
         if let Some(status) = self.run_status(index) {
             status
-        } else if self.closed[index] {
+        } else if !self.is_window(index) {
             UI.closed()
         } else if self.minimized(index) {
             UI.minimized()
