@@ -16,6 +16,7 @@ jobs:
   hunt:
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         number: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-24.04
