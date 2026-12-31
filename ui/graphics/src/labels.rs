@@ -334,11 +334,11 @@ catalog! {
     sign_in: "Sign in", "Aanmelden";
     session: "Session", "Sessie";
     pick_local_profile: "Pick a profile on this device.", "Kies een profiel op dit apparaat.";
-    guest_no_keys: "Public VM guest · no personal keys", "Openbare VM-gast · geen persoonlijke sleutels";
+    guest_no_keys: "Guest · no personal keys", "Guest · no personal keys";
     local_profile: "Local profile on this device", "Lokaal profiel op dit apparaat";
     no_account_service: "No account service yet. Do not enter a password.", "Nog geen accountdienst. Voer geen wachtwoord in.";
-    public_session: "Public VM test session", "Openbare VM-testsessie";
-    guest_entry: "VM guest · public test session", "VM-gast · openbare testsessie";
+    public_session: "Session without an account", "Sessie zonder account";
+    guest_entry: "Guest · session without an account", "Gast · sessie zonder account";
     no_linked_user: "Local user · not linked yet", "Lokale gebruiker · nog niet gekoppeld";
     new_profile: "New profile", "Nieuw profiel";
     back_to_lock: "Back to lock screen", "Terug naar vergrendelscherm";
@@ -428,7 +428,7 @@ catalog! {
     launcher_hint: "Choose an app or type to search.", "Kies een app of typ om te zoeken.";
     search_empty: "No matches. Try a different name.", "Geen resultaat. Probeer een andere naam.";
     cover_screen: "Cover screen", "Scherm afschermen";
-    cover_preview: "Cover screen · VM preview", "Scherm afschermen · VM-preview";
+    cover_preview: "Cover screen · no lock", "Scherm afschermen · geen slot";
     back_desktop: "Back to Desktop", "Terug naar bureaublad";
     open_desktop: "Opening Desktop", "Bureaublad openen";
     desktop_ready: "Your local desktop will appear.", "Je lokale bureaublad wordt geopend.";
@@ -1003,7 +1003,7 @@ catalog! {
     motion_normal: "Use normal motion", "Normale beweging gebruiken";
     show_desktop: "Show desktop", "Bureaublad tonen";
     restore_windows: "Restore windows", "Vensters herstellen";
-    sign_in_chip_locked: "The security chip is locked. Try again later. Do not restart.", "The security chip is locked. Try again later. Do not restart.";
+    sign_in_chip_locked: "The security chip is locked. Try again later. Do not restart.", "Beveiligingschip geblokkeerd. Probeer het later opnieuw. Niet herstarten.";
     sign_in_start_changed: "This computer started in a way that is not approved.", "Deze computer is opgestart op een manier die niet is goedgekeurd.";
     sign_in_damaged: "The sign-in data is damaged or does not fit this computer.", "Aanmeldgegevens beschadigd of niet van deze computer.";
     setup_after_restart: "An update is being tried. Restart, then create your profile.", "Er wordt een update geprobeerd. Start opnieuw op en maak dan je profiel.";
@@ -1055,11 +1055,11 @@ catalog! {
     ins_decline: "Decline and shut down", "Decline and shut down";
     ins_page_later: "Next page", "Next page";
     ins_page_earlier: "Previous page", "Previous page";
-    sign_in_chip_wait: "The security chip is locked. Do not restart. Minutes to wait: ", "The security chip is locked. Do not restart. Minutes to wait: ";
-    setup_restart_first: "Your profile was not saved. Restart, then create it again.", "Your profile was not saved. Restart, then create it again.";
-    recovery_key_private: "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.", "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.";
-    preview_end: "This is a preview of Baryon OS. Its support ends on:", "Dit is een voorproefversie van Baryon OS. De ondersteuning eindigt op:";
-    preview_after: "After that day it keeps starting, and you can still open and copy your files.", "After that day it keeps starting, and you can still open and copy your files.";
+    sign_in_chip_wait: "The security chip is locked. Do not restart. Minutes to wait: ", "Beveiligingschip geblokkeerd. Niet herstarten. Wachttijd in minuten: ";
+    setup_restart_first: "Your profile was not saved. Restart, then create it again.", "Je profiel is niet opgeslagen. Start opnieuw op en maak het dan nog eens.";
+    recovery_key_private: "Never tell anyone this recovery key. Nobody may ask you for it, not even people from Baryon OS.", "Vertel deze herstelsleutel nooit aan iemand. Niemand mag erom vragen, ook niet iemand van Baryon OS.";
+    preview_end: "This is a preview of Baryon OS. Its support ends on:", "Dit is een previewversie van Baryon OS. De ondersteuning eindigt op:";
+    preview_after: "After that day it keeps starting, and you can still open and copy your files.", "Na die dag blijft het systeem starten en kun je je bestanden nog steeds openen en kopiëren.";
 }
 
 /// The words of the current language. Read them again for every frame.
