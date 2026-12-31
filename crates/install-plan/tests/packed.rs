@@ -1,49 +1,60 @@
 //! The place of a sector of the medium among the pieces that the loader reads.
-use install_plan::{
-    packed, Part, FIRMWARE_SECTORS, PIECES, PIECES_SECTORS, RECOVERY_INBOX, STORE_SECTORS,
-};
+use install_plan::{packed, pieces, Part, FIRMWARE_SECTORS, INBOX, RECOVERY_INBOX, STORE_SECTORS};
+
+const MOST: u32 = 32_768;
 
 #[test]
 fn every_piece_follows_the_one_before_it() {
-    let mut place = 0;
-    for (part, first, count) in PIECES {
-        assert_eq!(packed(part, first, count), Some(place));
-        assert_eq!(packed(part, first + count - 1, 1), Some(place + count - 1));
-        // A read never runs on into the next piece.
-        assert_eq!(packed(part, first + count - 1, 2), None);
-        place += count;
+    for images in [[MOST; 2], [16, 4096], [0; 2]] {
+        let mut place = 0;
+        for (part, first, count) in pieces(images) {
+            assert_eq!(packed(images, part, first, count), Some(place));
+            assert_eq!(
+                packed(images, part, first + count - 1, 1),
+                Some(place + count - 1)
+            );
+            // A read never runs on into the next piece.
+            assert_eq!(packed(images, part, first + count - 1, 2), None);
+            place += count;
+        }
+        let images = u64::from(images[0]) + u64::from(images[1]);
+        assert_eq!(place, FIRMWARE_SECTORS + 32 + images);
     }
-    assert_eq!(place, PIECES_SECTORS);
 }
 
 #[test]
 fn what_no_installation_reads_has_no_place() {
-    let (_, inbox, slot) = PIECES[2];
-    assert_eq!(PIECES[3], (Part::Store, RECOVERY_INBOX, slot));
+    // Images of the most sectors fill their places exactly.
+    let slot = 8 + u64::from(MOST);
+    assert_eq!(pieces([MOST; 2])[2], (Part::Store, INBOX, slot));
+    assert_eq!(pieces([MOST; 2])[3], (Part::Store, RECOVERY_INBOX, slot));
+    assert_eq!(INBOX + slot, RECOVERY_INBOX);
     for (part, first, count) in [
         (Part::Firmware, FIRMWARE_SECTORS, 1),
         (Part::Store, 0, 9),
         (Part::Store, 8, 1),
-        (Part::Store, inbox - 1, 1),
+        (Part::Store, INBOX - 1, 1),
         (Part::Store, RECOVERY_INBOX + slot, 1),
         (Part::Store, STORE_SECTORS, 1),
         (Part::Store, u64::MAX, 1),
         (Part::Firmware, 0, u64::MAX),
         (Part::Firmware, 1, u64::MAX),
     ] {
-        assert_eq!(packed(part, first, count), None, "{part:?} {first} {count}");
+        assert_eq!(
+            packed([MOST; 2], part, first, count),
+            None,
+            "{part:?} {first} {count}"
+        );
     }
+    // Behind a shorter image, in the place of that image.
+    assert_eq!(packed([16, 24], Part::Store, INBOX + 24, 1), None);
+    assert_eq!(packed([16, 24], Part::Store, RECOVERY_INBOX + 32, 1), None);
 }
 
 #[test]
 fn release_and_recovery_inboxes_have_distinct_packed_ranges() {
-    let (release_part, release, count) = PIECES[2];
-    let (recovery_part, recovery, recovery_count) = PIECES[3];
-    assert_eq!(recovery, RECOVERY_INBOX);
-    assert_eq!(recovery_count, count);
-    assert_eq!(
-        packed(recovery_part, recovery, count),
-        packed(release_part, release, count).map(|at| at + count)
-    );
-    assert_eq!(PIECES_SECTORS, FIRMWARE_SECTORS + 2 * count + 16);
+    let images = [16, 24];
+    let release = packed(images, Part::Store, INBOX, 24).unwrap();
+    let recovery = packed(images, Part::Store, RECOVERY_INBOX, 32);
+    assert_eq!(recovery, Some(release + 24));
 }

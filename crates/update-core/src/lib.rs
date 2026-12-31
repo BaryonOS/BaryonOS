@@ -62,7 +62,9 @@ pub const FORMAT_VERSION: u32 = 1;
 /// Largest image a slot holds: 16 MiB = 32768 sectors (the desktop image is
 /// about 5.5 MiB).
 pub const IMAGE_CAPACITY_SECTORS: u32 = 32768;
-pub const MAX_IMAGE_LEN: u32 = IMAGE_CAPACITY_SECTORS * SECTOR as u32;
+/// The longest image that the loader starts. Its place in the store may be longer.
+pub const MAX_IMAGE_LEN: u32 = 16 << 20;
+const _: () = assert!(MAX_IMAGE_LEN <= IMAGE_CAPACITY_SECTORS * SECTOR as u32);
 
 pub const STORE_MAGIC: [u8; 8] = *b"BOSSLOT1";
 pub const STORE_VERSION: u32 = 4;

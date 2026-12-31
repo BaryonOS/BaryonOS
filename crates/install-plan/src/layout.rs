@@ -46,6 +46,8 @@ pub(crate) const STORE_AT: u64 = FIRMWARE_AT + FIRMWARE_SECTORS;
 pub(crate) const DATA_AT: u64 = STORE_AT + STORE_SECTORS.next_multiple_of(ALIGN);
 /// `update_core::HEADER_SECTORS`.
 pub(crate) const HEADER: u64 = 8;
+/// `update_core::MANIFEST_SECTORS`.
+const MANIFEST: u64 = 8;
 /// Manifest and image of one slot. The store is a header, slots A and B, the inbox,
 /// the recovery inbox, the block of a recovery request, two recovery slots, and the
 /// second header. The request block is as long as a header.
@@ -93,20 +95,23 @@ pub enum Part {
 }
 
 /// What an installation reads of the medium: the part, its first sector and the number
-/// of sectors. The loader puts these pieces in memory one after the other.
-pub const PIECES: [(Part, u64, u64); 5] = [
-    (Part::Firmware, 0, FIRMWARE_SECTORS),
-    (Part::Store, 0, HEADER),
-    (Part::Store, INBOX, SLOT),
-    (Part::Store, RECOVERY_INBOX, SLOT),
-    (Part::Store, STORE_SECTORS - HEADER, HEADER),
-];
-pub const PIECES_SECTORS: u64 = FIRMWARE_SECTORS + 2 * SLOT + 2 * HEADER;
+/// of sectors. The loader puts these pieces in memory one after the other. `images` has the
+/// sectors of the system and of the recovery, see `Medium::images`; the manifest in front of
+/// each is `MANIFEST` long. What is behind an image in its place is not read.
+pub fn pieces([system, recovery]: [u32; 2]) -> [(Part, u64, u64); 5] {
+    [
+        (Part::Firmware, 0, FIRMWARE_SECTORS),
+        (Part::Store, 0, HEADER),
+        (Part::Store, INBOX, MANIFEST + u64::from(system)),
+        (Part::Store, RECOVERY_INBOX, MANIFEST + u64::from(recovery)),
+        (Part::Store, STORE_SECTORS - HEADER, HEADER),
+    ]
+}
 
 /// Where these sectors are among the pieces. `None` when one piece does not have them all.
-pub fn packed(part: Part, first: u64, count: u64) -> Option<u64> {
+pub fn packed(images: [u32; 2], part: Part, first: u64, count: u64) -> Option<u64> {
     let mut before = 0;
-    for (piece, at, sectors) in PIECES {
+    for (piece, at, sectors) in pieces(images) {
         if part == piece && first >= at && first.checked_add(count)? <= at + sectors {
             return Some(before + first - at);
         }
@@ -118,6 +123,9 @@ pub fn packed(part: Part, first: u64, count: u64) -> Option<u64> {
 /// The medium that this system was started from. Both parts must stay the same, also
 /// between two attempts: an interrupted installation is recognised by them.
 pub trait Medium {
+    /// The sectors of the image of the system and of the recovery, in this order. They stay
+    /// the same, and neither is longer than its place. The installed disk is zero behind them.
+    fn images(&self) -> [u32; 2];
     /// Read whole sectors, at most `CHUNK`, from `first` in that part. The exact
     /// byte count, or `None` on error.
     fn read(&mut self, part: Part, first: u64, out: &mut [u8]) -> Option<usize>;
@@ -201,7 +209,7 @@ pub(crate) fn content<M: Medium>(
         STORE_AT + RECOVERY_INBOX,
         STORE_AT + STORE_SECTORS - HEADER,
     ];
-    for ((part, source, count), at) in PIECES.into_iter().zip(places) {
+    for ((part, source, count), at) in pieces(medium.images()).into_iter().zip(places) {
         let (from, to) = (first.max(at), end.min(at + count));
         if from < to {
             let bytes = &mut out[(from - first) as usize * SECTOR..(to - first) as usize * SECTOR];

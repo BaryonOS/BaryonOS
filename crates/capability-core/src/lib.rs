@@ -112,7 +112,7 @@ const LAUNCH_BASE: usize = MAX_ENDPOINTS + MAX_BLOCK_DEVICES;
 const PROCESS_BASE: usize = LAUNCH_BASE + MAX_LAUNCH_OBJECTS;
 const ENTROPY_BASE: usize = PROCESS_BASE + MAX_PROCESS_OBJECTS;
 const NETWORK_BASE: usize = ENTROPY_BASE + MAX_ENTROPY_OBJECTS;
-pub const MAX_DISPLAY_OBJECTS: usize = 1;
+pub const MAX_DISPLAY_OBJECTS: usize = 1 + cfg!(feature = "entry-display") as usize;
 pub const MAX_INPUT_OBJECTS: usize = 1;
 pub const MAX_POWER_OBJECTS: usize = 1;
 const DISPLAY_BASE: usize = NETWORK_BASE + MAX_NETWORK_OBJECTS;
@@ -3088,6 +3088,24 @@ impl Engine {
             .count()
     }
 
+    /// Like `endpoint_object`, but it never stands for a later object in the same place.
+    pub fn endpoint_key(&self, pid: u64, handle: u64) -> Result<u64, Error> {
+        let index = self.endpoint_object(pid, handle)?;
+        Ok(u64::from(self.endpoints[index].generation) << 32 | index as u64)
+    }
+    /// Kernel policy only: forget every message that waits at this `endpoint_key`, whoever
+    /// sent it.
+    pub fn discard_queued_at(&mut self, key: u64) {
+        let endpoint = key as u32 as usize;
+        if endpoint >= MAX_ENDPOINTS || self.endpoints[endpoint].generation != (key >> 32) as u32 {
+            return;
+        }
+        while self.endpoints[endpoint].live && self.endpoints[endpoint].len > 0 {
+            self.remove_queued(endpoint, 0);
+        }
+        // Reclaims the capabilities that travelled in those messages.
+        self.maintain();
+    }
     /// B01-LOCK (KL4): drop every queued message `pid` sent and overwrite its
     /// place in the queue, so that a receiver that never reads neither keeps
     /// the payload in the kernel nor holds a LOCK off. Messages of other
@@ -5129,6 +5147,20 @@ mod queued_from_tests {
                     assert_eq!(e.receive(1, receive).unwrap().data[0], byte);
                 }
                 assert!(matches!(e.receive(1, receive), Err(Error::Again)));
+                let endpoint = e.endpoint_object(1, receive).unwrap();
+                let key = e.endpoint_key(1, receive).unwrap();
+                message.data[0] = 0xA5;
+                e.send(2, from_two, &message).unwrap();
+                // A later object in the same place is another one.
+                e.discard_queued_at(key + (1 << 32));
+                assert_eq!(e.queued_from(2), 1);
+                e.discard_queued_at(key);
+                assert_eq!((e.queued_from(2), e.queued_from(3)), (0, 0));
+                assert_eq!(e.stats().nodes, nodes);
+                assert!(e.endpoints[endpoint]
+                    .queue
+                    .iter()
+                    .all(|queued| queued.message.data[0] == 0));
                 assert!(e.check_invariants());
             })
             .unwrap()

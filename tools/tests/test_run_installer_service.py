@@ -316,11 +316,12 @@ class InstalledDisk(unittest.TestCase):
                         offsets.append(offset)
             # Build the copy proof independently from the final padded sectors.
             base = medium.STORE_START * disk.SECTOR
-            slot = (disk.MANIFEST_SECTORS + disk.IMAGE_CAPACITY_SECTORS) * disk.SECTOR
             with path.open("r+b") as target:
                 digest = runner.hashlib.sha256(target.read(base + disk.HEADER_SECTORS * disk.SECTOR))
-                target.seek(base + disk.INBOX_MANIFEST * disk.SECTOR)
-                digest.update(target.read(2 * slot))
+                for inbox in (disk.INBOX_MANIFEST, disk.RECOVERY_INBOX_MANIFEST):
+                    # Each image of this test ends in its first block of 4096 bytes.
+                    target.seek(base + inbox * disk.SECTOR)
+                    digest.update(target.read((disk.MANIFEST_SECTORS + 8) * disk.SECTOR))
                 target.seek(base + disk.HEADER_COPY * disk.SECTOR)
                 digest.update(target.read(disk.HEADER_SECTORS * disk.SECTOR))
                 proof = bytearray(manifest)
