@@ -2610,6 +2610,14 @@
    "text": "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).",
    "context": "Installer, when nothing can be installed"
   },
+  "ins_c8_do": {
+   "text": "Another system may have changed the limits of the chip: restore them there. If you tried wrong passwords, leave the computer on for some hours first.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c8_why": {
+   "text": "The security chip (TPM) is locked after wrong attempts, or it does not limit wrong attempts enough.",
+   "context": "Installer, when nothing can be installed"
+  },
   "ins_d1_do": {
    "text": "Check that the drive is connected. Shut down before opening the computer. Baryon OS may not support this drive yet.",
    "context": "Installer, when nothing can be installed"
