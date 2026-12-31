@@ -2584,11 +2584,13 @@
   },
   "ins_accept": {
    "text": "Accept",
-   "context": "Button: agree to the licence"
+   "context": "Button: agree to the licence",
+   "critical": true
   },
   "ins_decline": {
    "text": "Decline and shut down",
-   "context": "Button: do not agree to the licence; nothing is installed"
+   "context": "Button: do not agree to the licence; nothing is installed",
+   "critical": true
   },
   "ins_page_later": {
    "text": "Next page",

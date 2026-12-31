@@ -8923,7 +8923,7 @@ mod profile_input_tests {
         use nieuw_os_graphics::probe;
         for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (1600, 1000, 2)] {
             let mut shell = Shell::new(true);
-            shell.connect_installer(h, s);
+            shell.connect_installer(w, h, s);
             let mut pixels = std::vec![0; (w * h) as usize];
             let texts = probe::record(|| {
                 let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();

@@ -1629,8 +1629,8 @@
    "status": "ai-verified"
   },
   "guest_no_keys": {
-   "text": "Δημόσιος επισκέπτης VM · χωρίς προσωπικά κλειδιά",
-   "source": "23a5584e",
+   "text": "Επισκέπτης · χωρίς προσωπικά κλειδιά",
+   "source": "9792829a",
    "status": "ai-verified"
   },
   "local_profile": {
@@ -1644,13 +1644,13 @@
    "status": "ai-verified"
   },
   "public_session": {
-   "text": "Δημόσια δοκιμαστική συνεδρία VM",
-   "source": "0d7836bd",
+   "text": "Συνεδρία χωρίς λογαριασμό",
+   "source": "24d6a857",
    "status": "ai-verified"
   },
   "guest_entry": {
-   "text": "Επισκέπτης VM · δημόσια δοκιμή",
-   "source": "227f33c9",
+   "text": "Επισκέπτης · συνεδρία χωρίς λογαριασμό",
+   "source": "6cbc3554",
    "status": "ai-verified"
   },
   "no_linked_user": {
@@ -2404,8 +2404,8 @@
    "status": "ai-verified"
   },
   "cover_preview": {
-   "text": "Κάλυψη οθόνης · Προεπισκόπηση VM",
-   "source": "e4a25ef5",
+   "text": "Κάλυψη οθόνης · χωρίς κλείδωμα",
+   "source": "90cdd0b9",
    "status": "ai-verified"
   },
   "back_desktop": {
@@ -3188,6 +3188,16 @@
    "source": "cf15ce4a",
    "status": "ai-verified"
   },
+  "trial_notice": {
+   "text": "Δοκιμή: χωρίς προστασία, όχι δικά σας αρχεία",
+   "source": "b4633f0d",
+   "status": "ai-verified"
+  },
+  "trial_notice_short": {
+   "text": "Δοκιμή: ρίσκο",
+   "source": "339355b3",
+   "status": "ai-verified"
+  },
   "try_nothing_kept_short": {
    "text": "Δεν διατηρείται",
    "source": "8204768d",
@@ -3686,6 +3696,36 @@
   "ins_nothing_written": {
    "text": "Δεν γράφεται τίποτα πριν συμφωνήσετε.",
    "source": "e185e7f4",
+   "status": "ai-verified"
+  },
+  "ins_licence": {
+   "text": "Άδεια χρήσης",
+   "source": "f3ec8e88",
+   "status": "ai-verified"
+  },
+  "ins_licence_draft": {
+   "text": "Αυτό είναι ένα προσχέδιο στα αγγλικά. Το τελικό κείμενο δεν είναι ακόμη έτοιμο.",
+   "source": "2a66f469",
+   "status": "ai-verified"
+  },
+  "ins_accept": {
+   "text": "Αποδοχή",
+   "source": "89713b9c",
+   "status": "ai-verified"
+  },
+  "ins_decline": {
+   "text": "Απόρριψη και τερματισμός",
+   "source": "4adf1612",
+   "status": "ai-verified"
+  },
+  "ins_page_later": {
+   "text": "Επόμενη σελίδα",
+   "source": "c08ac736",
+   "status": "ai-verified"
+  },
+  "ins_page_earlier": {
+   "text": "Προηγούμενη σελίδα",
+   "source": "1208ec01",
    "status": "ai-verified"
   },
   "ins_place": {

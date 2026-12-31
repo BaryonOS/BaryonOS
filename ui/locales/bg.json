@@ -1629,8 +1629,8 @@
    "status": "ai-verified"
   },
   "guest_no_keys": {
-   "text": "Публичен VM гост · без лични ключове",
-   "source": "23a5584e",
+   "text": "Гост · без лични ключове",
+   "source": "9792829a",
    "status": "ai-verified"
   },
   "local_profile": {
@@ -1644,13 +1644,13 @@
    "status": "ai-verified"
   },
   "public_session": {
-   "text": "Публична тестова сесия във VM",
-   "source": "0d7836bd",
+   "text": "Сесия без профил",
+   "source": "24d6a857",
    "status": "ai-verified"
   },
   "guest_entry": {
-   "text": "VM гост · публична тестова сесия",
-   "source": "227f33c9",
+   "text": "Гост · сесия без профил",
+   "source": "6cbc3554",
    "status": "ai-verified"
   },
   "no_linked_user": {
@@ -2404,8 +2404,8 @@
    "status": "ai-verified"
   },
   "cover_preview": {
-   "text": "Закриване на екрана · VM преглед",
-   "source": "e4a25ef5",
+   "text": "Закриване на екрана · без заключване",
+   "source": "90cdd0b9",
    "status": "ai-verified"
   },
   "back_desktop": {
@@ -3188,6 +3188,16 @@
    "source": "cf15ce4a",
    "status": "ai-verified"
   },
+  "trial_notice": {
+   "text": "Тест: без защита, без лични файлове",
+   "source": "b4633f0d",
+   "status": "ai-verified"
+  },
+  "trial_notice_short": {
+   "text": "Тест: риск",
+   "source": "339355b3",
+   "status": "ai-verified"
+  },
   "try_nothing_kept_short": {
    "text": "Не се запазва",
    "source": "8204768d",
@@ -3686,6 +3696,36 @@
   "ins_nothing_written": {
    "text": "Нищо не се записва, преди да се съгласите.",
    "source": "e185e7f4",
+   "status": "ai-verified"
+  },
+  "ins_licence": {
+   "text": "Лиценз",
+   "source": "f3ec8e88",
+   "status": "ai-verified"
+  },
+  "ins_licence_draft": {
+   "text": "Това е чернова на английски. Окончателният текст още не е готов.",
+   "source": "2a66f469",
+   "status": "ai-verified"
+  },
+  "ins_accept": {
+   "text": "Приемане",
+   "source": "89713b9c",
+   "status": "ai-verified"
+  },
+  "ins_decline": {
+   "text": "Отказ и изключване",
+   "source": "4adf1612",
+   "status": "ai-verified"
+  },
+  "ins_page_later": {
+   "text": "Следваща страница",
+   "source": "c08ac736",
+   "status": "ai-verified"
+  },
+  "ins_page_earlier": {
+   "text": "Предишна страница",
+   "source": "1208ec01",
    "status": "ai-verified"
   },
   "ins_place": {

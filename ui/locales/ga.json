@@ -1629,8 +1629,8 @@
    "status": "ai-verified"
   },
   "guest_no_keys": {
-   "text": "Aoi poiblí VM · gan eochracha pearsanta",
-   "source": "23a5584e",
+   "text": "Aoi · gan eochracha pearsanta",
+   "source": "9792829a",
    "status": "ai-verified"
   },
   "local_profile": {
@@ -1644,13 +1644,13 @@
    "status": "ai-verified"
   },
   "public_session": {
-   "text": "Seisiún tástála poiblí VM",
-   "source": "0d7836bd",
+   "text": "Seisiún gan chuntas",
+   "source": "24d6a857",
    "status": "ai-verified"
   },
   "guest_entry": {
-   "text": "Aoi VM · seisiún tástála poiblí",
-   "source": "227f33c9",
+   "text": "Aoi · seisiún gan chuntas",
+   "source": "6cbc3554",
    "status": "ai-verified"
   },
   "no_linked_user": {
@@ -2404,8 +2404,8 @@
    "status": "ai-verified"
   },
   "cover_preview": {
-   "text": "Clúdaigh an scáileán · réamhamharc VM",
-   "source": "e4a25ef5",
+   "text": "Clúdaigh an scáileán · gan ghlas",
+   "source": "90cdd0b9",
    "status": "ai-verified"
   },
   "back_desktop": {
@@ -3188,6 +3188,16 @@
    "source": "cf15ce4a",
    "status": "ai-verified"
   },
+  "trial_notice": {
+   "text": "Triail: gan chosaint, ná cuir do chomhaid anseo",
+   "source": "b4633f0d",
+   "status": "ai-verified"
+  },
+  "trial_notice_short": {
+   "text": "Triail: gan díon",
+   "source": "339355b3",
+   "status": "ai-verified"
+  },
   "try_nothing_kept_short": {
    "text": "Ní choinnítear",
    "source": "8204768d",
@@ -3686,6 +3696,36 @@
   "ins_nothing_written": {
    "text": "Ní scríobhtar aon rud sula n-aontaíonn tú.",
    "source": "e185e7f4",
+   "status": "ai-verified"
+  },
+  "ins_licence": {
+   "text": "Ceadúnas",
+   "source": "f3ec8e88",
+   "status": "ai-verified"
+  },
+  "ins_licence_draft": {
+   "text": "Is dréacht i mBéarla é seo. Níl an téacs deiridh réidh fós.",
+   "source": "2a66f469",
+   "status": "ai-verified"
+  },
+  "ins_accept": {
+   "text": "Glac leis",
+   "source": "89713b9c",
+   "status": "ai-verified"
+  },
+  "ins_decline": {
+   "text": "Diúltaigh agus múch",
+   "source": "4adf1612",
+   "status": "ai-verified"
+  },
+  "ins_page_later": {
+   "text": "An chéad leathanach eile",
+   "source": "c08ac736",
+   "status": "ai-verified"
+  },
+  "ins_page_earlier": {
+   "text": "An leathanach roimhe",
+   "source": "1208ec01",
    "status": "ai-verified"
   },
   "ins_place": {
