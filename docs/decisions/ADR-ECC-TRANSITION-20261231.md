@@ -21,7 +21,8 @@ curves.
    hardware offers another way. A small curve may stay beside ML-KEM or ML-DSA when both
    must hold. There is no fallback to the curve alone.
 2. A symmetric key inside the TPM is preferred over a larger curve when signer and verifier
-   are the same TPM. P-384 is not a target: NIST deprecates it after 2028.
+   are the same TPM. P-384 is a step for the endorsement key only (item 5): NIST deprecates
+   it after 2028.
 3. Formats that become permanent with the first installable image change before that image.
 4. The uses found on `main` at `51805acf`:
 
@@ -39,12 +40,20 @@ curves.
 
    No own code uses DSA, finite-field Diffie-Hellman or pairing-based cryptography. RSA
    occurs only in the Secure Boot chain.
-5. **What remains.** Version 1.85 of the TPM library adds ML-KEM and ML-DSA, and the
-   profile for PCs prepares an ML-KEM endorsement key. No TPM with them has been tested
-   here. Until then, someone who breaks P-256 and can change or record the connection to a
-   separate TPM chip can imitate that TPM or read a session. A recorded enrolment then gives the account's
-   root secret (ADR-O2-RECOVERY-20261210, last amendment). `ENROLL` and the sign-in
-   records carry a version, so another endorsement key can be added.
+5. **What remains.** Someone who breaks P-256 and can change or record the connection to a
+   separate TPM chip can imitate that TPM or read a session. The account's root secret does
+   not cross that connection unmasked (ADR-O2-RECOVERY-20261210, last amendment), so a
+   recording leaves the user secret to be guessed. Three steps, in this order:
+   1. The mask, before the first installable image. It is in place.
+   2. An endorsement key on P-384 (template H-3 of the TCG EK Credential Profile), before
+      the first start on a physical PC. The TCG PC Client Platform TPM Profile requires
+      P-384 since version 1.04. NIST accepts it through 2028 and disallows it after 2032.
+      The `ENROLL` record needs a new format for the longer name. RSA-2048 is in older chips
+      too, but needs an RSA-OAEP library; it is a choice only if a chip without P-384 must
+      be supported.
+   3. An endorsement key on ML-KEM. Version 1.85 of the TPM library adds it and the profile
+      for PCs prepares it. No TPM with it has been tested here. Only this step also covers a
+      quantum computer.
 6. Public HTTPS sites choose their own certificates. A later client for them accepts what
    the public certificate system offers and must not present that as post-quantum
    authentication.
@@ -53,8 +62,10 @@ curves.
 the system, sign-in or the TPM connection is quantum-safe follows from this ADR.
 
 **Verification:** tests that a changed or missing half of a dual signature is refused exist
-in `crates/update-core` and `crates/app-package-core`. The evidence for the PAK is in the
-pull request that adds this file: software TPM and virtual machine, no physical TPM.
+in `crates/update-core` and `crates/app-package-core`. The evidence for the PAK is in
+the pull request that adds this file, that for the mask in the pull request that adds the
+mask. Both name the runs against a software TPM and the runs in a virtual machine
+separately. No physical TPM was used.
 
 **Rollback:** revert the change of the PAK before the first installable image. After it, a
 return to P-256 would need a new record version and is not intended.

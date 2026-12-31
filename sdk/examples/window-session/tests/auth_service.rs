@@ -1398,8 +1398,8 @@ fn only_an_empty_disk_leads_to_first_use() {
     let unusable = [
         // A side of a newer and of an older release, a damaged header, no records, and
         // half a set.
-        with(&|record| record[6] = 3),
-        with(&|record| record[6] = 1),
+        with(&|record| record[6] = 4),
+        with(&|record| record[6] = 2),
         with(&|record| record[0] ^= 1),
         with(&|record| record.clear()),
         with(&|record| record.truncate(record.len() / 2)),
