@@ -1136,7 +1136,8 @@ fn construct_group(s: &State) {
 /// compositor Process can request replacement. Old/stale/foreign caps never
 /// select a PID, slot, image, root or app channel. All rejection is read-only.
 pub(super) fn restart(s: &mut State, slot: usize, a: [u64; 6]) -> (i64, u64) {
-    // The reader of a screen that ended goes first: its place counts for the new group.
+    // The reader of a screen that ended goes first: its place counts for the new group. This
+    // follows the state of the session, as each tick does, and not what is asked here.
     #[cfg(feature = "native-sign-in")]
     reader::follow(s);
     match restart_checked(s, slot, a) {
