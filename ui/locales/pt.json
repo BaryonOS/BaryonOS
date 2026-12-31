@@ -4903,6 +4903,71 @@
    "source": "1c4f7035",
    "status": "ai-verified"
   },
+  "place_ask": {
+   "text": "Onde utiliza este computador?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "Para o relógio mostrar a hora certa.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "Cidade ou país",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Escolher mais tarde",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Ainda sem local: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Nada encontrado. Experimente uma cidade maior.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "Está correto?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Este relógio não está certo. Acerte-o nas definições do próprio computador.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "Que horas são agora?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Veja outro relógio.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Hora, por exemplo 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "Isso não é uma hora. Escreva-a assim: 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Mais",
+   "source": "d47d7cb0",
+   "status": "ai-verified"
+  },
   "language_name": {
    "text": "Português",
    "source": "ba118bf7",

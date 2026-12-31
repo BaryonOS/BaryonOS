@@ -4903,6 +4903,71 @@
    "source": "1c4f7035",
    "status": "ai-verified"
   },
+  "place_ask": {
+   "text": "Gdje koristite ovo računalo?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "Kako bi sat pokazivao točno vrijeme.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "Grad ili država",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Odaberi kasnije",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Mjesto još nije odabrano: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Ništa nije pronađeno. Pokušajte s većim gradom.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "Je li ovo točno?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Ovaj sat nije namješten. Namjestite ga u postavkama samog računala.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "Koliko je sada sati?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Pogledajte na drugi sat.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Vrijeme, na primjer 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "To nije vrijeme. Upišite ga ovako: 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Više",
+   "source": "d47d7cb0",
+   "status": "ai-verified"
+  },
   "language_name": {
    "text": "Hrvatski",
    "source": "ba118bf7",

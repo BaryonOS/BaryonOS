@@ -4903,6 +4903,71 @@
    "source": "1c4f7035",
    "status": "ai-verified"
   },
+  "place_ask": {
+   "text": "Kje uporabljate ta računalnik?",
+   "source": "c87b6476",
+   "status": "ai-verified"
+  },
+  "place_why": {
+   "text": "Da bo ura kazala pravi čas.",
+   "source": "203484c6",
+   "status": "ai-verified"
+  },
+  "place_search": {
+   "text": "Mesto ali država",
+   "source": "c402efff",
+   "status": "ai-verified"
+  },
+  "place_later": {
+   "text": "Izberi pozneje",
+   "source": "892c45a2",
+   "status": "ai-verified"
+  },
+  "place_none": {
+   "text": "Kraja še ni: UTC",
+   "source": "ea96b9db",
+   "status": "ai-verified"
+  },
+  "place_unknown": {
+   "text": "Ni zadetkov. Poskusite z večjim mestom.",
+   "source": "75152437",
+   "status": "ai-verified"
+  },
+  "setup_check": {
+   "text": "Ali je to pravilno?",
+   "source": "2180cc4c",
+   "status": "ai-verified"
+  },
+  "clock_unset": {
+   "text": "Ta ura ni nastavljena. Nastavite jo v nastavitvah samega računalnika.",
+   "source": "be05b6e6",
+   "status": "ai-verified"
+  },
+  "time_ask": {
+   "text": "Koliko je zdaj ura?",
+   "source": "1742f43b",
+   "status": "ai-verified"
+  },
+  "time_look": {
+   "text": "Poglejte na drugo uro.",
+   "source": "25bff40e",
+   "status": "ai-verified"
+  },
+  "time_type": {
+   "text": "Čas, na primer 14:30",
+   "source": "d369be51",
+   "status": "ai-verified"
+  },
+  "time_unknown": {
+   "text": "To ni čas. Vnesite ga takole: 14:30.",
+   "source": "837f2c97",
+   "status": "ai-verified"
+  },
+  "more_languages": {
+   "text": "Več",
+   "source": "d47d7cb0",
+   "status": "ai-verified"
+  },
   "language_name": {
    "text": "Slovenščina",
    "source": "ba118bf7",

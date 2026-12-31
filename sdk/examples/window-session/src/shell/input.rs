@@ -232,7 +232,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     action
                 }
                 23 => Some(22),
-                24..=26 | GROUP..=GROUP_END => Some(16),
+                24..=26 | GROUP..=GROUP_END | setup::FIELD => Some(16),
                 action => Some(action),
             });
             let command = action.map_or(Command::None, |action| self.activate(action));
@@ -331,6 +331,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 accepted &= result.is_ok();
             }
             24 => self.name.edit(backspace, byte),
+            setup::FIELD => self.type_setup(backspace, byte),
             25 | 26 if !self.enabled(self.focus) => return,
             25 => self.secret.edit(backspace, byte),
             26 => self.confirm.edit(backspace, byte),
@@ -343,6 +344,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if accepted && !self.countdown {
             self.notice.clear();
         }
+        self.answer_setup();
     }
     #[inline(never)]
     pub fn mouse(
@@ -789,7 +791,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.focus += 1;
                 } else {
                     self.next();
-                    if setup_field_page(self.page) && self.enabled(self.focus) {
+                    if setup_field_page(self.page)
+                        && self.field(self.focus).is_some()
+                        && self.enabled(self.focus)
+                    {
                         self.keyboard = Some(Layout::Abc);
                         self.upper = false;
                     }

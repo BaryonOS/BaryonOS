@@ -1,0 +1,610 @@
+//! First use: the language, the place of the clock and its time. The choices are shown at
+//! once, stay in memory until the account is stored, and are saved after it.
+use super::*;
+use crate::places::{self, Hit, Names};
+use settings::{Correction, Language, Region, Zone};
+
+/// Answers below the field. A language suggests at most three places.
+const ANSWERS: usize = 4;
+/// Bytes for the texts of all answers; an answer without room is not shown.
+const LABELS: usize = 256;
+/// How often the settings service may leave a change without an answer.
+const TRIES: u8 = 3;
+/// Languages in the row of the last page: those of the country and the present one.
+const TONGUES: usize = 5;
+/// The actions of these pages: what is chosen, and three controls of their own.
+pub(super) const CHOICE: u8 = 160;
+const CHOICE_END: u8 = 188;
+const LANGUAGE: u8 = CHOICE + 2;
+const MORE: u8 = 189;
+const LATER: u8 = 190;
+pub(super) const FIELD: u8 = 191;
+/// The name of each of `settings::LANGUAGES` in that language.
+#[rustfmt::skip]
+const NAMES: [&str; 24] = [
+    "Български", "Čeština", "Dansk", "Deutsch", "Ελληνικά", "English", "Español", "Eesti",
+    "Suomi", "Français", "Gaeilge", "Hrvatski", "Magyar", "Italiano", "Lietuvių", "Latviešu",
+    "Malti", "Nederlands", "Polski", "Português", "Română", "Slovenčina", "Slovenščina", "Svenska",
+];
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Stage {
+    Off,
+    /// What is shown is not stored, and goes when the person stops.
+    Choosing,
+    /// The account may be stored: the list of accounts decides.
+    Unknown,
+    /// The account is stored and these choices follow it.
+    Saving,
+}
+#[derive(Clone, Copy)]
+enum Answer {
+    Place(Zone),
+    Time(Correction),
+}
+pub(super) struct Setup {
+    pub(super) stage: Stage,
+    /// What was shown before the first page.
+    before: (Region, Correction),
+    /// The language of the firmware, for a person who has not chosen one.
+    firmware: Language,
+    /// The proposed language comes first, and stays there when another one is chosen.
+    lead: Language,
+    /// How often the person asked for more languages.
+    turned: usize,
+    /// How often saving failed.
+    failed: u8,
+    typed: TextBuf<40>,
+    answers: [Option<Answer>; ANSWERS],
+    /// The texts of the answers; on the check the time and the place.
+    /// Each ends a line. One buffer, because the shell lives on the stack.
+    labels: TextBuf<LABELS>,
+}
+impl Setup {
+    pub(super) const fn new() -> Self {
+        Self {
+            stage: Stage::Off,
+            before: (Region::DEFAULT, Correction::NONE),
+            firmware: Language::NONE,
+            lead: Language::NONE,
+            turned: 0,
+            failed: 0,
+            typed: TextBuf::new(),
+            answers: [None; ANSWERS],
+            labels: TextBuf::new(),
+        }
+    }
+}
+/// The pages of this file.
+pub(super) const fn choice_page(page: Page) -> bool {
+    matches!(
+        page,
+        Page::Language | Page::Place | Page::Check | Page::Time
+    )
+}
+fn name(language: Language) -> &'static str {
+    NAMES
+        .get(usize::from(language.number()).wrapping_sub(1))
+        .unwrap_or(&"")
+}
+fn shown_language() -> Language {
+    Language::from_code(UI.language_tag()).unwrap_or_default()
+}
+/// The languages of this image.
+fn offered() -> impl Iterator<Item = Language> {
+    (1..=NAMES.len() as u8)
+        .filter_map(Language::from_number)
+        .filter(|language| labels::languages().any(|tag| Some(tag) == language.code()))
+}
+fn name_place(out: &mut TextBuf<LABELS>, names: &Names, hit: Hit) {
+    let place = names.place(hit.zone).unwrap_or("");
+    let country = names.country(hit.zone);
+    let (open, close) = match hit.town {
+        Some(town) => {
+            let _ = write!(out, "{town} ");
+            ("(", ")")
+        }
+        None => ("", ""),
+    };
+    let _ = match country {
+        Some(country) => writeln!(out, "{open}{place}, {country}{close}"),
+        None => writeln!(out, "{open}{place}{close}"),
+    };
+}
+/// Minutes since midnight: 14:30, 14.30, 1430 or 9:05. `None` while it is not a time.
+fn minutes(text: &str) -> Option<i64> {
+    let text = text.trim();
+    let mark = |c: char| !c.is_ascii_digit();
+    let (hour, minute) = match text.split_once(mark) {
+        Some(parts) => parts,
+        None => text.split_at_checked(text.len().checked_sub(2)?)?,
+    };
+    if !(1..=2).contains(&hour.len()) || minute.len() != 2 || minute.contains(mark) {
+        return None;
+    }
+    let (hour, minute) = (hour.parse::<i64>().ok()?, minute.parse::<i64>().ok()?);
+    (hour < 24 && minute < 60).then_some(hour * 60 + minute)
+}
+
+impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
+    /// First use starts in this language when nobody has chosen one and the image has it.
+    pub fn propose_language(&mut self, firmware: Option<Language>) {
+        let known = firmware.filter(|firmware| offered().any(|language| language == *firmware));
+        self.setup.firmware = known.unwrap_or_default();
+    }
+    /// Part of every change of page.
+    pub(super) fn enter_setup(&mut self) {
+        let choosing = onboarding(self.page) && self.reset == Reset::Off;
+        if choosing && self.setup.stage == Stage::Off {
+            self.setup.stage = Stage::Choosing;
+            self.setup.before = (self.settings.region, self.settings.correction);
+            let language = self.setup.firmware;
+            if self.settings.region.language == Language::NONE && language != Language::NONE {
+                self.show_region(Region {
+                    language,
+                    ..self.settings.region
+                });
+            }
+        } else if !choosing && self.setup.stage == Stage::Choosing {
+            self.end_setup();
+        }
+        if choosing && self.setup.stage == Stage::Unknown {
+            // Another first use after an account that was not certain.
+            self.setup.stage = Stage::Choosing;
+        }
+        self.setup.typed.clear();
+        if self.page == Page::Check && !self.can_correct() {
+            self.focus = 1;
+        }
+        if self.page == Page::Language {
+            self.setup.lead = shown_language();
+            self.setup.turned = 0;
+        }
+        self.answer_setup();
+    }
+    /// Back to what is stored.
+    fn end_setup(&mut self) {
+        self.setup.stage = Stage::Off;
+        self.setup.failed = 0;
+        let (region, correction) = self.setup.before;
+        self.settings.correction = correction;
+        self.show_region(region);
+    }
+    /// What the settings service confirmed. The choices of a person who has not finished
+    /// stay on the screen.
+    pub(super) fn stored_region(&mut self, region: Region, correction: Correction) {
+        if self.setup.stage == Stage::Off {
+            self.settings.correction = correction;
+            self.show_region(region);
+        } else {
+            self.setup.before = (region, correction);
+        }
+    }
+    /// The account is stored: save what the person chose with it, one change at a time.
+    pub(super) fn save_setup(&mut self) {
+        if self.setup.stage != Stage::Saving {
+            return;
+        }
+        let region = self.settings.region;
+        let Some(client) = self.service.as_mut() else {
+            self.setup.stage = Stage::Off;
+            return;
+        };
+        if client.busy() {
+            return;
+        }
+        if !client.has_record() {
+            // Nothing can be saved, and a later answer must not save it unseen.
+            self.lose_setup();
+        } else if client.region() != region {
+            self.change_setting(
+                None,
+                self.settings.theme(),
+                self.motion(),
+                self.pointer,
+                self.settings.input,
+                self.settings.timers,
+                region,
+                "",
+            );
+        } else if client.correction() != self.settings.correction {
+            self.service_out = client.correct(self.service_now, self.settings.correction);
+        } else {
+            self.setup.stage = Stage::Off;
+            self.setup.failed = 0;
+        }
+    }
+    /// The save of the account had no answer. The choices wait for the list of accounts.
+    pub(super) fn doubt_setup(&mut self) {
+        if self.setup.stage == Stage::Choosing {
+            self.setup.stage = Stage::Unknown;
+        }
+    }
+    /// Whether the account exists after all.
+    pub(super) fn settle_setup(&mut self, stored: bool) {
+        if self.setup.stage != Stage::Unknown {
+        } else if stored {
+            self.setup.stage = Stage::Saving;
+            self.save_setup();
+        } else {
+            self.end_setup();
+        }
+    }
+    /// A change without an answer can still be stored: what is read next decides.
+    pub(super) fn retry_setup(&mut self) {
+        if self.setup.stage != Stage::Saving {
+            return;
+        }
+        self.setup.failed += 1;
+        if self.setup.failed >= TRIES {
+            self.lose_setup();
+        }
+    }
+    /// The choices could not be saved: show what is stored and say so.
+    pub(super) fn lose_setup(&mut self) {
+        if self.setup.stage == Stage::Saving {
+            self.end_setup();
+            self.declined = true;
+            self.unsaved = true;
+            self.set_settings_notice(UI.settings_not_saved());
+        }
+    }
+
+    /// The texts of the page, after a key, a choice or another minute.
+    pub(super) fn answer_setup(&mut self) {
+        labels::draw_every_name(matches!(self.page, Page::Language | Page::Check));
+        match self.page {
+            Page::Place => self.find_places(),
+            Page::Time => self.find_times(),
+            Page::Check => {
+                let clock = self.clock;
+                let end = if self.clock_utc { 9 } else { 5 };
+                let labels = &mut self.setup.labels;
+                labels.set(core::str::from_utf8(&clock[..end]).unwrap_or("--:--"));
+                if !self.lock_date.as_str().is_empty() {
+                    let _ = write!(labels, ", {}", self.lock_date.as_str());
+                }
+                let _ = labels.write_char('\n');
+                let zone = self.settings.region.zone;
+                if zone == Zone::None {
+                    let _ = labels.write_str(UI.place_none());
+                } else {
+                    name_place(labels, &Names::open(), Hit { zone, town: None });
+                }
+            }
+            _ => {}
+        }
+    }
+    fn find_places(&mut self) {
+        let setup = &mut self.setup;
+        let names = Names::open();
+        let asked = !setup.typed.as_str().trim().is_empty();
+        let mut found = names.find(setup.typed.as_str());
+        let mut usual = places::suggestions(UI.language_tag());
+        setup.labels.clear();
+        for answer in &mut setup.answers {
+            let hit = if asked {
+                found.next()
+            } else {
+                usual.next().map(|zone| Hit { zone, town: None })
+            };
+            *answer = hit.and_then(|hit| {
+                name_place(&mut setup.labels, &names, hit);
+                // A longer character than fits is left out.
+                let whole = setup.labels.as_bytes().len() + 4 <= LABELS;
+                whole.then_some(Answer::Place(hit.zone))
+            });
+        }
+        if asked && setup.answers[0].is_none() {
+            self.notice.set(UI.place_unknown());
+        }
+    }
+    /// The times that the person can mean: today, and also yesterday or tomorrow for a
+    /// clock that is up to fourteen hours off.
+    fn find_times(&mut self) {
+        self.setup.answers = [None; ANSWERS];
+        self.setup.labels.clear();
+        let typed = self.setup.typed.as_str();
+        let (Some(clock), Some(minutes)) = (self.unix, minutes(typed)) else {
+            if typed.bytes().filter(u8::is_ascii_digit).count() > 3 {
+                self.notice.set(UI.time_unknown());
+            }
+            return;
+        };
+        let zone = self.settings.region.zone;
+        let local = clock + zone.offset(clock);
+        let today = local - local.rem_euclid(86_400) + minutes * 60;
+        let mut found = [0, -1, 1].map(|day| {
+            let right = today + day * 86_400;
+            let near = Correction::between(local, right)?;
+            // Summer time can begin or end between the two.
+            Correction::between(clock + zone.offset(clock + near.seconds()), right)
+        });
+        // The smallest correction is the most likely one.
+        found.sort_unstable_by_key(|c| c.map_or(u8::MAX, |c| c.quarters().unsigned_abs()));
+        for (at, correction) in found.into_iter().flatten().enumerate() {
+            let right = clock + correction.seconds();
+            let time = right + zone.offset(right);
+            let label = &mut self.setup.labels;
+            let _ = write!(label, "{:02}:{:02}, ", time / 3600 % 24, time / 60 % 60);
+            write_long_date(label, time);
+            let _ = label.write_char('\n');
+            self.setup.answers[at] = Some(Answer::Time(correction));
+        }
+    }
+    /// The languages of the last page: of the chosen country, and the present one.
+    fn tongues(&self) -> [Option<Language>; TONGUES] {
+        let now = shown_language();
+        let zone = self.settings.region.zone;
+        let near = offered().filter(|l| l.code().is_some_and(|tag| places::spoken(zone, tag)));
+        let mut out = [None; TONGUES];
+        let list = near.take(TONGUES - 1);
+        let mut here = false;
+        let mut at = 0;
+        for language in list {
+            here |= language == now;
+            out[at] = Some(language);
+            at += 1;
+        }
+        if !here {
+            out[at] = Some(now);
+        }
+        out
+    }
+    /// Whether this control stands for the present language.
+    pub(crate) fn chosen_language(&self, action: u8) -> bool {
+        matches!(self.page, Page::Language | Page::Check)
+            && action == LANGUAGE + shown_language().number()
+    }
+    /// The time can be set right when the computer has one, and a place to compare it with.
+    pub(super) fn can_correct(&self) -> bool {
+        self.clock_valid && self.settings.region.zone != Zone::None
+    }
+    pub(super) fn setup_typed(&self) -> &str {
+        self.setup.typed.as_str()
+    }
+    pub(super) fn type_setup(&mut self, backspace: bool, byte: Option<u8>) {
+        self.setup.typed.edit(backspace, byte);
+    }
+    /// Enter in the field goes to the first answer and does not choose it.
+    pub(super) fn focus_answers(&mut self) {
+        if self.setup.answers[0].is_some() {
+            self.keyboard = None;
+            // The button for the board stands between them.
+            self.focus = 2;
+        } else if self.page == Page::Time {
+            self.notice.set(UI.time_unknown());
+        }
+    }
+    pub(super) fn choose_setup(&mut self, action: u8) {
+        let mut region = self.settings.region;
+        match (self.page, action) {
+            (Page::Language, MORE) => {
+                self.setup.turned += 1;
+                self.focus = 0;
+            }
+            (Page::Place, LATER) => {
+                region.zone = Zone::None;
+                // The time in no place is UTC, and cannot be put right.
+                self.settings.correction = Correction::NONE;
+                self.show_region(region);
+                self.open(Page::Check);
+            }
+            (Page::Place | Page::Time, CHOICE..=CHOICE_END) => {
+                let at = usize::from(action - CHOICE);
+                match self.setup.answers.get(at).copied().flatten() {
+                    Some(Answer::Place(zone)) => region.zone = zone,
+                    Some(Answer::Time(correction)) => self.settings.correction = correction,
+                    None => return,
+                }
+                self.show_region(region);
+                self.open(Page::Check);
+            }
+            (Page::Check, CHOICE) if self.can_correct() => self.open(Page::Time),
+            (Page::Check, action) if action == CHOICE + 1 => self.open(Page::Place),
+            (Page::Language | Page::Check, LANGUAGE..=CHOICE_END) => {
+                let Some(language) = Language::from_number(action - LANGUAGE) else {
+                    return;
+                };
+                if language == shown_language() {
+                    // A second press goes on: to the next page, or to every language.
+                    if self.page == Page::Check {
+                        self.open(Page::Language);
+                    } else {
+                        self.next();
+                    }
+                    return;
+                }
+                region.language = language;
+                self.show_region(region);
+                self.answer_setup();
+            }
+            _ => {}
+        }
+    }
+    /// The present language counts as chosen once the person goes on.
+    pub(super) fn after_language(&mut self) {
+        self.settings.region.language = shown_language();
+        self.open(if self.settings.region.zone == Zone::None {
+            Page::Place
+        } else {
+            Page::Check
+        });
+    }
+
+    /// Room for the longest of `languages`, with the mark of the present one.
+    fn language_width(&self, languages: impl Iterator<Item = Language>, scale: u32) -> u32 {
+        let body = self.font(Size::Body, Weight::Regular, scale);
+        let widest = languages.map(|l| body.measure(name(l))).max().unwrap_or(0);
+        widest + (24 + self.wide(16)) * scale
+    }
+    pub(super) fn setup_controls(
+        &self,
+        p: Rect,
+        scale: u32,
+    ) -> [Option<Control<'_>>; settings::MAX_CONTROLS] {
+        let s = scale as i32;
+        let high = self.row(scale) * scale;
+        let (gap, step) = (8 * s, high as i32 + 4 * s);
+        let down = self.text_rows(p.width, scale).2;
+        let top = if self.compact_setup(p, scale, down) {
+            80
+        } else if self.detail().is_empty() {
+            84 + down
+        } else {
+            112 + down
+        };
+        let first = p.y + (top * scale) as i32;
+        let notice = self.notice_bounds(p, scale).y;
+        let row = |y| Rect::new(p.x + 28 * s, y, p.width - 56 * scale, high);
+        let control = |bounds, label, icon, action| {
+            Some(Control {
+                bounds,
+                label,
+                icon,
+                action,
+            })
+        };
+        let board = self.keyboard.is_some();
+        // Two rows of buttons when there is room, otherwise one.
+        let one = notice - high as i32 - gap;
+        let two = one - high as i32 - gap;
+        let below = if self.page == Page::Time || first + 5 * step > two {
+            one
+        } else {
+            two
+        };
+        let end = if board { notice } else { below };
+        let mut out = [None; settings::MAX_CONTROLS];
+        let mut n = 0;
+        let mut add = |entry| {
+            out[n] = entry;
+            n += 1;
+        };
+        match self.page {
+            Page::Language => {
+                let cell = self.language_width(offered(), scale) + 8 * scale;
+                let room = row(0).width + 8 * scale;
+                let columns = (room / cell).max(1);
+                let rows = ((end - first) / step).max(1) as u32;
+                let count = offered().count();
+                let fit = ((columns * rows) as usize).min(settings::MAX_CONTROLS - 3);
+                let turns = count > fit;
+                let each = if turns { (fit - 1).max(1) } else { fit };
+                let skip = if turns {
+                    self.setup.turned % count.div_ceil(each) * each
+                } else {
+                    0
+                };
+                let lead = Some(self.setup.lead);
+                let list = offered().filter(|l| Some(*l) == lead);
+                let list = list.chain(offered().filter(|l| Some(*l) != lead));
+                let cells = list.skip(skip).take(each);
+                let cells = cells.map(|l| (name(l), LANGUAGE + l.number()));
+                let more = turns.then_some((UI.more_languages(), MORE));
+                for (at, (label, action)) in cells.chain(more).enumerate() {
+                    let at = at as u32;
+                    let wide = room / columns;
+                    let mut bounds = row(first + (at / columns) as i32 * step);
+                    bounds.x += (at % columns * wide) as i32;
+                    bounds.width = wide - 8 * scale;
+                    add(control(bounds, label, Icon::Check, action));
+                }
+            }
+            Page::Place | Page::Time => {
+                let mut field = row(first);
+                let label = if self.page == Page::Place {
+                    UI.place_search()
+                } else {
+                    UI.time_type()
+                };
+                if !board {
+                    let key = (self.wide(20).max(28) + 24) * scale;
+                    field.width -= key + 8 * scale;
+                    let right = field.x + (field.width + 8 * scale) as i32;
+                    let key = Rect::new(right, first, key, high);
+                    add(control(field, label, Icon::Search, FIELD));
+                    add(control(key, UI.on_screen_keyboard(), Icon::Key, 34));
+                } else {
+                    add(control(field, label, Icon::Search, FIELD));
+                }
+                let answers = self
+                    .setup
+                    .answers
+                    .iter()
+                    .zip(self.setup.labels.as_str().lines());
+                for (at, (_, label)) in answers.take_while(|(a, _)| a.is_some()).enumerate() {
+                    let y = first + high as i32 + gap + at as i32 * step;
+                    if y + high as i32 > end {
+                        break;
+                    }
+                    let action = CHOICE + at as u8;
+                    add(control(row(y), label, Icon::Check, action));
+                }
+            }
+            _ => {
+                let mut labels = self.setup.labels.as_str().lines();
+                let mut label = || labels.next().unwrap_or("");
+                let (time, place) = (label(), label());
+                add(control(row(first), time, Icon::Check, CHOICE));
+                add(control(row(first + step), place, Icon::Check, CHOICE + 1));
+                let tongues = self.tongues();
+                let list = tongues.iter().flatten().copied();
+                let count = list.clone().count() as u32;
+                let room = row(0).width + 8 * scale;
+                let fits = self.language_width(list.clone(), scale) + 8 * scale <= room / count;
+                // Without room for the others every language is one press further.
+                let list = list.filter(|l| fits || *l == shown_language());
+                let wide = if fits { room / count } else { room };
+                for (at, language) in list.enumerate() {
+                    let mut bounds = row(first + 2 * step);
+                    bounds.x += (at as u32 * wide) as i32;
+                    bounds.width = wide - 8 * scale;
+                    let action = LANGUAGE + language.number();
+                    add(control(bounds, name(language), Icon::Check, action));
+                }
+            }
+        }
+        if board {
+            return out;
+        }
+        let from = n;
+        let mut add = |entry| {
+            out[n] = entry;
+            n += 1;
+        };
+        match self.page {
+            Page::Place => add(control(
+                row(below),
+                UI.place_later(),
+                Icon::ChevronRight,
+                LATER,
+            )),
+            Page::Time => {}
+            _ => add(control(row(below), UI.setup_next(), Icon::ChevronRight, 16)),
+        }
+        add(control(row(one), UI.editor_back(), Icon::ChevronLeft, 17));
+        add(control(row(one), UI.editor_cancel(), Icon::Close, 18));
+        if self.page == Page::Time || below == two {
+            halve(&mut out, n - 2, scale);
+        } else {
+            self.fit_row(&mut out[from..], p, scale);
+        }
+        out
+    }
+    /// The sign before a row: a place, a time, or none for a language.
+    pub(super) fn setup_symbol(&self, action: u8) -> Option<Symbol> {
+        match (self.page, action) {
+            (Page::Place, CHOICE..=CHOICE_END) => Some(Symbol::Location),
+            (Page::Time, CHOICE..=FIELD) => Some(Symbol::Clock),
+            (Page::Check, CHOICE) => Some(Symbol::Clock),
+            (Page::Check, _) if action == CHOICE + 1 => Some(Symbol::Location),
+            _ => None,
+        }
+    }
+    pub(super) fn is_language(&self, action: u8) -> bool {
+        matches!(self.page, Page::Language | Page::Check)
+            && (LANGUAGE + 1..=CHOICE_END).contains(&action)
+            || self.page == Page::Language && action == MORE
+    }
+}

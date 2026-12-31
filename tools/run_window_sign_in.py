@@ -34,7 +34,7 @@ FEATURE = "test-window-session-sign-in"
 # `Page` in sdk/examples/window-session/src/shell.rs.
 LOCK, USERS, AUTH, UNLOCKING, DESKTOP = range(5)
 WELCOME, LANGUAGE, NAME, PASSWORD, STORAGE, SUMMARY = range(9, 15)
-RECOVERY_KEY, RECOVERY_COPY = 18, 19
+RECOVERY_KEY, RECOVERY_COPY, PLACE, CHECK = range(18, 22)
 SHELL = re.compile(rb"^WINDOW:SIGN_IN:PAGE:0*(\d+)\r?$", re.M)
 APP_START = re.compile(rb"^WINDOW:APP_START_PID:\d+\r?$", re.M)
 LOCKED_NOW = b"WINDOW:SIGN_IN:LOCKED"
@@ -173,9 +173,18 @@ class First(Person):
         if self.page != WELCOME:
             self.qmp.command("screendump", {"filename": str(self.run_dir.resolve() / "no-first-use.ppm")})
             raise RuntimeError(f"page {self.page} instead of first use")
-        for page in (LANGUAGE, NAME):
+        for page in (LANGUAGE, PLACE):
             self.press("ret")
             yield self.at(page)
+        # The first place for these letters, and then the button for the next page.
+        self.type("brus")
+        self.press("ret")
+        self.press("ret")
+        yield self.at(CHECK)
+        for _ in range(3):
+            self.press("shift", "tab")
+        self.press("ret")
+        yield self.at(NAME)
         self.type("test person")
         self.press("ret")
         yield self.at(PASSWORD)

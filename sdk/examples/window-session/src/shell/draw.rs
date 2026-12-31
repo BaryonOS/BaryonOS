@@ -518,6 +518,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
                 continue;
             }
+            if self.is_language(control.action) {
+                let sign = self.wide(16) * scale;
+                let x = b.x + 8 * s;
+                let mut room = b.width.saturating_sub(16 * scale);
+                if self.chosen_language(control.action) {
+                    room = room.saturating_sub(sign + 4 * scale);
+                    let y = b.y + (b.height as i32 - sign as i32) / 2;
+                    let at = Rect::new(b.x + (b.width - sign) as i32 - 8 * s, y, sign, sign);
+                    c.symbol(at, Symbol::Check, pal.accent);
+                }
+                entry_label(c, x, text_y, control.label, body, pal.text, room);
+                continue;
+            }
             let glyph = Rect::new(
                 b.x + 12 * s,
                 b.y + (b.height as i32 - sign as i32) / 2,
@@ -553,21 +566,25 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } else {
                 c.symbol(
                     glyph,
-                    app.unwrap_or_else(|| control.icon.symbol()),
+                    app.or_else(|| self.setup_symbol(control.action))
+                        .unwrap_or_else(|| control.icon.symbol()),
                     if primary { pal.accent_soft } else { pal.muted },
                 );
             }
             if control.action == 34 {
                 continue;
             }
-            if self.page == Page::Users || self.page == Page::Search && i > 0 {
+            let choice =
+                self.setup_symbol(control.action).is_some() && self.field_action(i).is_none();
+            if self.page == Page::Users || choice || self.page == Page::Search && i > 0 {
                 let available = if self.selected_result(i) {
                     // Beside the hint for Enter.
                     available.saturating_sub(small.measure(UI.enter_key()) + 34 * scale)
                 } else {
                     available
                 };
-                entry_label(c, text_x, text_y, control.label, body, pal.text, available);
+                let ink = if enabled { pal.text } else { pal.muted };
+                entry_label(c, text_x, text_y, control.label, body, ink, available);
                 continue;
             }
             let secret = self.secret_len(control.action);
@@ -592,6 +609,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let typed = match control.action {
                 14 => self.query(),
                 24 => self.name.as_str(),
+                setup::FIELD => self.setup_typed(),
                 _ => "",
             };
             let mut label = if typed.is_empty() {
@@ -745,7 +763,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let date = self.font(Size::Title, Weight::Regular, scale);
         if self.clock_valid {
             c.text(x, date_y, self.lock_date.as_str(), date, bright);
-            if self.settings.region.clock_zone() == settings::Zone::Utc {
+            if matches!(
+                self.settings.region.zone,
+                settings::Zone::None | settings::Zone::Utc
+            ) {
                 let font = self.font(Size::Small, Weight::Regular, scale);
                 let offset = date.measure(self.lock_date.as_str()) + 16 * scale;
                 let (dx, dy) = if offset + font.measure(UI.clock_utc()) + 24 * scale <= p.width {
@@ -1084,7 +1105,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         {
             return;
         }
-        if self.text_percent() > 100
+        if (self.text_percent() > 100 || setup::choice_page(self.page))
             && !self.entry_page()
             && p.y + p.height as i32 > height as i32 - 44 * s
         {

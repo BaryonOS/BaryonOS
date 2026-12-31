@@ -844,6 +844,14 @@ def sign_in(machine: layouts.Machine, number: int) -> None:
     if number == 1:
         enter()
         enter()
+        # No place yet: past the field and the button of the keyboard.
+        machine.keys("tab")
+        machine.keys("tab")
+        enter()
+        # Without a place the focus starts on the second row: the first, the time, cannot be corrected.
+        for _ in range(4):
+            machine.keys("shift", "tab")
+        enter()
         type_text("test person")
         enter()
         type_text(auth.SECRET)

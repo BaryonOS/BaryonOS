@@ -189,6 +189,33 @@ pub fn suggestions(language: &str) -> impl Iterator<Item = Zone> {
     })
 }
 
+/// Languages of countries that `suggestions` does not name for them.
+const ALSO: [(&str, &str); 14] = [
+    ("AU", "en"),
+    ("CA", "en"),
+    ("CA", "fr"),
+    ("GB", "en"),
+    ("IE", "en"),
+    ("LI", "de"),
+    ("LU", "de"),
+    ("LU", "fr"),
+    ("MC", "fr"),
+    ("MT", "en"),
+    ("NZ", "en"),
+    ("SM", "it"),
+    ("US", "en"),
+    ("VA", "it"),
+];
+/// Whether people in the country of `zone` commonly use this language, to offer it.
+pub fn spoken(zone: Zone, language: &str) -> bool {
+    let Some(country) = zones::country(zone.number()) else {
+        return false;
+    };
+    let code = zones::country_entry(country).map(|(code, _)| code);
+    suggestions(language).any(|place| zones::country(place.number()) == Some(country))
+        || (ALSO.iter()).any(|(land, tongue)| Some(*land) == code && *tongue == language)
+}
+
 fn text(names: Option<Words<'static>>, index: usize) -> Option<&'static str> {
     names?.get(index)
 }

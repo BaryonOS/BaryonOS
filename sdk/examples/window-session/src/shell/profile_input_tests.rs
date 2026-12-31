@@ -2815,6 +2815,9 @@ fn an_account_is_only_failed_when_the_list_was_read_and_is_empty() {
             shell.recovery = Recovery::Checking;
             shell.recovery_until = shell.now_ms + SAVE_MS;
             shell.page = Page::RecoveryCopy;
+            // The place that this person chose waits for the same answer.
+            shell.setup.stage = setup::Stage::Choosing;
+            shell.settings.region.zone = settings::Zone::Central;
             let start = shell.now_ms;
             shell.say_saving();
             assert_eq!(shell.notice(), UI.checking());
@@ -2836,8 +2839,13 @@ fn an_account_is_only_failed_when_the_list_was_read_and_is_empty() {
                 (shell.page(), shell.notice()),
                 (Page::Users, UI.setup_unknown())
             );
+            assert_eq!(shell.settings.region.zone, settings::Zone::Central);
             assert!(shell.accounts_reply(list));
             assert_eq!(shell.notice(), notice, "{silent}");
+            assert_eq!(
+                shell.settings.region.zone == settings::Zone::Central,
+                list.is_none_or(|list| !list.is_empty()),
+            );
             shell.advance_time(start + SAVE_MS + 1);
             assert_eq!(shell.notice(), notice, "{silent}");
         }
