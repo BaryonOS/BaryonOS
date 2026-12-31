@@ -222,12 +222,24 @@ jobs:
             build/auth-tpm/run/*/serial.txt
 
   b03-signed-desktop:
-    # Beside b03-product-boot: together they were the last job of most merge groups.
-    name: b03-signed-desktop
+    # Beside b03-product-boot: together they were the last job of most merge groups. Two parts for the
+    # same reason: the disk tests need only the case `release`, and no part may run more machines (#1700).
+    # The first keeps the old check name: merge-hold asks for the names in the catalogue of main.
+    name: ${{ matrix.check }}
     needs: merge-group-gate
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: cases
+            check: b03-signed-desktop
+            cases: usb recovery trial trial-input failure failure-alone failure-tpm display
+          - part: disks
+            check: b03-signed-desktop-disks
+            cases: release
     env:
       NOS_QEMU_MACHINE: pc-q35-8.2
       OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
@@ -258,17 +270,23 @@ jobs:
       - name: Product desktop from a signed release slot and from a recovery slot
         # Every store takes about 100 MB; df shows what is left.
         timeout-minutes: 15
+        env:
+          CASES: ${{ matrix.cases }}
         run: |
           set -o pipefail
           mkdir -p build
-          python3 -B -u tools/run_signed_desktop.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/signed-desktop.txt
+          # shellcheck disable=SC2086
+          python3 -B -u tools/run_signed_desktop.py $(printf -- '--case %s ' $CASES) \
+            --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/signed-desktop.txt
           df -h .
       - name: The product writes to no other disk (#1853)
+        if: ${{ matrix.part == 'disks' }}
         timeout-minutes: 5
         run: |
           set -o pipefail
           python3 -B -u tools/run_install.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/install.txt
       - name: Signed desktop from one partitioned disk (#1623)
+        if: ${{ matrix.part == 'disks' }}
         shell: bash
         timeout-minutes: 12
         env:
@@ -286,7 +304,7 @@ jobs:
         with:
           job-status: ${{ job.status }}
           full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
-          name: b03-signed-desktop-reports
+          name: b03-signed-desktop-${{ matrix.part }}-reports
           path: |
             build/signed-desktop.txt
             build/disk-layouts.txt

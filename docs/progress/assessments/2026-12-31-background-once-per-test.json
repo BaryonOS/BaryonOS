@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "886fdd50099f24641467abc418637144d8dbb189",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/host-checks-time",
+  "task": "Draw a decorated background once per host test program",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host tests that check drawn text keep each pixel of the decorated background after its first drawing. Every test, size, language and assertion stays; the native files are bit-identical. No product function was added and no criterion is accepted."
+}

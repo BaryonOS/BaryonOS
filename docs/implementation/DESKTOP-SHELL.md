@@ -122,7 +122,7 @@ separate project.
 | Functions of an app | An app has one list of its functions. An entry has a stable identity, a name, the kind of object, the effect (reads, changes, removes, leaves the device), the way back and the reason when it is not available. Menu, keys, search and assistive technology use this list. The list grants nothing: a function that starts from it is user input under INV-2 and INV-5 of the [accessibility broker](U04-ACCESSIBILITY-BROKER.md). | `ShellCommand` of the shell; `SemanticNode` actions |
 | Paste, drag and temporary holding | ADR-062 applies to all three: one action on a trusted surface gives one object or selection to one app, once. The user can withdraw it until delivery. The app interface has no general right to the clipboard or to files. | CLP1; the policy model in `sdk/task-grant-core` |
 | Records of the system | Recovery, updates and decisions about access use the record types of `crates/system-journal`. There is no second log. An entry has no content, no file name and no text of an app. For access, only the decision is recorded (given, refused, withdrawn), not each use, because a list of uses is a behaviour record. | `crates/system-journal` |
-| Settings | A stored setting keeps its origin (default, user, automatic adjustment) and an optional end. At the end the previous value returns. The settings service has the only timer for this. When the clock is not reliable, the end counts as reached at the next start, unless the temporary value is the stricter one: that value stays until the clock is reliable. A setting cannot lower the Security Floor, also not temporarily. | `sdk/settings-core`, schema 10: values only |
+| Settings | A stored setting keeps its origin (default, user, automatic adjustment) and an optional end. At the end the previous value returns. The settings service has the only timer for this. When the clock is not reliable, the end counts as reached at the next start, unless the temporary value is the stricter one: that value stays until the clock is reliable. A setting cannot lower the Security Floor, also not temporarily. | `sdk/settings-core`, schema 11: values only |
 
 Schema 6 adds the language in a byte that was zero until then. It needs no
 migration: older records read as "no choice", and a record without a language is
@@ -142,6 +142,13 @@ places need a list on a page of its own. Schema 8 keeps the choice in seven bits
 that were zero. Schema 10 can hold any of the 419 places of the table, by number;
 Settings cannot choose those yet. "Restore defaults" keeps the zone, as it keeps the language. The
 zone is for display only: no lock, permission or certificate uses it.
+
+**Correction of the clock.** Some computers keep local time in their clock, not
+universal time, mostly because another system set it. Schema 11 can hold a correction for
+the shown time, from fourteen hours back to fourteen hours ahead in steps of a quarter
+hour. It describes the computer, so Undo leaves it alone. The settings service stores it
+and sends it with each answer; the desktop does not ask for it or use it yet. As with the
+zone, no lock, permission or certificate uses it.
 
 **Undo in Settings.** Display, Time and language, and Accessibility end with "Undo
 last change" once a change is stored. The row puts the whole record of before that

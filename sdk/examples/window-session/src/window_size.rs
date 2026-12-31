@@ -146,6 +146,8 @@ mod tests {
             app_exit::SHOW_APP,
             app_exit::OPEN_REQUEST,
             app_exit::OPEN_ANSWER,
+            app_exit::STOP_CHECK,
+            app_exit::STOP_ANSWERED,
         ];
         numbers.sort_unstable();
         assert!(numbers.windows(2).all(|pair| pair[0] < pair[1]));

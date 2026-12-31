@@ -70,3 +70,7 @@ The installer shows the whole licence before it shows a disk, and the person acc
 4. **No start reads it.** The loader and the kernel do not look at the sector, and the system does not refuse to start without it. It is no proof of who accepted, and whoever can write to the disk can change it.
 
 The text itself is the draft of the public preview licence. The final text is a decision of the project owner; it gets a new version and hash, and the layout stays.
+
+## Amendment of 31 December 2026: the format of a disk that is kept
+
+[ADR-KEPT-DISK-FORMAT-20261231](ADR-KEPT-DISK-FORMAT-20261231.md) replaces the size of the store with 786,752 sectors (layout version 5, partition of 385 MiB), so that an image may have 64 MiB. The data partition starts at 450 MiB and the smallest disk grows to about 515 MiB. Sector 40 of the disk is for the accepted licence. Not built yet.

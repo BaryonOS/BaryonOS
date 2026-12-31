@@ -22,7 +22,7 @@ use nieuw_os_sdk_runtime::{
 #[cfg(feature = "document-apps")]
 use nieuw_os_window_session::documents::{Documents, EXCHANGE_TICKS};
 use nieuw_os_window_session::{
-    app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED, SHOW_APP},
+    app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED, SHOW_APP, STOP_ANSWERED, STOP_CHECK},
     apps::MAX_APPS,
     boot::CONTROL,
     consent::Consent,
@@ -293,6 +293,12 @@ fn run() -> ! {
     let mut restart = false;
     let mut asked_at = 0;
     let mut asked = 0u8;
+    // What Files answered before the first app of this stop ended, see `next_stop`.
+    let mut checked = None;
+    // The app that asks the person something first, and the stop that goes on after it.
+    let mut declined = None;
+    let mut answered = None;
+    let mut was_signed_in = false;
     // Apps that ended on their own, and those the current compositor was told.
     let mut gone = 0u8;
     let mut reported = 0u8;
@@ -346,7 +352,12 @@ fn run() -> ! {
         let signed_in = true;
         if !signed_in {
             starts.stop();
+            // A stop asked for before the lock ends with it; one asked for under it stays.
+            if was_signed_in {
+                (declined, answered) = (None, None);
+            }
         }
+        was_signed_in = signed_in;
         if jobs.pending() {
             let active = running && !recovering && !stopping;
             if let Some(run) = local.filter(|_| active) {
@@ -451,6 +462,8 @@ fn run() -> ! {
                 if gone & (1 << slot) == 0 && ended(&boot, slot).is_none() {
                     // A close request that the app does not take is dropped.
                     let _ = send_once(boot.apps[slot], &[APP_CLOSE_REQUEST]);
+                    // From here on the person closes a window and stops nothing.
+                    declined.take_if(|(app, _)| *app == slot);
                 }
                 continue;
             }
@@ -488,12 +501,25 @@ fn run() -> ! {
                     }
                     // DONE precedes exit. Wait for the process handle below.
                     (Some(i), 3) if i < boot.app_count && asked & (1 << i) != 0 => {}
-                    (Some(i), 6) if i < boot.app_count && stopping && asked & (1 << i) != 0 => {
+                    (Some(0), STOP_CHECK) if stopping && checked == Some(false) => {
+                        checked = Some(true);
+                    }
+                    (Some(i), 6)
+                        if i < boot.app_count
+                            && stopping
+                            && (asked & (1 << i) != 0 || i == 0 && checked == Some(false)) =>
+                    {
+                        declined = Some((i, if restart { 10 } else { 9 }));
                         stopping = false;
                         restart = false;
                         support::put(496, 1);
                         refusal.declined();
                         show = Some(i as u8);
+                    }
+                    // The compositor asks again: it knows whether the disk still writes.
+                    (Some(i), STOP_ANSWERED) if i < boot.app_count => {
+                        let own = declined.take_if(|(app, _)| *app == i && !stopping);
+                        answered = own.map(|(_, op)| op).or(answered);
                     }
                     // [10] restarts: the same save/discard/cancel flow as [9].
                     (Some(i), op @ (9 | 10))
@@ -504,7 +530,9 @@ fn run() -> ! {
                         restart = op == 10;
                         stopping = true;
                         starts.stop();
-                        asked = 0;
+                        // In an installer start Files is not the first app, and nothing is unsaved.
+                        checked = installer.map(|_| true);
+                        (asked, declined, answered) = (0, None, None);
                     }
                     _ => rejected += 1,
                 }
@@ -644,6 +672,10 @@ fn run() -> ! {
                     // The display must know of a refusal before the app that asks.
                     if refusal.send(|bytes| send_once(boot.comp, bytes)) {
                         show.take_if(|app| send_once(boot.comp, &[SHOW_APP, *app]));
+                        // A display that is not ready yet would ask init too early.
+                        answered.take_if(|op| {
+                            !recovering && send_once(boot.comp, &[STOP_ANSWERED, *op])
+                        });
                     }
                     sizes.send(|bytes| send_once(boot.comp, bytes));
                     // The new process draws only after the compositor knows it: both write
@@ -848,16 +880,31 @@ fn run() -> ! {
             #[cfg(not(feature = "document-apps"))]
             let first = 0;
             let elapsed = seen.saturating_sub(asked_at);
-            let mut action = app_exit::next_stop(gone, asked, boot.app_count, first, elapsed);
-            if let Stop::Ask(i) = action {
+            let mut action =
+                app_exit::next_stop(gone, asked, checked, boot.app_count, first, elapsed);
+            let ask = match action {
+                Stop::Check => Some(0),
+                Stop::Ask(i) => Some(i),
+                _ => None,
+            };
+            if let Some(i) = ask {
+                let check = action == Stop::Check;
+                let request = if check {
+                    app_exit::stop_check
+                } else {
+                    app_exit::stop_request
+                };
                 let mut sent = 0;
                 if retry_send(|| {
                     sent = tick();
-                    let m = Outgoing::new(CONTROL, &app_exit::stop_request(sent))
-                        .unwrap_or_else(|_| fail(5));
+                    let m = Outgoing::new(CONTROL, &request(sent)).unwrap_or_else(|_| fail(5));
                     native::send(boot.apps[i], &m)
                 }) {
-                    asked |= 1 << i;
+                    if check {
+                        checked = Some(false);
+                    } else {
+                        asked |= 1 << i;
+                    }
                     asked_at = sent;
                 } else if ended(&boot, i).is_none() {
                     action = Stop::Refuse;
@@ -870,7 +917,7 @@ fn run() -> ! {
                     support::put(496, 1);
                     refusal.timed_out();
                 }
-                Stop::Ask(_) | Stop::Wait => {}
+                Stop::Check | Stop::Ask(_) | Stop::Wait => {}
                 Stop::Done => {
                     // Preserve the requested restart through the app-stop sequence.
                     support::put(544, u64::from(restart));

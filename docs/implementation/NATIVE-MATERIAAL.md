@@ -130,10 +130,24 @@ Authentication and other protected covers cannot be dismissed this way.
 Files first refuses STOP5 with STOP_REFUSED6. In an editable dirty editor
 it then offers the existing unsaved-work dialog with Cancel focused.
 An active save, an app-close decision and an open document menu retain
-their own state. Cancel returns to the draft. Save and Discard return to
-the list. **Request shutdown or restart again** after resolving the draft.
-Init retains no permission to retry a refused stop automatically. This
-path adds no control opcode, app privilege, storage format or autosave.
+their own state. Cancel returns to the draft.
+
+Since [#2393](https://github.com/BaryonOS/BaryonOS/issues/2393) one request is
+enough. After Save or Discard Files or Sheets tells init that nothing is unsaved
+any more (`STOP_ANSWERED`, 27). Init accepts this only from the app that refused
+the last stop, once, and passes the same request, shut down or restart, back to
+the compositor. The compositor treats it as a new request of the person, so it
+also waits for the disk. After Cancel or a failed save the app sends nothing, and
+the desktop goes on. The request also ends when the person closes that window or
+when the session locks. A new request replaces the old one.
+
+Before the first app ends, init asks Files whether anything is unsaved
+(`STOP_CHECK`, 26). Files returns the number, or refuses and asks its question.
+Sheets is the only other app that can refuse and is the first to stop, so Cancel
+finds every window as it was. Text typed in Files between its answer and STOP5
+still refuses the stop; Sheets has ended then.
+
+This path adds no app privilege, storage format or autosave.
 
 #### Unsaved text after a power cut (#2258)
 
