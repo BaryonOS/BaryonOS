@@ -382,7 +382,7 @@ impl Installer {
         }
         self.first = 0;
         // A number in the list may now be another drive.
-        if matches!(self.focus, Some(Control::Drive(_))) {
+        if matches!(self.focus, Some(Control::Drive(_) | Control::Inside(_))) {
             self.focus = None;
         }
         self.unseen();
@@ -437,6 +437,14 @@ impl Installer {
     /// What the service says. It is not trusted to say that nothing was written
     /// before it answered: only init knows that, see [`Self::refused`].
     pub fn hear(&mut self, message: Message) {
+        // The service answers questions about its newest list only, so the drives come back.
+        if let (
+            Screen::Inside { drive, .. },
+            Message::Drive(..) | Message::NoDrives(_) | Message::TooMany(_) | Message::Cannot(_),
+        ) = (self.screen, message)
+        {
+            self.open(Screen::Where, Some(Control::Inside(drive)));
+        }
         match message {
             // The last picture stays.
             _ if self.shutting_down() => {}

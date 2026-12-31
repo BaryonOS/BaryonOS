@@ -47,7 +47,7 @@ PLAN = "702c3e5e01ea5839b822049134041cedeb8f404dae2aa5262a0cdf21804c1f09"
 # The installer medium, a 34 GB virtual disk with parts, Look again and Back.
 DRIVES = "cabe67cf0fc2f78db22bf94903154256bad43f2f16a5177e93c89ed3b974c4ee"
 # What is on that disk: PARTS and the space behind them.
-INSIDE = "fe18ffdcf59b46972669b82bfaebb4424a5a9d3caa6a3a33f867712c80d37ca4"
+INSIDE = "0" * 64
 
 # The large layout (H63, 974a74ce8c13) doubles the panel dimensions but renders
 # its own glyphs. Compare the full content width, excluding the wallpaper.

@@ -677,12 +677,13 @@ catalog! {
     ins_not_empty: "Not empty, or partly unreadable. Nothing is written to it.", "Not empty, or partly unreadable. Nothing is written to it.";
     ins_inside: "What is on it", "What is on it";
     ins_inside_looking: "Reading the table of this drive.", "Reading the table of this drive.";
-    ins_inside_note: "This is what the table of the drive says. Baryon OS does not look inside the parts.", "This is what the table of the drive says. Baryon OS does not look inside the parts.";
+    ins_inside_note: "This is what the table of the drive says. Baryon OS does not check what is really there, also not in the space outside the parts.", "This is what the table of the drive says. Baryon OS does not check what is really there, also not in the space outside the parts.";
+    ins_no_answer: "This drive does not answer, or it is not the same any more. Go back and look again.", "This drive does not answer, or it is not the same any more. Go back and look again.";
     ins_no_table: "No table of parts was found. There can still be something on this drive.", "No table of parts was found. There can still be something on this drive.";
     ins_other_table: "Baryon OS does not understand the table of this drive. There can still be something on it.", "Baryon OS does not understand the table of this drive. There can still be something on it.";
     ins_bad_table: "The table of this drive is damaged or not complete. There can still be something on it.", "The table of this drive is damaged or not complete. There can still be something on it.";
     ins_kind_start: "Files that start a system", "Files that start a system";
-    ins_kind_reserved: "Kept free for a system", "Kept free for a system";
+    ins_kind_reserved: "Reserved by a system", "Reserved by a system";
     ins_kind_recovery: "Recovery of a system", "Recovery of a system";
     ins_kind_content: "Files or a system", "Files or a system";
     ins_kind_member: "Locked, or part of something larger", "Locked, or part of something larger";

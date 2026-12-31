@@ -22,7 +22,7 @@ pub fn why(why: Why) -> Line {
 /// Why nothing can be told about what is on a drive.
 pub fn no_rows(why: NoRows) -> &'static str {
     match why {
-        NoRows::Unreadable => UI.ins_why_unreadable(),
+        NoRows::Unreadable => UI.ins_no_answer(),
         NoRows::None => UI.ins_no_table(),
         NoRows::Other => UI.ins_other_table(),
         NoRows::Damaged => UI.ins_bad_table(),

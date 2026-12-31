@@ -1533,10 +1533,11 @@ fn what_is_on_a_drive_stands_there_in_plain_words_and_gives_no_choice() {
         "\u{201c}Basic? data\u{201d}".into(),
         format!("{}, 50 GB", UI.ins_kind_space()),
         format!("{}, 1 GB", UI.ins_kind_baryon()),
-        UI.ins_inside_note().into(),
     ] {
         assert!(shown.contains(&line), "{line:?} in {shown:?}");
     }
+    // It can take more than one line.
+    assert!(shown.join(" ").contains(UI.ins_inside_note()));
     assert_eq!(controls(&installer), [Control::Back]);
     // Escape goes to the drives, where the same button has the focus.
     key(&mut installer, PhysicalKey::Escape);
@@ -1585,9 +1586,37 @@ fn a_long_table_goes_over_pages_and_shows_each_part_once() {
 }
 
 #[test]
+fn a_newer_list_takes_the_place_of_the_page_with_the_parts() {
+    let drives = mixed();
+    for message in [0, 1, 2] {
+        let mut installer = installer(&drives);
+        let old = look_inside(&mut installer, 1);
+        match message {
+            0 => list(&mut installer, &drives[1..]),
+            1 => hear(&mut installer, Message::TooMany(u32::MAX)),
+            _ => hear(&mut installer, Message::Cannot(1)),
+        }
+        // The old answer comes too late.
+        tell(&mut installer, old, &[row(None, GB, "")], 0);
+        assert!(installer.inside().is_none());
+        if message == 2 {
+            assert!(matches!(installer.screen(), Screen::Cannot(_)));
+            continue;
+        }
+        assert_eq!(installer.screen(), Screen::Where);
+        if message == 0 {
+            // The same number is another drive now, so it has no focus.
+            assert_eq!(installer.focus(), None);
+            let new = look_inside(&mut installer, 0);
+            assert_ne!(new.0, old.0);
+        }
+    }
+}
+
+#[test]
 fn a_table_that_cannot_be_told_never_reads_as_free_space() {
     for (why, line) in [
-        (NoRows::Unreadable, UI.ins_why_unreadable()),
+        (NoRows::Unreadable, UI.ins_no_answer()),
         (NoRows::None, UI.ins_no_table()),
         (NoRows::Other, UI.ins_other_table()),
         (NoRows::Damaged, UI.ins_bad_table()),

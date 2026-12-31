@@ -2758,8 +2758,13 @@
    "context": "Installer. The table of a drive says which parts it has"
   },
   "ins_inside_note": {
-   "text": "This is what the table of the drive says. Baryon OS does not look inside the parts.",
+   "text": "This is what the table of the drive says. Baryon OS does not check what is really there, also not in the space outside the parts.",
    "context": "Installer, below the list of parts of a drive",
+   "critical": true
+  },
+  "ins_no_answer": {
+   "text": "This drive does not answer, or it is not the same any more. Go back and look again.",
+   "context": "Installer, instead of the list of parts of a drive",
    "critical": true
   },
   "ins_no_table": {
@@ -2782,7 +2787,7 @@
    "context": "Part of a drive; its size follows"
   },
   "ins_kind_reserved": {
-   "text": "Kept free for a system",
+   "text": "Reserved by a system",
    "context": "Part of a drive; its size follows"
   },
   "ins_kind_recovery": {
