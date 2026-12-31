@@ -3738,6 +3738,16 @@
    "source": "7724897a",
    "status": "ai-verified"
   },
+  "ins_c7_do": {
+   "text": "Otsi arvuti seadetest (püsivarast) teist turvakiipi, näiteks PTT või fTPM. Kui seda pole, ei saa Baryon OS selles arvutis töötada.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "Turvakiip on liiga vana. See ei suuda luua sellist võtit, mida Baryon OS vajab (P-384).",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
   "ins_d1_do": {
    "text": "Kontrolli, kas ketas on ühendatud. Enne arvuti avamist lülita see välja. Võimalik, et Baryon OS ei toeta veel seda ketast.",
    "source": "1e93da05",

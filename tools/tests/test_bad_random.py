@@ -2,6 +2,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_tpm
@@ -34,6 +35,15 @@ class BadRandom(unittest.TestCase):
             slow.request(ASK)
             self.assertEqual(slow.answer(GOOD).hex(), expected)
         self.assertEqual((slow.spoiled, slow.given), (2, 1))
+
+    def test_only_an_extend_of_the_phase_register_is_slow(self):
+        slow = run_tpm.SlowExtend()
+        for register, count in ((7, 0), (13, 1)):
+            ask = bytes.fromhex("80020000004100000182") + register.to_bytes(4, "big")
+            self.assertEqual(slow.request(ask), ask)
+            with mock.patch.object(run_tpm.time, "sleep") as sleep:
+                self.assertEqual(slow.answer(GOOD), GOOD)
+            self.assertEqual((sleep.call_count, slow.spoiled), (count, count))
 
     def test_a_computer_has_no_random_device_and_the_kernel_must_say_so(self):
         command = ["qemu", "-cpu", "qemu64", "-object", "rng-random,id=rng0,filename=x", "-device", "virtio-rng-pci,rng=rng0", "-m", "1"]

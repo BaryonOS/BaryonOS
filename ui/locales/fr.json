@@ -3738,6 +3738,16 @@
    "source": "7724897a",
    "status": "ai-verified"
   },
+  "ins_c7_do": {
+   "text": "Cherchez dans les réglages de l'ordinateur (micrologiciel) une autre puce de sécurité, comme PTT ou fTPM. S'il n'y en a pas, Baryon OS ne peut pas fonctionner sur cet ordinateur.",
+   "source": "d0a8a9f0",
+   "status": "ai-verified"
+  },
+  "ins_c7_why": {
+   "text": "La puce de sécurité est trop ancienne. Elle ne peut pas créer le type de clé dont Baryon OS a besoin (P-384).",
+   "source": "cd9faad3",
+   "status": "ai-verified"
+  },
   "ins_d1_do": {
    "text": "Vérifiez que le disque est branché. Éteignez l'ordinateur avant de l'ouvrir. Baryon OS ne prend peut-être pas encore ce disque en charge.",
    "source": "1e93da05",
