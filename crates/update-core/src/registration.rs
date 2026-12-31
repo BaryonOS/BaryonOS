@@ -3,6 +3,7 @@
 //! firmware variables, what the loader of an installation medium may do, and the
 //! one registration at the first start of the new disk.
 //! Both variables are NV and boot services only, like the version floor.
+use crate::enroll::EK_NAME_LEN;
 use crate::trial::{FloorRecord, TrialRecord, RECORD_LEN};
 
 /// `SHA-256(token)`; the token itself is never in a variable.
@@ -26,7 +27,7 @@ pub struct Registered {
     pub token: TokenHash,
     pub minimum: u64,
     /// Name of the endorsement key (`nameAlg ‖ digest`).
-    pub ek_name: [u8; 34],
+    pub ek_name: [u8; EK_NAME_LEN],
 }
 
 impl Pending {
@@ -54,15 +55,17 @@ impl Pending {
 }
 
 impl Registered {
-    pub const LEN: usize = 88;
-    const MAGIC: [u8; 8] = *b"BOSREG01";
+    pub const LEN: usize = 104;
+    /// `BOSREG01` held the Name of a P-256 key. It is no record any more, so it is
+    /// `Variable::Bad` and never an absent registration.
+    const MAGIC: [u8; 8] = *b"BOSREG02";
 
     pub fn encode(&self) -> [u8; Self::LEN] {
         let mut b = [0; Self::LEN];
         b[..8].copy_from_slice(&Self::MAGIC);
         b[8..40].copy_from_slice(&self.token);
         b[40..48].copy_from_slice(&self.minimum.to_le_bytes());
-        b[48..82].copy_from_slice(&self.ek_name);
+        b[48..98].copy_from_slice(&self.ek_name);
         b
     }
 
@@ -71,7 +74,7 @@ impl Registered {
         let record = Self {
             token: b[8..40].try_into().unwrap(),
             minimum: u64::from_le_bytes(b[40..48].try_into().unwrap()),
-            ek_name: b[48..82].try_into().unwrap(),
+            ek_name: b[48..98].try_into().unwrap(),
         };
         (record.minimum != 0 && record.encode() == *b).then_some(record)
     }
@@ -177,6 +180,8 @@ pub enum Refusal {
     /// The TPM does not make or prove its endorsement key, as with an endorsement
     /// password. The first start needs that.
     TpmKey = 10,
+    /// The TPM cannot make that key at all: it has no P-384.
+    TpmOld = 11,
 }
 
 /// Everything that the loader of a medium looked at. `release`: the version of
@@ -325,7 +330,7 @@ pub enum Step {
 
 /// The next write of the registration that `pending` allows on the TPM with
 /// this endorsement key.
-pub fn next(pending: &Pending, ek_name: [u8; 34], found: &Progress) -> Result<Step, Stop> {
+pub fn next(pending: &Pending, ek_name: [u8; EK_NAME_LEN], found: &Progress) -> Result<Step, Stop> {
     let ours = Registered {
         token: pending.token,
         minimum: pending.minimum,
@@ -389,7 +394,7 @@ mod tests {
     const REGISTERED: Registered = Registered {
         token: [7; 32],
         minimum: 4,
-        ek_name: [9; 34],
+        ek_name: [9; EK_NAME_LEN],
     };
     const NONE: Indices = Indices {
         trial: Index::Absent,
@@ -440,7 +445,7 @@ mod tests {
             let mut b = REGISTERED.encode();
             b[at] ^= 2;
             assert_ne!(Registered::decode(&b), Some(REGISTERED), "{at}");
-            let known = (8..82).contains(&at);
+            let known = (8..98).contains(&at);
             assert_eq!(Registered::decode(&b).is_some(), known, "{at}");
         }
         assert_eq!(Pending::decode(&[0; Pending::LEN]), None);
@@ -618,7 +623,7 @@ mod tests {
     fn states(pending: &Pending, mut found: Progress) -> std::vec::Vec<Progress> {
         let mut all = std::vec![found];
         loop {
-            match next(pending, [9; 34], &found).unwrap() {
+            match next(pending, [9; EK_NAME_LEN], &found).unwrap() {
                 Step::Finish(ours) => {
                     assert_eq!(ours, REGISTERED);
                     return all;
@@ -644,7 +649,7 @@ mod tests {
             for (done, cut) in all.iter().enumerate() {
                 assert_eq!(states(&pending, *cut).len(), 10 - done);
                 // Another TPM, or another registration, at any moment.
-                let other = next(&pending, [8; 34], cut);
+                let other = next(&pending, [8; EK_NAME_LEN], cut);
                 assert_eq!(other.is_err(), done > 0, "{done}");
                 // A medium that starts now makes the same end possible again.
                 let again = medium(&Found {
@@ -686,7 +691,7 @@ mod tests {
             let mut found = left;
             found.uefi_floor = uefi_floor;
             found.indices.floor = Index::Written(first_floor(floor).encode());
-            assert_eq!(next(&PENDING, [9; 34], &found), Err(Stop::Release));
+            assert_eq!(next(&PENDING, [9; EK_NAME_LEN], &found), Err(Stop::Release));
         }
     }
 
@@ -700,10 +705,13 @@ mod tests {
             indices: written(),
             ..NEW
         };
-        assert_eq!(next(&unmarked, [9; 34], &found), Err(Stop::TpmRecords));
-        assert!(next(&PENDING, [9; 34], &found).is_ok());
+        assert_eq!(
+            next(&unmarked, [9; EK_NAME_LEN], &found),
+            Err(Stop::TpmRecords)
+        );
+        assert!(next(&PENDING, [9; EK_NAME_LEN], &found).is_ok());
         found.registered = Variable::Is(REGISTERED);
-        assert!(next(&unmarked, [9; 34], &found).is_ok());
+        assert!(next(&unmarked, [9; EK_NAME_LEN], &found).is_ok());
         let foreign: [fn(&mut Indices); 5] = [
             |i| i.other = true,
             |i| i.generation = Index::Foreign,
@@ -714,7 +722,10 @@ mod tests {
         for change in foreign {
             let mut found = found;
             change(&mut found.indices);
-            assert_eq!(next(&PENDING, [9; 34], &found), Err(Stop::TpmRecords));
+            assert_eq!(
+                next(&PENDING, [9; EK_NAME_LEN], &found),
+                Err(Stop::TpmRecords)
+            );
         }
         for registered in [
             Registered {
@@ -727,10 +738,13 @@ mod tests {
             },
         ] {
             found.registered = Variable::Is(registered);
-            assert_eq!(next(&PENDING, [9; 34], &found), Err(Stop::Registered));
+            assert_eq!(
+                next(&PENDING, [9; EK_NAME_LEN], &found),
+                Err(Stop::Registered)
+            );
         }
         found.registered = Variable::Bad;
-        assert_eq!(next(&PENDING, [9; 34], &found), Err(Stop::Store));
+        assert_eq!(next(&PENDING, [9; EK_NAME_LEN], &found), Err(Stop::Store));
     }
 
     #[test]

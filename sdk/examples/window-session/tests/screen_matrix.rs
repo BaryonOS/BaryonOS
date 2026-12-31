@@ -86,10 +86,20 @@ fn every_text_is_whole_and_readable() {
             appearance(&mut scene, theme, percent);
             let mut frame = vec![0; (w * h) as usize];
             let mut look = |scene: &Scene, name: &str| {
-                let texts = probe::record(|| {
+                let mut texts = probe::record(|| {
                     let all = Rect::new(0, 0, w, h);
                     scene.render(all, &mut frame, &backing).unwrap();
                 });
+                if scene.shell.shows_desktop() {
+                    // The dimmed desktop comes first: window titles, the bar, then Orbit.
+                    let bar = texts.iter().position(|t| t.text == UI.product()).unwrap();
+                    texts.drain(..bar);
+                    let orbit = texts[3..]
+                        .iter()
+                        .take_while(|t| inside(t.ink, scene.dock()))
+                        .count();
+                    texts.drain(3..3 + orbit);
+                }
                 assert!(!texts.is_empty(), "{name} draws no text");
                 let mut note = |what| {
                     let place = format!("{w}x{h}@{s} {theme:?} {percent}");

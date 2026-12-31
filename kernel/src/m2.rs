@@ -51,6 +51,8 @@ use crate::serial;
 use boot_protocol::install::{Install, INSTALL_OFFSET, INSTALL_SIZE, NO_RECORD};
 #[cfg(feature = "native-window-session-installer")]
 use boot_protocol::medium::{Medium, MEDIUM_OFFSET, MEDIUM_SIZE};
+#[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
+use boot_protocol::pci_root::{PciRoot, PCI_ROOT_OFFSET, PCI_ROOT_SIZE};
 #[cfg(feature = "native-window-session")]
 use boot_protocol::{
     boot_disk::{BootDisk, BOOT_DISK_SIZE, VOLUME_ID_OFFSET},
@@ -69,6 +71,8 @@ static mut MAP: [u8; MAP_LIMIT as usize] = [0; MAP_LIMIT as usize];
 static mut DISK: BootDisk = BootDisk::Rejected;
 #[cfg(feature = "native-window-session")]
 static mut VOLUME_ID: [u8; 16] = [0; 16];
+#[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
+static mut PCI_ROOT: PciRoot = PciRoot::NONE;
 /// The token of an installer start, or why there is none; taken once.
 #[cfg(feature = "native-window-session")]
 static mut INSTALL: Install = Install(Err(NO_RECORD));
@@ -122,18 +126,11 @@ fn disk() -> BootDisk {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { DISK }
 }
-/// The last bus of root bus 0, when the loader knows it. 0: no bridge is followed.
-#[cfg(all(feature = "usb-input", not(feature = "native-nvme-probe")))]
-fn last_bus() -> u8 {
-    match disk() {
-        BootDisk::Captured { last_bus, .. } | BootDisk::Installer { last_bus, .. } => last_bus,
-        BootDisk::Unavailable | BootDisk::Rejected => 0,
-    }
-}
-/// The machine of the trial has one root bus.
-#[cfg(feature = "native-nvme-probe")]
-fn last_bus() -> u8 {
-    0xff
+/// What the loader learned from the firmware for devices behind bridges.
+#[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
+fn pci_root() -> PciRoot {
+    // SAFETY: Copies a value that nothing writes after the start of `run`.
+    unsafe { PCI_ROOT }
 }
 #[cfg(feature = "native-window-session")]
 pub(crate) fn volume_id() -> [u8; 16] {
@@ -251,6 +248,15 @@ extern "C" fn run() -> ! {
         all[..5].copy_from_slice(&retained);
         all
     };
+    #[cfg(any(feature = "native-xhci-probe", feature = "nvme-disk"))]
+    // SAFETY: The loader's retained BootInfo page, identity mapped here, has these bytes, and
+    // this is the only write of PCI_ROOT.
+    unsafe {
+        let bytes = ((info.bootinfo_start + PCI_ROOT_OFFSET) as *const [u8; PCI_ROOT_SIZE]).read();
+        // The pages of the table are memory of the loader, so `admit` never gives them away.
+        PCI_ROOT =
+            PciRoot::decode(&bytes, &map, &info.retained_ranges().unwrap()).unwrap_or_default();
+    }
     for i in 0..map.len() {
         let d = map.descriptor(i).unwrap();
         let range = Range::pages(d.physical_start, d.number_of_pages).expect("descriptor range");

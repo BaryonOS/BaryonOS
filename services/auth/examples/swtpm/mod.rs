@@ -17,6 +17,8 @@ pub struct Swtpm {
     dir: PathBuf,
     data: UnixStream,
     pub commands: usize,
+    /// The signatures that the TPM made.
+    pub signs: usize,
     /// Answers this command number as if the power had failed.
     pub cut: Option<usize>,
     /// The kernel confirms the trial before this command number: it ends the running
@@ -25,9 +27,16 @@ pub struct Swtpm {
     orderly: Orderly,
     /// The next starts are the trial of an update.
     pub trial: bool,
+    /// The next starts are recovery starts.
+    pub recovery: bool,
     /// The ticks of the kernel. They pass only where the harness says so.
     now: u64,
 }
+/// SHA-256 of `BARYON-RECOVERY-V1`.
+const DIGEST_RECOVERY: [u8; 32] = [
+    0x69, 0x9e, 0xa9, 0xdc, 0x53, 0x33, 0x6f, 0x5d, 0xff, 0x0e, 0x75, 0x5a, 0x7c, 0xe0, 0xdd, 0xb2,
+    0x2e, 0x74, 0x44, 0x24, 0x2a, 0xac, 0xb4, 0x13, 0x77, 0x02, 0x84, 0xb4, 0xd8, 0xb1, 0x34, 0x3d,
+];
 /// The SHA-256 of `BARYON-TRIAL-OPEN-V1`, `-CLOSED-V1` and `-SEAL-V1`.
 const DIGEST_OPEN: [u8; 32] = [
     0x91, 0x71, 0xe0, 0xbe, 0xb8, 0x29, 0x64, 0x79, 0x6f, 0xce, 0x19, 0x8e, 0xa6, 0xbe, 0x30, 0x82,
@@ -87,10 +96,12 @@ impl Swtpm {
             dir: dir.into(),
             data,
             commands: 0,
+            signs: 0,
             cut: None,
             confirm: None,
             orderly: Orderly::new(),
             trial: false,
+            recovery: false,
             now: 0,
         };
         tpm.hand_over();
@@ -188,7 +199,9 @@ impl Swtpm {
     }
     /// The loader's extend: PCR 13 becomes `Branch::Open` or `Branch::Closed`.
     fn hand_over(&mut self) {
-        self.extend(if self.trial {
+        self.extend(if self.recovery {
+            &DIGEST_RECOVERY
+        } else if self.trial {
             &DIGEST_OPEN
         } else {
             &DIGEST_CLOSED
@@ -203,13 +216,16 @@ impl Swtpm {
     pub fn extend_phase(&mut self) {
         self.extend(&[0x5A; 32]);
     }
+    /// Another Secure Boot state: PCR 7 changes until the next start.
+    pub fn change_pcr7(&mut self) {
+        self.extend_pcr(7, &[0x5A; 32]);
+    }
     fn extend(&mut self, digest: &[u8; 32]) {
+        self.extend_pcr(13, digest);
+    }
+    fn extend_pcr(&mut self, pcr: u8, digest: &[u8; 32]) {
         let auth = Password::new(&[]).unwrap();
-        self.plain(Request::PcrExtend {
-            pcr: 13,
-            auth,
-            digest,
-        });
+        self.plain(Request::PcrExtend { pcr, auth, digest });
     }
 }
 impl Drop for Swtpm {
@@ -253,6 +269,7 @@ impl Tpm for Swtpm {
             let mut response = self.submit(command.bytes());
             self.orderly.used(self.now);
             let rc = u32::from_be_bytes(response[6..10].try_into().unwrap());
+            self.signs += usize::from(rc == 0 && command.bytes()[6..10] == [0, 0, 1, 0x5d]);
             let answer = if rc != 0 {
                 self.orderly.failed(Some(op), Some(rc));
                 Answer::Refused(rc)

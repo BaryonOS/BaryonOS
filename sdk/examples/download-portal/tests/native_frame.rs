@@ -96,18 +96,18 @@ fn native_slot_frames() {
     assert_ne!(open, denied);
     // Frozen from the source-bound 011082f0 frame, not regenerated from the
     // current renderer; re-frozen once for the Orbital v2 dark palette (slice 1,
-    // one token source), checked against the native download-portal smoke. Blank output, a lost typed suffix or a different
+    // one token source) and once for the Inter letters. Blank output, a lost typed suffix or a different
     // refusal must fail even when the native and host renderers agree.
     // This is a pixel regression, not human/independent design acceptance.
     assert_eq!(
         region_fingerprint(&denied, 24, 152, 272, 36),
-        0x888d_e991_b070_9edc
+        0x1814_d76d_35d5_17cc
     );
     // Keep the original Dutch refusal and freeze the reviewed English crop separately.
     let refusal = if cfg!(feature = "locale-nl") {
-        0x6f27_9c5c_89e6_c7e8
+        0x049f_cb62_fd63_9422
     } else {
-        0x7bd4_793b_784b_132e
+        0xdb82_4c06_e066_7f3c
     };
     assert_eq!(region_fingerprint(&denied, 24, 256, 272, 72), refusal);
     if let Some(directory) = std::env::var_os("OS_PORTAL_FRAME_DIRECTORY") {

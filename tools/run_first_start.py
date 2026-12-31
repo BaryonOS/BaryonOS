@@ -134,11 +134,14 @@ def filled(variables: bytes) -> bytes:
 STOPS = {
     "bad-pending": (lambda ek: pending(attributes=7), "fresh", REQUEST, 1),
     "bad-registered": (lambda ek: ik.record(ik.REGISTERED, registered(ek)[:-1]), "fresh", REQUEST, 1),
+    # A registration of the first format, with the name of a P-256 key: never taken for no registration.
+    "old-registered": (lambda ek: pending() + ik.record(ik.REGISTERED, struct.pack(
+        "<8s32sQ34s6x", b"BOSREG01", HASH, 1, b"\0\x0b" + bytes(32))), "fresh", REQUEST, 1),
     "other-token": (lambda ek: pending(OTHER), "fresh", REQUEST, 2),
     "no-request": (lambda ek: pending(), "fresh", bytes(512), 2),
     "half-done": (lambda ek: pending() + known(ek), "fresh", bytes(512), 2),
     "two-registrations": (lambda ek: pending() + known(ek, token=OTHER), "fresh", REQUEST, 3),
-    "other-tpm": (lambda ek: pending() + known(b"\0\x0b" + OTHER), "fresh", REQUEST, 3),
+    "other-tpm": (lambda ek: pending() + known(b"\0\x0c" + OTHER + OTHER[:16]), "fresh", REQUEST, 3),
     "newer-pending": (lambda ek: pending(minimum=2), "fresh", REQUEST, 4),
     "raised-floor": (lambda ek: pending() + ik.record(rpb.FLOOR_NAME, struct.pack("<Q", 2)), "fresh", REQUEST, 4),
     "two-releases": (lambda ek: pending(), "fresh", REQUEST, 4),

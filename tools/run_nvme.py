@@ -70,7 +70,9 @@ ENDS = {f"{name}-{place}-{end}": (at, letter) for name in ("intel", "amd")
             ("bus-512", 0, "usb-read", "R"), ("bus-4096", 1, "usb-read", "R"), ("bus-512", 0, "stop", "c"),
             ("bus-4096", 1, "stop", "c"), ("bus-512", 0, "later", "t"), ("bus-4096", 1, "later", "t"),
             ("bus-512", 0, "unconfirmed", "x"), ("bus-4096", 1, "unconfirmed", "x"))}
+# Behind a bridge the AMD unit of QEMU 11.2 records a fault with bus 0, so there it cannot close the disk.
 ENDS |= {"intel-port-512-write": (2, "w"), "intel-port-4096-no-page": (3, "n"),
+         "amd-port-512-stop": (2, "c"), "amd-port-4096-stop": (3, "c"),
          "intel-port-512-lost": (2, "p"), "intel-port-4096-lost": (3, "p"), "intel-port-4096-no-check": (3, "c"),
          "intel-port-512-usb-write": (2, "W"), "intel-port-4096-usb-read": (3, "R"),
          "intel-port-512-processor": (2, "p"), "intel-port-512-usb-card": (2, "c"),
@@ -86,15 +88,12 @@ PASSING |= IOMMU
 NO_CHECK = "intel-port-4096-no-check"
 # Behind a port that checks, USB still stays off: the processor is not of Intel, or USB is on a card behind a port.
 NOT_TRUSTED = ("intel-port-512-processor", "intel-port-512-usb-card")
-# The kernel has no AMD IOMMU before a bridge.
-UNCONTAINED = "amd-port-512"
-IOMMU[UNCONTAINED] = 2
 # The queue of the unit does not answer, so the unit serves neither the disk nor USB.
 NO_ANSWER = {"intel-bus-512-no-answer": 0, "intel-bus-4096-no-answer": 1}
 IOMMU |= NO_ANSWER
 LAST = 6144 * 512
 REFUSED = ("other-controller", "other-disk", "other-size", "other-sectors", "damaged-table", "no-table")
-CASES = (*PASSING, *REFUSED, UNCONTAINED, *NO_ANSWER, "no-device", "two-disks")
+CASES = (*PASSING, *REFUSED, *NO_ANSWER, "no-device", "two-disks")
 VARIABLE = ("HANDOVER:MS:", "USB:PAGES:")
 READY = "USB:READY"
 
@@ -169,7 +168,7 @@ def expected_lines(case: str) -> list[str]:
         return ["NVME:BEGIN", f"NVME:SCAN:LIMIT:{BRIDGE_DEPTH:016x}",
                 "NVME:SCAN:SKIPPED:0000000000000001", "NVME:REFUSED:MULTIPLE"]
     lines = ["NVME:BEGIN", f"NVME:PLACE:{place(case)}", *start(case)]
-    if case == UNCONTAINED or case in NO_ANSWER:
+    if case in NO_ANSWER:
         return [*lines, "NVME:REFUSED:ISOLATION"]
     lines.append("NVME:FOUND:RUNNING")
     if case == "other-controller":
@@ -205,7 +204,7 @@ def expected_lines(case: str) -> list[str]:
 
 def keyboard(case: str) -> bool:
     """USB works beside a disk on bus 0, and on Intel beside one behind a port that checks the numbers."""
-    return case in IOMMU and case not in (*NO_ANSWER, NO_CHECK, *NOT_TRUSTED, UNCONTAINED)
+    return case in IOMMU and case not in (*NO_ANSWER, NO_CHECK, *NOT_TRUSTED) and not case.startswith("amd-port")
 
 
 def interrupts(case: str) -> str:
@@ -227,8 +226,6 @@ def start(case: str) -> list[str]:
         usb = ["USB:STARTED"] if keyboard(case) else ["USB:UNAVAILABLE:0000000000000016", "USB:SUPPORT:U10"]
         disk = ["IOMMU:DISK:CONTAINED"]
         ports = ["IOMMU:DISK:PORTS:UNCHECKED:0000000000000005" if case == NO_CHECK else "IOMMU:DISK:PORTS:CHECKED"]
-        if case == UNCONTAINED:
-            disk = ["IOMMU:DISK:REFUSED:0000000000000000"]
         if PLACES[place(case)][1]:
             before = ports
         if case.startswith("intel-"):

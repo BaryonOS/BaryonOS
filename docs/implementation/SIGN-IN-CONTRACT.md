@@ -80,7 +80,8 @@ request, not as a commit.
    the other kernels do. The refused one gets `Access` from then on. Without an answer
    of the TPM nothing is sent for the service, and the next request reads again.
    The recovery environment has the screen, the input, the volume, the record store and
-   this service. It starts no network service and leaves the network card alone, it has
+   this service. Of the TPM operations it has four: reading the PCRs and an epoch counter,
+   sealing, and `Renew` ([TPM2-CRB](../contracts/TPM2-CRB.md), O2 operations). It starts no network service and leaves the network card alone, it has
    no Key Service, and its kernel opens no session. It makes no key and no epoch index
    and removes none, so it makes no account. The screen and init are made for at least
    two apps: the kernel gives them two that never run an instruction, and ends those
@@ -512,7 +513,10 @@ it just made.
 **A new password in a recovery start.** The state machine of the service has this part
 (`Service::for_recovery`), and the recovery environment starts it. Nothing checks the
 recovery key there yet, so every key gets `DENIED`, and nothing carries out its `Renew`
-step yet (issue #1832). In that start:
+step yet (issue #1832). The part for the TPM exists: `protector::renew` makes the records
+in which the new password opens the same account, and stores nothing. Its first sign-in
+moves the epoch counter, and from then on the TPM refuses the old password, also with a
+restored copy of the old records. Until that sign-in the old records still work. In that start:
 
 1. `VERIFY` takes the recovery key only. A password, `ACTIVATE`, first use, `CONFIRM` and
    `EXTEND` are answered `INVALID`, so no session opens.

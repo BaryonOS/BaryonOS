@@ -268,7 +268,7 @@
    "text": "Save first, or keep editing."
   },
   "fs_assignment_failed_compact": {
-   "text": "Not moved. Reopen and organize.",
+   "text": "Not moved. Reopen and organise.",
    "critical": true
   },
   "fs_compared_again_compact": {
@@ -457,7 +457,7 @@
    "text": "Rename"
   },
   "editor_organize": {
-   "text": "Organize"
+   "text": "Organise"
   },
   "editor_history": {
    "text": "History"
@@ -892,7 +892,7 @@
    "text": "Choose a project or name a new one."
   },
   "organize": {
-   "text": "Organize files"
+   "text": "Organise files"
   },
   "browse": {
    "text": "View all files, unassigned documents or a project."
@@ -957,7 +957,7 @@
    "context": "Twelve words separated by spaces, January first"
   },
   "minimized": {
-   "text": "Minimized"
+   "text": "Minimised"
   },
   "not_installed": {
    "text": "This app is not in this image."
@@ -993,7 +993,7 @@
    "text": "Tab to select · Delete to dismiss · Esc to close"
   },
   "minimize_window": {
-   "text": "Minimize"
+   "text": "Minimise"
   },
   "arrange_windows": {
    "text": "Arrange windows"
@@ -1077,6 +1077,14 @@
   "long_months": {
    "text": "January February March April May June July August September October November December",
    "context": "Twelve words separated by spaces, January first"
+  },
+  "date_short": {
+   "text": "{weekday} {day} {month}",
+   "context": "Order of the date beside the clock, for example Wed 31 Dec; keep the three names in braces, add marks and small words of the language"
+  },
+  "date_long": {
+   "text": "{weekday}, {day} {month}",
+   "context": "Order of the date on the lock screen, for example Wednesday, 31 December; keep the three names in braces, add marks and small words of the language"
   },
   "select_user": {
    "text": "Who is signing in?"
@@ -2220,16 +2228,16 @@
    "context": "Why the Sheets history command is unavailable"
   },
   "sheets_pin": {
-    "text": "Pin",
-    "context": "Pin this Sheets command to the window title"
+   "text": "Pin",
+   "context": "Pin this Sheets command to the window title"
   },
   "sheets_unpin": {
-    "text": "Unpin",
-    "context": "Remove this Sheets command from the window title"
+   "text": "Unpin",
+   "context": "Remove this Sheets command from the window title"
   },
   "sheets_pins_full": {
-    "text": "3 pinned",
-    "context": "All three Sheets command slots are occupied"
+   "text": "3 pinned",
+   "context": "All three Sheets command slots are occupied"
   },
   "sheets_keep": {
    "text": "Keep my text open",
@@ -2592,6 +2600,14 @@
   },
   "ins_c6_why": {
    "text": "This installation drive has no version that can be installed here. It can be too old, damaged or changed.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c7_do": {
+   "text": "Look in the settings of the computer (firmware) for another security chip, such as PTT or fTPM. If there is none, this computer cannot run Baryon OS.",
+   "context": "Installer, when nothing can be installed"
+  },
+  "ins_c7_why": {
+   "text": "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).",
    "context": "Installer, when nothing can be installed"
   },
   "ins_d1_do": {

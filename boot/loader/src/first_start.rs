@@ -102,7 +102,7 @@ fn register(
     };
     let ek_name = match tpm.endorsement() {
         Ok(name) => name,
-        Err(reason) => return Err(tpm_stop(b"KEY", reason)),
+        Err(reason) => return Err(tpm_stop(b"KEY", tpm_probe::session_fail(reason))),
     };
     let prove = || tpm_probe::prove(fw, tpm.protocol, &ek_name);
     match prove() {

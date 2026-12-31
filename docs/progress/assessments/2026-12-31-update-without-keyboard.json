@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "2bcdf7f644eccce792d27f8957bc976a7dc7fb13",
+  "branch": "claude/project-thread-6nsf4t",
+  "task": "Show that an update without a working keyboard or page goes back by itself",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Three native trials for issues 1900 and 1905. An update on a computer that has no working keyboard while it runs is not kept, and after three starts the release before it returns and its keyboard signs in. The same happens when the kernel never sees a drawn page. A computer with only a USB keyboard keeps an update after a sign-in. No product code changes. QEMU only, with a TEST profile and a virtual TPM. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}
