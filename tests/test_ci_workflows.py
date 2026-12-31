@@ -2374,8 +2374,9 @@ if [[ " $FAIL " == *" $lane-$phase "* ]]; then exit 7; fi
     def test_io_uring_is_off_before_any_guest_starts(self):
         """#2312: with io_uring the main loop of QEMU can sleep on, whichever QEMU the gate uses."""
         action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
-        step, = (step for step in action["runs"]["steps"] if "io_uring_disabled" in step.get("run", ""))
-        self.assertNotIn("if", step)
+        # Only the packages of Ubuntu are installed before it.
+        step = action["runs"]["steps"][1]
+        self.assertEqual(set(step), {"name", "shell", "run"})
         self.assertEqual(step["run"].splitlines(), [
             "set -euo pipefail", "sudo sysctl -w kernel.io_uring_disabled=2",
             'test "$(cat /proc/sys/kernel/io_uring_disabled)" = 2'])

@@ -287,7 +287,7 @@ class Serial(unittest.TestCase):
                 self.assertEqual("guest_state" in stats, bool(called))
 
     def test_the_state_of_the_guest_is_read_twice_and_a_silent_one_stays_a_timeout(self):
-        answers = {"info registers": "RSP=00000000deadbee0 RIP=1\nHLT=1"}
+        answers = {"info registers": "ESP=deadbee0 EIP=1\nHLT=1"}
         qmp = mock.Mock()
         qmp.command.side_effect = lambda _name, arguments: answers.get(arguments["command-line"], "seen")
         process = mock.Mock(pid=os.getpid())
@@ -295,7 +295,7 @@ class Serial(unittest.TestCase):
                 mock.patch("run_graphics.Qmp", return_value=qmp) as connect:
             state = gate.guest_state(Path(folder), process)
             self.assertNotIn("error", state)
-            self.assertEqual([look["x /64xg 0x00000000deadbee0"] for look in state["looks"]], [["seen"]] * 2)
+            self.assertEqual([look["x /64xg 0xdeadbee0"] for look in state["looks"]], [["seen"]] * 2)
             self.assertGreaterEqual(state["looks"][0]["qemu_cpu_ticks"], 0)
             qmp.close.assert_called_once()
             connect.side_effect = RuntimeError("no answer")

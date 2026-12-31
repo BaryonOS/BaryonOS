@@ -394,7 +394,7 @@ def guest_state(run_dir: Path, process) -> dict:
             qmp = qmp or Qmp(f"/proc/self/fd/{directory}/qmp.sock", time.monotonic() + 20, process)
             for line in LOOKS:
                 if line.endswith("RSP"):  # The monitor knows no name for this register.
-                    line = line.replace("RSP", "0x" + re.search(r"RSP=(\w+)", "\n".join(look["info registers"]))[1])
+                    line = line.replace("RSP", "0x" + re.search(r"[RE]SP=(\w+)", "\n".join(look["info registers"]))[1])
                 look[line] = qmp.command("human-monitor-command", {"command-line": line}).splitlines()
             time.sleep(1)
     except Exception as error:  # The timeout stays the result; an unanswered look says something too.
