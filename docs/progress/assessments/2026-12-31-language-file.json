@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "296c4fac716cf8148c2c8e5e3d026b592698db91",
+  "assessment_basis": "reviewed_main_commit",
+  "branch": "claude/small-rests",
+  "task": "Record the evidence for changing the language in one image (#1625)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Sixteen combinations of language, theme and size were looked at in a virtual machine, and a damaged language file leaves the desktop working in English. No physical computer and no speaker of the languages, so no criterion is complete."
+}
