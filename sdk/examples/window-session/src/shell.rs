@@ -761,7 +761,9 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// Where the pointer changed the text size. All rows move, but another click
     /// without moving the pointer is meant for the same control. A key ends this.
     text_click: Option<(u32, u32)>,
-    clock: [u8; 5],
+    clock: [u8; 9],
+    /// The clock shows universal time, and the desktop says so.
+    pub(crate) clock_utc: bool,
     clock_valid: bool,
     date: [u8; 10],
     /// The reading that `date` and the lines with words come from.
@@ -885,7 +887,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             unsaved: false,
             lost_set: false,
             text_click: None,
-            clock: *b"--:--",
+            clock: *b"--:-- UTC",
+            clock_utc: false,
             clock_valid: false,
             date: *b"----------",
             unix: None,
@@ -2230,7 +2233,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         core::str::from_utf8(&self.query[..self.query_len]).unwrap_or("")
     }
     pub fn clock(&self) -> &str {
-        core::str::from_utf8(&self.clock).unwrap_or("--:--")
+        core::str::from_utf8(&self.clock[..5]).unwrap_or("--:--")
+    }
+    /// The clock of the desktop, with the name of the zone when that is UTC.
+    pub fn named_clock(&self) -> &str {
+        if self.clock_utc {
+            core::str::from_utf8(&self.clock).unwrap_or("--:--")
+        } else {
+            self.clock()
+        }
     }
     pub fn date(&self) -> &str {
         core::str::from_utf8(&self.date).unwrap_or("")
@@ -2246,18 +2257,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let unix = utc
             .map(|t| t + zone.offset(t))
             .filter(|t| (0..=253_402_300_799).contains(t));
-        let mut text = *b"--:--";
+        let mut text = *b"--:-- UTC";
         if let Some(time) = unix.filter(|t| *t >= 0) {
             let minutes = (time / 60) % 1440;
             let hour = (minutes / 60) as u8;
             let minute = (minutes % 60) as u8;
-            text = [
+            text[..5].copy_from_slice(&[
                 b'0' + hour / 10,
                 b'0' + hour % 10,
                 b':',
                 b'0' + minute / 10,
                 b'0' + minute % 10,
-            ];
+            ]);
         }
         let mut date = *b"----------";
         if let Some(time) = unix {
@@ -2329,8 +2340,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.lock_date.clear();
             self.orbit_date.clear();
         }
-        let changed = self.clock != text || self.date != date || self.clock_valid != unix.is_some();
+        let named = unix.is_some() && zone == settings::Zone::Utc;
+        let changed = (self.clock, self.clock_utc) != (text, named)
+            || self.date != date
+            || self.clock_valid != unix.is_some();
         self.clock = text;
+        self.clock_utc = named;
         self.clock_valid = unix.is_some();
         self.date = date;
         self.unix = utc;
@@ -5201,12 +5216,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
                 return Effect::take(true, Command::None);
             }
-            let orbit = Orbit::with_apps(
+            let orbit = Orbit::with_clock(
                 width,
                 height,
                 scale,
                 self.text_percent(),
                 &self.closed[..self.app_count],
+                self.clock_utc,
             );
             let hit = |r: Rect| r.contains(x as i32, y as i32);
             if self.desktop_action_pressed() || down && self.keyboard.is_none() {
@@ -5770,18 +5786,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 State::Running
             }
         });
-        Orbit::with_apps(
+        Orbit::with_clock(
             width,
             height,
             scale,
             self.text_percent(),
             &self.closed[..self.app_count],
+            self.clock_utc,
         )
         .draw(
             c,
             backdrop,
             &states[..self.app_count],
-            self.clock(),
+            self.named_clock(),
             self.orbit_date(),
             k,
         );

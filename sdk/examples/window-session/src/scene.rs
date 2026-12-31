@@ -2271,7 +2271,8 @@ impl Scene {
     /// The clock is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
         if !self.shell.blocks_apps() || self.shell.shows_desktop() {
-            damage.mark(self.orbit().status);
+            // The name of the zone moves the buttons beside the clock.
+            damage.mark(self.dock());
         }
         damage.mark(Rect::new(0, 0, self.width, 44 * self.scale));
         if self.shell.page() == crate::shell::Page::Lock {
@@ -3444,12 +3445,13 @@ impl Scene {
     }
 
     fn orbit(&self) -> Orbit {
-        Orbit::with_apps(
+        Orbit::with_clock(
             self.width,
             self.height,
             self.scale,
             self.shell.text_percent(),
             &self.shell.closed[..self.active_count],
+            self.shell.clock_utc,
         )
     }
 

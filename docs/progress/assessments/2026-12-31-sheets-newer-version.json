@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "2c95b13b2e32b280cc4a832517edffda2b293ad5",
+  "branch": "claude/sheets-consequences",
+  "task": "Let a person choose per cell what a newer version of an open table replaces",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. When Files holds a newer version of an edited table, Sheets lists each cell that differs with both values, uses only the ticked ones, or saves the own table as the newest version. The stored file is read again just before either, and one Undo brings the own table back. Host tests, lint and the native build pass. Not tried in the installed system. Sheets gives no spoken names yet (issue 2386), so the question is not usable with a screen reader. No criterion is accepted.",
+  "assessment_basis": "tested_commit"
+}

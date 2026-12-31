@@ -299,6 +299,19 @@ def few_attempts(tpm):
     set_test_policy(tpm, (2, 7200, 86400))
 
 
+# maxTries, recoveryTime, lockoutRecovery. Off: nothing counts. Wide: one too many. None: always locked.
+LIMITS = {"limits-off": (32, 0, 86400), "limits-wide": (33, 600, 86400), "limits-short": (32, 599, 86400),
+          "limits-none": (0, 600, 86400)}
+
+
+def locked_out(tpm):
+    """Good limits, and the one attempt that they allow is used."""
+    set_test_policy(tpm, (1, 1_000_000, 1_000_000))
+    da_counted(tpm)
+    if not tpm.property(PT_PERMANENT) & 1 << 9:
+        raise RuntimeError("the TPM is not locked out")
+
+
 def da_cut(tpm):
     """Power loss after policy readback and before the lockoutAuth change."""
     lockout_cut(tpm)
@@ -418,7 +431,11 @@ def update_cleared(tpm):
     clear(tpm)
 
 
-SEEDS = {"update-provisioned": update_provisioned, "update-cleared": update_cleared,
+SEEDS = {**{name: lambda tpm, policy=policy: set_test_policy(tpm, policy) for name, policy in LIMITS.items()},
+         **{"provisioned-" + name: lambda tpm, policy=policy: (update_provisioned(tpm), set_test_policy(tpm, policy))
+            for name, policy in LIMITS.items()},
+         "locked-out": locked_out, "provisioned-locked-out": lambda tpm: (update_provisioned(tpm), locked_out(tpm)),
+         "update-provisioned": update_provisioned, "update-cleared": update_cleared,
          "probe-taken": probe_taken, "trial-taken": trial_taken, "nv-full": nv_full, "nv-four": nv_four,
          "squat": squat, "foreign-owner": foreign_owner, "foreign-endorsement": foreign_endorsement, "owner-squat": owner_squat,
          "owner-squat-empty": owner_squat_empty, "da-counted": da_counted,

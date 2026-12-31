@@ -1,5 +1,5 @@
 use nieuw_os_settings_core::{
-    Contrast, Error, Language, MediaError, Motion, PointerSize, Settings, SettingsMedia,
+    zones, Contrast, Error, Language, MediaError, Motion, PointerSize, Settings, SettingsMedia,
     SettingsStore, Theme, Timers, Zone, BLANK_MINUTES, LANGUAGES, LOCK_MINUTES,
     MAX_TEXT_SCALE_PERCENT, MIN_TEXT_SCALE_PERCENT, SCHEMA_VERSION, SLOT_LEN,
 };
@@ -811,8 +811,11 @@ fn invalid_pointer_bytes_are_rejected_and_reserved_in_older_schemas() {
         (9, 25, 0x81 | 6 << 1),
         (8, 25, 0x81),
         (8, 33, 0x81),
-        (SCHEMA_VERSION, 25, 6 << 1),
-        (SCHEMA_VERSION, 33, 6 << 1),
+        (9, 25, 6 << 1),
+        (9, 33, 6 << 1),
+        (9, 28, 1 << 1),
+        (SCHEMA_VERSION, 28, 7 << 1),
+        (SCHEMA_VERSION, 36, 7 << 1),
         (7, 25, 1 << 1),
         (7, 33, 1 << 1),
         (6, 31, 0x80),
@@ -859,7 +862,7 @@ fn no_motion_survives_recovery_and_undo_until_both_values_use_older_profiles() {
     assert!(off.reduced_motion());
     assert_eq!(store.set(&mut media, off), Ok(2));
     assert_eq!(&media.slots[1][8..12], &9u32.to_le_bytes());
-    assert_eq!(media.slots[1][25], 0x81 | Zone::Eastern.number() << 1);
+    assert_eq!(media.slots[1][25], 0x81 | 5 << 1);
     let mut store = SettingsStore::new();
     assert_eq!(store.recover(&mut media), Ok(2));
     assert_eq!(store.get(), Ok(off));
@@ -892,7 +895,36 @@ fn a_time_zone_round_trips_and_uses_schema_8_only_when_needed() {
         assert_eq!(reloaded.recover(&mut media), Ok(at as u64 + 3));
         assert_eq!(reloaded.get(), Ok(value));
     }
-    assert_eq!(Zone::from_number(6), None);
+}
+
+#[test]
+fn a_place_after_the_first_five_uses_schema_10_until_it_leaves_both_values() {
+    let plain = original().with_contrast(Contrast::High);
+    let (mut media, mut store) = initialized();
+    let last = zones::COUNT as u16;
+    // Around the edges of the low six bits, and both ends.
+    for (at, number) in [6, 63, 64, 127, 256, last].into_iter().enumerate() {
+        let value = plain.with_zone(Zone::from_number(number).unwrap());
+        assert_eq!(store.set(&mut media, value), Ok(at as u64 + 2));
+        let slot = (at + 1) % 2;
+        assert_eq!(&media.slots[slot][8..12], &10u32.to_le_bytes());
+        let mut reloaded = SettingsStore::new();
+        assert_eq!(reloaded.recover(&mut media), Ok(at as u64 + 2));
+        assert_eq!(reloaded.get(), Ok(value));
+        assert_eq!(value.with_zone(Zone::None), plain);
+    }
+    assert_eq!(Zone::from_number(last + 1), None);
+    let word = |number: u64| plain.to_word() | (number & 63) << 9 | (number >> 6) << 33;
+    assert!(Settings::from_word(word(last.into())).is_some());
+    for number in [u64::from(last) + 1, 511, 512, 8191] {
+        assert_eq!(Settings::from_word(word(number)), None, "{number}");
+    }
+    // The value before the last change still needs it; after one more change nothing does.
+    for schema in [10u32, 3] {
+        store.set(&mut media, plain).unwrap();
+        let newest = media.slots.iter().max_by_key(|slot| slot[16]).unwrap();
+        assert_eq!(newest[8..12], schema.to_le_bytes());
+    }
 }
 
 #[test]
