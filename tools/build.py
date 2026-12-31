@@ -293,7 +293,7 @@ KERNEL_FEATURES += ["test-h03-audio-right"]
 # H03 row 6: broker-only PCM submission on the TEST profile.
 KERNEL_FEATURES += ["test-h03-audio-pcm"]
 # Issue 1755: kernel-only NVMe disk fixture (own line, same reason).
-KERNEL_FEATURES += ["native-nvme-probe"]
+KERNEL_FEATURES += ["native-nvme-probe", "native-nvme-probe-usb-off"]
 # A first look at the disk of one computer, which BARYON_LOOK_TARGET names (kernel/src/m2/look.rs). It pairs with the
 # loader of the inventory, which only starts the kernel and halts.
 LOOK_FEATURE = "native-nvme-look"
@@ -475,8 +475,14 @@ def trial_name(loader_feature):
 
     No receipt, log or message contains the name or this path.
     """
-    if not (value := os.environ.get("BARYON_TRIAL_EK_NAME")):
+    # A trial that was asked for with another or an empty setting must not become an ordinary loader.
+    if any((key.startswith("BARYON_TRIAL") or key.endswith("TRIAL_EK_NAME")) and key != "BARYON_TRIAL_EK_NAME"
+           for key in os.environ):
+        raise ValueError("The setting of a trial installation is BARYON_TRIAL_EK_NAME")
+    if (value := os.environ.get("BARYON_TRIAL_EK_NAME")) is None:
         return None
+    if not value:
+        raise ValueError("BARYON_TRIAL_EK_NAME is empty")
     if loader_feature != SIGNED_DESKTOP_LOADER:
         raise ValueError("BARYON_TRIAL_EK_NAME belongs only to the signed desktop loader")
     path = Path(value).resolve()

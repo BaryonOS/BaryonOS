@@ -1,0 +1,510 @@
+#!/usr/bin/env python3
+"""Build the image of a trial installation for one new virtual computer, install it and try its limits.
+
+A trial (issue #2398) is bound to one TPM. So one run makes a new virtual TPM, builds the image with its
+name, installs that image and gives every case a copy of the installed computer. Nothing here reaches a
+physical disk or TPM, and the image is refused by the release gate.
+
+A case passes on what the disk, the TPM and the variables of Baryon OS are afterwards, not only on the
+lines of the start. Evidence: `run/trial-installation/<run>/` with the serial logs, screens and `report.json`.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+from unittest import mock
+
+import run_installer_service as service
+import run_tpm
+import run_window_sign_in as sign_in
+import tpm_seed
+from build import SIGNED_DESKTOP_LOADER
+from common import BUILD, ROOT, environment, save_json, source_hash
+from run_session_stop import desktop_open
+
+layouts, medium = service.layouts, service.medium
+rpb, regions = medium.rpb, medium.rpb.disk
+SETTING = "BARYON_TRIAL_EK_NAME"
+SECTOR = regions.SECTOR
+COMPUTER = ("OVMF_CODE.fd", "OVMF_VARS.fd", "bios-256k.bin", "VGA.rom")
+T = b"BOOT:TRIAL_INSTALLATION:"
+MARK = T + b"NOT_A_RELEASE"
+ENDED, UNFINISHED, KEPT, CANCELLED = (T + word for word in (b"ENDED", b"UNFINISHED", b"KEPT", b"CANCELLED"))
+DESKTOP = b"WINDOW:MANIFEST:PASS"
+# A stop switches the virtual machine off. Paused, its last lines and screen can still be read.
+PAUSE = ("-action", "shutdown=pause")
+
+
+def require_marks(serial: bytes) -> bytes:
+    """The loader says once that this is a trial, and so does every kernel that starts. The rest, unchanged."""
+    serial = serial.replace(b"\r\n", b"\n")
+    lines = serial.splitlines()
+    if lines.count(MARK) != 1 + lines.count(b"BOOT:EBS_OK"):
+        raise ValueError("the mark of a trial is missing or comes too often")
+    return serial.replace(MARK + b"\n", b"").removesuffix(MARK)
+
+
+def service_main(args, *more: str) -> int:
+    argv = ["run_installer_service.py", "--account", "--target", "nvme", "--timeout", str(args.timeout),
+            "--bios-rom", str(args.bios_rom), "--vga-rom", str(args.vga_rom), *more]
+    with mock.patch.object(sys, "argv", argv):
+        return service.main()
+
+
+def build(args) -> None:
+    prepare = rpb.prepare
+
+    def ordinary(*given, **named):
+        # Loaders of other tests. None of them reaches the medium.
+        with mock.patch.dict(os.environ):
+            os.environ.pop(SETTING)
+            return prepare(*given, **named)
+
+    with mock.patch.object(rpb, "prepare", ordinary):
+        if service_main(args, "--build"):
+            raise RuntimeError("the image was not built")
+
+
+def install(args, own: Path) -> Path:
+    """The whole journey of an account on an NVMe disk, with `own` as the TPM of that computer."""
+    fresh, first = run_tpm.fresh_state, [own]
+    slot, stop = service.recovery_slot, service.require_recovery_stop
+    known = set(medium.OUT.glob("service-*"))
+    with mock.patch.object(run_tpm, "fresh_state", lambda: first.pop() if first else fresh()), \
+            mock.patch.object(service, "recovery_slot", lambda serial, **more: slot(require_marks(serial), **more)), \
+            mock.patch.object(service, "require_recovery_stop",
+                              lambda serial, *given, **more: stop(require_marks(serial), *given, **more)):
+        if service_main(args):
+            raise RuntimeError("the installation or its first starts failed")
+    new, = set(medium.OUT.glob("service-*")) - known
+    return new / "empty"
+
+
+def loader(name: str, features: str, env: dict) -> Path:
+    target = BUILD / f"trial-{name}"
+    subprocess.run(["cargo", "+1.101.0", "build", "--locked", "--release", "--target-dir", str(target), "-p",
+                    "os-loader", "--target", "x86_64-unknown-uefi", "--features", features],
+                   check=True, cwd=ROOT, env=env)
+    efi, = (target / "x86_64-unknown-uefi/release").glob("*.efi")
+    return efi
+
+
+def with_loader(efi: Path, esp: Path) -> Path:
+    """The files of the medium with this loader."""
+    shutil.copytree(rpb.OUT / "esp-installer", esp)
+    boot, = (path for path in esp.rglob("*") if path.name.upper() == "BOOTX64.EFI")
+    shutil.copyfile(efi, boot)
+    return esp
+
+
+class Trial:
+    def __init__(self, args, base: Path, installed: Path, tpm: Path, qemu: str):
+        self.args, self.base, self.installed, self.tpm, self.qemu = args, base, installed, tpm, qemu
+        self.env, self.results = environment(), []
+        self.medium = medium.OUT / "medium.img"
+        self.store = json.loads((medium.OUT / "account.json").read_text())["disk"]["store"][0]
+
+    def check(self, name: str, passed: bool) -> None:
+        self.results.append(dict(name=name, passed=bool(passed)))
+        print("OK  " if passed else "FAIL", name, flush=True)
+
+
+class Computer:
+    """A copy of the installed computer, or of `like`: its firmware, its disk and its TPM, or a new TPM."""
+
+    def __init__(self, trial: Trial, name: str, like: Computer | None = None, *, new_tpm: bool = False):
+        self.trial, self.directory, self.starts = trial, trial.base / name, 0
+        self.directory.mkdir()
+        source, tpm = (like.directory, like.tpm) if like else (trial.installed, trial.tpm)
+        for file in COMPUTER:
+            shutil.copyfile(source / file, self.directory / file)
+        self.disk = self.directory / "target.img"
+        service.clone_disk(source / "target.img", self.disk)
+        self.tpm, self.extra, self.built_in_keyboard = run_tpm.fresh_state(), (), True
+        if not new_tpm:
+            self.use_tpm(tpm)
+
+    def use_tpm(self, source: Path) -> None:
+        shutil.copytree(source / "state", self.tpm / "state", dirs_exist_ok=True)
+
+    def registration(self) -> tuple:
+        """Every index of the TPM with its public name, the values of the known ones, and our own variables.
+
+        The firmware counts its starts and names the USB drive, so its file as a whole always differs."""
+        with tpm_seed.server(*run_tpm.swtpm(), self.tpm) as tpm:
+            reply = tpm.ok("GetCapability", params=struct.pack(">III", 1, 0x01000000, 64))
+            count, = struct.unpack(">I", reply[15:19])
+            if reply[10] or len(reply) != 19 + 4 * count:
+                raise ValueError("incomplete list of TPM indices")
+            names = {hex(index): tpm.public(index) for index in struct.unpack(f">{count}I", reply[19:])}
+        return names, tpm_seed.snapshot(*run_tpm.swtpm(), self.tpm), medium.live(medium.records(self.directory))
+
+    def facts(self) -> tuple:
+        return self.registration(), medium.digest(self.disk)
+
+    def second_disk(self) -> tuple[Path, str]:
+        """An NVMe disk that is in use: a write to the wrong disk would show."""
+        disk = self.directory / "other.img"
+        with disk.open("xb") as file:
+            file.write(b"\xa5" * (4 << 20))
+            file.truncate(service.SIZE)
+        self.extra = (*self.extra, "-drive", "if=none,id=other,format=raw,cache=writeback,file=other.img",
+                      "-device", "nvme,drive=other,addr=0xd,serial=OTHER")
+        return disk, medium.digest(disk)
+
+    def running(self, devices: list, **more):
+        self.starts += 1
+        devices = ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img", *devices,
+                   *self.extra, *service.tpm_args(self.tpm / "ctrl.sock", self.directory)]
+        return layouts.started(self.directory, self.starts, (), self.trial.qemu, self.trial.args.timeout,
+                               devices=devices, base_env=self.trial.env, ps2=self.built_in_keyboard, **more)
+
+    def from_medium(self, *done: bytes, keys=(), early=(), after=()) -> bytes:
+        """Start the installation medium and choose Install. `early` are keys from before the page of the trial,
+        `after` from after the end, with a picture `start-N.ppm` before them."""
+        devices = [*service.target_device("nvme", True), "-drive",
+                   f"if=none,id=medium,format=raw,snapshot=on,file={self.trial.medium}",
+                   *medium.medium_device("usb", "0x9", "NOS-MEDIUM")]
+        with run_tpm.backend({}, self.tpm, base_env=self.trial.env), \
+                self.running(devices, memory=medium.MEMORY) as machine:
+            machine.until(lambda: b"BOOT:INSTALLER_PREVIEW:READY" in machine.lines())
+            machine.pause(1)
+            machine.keys("f8")
+            for key in early:
+                machine.keys(key)
+            if keys:
+                machine.until(lambda: b"BOOT:TRIAL_END:READY" in machine.lines())
+                machine.pause(1)
+                machine.control.command("screendump", {"filename": f"page-{self.starts}.ppm"})
+                for key in keys:
+                    machine.keys(key)
+                    machine.pause(1)
+            if after:
+                machine.until(lambda: any(line in machine.lines() for line in done))
+                machine.pause(5)
+                machine.control.command("screendump", {"filename": f"start-{self.starts}.ppm"})
+                for key in after:
+                    machine.keys(key)
+                    machine.pause(1)
+            return self.ended(machine, done)
+
+    def from_disk(self, *done: bytes) -> bytes:
+        with run_tpm.backend({}, self.tpm, base_env=self.trial.env), \
+                self.running(service.target_device("nvme", False)) as machine:
+            return self.ended(machine, done)
+
+    def ended(self, machine, done: tuple) -> bytes:
+        machine.until(lambda: any(line in machine.lines() for line in done))
+        machine.pause(2)
+        machine.control.command("screendump", {"filename": f"end-{self.starts}.ppm"})
+        machine.pause(1)
+        return machine.lines()
+
+    def signs_in(self) -> bool:
+        """Start the disk and give the password of the TEST account: is the desktop open then?"""
+        with run_tpm.backend({}, self.tpm, base_env=self.trial.env), \
+                self.running(service.target_device("nvme", False)) as machine:
+            machine.until(lambda: layouts.cold.product_ready(machine.kernel(), viewer=True))
+            machine.pause(4)
+            machine.keys("ret")
+            machine.pause(6)
+            machine.keys("ret")
+            machine.pause(2)
+            for character in sign_in.SECRET:
+                machine.keys("spc" if character == " " else character.lower())
+            machine.keys("ret")
+            machine.pause(15)
+            screen = f"signed-in-{self.starts}.ppm"
+            machine.control.command("screendump", {"filename": screen})
+            machine.pause(1)
+            return desktop_open((self.directory / screen).read_bytes())
+
+    def slot(self, manifest: int) -> bytes:
+        with self.disk.open("rb") as file:
+            file.seek((self.trial.store + manifest) * SECTOR)
+            return file.read((regions.MANIFEST_SECTORS + regions.IMAGE_CAPACITY_SECTORS) * SECTOR)
+
+    def damage(self, manifest: int) -> None:
+        medium.change_byte(self.disk, self.trial.store + manifest + regions.MANIFEST_SECTORS + 1)
+
+    def replace_disk(self, source: Path | None) -> None:
+        """A copy of `source`, or an empty disk, in the place of the installed one."""
+        self.disk.rename(self.directory / "earlier.img")
+        if source is not None:
+            service.clone_disk(source, self.disk)
+            return
+        with self.disk.open("xb") as file:
+            file.truncate(service.SIZE)
+
+
+def nothing_left(facts: tuple) -> bool:
+    (names, _, variables), _ = facts
+    return not names and not any(variables)
+
+
+def new_installation(trial: Trial, name: str, like: Computer) -> service.Bench:
+    """A new installation of the medium on an empty disk in the computer `like`."""
+    args = trial.args
+    bench = service.Bench(trial.base / name, trial.env, trial.qemu, (args.bios_rom, args.vga_rom), args.timeout, "nvme")
+    shutil.copyfile(like.directory / "OVMF_VARS.fd", bench.directory / "OVMF_VARS.fd")
+    shutil.copytree(like.tpm / "state", bench.tpm / "state", dirs_exist_ok=True)
+    bench.empty(service.SIZE)
+    bench.start("install", service.installed, log=True, bus="usb")
+    return bench
+
+
+def ended_trial(trial: Trial, name: str) -> Computer:
+    computer = Computer(trial, name)
+    computer.from_medium(ENDED, UNFINISHED, KEPT, keys=["f9"])
+    return computer
+
+
+def case_keys(trial: Trial) -> None:
+    """Only F9, pressed on the page that explains it, ends a trial."""
+    computer = Computer(trial, "keys")
+    before = computer.facts()
+    for name, keys, early in (("Esc", ["esc"], ()), ("other keys", ["f8", "ret", "spc", "esc"], ()),
+                              ("F9 from before the page", ["esc"], ["f9"] * 2),
+                              ("F9 that goes on while the page appears", ["esc"], ["f9"] * 20)):
+        computer.from_medium(CANCELLED, keys=keys, early=early)
+        trial.check(f"{name}: nothing changes", computer.facts() == before)
+
+
+def case_other_computer(trial: Trial) -> None:
+    computer = Computer(trial, "other-computer", new_tpm=True)
+    before = computer.facts()
+    computer.from_medium(T + b"OTHER_COMPUTER")
+    trial.check("the medium changes nothing on another computer", computer.facts() == before)
+    computer.from_disk(T + b"OTHER_COMPUTER")
+    trial.check("nor does the installed disk", computer.facts() == before)
+
+
+def case_end(trial: Trial) -> None:
+    computer = Computer(trial, "end")
+    disk = computer.facts()[1]
+    computer.from_medium(ENDED, UNFINISHED, KEPT, keys=["f9"])
+    after = computer.facts()
+    trial.check("no index and no variable is left", nothing_left(after))
+    trial.check("the disk is as it was", after[1] == disk)
+    again = Computer(trial, "end-disk", like=computer)
+    raw = again.from_disk(T + b"NOT_REGISTERED", DESKTOP)
+    trial.check("the disk of an ended trial does not start and changes nothing",
+                DESKTOP not in raw and again.facts() == after)
+
+
+def case_owner_password(trial: Trial) -> None:
+    computer = Computer(trial, "owner")
+    with tpm_seed.server(*run_tpm.swtpm(), computer.tpm) as tpm:
+        tpm_seed.foreign_owner(tpm)
+    before = computer.facts()
+    computer.from_medium(KEPT, T + b"ENDING")
+    trial.check("an owner password stops the end before it begins", computer.facts() == before)
+    trial.check("and that disk still starts", DESKTOP in computer.from_disk(DESKTOP, T + b"ENDING"))
+
+
+def case_other_version(trial: Trial) -> None:
+    """A signed TEST release of another version in the other slot, as somebody with the disk can write it."""
+    computer = Computer(trial, "version")
+    store = bytearray((rpb.OUT / "store.img").read_bytes())
+    rpb.place(store, "B", "m3")
+    with computer.disk.open("r+b") as file:
+        for sector, size in zip(regions.REGIONS["B"], (regions.MANIFEST_SECTORS * SECTOR, regions.MAX_IMAGE_LEN)):
+            file.seek((trial.store + sector) * SECTOR)
+            file.write(store[sector * SECTOR:sector * SECTOR + size])
+    raw = computer.from_disk(DESKTOP, b"BOOT:FAIL")
+    trial.check("a signed release of another version does not start in a trial",
+                all(line in raw for line in (T + b"OTHER_VERSION", b"BOOT:SLOT:A:VERSION:2", DESKTOP)))
+
+
+def case_new_installation(trial: Trial) -> None:
+    """A new installation after a trial: before its first start, after it, and with the disk of the earlier trial."""
+    bench = new_installation(trial, "again", ended_trial(trial, "again-ended"))
+
+    def same_computer(name: str, disk: Path | None) -> Computer:
+        computer = Computer(trial, name, new_tpm=True)
+        shutil.copyfile(bench.directory / "OVMF_VARS.fd", computer.directory / "OVMF_VARS.fd")
+        computer.use_tpm(bench.tpm)
+        if disk is not None:
+            computer.replace_disk(disk)
+        return computer
+
+    computer = same_computer("again-never", bench.target)
+    computer.from_medium(ENDED, UNFINISHED, keys=["f9"])
+    trial.check("a trial whose disk never started ends", nothing_left(computer.facts()))
+    raw = same_computer("again-goes-on", bench.target).from_medium(b"INSTALLER:START", keys=["esc"])
+    trial.check("or goes on to the installer", b"INSTALLER:START" in raw)
+
+    computer = same_computer("again-earlier-disk", None)
+    computer.extra, before = PAUSE, computer.facts()
+    raw = computer.from_disk(b"BOOT:FAIL:REGISTRATION", b"BOOT:EBS_OK")
+    trial.check("the disk of the earlier trial does not start", b"BOOT:EBS_OK" not in raw)
+    trial.check("and changes nothing", computer.facts() == before)
+
+    store = bytearray((rpb.OUT / "store.img").read_bytes())
+    rpb.place(store, "A", "i2")
+    rpb.place(store, "recovery-inbox", "a2")
+    service.first_starts(bench, service.install_disk.check(bench.target, bytes(store)), account=True)
+    trial.check("the new installation starts and signs in", True)
+
+
+def case_ordinary_loader(trial: Trial) -> None:
+    """The disk of a trial with the loader of an ordinary TEST image."""
+    env = {key: value for key, value in os.environ.items() if key != SETTING}
+    efi = loader("ordinary", SIGNED_DESKTOP_LOADER, env)
+    if b"TRIAL_INSTALLATION" in efi.read_bytes():
+        raise ValueError("the ordinary loader is one of a trial")
+    image = medium.esp_image.build_image(with_loader(efi, trial.base / "esp-ordinary"))
+    trial.check("control: the same keys sign in on the running trial", Computer(trial, "ordinary-control").signs_in())
+    computer = Computer(trial, "ordinary", like=ended_trial(trial, "ordinary-ended"))
+    start, end = medium.esp_image.PART_START * SECTOR, (medium.esp_image.PART_END + 1) * SECTOR
+    with computer.disk.open("r+b") as file:
+        file.seek(start)
+        file.write(image[start:end])
+    before = computer.registration()
+    trial.check("ended: the right password opens nothing", not computer.signs_in())
+    trial.check("no index or variable came back", computer.registration() == before)
+
+
+def case_copies(trial: Trial) -> None:
+    first, second = regions.SLOT_A_MANIFEST, regions.SLOT_B_MANIFEST
+    computer = Computer(trial, "copies")
+    whole = computer.slot(first)
+    trial.check("both copies of the system are equal and not empty", whole == computer.slot(second) and any(whole))
+    computer.damage(first)
+    trial.check("the first copy is damaged", computer.slot(first) != whole)
+    trial.check("the trial starts from the second copy and signs in", computer.signs_in())
+    trial.check("the first copy is repaired", computer.slot(first) == whole)
+    trial.check("the second copy is unchanged", computer.slot(second) == whole)
+    computer = Computer(trial, "copies-both")
+    computer.damage(first)
+    computer.damage(second)
+    before = computer.registration()
+    raw = computer.from_disk(b"BOOT:FAIL:NO_VALID_SLOT", DESKTOP)
+    trial.check("with both copies damaged the system does not start", b"BOOT:FAIL:NO_VALID_SLOT" in raw)
+    trial.check("and the TPM indices and variables stay", computer.registration() == before)
+
+
+def case_two_disks(trial: Trial) -> None:
+    computer = Computer(trial, "beside")
+    disk, content = computer.second_disk()
+    trial.check("beside a second NVMe disk the trial starts and signs in", computer.signs_in())
+    trial.check("that disk is unchanged", medium.digest(disk) == content)
+    computer = ended_trial(trial, "two")
+    computer.replace_disk(None)
+    disk, content = computer.second_disk()
+    computer.extra, empty = (*computer.extra, *PAUSE), medium.digest(computer.disk)
+    raw = computer.from_medium(b"M1:FAIL:NVME_ROUTE", b"INSTALLER:START")
+    trial.check("with two NVMe disks the installation stops with a code", b"M1:FAIL:NVME_ROUTE" in raw)
+    page = (computer.directory / f"end-{computer.starts}.ppm").read_bytes().split(b"\n", 3)[3]
+    trial.check("the reason stands on the screen, in white on black", set(page) == {0, 255})
+    trial.check("and does not restart", b"SESSION:RESTART" not in raw.splitlines())
+    trial.check("both disks are unchanged", medium.digest(computer.disk) == empty and medium.digest(disk) == content)
+
+
+def case_usb_keyboard(trial: Trial) -> None:
+    """USB is off, so an installer with only a USB keyboard says so and waits. The same keys work on a built-in one."""
+    for built_in in (True, False):
+        computer = ended_trial(trial, "keyboard-built-in" if built_in else "keyboard-usb")
+        computer.replace_disk(None)
+        computer.built_in_keyboard, empty = built_in, medium.digest(computer.disk)
+        # The firmware still reads this keyboard: it chooses Install.
+        computer.extra = () if built_in else ("-device", "usb-kbd,bus=usb.0")
+        raw = computer.from_medium(b"INSTALLER:START", after=("tab", "ret", "tab", "ret"))
+        before, after = ((computer.directory / f"{name}-{computer.starts}.ppm").read_bytes()
+                         for name in ("start", "end"))
+        if built_in:
+            trial.check("keys of a built-in keyboard change the page of the installer", before != after)
+        else:
+            trial.check("keys of a USB keyboard change nothing on the page", before == after != plan)
+            trial.check("and USB is off", b"USB:SUPPORT:U10" in raw.splitlines())
+            trial.check("and the disk is unchanged", medium.digest(computer.disk) == empty)
+        plan = before
+
+
+def case_power_cuts(trial: Trial) -> None:
+    """The power goes off after each write of the end. The disk does not start then, and the medium goes on."""
+    efi = loader("cut", f"{SIGNED_DESKTOP_LOADER},trial-installation,product-cut-test", dict(os.environ))
+    esp, whole = with_loader(efi, rpb.OUT / f"esp-trial-cut-{trial.base.name}"), trial.medium
+    for number in range(1, 20):
+        computer = Computer(trial, f"cut-{number}")
+        disk = computer.facts()[1]
+        (esp / "CUT").write_bytes(bytes([48 + number]) + b"P")
+        trial.medium = trial.base / "medium-cut.img"
+        medium.write_medium(trial.medium, "account", esp.name.removeprefix("esp-"))
+        raw = computer.from_medium(b"BOOT:CUT", ENDED, UNFINISHED, KEPT, keys=["f9"])
+        trial.medium = whole
+        if b"BOOT:CUT" not in raw:
+            trial.check(f"the end has {number - 1} writes and each was cut", ENDED in raw and number > 1)
+            return
+        # The last write takes the last variable, and with it what says that a trial was here.
+        last = not any(computer.registration()[2])
+        words = T + b"ENDING", T + b"NOT_REGISTERED"
+        raw = computer.from_disk(*words, DESKTOP)
+        trial.check(f"cut {number}: the disk does not start", words[last] in raw and DESKTOP not in raw)
+        if not last:
+            computer.from_medium(ENDED, UNFINISHED, KEPT, keys=["f9"])
+        after = computer.facts()
+        trial.check(f"cut {number}: the end is complete and the disk is as it was",
+                    nothing_left(after) and after[1] == disk)
+    raise ValueError("the end of a trial has more writes than this test cuts")
+
+
+CASES = {name.removeprefix("case_").replace("_", "-"): case for name, case in list(globals().items())
+         if name.startswith("case_")}
+
+
+def passed(report: dict) -> bool:
+    """A case without any result did not run, so it does not pass."""
+    return "error" not in report and bool(report["cases"]) and all(
+        case and all(result["passed"] for result in case) for case in report["cases"].values())
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--bios-rom", type=Path, required=True)
+    parser.add_argument("--vga-rom", type=Path, required=True)
+    parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--case", action="append", choices=CASES, help="Only this case. The image is always built.")
+    args = parser.parse_args()
+    if any(key.endswith("TRIAL_EK_NAME") for key in os.environ):
+        parser.error("this run makes its own virtual computer; a setting for another one is refused")
+    qemu = shutil.which("qemu-system-x86_64")
+    if qemu is None:
+        parser.error("qemu-system-x86_64 is missing")
+    frozen, tpm = source_hash(), run_tpm.fresh_state()
+    base = BUILD / "run/trial-installation" / uuid.uuid4().hex[:8]
+    base.mkdir(parents=True)
+    report = dict(schema_version=1, source_sha256=frozen, tpm="TEST: virtual TPM", cases={})
+    # The name of the computer stays outside the repository, also when it is a virtual one.
+    with tempfile.TemporaryDirectory(prefix="trial-name-") as directory:
+        name = Path(directory) / "name"
+        name.write_bytes(tpm_seed.ek_name(*run_tpm.swtpm(), tpm))
+        # USB stays off in a trial.
+        with mock.patch.dict(os.environ, {SETTING: str(name)}), \
+                mock.patch.object(service, "beside", lambda _target: ["USB:SUPPORT:U10", "IOMMU:DISK:CONTAINED"]):
+            build(args)
+            trial = Trial(args, base, install(args, tpm), tpm, qemu)
+            for case in args.case or CASES:
+                trial.results = report["cases"][case] = []
+                try:
+                    CASES[case](trial)
+                except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
+                    trial.check(f"{case} stopped: {type(error).__name__}: {error}", False)
+    if source_hash() != frozen:
+        report["error"] = "the source changed during the run"
+    report["passed"] = passed(report)
+    save_json(base / "report.json", report)
+    print(f"trial installation (TEST virtual TPM): passed={report['passed']} {base.name}", flush=True)
+    return 0 if report["passed"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

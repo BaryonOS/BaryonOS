@@ -25,7 +25,7 @@ The kernel used one IOMMU for one device, the USB controller. An IOMMU refuses e
 - The first device turns the unit on, and every other device behind it then loses memory. Both check first that the picture does not need that unit, and stay off when it does.
 - See "The other ports" for devices behind another port. A device on bus 0 itself has no port, so nothing checks its number.
 - The record of a fault can appear later than the result of the same request. The result then gets through, and the next look closes the disk.
-- Power-off and restart of the computer do not close the disk first.
+- At power-off and an ordinary restart the disk is stopped and closed first: see "Stopping the disk" in ADR-NVME-ANY-PLACE-20261231. A restart after a failure does not do that.
 - A unit is used up when its start fails; the kernel never tries again before a restart.
 - A fault record that is lost or unclear, or a command without an answer, closes both devices, so one bad device can stop the other one. It cannot read or change its memory.
 - An Intel unit does not record what a device without an entry does.

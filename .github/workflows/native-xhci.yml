@@ -162,6 +162,8 @@ jobs:
           export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/xhci-native/nvme"
           python3 -B tools/tokenguard.py run -- python3 -B tools/build.py --kernel-feature native-nvme-probe
           python3 -B tools/tokenguard.py run -- python3 -B tools/run_nvme.py
+          python3 -B tools/tokenguard.py run -- python3 -B tools/build.py --kernel-feature native-nvme-probe-usb-off
+          python3 -B tools/tokenguard.py run -- python3 -B tools/run_nvme.py --case intel-bus-512-kept-off
       - name: First look at one disk, which cannot write to it
         run: |
           set -euo pipefail

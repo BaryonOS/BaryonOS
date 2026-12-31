@@ -40,6 +40,7 @@ nvme-disk = ["if0-device-window", "dep:pci-core", "dep:nvme-driver"]
 # (IF0, polling), on bus 0 and behind a root port. No syscall, ring-3 path or capability.
 # With an IOMMU also USB beside it, and a disk that reaches for other memory.
 native-nvme-probe = ["dep:install-plan", "milestone-m2", "nvme-disk", "usb-input"]
+native-nvme-probe-usb-off = ["native-nvme-probe", "usb-kept-off"]
 test-xhci-dma-fault = ["native-xhci-probe"]
 test-xhci-no-dmar = ["native-xhci-probe"]
 native-rtc = ["milestone-m2", "dep:nieuw-os-rtc"]

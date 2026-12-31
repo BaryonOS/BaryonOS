@@ -26,6 +26,7 @@ from evidence_paths import build_reference, qemu_report_command, report_error
 import hw_inventory_image as esp_image
 import install_disk
 import install_order
+from release_image_gate import TRIAL_MARK
 import run_product_boot as rpb
 import run_tpm
 from run_signed_desktop import TABLE_USED, table_machine
@@ -404,6 +405,14 @@ def prepare_proof(env: dict, esp: str, case: str = "") -> None:
     (rpb.OUT / f"copy-{case or esp}.bin").write_bytes(store[start:start + rpb.disk.MANIFEST_LEN])
 
 
+def check_one_kind(esp: bytes, store: bytes) -> None:
+    """A loader or a kernel of a trial installation never shares a medium with an ordinary one (issue #2398)."""
+    images = (store[image * rpb.disk.SECTOR:][:rpb.disk.IMAGE_CAPACITY_SECTORS * rpb.disk.SECTOR]
+              for _, image in rpb.disk.REGIONS.values())
+    if len({TRIAL_MARK in part.lower() for part in (esp, *filter(any, images))}) != 1:
+        raise ValueError("the medium mixes parts of a trial installation with ordinary parts")
+
+
 def write_medium(path: Path, name: str, esp: str = "installer") -> None:
     """The installer in a recovery slot and the release that it copies in the inbox; or what the case spoils."""
     store = inbox_store(name)
@@ -419,8 +428,10 @@ def write_medium(path: Path, name: str, esp: str = "installer") -> None:
         start = rpb.disk.SLOT_A_MANIFEST * rpb.disk.SECTOR
         proof = name if name in (*SIGNED_CASES, "account") else esp
         store[start:start + rpb.disk.MANIFEST_LEN] = (rpb.OUT / f"copy-{proof}.bin").read_bytes()
+    firmware_part = esp_image.build_image(rpb.OUT / f"esp-{esp}")
+    check_one_kind(firmware_part, bytes(store))
     path.unlink(missing_ok=True)
-    install_disk.write(path, bytes(store), esp_image.build_image(rpb.OUT / f"esp-{esp}"), SIZE if normal else MEDIUM,
+    install_disk.write(path, bytes(store), firmware_part, SIZE if normal else MEDIUM,
                        medium=not normal)
 
 

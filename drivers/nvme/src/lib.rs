@@ -32,8 +32,12 @@ const QUEUE_ENTRIES: u32 = 8;
 const READY_UNIT_MS: u64 = 500;
 /// Longest wait for one command. The specification gives no limit.
 pub const COMMAND_LIMIT_MS: u64 = 30_000;
-/// Bounds of the wait for an orderly shutdown; the controller reports a typical time.
-const SHUTDOWN_MS: core::ops::RangeInclusive<u64> = 5_000..=60_000;
+/// Longest wait for the end of one of the two queues, before the notice of a shutdown.
+#[cfg(not(feature = "look-only"))]
+const DELETE_MS: u64 = 1_000;
+/// Bounds of the wait for an orderly shutdown; the controller reports a typical time. With
+/// the two queues it takes at most 60 s.
+const SHUTDOWN_MS: core::ops::RangeInclusive<u64> = 5_000..=58_000;
 /// Bytes of a sector at the interface, whatever the disk uses.
 const SECTOR_BYTES: usize = 512;
 
@@ -560,26 +564,26 @@ impl<A: Access> Device<A> {
         Ok(())
     }
     /// The controller was told that the power goes off, whether it answered or not.
-    #[cfg(feature = "look-only")]
     pub(crate) fn told(&self) -> bool {
         self.access.read32(wire::CC) & wire::CC_SHUTDOWN != 0
     }
-    /// Begins an orderly shutdown of an idle disk, before the power goes off. This is
-    /// no replacement for a flush. Keep the controller as it is afterwards: a reset
-    /// may start it again.
+    /// Begins an orderly shutdown, before the power goes off. This is no replacement for a
+    /// flush. Keep the controller as it is afterwards: a reset may start it again. With a
+    /// request still open, or an answer that nobody asked for, the notice goes out at once.
     #[cfg(not(feature = "look-only"))]
     pub fn begin_shutdown(&mut self, now_ms: u64) -> Result<(), Error> {
         if self.state != State::Ready {
             return Err(Error::Offline);
         }
-        if self.request != Request::None {
-            return Err(Error::Busy);
+        self.guarded(|device| device.healthy())?;
+        if let Request::Prepared(_) = self.request {
+            self.request = Request::None;
         }
-        self.guarded(|device| {
-            device.healthy()?;
-            device.no_stray_completion()
-        })?;
-        self.step(Step::DeleteSubmission, now_ms);
+        if self.request == Request::None && self.no_stray_completion().is_ok() {
+            self.step(Step::DeleteSubmission, now_ms);
+        } else {
+            self.halt(now_ms);
+        }
         Ok(())
     }
     /// One step of the shutdown. `true`: the power can go off. An error is final.
@@ -740,6 +744,18 @@ impl<A: Access> Device<A> {
                 }
                 self.step(Step::Controller, now_ms);
             }
+            // The notice matters more than the end of the queues: it goes out in any case.
+            #[cfg(not(feature = "look-only"))]
+            State::Admin(step @ (Step::DeleteSubmission | Step::DeleteCompletion)) => {
+                self.healthy()?;
+                match self.completion(ADMIN) {
+                    Ok(None) if self.within(now_ms, DELETE_MS).is_ok() => {}
+                    Ok(Some(_)) if step == Step::DeleteSubmission => {
+                        self.step(Step::DeleteCompletion, now_ms);
+                    }
+                    _ => self.halt(now_ms),
+                }
+            }
             State::Admin(step) => {
                 let Some((status, value)) = self.completion(ADMIN)? else {
                     self.healthy()?;
@@ -747,8 +763,6 @@ impl<A: Access> Device<A> {
                 };
                 match self.finish(step, status, value)? {
                     Some(next) => self.step(next, now_ms),
-                    #[cfg(not(feature = "look-only"))]
-                    None if step == Step::DeleteCompletion => self.halt(now_ms),
                     None => {
                         self.started = true;
                         self.state = State::Ready;
@@ -818,11 +832,6 @@ impl<A: Access> Device<A> {
             None => {}
             // A cache is present but its state is unknown: treat it as on.
             Some(_) if step == Step::Cache => return Ok(AFTER_LOOK),
-            // The shutdown itself matters more than the orderly end of the queues.
-            #[cfg(not(feature = "look-only"))]
-            Some(_) if step == Step::DeleteSubmission => return Ok(Some(Step::DeleteCompletion)),
-            #[cfg(not(feature = "look-only"))]
-            Some(_) if step == Step::DeleteCompletion => return Ok(None),
             Some(Completion::Unsupported) => return Err(Error::Unsupported),
             Some(_) => return Err(Error::Io),
         }
@@ -861,10 +870,11 @@ impl<A: Access> Device<A> {
             Step::QueueCount => Step::CreateCompletion,
             #[cfg(not(feature = "look-only"))]
             Step::CreateCompletion => Step::CreateSubmission,
+            // `advance` handles the end of the queues itself.
             #[cfg(not(feature = "look-only"))]
-            Step::DeleteSubmission => Step::DeleteCompletion,
-            #[cfg(not(feature = "look-only"))]
-            Step::CreateSubmission | Step::DeleteCompletion => return Ok(None),
+            Step::CreateSubmission | Step::DeleteSubmission | Step::DeleteCompletion => {
+                return Ok(None)
+            }
         }))
     }
 

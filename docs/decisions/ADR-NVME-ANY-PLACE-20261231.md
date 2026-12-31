@@ -24,7 +24,7 @@ The hold goes in a change of its own. The project owner approves it for one name
 2. Every port on bus 0 that is not above the disk is closed, and the ports above it check numbers. The first part exists since 31 December 2026 ("The other ports" in ADR-NVME-IOMMU-20261230). When the ports above the disk do not check, only USB stays off today.
 3. Memory that the firmware reserved for another device behind the same unit has an agreed answer: see "Memory that the firmware reserved for USB" in ADR-NVME-IOMMU-20261230. It exists since 31 December 2026, for the built-in USB controller only.
 4. The picture does not need the unit of the disk, or the disk stays closed. This check exists since 31 December 2026.
-5. An orderly shutdown of the controller at power-off and restart, with a report when it fails.
+5. An orderly shutdown of the controller at power-off and restart, with a report when it fails. It exists since 31 December 2026: see "Stopping the disk".
 6. Time limits that fit real controllers.
 7. The trials with a SATA disk beside the target, which exist since this change, also with a copy of an installed disk on SATA and for an update.
 8. A read-only inventory of that computer that gives the same answer as the rules above, and shows that its SATA controller hides no NVMe disk.
@@ -39,6 +39,14 @@ The kernel feature `native-nvme-look` has no hold. It is a kernel of its own, wi
 - **What a person sees.** Each step is on the screen before it begins, with its longest time. The last line is `LOOK:COMPLETE` or `LOOK:STOPPED:STEP=n:` with a code: one of those below, `OTHER_COMPUTER`, `PICTURE`, `NO_CLOCK` or `USB_NOT_RELEASED`. The page stays until the person turns the computer off. The model name and the serial number are not shown.
 
 `tools/run_nvme_look.py` tries it with emulated devices. It cannot show a disk that is silent for a long time, a firmware that keeps USB, or memory that is reserved for USB: host tests and `run_nvme.py` do that, with other builds.
+
+## Stopping the disk
+
+At power-off and at a restart that a person asks for, the kernel first ends every process. Then it ends the queues of the disk, at most one second for each of the two, tells the disk that the power goes off and waits for its answer: 5 seconds, or twice what the disk itself says it needs. Together this takes at most 60 seconds. The notice also goes out when the disk does not answer about its queues or still has a request. The page then says `P0 STOPPING THE DISK` and asks the person to wait one minute, also at a restart. After the answer it takes the registers and the memory away from the disk. The log says `NVME:STOPPED`, or `NVME:NOT_STOPPED` with the reason.
+
+- Without an answer the computer goes on, and the disk is not reset, because it can still be saving its own tables. What was saved had its flush before; the disk counts a loss of power.
+- The USB controller stops too, at most one second, and then loses its access to memory. Before, it lost that access while it still worked.
+- A restart after a failure of the kernel does none of this: the kernel can no longer rely on its own state then. The disk sees a loss of power and the USB controller loses its access to memory at once, both as before.
 
 ## When the disk does not start
 

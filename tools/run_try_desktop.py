@@ -203,7 +203,8 @@ def start(name: str, feature: str, stick: bytes, variables: bytes, env: dict, qe
         if (feature == TRY or not usb) and not saved(output):
             raise ValueError(f"{name}: the document was not saved as the first one")
         events = (directory / "trace.txt").read_text(encoding="ascii").split()
-        if feature == USB_OFF and (b"USB:STARTED" in output or events[-1:] != ["usb_xhci_stop"]):
+        if feature == USB_OFF and (b"USB:STARTED" in output or events.count("usb_xhci_run") > 1
+                                   or events[-1:] != ["usb_xhci_stop"]):
             raise ValueError(f"{name}: USB did not stay off: {events}")
     return (directory / "OVMF_VARS.fd").read_bytes()
 

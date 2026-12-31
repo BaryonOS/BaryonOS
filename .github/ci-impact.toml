@@ -674,6 +674,13 @@ timeout_minutes = 90
 evidence = ["installer-nightly-evidence"]
 
 [[workflow.job]]
+id = "trial-installation"
+class = "operational"
+activation = "schedule"
+timeout_minutes = 90
+evidence = ["trial-installation-nightly-evidence"]
+
+[[workflow.job]]
 id = "signed-desktop"
 class = "operational"
 activation = "schedule"
@@ -691,7 +698,7 @@ evidence = []
 id = "report"
 class = "operational"
 activation = "schedule"
-needs = ["desktop", "apps", "installer", "signed-desktop", "storage-faults"]
+needs = ["desktop", "apps", "installer", "trial-installation", "signed-desktop", "storage-faults"]
 condition = "${{ !cancelled() && github.ref == 'refs/heads/main' }}"
 timeout_minutes = 5
 evidence = []

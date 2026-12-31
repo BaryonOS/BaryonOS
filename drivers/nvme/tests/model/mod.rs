@@ -297,7 +297,6 @@ impl Controller {
             self.csts = self.csts & !1 | is;
         }
         if value >> 14 & 3 == 1 && self.shuts_down {
-            assert!(self.submission[1].is_none() && self.completion[1].is_none());
             let cached = std::mem::take(&mut self.cached);
             self.medium.extend(cached);
             self.csts = self.csts & !0xc | 0x8;

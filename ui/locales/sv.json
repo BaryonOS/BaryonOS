@@ -4024,8 +4024,8 @@
    "status": "ai-verified"
   },
   "ins_c7_why": {
-   "text": "Säkerhetschippet är för gammalt. Det kan inte skapa den typ av nyckel som Baryon OS behöver (P-384).",
-   "source": "cd9faad3",
+   "text": "Säkerhetschippet skapar ingen typ av nyckel som Baryon OS kan använda (P-384 eller RSA-2048), eller så stämmer dess svar inte överens.",
+   "source": "92c020ea",
    "status": "ai-verified"
   },
   "ins_c8_do": {
@@ -4036,6 +4036,21 @@
   "ins_c8_why": {
    "text": "Säkerhetschippet (TPM) är låst efter felaktiga försök, eller så begränsar det inte felaktiga försök tillräckligt.",
    "source": "31afc369",
+   "status": "ai-verified"
+  },
+  "ins_c9_do": {
+   "text": "Installera den senaste fasta programvaran för säkerhetschippet (TPM) från datorns tillverkare med det system som finns på datorn nu. Starta sedan datorn igen från den här disken.",
+   "source": "92d7c042",
+   "status": "ai-verified"
+  },
+  "ins_c9_why": {
+   "text": "Säkerhetschippet (TPM) skapar nycklar som kan knäckas. Det är ett känt fel som nyare fast programvara rättar till (CVE-2017-15361).",
+   "source": "ee4d57b6",
+   "status": "ai-verified"
+  },
+  "older_chip": {
+   "text": "Den här datorn har ett äldre säkerhetschip. Välj ett långt lösenord.",
+   "source": "42c75fe5",
    "status": "ai-verified"
   },
   "ins_d1_do": {
