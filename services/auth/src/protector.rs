@@ -57,6 +57,8 @@ pub enum Fault {
     OtherStart,
     /// An account was opened since the start. The kernel makes no other one before the next.
     SignedIn,
+    /// This service has no random numbers for the session with the TPM. Nothing was sent.
+    NoRandom,
 }
 
 /// The kernel's O2 capability. `reply` has exactly [`Op::reply_len`] bytes.
@@ -296,6 +298,10 @@ pub fn enrol(
         return Err(epoch.fault.map_or(error.into(), Error::Tpm));
     }
     let (bound, epoch_name) = read_epoch(tpm, number)?;
+    // Whoever reaches the TPM besides us can have put another index at this number.
+    if epoch_name != policy::epoch_name(EPOCH_FIRST + u32::from(number), &write) {
+        return Err(Error::TpmChanged);
+    }
 
     let (blob_public, blob_private, srk_name) =
         seal_secret(tpm, &pak_name, GENERATION, &salt, &u, secret, account)?;

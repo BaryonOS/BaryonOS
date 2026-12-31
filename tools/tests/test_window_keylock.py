@@ -22,18 +22,19 @@ def init_snapshot(mask=31, started=1, state=1):
 
 
 class WindowKeylock(unittest.TestCase):
-    def test_a_wrong_tpm_count_fails_both_reports(self):
-        for last, passed in ((3, True), (2, False), (4, False)):
-            with self.subTest(last=last), tempfile.TemporaryDirectory() as temporary:
+    def test_a_wrong_tpm_count_or_an_open_secret_fails_both_reports(self):
+        for last, shown, passed in ((3, [], True), (2, [], False), (4, [], False), (3, ["a secret"], False)):
+            with self.subTest(last=last, shown=shown), tempfile.TemporaryDirectory() as temporary:
                 build = Path(temporary)
                 directory = build / "run" / "window-x"
                 directory.mkdir(parents=True)
                 counts = iter([0] * session.AUTH_TPM_CUTS + [last])
-                backend = lambda record, _: record.update(backend={}) or nullcontext()
+                backend = lambda record, _, traffic: record.update(backend={}) or nullcontext()
                 with patch.object(session, "BUILD", build), patch.object(run_tpm, "backend", backend), \
                         patch.object(session, "publish_json", lambda path, value: path.write_text(json.dumps(value))), \
                         patch.object(run_tpm, "fresh_state"), patch.object(run_tpm, "swtpm", return_value=()), \
                         patch.object(tpm_seed, "server"), patch.object(tpm_seed, "set_test_policy"), \
+                        patch.object(run_tpm, "exposed", return_value=shown), \
                         patch.object(tpm_seed, "snapshot", lambda *_: {"lockout_counter": next(counts)}), \
                         patch.object(session, "run", lambda **_: {
                             "passed": True, "run_directory": "<build>/run/window-x"}):

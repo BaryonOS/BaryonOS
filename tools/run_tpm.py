@@ -449,10 +449,47 @@ class SlowExtend(BadRandom):
         return data
 
 
+def commands(log: str):
+    """The commands in a swtpm log of level 20."""
+    for block in re.findall(r"SWTPM_IO_Read: length \d+\n((?: [0-9A-F]{2})+ ?\n(?:(?: [0-9A-F]{2})+ ?\n)*)", log):
+        yield bytes.fromhex("".join(block.split()))
+
+
+def exposed(log: str) -> list[str]:
+    """What someone on the connection between the guest and its TPM could read of an account:
+    an authValue in a password session, a secret parameter that is not encrypted, or a session
+    whose key everybody can compute.
+    Without a created and an unsealed object the log proves nothing."""
+    create, unseal, faults, seen = 0x153, 0x15e, [], set()
+    for command in commands(log):
+        code = int.from_bytes(command[6:10])
+        if code == 0x18c:
+            faults.append("PolicyPassword, so a password in a policy session")
+        if code == 0x176 and command[10:14] == bytes.fromhex("40000007"):
+            # Without a salt everybody can compute the key. A policy session that only collects
+            # policies (type 1, no symmetric algorithm) needs none.
+            at = 18 + 2 + int.from_bytes(command[18:20])
+            at += 2 + int.from_bytes(command[at:at + 2])
+            if command[at:at + 3] != bytes.fromhex("010010"):
+                faults.append("a session without a salt")
+        # A password session has an empty nonce, so its authValue stands right after it.
+        for session in re.finditer(rb"\x40\x00\x00\x09\x00\x00.(..)", command, re.DOTALL):
+            if session[1] != bytes(2):
+                faults.append(f"a password in command {code:#x}")
+        if code in (create, unseal):
+            seen.add(code)
+            nonce = 22 + int.from_bytes(command[22:24]) + 2
+            wanted = 0x20 if code == create else 0x40
+            if command[18] != 2 and command[18] != 3 or not command[nonce] & wanted:
+                faults.append(f"command {code:#x} without encryption")
+    return faults or [f"no command {code:#x}" for code in (create, unseal) if code not in seen]
+
+
 @contextmanager
-def backend(report, directory=None, tpm2=True, *, base_env=None):
+def backend(report, directory=None, tpm2=True, *, base_env=None, traffic=False):
     """A swtpm on a fresh private state, or on `directory` from an earlier boot.
-    tpm2=False starts a TPM 1.2 device, for the unsupported-family negative case."""
+    tpm2=False starts a TPM 1.2 device, for the unsupported-family negative case.
+    traffic=True keeps every command and answer in `traffic.log`."""
     binary, env = swtpm(base_env)
     if not BUILD.resolve().is_relative_to(ROOT.resolve()):
         raise ValueError("TPM state must be generated inside the checkout")
@@ -471,7 +508,8 @@ def backend(report, directory=None, tpm2=True, *, base_env=None):
     # `lock` flag that the packaged swtpm 0.7.3 does not support.
     command = [str(binary), "socket", *(["--tpm2"] if tpm2 else []), "--tpmstate", f"dir={relative}/state",
                "--ctrl", f"type=unixio,path={relative}/ctrl.sock,mode=0600",
-               "--flags", "startup-clear" + (",disable-auto-shutdown" if hides_cuts else "")]
+               "--flags", "startup-clear" + (",disable-auto-shutdown" if hides_cuts else ""),
+               *(["--log", f"file={relative}/traffic.log,level=20"] if traffic else [])]
     if len(os.fsencode(f"{relative}/ctrl.sock")) > 107:
         raise ValueError("Use a shorter NOS_BUILD_DIR for the bounded Unix socket name")
     report["backend"] = {

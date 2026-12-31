@@ -68,6 +68,7 @@ auth-core = { path = "../../../services/auth" }
 nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas", "text-probe"] }
 keyring-core = { path = "../../../services/keyring" }
 nieuw-os-tpm-crb = { path = "../../../drivers/tpm-crb" }
+tpm-session = { path = "../../../crates/tpm-session" }
 volume-core = { path = "../../../services/volume" }
 
 [[bin]]
