@@ -2093,6 +2093,36 @@
    "source": "1095dd19",
    "status": "ai-verified"
   },
+  "reset_lead": {
+   "text": "Je taal en tijdzone blijven. Laat weg wat ook moet blijven zoals het is.",
+   "source": "c6f0f74e",
+   "status": "machine-translated"
+  },
+  "reset_becomes": {
+   "text": "{now}, wordt {new}",
+   "source": "2eac9b91",
+   "status": "machine-translated"
+  },
+  "reset_stays": {
+   "text": "{now}, blijft",
+   "source": "4db6ca4d",
+   "status": "machine-translated"
+  },
+  "reset_some": {
+   "text": "{chosen} van {all} herstellen",
+   "source": "ed2874d1",
+   "status": "machine-translated"
+  },
+  "reset_none": {
+   "text": "Kies minstens één instelling.",
+   "source": "f595ebca",
+   "status": "machine-translated"
+  },
+  "reduce_stopped": {
+   "text": "Beweging verminderen · Geen animaties",
+   "source": "20a5dcb2",
+   "status": "machine-translated"
+  },
   "settings_already_default": {
    "text": "Standaardwaarden al actief.",
    "source": "066830b2",

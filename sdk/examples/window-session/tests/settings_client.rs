@@ -79,6 +79,14 @@ fn click(shell: &mut Shell, label: &str) {
     let effect = shell.mouse(p, false, false, D.0, D.1, D.2);
     assert_eq!(effect.command, Command::None);
 }
+/// Asks for the defaults and, when something would change, takes the whole proposal.
+fn reset(shell: &mut Shell) {
+    click(shell, UI.reset_settings());
+    let open = |c: &nieuw_os_window_session::shell::Control| c.label == UI.editor_cancel();
+    if shell.controls(D.0, D.1, D.2).iter().flatten().any(open) {
+        click(shell, UI.reset_settings());
+    }
+}
 fn theme_label(shell: &Shell) -> &'static str {
     match shell.settings().theme() {
         Theme::Dark => UI.dark(),
@@ -1472,7 +1480,11 @@ fn light_reset_and_undo_repaint_and_notify_only_after_confirmation() {
         (UI.undo_reset(), Chrome::DARK, Chrome::LIGHT, Theme::Light),
     ] {
         while damage.next_tile().is_some() {}
-        click(&mut scene.shell, action);
+        if action == UI.reset_settings() {
+            reset(&mut scene.shell);
+        } else {
+            click(&mut scene.shell, action);
+        }
         let (set, frame) = request(&mut scene.shell);
         assert_eq!(scene.shell.chrome(), before);
         assert_eq!(scene.look_change(delivered, &mut damage), None);
@@ -1522,7 +1534,7 @@ fn reset_then_keyboard_undo_restores_the_entire_confirmed_record() {
     );
     let defaults = encode(proto::defaults());
     let mut shell = connected(COMMITTED, before);
-    click(&mut shell, UI.reset_settings());
+    reset(&mut shell);
     let (set, frame) = request(&mut shell);
     assert_eq!((set.op, set.value), (proto::OP_SET, defaults));
     assert_eq!(shell.settings_report(), before | settings::SHOWN);
@@ -1537,7 +1549,7 @@ fn reset_then_keyboard_undo_restores_the_entire_confirmed_record() {
     assert_eq!(shell.notice(), UI.settings_restored());
     assert!(shell.settings().input.right_primary);
     assert_eq!(shell.settings_report(), before | settings::SHOWN);
-    key(&mut shell, PhysicalKey::Space);
+    reset(&mut shell);
     assert_eq!(request(&mut shell).0.value, defaults);
 }
 
@@ -1600,7 +1612,7 @@ fn the_last_change_goes_back_and_comes_again_with_the_same_row() {
     assert!(has_row(&shell));
 
     // A reset has its own undo, and leaving Settings ends both.
-    click(&mut shell, UI.reset_settings());
+    reset(&mut shell);
     let (reset, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, COMMITTED, reset.value));
     assert!(!has_row(&shell));
@@ -1650,7 +1662,7 @@ fn focus_never_slides_from_undo_to_close() {
     click_theme(&mut shell);
     let (set, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
-    click(&mut shell, UI.reset_settings());
+    reset(&mut shell);
     let (reset, frame) = request(&mut shell);
     key(&mut shell, PhysicalKey::Tab);
     let focused = |shell: &Shell| {
@@ -1676,7 +1688,7 @@ fn a_defaulted_or_lookalike_reply_cannot_confirm_reset() {
         ),
     ] {
         let mut shell = connected(COMMITTED, committed_light());
-        click(&mut shell, UI.reset_settings());
+        reset(&mut shell);
         let (_, frame) = request(&mut shell);
         assert!(deliver(&mut shell, &frame, FAILED, 0));
         let (get, frame) = request(&mut shell);
@@ -1696,9 +1708,9 @@ fn a_defaulted_or_lookalike_reply_cannot_confirm_reset() {
 fn reset_tracks_a_lost_reply_but_never_carries_undo_through_lock() {
     let before = committed_light();
     let mut shell = connected(COMMITTED, before);
-    click(&mut shell, UI.reset_settings());
+    reset(&mut shell);
     let (set, original) = request(&mut shell);
-    click(&mut shell, UI.reset_settings());
+    reset(&mut shell);
     assert!(shell.take_settings_request().is_none());
     assert!(shell.settings_tick(1_000_000));
     let (get, frame) = request(&mut shell);
@@ -1710,7 +1722,7 @@ fn reset_tracks_a_lost_reply_but_never_carries_undo_through_lock() {
     shell.lock();
     shell.open(Page::Settings);
     select_category(&mut shell, UI.accessibility());
-    click(&mut shell, UI.reset_settings());
+    reset(&mut shell);
     assert!(shell.take_settings_request().is_none());
     assert_eq!(shell.notice(), UI.settings_already_default());
 }
@@ -1719,7 +1731,7 @@ fn reset_tracks_a_lost_reply_but_never_carries_undo_through_lock() {
 fn refused_undo_retains_the_original_until_an_acknowledged_retry() {
     let before = committed_light();
     let mut shell = connected(COMMITTED, before);
-    click(&mut shell, UI.reset_settings());
+    reset(&mut shell);
     let (set, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
     click(&mut shell, UI.undo_reset());
@@ -1741,7 +1753,7 @@ fn refused_undo_retains_the_original_until_an_acknowledged_retry() {
 fn reset_in_flight_cannot_confirm_a_dropped_edit_or_lose_undo() {
     let before = record(RecordTheme::Dark, 150, false, Contrast::Standard);
     let mut shell = connected(COMMITTED, before);
-    click(&mut shell, UI.reset_settings());
+    reset(&mut shell);
     let (set, frame) = request(&mut shell);
     click_motion(&mut shell);
     assert!(shell.take_settings_request().is_none());
@@ -1757,12 +1769,12 @@ fn reset_during_an_edit_is_refused_and_cannot_create_a_noop_undo() {
     let mut shell = connected(COMMITTED, defaults);
     click_motion(&mut shell);
     let (_, frame) = request(&mut shell);
-    click(&mut shell, UI.reset_settings());
+    reset(&mut shell);
     assert_eq!(shell.notice(), UI.settings_not_saved());
     assert!(deliver(&mut shell, &frame, FAILED, 0));
     let (_, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, COMMITTED, defaults));
-    click(&mut shell, UI.reset_settings());
+    reset(&mut shell);
     // A refused edit still needs a confirmed write, even at the stored defaults.
     let (set, frame) = request(&mut shell);
     assert_eq!((set.op, set.value), (proto::OP_SET, defaults));
@@ -1778,7 +1790,7 @@ fn reset_during_an_edit_is_refused_and_cannot_create_a_noop_undo() {
 #[test]
 fn closing_settings_does_not_confirm_a_refused_reset() {
     let mut shell = connected(COMMITTED, committed_light());
-    click(&mut shell, UI.reset_settings());
+    reset(&mut shell);
     let (_, frame) = request(&mut shell);
     assert!(deliver(&mut shell, &frame, FAILED, 0));
     key(&mut shell, PhysicalKey::Escape);
@@ -2264,4 +2276,147 @@ fn a_new_message_is_immediately_visible_with_motion_off() {
     scene.appear(100, &mut damage);
     assert!(!scene.is_appearing());
     assert_eq!(scene.appearing_frames(), 0);
+}
+
+fn labels(shell: &Shell) -> Vec<String> {
+    let controls = shell.controls(D.0, D.1, D.2);
+    controls
+        .iter()
+        .flatten()
+        .map(|c| c.label.to_owned())
+        .collect()
+}
+fn becomes(now: &str, usual: &str) -> String {
+    let value = usual.rsplit_once(" · ").expect("a name and a value").1;
+    UI.reset_becomes()
+        .replace("{now}", now)
+        .replace("{new}", value)
+}
+
+#[test]
+fn reset_first_shows_what_changes_and_a_setting_can_be_left_out() {
+    let before = Record::new(RecordTheme::Light, 150, true)
+        .unwrap()
+        .with_right_primary(true);
+    let mut shell = connected(COMMITTED, encode(before));
+    click(&mut shell, UI.reset_settings());
+    assert!(
+        shell.take_settings_request().is_none(),
+        "nothing changed yet"
+    );
+    assert_eq!(shell.settings().heading(""), UI.reset_settings());
+    let theme = becomes(UI.light(), UI.dark());
+    let text = becomes(UI.text_size_150(), UI.text_size_100());
+    let button = becomes(UI.primary_right(), UI.primary_left());
+    let end = |apply: &str| {
+        [
+            apply.to_owned(),
+            UI.editor_cancel().into(),
+            UI.close().into(),
+        ]
+    };
+    let shown = labels(&shell);
+    let rows = &shown[shown.len() - 6..];
+    assert_eq!(rows[..3], [theme.clone(), text.clone(), button.clone()]);
+    assert_eq!(rows[3..], end(UI.reset_settings()));
+    assert_eq!(
+        shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label,
+        theme
+    );
+
+    // Leave the text size out, with the keyboard. The focus stays on its row.
+    key(&mut shell, PhysicalKey::Down);
+    key(&mut shell, PhysicalKey::Space);
+    let stays = UI.reset_stays().replace("{now}", UI.text_size_150());
+    assert_eq!(
+        shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label,
+        stays
+    );
+    let some = UI
+        .reset_some()
+        .replace("{chosen}", "2")
+        .replace("{all}", "3");
+    assert_eq!(labels(&shell)[shown.len() - 3..], end(&some));
+    click(&mut shell, &some);
+    let (set, frame) = request(&mut shell);
+    let wanted = Record::new(RecordTheme::System, 150, true).unwrap();
+    assert_eq!((set.op, set.value), (proto::OP_SET, encode(wanted)));
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.notice(), UI.settings_reset());
+    // One step back brings the whole record.
+    click(&mut shell, UI.undo_reset());
+    assert_eq!(request(&mut shell).0.value, encode(before));
+}
+
+#[test]
+fn a_reset_that_is_cancelled_or_empty_changes_nothing() {
+    let before = record(RecordTheme::Light, 100, true, Contrast::Standard);
+    let page = |shell: &Shell| shell.settings().heading("").to_owned();
+    for cancel in [0, 1, 2] {
+        let mut shell = connected(COMMITTED, before);
+        click(&mut shell, UI.reset_settings());
+        match cancel {
+            0 => click(&mut shell, UI.editor_cancel()),
+            1 => key(&mut shell, PhysicalKey::Escape),
+            _ => click(&mut shell, UI.display()),
+        }
+        assert_eq!(shell.page(), Page::Settings);
+        assert_eq!(
+            page(&shell),
+            if cancel == 2 {
+                UI.display()
+            } else {
+                UI.accessibility()
+            }
+        );
+        if cancel != 2 {
+            let focus = shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap();
+            assert_eq!(focus.label, UI.reset_settings());
+        }
+        assert!(shell.take_settings_request().is_none());
+        shell.open(Page::Desktop);
+        shell.open(Page::Settings);
+        assert_ne!(page(&shell), UI.reset_settings());
+    }
+    let mut shell = connected(COMMITTED, before);
+    click(&mut shell, UI.reset_settings());
+    key(&mut shell, PhysicalKey::Space);
+    let none = UI
+        .reset_some()
+        .replace("{chosen}", "0")
+        .replace("{all}", "1");
+    click(&mut shell, &none);
+    assert!(shell.take_settings_request().is_none());
+    assert_eq!(shell.notice(), UI.reset_none());
+    assert_eq!(page(&shell), UI.reset_settings());
+
+    // A dark theme and the default look the same: nothing to choose.
+    let same = record(RecordTheme::Dark, 100, true, Contrast::Standard);
+    let mut shell = connected(COMMITTED, same);
+    click(&mut shell, UI.reset_settings());
+    assert_eq!(page(&shell), UI.accessibility());
+}
+
+#[test]
+fn a_change_that_lands_while_the_proposal_is_open_is_shown_in_it() {
+    let before = record(RecordTheme::Light, 100, true, Contrast::Standard);
+    let mut shell = connected(COMMITTED, before);
+    let steps = (UI.text_size_100(), UI.text_size_125());
+    click(&mut shell, steps.0);
+    let (set, frame) = request(&mut shell);
+    click(&mut shell, UI.reset_settings());
+    let late = becomes(steps.1, steps.0);
+    assert!(!labels(&shell).contains(&late));
+    // While it is saved, the proposal cannot be taken.
+    click(&mut shell, UI.reset_settings());
+    assert!(shell.take_settings_request().is_none());
+    assert_eq!(shell.notice(), UI.fs_saving());
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert!(labels(&shell).contains(&late));
+    let focus = shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap();
+    assert_eq!(
+        focus.label,
+        UI.reset_settings(),
+        "the focus stays on the button"
+    );
 }

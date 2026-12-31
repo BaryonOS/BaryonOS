@@ -1440,6 +1440,30 @@
   "undo_change": {
    "text": "Undo last change"
   },
+  "reset_lead": {
+   "text": "Your language and time zone stay. Leave out what should stay as it is too.",
+   "context": "Explanation above the list of settings that would go back to their defaults"
+  },
+  "reset_becomes": {
+   "text": "{now}, becomes {new}",
+   "context": "One setting that goes back to its default; {now} is its name and value, such as Text size · 150%, and {new} the default value, such as 100%"
+  },
+  "reset_stays": {
+   "text": "{now}, stays",
+   "context": "One setting that is left out and stays as it is; {now} is its name and value, such as Text size · 150%"
+  },
+  "reset_some": {
+   "text": "Restore {chosen} of {all}",
+   "context": "Button that puts the chosen settings of the listed ones back to their defaults; {chosen} and {all} are numbers"
+  },
+  "reset_none": {
+   "text": "Choose at least one setting.",
+   "context": "Answer when every listed setting was left out"
+  },
+  "reduce_stopped": {
+   "text": "Reduce motion · No animations",
+   "context": "Name and value of the motion setting when all animations are stopped"
+  },
   "settings_already_default": {
    "text": "Defaults already in use."
   },
