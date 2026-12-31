@@ -265,6 +265,8 @@ pub enum EnrolFailure {
     DriveUnavailable,
     /// The computer gives no safe random numbers.
     RandomUnavailable,
+    /// A newer version wrote the sign-in data or its drive.
+    Newer,
 }
 /// Why the accounts could not be read, for [`Shell::accounts_unknown`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -274,6 +276,8 @@ pub enum Unread {
     Drive,
     /// The stored data is damaged, or not of this computer.
     Damaged,
+    /// A newer version wrote the data or its drive.
+    Newer,
 }
 /// What the enrolment service answers, for [`Shell::enrolment_reply`].
 pub enum EnrolReply<'a> {
@@ -1248,10 +1252,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn set_settings_notice(&mut self, text: &str) -> bool {
         // The lockout countdown owns the notice while it runs, and the user must be able
         // to read that a change may be lost before the session stops. Before a sign-in
-        // the notice is the only answer to a stop.
+        // the notice is the only answer to a stop. It also says why there is no list of
+        // accounts: the settings are on the same drive and fail for the same reason.
         if !self.countdown
             && self.notice.as_str() != UI.storage_unconfirmed()
             && !(self.entry_page() && self.stop_notice())
+            && !(self.page == Page::Users && self.listing == Listing::Unread)
             && self.notice.as_str() != text
         {
             self.notice.set(text);
@@ -2444,6 +2450,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             FlowError::Auth(AuthFailure::ChipLocked) => UI.sign_in_chip_locked(),
             FlowError::Auth(AuthFailure::StartChanged) => UI.sign_in_start_changed(),
             FlowError::Auth(AuthFailure::RecordsDamaged) => UI.sign_in_damaged(),
+            FlowError::Auth(AuthFailure::RecordsNewer) => UI.sign_in_newer(),
             FlowError::Auth(AuthFailure::DriveUnavailable) => UI.drive_silent(),
             FlowError::Auth(AuthFailure::RandomUnavailable) => UI.no_random(),
             // A flow that ended accepts no new attempt, so it must not ask for one.
@@ -2734,6 +2741,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             _ if saving && self.listing != Listing::Read => UI.setup_unknown(),
             EnrolFailure::DriveUnavailable => UI.drive_silent(),
             EnrolFailure::RandomUnavailable => UI.no_random(),
+            EnrolFailure::Newer => UI.sign_in_newer(),
             EnrolFailure::Rejected | EnrolFailure::Group(_) => UI.setup_failed(),
         });
         true
@@ -2793,6 +2801,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 Unread::Unknown => UI.accounts_unread(),
                 Unread::Drive => UI.drive_silent(),
                 Unread::Damaged => UI.sign_in_damaged(),
+                Unread::Newer => UI.sign_in_newer(),
             });
         }
         changed
@@ -6913,6 +6922,7 @@ mod profile_input_tests {
             (AuthFailure::RandomUnavailable, UI.no_random(), 0),
             // Another account may still be whole.
             (AuthFailure::RecordsDamaged, UI.sign_in_damaged(), SUBMIT),
+            (AuthFailure::RecordsNewer, UI.sign_in_newer(), SUBMIT),
             (
                 AuthFailure::HardwareRemoved,
                 UI.sign_in_chip_removed(),
@@ -8983,11 +8993,15 @@ mod profile_input_tests {
             (Unread::Unknown, UI.accounts_unread()),
             (Unread::Drive, UI.drive_silent()),
             (Unread::Damaged, UI.sign_in_damaged()),
+            (Unread::Newer, UI.sign_in_newer()),
         ] {
             let mut shell = list_shell();
             assert!(shell.accounts_unknown(why));
             assert_eq!((shell.notice(), rows(&shell)[0].0), (text, 35));
             assert!(!shell.accounts_unknown(why), "nobody asked");
+            for settings in [UI.no_settings(), UI.settings_defaulted(), ""] {
+                assert!(!shell.set_settings_notice(settings));
+            }
         }
         // A service that cannot even take the question.
         let mut shell = list_shell();
@@ -9512,6 +9526,7 @@ mod profile_input_tests {
             (EnrolFailure::ChipLocked, UI.sign_in_chip_locked()),
             (EnrolFailure::DriveUnavailable, UI.drive_silent()),
             (EnrolFailure::RandomUnavailable, UI.no_random()),
+            (EnrolFailure::Newer, UI.sign_in_newer()),
         ] {
             let mut shell = ask_for_profile(Enrolment {
                 refused: Some(failure),

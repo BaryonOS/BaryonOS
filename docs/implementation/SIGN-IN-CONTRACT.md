@@ -175,6 +175,7 @@ flow is back in `CredentialEntry` with an empty field.
 | `HardwareRemoved`, `StartChanged` | this computer has no TPM, or this start is not approved | as the line above, with the reason in plain words |
 | `HardwareUnavailable`, `ChipLocked`, `DriveUnavailable`, `RandomUnavailable` | the TPM or the disk did not answer, or the TPM is locked out, or a source of random bytes is missing or fails | say which, put the focus in the field and take the next attempt without a restart. The password is cleared. The service waits 20 seconds for the disk at a sign-in, so that this reason comes before the 30 seconds of the screen. The 20 seconds are for the disk alone, not for a TPM that is slow as well. For a lockout, name the 10 minutes after which one attempt comes back, and ask not to restart: a restart can cost an attempt. For a silent TPM, name the restart too: the kernel gives a TPM up until a restart when it also does not end the cancelled command, and the screen cannot tell that from a slow one |
 | `RecordsDamaged` | the records are damaged or belong to another TPM | say both, and claim nothing about the files |
+| `RecordsNewer` | a newer version of the system wrote the records or the volume, for example after a return to an older version | say that, with the wording of Files; offer no repair, reset or new account, and write nothing |
 | `ServiceFailure`, `InvalidReply` | the service failed, refused the request as malformed, or sent a wrong reply | stay locked, say that sign-in failed, allow a new attempt by the person; never retry by itself |
 | `Cancelled` | the adapter withdrew the request | show entry without a message |
 
@@ -191,7 +192,7 @@ can copy it):
 | `GRANTED` to `ACTIVATE` | a reply to the same request that says that the session is open, after init has bound it (section 5); `BrokerReply` has no such outcome today, the UI workstream adds it |
 | `DENIED` | `Denied` |
 | `THROTTLED` | `TemporarilyLocked`; the wire carries the wait as a duration, the adapter adds the screen's clock at receipt |
-| `LOCKED` to `VERIFY` or `ACTIVATE` | the reason of the byte below, or else `ServiceFailure`: a lock or a failed step ended the attempt, or the disk, the random device, a record or the TPM did not work, the TPM is locked out, or this start has no approval (section 2, item 7). The service counts no attempt for these causes, except a wrong guess that a lock withdrew; the TPM may have counted. The next attempt waits at least a second. The session stayed locked. The recovery key can still work, except with a damaged record |
+| `LOCKED` to `VERIFY` or `ACTIVATE` | the reason of the byte below, or else `ServiceFailure`: a lock or a failed step ended the attempt, or the disk, the random device, a record or the TPM did not work, the TPM is locked out, or this start has no approval (section 2, item 7). The service counts no attempt for these causes, except a wrong guess that a lock withdrew; the TPM may have counted. The next attempt waits at least a second. The session stayed locked. The recovery key can still work, except with a damaged record or one of a newer version |
 | `UNAVAILABLE` | the reason of the byte below, or else `Unavailable` |
 | `BUSY` to `VERIFY` | nothing yet: a withdrawn check still runs, and the adapter asks again within its 30 seconds |
 | `INVALID`, other `BUSY` | `ServiceFailure`; the adapter sends one request at a time and withdraws after a timeout, so neither is expected |
@@ -250,6 +251,7 @@ one byte after the snapshot, `Cause` in `services/auth/src/wire.rs`:
 | 6 | the records are damaged, or belong to another TPM | `RecordsDamaged` | `Rejected`, or `Unavailable` before the key is shown |
 | 7 | the disk does not answer | `DriveUnavailable` | `DriveUnavailable` |
 | 8 | the computer does not give the random bytes that a key needs | `RandomUnavailable` | `RandomUnavailable` |
+| 9 | a newer version wrote the records or the volume | `RecordsNewer` | `Newer` |
 
 `DENIED` never has the byte. No byte may tell whether the password was right:
 after the TPM has accepted a password, any later failure of that `VERIFY` is a `LOCKED`

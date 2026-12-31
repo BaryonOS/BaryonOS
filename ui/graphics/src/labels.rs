@@ -998,6 +998,7 @@ catalog! {
     system_damaged_why: "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.", "This is the recovery copy. You cannot sign in here. This start did not change your files. Restart to try again. This version cannot repair itself yet.";
     fs_volume_newer: "A newer version of Baryon OS wrote this disk. Nothing changed.", "A newer version of Baryon OS wrote this disk. Nothing changed.";
     fs_volume_newer_compact: "Newer version. Nothing changed.", "Newer version. Nothing changed.";
+    sign_in_newer: "A newer version of Baryon OS wrote the sign-in data. Nothing changed.", "A newer version of Baryon OS wrote the sign-in data. Nothing changed.";
     ins_c7_do: "Look in the settings of the computer (firmware) for another security chip, such as PTT or fTPM. If there is none, this computer cannot run Baryon OS.", "Look in the settings of the computer (firmware) for another security chip, such as PTT or fTPM. If there is none, this computer cannot run Baryon OS.";
     ins_c7_why: "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).", "The security chip is too old. It cannot make the kind of key that Baryon OS needs (P-384).";
 }
