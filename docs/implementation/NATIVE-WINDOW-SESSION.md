@@ -212,8 +212,8 @@ a message of the compositor itself counts.
 When the display ends, init has the kernel close the channels of the app. The wait then returns
 an error, the next question shows the loss, and the app waits for its new channels.
 
-Diagnostics, Photos and Calculator sleep this way. Files and Spreadsheets still ask at every
-tick, because they also watch for another storage service.
+Diagnostics, Photos, Calculator, Spreadsheets and Files sleep this way. The last two also watch
+for another storage service, so they look at least once a second.
 
 ## Opening an app again
 

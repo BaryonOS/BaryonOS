@@ -43,7 +43,7 @@ pub mod volume;
 pub mod wire;
 
 pub use health::{Health, HealthFailure};
-pub use seed::seed;
+pub use seed::{seed, Later};
 
 pub const KEY_BYTES: usize = 32;
 pub const NONCE_BYTES: usize = 24;
@@ -123,6 +123,8 @@ pub enum State {
 /// Raw entropy as the kernel broker delivers it. An implementation returns
 /// `Err` when the device is absent, timed out or answered short.
 pub trait EntropySource {
+    /// `NotReady`: too slow or in use, and a later request may succeed. An adapter gives that
+    /// only on a computer. Every other error is final.
     fn read(&mut self, out: &mut [u8]) -> Result<(), Status>;
     /// The share of a second, independent source. `Ok(false)`: the kernel says that a seed
     /// here needs none, as in a virtual machine with its random device. An adapter that
@@ -307,16 +309,18 @@ impl Service {
 
     /// Startup: 1024 raw bytes through the health tests, then seed the DRBG
     /// and draw a fresh master key. Any failure leaves the service Blocked
-    /// with the reason recorded; no key material exists afterwards.
+    /// with the reason recorded; no key material exists afterwards. After
+    /// `HealthFailure::Late` it may be called again, and starts from the beginning.
     pub fn start(&mut self, source: &mut impl EntropySource) -> Result<(), Status> {
-        if self.state != State::Starting {
+        if self.state != State::Starting && !self.is_late() {
             return Err(Status::Invalid);
         }
+        (self.reason, self.health) = (HealthFailure::None, Health::new());
         let mut raw = [0u8; STARTUP_ENTROPY + SECOND_ENTROPY];
         let (first, last) = raw.split_at_mut(STARTUP_ENTROPY);
         for chunk in first.chunks_mut(RESEED_ENTROPY) {
-            if source.read(chunk).is_err() {
-                self.block(HealthFailure::Source);
+            if let Err(error) = source.read(chunk) {
+                self.block(HealthFailure::of(error, HealthFailure::Source));
                 raw.zeroize();
                 return Err(Status::Entropy);
             }
@@ -342,6 +346,18 @@ impl Service {
         self.drbg = Some(drbg);
         self.state = State::Ready;
         Ok(())
+    }
+
+    /// Blocked only because a source came too late.
+    pub fn is_late(&self) -> bool {
+        self.state == State::Blocked && self.reason == HealthFailure::Late
+    }
+
+    /// No attempt follows any more: what was late counts as a source that failed.
+    pub fn give_up(&mut self) {
+        if self.is_late() {
+            self.reason = HealthFailure::Source;
+        }
     }
 
     fn block(&mut self, reason: HealthFailure) {

@@ -20,10 +20,10 @@ const SHA256_ALG: [u8; 2] = [0x00, 0x0B];
 pub const EPOCH_INDICES: core::ops::RangeInclusive<u32> = 0x0100_B320..=0x0100_B327;
 pub const NAME_MAX: usize = 32;
 
-/// Version 02 has the account name. Version 01 was never released: refused.
-pub const STATE_MAGIC: &[u8; 9] = b"O2STATE02";
+/// Version 01 had no account name and version 02 a P-256 key. Neither was released: refused.
+pub const STATE_MAGIC: &[u8; 9] = b"O2STATE03";
 pub const SEAL_MAGIC: &[u8; 8] = b"O2SEAL02";
-pub const APPROVALS_MAGIC: &[u8; 8] = b"O2APPR01";
+pub const APPROVALS_MAGIC: &[u8; 8] = b"O2APPR02";
 
 /// 1..=`N` opaque bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,11 +93,10 @@ pub struct Mark {
     pub tss_seq: u64,
     pub tss_digest: [u8; DIGEST_BYTES],
     pub c_m: u64,
-    pub r: [u8; 32],
-    pub s: [u8; 32],
+    pub mac: [u8; 32],
 }
 
-/// `O2STATE02`, the publication marker of a slot set (ADR item 6).
+/// `O2STATE03`, the publication marker of a slot set (ADR item 6).
 /// `pak_name` must be the SHA-256 name of `pak_public` (a marshalled
 /// `TPMT_PUBLIC`), so a record cannot pair one PAK's public area with another
 /// key's name; `epoch_name` must be a SHA-256 name.
@@ -126,7 +125,7 @@ pub struct State {
     pub pak_public: Blob<PUBLIC_MAX>,
     pub pak_private: Blob<PRIVATE_MAX>,
     pub mark: Mark,
-    /// SHA-256 of the exact encoded `O2SEAL02`, `O2APPR01` and `O2RCV01` of the
+    /// SHA-256 of the exact encoded `O2SEAL02`, `O2APPR02` and `O2RCV01` of the
     /// same set, in that order ([`set_digests`]).
     pub set_digests: [[u8; DIGEST_BYTES]; 3],
 }
@@ -197,13 +196,12 @@ pub struct Approval {
     pub bound: u64,
     pub pcr7: [u8; DIGEST_BYTES],
     pub approved_policy: [u8; DIGEST_BYTES],
-    /// ECDSA P-256 signature over `a_hash(approved_policy, generation)`.
-    pub r: [u8; 32],
-    pub s: [u8; 32],
+    /// HMAC-SHA-256 of the PAK over `a_hash(approved_policy, generation)`.
+    pub mac: [u8; 32],
 }
-const APPROVAL_BYTES: usize = 1 + 4 + 8 + 4 * 32;
+const APPROVAL_BYTES: usize = 1 + 4 + 8 + 3 * 32;
 
-/// `O2APPR01`: 1..=6 approvals, no two with the same (branch, pcr7,
+/// `O2APPR02`: 1..=6 approvals, no two with the same (branch, pcr7,
 /// generation, bound). An abandonment keeps `A_k` beside `A'_k`, the same
 /// state signed again with a higher bound (ADR item 4 step 4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -275,8 +273,7 @@ impl State {
         w.put(&m.tss_seq.to_le_bytes());
         w.put(&m.tss_digest);
         w.put(&m.c_m.to_le_bytes());
-        w.put(&m.r);
-        w.put(&m.s);
+        w.put(&m.mac);
         for digest in &self.set_digests {
             w.put(digest);
         }
@@ -303,8 +300,7 @@ impl State {
                 tss_seq: r.u64()?,
                 tss_digest: r.array()?,
                 c_m: r.u64()?,
-                r: r.array()?,
-                s: r.array()?,
+                mac: r.array()?,
             },
             set_digests: [r.array()?, r.array()?, r.array()?],
             pak_public: Blob::new(r.blob()?)?,
@@ -361,7 +357,7 @@ impl Approvals {
             w.put(&[a.branch as u8]);
             w.put(&a.generation.to_le_bytes());
             w.put(&a.bound.to_le_bytes());
-            for field in [&a.pcr7, &a.approved_policy, &a.r, &a.s] {
+            for field in [&a.pcr7, &a.approved_policy, &a.mac] {
                 w.put(field);
             }
         }
@@ -401,8 +397,7 @@ fn approval(r: &mut Reader<'_>) -> Result<Approval, O2Error> {
         bound: r.u64()?,
         pcr7: r.array()?,
         approved_policy: r.array()?,
-        r: r.array()?,
-        s: r.array()?,
+        mac: r.array()?,
     })
 }
 

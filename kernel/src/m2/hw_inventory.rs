@@ -1,7 +1,7 @@
 //! H06-T3: read-only native hardware inventory (protocol HW-INV v2).
 //!
 //! Reports CPUID, the loader's `SecureBoot` observation, the ACPI DMAR
-//! discovery result and the identity dwords of every segment-0 PCI function
+//! discovery result, what the firmware says about the TPM, and the identity dwords of every segment-0 PCI function
 //! as `HWINV:` markers. Nothing is written to any device, except pixels to the
 //! picture that the firmware already shows (`crate::screen`): no other BAR is mapped,
 //! no command register or bus master is enabled and no driver starts. The profile
@@ -9,7 +9,7 @@
 //! undefined on physical PCs. A DMAR table is never evidence of containment.
 use crate::serial::{self, Line};
 use boot_protocol::{
-    acpi::{Availability, Discovery},
+    acpi::{Availability, Discovery, TpmTable},
     firmware::{self, SecureBoot, FACTS_OFFSET, FACTS_SIZE},
     BootInfo,
 };
@@ -63,6 +63,25 @@ pub(super) fn run(info: &BootInfo, discovery: &Discovery) -> ! {
         .push(b":DRHD=");
     line.decimal(u64::from(units));
     serial::write(line.push(b"\n").as_bytes());
+
+    let mut line = Line::new();
+    line.push(b"HWINV:ACPI:TPM2=");
+    match discovery.tpm {
+        TpmTable::Absent => line.push(b"ABSENT"),
+        TpmTable::Unclear => line.push(b"UNCLEAR"),
+        TpmTable::Found {
+            start_method,
+            control_area,
+        } => {
+            line.decimal(u64::from(start_method));
+            line.push(b":");
+            push_hex(&mut line, (control_area >> 32) as u32, 8);
+            push_hex(&mut line, control_area as u32, 8);
+            &mut line
+        }
+    }
+    .push(b"\n");
+    serial::write(line.as_bytes());
 
     // SAFETY: CPL0 on the single BSP with IF clear; this profile starts no AP,
     // driver or service, so nothing else uses CF8/CFC while the adapter lives.

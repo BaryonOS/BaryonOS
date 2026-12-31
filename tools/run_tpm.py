@@ -410,6 +410,25 @@ class BadRandom:
         return b"\x80\x01" + (10 + len(body)).to_bytes(4, "big") + code.to_bytes(4, "big") + body
 
 
+class SlowRandom(BadRandom):
+    """A TPM that is slow after the start: until `done` it answers every request for random bytes
+    that it is still testing itself. After that it gives what swtpm gives."""
+
+    def __init__(self):
+        super().__init__("refused")
+        self.first, self.done, self.given = None, False, 0
+
+    def answer(self, data: bytes) -> bytes:
+        if not self.asked:
+            return data
+        self.asked, self.first = False, self.first or time.monotonic()
+        if self.done:
+            self.given += 1
+            return data
+        self.spoiled += 1
+        return bytes.fromhex("80010000000a0000090a")  # TPM_RC_TESTING
+
+
 @contextmanager
 def backend(report, directory=None, tpm2=True, *, base_env=None):
     """A swtpm on a fresh private state, or on `directory` from an earlier boot.
