@@ -14,6 +14,8 @@ import run_hw_inventory
 
 # Marker lines of the native `iommu` case captured on 2026-11-24 (QEMU q35, TCG), with the
 # line that the loader adds without a display.
+# The lines between the PCI count and the end are of later runs with more devices, so they
+# also name functions that this list does not have. The converter checks only their form.
 LOG = """\
 This display cannot show the result. Only the serial port gets it.
 BOOT:EBS_OK
