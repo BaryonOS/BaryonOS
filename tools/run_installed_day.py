@@ -149,7 +149,7 @@ class Day:
         machine.pause(1)
         raw = machine.lines()
         if (machine.control.command("query-status")["status"] != "shutdown" or b"WINDOW:CASE:PASS" not in raw
-                or not installer.disk_ready(raw, False, nvme=True)):
+                or not installer.disk_ready(raw, False, target="nvme")):
             raise ValueError("the installed desktop did not shut down cleanly")
         self.done("shut down")
         layouts.quit_now(machine)

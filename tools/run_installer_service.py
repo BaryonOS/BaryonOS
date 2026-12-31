@@ -457,7 +457,7 @@ class Bench:
                 expected = []  # Registration or erasure stopped before the desktop.
             if [line for line in markers if line.startswith(b"NVME:")] != expected:
                 raise ValueError(f"{name}: unexpected NVMe selection")
-        net.check_sources(result["serial"], self.computer)
+        net.check_sources(result["serial"], self.computer or not random)
         passed, error = check(None, result["serial"], result["evidence"])
         if not passed or result["control_error"]:
             raise ValueError(f"{name}: {result['control_error'] or error}")

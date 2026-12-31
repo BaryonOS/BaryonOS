@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_installed_day as day
@@ -50,6 +51,24 @@ class InstalledDay(unittest.TestCase):
     def test_search_locks_at_once_or_through_session(self):
         for enters in (1, 2):
             self.assertEqual(["lock"], lock(Desktop(enters)))
+
+    def test_the_end_needs_the_lines_of_the_installed_nvme_disk(self):
+        ready = [b"USB:STARTED", b"IOMMU:DISK:CONTAINED", b"NVME:INSTALLED", b"DISK:CAPTURED",
+                 b"WINDOW:MANIFEST:PASS", b"WINDOW:CASE:PASS", b"POWER:S5:WRITE"]
+        for lines, passes in ((ready, True), (ready[1:], False)):
+            trial = object.__new__(day.Day)
+            trial.parts, trial.machine = [], unittest.mock.Mock()
+            trial.machine.kernel.return_value = b"\r\n".join(lines)
+            trial.machine.lines.return_value = b"\n".join(lines)
+            trial.machine.control.command.return_value = {"status": "shutdown"}
+            with unittest.mock.patch.object(day.layouts.cold, "product_acks", return_value=[]), \
+                    unittest.mock.patch.object(day.layouts, "quit_now"):
+                if passes:
+                    trial.shut_down(saves=0)
+                    self.assertEqual(["shut down"], trial.parts)
+                else:
+                    with self.assertRaisesRegex(ValueError, "cleanly"):
+                        trial.shut_down(saves=0)
 
     def test_no_lock_fails(self):
         with self.assertRaises(TimeoutError):
