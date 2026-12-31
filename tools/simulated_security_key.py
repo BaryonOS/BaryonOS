@@ -51,6 +51,7 @@ class SimulatedKey:
     def __init__(self, path: str, simulator: list[str]):
         self.simulator, self.kind, self.process = simulator, None, None
         self.lock, self.held, self.hold = threading.RLock(), [], False
+        self.ready: list[bytes] = []  # Answers that the computer did not fetch yet.
         self.unanswered = None
         self.socket = socket.socket(socket.AF_UNIX)
         self.socket.connect(path)
@@ -92,7 +93,7 @@ class SimulatedKey:
         with self.lock:
             self.kind = None
             self.listening.clear()
-            self.held = []
+            self.held, self.ready = [], []
             self.unplug_simulator()
             self.send(DISCONNECT, 0, b"")
 
@@ -148,7 +149,12 @@ class SimulatedKey:
         while len(data := process.stdout.read(64)) == 64:
             with self.lock:
                 if process is self.process:  # Not of a key that was pulled.
-                    self.packet(0x82, data)
+                    self.ready.append(data)
+                    self.fetch()
+
+    def fetch(self) -> None:
+        while self.ready and self.packet(0x82, self.ready[0]):
+            self.ready.pop(0)
 
     def read(self) -> None:
         try:
@@ -180,6 +186,7 @@ class SimulatedKey:
         elif kind in (START_INTERRUPTS, STOP_INTERRUPTS):
             (self.listening.add if kind == START_INTERRUPTS else self.listening.discard)(body[0])
             self.send(INTERRUPTS_STATUS, number, bytes([0, body[0]]))
+            self.fetch()
         elif kind == CANCEL and self.unanswered is not None and self.unanswered[0] == number:
             head = bytearray(self.unanswered[1])
             head[3], head[8:10] = CANCELLED, b"\0\0"
