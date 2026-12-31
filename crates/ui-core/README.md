@@ -38,3 +38,25 @@ A full buffer returns `Full`; Enter returns `Submit` without claiming storage.
 Host tests check geometry, overflow rejection, guards/padding, clipping,
 glyph landmarks, bounded changed screen regions, modifier/prefix sequences,
 text limits and random scan bytes. They do not demonstrate hardware execution.
+
+## Keyboard layouts
+
+`Layout::text` turns a physical key into text on one of 32 layouts: plain, Shift,
+right Alt (AltGr), Caps Lock and accents that wait for the next key. No program uses it
+yet; they still use `us_character`.
+
+- The position in `LAYOUTS` is the number that settings will store. It never changes,
+  and an unknown number gives US English.
+- A held `Accent` belongs to the caller, who clears it together with the field, at a
+  change of focus, layout or account, and when the screen locks.
+- Greek and Bulgarian have no Latin letters (`latin` is false). A password field and a
+  shortcut use layout 0 there. Every other layout can type all of ASCII, and so every
+  sign of a recovery key; a test covers this. On some layouts `<`, `>`, `|` or `\` is
+  only on the key beside the left Shift, which a keyboard of the American form lacks.
+- On US International an accent joins only the letters that people know from that
+  layout, so `'s` and `"T` stay as typed, and `'c` gives ç.
+- The number pad gives no text here.
+
+`tools/gen_keyboard_layouts.py` makes `layout_table.rs`; its first lines tell how to
+take a new release. The test compares the table with what libxkbcommon gives for every
+layout, key and state. No physical keyboard has been tried.
