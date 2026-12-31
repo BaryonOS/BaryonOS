@@ -1768,6 +1768,39 @@ fn two_known_drives_stay_beside_each_other_on_a_full_hd_screen() {
 }
 
 #[test]
+fn the_installation_drive_has_one_row_also_when_it_is_a_disk_in_the_list() {
+    let medium = |id, name| Drive {
+        medium: true,
+        entry: None,
+        ..drive(id, name, 16 * GB, Classification::Blank)
+    };
+    for (second, rows) in [
+        (medium(2, "Disk of the start"), vec![1, 2]),
+        (
+            drive(2, "Other", 64 * GB, Classification::Foreign),
+            vec![0, 1, 2],
+        ),
+    ] {
+        for fit in [9, 1] {
+            let mut page = installer(&[medium(9, "Installation drive"), second, blank()]);
+            page.set_fits(fit);
+            act(&mut page, Control::ChooseDrive);
+            let mut shown: Vec<_> = page.page().map(|(index, _)| index).collect();
+            while page.has(Control::Later) {
+                act(&mut page, Control::Later);
+                shown.extend(page.page().map(|(index, _)| index));
+            }
+            assert_eq!(shown, rows, "{fit}");
+            // The places in the list stay, and the page opens where the choice is.
+            act(&mut page, Control::Drive(2));
+            assert_eq!(page.chosen().unwrap().0, 2);
+            act(&mut page, Control::ChooseDrive);
+            assert!(page.has(Control::Drive(2)), "{fit}");
+        }
+    }
+}
+
+#[test]
 fn drives_are_told_apart_by_the_end_of_their_number() {
     let mut installer = installer(&[
         known(1, "Drive A", "00001A2B"),

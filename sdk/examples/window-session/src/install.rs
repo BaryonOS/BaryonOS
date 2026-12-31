@@ -271,19 +271,24 @@ impl Installer {
     pub fn drives(&self) -> impl Iterator<Item = &Drive> {
         self.drives.iter().flatten().filter(|_| self.looked)
     }
+    /// The drives that get a row, with their index. The first one is the installation drive
+    /// as the service knows it. When a disk with the same mark is in the list as well, that
+    /// one stands for both: neither can be chosen.
+    fn rows_shown(&self) -> impl Iterator<Item = (usize, &Drive)> {
+        let twice = self.drives().next().is_some_and(|drive| drive.medium)
+            && self.drives().skip(1).any(|drive| drive.medium);
+        self.drives().enumerate().skip(twice.into())
+    }
     /// How many drives go on one page of the list.
     fn per_page(&self) -> usize {
         if self.drives().all(|drive| drive.port == Port::Unknown) {
             return self.fits;
         }
-        render::fits_told(self.fits, self.drives().count())
+        render::fits_told(self.fits, self.rows_shown().count())
     }
     /// The drives on this page, with their index.
     pub fn page(&self) -> impl Iterator<Item = (usize, &Drive)> {
-        self.drives()
-            .enumerate()
-            .skip(self.first)
-            .take(self.per_page())
+        self.rows_shown().skip(self.first).take(self.per_page())
     }
     /// Why the drive at `index` has no button; `None` when it has one.
     pub fn refusal(&self, index: usize) -> Option<Why> {
@@ -384,8 +389,9 @@ impl Installer {
     pub fn number(&self, index: usize) -> Option<usize> {
         let name = self.drives().nth(index)?.name;
         let same = |(_, drive): &(usize, &Drive)| drive.name == name;
-        (self.drives().enumerate().filter(same).count() > 1)
-            .then(|| 1 + self.drives().enumerate().take(index).filter(same).count())
+        let before = |row: &(usize, &Drive)| same(row) && row.0 < index;
+        (self.rows_shown().filter(same).count() > 1)
+            .then(|| 1 + self.rows_shown().filter(before).count())
     }
 
     /// One drive of a list. It counts when the whole list is there.
@@ -670,7 +676,7 @@ impl Installer {
                 if self.first > 0 {
                     each(Control::Earlier);
                 }
-                if self.first + self.per_page() < self.drives().count() {
+                if self.first + self.per_page() < self.rows_shown().count() {
                     each(Control::Later);
                 }
                 each(Control::Look);
@@ -877,8 +883,11 @@ impl Installer {
                     self.forget();
                     self.lost = false;
                 }
-                let index = self.chosen().map_or(0, |(index, _)| index);
-                self.first = index / self.per_page() * self.per_page();
+                let chosen = self.chosen().map(|(index, _)| index);
+                let row = self
+                    .rows_shown()
+                    .position(|(index, _)| Some(index) == chosen);
+                self.first = row.unwrap_or(0) / self.per_page() * self.per_page();
                 self.open(Screen::Where, None);
                 self.focus = self.chosen().map(|(index, _)| Control::Drive(index));
                 (!self.looked).then_some(Request::Look)
