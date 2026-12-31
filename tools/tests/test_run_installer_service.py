@@ -230,6 +230,26 @@ class InstalledDisk(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "disk: " + expected):
                     bench.start("disk", check, with_medium=False, tpm=False)
 
+    def test_a_start_without_the_random_device_takes_the_sources_of_a_computer(self):
+        both = b"ENTROPY:SOURCES:PROCESSOR,TPM\nWINDOW:START\n"
+        with tempfile.TemporaryDirectory() as folder:
+            bench = runner.Bench.__new__(runner.Bench)
+            bench.directory, bench.transport, bench.computer = Path(folder), "virtio", False
+            bench.env, bench.qemu, bench.timeout = {}, "qemu", 300
+            for random, lines, passes in ((True, both, False), (False, both, True), (False, both[30:], False)):
+                for filename in ("serial.txt", "stderr.txt"):
+                    (bench.directory / filename).touch()
+                result = dict(serial=lines, evidence={}, settle_completed=True, control_error="", duration_s=1)
+                with self.subTest(random=random, lines=lines), \
+                        unittest.mock.patch.object(runner.net, "stopped_boot", return_value=result):
+                    def start():
+                        bench.start("disk", lambda *_: (True, ""), with_medium=False, tpm=False, random=random)
+                    if passes:
+                        start()
+                    else:
+                        with self.assertRaisesRegex(ValueError, "other random sources"):
+                            start()
+
     def test_account_scan_inputs_must_match_the_medium(self):
         disk, medium = runner.rpb.disk, runner.medium
         with tempfile.TemporaryDirectory() as folder, \

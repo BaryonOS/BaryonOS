@@ -1140,8 +1140,9 @@ def stage(directory: Path, bios_rom: Path, vga_rom: Path) -> None:
         publish(directory / name, original.read_bytes())
 
 
-# The instructions of a computer. The firmware takes its random numbers from RDRAND.
-COMPUTER = "+rdrand,+rdseed,enforce"
+# The instructions of a computer that count as a source. Without RDRAND, because newer firmware makes
+# EFI_RNG_PROTOCOL from it. In a virtual machine the loader takes that alone and asks neither source.
+COMPUTER = "-rdrand,+rdseed,enforce"
 
 
 def as_computer(command: list[str], processor: str = COMPUTER) -> None:
