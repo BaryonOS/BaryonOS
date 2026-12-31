@@ -55,8 +55,6 @@ pub(crate) const STORE_AT: u64 = FIRMWARE_AT + FIRMWARE_SECTORS;
 pub(crate) const DATA_AT: u64 = STORE_AT + STORE_SECTORS.next_multiple_of(ALIGN);
 /// `update_core::HEADER_SECTORS`.
 pub(crate) const HEADER: u64 = 8;
-/// `update_core::MANIFEST_SECTORS`.
-const MANIFEST: u64 = 8;
 /// Manifest and image of one slot. The store is a header, slots A and B, the inbox,
 /// the recovery inbox, the policy inbox, the blocks of a recovery request and of a trial
 /// confirmation, two places for a policy, two recovery slots, and the second header. Each
