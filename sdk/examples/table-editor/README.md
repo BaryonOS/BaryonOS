@@ -85,6 +85,8 @@ directly by `ui/graphics` (`tests/pixels/mod.rs`).
 `tests/document.rs` opens, edits, saves and reads the largest files again with
 the allocator and the arena size of the native app, and makes every allocation
 of a small file fail once.
+`tests/semantics/mod.rs` compares the semantic tree with the texts that the same window
+draws and with the places that answer a click, in every language.
 `tests/undo.rs` undoes and repeats random changes and compares the whole table
 with a kept copy after every step.
 The cross-build proves only target compilation; no volume storage, XLSX/Office parity or release acceptance.
@@ -218,7 +220,21 @@ This test slot has no document, so `tools/build.py` passes `--sample` to
 
 **Not done in this step:** the wiring of the right in init and the kernel
 (see below), so no native run opens a file yet; persisted column kinds,
-accessibility and hardware runs. FR-A14 remains open.
+a native run with assistive technology and hardware runs. FR-A14 remains open.
+
+### Semantic tree
+
+`View::sem1_nodes` (`src/document_view/sem1.rs`) gives the tree of the window in the
+form of [U04](../../../docs/implementation/U04-ACCESSIBILITY-BROKER.md): the title and
+state of the file, the line above the grid, the cells in view with their results and
+formulas, the menu, Save and every question. A change in a newer version says the
+cell, both values and the outcome. Notes that a low window leaves out are still there,
+as the description of the choice that they are about. A warning is an assertive alert.
+
+- It allocates nothing: the caller gives the room. A tree has at most 512 nodes, so a
+  window with more cells in view gives the first row and the rows around the cursor.
+- The app does not send it: there is no channel yet (slice S3 of U04). For the same
+  reason no node advertises an action. A screen reader cannot use Sheets until then.
 
 ## A file opened from Files
 
