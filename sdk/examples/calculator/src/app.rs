@@ -250,7 +250,7 @@ impl<I: Transport, S: Transport> App<I, S> {
                         .keyboard_in_view(key, Layout::new(self.viewport).split(&self.model));
                 }
                 Event::Cancel(_) => self.cancel_focus(),
-                Event::Appearance { .. } => {}
+                Event::Appearance { .. } | Event::Documents { .. } => {}
                 Event::PointerLeave => {
                     self.model.cancel_pointer();
                     self.clear_pointer();
