@@ -378,6 +378,7 @@ class Computer:
         self.state = (directory / "store.img").read_bytes(), (directory / "OVMF_VARS.fd").read_bytes()
         self.volume = (directory / "volume.img").read_bytes()
         result["usb"] = [line.decode() for line in re.findall(rb"^USB:(STARTED|OFF|UNAVAILABLE.*?)\r?$", desktop, re.M)]
+        result["no_ps2"] = b"PS2:ABSENT" in desktop.splitlines()
         result["power"] = [line.decode() for line in re.findall(rb"^(POWER:(?:RESET|S5):WRITE)\r?$", desktop, re.M)]
         facts = self.facts()
         result["tpm_failed_attempts"] = facts["lockout_counter"]
@@ -454,6 +455,7 @@ def no_keyboard(computer: Computer) -> None:
         lines = [*(rpb.INSTALLED if number == 1 else ()), *rpb.trial(number + 1, number)]
         result = computer.boot(NoKeyboard, lines, attempt(number, WAITS), usb=[])
         expect("the USB controller", result["usb"], ["STARTED"])
+        expect("a start without a PS/2 keyboard", result["no_ps2"], True)
         expect("the confirmation in the TPM", result["confirmed"], False)
     computer.boot(SignIn, [EXHAUSTED, *REFUSED])
     expect("the version floor", rpb.live_floor(computer.state[1]), 1)

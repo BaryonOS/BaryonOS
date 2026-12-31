@@ -83,7 +83,7 @@ class SignInUpdate(TestCase):
         for name, verdict in (("no-page", "UNHEALTHY"), ("no-keyboard", rsu.WAITS)):
             for confirmed, floor in ((False, 1), (True, 1), (False, 3)):
                 computer = mock.Mock(state=(b"", b""))
-                computer.boot.return_value = dict(confirmed=confirmed, usb=["STARTED"])
+                computer.boot.return_value = dict(confirmed=confirmed, usb=["STARTED"], no_ps2=True)
                 with self.subTest(name, confirmed=confirmed, floor=floor), \
                         mock.patch.object(rsu.rpb, "live_floor", return_value=floor):
                     if confirmed or floor == 3:
@@ -92,6 +92,8 @@ class SignInUpdate(TestCase):
                     rsu.CASES[name](computer)
                     *trials, back = [call.args for call in computer.boot.call_args_list]
                     self.assertEqual([args[2] for args in trials], [rsu.attempt(number, verdict) for number in (1, 2, 3)])
+                    self.assertEqual([call.kwargs.get("runs", True) for call in computer.boot.call_args_list],
+                                     [name == "no-keyboard"] * 3 + [True])
                     self.assertEqual(back, (rsu.SignIn, [rsu.EXHAUSTED, *rsu.REFUSED]))
 
     def damaged_start(self, spoil=None, power=None):
