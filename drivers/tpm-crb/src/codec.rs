@@ -898,6 +898,25 @@ fn unsealed(sessions: Tail, response: &[u8]) -> Result<&[u8], Error> {
 pub const fn asks_again(code: u32) -> bool {
     matches!(code, 0x908 | 0x90a | 0x922)
 }
+/// How often `until_answered` sends one command again.
+pub const RESENDS: u32 = 100;
+/// Send one command until the TPM answers it, with `wait` before each repeat. `send` gives the
+/// response code. TPM_RC_NV_RATE asks for the same: the TPM spares its memory and did nothing.
+/// After `RESENDS` repeats the last code is the answer, so a TPM that keeps asking is a failure.
+pub fn until_answered<E>(
+    mut send: impl FnMut() -> Result<u32, E>,
+    mut wait: impl FnMut(),
+) -> Result<u32, E> {
+    let mut code = send()?;
+    for _ in 0..RESENDS {
+        if !asks_again(code) && code != 0x920 {
+            break;
+        }
+        wait();
+        code = send()?;
+    }
+    Ok(code)
+}
 /// randomBytes of a GetRandom response, after every check.
 fn random(count: u8, sessions: Tail, response: &[u8]) -> Result<&[u8], Error> {
     let mut r = Reader::new(envelope(sessions, response)?);

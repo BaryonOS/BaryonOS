@@ -175,7 +175,8 @@ fn devices_names_the_drive_only_where_choices_are_kept() {
         assert_eq!(shell.detail(), UI.devices_input());
         assert_eq!(
             shell.lines().contains(&UI.devices_drive()),
-            known,
+            // A try-out keeps nothing, so it never names the drive.
+            known && !cfg!(feature = "try-session"),
             "{status}"
         );
     }

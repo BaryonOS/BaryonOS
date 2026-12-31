@@ -30,10 +30,13 @@ class TrialName(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.name(good, directory=ROOT / "tools")
 
-    def test_a_missing_name_stops_and_no_name_is_no_trial(self):
-        with unittest.mock.patch.dict(os.environ, BARYON_TRIAL_EK_NAME="/nonexistent/name"), self.assertRaises(ValueError):
-            trial_name(SIGNED_DESKTOP_LOADER)
-        with unittest.mock.patch.dict(os.environ, BARYON_TRIAL_EK_NAME=""):
+    def test_a_missing_name_stops_and_no_setting_is_no_trial(self):
+        for setting in (dict(BARYON_TRIAL_EK_NAME="/nonexistent/name"), dict(BARYON_TRIAL_EK_NAME=""),
+                        dict(OLD_TRIAL_EK_NAME="/nonexistent/name")):
+            with unittest.mock.patch.dict(os.environ, setting), self.assertRaises(ValueError):
+                trial_name(SIGNED_DESKTOP_LOADER)
+        with unittest.mock.patch.dict(os.environ):
+            os.environ.pop("BARYON_TRIAL_EK_NAME", None)
             self.assertIsNone(trial_name(SIGNED_DESKTOP_LOADER))
 
 
