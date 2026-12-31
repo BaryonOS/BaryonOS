@@ -520,8 +520,8 @@ jobs:
           if-no-files-found: error
           path: build/coverage-raw/python/cobertura.xml
           required-paths: build/coverage-raw/python/cobertura.xml
-          # Keep the complete XML as the suite grows beyond the default 1 MiB.
-          max-file-bytes: '2097152'
+          # Keep the complete XML; main reached 2,096,778 bytes on 31 Dec 2026, about 36 kB more each day.
+          max-file-bytes: '4194304'
       - name: Preserve JavaScript coverage artifact
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
