@@ -332,9 +332,16 @@ fn the_title_stays_at_every_text_size_and_costs_no_window_card() {
                 let row = scene.shell.desktop_row(w, s);
                 let actions = scene.shell.desktop_actions(w, h, s);
                 let first = actions[..3].iter().flatten().next().unwrap().bounds;
-                let title = scene.shell.desktop_title(first, s).expect("a title");
                 // Only the smallest screen with all three controls has no room for 200 percent.
-                let narrow = (w, percent, restore) == (800, 200, true);
+                // In a language with longer controls it has none for 150 percent, and at
+                // 200 percent the controls take the whole row.
+                let english = nieuw_os_graphics::text::labels::ENGLISH.restore_windows();
+                let longer = UI.restore_windows() != english;
+                let narrow = w == 800 && restore && percent >= if longer { 150 } else { 200 };
+                let Some(title) = scene.shell.desktop_title(first, s) else {
+                    assert!(narrow && longer && percent == 200, "{at:?}");
+                    continue;
+                };
                 let full = scene.shell.font(Size::Title, Weight::Semibold, s);
                 assert_eq!(title.height() < full.height(), narrow, "{at:?}");
                 assert_eq!(first.height, row.height, "{at:?}");
