@@ -67,7 +67,7 @@ impl Projects {
         projects
     }
     /// Asks for the stored keys, and again every two seconds while the Key Service has no
-    /// random bytes.
+    /// random bytes, late or because of a fault: its answer is the same for both.
     pub fn poll(&mut self, now: u64) {
         if self.next.is_some() || now < self.look {
             return;

@@ -415,7 +415,8 @@ class SlowRandom(BadRandom):
     that it is still testing itself. After that it gives what swtpm gives."""
 
     def __init__(self):
-        self.first, self.done, self.asked, self.spoiled, self.given = None, False, False, 0, 0
+        super().__init__("refused")
+        self.first, self.done, self.given = None, False, 0
 
     def answer(self, data: bytes) -> bytes:
         if not self.asked:
