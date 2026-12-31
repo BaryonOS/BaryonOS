@@ -64,6 +64,10 @@ class FlushLimitTests(unittest.TestCase):
         # OCP Datacenter NVMe SSD Specification 2.8: CTO-3 (8 s) and TTR-2 (20 s), at 100 ticks a second.
         self.assertGreater(constant(KERNEL, "NVME_TIMEOUT"), 800)
         self.assertGreater(constant(KERNEL, "NVME_RESET_TIMEOUT"), 2_000)
+        # The volume service holds its next request back until a flush and the reset after it end.
+        self.assertGreater(constant("sdk/examples/volume-docs/src/disk.rs", "WAIT_ENDS"),
+                           constant("crates/virtio-core/src/lib.rs", "FLUSH_TICKS")
+                           + constant(KERNEL, "NVME_RESET_TIMEOUT"))
         source = (ROOT / KERNEL).read_text(encoding="utf-8")
         self.assertIn("_ if lane.nvme.is_some() => NVME_TIMEOUT,", source)
         self.assertRegex(source, r"port\.disk\.restart\(port\.clock\.now\(\)\);\s+"

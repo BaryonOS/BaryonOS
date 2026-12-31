@@ -63,7 +63,7 @@ A limit that is too short makes a healthy disk fail. The measure is what the [Da
 
 Before this change a read or write had 5 s and the start after a reset 0.1 s, both taken from the emulated virtio disk. That disk keeps them. A read or write that runs out of time resets the disk; with 0.1 s a disk that needs longer to come back stayed closed until the next start of the computer. A save waits long enough for all its flushes and one slow read or write (`tests/test_volume_flush_limit.py`).
 
-A controller that reports more than 30 s for its start is refused with `NVME_START_TIME`.
+A controller that needs more than 30 s for its start is refused with `NVME_START_TIME`, also when it reports a longer time. During a reset the volume service holds its next request back. The apps do not count a reset in their own waiting time: a save that arrives during a long one can end there without a known result. A power-off waits for the reset too.
 
 ## When the disk does not start
 
@@ -92,6 +92,6 @@ A clock that cannot be used gives `NVME_CLOCK`, and a failed erasure of the inst
 
 ## Evidence
 
-Host tests cover the choice for every kind of neighbour, another root, a bridge of another kind and failed reads. `run_disk_layouts.py` starts the signed desktop from an NVMe disk in slot 9 and behind a port; `nvme-held` clears the hypervisor bit and finds in a trace of QEMU that nothing reached the controller after the services of the firmware ended. In `nvme-slow` a request of a save waits 7 s and the save succeeds; with the limit of before it failed. `run_installer_service.py` installs on a controller with other identification numbers in slot 7, behind a port in slot 12, and on a disk of 300 MiB and 4 KiB. In every start of that run a SATA disk stands beside the target, larger and empty or with foreign bytes; the log of its writes and flushes stays empty from the firmware to the end of the start. That log does not record reads, so this does not show that the disk got no request at all. All of it is emulated; no physical controller was used.
+Host tests cover the choice for every kind of neighbour, another root, a bridge of another kind and failed reads. `run_disk_layouts.py` starts the signed desktop from an NVMe disk in slot 9 and behind a port; `nvme-held` clears the hypervisor bit and finds in a trace of QEMU that nothing reached the controller after the services of the firmware ended. In `nvme-slow` a request of a save waits 7 s and the save succeeds; with the limit of before it failed. The longer reset has no lasting trial, because QEMU resets its controller at once. `run_installer_service.py` installs on a controller with other identification numbers in slot 7, behind a port in slot 12, and on a disk of 300 MiB and 4 KiB. In every start of that run a SATA disk stands beside the target, larger and empty or with foreign bytes; the log of its writes and flushes stays empty from the firmware to the end of the start. That log does not record reads, so this does not show that the disk got no request at all. All of it is emulated; no physical controller was used.
 
 **Rollback:** Revert the change as a whole. Disks that were installed at another place then no longer start. No stored data changes form.

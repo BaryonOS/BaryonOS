@@ -676,7 +676,9 @@ def busy(machine: Machine) -> None:
     """The disk still has 7 s of other work, so the next request waits that long. Then it is fast again."""
     limits = dict.fromkeys(("bps_rd", "bps_wr", "iops", "iops_rd", "iops_wr"), 0)
     machine.control.command("block_set_io_throttle", {"device": "disk", "bps": 8 << 20, **limits})
-    machine.control.command("human-monitor-command", {"command-line": 'qemu-io disk "read -q 0 56M"'})
+    reply = machine.control.command("human-monitor-command", {"command-line": 'qemu-io disk "read -q 0 56M"'})
+    if reply:
+        raise ValueError(f"the disk got no other work: {reply}")
 
 
 def reason_shown(machine: Machine, code: str) -> None:

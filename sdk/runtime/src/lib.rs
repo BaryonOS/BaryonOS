@@ -57,7 +57,7 @@ pub trait Transport {
 }
 
 /// 75 s for one answer of a storage service. The kernel ends one command to a disk after
-/// 5 s and a flush after 30 s, and a save needs two flushes. A read waits as long, because
+/// at most 10 s and a flush after 30 s, and a save needs two flushes. A read waits as long, because
 /// it can stand behind the save of another app.
 pub const STORAGE_REPLY_TICKS: u64 = 7_500;
 /// The same for a record of the system: the volume wipes the version that a save replaces
