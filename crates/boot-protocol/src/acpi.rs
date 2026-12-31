@@ -1555,6 +1555,9 @@ mod tests {
         })
         .unwrap();
         assert_eq!(ok.availability, Availability::DiscoveryComplete);
+        // Bit 0 alone says whether the kernel may use interrupt remapping.
+        assert!(ok.dmar_structures.interrupts);
+        assert!(!with(&|t| t[37] = 0b110).unwrap().dmar_structures.interrupts);
         assert_eq!(with(&|t| t[37] = 0b1000).err(), Some(Error::Dmar));
         assert_eq!(with(&|t| t[53] = 0x10).err(), Some(Error::Dmar));
         // The whole aperture, not only its first page, must stay below 2^52.

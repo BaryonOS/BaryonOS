@@ -469,6 +469,103 @@ fn read_pair_at(at: usize) -> usize {
     }
 }
 
+/// Turns on the interrupt messages of the controller, which `Route::open` turned off. Its first
+/// message then goes to `address`, at the next command that ends. False when it has none.
+#[cfg(feature = "native-nvme-probe")]
+pub fn send_interrupts(requester: u16, address: u64) -> bool {
+    const MSI_X: u32 = 0x11;
+    const ENABLE: u32 = 1 << 31;
+    const MASK_ALL: u32 = 1 << 30;
+    let pci = &mut config();
+    let function = pci_core::PciAddress {
+        segment: 0,
+        bus: (requester >> 8) as u8,
+        device: (requester >> 3) as u8 & 31,
+        function: requester as u8 & 7,
+    };
+    let mut at = pci.read_u32(function, 0x34).unwrap_or(0) as u8 & !3;
+    for _ in 0..48 {
+        let head = pci.read_u32(function, at).unwrap_or(0);
+        if at >= 0x40 && head & 255 == MSI_X {
+            // The place of the table, and in the low three bits the BAR that it is in.
+            let table = u64::from(pci.read_u32(function, at + 4).unwrap_or(u32::MAX));
+            if table & 7 != 0 || table + 16 > NVME_BYTES {
+                return false;
+            }
+            for (word, value) in [address as u32, (address >> 32) as u32, 0, 0]
+                .into_iter()
+                .enumerate()
+            {
+                // SAFETY: `map_registers` mapped this aligned word of the controller, whose
+                // table no driver uses. The trial has the only processor.
+                unsafe {
+                    ((NVME_MMIO + table) as *mut u32)
+                        .add(word)
+                        .write_volatile(value)
+                };
+            }
+            let on = head & !MASK_ALL | ENABLE;
+            return pci.write_u32(function, at, on).is_ok() && pci.read_u32(function, at) == Ok(on);
+        }
+        at = (head >> 8) as u8 & !3;
+    }
+    false
+}
+
+/// The test device `edu`, which has no driver.
+#[cfg(feature = "native-nvme-probe")]
+const EDU: u32 = 0x11e8_1234;
+
+/// Whether the machine has a test device at this place on bus 0. The host asks for a trial so.
+#[cfg(feature = "native-nvme-probe")]
+pub fn marked(device: u8) -> bool {
+    let place = pci_core::PciAddress {
+        segment: 0,
+        bus: 0,
+        device,
+        function: 0,
+    };
+    config().read_u32(place, 0) == Ok(EDU)
+}
+
+/// Lets both test devices `edu` send their interrupt messages to the first entry of the table of
+/// the IOMMU, when the machine has them. They get no memory. Their registers go where those of a
+/// sound device would be.
+#[cfg(feature = "native-nvme-probe")]
+pub fn neighbour_interrupts(frames: &mut Frames<FRAME_COUNT>, paging: &mut Paging) {
+    const FIRST_ENTRY: u32 = 0xfee0_0010;
+    let pci = &mut config();
+    for (window, device) in [(0, 11), (PAGE, 12)] {
+        let place = pci_core::PciAddress {
+            segment: 0,
+            bus: 0,
+            device,
+            function: 0,
+        };
+        let mut read = |at| pci.read_u32(place, at).expect("neighbour");
+        if read(0) != EDU {
+            return;
+        }
+        let registers = u64::from(read(0x10) & !15);
+        let at = read(0x34) as u8;
+        // One message with an address of 64 bits, so its number is in the fourth word.
+        let head = read(at);
+        assert!(head & 0x80_00ff == 0x80_0005);
+        paging
+            .map_native_device(frames, paging::SND_MMIO + window, registers)
+            .expect("neighbour");
+        for (at, value) in [
+            (4, 6),
+            (at + 4, FIRST_ENTRY),
+            (at + 8, 0),
+            (at + 12, 0),
+            (at, head | 1 << 16),
+        ] {
+            pci.write_u32(place, at, value).expect("neighbour");
+        }
+    }
+}
+
 /// When another page has the address, the two change places: the driver wants them to differ.
 #[cfg(feature = "native-nvme-probe")]
 fn astray_pages(mut pages: [u64; PAGES]) -> [u64; PAGES] {

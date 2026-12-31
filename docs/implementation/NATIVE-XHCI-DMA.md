@@ -111,9 +111,38 @@ Requests that a device translated itself, and its requests for a translation, ar
 by the type of the entry (§ 9.3).
 
 PCI INTx, MSI, MSI-X, xHCI interrupt generation and remapper fault interrupts stay
-masked; the 100 Hz timer polls the controller. This does not establish
-interrupt-remapping or IRQ-delivery support. Until interrupt remapping is there (#1857),
-USB on a real computer must not be presented as safe against a hostile device.
+masked; the 100 Hz timer polls the controller. No interrupt of a device has a purpose, so
+the kernel lets none through where the unit can refuse them (#1857):
+
+- An Intel unit gets a table for interrupts in which nothing is present, before translation
+  goes on. The bit that lets the old form of interrupts pass is never set, and a unit in
+  which it is on is refused, at the start and at every later change. The unit forgets
+  what it knew of that table through its command queue, which is on for that one command.
+- An interrupt that the table refuses counts as a fault of the device that sent it. USB or
+  the disk then stops, as after an access outside its pages.
+- `IOMMU:INTERRUPTS:CLOSED` says that this is on. `IOMMU:INTERRUPTS:OPEN` says that it is
+  not, and why: `HARDWARE` when the unit has no such table or no queue, `FIRMWARE` when the
+  firmware does not allow it. Any other failure leaves USB and the disk closed. USB and the
+  disk still run in the open state. Until it is closed, USB on a real computer must not be
+  presented as safe against a hostile device: a device can send any interrupt, also those
+  that the processor does not let the kernel refuse (NMI, SMI, INIT).
+- The read-only inventory start (`HW-INV`) shows the answer for a computer on its screen, as
+  `HWINV:ACPI:INTERRUPTS=`, without turning anything on ([HARDWARE-TARGETS](../drivers/HARDWARE-TARGETS.md)).
+- An AMD unit refuses them in the entry of the device, with the exceptions under *AMD IOMMU*.
+
+The clock of the processor and the messages between processors do not pass the unit. The old
+timer chip does on a computer that brings it through its I/O APIC, and that way closes when
+the table goes on. The check for
+a clock tick comes later in the start, and then the timer of the processor takes over.
+
+`tools/run_nvme.py` has the trial: the emulated disk sends an interrupt that names an entry of
+the table, on bus 0 and behind a port, and the kernel closes it. The same trial fails when the
+kernel leaves the table out. In another trial two devices without a driver send such
+interrupts: repeated ones of one device change nothing for the disk and USB, and one of each
+before the kernel looks loses a record, which stops both. Two more trials only pretend, in
+the kernel of the trial: firmware that forbids the table leaves the interrupts open and the
+devices running, and a queue that does not answer in time leaves both devices closed. QEMU 8.2 and 11.2 let the old form pass whatever the kernel sets,
+so no trial shows that half. Nothing here has run on a physical computer.
 
 A domain immutably borrows its lease, preventing lease mutation through safe
 Rust while translation remains associated with it. Successful termination
@@ -131,9 +160,13 @@ allocator, disables the IOMMU or retries uncertain hardware state.
   address of another device with an entry. So a device behind a bridge is the only one with an
   entry.
 - Requests from one device to the registers of another need not pass the unit.
-- A device that fills the fault records can make USB and the disk stop. That is the safe side.
-- On an Intel unit a device can still send interrupts of its choice, because those writes do
-  not pass the tables and there is no interrupt remapping (#1857).
+- Devices that fill the fault records can make USB and the disk stop. That is the safe side.
+  A refused interrupt also takes a record, so a device that the firmware left with its
+  interrupts on can do this without any wrong intent.
+- From power-on until the unit is on, a device can send any interrupt, and so can a device
+  behind a unit that the kernel does not turn on.
+- On an Intel unit that reports `IOMMU:INTERRUPTS:OPEN` a device can still send interrupts of
+  its choice, because those writes do not pass the tables (#1857).
 - The first device turns the unit on and every other device behind it then loses memory. USB
   checks first that the picture does not need that unit (U3). The disk does not check it.
 

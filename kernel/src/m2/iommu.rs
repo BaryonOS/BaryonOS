@@ -7,12 +7,14 @@
 //! and it is then the only one: nothing here makes a bridge refuse the number of another.
 //! On Intel: legacy tables of three or four levels, 4-KiB pages and register invalidation.
 //! Tables and failed initialization resources are permanently retained.
-//! A device can still send interrupts of its own choice: that needs interrupt remapping.
+//! The kernel polls every device, so an interrupt of a device never has a purpose. AMD refuses
+//! them in the entry of the device (but see `amd`), Intel with a table in which nothing is present. An Intel unit
+//! without such a table, or with firmware that forbids it, leaves them open and reports it.
 //! The caller must clear PCI bus mastering before `deny`; this module never turns
 //! translation off or releases DMA frames.
 //!
 //! Register/table encodings: Intel VT-d Architecture Specification, revision
-//! 4.0, sections 3.4.2, 6.5, 6.7, 9.1, 9.3 and 11.4; the sections 10.4 are those of revision
+//! 4.0, sections 3.4.2, 5.1, 6.5, 6.7, 9.1, 9.3, 9.9 and 11.4; the sections 10.4 are those of revision
 //! 3.0. Native evidence is separate from the ACPI inventory and from the host
 //! device-execution model.
 
@@ -49,6 +51,13 @@ const TIMER_LIMIT: usize = 1_000;
 const DEVICES: usize = 2;
 const TE: u32 = 1 << 31;
 const SRTP: u32 = 1 << 30;
+/// The command queue, the table for interrupts, and the use of that table.
+const QIE: u32 = 1 << 26;
+const SIRTP: u32 = 1 << 24;
+const IRE: u32 = 1 << 25;
+/// Lets interrupts of the old form pass the table. The kernel never sets it, and refuses a unit
+/// in which it is on.
+const OLD_FORM: u32 = 1 << 23;
 /// Status bits that a command must repeat: all but those that work once (10.4.4).
 const KEEP: u32 = 0x96ff_ffff;
 const INVALIDATE: u64 = 1 << 63;
@@ -57,6 +66,8 @@ const PROTECTED: u64 = 0x64;
 const PROTECTED_ON: u32 = 1 << 31 | 1;
 /// An entry that is not present and whose faults are not recorded (9.3).
 const SILENT: u64 = 2;
+/// A write of a device to these addresses is an interrupt. No table of pages is asked for it.
+pub(super) const INTERRUPTS: u64 = 0xfee0_0000;
 static TAKEN: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +134,8 @@ struct Intel {
     /// The table of every bus without a device of ours: all of them are refused.
     others: u64,
     devices: u64,
+    /// The bits that must stay on.
+    on: u32,
 }
 
 /// The pages of one grant, which lie next to each other.
@@ -286,7 +299,13 @@ pub(super) fn establish<'a>(
         };
         let hardware = match amd {
             Some(unit) => Hardware::Amd(amd::Iommu::start(registers, unit, frames, cache_line)?),
-            None => Hardware::Intel(Intel::start(registers, frames, cache_line, address_width)?),
+            None => Hardware::Intel(Intel::start(
+                registers,
+                frames,
+                cache_line,
+                address_width,
+                discovery.dmar_structures.interrupts,
+            )?),
         };
         // SAFETY: As in `unit`; there is no reference to the empty slot.
         unsafe {
@@ -392,6 +411,7 @@ impl Intel {
         frames: &mut Frames<FRAME_COUNT>,
         cache_line: usize,
         address_width: u8,
+        may_remap: bool,
     ) -> Result<Self, Error> {
         let found = Abilities::new(
             registers.read32(0),
@@ -442,6 +462,20 @@ impl Intel {
         }
         registers.command(SRTP)?;
         registers.invalidate()?;
+        let mut on = TE;
+        #[cfg(feature = "native-nvme-probe")]
+        let may_remap = may_remap && PRETEND.load(Ordering::Relaxed) != FORBIDDEN;
+        if may_remap && found.remaps_interrupts {
+            let mut tables = [0; 2];
+            allocate(frames, &mut tables, address_width)?;
+            registers.close_interrupts(tables, cache_line)?;
+            on |= IRE;
+            serial::write(b"IOMMU:INTERRUPTS:CLOSED\n");
+        } else if found.remaps_interrupts {
+            serial::write(b"IOMMU:INTERRUPTS:OPEN:FIRMWARE\n");
+        } else {
+            serial::write(b"IOMMU:INTERRUPTS:OPEN:HARDWARE\n");
+        }
         registers.command(TE)?;
         if registers.read64(0x20) != root {
             return Err(Error::Status);
@@ -467,6 +501,7 @@ impl Intel {
             root,
             others,
             devices: 0,
+            on,
         })
     }
 
@@ -525,7 +560,7 @@ impl Intel {
     }
 
     fn enabled(&self) -> bool {
-        self.registers.read32(0x1c) & TE != 0
+        self.registers.read32(0x1c) & (self.on | OLD_FORM) == self.on
     }
 
     /// Gives every recorded fault to its device, and makes room for the next ones.
@@ -545,16 +580,19 @@ impl Intel {
             }
             seen = true;
             let low = registers.read64(offset);
+            let reason = (high >> 32) as u8;
+            // Refused by the table for interrupts. The record has no address then.
+            let interrupt = matches!(reason, 0x20..=0x26);
             // Bit 28: neither a read nor a write.
-            if high != registers.read64(offset + 8) || high & (1 << 28) != 0 {
+            if high != registers.read64(offset + 8) || high & (1 << 28) != 0 && !interrupt {
                 faults.unclear(Error::Status);
             } else {
                 faults.record(Fault {
                     requester: high as u16,
-                    address: low & !0xfff,
+                    address: if interrupt { INTERRUPTS } else { low & !0xfff },
                     // Write and read of a page that is not there or lacks the right.
-                    denied: matches!((high >> 32) as u8, 5 | 6),
-                    write: Some(high & (1 << 62) == 0),
+                    denied: interrupt || matches!(reason, 5 | 6),
+                    write: Some(interrupt || high & (1 << 62) == 0),
                 });
             }
             registers.write64(offset + 8, INVALIDATE);
@@ -625,6 +663,14 @@ pub(super) fn withhold(requester: u16) -> Result<(), Error> {
     unit().ok_or(Error::Status)?.change(requester, None)
 }
 
+/// For the trial, before the first device: `FORBIDDEN`, as if the firmware does not let the kernel
+/// use the table for interrupts, or `NO_ANSWER`, as if the queue does not answer in time.
+#[cfg(feature = "native-nvme-probe")]
+pub(super) static PRETEND: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+#[cfg(feature = "native-nvme-probe")]
+pub(super) const FORBIDDEN: u8 = 1;
+#[cfg(feature = "native-nvme-probe")]
+pub(super) const NO_ANSWER: u8 = 2;
 /// For the trial: as `withhold`, but the kernel does not wait, as if the unit did not answer in
 /// time.
 #[cfg(feature = "native-nvme-probe")]
@@ -749,6 +795,67 @@ impl Registers {
             core::hint::spin_loop();
         }
         Err(Error::Timeout)
+    }
+
+    /// Refuses every interrupt of every device that this unit answers for. The unit remembers
+    /// entries, and only its queue makes it forget them. So the queue is on for that one
+    /// command, before translation, and the registers do the rest as before.
+    fn close_interrupts(&self, [table, queue]: [u64; 2], cache_line: usize) -> Result<(), Error> {
+        const ENTRIES_256: u64 = 7;
+        const FORGET_INTERRUPTS: u64 = 4;
+        /// Writes the upper half of this word to the address in the next one, after the first.
+        const REPORT: u64 = 5 | 1 << 5 | 1 << 6;
+        const TAIL: u64 = 2 << 4;
+        /// Far behind the two commands.
+        const ANSWER: usize = 510;
+        const DONE: u64 = 1;
+        // The table is a new page of zeros: no entry is present.
+        for (word, value) in [
+            FORGET_INTERRUPTS,
+            0,
+            REPORT | DONE << 32,
+            queue + ANSWER as u64 * 8,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            table_write(queue, word, value);
+        }
+        for page in [table, queue] {
+            flush_table(page, cache_line);
+        }
+        self.write64(0xb8, table | ENTRIES_256);
+        self.write64(0x88, 0);
+        self.write64(0x90, queue);
+        self.command(SIRTP)?;
+        self.command(QIE)?;
+        // QEMU shows the address of the queue only while the queue is on.
+        if self.read64(0xb8) != table | ENTRIES_256 || self.read64(0x90) != queue {
+            return Err(Error::Status);
+        }
+        self.write64(0x88, TAIL);
+        #[cfg(feature = "native-nvme-probe")]
+        let limit = if PRETEND.load(Ordering::Relaxed) == NO_ANSWER {
+            0
+        } else {
+            self.limit
+        };
+        #[cfg(not(feature = "native-nvme-probe"))]
+        let limit = self.limit;
+        let done = (0..limit).any(|_| {
+            core::hint::spin_loop();
+            table_read(queue, ANSWER) as u32 == DONE as u32 && self.read64(0x80) == TAIL
+        });
+        // Bits 4 to 6: the queue stopped at an error.
+        if !done || self.read32(0x34) & 0x70 != 0 {
+            return Err(Error::Invalidation);
+        }
+        self.write32(0x18, self.read32(0x1c) & KEEP & !QIE);
+        self.wait32(0x1c, QIE, 0)?;
+        if self.read32(0x1c) & OLD_FORM != 0 {
+            return Err(Error::Status);
+        }
+        self.command(IRE)
     }
 
     fn invalidate(&self) -> Result<(), Error> {
