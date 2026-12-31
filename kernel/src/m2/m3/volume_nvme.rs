@@ -41,6 +41,16 @@ impl Controller {
     }
 }
 
+/// Why the disk did not start. Without a record there is no other disk that this one could be.
+fn start_code(error: Error, recorded: bool) -> &'static [u8] {
+    match error {
+        Error::Timeout => b"NVME_START_TIME",
+        Error::Invalid if recorded => b"NVME_START_OTHER",
+        Error::Invalid | Error::Unsupported => b"NVME_START_KIND",
+        _ => b"NVME_START",
+    }
+}
+
 pub(in crate::m2) fn open_nvme(
     discovery: &Discovery,
     path: &PciPath,
@@ -61,14 +71,17 @@ pub(in crate::m2) fn open_nvme(
             (nvme::find(last_bus, drive), Some(drive))
         }
         BootDisk::Installer { last_bus, .. } => (nvme::target(last_bus, path), None),
-        _ => serial::fail(b"NVME_RECORD"),
+        _ => nvme::stop(b"NVME_RECORD"),
     };
-    let found = found.unwrap_or_else(|_| serial::fail(b"NVME_ROUTE"));
+    let found = found.unwrap_or_else(|_| match drive {
+        Some(_) => nvme::stop(b"NVME_MOVED"),
+        None => nvme::stop(b"NVME_ROUTE"),
+    });
     let clock = Clock::calibrate().unwrap_or_else(|| super::super::no_clock(b"NVME_CLOCK"));
     let mut disk = found
         .open(discovery, frames, kernel, memory, clock.now())
         .unwrap_or_else(|refused| {
-            serial::fail(match refused {
+            nvme::stop(match refused {
                 nvme::Refused::Isolation => b"NVME_ISOLATION",
                 _ => b"NVME_OPEN",
             })
@@ -87,7 +100,7 @@ pub(in crate::m2) fn open_nvme(
                 r.target_sector_mismatch = true;
                 return;
             }
-            Err(_) => serial::fail(b"NVME_START"),
+            Err(error) => nvme::stop(start_code(error, drive.is_some())),
         }
     }
     let capacity = disk

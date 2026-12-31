@@ -51,6 +51,28 @@ A disk that was installed with the older store does not start with the new loade
 
 The update store has 196,680 sectors of 512 bytes, because layout version 4 adds one block of 4,096 bytes for the request for a recovery start (amendment of the same date in ADR-B03-RECOVERY-SLOTS-20261222). Rounded up to 1 MiB, the partition keeps its size, and the data volume keeps its place.
 
+## Amendment of 31 December 2026: record of the accepted licence
+
+Source: Builder's six conditions on [issue #1255](https://github.com/BaryonOS/BaryonOS/issues/1255#issuecomment-8254023486), and the [other place](https://github.com/BaryonOS/BaryonOS/issues/1255#issuecomment-8256759524) that a later installation beside another system asks for (#2460).
+
+The installer shows the whole licence before it shows a disk, and the person accepts or declines. The first sector behind the store, in the same partition, names the text that was accepted. Its place follows from the size of the store, so it moves when the store grows. The other sectors up to the end of the partition stay zero, and so do sectors 34 to 2047 of the disk: that space belongs to no partition, and on a disk with another system it is not ours. On the installation medium the record is absent.
+
+The sector holds:
+
+| Bytes | Content |
+|---|---|
+| 0–15 | `BARYON-LICENCE-1` |
+| 16–31 | version of the text, padded with zero bytes |
+| 32–63 | SHA-256 of the text |
+| 64–511 | zero |
+
+1. **It names a text, not a person.** The record has no date, name, account or number of the computer. The version and the hash come from the same constant as the text on the screen, and the installer has no way to the write right that does not pass Accept.
+2. **Before the table.** The record is part of the copy: the installer clears an older one together with the older copy, writes the new one behind the store, flushes it, and compares it with the disk before it writes the table. The new table therefore never stands without the new record, also after a power cut. During a repeated installation the older record is gone before the older table is.
+3. **A repeated installation.** On a disk that this installer completed and that never started, the older copy may be of any version, and the older record with it, or absent. The installer does not read either; it recognises such a disk by its table and token. Anything in the space before the firmware volume makes the disk not empty, and it is refused.
+4. **No start reads it.** The loader and the kernel do not look at the sector, and the system does not refuse to start without it. It is no proof of who accepted, and whoever can write to the disk can change it.
+
+The text itself is the draft of the public preview licence. The final text is a decision of the project owner; it gets a new version and hash, and the layout stays.
+
 ## Amendment of 31 December 2026: the format of a disk that is kept
 
-[ADR-KEPT-DISK-FORMAT-20261231](ADR-KEPT-DISK-FORMAT-20261231.md) replaces the size of the store with 786,752 sectors (layout version 5, partition of 385 MiB), so that an image may have 64 MiB. The data partition starts at 450 MiB and the smallest disk grows to about 515 MiB. Sector 40 of the disk is for the accepted licence. Not built yet.
+[ADR-KEPT-DISK-FORMAT-20261231](ADR-KEPT-DISK-FORMAT-20261231.md) replaces the size of the store with 786,752 sectors (layout version 5, partition of 385 MiB), so that an image may have 64 MiB. The data partition starts at 450 MiB and the smallest disk grows to about 515 MiB. The first block behind the store holds the accepted licence. Not built yet. The format stays fit for a later installation beside another system ([#2460](https://github.com/BaryonOS/BaryonOS/issues/2460)).

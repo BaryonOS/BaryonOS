@@ -8,6 +8,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const BAR: u64 = 0xe000_0000;
 const CLB: u64 = 0x100000;
@@ -182,12 +183,15 @@ fn identify_and_read_boundaries() {
 }
 
 fn machine() -> (Qtest, Vec<u8>, PathBuf, PathBuf) {
+    // The tests run in parallel in one process, and two of them can read the same time.
+    static MACHINES: AtomicU32 = AtomicU32::new(0);
     let sector = 512usize;
     let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../build/ahci-read");
     fs::create_dir_all(&base).unwrap();
     let dir = base.join(format!(
-        "{}-{}-{sector}",
+        "{}-{}-{}-{sector}",
         std::process::id(),
+        MACHINES.fetch_add(1, Ordering::Relaxed),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()

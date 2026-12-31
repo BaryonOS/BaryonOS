@@ -387,10 +387,8 @@ impl Model {
     /// The value of an epoch index and its name.
     fn epoch(&self, number: usize) -> Result<(u64, [u8; 34]), Fault> {
         let (value, policy) = self.counters[number].ok_or(REFUSED)?;
-        let mut name = [0; 34];
-        name[1] = 0x0B;
-        name[2..].copy_from_slice(&digest(&[&policy, &[number as u8]]));
-        Ok((value, name))
+        let index = nieuw_os_tpm_crb::o2::EPOCH_FIRST + number as u32;
+        Ok((value, policy::epoch_name(index, &policy)))
     }
     fn wrap(&mut self, reply: &mut [u8], public: usize, private: &[&[u8]]) {
         self.made += 1;

@@ -505,8 +505,10 @@ def medium_device(bus: str, place: str, serial_number: str) -> list[str]:
     return ["-device", f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={place},serial={serial_number},bootindex=0"]
 
 
-def loader_ends(command: list, directory: Path, env: dict, report: dict, tpm: Path | None, expected: int) -> bytes:
-    """A start that ends in the loader with this exit code; what it wrote to the serial port."""
+def loader_ends(command: list, directory: Path, env: dict, report: dict, tpm: Path | None, expected: int,
+                after=None) -> bytes:
+    """A start that ends in the loader with this exit code; what it wrote to the serial port. `after` gets the
+    machine once the loader has its answer."""
     with run_tpm.backend(report, tpm, base_env=env) if tpm else nullcontext():
         deadline = time.monotonic() + 120
         choose = Prepare(directory, deadline)
@@ -515,6 +517,8 @@ def loader_ends(command: list, directory: Path, env: dict, report: dict, tpm: Pa
                 while process.poll() is None and not choose.actions and time.monotonic() < deadline:
                     choose(net.serial_head(directory / "serial.txt"), process)
                     time.sleep(0.05)
+                if after:
+                    after(choose.connect(directory, process, deadline)[0], process, deadline)
                 code = process.wait(timeout=max(0, deadline - time.monotonic()))
             finally:
                 if process.poll() is None:

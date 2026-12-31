@@ -139,6 +139,11 @@ class DesktopCleanupTests(unittest.TestCase):
     def test_stop_followed_by_context_exit_closes_control_once(self):
         with mock.patch.object(files.projects, "outcome", return_value={"admin_held": [0]}):
             with self.desktop() as desktop:
+                for other in (b"", b"LANGUAGE:FIRMWARE:%020d\n" % 0):
+                    desktop.serial = mock.Mock(return_value=other)
+                    self.assertRaisesRegex(ValueError, "language of the firmware", desktop.stop)
+                english = b"LANGUAGE:FIRMWARE:%020d\n" % int.from_bytes(b"en", "little")
+                desktop.serial = mock.Mock(return_value=english)
                 self.assertEqual(desktop.stop(), b"disk")
         self.assert_reaped()
         self.pipe.return_value.close.assert_called_once_with()

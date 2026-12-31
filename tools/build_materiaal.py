@@ -82,6 +82,8 @@ def sources(example: Path, environment: dict, features: str) -> set[Path]:
                 if not {"test", "example", "bench"}.intersection(target["kind"]):
                     inputs.add(Path(target["src_path"]).relative_to(ROOT))
             inputs.update(p.relative_to(ROOT) for p in (ROOT / manifest.parent / "src").rglob("*.rs"))
+            # Text that a crate shows, such as the agreement of the installer.
+            inputs.update(p.relative_to(ROOT) for p in (ROOT / manifest.parent / "licence").glob("*.txt"))
     inputs.update(p.relative_to(ROOT) for p in (ROOT / "ui/graphics/assets").rglob("*") if p.is_file())
     return inputs
 
@@ -187,7 +189,7 @@ def native_workspace(example: Path, environment: dict, features: str):
 def build_users(*, probe=False, window_session=False, fault_injection=False, session_preview=False,
                 image_viewer=False, auth=False, assist=False, project_keys=False,
                 document_close=False, auth_tpm_test=False, installer=False, installer_test=False, sign_in=False,
-                try_session=False):
+                try_session=False, trial=False):
     if auth and (not window_session or probe or fault_injection or session_preview):
         raise ValueError("AUTH requires its separate window-session build profile")
     if assist and (not window_session or auth or probe or fault_injection or session_preview
@@ -269,6 +271,7 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
             if package == "window-session" and auth_tpm_test: command.append("--auth-tpm-test")
             if package == "window-session" and sign_in: command.append("--sign-in")
             if package in ("window-session", "materiaal", "table-editor") and try_session: command.append("--try-session")
+            if package == "window-session" and trial: command.append("--trial-installation")
             if package == "window-session" and assist: command.append("--assist-broker")
             if package == "window-session" and installer_test: command.append("--installer-test")
             if package == "window-session" and project_keys: command.append("--project-keys")

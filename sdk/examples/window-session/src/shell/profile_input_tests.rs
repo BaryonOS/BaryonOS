@@ -739,7 +739,7 @@ fn leaving_a_running_request_locks_the_service_and_ignores_its_reply() {
 }
 
 // The desktop to try has its own line there.
-#[cfg(not(feature = "try-session"))]
+#[cfg(not(any(feature = "try-session", feature = "trial-installation")))]
 #[test]
 fn account_and_guest_lock_labels_follow_the_open_session() {
     use nieuw_os_graphics::probe;
@@ -1347,7 +1347,7 @@ fn the_recovery_copy_shows_one_page_that_only_restarts_or_shuts_down() {
             assert!(words(&all).contains(UI.system_damaged_why()), "{all}");
             // The bar of the start that tries the desktop says the same, and only the bar.
             let said = all.matches(shell.footer_text()).count();
-            assert!(said <= usize::from(TRY), "{all}");
+            assert!(said <= usize::from(TRY || TRIAL), "{all}");
             // The text ends above the first button, and both are on the screen.
             let rows = shell.wrapped(shell.detail(), p.width - 24 * s, s).count() as u32;
             let font = shell.font(Size::Body, Weight::Regular, s);
@@ -1369,7 +1369,7 @@ fn the_recovery_copy_shows_one_page_that_only_restarts_or_shuts_down() {
 #[test]
 fn a_start_that_installs_keeps_its_own_page() {
     let mut shell = entry();
-    shell.connect_installer(720, 1);
+    shell.connect_installer(1280, 720, 1);
     shell.broker.recovery_copy = true;
     assert!(!shell.show_recovery_copy());
     assert_eq!(shell.page(), Page::Installer);
@@ -1425,7 +1425,7 @@ impl AuthBroker for OneAccount {
 }
 
 // The desktop to try has its own line there.
-#[cfg(not(feature = "try-session"))]
+#[cfg(not(any(feature = "try-session", feature = "trial-installation")))]
 #[test]
 fn the_line_below_a_sign_in_promises_nothing_about_files() {
     let id = AccountId::new(1).unwrap();
@@ -1444,7 +1444,7 @@ fn the_guest_is_no_way_past_a_password() {
         let mut shell = Shell::with_services(true, broker, UnavailableEnrolment, &[]);
         shell.flow.select_account(Account::LocalUser(id)).unwrap();
         shell.open(Page::Auth);
-        shell.flow.push_password_byte(b'a').unwrap();
+        type_first_use(&mut shell, PhysicalKey::A);
         shell.activate(22);
         let request = shell.flow.pending_request().unwrap();
         shell.broker_reply(BrokerReply::granted(request, ticket()));
@@ -1687,9 +1687,27 @@ fn a_password_can_be_typed_with_the_pointer_alone() {
     }
 }
 
-#[cfg(feature = "try-session")]
+#[cfg(feature = "trial-installation")]
 #[test]
-fn the_desktop_to_try_says_on_every_page_that_nothing_is_kept() {
+fn the_installer_of_a_trial_says_so() {
+    use nieuw_os_graphics::probe;
+    for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (1600, 1000, 2)] {
+        let mut shell = Shell::new(true);
+        shell.connect_installer(w, h, s);
+        let mut pixels = std::vec![0; (w * h) as usize];
+        let texts = probe::record(|| {
+            let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+            shell.render(&mut canvas, w, h, s, 0);
+        });
+        let said = |text: &str| super::notice().unwrap().contains(&text);
+        assert!(texts.iter().any(|t| said(&t.text) && t.lost == 0));
+        assert!(probe::overlaps(&texts).is_empty(), "{w} {h}: {texts:?}");
+    }
+}
+
+#[cfg(any(feature = "try-session", feature = "trial-installation"))]
+#[test]
+fn the_notice_of_this_system_is_on_every_page() {
     use nieuw_os_graphics::probe;
     for s in [1, 2] {
         for percent in [100, 125, 150, 200] {
@@ -1699,35 +1717,25 @@ fn the_desktop_to_try_says_on_every_page_that_nothing_is_kept() {
                 shell.open(page);
                 let (w, h) = (800 * s, 500 * s);
                 let mut pixels = std::vec![0; (w*h) as usize];
-                let mut texts = probe::record(|| {
+                let texts = probe::record(|| {
                     let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
                     shell.render(&mut canvas, w, h, s, 0);
                 });
                 let said = texts.iter().find(|t| {
-                    [UI.try_nothing_kept(), UI.try_nothing_kept_short()].contains(&t.text.as_str())
-                        && t.ink.y < 44 * s as i32
+                    super::notice().unwrap().contains(&t.text.as_str()) && t.ink.y < 44 * s as i32
                 });
                 let said = said.unwrap_or_else(|| panic!("{s} {percent} {page:?}: {texts:?}"));
                 assert_eq!(said.lost, 0);
                 assert!(said.ink.x + said.ink.width as i32 <= 300 * s as i32);
-                let at = |t: &probe::Drawn| t.ink.y >= (h - 44 * s) as i32;
-                let line = texts.last().is_some_and(at);
-                // Larger text needs the panel over the line; the bar still says it.
+                // Over the desktop the bar is enough: a line at the bottom would cover the taskbar.
                 assert!(
-                    line || percent > 100 || !shell.shows_desktop(),
-                    "{s} {page:?}"
+                    !shell.shows_desktop()
+                        || !texts.iter().any(|t| {
+                            super::notice().unwrap().contains(&t.text.as_str())
+                                && t.ink.y >= (h - 44 * s) as i32
+                        }),
+                    "{s} {percent} {page:?}"
                 );
-                if shell.shows_desktop() && line {
-                    // The line at the bottom covers the dimmed Orbit with a row of its own.
-                    let line = texts.pop().unwrap();
-                    assert_eq!(line.text, UI.try_nothing_kept());
-                    assert!(
-                        probe::faults(std::slice::from_ref(&line)).is_empty(),
-                        "{line:?}"
-                    );
-                    let orbit = Orbit::bounds(w, h, s);
-                    texts.retain(|t| !(at(t) && orbit.intersects(t.ink)));
-                }
                 assert!(probe::overlaps(&texts).is_empty(), "{s} {percent} {page:?}");
             }
         }
@@ -1782,7 +1790,8 @@ fn enlarged_sign_in_actions_are_visible_and_separate() {
                     let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
                     shell.render(&mut canvas, w, h, s, 0);
                 });
-                assert!(texts.iter().any(|t| t.text == UI.password()));
+                // The notice of a trial takes the place of the label in a full bar.
+                assert!(TRIAL || texts.iter().any(|t| t.text == UI.password()));
                 assert!(board || texts.iter().any(|t| t.text == shell.footer_text()));
                 let faults = probe::overlaps(&texts);
                 assert!(faults.is_empty(), "{percent} {board}: {faults:?}");
@@ -2048,7 +2057,7 @@ fn the_semantics_of_the_board_name_keys_and_never_the_password() {
         };
         let mut before = tree(&scene);
         assert!(before.contains(UI.private_typing()) && before.contains(UI.unlock()));
-        scene.shell.type_key(Key::Text('a'));
+        type_first_use(&mut scene.shell, PhysicalKey::A);
         // One letter says only that the field is no longer empty.
         before = {
             let one = tree(&scene);
@@ -2185,7 +2194,7 @@ fn every_line_of_the_form_fits_beside_its_symbol() {
         assert_eq!(room, shell.line_bounds(0, panel, scale).width);
         let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
         assert!(title.measure(UI.local_profile()) <= 312 * scale);
-        for text in [
+        for (n, text) in [
             UI.wrong_password(),
             UI.enter_password(),
             UI.checking(),
@@ -2193,8 +2202,11 @@ fn every_line_of_the_form_fits_beside_its_symbol() {
             UI.sign_in_failed(),
             UI.sign_in_ready(),
             UI.caps_lock_on(),
-        ] {
-            assert!(font.measure(text) <= room, "{text}");
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert!(font.measure(text) <= room, "line {n}");
         }
     }
 }

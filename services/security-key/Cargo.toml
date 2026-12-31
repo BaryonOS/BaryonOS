@@ -1,0 +1,17 @@
+[package]
+name = "security-key-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The process between a security key and sign-in: it reads the key and holds no secret"
+
+[dependencies]
+ctap-core = { path = "../../crates/ctap-core" }
+
+[dev-dependencies]
+security-key-simulator = { path = "../../tools/security-key-simulator" }
+
+[workspace]
+
+[profile.release]
+panic = "abort"

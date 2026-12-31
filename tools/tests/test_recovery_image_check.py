@@ -102,6 +102,9 @@ class Repository(unittest.TestCase):
             with self.subTest(product):
                 self.assertEqual([f for f in ic.closure(features, product) if f.startswith("test-")], [])
         self.assertEqual(features["default"], [])
+        # A security key opens no computer before lost keys can be replaced (#2406).
+        self.assertEqual([profile for profile in build.KERNEL_FEATURES
+                          if "security-key" in ic.closure(features, profile)], ["test-security-key"])
 
     def test_no_service_of_the_sign_in_reaches_a_test_feature(self):
         path = ROOT / "sdk/examples/window-session/Cargo.toml"
@@ -131,7 +134,9 @@ class Repository(unittest.TestCase):
         self.assertEqual(build.WINDOW_RECOVERY_MARKER, ic.MARKER)
         source = (ROOT / "kernel/src/m2/m3/window_sign_in.rs").read_bytes()
         self.assertIn(b'*b"' + build.WINDOW_SIGN_IN_MARKER + b'"', source)
-        markers = {build.WINDOW_RECOVERY_FEATURE: ic.MARKER, build.WINDOW_SIGN_IN_FEATURE: build.WINDOW_SIGN_IN_MARKER}
+        markers = {build.WINDOW_RECOVERY_FEATURE: ic.MARKER, build.WINDOW_SIGN_IN_FEATURE: build.WINDOW_SIGN_IN_MARKER,
+                   "test-security-key": build.SECURITY_KEY_MARKER}
+        self.assertIn(build.SECURITY_KEY_MARKER, (ROOT / "kernel/src/m2/m3/security_key.rs").read_bytes())
         for feature in (*build.PRODUCT_DISPLAY_FEATURES, *markers, None):
             own = markers.get(feature, b"")
             with self.subTest(feature):

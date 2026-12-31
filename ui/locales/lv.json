@@ -1904,8 +1904,13 @@
    "status": "ai-verified"
   },
   "sign_in_chip_locked": {
-   "text": "Drošības mikroshēma ir bloķēta. Mēģiniet pēc 10 minūtēm. Nerestartējiet.",
-   "source": "fbcd8fc1",
+   "text": "Drošības mikroshēma ir bloķēta. Mēģiniet vēlāk. Nerestartējiet.",
+   "source": "a9a81ce9",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_wait": {
+   "text": "Drošības mikroshēma ir bloķēta. Nerestartējiet. Jāgaida minūtes: ",
+   "source": "191f1380",
    "status": "ai-verified"
   },
   "sign_in_start_changed": {
@@ -1921,6 +1926,11 @@
   "sign_in_newer": {
    "text": "Pierakstīšanās datus rakstīja jaunāka Baryon OS versija. Nekas nav mainīts.",
    "source": "b21b89b1",
+   "status": "ai-verified"
+  },
+  "setup_restart_first": {
+   "text": "Jūsu profils netika saglabāts. Restartējiet, tad izveidojiet to vēlreiz.",
+   "source": "e0513cb6",
    "status": "ai-verified"
   },
   "setup_after_restart": {
@@ -2068,6 +2078,11 @@
    "source": "cdc0d074",
    "status": "ai-verified"
   },
+  "recovery_key_private": {
+   "text": "Nekad nevienam nesakiet šo atkopšanas atslēgu. Neviens nedrīkst jums to prasīt, pat ne cilvēki no Baryon OS.",
+   "source": "e899960a",
+   "status": "ai-verified"
+  },
   "recovery_extend": {
    "text": "Laiks beidzas. F3: +10 min",
    "source": "2b3f36e0",
@@ -2176,6 +2191,36 @@
   "undo_change": {
    "text": "Atsaukt pēdējās izmaiņas",
    "source": "1095dd19",
+   "status": "ai-verified"
+  },
+  "reset_lead": {
+   "text": "Valoda un laika josla paliek. Izlaidiet arī citu, kam jāpaliek, kā ir.",
+   "source": "c6f0f74e",
+   "status": "ai-verified"
+  },
+  "reset_becomes": {
+   "text": "{now}, kļūs {new}",
+   "source": "2eac9b91",
+   "status": "ai-verified"
+  },
+  "reset_stays": {
+   "text": "{now}, paliek",
+   "source": "4db6ca4d",
+   "status": "ai-verified"
+  },
+  "reset_some": {
+   "text": "Atjaunot {chosen} no {all}",
+   "source": "ed2874d1",
+   "status": "ai-verified"
+  },
+  "reset_none": {
+   "text": "Izvēlieties vismaz vienu iestatījumu.",
+   "source": "f595ebca",
+   "status": "ai-verified"
+  },
+  "reduce_stopped": {
+   "text": "Mazāk kustību · Bez animācijām",
+   "source": "20a5dcb2",
    "status": "ai-verified"
   },
   "settings_already_default": {
@@ -3053,6 +3098,16 @@
    "source": "e79d3234",
    "status": "ai-verified"
   },
+  "preview_end": {
+   "text": "Šī ir Baryon OS priekšskatījuma versija. Tās atbalsts beidzas:",
+   "source": "89d6d142",
+   "status": "ai-verified"
+  },
+  "preview_after": {
+   "text": "Pēc šīs dienas tā joprojām startēs, un jūs vēl aizvien varēsiet atvērt un kopēt savus failus.",
+   "source": "c3a8ce71",
+   "status": "ai-verified"
+  },
   "updates_none": {
    "text": "Šī versija vēl nevar meklēt atjauninājumus.",
    "source": "e54b29cd",
@@ -3623,6 +3678,11 @@
    "source": "d9ab76c6",
    "status": "ai-verified"
   },
+  "ins_not_now": {
+   "text": "Ne tagad, izslēgt",
+   "source": "0c297931",
+   "status": "ai-verified"
+  },
   "ins_nothing_written": {
    "text": "Nekas netiek ierakstīts, pirms jūs piekrītat.",
    "source": "e185e7f4",
@@ -3721,6 +3781,11 @@
   "ins_stop": {
    "text": "Apturēt",
    "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stop_means": {
+   "text": "Ja apturēsiet instalēšanu, Baryon OS no šī diska nestartēs, līdz to pilnībā instalēsiet.",
+   "source": "b98d6820",
    "status": "ai-verified"
   },
   "ins_stopping": {

@@ -1,12 +1,14 @@
 //! TEST only, never a product path: enrols with public entropy and a public
 //! passphrase, then unlocks, over syscall 0x94 and a disposable virtual TPM.
 //! The kernel prints a line for each case that this process marks as passed.
+use crate::auth_tpm::{Entropy, Line};
 use crate::support;
+use auth_core::keyed::{Keyed, Link, Look, ENTROPY};
 use auth_core::protector::{enrol, unlock, Account, Error, Fault, Tpm};
 use keyring_core::o2::{records::Name, rk::RecoveryKey};
 use keyring_core::Drbg;
 use nieuw_os_sdk_runtime::{native, Error as Call};
-use nieuw_os_tpm_crb::o2::{Op, EPOCHS};
+use nieuw_os_tpm_crb::o2::{Op, EPOCHS, LOOK};
 
 const ACCOUNT: u64 = 7;
 const SECRET: &[u8] = b"public TEST passphrase";
@@ -27,33 +29,58 @@ enum During {
 struct Kernel(During);
 impl Tpm for Kernel {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
-        // After a lock the keys of the lost operation are still being flushed.
-        while native::auth_tpm_submit(op as u64, request) == Err(Call::Kernel(-7)) {
-            let _ = native::yield_now();
+        let during = if op == Op::Unseal {
+            self.0
+        } else {
+            During::Nothing
+        };
+        let line = Line::new(entropy);
+        Keyed(Watched {
+            line,
+            during,
+            asked: 0,
+        })
+        .run(op, request, reply)
+    }
+}
+
+/// Public and always the same, so a TEST only.
+fn entropy() -> Result<Entropy, Fault> {
+    let mut out = Entropy::new([0; ENTROPY]);
+    Drbg::from_entropy(b"public TEST entropy of a session").fill(&mut out[..]);
+    Ok(out)
+}
+
+struct Watched {
+    line: Line,
+    during: During,
+    asked: u32,
+}
+impl Link for Watched {
+    fn begin(&mut self, op: Op, request: &[u8]) -> Result<(), Fault> {
+        self.line.begin(op, request)?;
+        if self.during == During::Lock {
+            support::put(PASSED, support::word(PASSED) | LOCK_NOW);
         }
-        match self.0 {
-            During::Lock if op == Op::Unseal => {
-                support::put(PASSED, support::word(PASSED) | LOCK_NOW);
-            }
-            // After four ticks the first key is made or under way, and most
-            // of the fifteen commands are still to come.
-            During::Exit if op == Op::Unseal => {
-                let now = native::monotonic_ticks().map_err(|_| Fault::Unavailable)?;
-                let _ = native::ipc_wait(&[], now + 4);
-                native::exit(0)
-            }
-            _ => {}
+        Ok(())
+    }
+    fn next(&mut self, look: &mut Look) -> Result<(), Fault> {
+        self.line.next(look)?;
+        self.asked += 1;
+        // The session and the keys are in the TPM, and the kernel waits for an answer.
+        if self.during == During::Exit && self.asked == 2 {
+            native::exit(0);
         }
-        loop {
-            match native::auth_tpm_collect(op as u64, reply) {
-                Ok(result) => return result.map_err(Fault::Refused),
-                Err(error) if error.is_again() => {
-                    let now = native::monotonic_ticks().map_err(|_| Fault::Unavailable)?;
-                    let _ = native::ipc_wait(&[], now + 1);
-                }
-                Err(_) => return Err(Fault::Unavailable),
-            }
-        }
+        Ok(())
+    }
+    fn answer(&mut self, number: u64, bytes: &[u8]) -> Result<(), Fault> {
+        self.line.answer(number, bytes)
+    }
+    fn abandon(&mut self) {
+        self.line.abandon();
+    }
+    fn entropy(&mut self) -> Result<Entropy, Fault> {
+        self.line.entropy()
     }
 }
 
@@ -63,7 +90,7 @@ fn case(number: u64, passed: bool) {
     }
     support::put(PASSED, support::word(PASSED) | 1 << number);
     // Nothing to collect: a call at which the kernel sees the word.
-    let _ = native::auth_tpm_collect(Op::Unseal as u64, &mut [0; Op::Unseal.reply_len()]);
+    let _ = native::auth_tpm_look(Op::Unseal as u64, &mut [0; LOOK]);
 }
 
 /// Syscall 0x94 with a pointer that no safe slice can have.
@@ -79,21 +106,44 @@ fn at(pointer: u64, op: Op, length: usize, phase: u64) -> i64 {
     result as i64
 }
 
-/// Refused with -3, and the reply that was not copied is still there.
+/// The first question of `op`, which was handed over before.
+fn question(op: Op) -> Result<Look, Call> {
+    let mut look = Look::new();
+    loop {
+        match native::auth_tpm_look(op as u64, &mut look.0) {
+            Ok(_) => return Ok(look),
+            Err(error) if error.is_again() => {
+                let _ = native::yield_now();
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+/// Refused with -3, and the question and its answer are still open. Another number
+/// changes nothing, and an answer of another length ends the operation.
 fn bad_pointers() -> bool {
     // Not mapped, in the kernel half, and past the end of the address space.
     let bad = [0, 0xffff_8000_0000_0000, u64::MAX - 7];
-    let (request, length) = (Op::Unseal.request_len(), Op::Pcrs.reply_len());
+    let request = Op::Unseal.keyed_request().len();
     let refused = bad.map(|pointer| at(pointer, Op::Unseal, request, 0)) == [-3; 3];
-    if !refused || native::auth_tpm_submit(Op::Pcrs as u64, &[]).is_err() {
+    let op = Op::Pcrs as u64;
+    if !refused || native::auth_tpm_submit(op, &[]).is_err() {
         return false;
     }
-    while at(bad[0], Op::Pcrs, length, 1) == -8 {
+    while at(bad[0], Op::Pcrs, LOOK, 1) == -8 {
         let _ = native::yield_now();
     }
-    let mut reply = [0; Op::Pcrs.reply_len()];
-    bad.map(|pointer| at(pointer, Op::Pcrs, length, 1)) == [-3; 3]
-        && native::auth_tpm_collect(Op::Pcrs as u64, &mut reply) == Ok(Ok(()))
+    let Ok(look) = question(Op::Pcrs) else {
+        return false;
+    };
+    let number = look.number();
+    bad.map(|pointer| at(pointer, Op::Pcrs, LOOK, 1)) == [-3; 3]
+        && bad.map(|pointer| at(pointer, Op::Pcrs, 1, 2)) == [-3; 3]
+        && native::auth_tpm_answer(op, number + 1, &[0]) == Err(Call::Kernel(-1))
+        && question(Op::Pcrs).is_ok_and(|again| again.number() == number)
+        && native::auth_tpm_answer(op, number, &[0]) == Ok(())
+        && question(Op::Pcrs).is_err()
 }
 
 fn rest() {
@@ -142,15 +192,22 @@ pub fn run() {
         unknown(Op::Interval as u64 + 1, &[]) && unknown(Op::EpochRead as u64, &[EPOCHS]),
     );
     let first = native::auth_tpm_submit(Op::Pcrs as u64, &[]);
+    let busy = |result| result == Some(Call::Kernel(-7));
     let second = submit(Op::Pcrs as u64, &[]);
-    let mut reply = [0; Op::Pcrs.reply_len()];
-    let mut result = native::auth_tpm_collect(Op::Pcrs as u64, &mut reply);
-    while result.is_err_and(|error| error.is_again()) {
-        let _ = native::yield_now();
-        result = native::auth_tpm_collect(Op::Pcrs as u64, &mut reply);
-    }
-    let busy = second == Some(Call::Kernel(-7));
-    case(5, first.is_ok() && busy && result == Ok(Ok(())));
+    // It is as busy while the kernel waits for an answer.
+    let open = question(Op::Pcrs).is_ok();
+    let third = submit(Op::Pcrs as u64, &[]);
+    // Without an answer the time of the operation ends. Its end can still be collected,
+    // and then the TPM is free again.
+    while question(Op::Pcrs).is_ok() {}
+    let free = native::auth_tpm_submit(Op::Pcrs as u64, &[]).is_ok();
+    let next = question(Op::Pcrs)
+        .and_then(|look| native::auth_tpm_answer(Op::Pcrs as u64, look.number(), &[]));
+    let ends = free && next.is_ok() && question(Op::Pcrs).is_err();
+    case(
+        5,
+        first.is_ok() && busy(second) && open && busy(third) && ends,
+    );
     case(6, bad_pointers());
 
     // The kernel judges what it did with the operation. Here: no reply for

@@ -69,6 +69,7 @@ PASSING = {"bus-512": 0, "bus-4096": 1, "port-512": 2, "port-4096": 3, "flush-er
 # on it, which ends both at the next restart of the disk. With i the firmware turns its interrupts on while the disk
 # has nothing to do. With f it takes the controller back during its reset, before USB works. With m USB never
 # started, and its controller may reach memory again, which ends the disk.
+# With q another port of bus 0, which the kernel closed, is opened again, and that ends both.
 ENDS = {f"{name}-{place}-{end}": (at, letter) for name in ("intel", "amd")
         for place, at, end, letter in (
             ("bus-512", 0, "write", "w"), ("bus-4096", 1, "read", "r"), ("bus-512", 0, "own-page", "o"),
@@ -90,6 +91,7 @@ ENDS |= {"intel-port-512-write": (2, "w"), "intel-port-4096-no-page": (3, "n"),
          "intel-port-512-reserved": (2, "b"), "intel-port-4096-reserved": (3, "c"),
          "intel-bus-512-idle-reserved": (0, "i"), "intel-bus-512-in-reset-reserved": (0, "f"),
          "intel-port-4096-no-check-reserved": (3, "m"),
+         "intel-bus-512-others": (0, "q"), "amd-bus-4096-others": (1, "c"),
          "amd-bus-512-withheld": (0, "a"), "amd-bus-4096-withheld": (1, "a"),
          "amd-bus-512-interrupt": (0, "I"), "amd-bus-4096-interrupt": (1, "I")}
 KINDS = ("data 0x0", "data 0x400", "data 0x500", "data 0x700")  # ordinary, NMI, INIT, old controller
@@ -109,9 +111,12 @@ IOMMU |= NO_ANSWER
 KEPT = {"intel-bus-512-silent": 0, "intel-port-4096-silent": 3, "intel-port-512-untold": 2, "intel-bus-4096-untold": 1,
         "intel-port-512-unbuilt": 2}
 IOMMU |= KEPT
+# Another port of bus 0 does not close, so neither the disk nor USB gets an entry.
+STAYS_OPEN = {"intel-bus-512-stays-open": 0, "intel-port-4096-stays-open": 3}
+IOMMU |= STAYS_OPEN
 LAST = 6144 * 512
 REFUSED = ("other-controller", "other-disk", "other-size", "other-sectors", "damaged-table", "no-table")
-CASES = (*PASSING, *REFUSED, *NO_ANSWER, *KEPT, "no-device", "two-disks")
+CASES = (*PASSING, *REFUSED, *NO_ANSWER, *KEPT, *STAYS_OPEN, "no-device", "two-disks")
 VARIABLE = ("HANDOVER:MS:", "USB:PAGES:", "USB:FIRMWARE:STATUS:")
 # The firmware takes the USB controller back while it is reset. Neither USB nor the disk works then.
 IN_RESET = "intel-bus-512-in-reset-reserved"
@@ -141,7 +146,7 @@ def table(size: int, sector: int, guid: bytes) -> dict[int, bytes]:
 
 def place(case: str) -> int:
     # Every refused disk is behind a root port with a 512-byte record, so the port and the disk close again.
-    return (PASSING | NO_ANSWER | KEPT).get(case, 2)
+    return (PASSING | NO_ANSWER | KEPT | STAYS_OPEN).get(case, 2)
 
 
 def image(case: str) -> bytes:
@@ -188,7 +193,7 @@ def expected_lines(case: str) -> list[str]:
         return ["NVME:BEGIN", f"NVME:SCAN:LIMIT:{BRIDGE_DEPTH:016x}",
                 "NVME:SCAN:SKIPPED:0000000000000001", "NVME:REFUSED:MULTIPLE"]
     lines = ["NVME:BEGIN", f"NVME:PLACE:{place(case)}", *start(case)]
-    if case in (*NO_ANSWER, *KEPT):
+    if case in (*NO_ANSWER, *KEPT, *STAYS_OPEN):
         return [*lines, "NVME:REFUSED:ISOLATION"]
     lines.append("NVME:FOUND:RUNNING")
     if case == IN_RESET:
@@ -210,6 +215,9 @@ def expected_lines(case: str) -> list[str]:
             back = taken_back(owner=ENDS[case][1] == "b", interrupts=ENDS[case][1] == "i")
             return [*lines, "NVME:USB_BESIDE:OK", *back, "USB:STOPPED:0000000000000017",
                     "USB:SUPPORT:U0", "USB:OFF", "NVME:FIRMWARE:BOTH_CLOSED", "NVME:CLOSED"]
+        if ENDS[case][1] == "q":
+            return [*lines, "NVME:USB_BESIDE:OK", "IOMMU:DISK:OTHER_PORTS:OPEN", "USB:STOPPED:0000000000000017",
+                    "USB:SUPPORT:U0", "USB:OFF", "NVME:PORTS:BOTH_CLOSED", "NVME:CLOSED"]
         if ENDS[case][1] == "p" and keyboard(case):
             return [*lines, "NVME:USB_BESIDE:OK", "IOMMU:DISK:PORTS:LOST:0000000000000006",
                     "USB:STOPPED:0000000000000017", "USB:SUPPORT:U0", "USB:OFF", "NVME:PORTS:BOTH_CLOSED",
@@ -245,7 +253,7 @@ def works(case: str) -> bool:
 
 def keyboard(case: str) -> bool:
     """USB works beside a disk on bus 0, and on Intel beside one behind a port that checks the numbers."""
-    return (case in IOMMU and case not in (*NO_ANSWER, *KEPT, *NO_CHECK, *NOT_TRUSTED)
+    return (case in IOMMU and case not in (*NO_ANSWER, *KEPT, *STAYS_OPEN, *NO_CHECK, *NOT_TRUSTED)
             and not case.startswith("amd-port"))
 
 
@@ -272,6 +280,8 @@ def start(case: str) -> list[str]:
             before = ports
         if case in KEPT:
             disk = ["IOMMU:DISK:REFUSED:0000000000000000"]
+        elif case in STAYS_OPEN:
+            disk = []
         elif case.startswith("intel-"):
             first = usb if keyboard(case) and place(case) % 2 == 0 else disk
             first[:0] = [f"IOMMU:INTERRUPTS:{interrupts(case)}",
@@ -280,6 +290,10 @@ def start(case: str) -> list[str]:
         before.insert(0, f"USB:NOT_RELEASED:{15 if case.endswith('unbuilt') else 8:016x}")
     elif case.endswith("reserved"):
         before.insert(0, "USB:RELEASED")
+    if case.endswith("others") or case in (*NO_CHECK, NOT_TRUSTED[1]):
+        before.append(f"IOMMU:DISK:OTHER_PORTS:CLOSED:{1:016x}")
+    if case in STAYS_OPEN:
+        before.append("IOMMU:DISK:OTHER_PORTS:NOT_CLOSED")
     # Two other devices sent interrupts while USB waited for its reset and before the disk had its pages.
     early = ["NVME:NEIGHBOUR:EARLY"] * (case == "intel-bus-512-neighbour")
     return [*before, *disk, *usb] if place(case) % 2 else [*before, *usb, *early, *disk]
@@ -337,10 +351,13 @@ def qemu_arguments(case: str, qemu: str, rel: str, machine: str) -> list[str]:
                  "-device", f"qemu-xhci,id=xhci,{'bus=card' if case == NOT_TRUSTED[1] else 'addr=0x9'},p2=2,p3=0", "-device", "usb-kbd,bus=xhci.0,port=1,usb_version=1"]
         if ENDS.get(case, (0, ""))[1] == "N":
             args += ["-device", "edu,addr=0xb", "-device", "edu,addr=0xc"]
+        if case.endswith(("others", "stays-open")):
+            args += ["-device", "pcie-root-port,id=other,chassis=5,addr=0x8", "-device", "edu,bus=other"]
         args += ["-trace", "amdvi_ir_*"] * (case.startswith("amd-") and case.endswith("-interrupt"))
         # The kernel of the trial reads these places: firmware that forbids the table, a queue without an answer.
         args += [item for name, at in (("forbidden", 13), ("no-answer", 14), ("reserved", 15), ("silent", 16),
-                                         ("untold", 17), ("unbuilt", 15), ("in-reset-reserved", 18))
+                                         ("untold", 17), ("unbuilt", 15), ("in-reset-reserved", 18),
+                                         ("stays-open", 19))
                  if case.endswith(name)
                  for item in ("-device", f"edu,addr={at:#x}")]
     device, port, sector = PLACES[place(case)]

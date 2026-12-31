@@ -10,8 +10,8 @@
 //! The kernel polls every device, so an interrupt of a device never has a purpose. AMD refuses
 //! them in the entry of the device (but see `amd`), Intel with a table in which nothing is present. An Intel unit
 //! without such a table, or with firmware that forbids it, leaves them open and reports it.
-//! The caller must clear PCI bus mastering before `deny`; this module never turns
-//! translation off or releases DMA frames.
+//! The caller clears PCI bus mastering before `deny`, or right after it when a port was lost.
+//! This module never turns translation off or releases DMA frames.
 //!
 //! Register/table encodings: Intel VT-d Architecture Specification, revision
 //! 4.0, sections 3.4.2, 5.1, 6.5, 6.7, 9.1, 9.3, 9.9 and 11.4; the sections 10.4 are those of revision
@@ -745,7 +745,8 @@ impl Domain<'_> {
         unit.faults.of(requester).ok_or(Error::Status)?
     }
 
-    /// Takes the pages away. Called only after PCI bus-master clear/readback. Failure
+    /// Takes the pages away. Called after PCI bus-master clear/readback, except when a port was
+    /// lost: then the pages go first, because another device can use this number. Failure
     /// permanently retains all tables/pins; translation stays enabled.
     pub(super) fn deny(&mut self) -> Result<(), Error> {
         self.active = false;

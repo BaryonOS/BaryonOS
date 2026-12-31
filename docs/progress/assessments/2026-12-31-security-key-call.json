@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-31",
+  "source_commit": "edd48728c0d594d84997556136c8d02075861ad2",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-aekkc8",
+  "task": "The process and the kernel call for a security key, with a simulated key",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. One process can exchange packets with a security key through a kernel call that no other process has. Host tests cover the service and the USB driver. In QEMU a simulated key answers questions, leaves and returns in the middle of an exchange, floods, types, and is refused in seven wrong forms while the keyboard goes on working. Only a TEST image contains it, and every build checks that. No use in sign-in, no physical key."
+}

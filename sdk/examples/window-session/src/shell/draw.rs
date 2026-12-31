@@ -145,6 +145,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 Some(view) => view.draw(c, pal),
                 None => c.fill_rect(Rect::new(0, 0, width, height), pal.background),
             }
+            if let Some(texts) = notice() {
+                let bold = self.font(Size::Body, Weight::Semibold, scale);
+                let text = fitting(texts, |text| bold.measure(text) + 48 * scale <= width);
+                c.text(24 * s, 12 * s, text, bold, pal.text);
+            }
             return;
         }
         let body = self.font(Size::Body, Weight::Regular, scale);
@@ -158,15 +163,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // The bar stays 44 high, which holds every size of its text.
         let up = |size| (self.taller(size, scale) * scale / 2) as i32;
         // A short screen with the keyboard open leaves no separate label row.
-        let heading = if self.sign_in_form()
-            && self.password_label_y(self.panel(width, height, scale), scale) < 44 * s
-        {
-            UI.password()
-        } else if TRY {
-            // The notices start at 300.
-            try_text(|text| bold.measure(text) <= 268 * scale)
-        } else {
-            UI.product()
+        let label_hidden = self.sign_in_form()
+            && self.password_label_y(self.panel(width, height, scale), scale) < 44 * s;
+        let heading = match notice() {
+            // The label of the password gives way, not the notice of a trial.
+            Some(texts) if TRIAL || !label_hidden => {
+                // The notices start at 300.
+                fitting(texts, |text| bold.measure(text) <= 268 * scale)
+            }
+            _ if label_hidden => UI.password(),
+            _ => UI.product(),
         };
         c.text(24 * s, 12 * s - up(Size::Body), heading, bold, pal.text);
         let user = self.wide(18) * scale;
@@ -1052,8 +1058,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Where a person really signs in, the line names what that does not do yet.
     pub(super) fn footer_text(&self) -> &'static str {
-        if TRY {
-            UI.try_nothing_kept()
+        if let Some([whole, _]) = notice() {
+            whole
         } else if self.broker.guest_allowed() {
             UI.guest_warning()
         } else {
@@ -1090,6 +1096,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return; // The panel lies over it.
         }
         if self.shows_desktop() {
+            // The bar says it already, and this row would cover the taskbar.
+            if notice().is_some() {
+                return;
+            }
             // The warning of a session without an account stays readable over Orbit.
             let end = c.bounds().x + c.bounds().width as i32;
             let row = Rect::new(0, height as i32 - 44 * s, end as u32, 44 * scale);

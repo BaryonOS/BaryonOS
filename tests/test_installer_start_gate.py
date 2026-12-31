@@ -147,6 +147,14 @@ class InstallerStartGateTests(unittest.TestCase):
                              "write(code)", "write(random_marker(fw))",
                              r'write(if digest == [0; 32] { b"LOADER-TPM:PCR13:ZERO\n" } else { '
                              r'b"LOADER-TPM:PCR13:NONZERO\n" })'),
+            # Fixed words, the step of a failed TPM command and its answer; never the name in the image.
+            "trial_installation.rs": ("halt()", "write(step)", "write(&code)", "write(word)",
+                                      r'write(match reason { Keep::NoTrial => b"NO_TRIAL\n", '
+                                      r'Keep::OtherComputer => b"OTHER_COMPUTER\n", '
+                                      r'Keep::OtherRecords => b"OTHER_RECORDS\n", '
+                                      r'Keep::Floor => b"FLOOR\n", '
+                                      r'Keep::OwnerPassword => b"OWNER_PASSWORD\n", '
+                                      r'})'),
         }
         fixed = re.compile(r'(?:init\(\)|exit\(0x1[12]\)|(?:write|fail)\(b"[^"\\]*(?:\\.[^"\\]*)*"\))')
         for path in LOADER.rglob("*.rs"):

@@ -1032,9 +1032,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     /// This start installs: from here on there is no other page.
-    pub fn connect_installer(&mut self, height: u32, scale: u32) {
+    pub fn connect_installer(&mut self, width: u32, height: u32, scale: u32) {
         let mut installer = Installer::new();
         installer.set_fits(install::render::fits(height, scale));
+        install::render::paginate(&mut installer, width, height, scale);
         self.installer = Some(installer);
         self.wish = Some(install::Request::Look);
         self.open(Page::Installer);
@@ -2366,13 +2367,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
 /// The desktop to try from a USB drive.
 pub(crate) const TRY: bool = cfg!(feature = "try-session");
-/// The longest text about that which fits. It is in the bar of every page, also beside open windows.
-fn try_text(fits: impl Fn(&str) -> bool) -> &'static str {
-    let whole = UI.try_nothing_kept();
+/// The trial installation on one computer (issue #2398).
+pub(crate) const TRIAL: bool = cfg!(feature = "trial-installation");
+
+/// What this kind of system says on every page, whole and short.
+pub(crate) fn notice() -> Option<[&'static str; 2]> {
+    if TRIAL {
+        Some([UI.trial_notice(), UI.trial_notice_short()])
+    } else if TRY {
+        Some([UI.try_nothing_kept(), UI.try_nothing_kept_short()])
+    } else {
+        None
+    }
+}
+
+/// The longest of them that fits. It is in the bar of every page, also beside open windows.
+fn fitting([whole, short]: [&'static str; 2], fits: impl Fn(&str) -> bool) -> &'static str {
     if fits(whole) {
         whole
     } else {
-        UI.try_nothing_kept_short()
+        short
     }
 }
 

@@ -95,7 +95,18 @@ fn every_text_is_whole_and_readable() {
                 });
                 if scene.shell.shows_desktop() {
                     // The dimmed desktop comes first: window titles, the bar, then Orbit.
-                    let bar = texts.iter().position(|t| t.text == UI.product()).unwrap();
+                    // A system to try and a trial have their notice in the place of the name.
+                    let first = [
+                        UI.product(),
+                        UI.try_nothing_kept(),
+                        UI.try_nothing_kept_short(),
+                        UI.trial_notice(),
+                        UI.trial_notice_short(),
+                    ];
+                    let bar = texts
+                        .iter()
+                        .position(|t| first.contains(&t.text.as_str()))
+                        .unwrap();
                     texts.drain(..bar);
                     let orbit = texts[3..]
                         .iter()

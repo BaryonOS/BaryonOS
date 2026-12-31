@@ -244,13 +244,21 @@ pub(super) fn firmware_random(fw: &Firmware, out: &mut [u8]) -> Result<(), Fail>
 }
 
 /// The firmware TPM and its command entry.
-#[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
+#[cfg(any(
+    feature = "tpm-hauth-verify-test",
+    feature = "product-boot-test",
+    feature = "desktop-phase-test"
+))]
 pub(super) struct Tpm {
     pub(super) protocol: *mut Tcg2,
     pub(super) submit: Submit,
 }
 
-#[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
+#[cfg(any(
+    feature = "tpm-hauth-verify-test",
+    feature = "product-boot-test",
+    feature = "desktop-phase-test"
+))]
 impl Tpm {
     pub(super) fn locate(fw: &Firmware) -> Result<Option<Self>, Fail> {
         let Some(protocol) = locate::<Tcg2>(fw, TCG2_GUID)? else {
@@ -288,6 +296,7 @@ impl Tpm {
         let _ = self.command(Request::FlushContext { session });
     }
 
+    #[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
     pub(super) fn session(&self, fw: &Firmware) -> Result<nieuw_os_tpm_crb::codec::PolicySession, Fail> {
         let mut nonce = [0u8; 16];
         random(fw, b"baryon-os loader policy nonce v1", &mut nonce)?;
@@ -299,6 +308,7 @@ impl Tpm {
         }
     }
 
+    #[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
     /// `PolicyPCR(13)` with the current value plus `PolicyCommandCode(code)`.
     pub(super) fn policy(&self, fw: &Firmware, code: u32) -> Result<nieuw_os_tpm_crb::codec::PolicySession, Fail> {
         let handle = self.session(fw)?;
@@ -388,6 +398,16 @@ pub(super) fn close_phase(fw: &Firmware) {
     }
 }
 
+/// TEST only: this loader enrols nothing, so it names the key that the TPM has now.
+#[cfg(all(feature = "desktop-phase-test", not(feature = "product-boot-test")))]
+pub(super) fn test_endorsement(fw: &Firmware) -> boot_protocol::endorsement::Endorsement {
+    use boot_protocol::endorsement::Endorsement;
+    let tpm = Tpm::locate(fw).ok().flatten();
+    let name = tpm.and_then(|tpm| tpm.endorsement().ok());
+    name.and_then(|name| Endorsement::new(&name))
+        .unwrap_or(Endorsement::NONE)
+}
+
 /// REL-05 §10.1 detection for the product loader (ADR-B03-PRODUCT-TPM-20261217
 /// item 2), read-only, plus the TCG2 instance for the PCR 13 extend:
 /// - no TCG2 and an ACPI root without `TPM2`: `Absent`;
@@ -456,6 +476,27 @@ fn protocol(fw: &Firmware) -> Result<Option<*mut Tcg2>, Fail> {
     }
 }
 
+#[cfg(feature = "trial-installation")]
+use nieuw_os_tpm_crb::o2::EPOCH_FIRST;
+#[cfg(feature = "trial-installation")]
+const TRIAL_UPDATE: [update_core::trial_tpm::NvSpec; 4] = {
+    use update_core::trial_tpm::{NV_CONFIRM, NV_FLOOR, NV_GEN, NV_TRIAL};
+    [NV_TRIAL, NV_CONFIRM, NV_FLOOR, NV_GEN]
+};
+
+#[cfg(any(feature = "product-boot-test", feature = "desktop-phase-test"))]
+impl Tpm {
+    /// Name of the endorsement key. It proves nothing before [`prove`].
+    pub(super) fn endorsement(&self) -> Result<tpm_session::EkName, tpm_session::Error<Fail>> {
+        let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
+            exchange(self.protocol, self.submit, command, response)
+        };
+        let (handle, public) = tpm_session::create_ek(&mut submit)?;
+        self.command(Request::FlushObject { handle }).map_err(tpm_session::Error::Transport)?;
+        Ok(tpm_session::ek_name(&public))
+    }
+}
+
 /// What the start of an installation medium does with a TPM. Its identity is
 /// not proven here: that is part of the registration.
 #[cfg(feature = "product-boot-test")]
@@ -518,17 +559,6 @@ impl Tpm {
             generation: self.index(&NV_GEN)?,
             other,
         })
-    }
-
-    /// Name of the endorsement key. It proves nothing before [`prove`].
-    pub(super) fn endorsement(&self) -> Result<tpm_session::EkName, tpm_session::Error<Fail>> {
-        let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
-            exchange(self.protocol, self.submit, command, response)
-        };
-        let (handle, public) =
-            tpm_session::create_ek(&mut submit)?;
-        self.command(Request::FlushObject { handle }).map_err(tpm_session::Error::Transport)?;
-        Ok(tpm_session::ek_name(&public))
     }
 
     /// One update index, with the empty owner password of a new TPM.
@@ -603,6 +633,95 @@ impl Tpm {
             owner_auth: Password::new(&[]).map_err(codec_fail)?,
         })
         .map(drop)
+    }
+
+    #[cfg(feature = "trial-installation")]
+    pub(super) fn protocol(&self) -> *mut Tcg2 {
+        self.protocol
+    }
+
+    /// Another system may have set an owner password; the trial removes only with the empty one.
+    #[cfg(feature = "trial-installation")]
+    pub(super) fn owner_password(&self) -> Result<bool, Fail> {
+        const OWNER_AUTH_SET: u32 = 1;
+        Ok(self.property(TPM_PT_PERMANENT)? & OWNER_AUTH_SET != 0)
+    }
+
+    /// The four update indices, the eight account counters, and whether any other index of this
+    /// system exists.
+    #[cfg(feature = "trial-installation")]
+    pub(super) fn trial_slots(
+        &self,
+    ) -> Result<([update_core::trial_end::Slot; 4], [update_core::trial_end::Slot; 8], bool), Fail> {
+        use nieuw_os_tpm_crb::codec::NvIndex;
+        use update_core::{registration::Index, trial_end::Slot, trial_tpm::NV_GEN};
+        let mut update = [Slot::Absent; 4];
+        for (slot, spec) in update.iter_mut().zip(&TRIAL_UPDATE) {
+            *slot = match self.index(spec)? {
+                Index::Absent => Slot::Absent,
+                Index::Foreign => Slot::Foreign,
+                Index::Unwritten | Index::Written(_) => Slot::Ours,
+            };
+        }
+        let mut accounts = [Slot::Absent; 8];
+        for (slot, handle) in accounts.iter_mut().zip(EPOCH_FIRST..) {
+            *slot = self.account(handle)?;
+        }
+        let mut other = false;
+        for handle in NV_GEN.handle + 1..EPOCH_FIRST {
+            other |= self.has(NvIndex::new(handle).map_err(codec_fail)?)?;
+        }
+        Ok((update, accounts, other))
+    }
+
+    /// A counter of an account: its policy differs per account, the rest of its form does not.
+    #[cfg(feature = "trial-installation")]
+    fn account(&self, handle: u32) -> Result<update_core::trial_end::Slot, Fail> {
+        use nieuw_os_tpm_crb::codec::{NvIndex, EPOCH_ATTRIBUTES};
+        use update_core::{trial_end::Slot, trial_tpm::TPMA_NV_WRITTEN};
+        let index = NvIndex::new(handle).map_err(codec_fail)?;
+        if !self.has(index)? {
+            return Ok(Slot::Absent);
+        }
+        let Response::NvPublicArea(area) = self.command(Request::NvReadPublicArea { index })? else {
+            return Err((b"NV_PUBLIC", 0));
+        };
+        let ours = area.attributes & !TPMA_NV_WRITTEN == EPOCH_ATTRIBUTES
+            && area.size == 8
+            && area.auth_policy().len() == 32;
+        Ok(if ours { Slot::Ours } else { Slot::Foreign })
+    }
+
+    /// Removes the closed list, accounts first. Each index is looked at again just before, and
+    /// must be gone after.
+    #[cfg(feature = "trial-installation")]
+    pub(super) fn remove_trial(&self, cut: fn()) -> Result<(), Fail> {
+        use nieuw_os_tpm_crb::codec::{NvIndex, EPOCH_ATTRIBUTES};
+        use update_core::{registration::Index, trial_end::Slot, trial_tpm::NvSpec};
+        let remove = |spec: &NvSpec, slot: Slot| {
+            match slot {
+                Slot::Absent => return Ok(()),
+                Slot::Foreign => return Err((b"NV_FOREIGN" as &[u8], 0)),
+                Slot::Ours => self.remove(spec)?,
+            }
+            if self.has(NvIndex::new(spec.handle).map_err(codec_fail)?)? {
+                return Err((b"NV_REMOVE", 0));
+            }
+            cut();
+            Ok(())
+        };
+        for handle in (EPOCH_FIRST..).take(8) {
+            let spec = NvSpec { handle, attributes: EPOCH_ATTRIBUTES, auth_policy: None, size: 8 };
+            remove(&spec, self.account(handle)?)?;
+        }
+        TRIAL_UPDATE.iter().try_for_each(|spec| {
+            let slot = match self.index(spec)? {
+                Index::Absent => Slot::Absent,
+                Index::Foreign => Slot::Foreign,
+                Index::Unwritten | Index::Written(_) => Slot::Ours,
+            };
+            remove(spec, slot)
+        })
     }
 
     fn has(&self, index: nieuw_os_tpm_crb::codec::NvIndex) -> Result<bool, Fail> {
