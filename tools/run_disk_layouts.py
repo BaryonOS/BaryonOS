@@ -525,11 +525,8 @@ class Machine:
         self.control.command("block_set_io_throttle", {"device": "disk", "bps_wr": 8192, **none})
         self.keys("z")
         self.pause(2)  # Files begins to keep it within a second.
-        asked = time.monotonic()
         self.keys("f10")
         self.wait_files(3)
-        if time.monotonic() - asked < 3:
-            raise ValueError("the disk was not slow enough to test the shutdown")
         self.keys("tab")
         self.keys("ret")
 
@@ -609,11 +606,14 @@ class Machine:
         if cold.product_acks(saved, final=True) != acks:
             raise ValueError("save acknowledgements changed before shutdown")
         self.phase = "F10 and S5 shutdown"
+        asked = time.monotonic()
         if self.slow:
             self.discard_at_shutdown()
         else:
             self.keys("f10")
         self.until_or_picture(lambda: b"POWER:S5:WRITE" in self.kernel() or b":FAIL" in self.kernel(), number)
+        if self.slow and time.monotonic() - asked < 5:
+            raise ValueError("the disk was not slow enough to test the shutdown")
         self.pause(1)
         status = self.control.command("query-status")["status"]
         final = self.kernel()
