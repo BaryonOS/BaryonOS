@@ -33,7 +33,6 @@ The selection below was generated automatically from page titles and categories;
 - [Implications of writing a freestanding C project](../corpus/wiki-10.md#w003725) [W003725]
 - [Intel 82599](../corpus/wiki-14.md#w004994) [W004994]
 - [Interrupt Translation Service](../corpus/wiki-14.md#w005050) [W005050]
-- [Interrupts Tutorial](../corpus/wiki-12.md#w004320) [W004320]
 - [Open Programmable Interrupt Controller](../corpus/wiki-13.md#w004595) [W004595]
 - [PicoEFI](../corpus/wiki-15.md#w005083) [W005083]
 - [PLIC](../corpus/wiki-14.md#w004626) [W004626]

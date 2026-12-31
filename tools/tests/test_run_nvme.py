@@ -106,6 +106,17 @@ class Nvme(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     gate.check_serial(case, "\n".join(lines), 33, False)
 
+    def test_an_interrupt_that_passes_the_amd_unit_fails(self):
+        refused = "".join(f"amdvi_ir_remap_msi_req addr 0xfee00000 {kind} devid 0x20\namdvi_ir_err no\n"
+                          for kind in gate.KINDS)
+        other = "amdvi_ir_remap_msi_req addr 0xfee00000 data 0x0 devid 0xa0\namdvi_ir_remap_msi (a) -> (a)\n"
+        gate.check_refused(refused + other, 0x20)
+        for wrong in ("", other, refused.replace("data 0x500", "data 0x0"),
+                      refused.replace("amdvi_ir_err no", "amdvi_ir_remap_msi (a) -> (a)", 1),
+                      refused.replace("amdvi_ir_err no\n", "", 1)):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                gate.check_refused(wrong, 0x20)
+
 
 class KernelCapacity(unittest.TestCase):
     """HOST_ONLY execution of both production admission predicates, without PCI I/O."""

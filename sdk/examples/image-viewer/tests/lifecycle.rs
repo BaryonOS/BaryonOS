@@ -160,6 +160,10 @@ impl Transport for Port {
         {
             Action::Staged => None,
             Action::Info(reply) | Action::Retain(reply) | Action::Cursor(_, reply) => Some(reply),
+            Action::Documents(..) | Action::DocumentOpened(..) => {
+                unreachable!("no receiver here takes document names")
+            }
+
             Action::Commit(token) => {
                 let mut bytes = None;
                 let reply = host

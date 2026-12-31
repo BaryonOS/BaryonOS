@@ -936,29 +936,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=File%3ADrama.png&oldid=15028
 
 ````
 
-<a id="w003391"></a>
-
-## W003391 — Template:Humor
-
-Bron-ID: W003391
-Namespace: Template (10)
-Revisie: 28993 | Datum: 2024-06-06T17:27:27Z
-Bron: https://wiki.osdev.org/Template:Humor
-Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3AHumor&oldid=28993
-
-````text
-<center>
-{|style="border: 1px solid #cfcfbf; margin-top: 25px; margin-bottom: 25px; background-color: #f0f0ff; text-align: center;"
-|
-[[image:Drama.png|Comedy]]
-This page is a work of humor, it is not meant to be serious.
-|
-|}
-</center>
-
-<includeonly>[[Category:Humor]]</includeonly>
-````
-
 <a id="w003392"></a>
 
 ## W003392 — You Know Your OS Is Advanced When
@@ -1004,33 +981,6 @@ Revisie-URL: https://wiki.osdev.org/index.php?title=You_Know_Your_OS_Is_Advanced
 
 <span style="font-size: 16px;">... when it takes more than 5 seconds to compile</span>
 - Anotheridiot
-````
-
-<a id="w003393"></a>
-
-## W003393 — Template:Infobox Project
-
-Bron-ID: W003393
-Namespace: Template (10)
-Revisie: 15085 | Datum: 2013-08-10T06:19:03Z
-Bron: https://wiki.osdev.org/Template:Infobox_Project
-Revisie-URL: https://wiki.osdev.org/index.php?title=Template%3AInfobox_Project&oldid=15085
-
-````text
-<table align="right" cellpadding="4" cellspacing="0" style="margin-top:0.5em; margin-bottom:0.5em; background:#f9f9f9; border:1px #aaa solid; border-collapse:collapse; width: 30em; font-size: 90%; text-align: left;">
-<tr><td colspan="2" style="text-align: center; font-size: 130%; font-weight: bold;">
-{{{name}}}
-</td></tr>
-{{if | {{{image|}}} | <tr><td colspan{{=}}2><center>[[Image:{{{image}}}|300px]]<br><span style{{=}}"font-size: 10px;">''{{{caption|}}} ''</span></center></td></tr>}}
-{{if | {{{developers|}}} | <tr><td>'''Developed by:'''</td><td>{{{developers}}}</td></tr>}}
-{{if | {{{kerneltype|}}} | <tr><td>'''Kernel:'''</td><td>{{{kerneltype}}}</td></tr>}}
-{{if | {{{taskmodel|}}} | <tr><td>'''Task Model:'''</td><td>{{{taskmodel}}}</td></tr>}}
-{{if | {{{platform|}}} | <tr><td>'''Platform(s):'''</td><td>{{{platform}}}</td></tr>}}
-{{if | {{{language|}}} | <tr><td>'''Language(s):'''</td><td>{{{language}}}</td></tr>}}
-{{if | {{{website|}}} | <tr><td>'''Website:'''</td><td>{{{website}}}</td></tr>}}
-{{if | {{{github|}}} | <tr><td>'''Github:'''</td><td>[https://github.com/{{{github}}} {{{github}}}]</td></tr>}}
-{{if | {{{license|}}} | <tr><td>'''License:'''</td><td>{{{license}}}</td></tr>}}
-</table>
 ````
 
 <a id="w003394"></a>

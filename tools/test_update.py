@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """B03 gate: host tests, three kernel builds, hybrid TEST-key signing, then
-eighteen real QEMU stages including key rotation and lifecycle rejections.
+nineteen real QEMU stages including key rotation and lifecycle rejections.
 Only the final summary with passed=true counts."""
 from __future__ import annotations
 import argparse

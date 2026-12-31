@@ -13,7 +13,8 @@
 //! | 20 per part | name, padded with zeros to 12 bytes; start; length |
 //! | the rest | the parts, without a gap or overlap |
 //!
-//! A part is a letter set (see `letters`) or the words of one language. Words share the
+//! A part is a letter set (see `letters`), the words of one language, or the names of
+//! places in one language, which have the same form. Words share the
 //! head of a letter set, with these differences:
 //!
 //! | Bytes | Content |
@@ -29,6 +30,8 @@
 use crate::letters::{checksum, name, open, u16_at, u32_at, Fault, LetterSet, CHECK};
 
 pub const MAX_PARTS: usize = 64;
+/// The parts with the names of places start with this, and the tag of the language follows.
+const PLACES: &str = "places";
 const TABLE: usize = 16;
 const ENTRY: usize = 20;
 
@@ -117,7 +120,8 @@ impl<'a> Resource<'a> {
         let file = *self;
         (0..self.parts).filter_map(move |index| {
             let (label, start, length) = file.entry(index);
-            let words = file.bytes[start..start + length].starts_with(b"BNLW");
+            let words = file.bytes[start..start + length].starts_with(b"BNLW")
+                && !label.starts_with(PLACES.as_bytes());
             words.then(|| name(label).ok()).flatten()
         })
     }
@@ -128,6 +132,12 @@ impl<'a> Resource<'a> {
     /// The words of the language `tag` for the messages that `list` identifies.
     pub fn words(&self, tag: &str, list: MessageList) -> Result<Words<'a>, Fault> {
         Words::parse(self.part(tag)?, tag, list)
+    }
+    /// The names of places in the language `tag`, or the local ones for `local`.
+    pub fn places(&self, tag: &str, list: MessageList) -> Result<Words<'a>, Fault> {
+        let mut entries = (0..self.parts).filter_map(|index| name(self.entry(index).0).ok());
+        let found = entries.find(|part| part.strip_prefix(PLACES) == Some(tag));
+        self.words(found.ok_or(Fault::Missing)?, list)
     }
 }
 
@@ -263,6 +273,39 @@ mod tests {
         let resource = Resource::parse(&damaged).unwrap();
         assert_eq!(resource.words("bg", LIST).err(), Some(Fault::Checksum));
         assert!(resource.words("nl", LIST).is_ok());
+    }
+
+    #[test]
+    fn the_names_of_places_have_their_own_checksum() {
+        let mut file = b"BNLR\x01\x00\x02\x00".to_vec();
+        file.resize(TABLE + 2 * ENTRY, 0);
+        for (index, tag) in ["placesen", "placeslocal"].into_iter().enumerate() {
+            let mut part = dutch();
+            part[20..CHECK].fill(0);
+            part[20..20 + tag.len()].copy_from_slice(tag.as_bytes());
+            seal(&mut part);
+            let entry = TABLE + index * ENTRY;
+            file[entry..entry + tag.len()].copy_from_slice(tag.as_bytes());
+            let start = file.len() as u32;
+            put(&mut file, entry + 12, start);
+            put(&mut file, entry + 16, part.len() as u32);
+            file.extend(part);
+        }
+        let length = file.len() as u32;
+        put(&mut file, 8, length);
+        let sum = checksum(&file[..TABLE + 2 * ENTRY], 12);
+        put(&mut file, 12, sum);
+        let resource = Resource::parse(&file).unwrap();
+        assert_eq!(resource.languages().count(), 0);
+        assert_eq!(
+            resource.places("local", LIST).unwrap().get(0),
+            Some("Opslaan")
+        );
+        assert_eq!(resource.places("nl", LIST).err(), Some(Fault::Missing));
+        *file.last_mut().unwrap() ^= 1;
+        let resource = Resource::parse(&file).unwrap();
+        assert_eq!(resource.places("local", LIST).err(), Some(Fault::Checksum));
+        assert!(resource.places("en", LIST).is_ok());
     }
 
     #[test]

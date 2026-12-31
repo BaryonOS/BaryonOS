@@ -467,7 +467,7 @@ impl Desktop {
                 Action::None
             }
             // Presentation is applied by the controller, never as input here.
-            Event::Appearance { .. } => Action::None,
+            Event::Appearance { .. } | Event::Documents { .. } => Action::None,
             Event::Mouse { input, x, y } => {
                 let hit =
                     self.controls(viewport)
