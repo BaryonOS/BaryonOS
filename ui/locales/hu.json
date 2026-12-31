@@ -3383,9 +3383,79 @@
    "source": "ac95d81a",
    "status": "ai-verified"
   },
-  "sheets_keep": {
-   "text": "Saját szöveg nyitva tartása",
-   "source": "12ffdc75",
+  "sheets_newer_title": {
+   "text": "A fájlnak van újabb verziója",
+   "source": "b3a5de9a",
+   "status": "ai-verified"
+  },
+  "sheets_newer_lead": {
+   "text": "Hagyja ki, aminek változatlanul kell maradnia.",
+   "source": "5f283d87",
+   "status": "ai-verified"
+  },
+  "sheets_newer_note": {
+   "text": "A többi cellája változatlan marad. A Visszavonás visszahozza az Ön értékeit.",
+   "source": "75b4a4ff",
+   "status": "ai-verified"
+  },
+  "sheets_use_newer": {
+   "text": "Az újabb értékek használata",
+   "source": "0c04e932",
+   "status": "ai-verified"
+  },
+  "sheets_use_some": {
+   "text": "{all} közül {chosen} használata",
+   "source": "1fec486c",
+   "status": "ai-verified"
+  },
+  "sheets_choose_one": {
+   "text": "Válasszon legalább egy módosítást.",
+   "source": "cec5bb5c",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine": {
+   "text": "Sajátom mentése legújabbként",
+   "source": "a44cdc00",
+   "status": "ai-verified"
+  },
+  "sheets_save_mine_note": {
+   "text": "Ha a sajátját menti, a másik verzió megmarad a Fájlokban, a Verzióelőzmények alatt. A Fájlok az utolsó kettőt őrzi meg.",
+   "source": "376af60a",
+   "status": "ai-verified"
+  },
+  "sheets_again_replaced": {
+   "text": "Ez olvasás közben megváltozott. Semmi sem lett lecserélve. Nézze meg újra, mi tér el most.",
+   "source": "51ba9044",
+   "status": "ai-verified"
+  },
+  "sheets_again_saved": {
+   "text": "Ez olvasás közben megváltozott. Semmi sem lett mentve. Nézze meg újra, mi tér el most.",
+   "source": "ec0ccfdd",
+   "status": "ai-verified"
+  },
+  "sheets_other_shape": {
+   "text": "A két verzió mérete eltér, ezért a celláik nem hasonlíthatók össze egyenként. Az újabb használata az Ön teljes táblázatát lecseréli. A Visszavonás visszahozza a sajátját.",
+   "source": "55a9c293",
+   "status": "ai-verified"
+  },
+  "sheets_rows": {
+   "text": "Sorok: saját {own}, újabb {new}",
+   "source": "ee7cd6d9",
+   "status": "ai-verified"
+  },
+  "sheets_columns": {
+   "text": "Oszlopok: saját {own}, újabb {new}",
+   "source": "52607c34",
+   "status": "ai-verified"
+  },
+  "sheets_use_version": {
+   "text": "Az újabb verzió használata",
+   "source": "ba9e7a14",
+   "status": "ai-verified"
+  },
+  "not_now": {
+   "text": "Most nem",
+   "source": "a0e63d7c",
    "status": "ai-verified"
   },
   "sheets_error": {
@@ -3541,11 +3611,6 @@
   "sheets_delete_column": {
    "text": "Oszlop törlése",
    "source": "837dbb2c",
-   "status": "ai-verified"
-  },
-  "sheets_read_new": {
-   "text": "Elvetés és új verzió olvasása",
-   "source": "d9210bb3",
    "status": "ai-verified"
   },
   "sheets_add_row": {
@@ -4821,6 +4886,16 @@
   "quota_left": {
    "text": "Maradék kvóta",
    "source": "2c338e96",
+   "status": "ai-verified"
+  },
+  "sheets_replaces_all": {
+   "text": "Ez a teljes táblázatát lecseréli.",
+   "source": "cfb7fdb7",
+   "status": "ai-verified"
+  },
+  "sheets_newer_not_table": {
+   "text": "Az újabb verzió nem CSV-táblázat. Az Öné nyitva marad.",
+   "source": "1ce5c648",
    "status": "ai-verified"
   }
  }
