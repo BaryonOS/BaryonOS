@@ -391,7 +391,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                 volume_core::checksum_update(volume_core::FNV_OFFSET, d.contents)
             }),
             object: draft.map_or(u64::MAX, |d| d.object),
-            scale: u64::from(view.viewport.scale().factor()),
+            scale: u64::from(view.viewport.scale().display()),
         }
     }
     pub const fn is_visible(&self) -> bool {
