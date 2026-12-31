@@ -156,6 +156,9 @@ class KernelCapacity(unittest.TestCase):
         expected = braced(port, port.index("fn expected("))
         volume = (root / "kernel/src/m2/m3/volume_nvme.rs").read_text()
         selected = braced(volume, volume.index("match crate::m2::disk()"))
+        reason = braced(volume, volume.index("fn start_code("))
+        errors = (root / "crates/virtio-core/src/lib.rs").read_text()
+        errors = braced(errors, errors.index("pub enum Error {"))
         harness = r'''
 use boot_protocol::boot_disk::{Drive,Guid,Identity,Kind,Path};
 use boot_protocol::disk::Range;
@@ -171,8 +174,8 @@ mod nvme {
  use super::*;
  pub fn find(_:u8,_:Drive)->Result<(),()> {Ok(())}
  pub fn target(_:u8,_:&())->Result<(),()> {Ok(())}
+ pub fn stop(_: &[u8])->! {panic!("fixture refused")}
 }
-mod serial {pub fn fail(_: &[u8])->! {panic!("fixture refused")}}
 struct Disk {sector_bytes:u32,capacity:u64,write_protected:bool}
 struct Port {drive:Option<Drive>}
 fn drive(capacity:u64)->Drive {
@@ -230,7 +233,14 @@ fn header(capacity:u64,guid:[u8;16])->[u8;512] {
 #[test] fn installer_selection_remains_without_a_recorded_drive() {
  m2::DISK.with(|v|v.set(BootDisk::Installer{last_bus:0}));assert!(selected().is_none());
 }
-''' + "impl Port {" + expected + "}\nfn selected()->Option<Drive> { let path = &(); let (_found, drive) = " + selected + "; drive }\n"
+#[test] fn a_kind_that_is_not_supported_is_no_fault_and_no_other_disk() {
+ for (error,recorded,code) in [
+  (Error::Timeout,true,"NVME_START_TIME"),(Error::Invalid,true,"NVME_START_OTHER"),
+  (Error::Invalid,false,"NVME_START_KIND"),(Error::Unsupported,true,"NVME_START_KIND"),
+  (Error::Unsupported,false,"NVME_START_KIND"),(Error::Io,true,"NVME_START"),(Error::Offline,false,"NVME_START"),
+ ] {assert_eq!(start_code(error,recorded),code.as_bytes());}
+}
+''' + errors + reason + "impl Port {" + expected + "}\nfn selected()->Option<Drive> { let path = &(); let (_found, drive) = " + selected + "; drive }\n"
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
             tool = ["rustup", "run", "1.101.0", "rustc", "--edition=2021"]

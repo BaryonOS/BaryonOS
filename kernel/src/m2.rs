@@ -339,9 +339,9 @@ extern "C" fn run() -> ! {
             if matches!(drive.kind, boot_protocol::boot_disk::Kind::Nvme { .. })
                 && !nvme::held() =>
         {
-            nvme::place(drive.path.steps())
+            Ok(nvme::place(drive.path.steps()))
         }
-        _ => None,
+        _ => Ok(None),
     };
     paging.prepare_firmware_scratch(frames);
     #[cfg(feature = "if0-device-window")]
@@ -359,6 +359,9 @@ extern "C" fn run() -> ! {
         serial::require();
     }
     let _discovery = acpi::discover(info, map_bytes, &mut paging);
+    // The screen and the restart work from here. No disk was opened and USB was not started yet.
+    #[cfg(feature = "native-window-session-net")]
+    let nvme_disk = nvme_disk.unwrap_or_else(|code| nvme::stop(code));
     #[cfg(feature = "native-window-session-net")]
     m3::take_trial(info);
     #[cfg(feature = "native-xhci-probe")]
